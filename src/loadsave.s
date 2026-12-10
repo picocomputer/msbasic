@@ -89,7 +89,7 @@ lsav_abort:
 ; (e.g. OOMERR while NUMBERED_LINE inserts a loaded line, or
 ; any future error path inside LIST during SAVE) without
 ; disturbing normal-error flow. Preserves X across RIA_SPIN
-; because ERROR uses X as the message-table offset.
+; because ERROR takes the error code in X.
 ; ============================================================
 lsav_panic:
         lda     tty_fd

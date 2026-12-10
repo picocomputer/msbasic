@@ -14,7 +14,9 @@ NEXT2:
         sty     FORPNT+1
         jsr     GTFORPNT
         beq     NEXT3
-        ldx     #$00
+        ; The BEQ below needs Z set, so the code must be zero.
+        .assert ERR_NOFOR = 0, error, "NEXT WITHOUT FOR must be error 0"
+        ldx     #ERR_NOFOR
 GERR:
         beq     JERROR
 NEXT3:

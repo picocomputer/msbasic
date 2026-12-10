@@ -1,6 +1,9 @@
 ; htasc - set the hi bit on the last byte of a string for termination
 ; (by Tom Greene)
 .macro htasc str
+    .repeat    .strlen(str),I
+        .assert .strat(str,I) < $80, error, "htasc: character with bit 7 set"
+    .endrep
     .repeat    .strlen(str)-1,I
         .byte    .strat(str,I)
     .endrep
@@ -79,14 +82,20 @@ DUMMY_B_START:
         NUM_TOKENS := <(*-DUMMY_A_START)
 .endmacro
 
+; Error messages. An error code is the position of its message in the
+; table: 0 for the first, 1 for the second. ERROR walks the table to
+; find the text, so the table may be any size and hold 256 messages.
 .macro init_error_table
         .segment "ERROR"
 ERROR_MESSAGES:
+        ERROR_COUNT .set 0
 .endmacro
 
-.macro define_error error, msg
+.macro define_error code, msg
         .segment "ERROR"
-        error := <(*-ERROR_MESSAGES)
+        code = ERROR_COUNT
+        ERROR_COUNT .set ERROR_COUNT + 1
+        .assert ERROR_COUNT <= 256, error, "more than 256 error messages"
         htasc msg
 .endmacro
 

@@ -1,12 +1,23 @@
 .segment "CODE"
 
+; Returns the next byte of the error message table in A and steps
+; INDEX past it. Carry is set on the last byte of a message.
+error_getc:
+        ldy     #$00
+        lda     (INDEX),y
+        inc     INDEX
+        bne     :+
+        inc     INDEX+1
+:       cmp     #$80
+        rts
+
 MEMERR:
         ldx     #ERR_MEMFULL
 
 ; ----------------------------------------------------------------------------
 ; HANDLE AN ERROR
 ;
-; (X)=OFFSET IN ERROR MESSAGE TABLE
+; (X)=ERROR CODE: POSITION OF THE MESSAGE IN THE TABLE
 ; (ERRFLG) > 128 IF "ON ERR" TURNED ON
 ; (CURLIN+1) = $FF IF IN DIRECT MODE
 ; ----------------------------------------------------------------------------
@@ -16,7 +27,7 @@ ERROR:
         ; close the file and unhook getln_vec, otherwise RESTART
         ; would loop right back into the file. lsav_panic is a
         ; no-op when neither LOAD nor SAVE is active, and preserves
-        ; X (the error-message offset) across the RIA close.
+        ; X (the error code) across the RIA close.
         jsr     lsav_panic
         lsr     Z14
         lda     CURDVC    ; output
@@ -27,14 +38,26 @@ ERROR:
 LC366:
         jsr     CRDO
         jsr     OUTQUES
+        ; Walk to message X: skip X messages, each ending at a byte
+        ; with bit 7 set. Nothing on the output path uses INDEX.
+        lda     #<ERROR_MESSAGES
+        sta     INDEX
+        lda     #>ERROR_MESSAGES
+        sta     INDEX+1
+        txa
+        beq     L2329
+@skip:
+        jsr     error_getc
+        bcc     @skip
+        dex
+        bne     @skip
 L2329:
-        lda     ERROR_MESSAGES,x
-        pha
+        jsr     error_getc
+        php
         and     #$7F
         jsr     OUTDO
-        inx
-        pla
-        bpl     L2329
+        plp
+        bcc     L2329
         jsr     STKINI
         lda     #<QT_ERROR
         ldy     #>QT_ERROR
