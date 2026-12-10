@@ -22,5 +22,5 @@ rp6502_executable(basic RESET 0x1000)
 rp6502_web(basic CONFIG [[
     title: 'Microsoft BASIC',
     db: 'msbasic',
-    footer: 'SAVE "name" keeps a program in this browser. Type a line number then TAB to edit that line.',
+    footer: true,
 ]])
