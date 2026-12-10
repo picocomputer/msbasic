@@ -3,6 +3,16 @@
  - `INSTALL basic.rp6502` then `HELP basic` for usage.
  - `INFO basic.rp6502` for usage without installing.
 
+<!-- rp6502
+preset: cc65/Release
+publish: basic.zip
+-->
+[![Microsoft BASIC](https://picocomputer.github.io/msbasic/basic/screenshot.png)](https://picocomputer.github.io/msbasic/basic/)
+
+[Run it in your browser](https://picocomputer.github.io/msbasic/basic/).
+Programs you `SAVE` are kept by the browser between visits, and the
+"Download save" link under the screen gives them to you as a `.sav` file.
+
 Original source: https://github.com/microsoft/BASIC-M6502
 <br/>
 Ported to cc65: https://github.com/mist64/msbasic
