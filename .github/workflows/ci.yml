@@ -43,12 +43,12 @@ jobs:
           fi
           cmake --build --preset cc65/Release
 
-      # The emulator runs headless, but the Linux build links the EGL, GLES
-      # and X11 libraries, so they must be present.
+      # The emulator runs headless, but the Linux build links the EGL, GLES,
+      # X11 and PulseAudio libraries, so they must be present.
       - name: Test
         run: |
           set -euo pipefail
-          sudo apt-get install -y --no-install-recommends libegl1 libgles2 libx11-6 >/dev/null
+          sudo apt-get install -y --no-install-recommends libegl1 libgles2 libx11-6 libxi6 libxcursor1 libpulse0 >/dev/null
           ctest --test-dir build/cc65/release -j "$(nproc)" --output-on-failure
 
       # Not zipped, so the download is the ROM file itself.
