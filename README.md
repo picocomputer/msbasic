@@ -42,6 +42,24 @@ dialect 5 takes them as typed.
 - When a dialect can't be loaded, BASIC says `Unable to load dialect
   <label>` and carries on in the one it was running.
 
+## Errors
+
+Errors carry GW-BASIC's numbers and words. Dialect 5 prints them as
+GW-BASIC does (`Division by zero in 20`, prompt `Ok`); dialect 4 prints
+them the old way (`?DIVISION BY ZERO ERROR IN 20`, prompt `OK`).
+
+```basic
+ON ERROR GOTO <line>    : trap errors; ON ERROR GOTO 0 stops trapping
+RESUME [0 | NEXT | <line>]
+ERROR <n>               : raise error n, 1 to 255
+ERR, ERL                : the last error's number and line (65535: typed)
+```
+
+In dialect 5, as in GW-BASIC, division by zero and overflow are trapped
+when `ON ERROR` is set; otherwise BASIC prints the message, uses the
+largest number of the right sign and goes on. In dialect 4 they are
+ordinary errors.
+
 ## File I/O
 
 Up to sixteen files may be open at once. Logical file numbers (lfn) are integers in the range `0..15`.

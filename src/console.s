@@ -41,7 +41,7 @@ chrout_fd:
         ria_zxstack
         ply
         plx
-        jmp lsav_err_baddata
+        jmp lsav_err_devio
 @write_drop:
         tya
         ply

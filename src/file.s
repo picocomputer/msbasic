@@ -22,7 +22,7 @@
 ;   "rw" or "r+" → O_RDWR
 ;   "w+" → O_RDWR|O_CREAT|O_TRUNC
 ;   "a+" → O_RDWR|O_CREAT|O_APPEND
-; Anything else → ?FILE DATA ERROR.
+; Anything else → "Bad file mode".
 
 .segment "CODE"
 
@@ -32,10 +32,13 @@
 OPEN:
         jsr     GETBYT                  ; X = lfn
         cpx     #<__LFTAB_SIZE__
-        bcs     file_err                ; lfn out of range
+        bcs     file_err_num            ; lfn out of range
         lda     __LFTAB_START__,x
         cmp     #$FF
-        bne     file_err                ; slot already in use
+        beq     :+
+        ldx     #ERR_FILEOPEN           ; slot already in use
+        jmp     ERROR
+:
         phx                             ; stash lfn on the 6502 stack —
                                         ; CHARAC isn't safe (FRMEVL's
                                         ; STRLIT path writes $22 to it,
@@ -58,7 +61,10 @@ OPEN:
         jsr     CHRGOT
         beq     @default_mode           ; end of statement → default
         cmp     #','
-        bne     file_err_zx
+        beq     :+
+        ldx     #ERR_SYNTAX
+        jmp     file_err_zx
+:
         jsr     CHRGET                  ; advance past ','
         jsr     FRMEVL
         jsr     CHKSTR
@@ -68,7 +74,9 @@ OPEN:
 @default_mode:
         lda     #O_RDONLY
 @open:
+        pha                             ; the flags, for the error
         jsr     ria_open                ; consumes xstack on success or errno
+        ply                             ; (C kept)
         bcs     @open_failed
         tay                             ; save kernel fd; pla clobbers A
         pla                             ; A = lfn
@@ -77,17 +85,26 @@ OPEN:
         sta     __LFTAB_START__,x
         rts
 @open_failed:
-        pla                             ; drop the saved lfn
-        jmp     file_err
+        ; Until the OS's errno is mapped: a file opened to be read that
+        ; can't be is "File not found", as for LOAD; one to be made is
+        ; "Device I/O error". ERROR resets the stack.
+        ldx     #ERR_NOTFOUND
+        tya
+        and     #O_CREAT
+        beq     :+
+        ldx     #ERR_DEVIO
+:       jmp     ERROR
 
-file_err:
-        jmp     lsav_err_baddata        ; ?FILE DATA ERROR
+; A file number that is out of range or not open: "Bad file number".
+file_err_num:
+        ldx     #ERR_BADFILENUM
+        jmp     ERROR
 
-; Same destination, but first drains any pushed xstack bytes.
+; Error X, but first drains any pushed xstack bytes.
 ; Used by error paths between lsav_push_filename and ria_open.
 file_err_zx:
         ria_zxstack
-        jmp     lsav_err_baddata
+        jmp     ERROR
 
 ; ------------------------------------------------------------
 ; mode_to_flags
@@ -126,6 +143,7 @@ mode_to_flags:
         cmp     #'a'
         beq     @aplus
 @bad:
+        ldx     #ERR_BADMODE            ; GW-BASIC's "Bad file mode"
         jmp     file_err_zx
 @rplus:
         lda     #O_RDWR
@@ -253,7 +271,7 @@ CHKIN:
         sta     getln_vec+1
         rts
 @bad:
-        jmp     file_err
+        jmp     file_err_num
 
 ; ============================================================
 ; CHKOUT — redirect output to lfn (X = lfn).
@@ -270,7 +288,7 @@ CHKOUT:
         sta     out_fd
         rts
 @bad:
-        jmp     file_err
+        jmp     file_err_num
 
 ; ============================================================
 ; CLRCH — restore default I/O routing.

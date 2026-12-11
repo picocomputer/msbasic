@@ -1,0 +1,12 @@
+H 13  30 
+A$=HI ERR 13  30 
+H 13  60 
+AFTER
+
+Ok
+H 13  65535 
+
+Ok
+CLEAN
+
+Ok

@@ -45,8 +45,8 @@ ria_close:
 ; ria_push_string
 ;   Evaluate the next BASIC expression as a string and push its
 ;   bytes onto RIA_XSTACK in reverse order. Trailing 0 comes
-;   from short-stacking past the bottom. Errors (?FILE DATA)
-;   on empty string or non-string type via lsav_err_baddata.
+;   from short-stacking past the bottom. Errors: "Bad file name"
+;   on an empty string, type mismatch on a number.
 ;   Trashes A/X/Y.
 ; ------------------------------------------------------------
 ria_push_string:
@@ -54,8 +54,9 @@ ria_push_string:
         jsr     CHKSTR
         jsr     FREFAC                 ; A=length, INDEX=ptr to bytes
         tay
-        jeq     lsav_err_baddata       ; empty string ⇒ error. jeq, not beq:
-                                       ; target's in CODE, out of branch range.
+        bne     @push_loop
+        ldx     #ERR_BADNAME           ; empty name: GW-BASIC's "Bad file name"
+        jmp     ERROR
 @push_loop:
         dey
         lda     (INDEX),y

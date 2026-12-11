@@ -23,7 +23,12 @@ COLD_START:
         ; CURLIN+1 = $FF marks direct mode; otherwise error handling
         ; would print bogus line numbers from ZP garbage on cold boot.
         lda #$FF
+        sta CURLIN
         sta CURLIN+1
+        stz ERRNUM                ; ERR; CLEARC (from SCRTCH) does the rest
+.if DIALECT = 5
+        stz ovf_mode
+.endif
 
         ; JMPADRS is a 3-byte ZP trampoline UNARY uses for function
         ; dispatch (eval.s patches +1/+2, calls jsr JMPADRS). Seed +0
@@ -252,7 +257,8 @@ COLD_START:
 @argv_open_failed:
         lda DEST+1                ; no autorun asset is not an error
         beq @argv_skip_load
-        jmp lsav_err_baddata      ; "?FILE DATA ERROR" then OK
+        ldx #ERR_NOTFOUND         ; the file named to run is missing
+        jmp ERROR
 
 QT_AUTORUN:
         .byte   "ROM:AUTORUN.BAS", 0

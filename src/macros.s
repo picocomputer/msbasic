@@ -82,21 +82,37 @@ DUMMY_B_START:
         NUM_TOKENS := <(*-DUMMY_A_START)
 .endmacro
 
-; Error messages. An error code is the position of its message in the
-; table: 0 for the first, 1 for the second. ERROR walks the table to
-; find the text, so the table may be any size and hold 256 messages.
+; Error messages. A message's entry is its error number, the GW-BASIC
+; number, then its words with bit 7 set on the last byte; a 0 ends the
+; table. Bit 7 of the number byte is set when the words end in "error",
+; so dialect 4, which adds " ERROR" to the words, knows to leave it off.
+; A number with no entry prints as "Unprintable error", as in GW-BASIC.
 .macro init_error_table
         .segment "ERROR"
 ERROR_MESSAGES:
-        ERROR_COUNT .set 0
 .endmacro
 
-.macro define_error code, msg
+.macro define_error code, num, msg
         .segment "ERROR"
-        code = ERROR_COUNT
-        ERROR_COUNT .set ERROR_COUNT + 1
-        .assert ERROR_COUNT <= 256, error, "more than 256 error messages"
+        .ifnblank code
+            code = num
+        .endif
+        .assert num > 0 && num < $80, error, "error numbers are 1..127"
+        .if .strlen(msg) >= 5
+            .if (.strat(msg, .strlen(msg)-5) | $20) = 'e' && (.strat(msg, .strlen(msg)-4) | $20) = 'r' && (.strat(msg, .strlen(msg)-3) | $20) = 'r' && (.strat(msg, .strlen(msg)-2) | $20) = 'o' && (.strat(msg, .strlen(msg)-1) | $20) = 'r'
+                .byte   num | $80
+            .else
+                .byte   num
+            .endif
+        .else
+            .byte   num
+        .endif
         htasc msg
+.endmacro
+
+.macro end_error_table
+        .segment "ERROR"
+        .byte   0
 .endmacro
 
 ;---------------------------------------------

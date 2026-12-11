@@ -1,40 +1,40 @@
 HELLO
 
-OK
+Ok
 ABC
 
-OK
+Ok
           
 
-OK
+Ok
 SPACES  KEPT  |
 
-OK
+Ok
 NO CLOSING QUOTE
 
-OK
+Ok
 ABC
 
-OK
+Ok
 <EMPTY>
 
-OK
+Ok
  0 
 
-OK
+Ok
  0 
 
-OK
+Ok
 lower case typed
 
-OK
+Ok
 TEXT IN PROGRAM
 UNCLOSED IN PROGRAM
 
-OK
+Ok
 30 C$="PRINT FOR TO GOTO":PRINT C$;LEN(C$)
 
-OK
+Ok
 PRINT FOR TO GOTO 17 
 
-OK
+Ok

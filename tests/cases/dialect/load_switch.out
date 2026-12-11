@@ -10,15 +10,15 @@ Picocomputer BASIC VERSION
 Microsoft BASIC 5 compatible with singles (5S)
 N Bytes free
 
-OK
+Ok
 10 PRINT "HELLO FROM FIVE"
 
-OK
+Ok
 Typed in five
 
-OK
+Ok
 
-OK
+Ok
 REM Picocomputer 6502 BASIC dialect 5S
 
-OK
+Ok

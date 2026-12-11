@@ -17,8 +17,9 @@
 
 .segment "CODE"
 
-lsav_err_baddata:
-        ldx     #ERR_BADDATA
+; A file error with no more to say: GW-BASIC's "Device I/O error".
+lsav_err_devio:
+        ldx     #ERR_DEVIO
         jmp     ERROR
 
 ; ============================================================
@@ -31,7 +32,7 @@ SAVE:
         jsr     ria_push_string
         lda     #O_WRONLY | O_CREAT | O_TRUNC
         jsr     ria_open
-        bcs     lsav_err_baddata
+        bcs     lsav_err_devio
         sta     lsav_fd
         sta     out_fd                 ; redirect CHROUT to the file
         jsr     dialect_save_line      ; REM ... dialect <label>
@@ -56,7 +57,7 @@ SAVE:
         stz     lsav_fd
         jsr     ria_close
         cpx     #$FF
-        beq     lsav_err_baddata       ; flush failed ⇒ file truncated
+        beq     lsav_err_devio         ; flush failed ⇒ file truncated
         rts
 
 ; ============================================================
@@ -131,7 +132,10 @@ lsav_load:
         jsr     ria_push_string
         lda     #O_RDONLY
         jsr     ria_open
-        jcs     lsav_err_baddata       ; STKINI in ERROR drops the byte
+        bcc     :+
+        ldx     #ERR_NOTFOUND          ; the stack is reset by the error
+        jmp     ERROR
+:
         sta     lsav_fd
         pla
         sta     auto_run
@@ -151,7 +155,7 @@ lsav_load:
         jmp     L2351                  ; into the interpreter input loop
 
 ; ============================================================
-; lsav_load_err — abort an in-progress LOAD due to bad data
+; lsav_load_err — abort an in-progress LOAD with error X
 ; (line >255 chars, or a non-numbered line — both indicate either
 ; a corrupt save file or a stray text file). Closes the fd,
 ; restores the default GETLN, clears the LOAD-active flag, and
@@ -160,16 +164,17 @@ lsav_load:
 ; STKINI inside ERROR resets SP, so we don't bother cleaning up
 ; whatever the caller pushed on entry.
 ; ============================================================
-lsav_load_err:
+lsav_load_err:                         ; X = the error
+        phx
         lda     lsav_fd
         jsr     ria_close
+        plx
         lda     #<CHRIN
         sta     getln_vec
         lda     #>CHRIN
         sta     getln_vec+1
         stz     lsav_fd
         stz     auto_run               ; cancel any pending auto-run
-        ldx     #ERR_BADDATA
         jmp     ERROR
 
 ; ============================================================
@@ -227,6 +232,7 @@ lsav_load_chrin:
 
 @too_long:
 @read_err:
+        ldx     #ERR_DEVIO
         bra     lsav_load_err          ; STKINI in ERROR resets SP
 
 @eof:

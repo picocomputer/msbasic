@@ -1,6 +1,6 @@
 # Dialect 4 upper-cases typed letters, and keeps doing so after a reset of
 # the 6502 (the monitor's RESET), which clears the line editor's setting.
-wait "OK\r\n"
+wait "Ok\r\n"
 type "NEW DIALECT 4S\r"
 wait "BYTES FREE\r\n"
 wait "OK\r\n"

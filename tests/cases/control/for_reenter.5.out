@@ -1,0 +1,15 @@
+I= 1 
+I= 2 
+I= 1 
+I= 2 
+C= 5 
+SUB I= 1 
+SUB I= 2 
+
+Ok
+
+Ok
+INNER I= 7 
+
+NEXT without FOR in 30
+Ok

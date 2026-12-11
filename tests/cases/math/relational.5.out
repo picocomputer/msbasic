@@ -1,0 +1,38 @@
+EQ-1  0 
+
+Ok
+NE-1  0 -1 
+
+Ok
+LT-1  0  0 
+
+Ok
+GT-1  0  0 
+
+Ok
+LE-1 -1  0 -1 
+
+Ok
+GE-1 -1  0 -1 
+
+Ok
+NEG-1 -1  0 
+
+Ok
+FRAC-1 -1 
+
+Ok
+ARITH-1 -1 -3 -2 
+
+Ok
+STR-1 -1 -1  0 
+
+Ok
+NONZERO TRUE
+
+Ok
+
+Ok
+FRACTION TRUE
+
+Ok

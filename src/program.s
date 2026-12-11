@@ -1,66 +1,112 @@
 .segment "CODE"
 
-; Returns the next byte of the error message table in A and steps
-; INDEX past it. Carry is set on the last byte of a message.
-error_getc:
-        ldy     #$00
-        lda     (INDEX),y
-        inc     INDEX
-        bne     :+
-        inc     INDEX+1
-:       cmp     #$80
-        rts
-
 MEMERR:
         ldx     #ERR_MEMFULL
 
 ; ----------------------------------------------------------------------------
 ; HANDLE AN ERROR
 ;
-; (X)=ERROR CODE: POSITION OF THE MESSAGE IN THE TABLE
-; (ERRFLG) > 128 IF "ON ERR" TURNED ON
-; (CURLIN+1) = $FF IF IN DIRECT MODE
+; (X) = ERROR NUMBER, AS GW-BASIC NUMBERS THEM
+;
+; As GW-BASIC does it (GWMAIN.ASM, ERROR to ERRFIN): ERR = the number,
+; ERL = the current line (65535 for a direct statement). With a trap set
+; by ON ERROR GOTO, the error is trapped unless a handler is running
+; already (a direct statement's error is trapped even then, as GW-BASIC
+; has it): the stack goes back to where it was at the start of the
+; failing statement, so FOR and GOSUB survive, and the handler line
+; runs. Otherwise the message is printed and BASIC stops.
+; No push or JSR may come before the trap's txs: a RETURN WITHOUT GOSUB
+; has dropped the FOR frames above it from SP but not from memory.
 ; ----------------------------------------------------------------------------
 ERROR:
-        ; Tear down LOAD/SAVE state before any CHROUT: if LOAD was
-        ; feeding lines (e.g. OOMERR in NUMBERED_LINE) we need to
-        ; close the file and unhook getln_vec, otherwise RESTART
-        ; would loop right back into the file. lsav_panic is a
-        ; no-op when neither LOAD nor SAVE is active, and preserves
-        ; X (the error code) across the RIA close.
-        jsr     lsav_panic
-        lsr     Z14
-        lda     CURDVC    ; output
-        bmi     LC366     ; $FF = no redirect
-        jsr     CLRCH     ; otherwise redirect output back to screen
-        lda     #$FF
-        sta     CURDVC
-LC366:
-        jsr     CRDO
-        jsr     OUTQUES
-        ; Walk to message X: skip X messages, each ending at a byte
-        ; with bit 7 set. Nothing on the output path uses INDEX.
-        lda     #<ERROR_MESSAGES
-        sta     INDEX
-        lda     #>ERROR_MESSAGES
+        stx     ERRNUM
+        lda     val_end+1               ; VAL's FIN failed: put back the
+        beq     @fn                     ; byte after its string
+        lda     val_byte
+        sta     (val_end)
+        stz     val_end+1
+@fn:
+        ldx     FNSTK                   ; FN calls the error cut short:
+        beq     @fndone                 ; their parameters get back the
+@frame:                                 ; values they had (frame at SP+1:
+        lda     $0102,x                 ; outer FNSTK, the variable's
+        sta     INDEX                   ; address, TXTPTR, the value)
+        lda     $0103,x
         sta     INDEX+1
-        txa
-        beq     L2329
-@skip:
-        jsr     error_getc
-        bcc     @skip
-        dex
-        bne     @skip
-L2329:
-        jsr     error_getc
-        php
-        and     #$7F
-        jsr     OUTDO
-        plp
-        bcc     L2329
+        lda     $0106,x
+        sta     (INDEX)
+        ldy     #$01
+        lda     $0107,x
+        sta     (INDEX),y
+        iny
+        lda     $0108,x
+        sta     (INDEX),y
+        iny
+        lda     $0109,x
+        sta     (INDEX),y
+        lda     $0101,x
+        tax
+        bne     @frame
+        stx     FNSTK
+@fndone:
+        lda     CURLIN
+        sta     ERRLIN
+        lda     CURLIN+1
+        sta     ERRLIN+1
+; Enter here with X = ERRNUM to raise ERR again at ERL: ON ERROR GOTO 0
+; in a handler stops with the error that ran it.
+ERRESM:
+        lda     TRAPPTR+1
+        beq     ERRFATAL                ; no trap
+        lda     ERRLIN
+        and     ERRLIN+1
+        inc     a
+        beq     @trap                   ; direct statement: trapped
+        bit     ONEFLG
+        bmi     ERRFATAL                ; in a handler already
+@trap:
+        ldx     SAVSTK
+        lda     ERRNUM
+        cmp     #ERR_MEMFULL            ; out of memory drops every FOR
+        bne     :+                      ; and GOSUB, as GW-BASIC's OMERR
+        ldx     #STACK_TOP              ; does, so the handler has room
+:       txs
+        jsr     err_clean
+        ldx     #TEMPST
+        stx     TEMPPT
+        stz     SUBFLG
+        stz     input_fin_sp
+.if DIALECT = 5
+        stz     ovf_mode
+.endif
+        dec     ONEFLG                  ; $FF: in the handler
+        lda     SAVTXT
+        sta     ERRTXT
+        lda     SAVTXT+1
+        sta     ERRTXT+1
+        lda     TRAPPTR
+        sta     TXTPTR
+        lda     TRAPPTR+1
+        sta     TXTPTR+1
+        jmp     NEWSTT
+
+ERRFATAL:
+        stz     ONEFLG
+        ldx     #TEMPST                 ; free the string temporaries: " ERROR"
+        stx     TEMPPT                  ; is printed with STROUT, which needs one
+        jsr     err_clean
+        jsr     CRDO
+.if DIALECT = 4
+        jsr     OUTQUES
+.endif
+        ldx     ERRNUM
+        jsr     err_words
         jsr     STKINI
-        lda     #<QT_ERROR
-        ldy     #>QT_ERROR
+        lda     ERRLIN                  ; " in" the line ERL names
+        sta     CURLIN
+        lda     ERRLIN+1
+        sta     CURLIN+1
+        bra     PRINT_LINNUM
 
 ; ----------------------------------------------------------------------------
 ; PRINT STRING AT (Y,A)
@@ -69,6 +115,7 @@ L2329:
 ; ----------------------------------------------------------------------------
 PRINT_ERROR_LINNUM:
         jsr     STROUT
+PRINT_LINNUM:
         ldy     CURLIN+1
         iny
         beq     RESTART
@@ -98,6 +145,7 @@ L2351:
         tax
         beq     L2351
         ldx     #$FF
+        stx     CURLIN
         stx     CURLIN+1
         bcc     NUMBERED_LINE
         ; First non-space char isn't a digit. If LOAD is feeding lines,
@@ -108,6 +156,12 @@ L2351:
         jne     dialect_load_line
         jsr     dialect_new             ; NEW DIALECT is typed-only
         jsr     PARSE_INPUT_LINE
+        lda     TXTPTR                  ; the first statement of a typed
+        sta     SAVTXT                  ; line skips NEWSTT, so note its
+        lda     TXTPTR+1                ; start here (see NEWSTT)
+        sta     SAVTXT+1
+        tsx
+        stx     SAVSTK
         jmp     NEWSTT2
 
 ; ----------------------------------------------------------------------------
@@ -115,6 +169,10 @@ L2351:
 ; ----------------------------------------------------------------------------
 NUMBERED_LINE:
         stz     lsav_first              ; a file's dialect line comes first
+        stz     TRAPPTR+1               ; entering a line clears the trap
+        stz     ONEFLG                  ; (CLEARC), so its errors, such as
+                                        ; a bad line number, are not
+                                        ; trapped: no statement ran
         jsr     LINGET
         jsr     PARSE_INPUT_LINE
         sty     EOLPNTR
@@ -526,6 +584,10 @@ SETPTRS:
 CLEAR:
         bne     L256A
 CLEARC:
+        stz     TRAPPTR+1               ; as GW-BASIC's CLEARC: no trap,
+        stz     ONEFLG                  ; no handler, ERL = 0; ERR stays
+        stz     ERRLIN
+        stz     ERRLIN+1
         jsr     close_all_files
         lda     #<MEMTOP
         ldy     #>MEMTOP
@@ -549,8 +611,13 @@ STKINI:
         pha                       ; push return-high
         phy                       ; push return-low (was tya; pha)
         stz     OLDTEXT+1
+        stz     FNSTK
+        stz     val_end+1
         stz     SUBFLG
         stz     input_fin_sp      ; no INPUT is parsing a reply now
+.if DIALECT = 5
+        stz     ovf_mode          ; every overflow message prints again
+.endif
 L256A:
         rts
 
@@ -689,3 +756,84 @@ L25FD:
         bmi     L25CA
         jsr     OUTDO
         bra     L25FD
+
+; ----------------------------------------------------------------------------
+; err_words — print the words of error X: dialect 5 as the table has
+; them, dialect 4 in upper case followed by " ERROR" unless they end in
+; "error". A number with no words prints as "Unprintable error". Nothing
+; on the output path uses INDEX.
+err_words:
+        txa
+        bmi     @unprintable            ; no number above 127 has words
+@search:
+        lda     #<ERROR_MESSAGES
+        sta     INDEX
+        lda     #>ERROR_MESSAGES
+        sta     INDEX+1
+@entry:
+        lda     (INDEX)                 ; the number byte
+        beq     @unprintable            ; end of the table
+        txa
+        eor     (INDEX)
+        asl     a                       ; drop the "ends in error" bit
+        beq     @found
+@skip:
+        jsr     @step                   ; past the number, then the words
+        lda     (INDEX)
+        bpl     @skip
+        jsr     @step
+        bra     @entry
+@unprintable:
+        ldx     #ERR_UNPRINT
+        bra     @search
+@found:
+        lda     (INDEX)
+        pha                             ; bit 7: the words end in "error"
+@char:
+        jsr     @step
+        lda     (INDEX)
+        and     #$7F
+.if DIALECT = 4
+        cmp     #'a'
+        bcc     :+
+        cmp     #'z'+1
+        bcs     :+
+        and     #$DF
+:
+.endif
+        jsr     OUTDO
+        lda     (INDEX)
+        bpl     @char
+        pla
+.if DIALECT = 4
+        bmi     @done
+        lda     #<QT_ERROR
+        ldy     #>QT_ERROR
+        jmp     STROUT
+.endif
+@done:
+        rts
+@step:
+        inc     INDEX
+        bne     :+
+        inc     INDEX+1
+:       rts
+
+; ----------------------------------------------------------------------------
+; err_clean — put I/O back to the terminal after an error: tear down
+; LOAD/SAVE (if LOAD was feeding lines, e.g. OUT OF MEMORY in
+; NUMBERED_LINE, close the file and unhook getln_vec, or RESTART would
+; loop right back into the file), and end any redirect of output
+; (PRINT#, CMD) or input (INPUT#, GET#). Files stay open.
+; ----------------------------------------------------------------------------
+err_clean:
+        ria_zxstack                     ; bytes pushed for an OS call the
+                                        ; error cut short (OPEN's name)
+        jsr     lsav_panic
+        lsr     Z14
+        lda     CURDVC
+        bmi     :+                      ; $FF = no redirect
+        jsr     CLRCH
+        lda     #$FF
+        sta     CURDVC
+:       rts

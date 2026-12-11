@@ -1,0 +1,46 @@
+MISSING FILE
+
+File not found
+Ok
+LFN 16
+
+Bad file number
+Ok
+BAD MODE
+
+Bad file mode
+Ok
+IN USE
+
+File already open
+Ok
+PRINT# UNOPENED
+
+Bad file number
+Ok
+INPUT# UNOPENED
+
+Bad file number
+Ok
+GET# UNOPENED
+
+Illegal direct
+Ok
+CLOSE UNOPENED
+
+Ok
+LOAD MISSING
+
+File not found
+Ok
+WRITE TEXT
+
+Ok
+
+Device I/O error in 20
+Ok
+
+Ok
+
+Bad file number in 10
+Ok

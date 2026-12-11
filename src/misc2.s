@@ -124,15 +124,21 @@ L3219:
         pha
         lda     VARPNT
         pha
+        lda     FNSTK           ; link the frame, so that an error can
+        pha                     ; put the parameter back (see ERROR)
+        tsx
+        stx     FNSTK
         jsr     FRMNUM
+        jsr     CHRGOT          ; junk after the body: the frame is still
+        beq     L324A           ; linked, so ERROR puts the parameter back
+        jmp     SYNERR
+L324A:
+        pla
+        sta     FNSTK
         pla
         sta     FNCNAM
         pla
         sta     FNCNAM+1
-        jsr     CHRGOT
-        beq     L324A
-        jmp     SYNERR
-L324A:
         pla
         sta     TXTPTR
         pla

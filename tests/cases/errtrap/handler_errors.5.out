@@ -1,0 +1,74 @@
+HANDLER 11 
+
+Illegal function call in 100
+Ok
+ 5  100 
+
+Ok
+HANDLER 11 
+
+Illegal function call in 100
+Ok
+
+Ok
+GIVE UP
+
+Division by zero in 20
+Ok
+ 11  20 
+
+Ok
+Division by zero
+
+Ok
+
+Ok
+OFF
+Division by zero
+NOT REACHED
+
+Ok
+
+Ok
+
+Undefined line number in 10
+Ok
+
+Ok
+GO TO WORKS
+
+Ok
+
+Ok
+NEW TRAP
+SECOND HANDLER
+
+Ok
+
+Ok
+
+RESUME without error in 10
+Ok
+
+RESUME without error
+Ok
+
+Ok
+
+Undefined line number in 100
+Ok
+
+Syntax error in 100
+Ok
+
+Ok
+
+Syntax error in 10
+Ok
+
+Syntax error in 10
+Ok
+TRAPPED 7 
+
+Out of memory in 10
+Ok

@@ -1,6 +1,123 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
+; "ON ERROR GOTO" STATEMENT (GW-BASIC's ONGOTO). "GO TO" is taken too.
+; A line sets the trap: its address less 1, a TXTPTR for NEWSTT, so a
+; missing line is an error now. 0 clears it, and in a handler stops with
+; the error that ran the handler.
+; ----------------------------------------------------------------------------
+ON_ERROR:
+        jsr     CHRGET
+        cmp     #TOKEN_GO
+        bne     @goto
+        jsr     CHRGET
+        lda     #TOKEN_TO
+        .byte   $2C
+@goto:
+        lda     #TOKEN_GOTO
+        jsr     SYNCHR
+        jsr     LINGET
+        lda     LINNUM
+        ora     LINNUM+1
+        beq     @off
+        jsr     FNDLIN
+        bcc     JUNDERR
+        lda     LOWTR           ; C=1
+        sbc     #$01
+        sta     TRAPPTR
+        lda     LOWTR+1
+        sbc     #$00
+        sta     TRAPPTR+1
+        rts
+@off:
+        stz     TRAPPTR+1
+        bit     ONEFLG
+        bpl     @rts
+        ldx     ERRNUM
+        jmp     ERRESM
+@rts:
+        rts
+JUNDERR:
+        jmp     UNDERR
+
+; ----------------------------------------------------------------------------
+; "RESUME" STATEMENT (GW-BASIC's RESUME): only in a handler. ERR goes
+; back to 0.
+;   RESUME, RESUME 0   run the failing statement again
+;   RESUME NEXT        go on after it
+;   RESUME line        go on at the line
+; ----------------------------------------------------------------------------
+RESUME:
+        bit     ONEFLG
+        bmi     @ok
+        ldx     #ERR_RESUMEWO
+        jmp     ERROR
+@ok:
+        stz     ERRNUM
+        cmp     #TOKEN_NEXT
+        beq     @next
+        jsr     CHRGOT
+        jsr     LINGET
+        jsr     CHRGOT
+        bne     JSYNERR
+        lda     LINNUM
+        ora     LINNUM+1
+        beq     @again
+        jsr     GOTO_LINNUM     ; a missing line is fatal: still in the
+        stz     ONEFLG          ; handler, so it can't loop
+        rts
+@next:
+        jsr     CHRGET
+        bne     JSYNERR
+        jsr     @again
+        ; ERRTXT is at the ":" or the line's end before the statement;
+        ; a line's end is followed by its link and number.
+        ldy     #$01
+        lda     (TXTPTR)
+        bne     @skip
+        ldy     #$05
+@skip:
+        jsr     ADDON
+        jmp     DATA            ; to the end of the statement
+@again:
+        ; A typed line's first statement starts after the byte before
+        ; INBUF (INPUT's ","), so NEWSTT must find a ":" there.
+        lda     #':'
+        sta     __INBUF1_START__
+        stz     ONEFLG
+        lda     ERRTXT
+        sta     TXTPTR
+        lda     ERRTXT+1
+        sta     TXTPTR+1
+        lda     ERRLIN          ; as GW-BASIC: CURLIN = ERL
+        sta     CURLIN
+        lda     ERRLIN+1
+        sta     CURLIN+1
+        rts
+JSYNERR:
+        jmp     SYNERR
+
+; ----------------------------------------------------------------------------
+; "ERROR" STATEMENT: raise error n. Dialect 5 takes 1 to 255, as
+; GW-BASIC's ERRORS does; dialect 4 0 to 255, as the Altair BASIC 4.0
+; manual has it ("less than zero or greater than 255 ... ILLEGAL
+; FUNCTION CALL").
+; ----------------------------------------------------------------------------
+ERRSTMT:
+        jsr     GETBYT
+        bne     @rts            ; not the end: NEWSTT finds the junk
+.if DIALECT = 5
+        txa
+        bne     :+
+        jmp     IQERR
+:
+.endif
+        jmp     ERROR
+@rts:
+        rts
+
+
+; ----------------------------------------------------------------------------
 ; "RUN" COMMAND
 ; ----------------------------------------------------------------------------
 RUN:
@@ -44,6 +161,7 @@ L27E9:
 ; ----------------------------------------------------------------------------
 GOTO:
         jsr     LINGET
+GOTO_LINNUM:
         jsr     REMN
         lda     CURLIN+1
         cmp     LINNUM+1
@@ -181,6 +299,8 @@ L2895:
 ; ON <EXP> GOSUB <LIST>
 ; ----------------------------------------------------------------------------
 ON:
+        cmp     #TOKEN_ERROR
+        jeq     ON_ERROR
         jsr     GETBYT
         pha
         cmp     #TOKEN_GOSUB
@@ -201,3 +321,4 @@ L28AC:
         pla
 L28B7:
         rts
+

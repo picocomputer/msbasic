@@ -3,9 +3,9 @@
 30 REM lower Case
 40 A=1:A=2:PRINT A;A
 
-OK
+Ok
 lower
 Mixed Case
  2  2 
 
-OK
+Ok

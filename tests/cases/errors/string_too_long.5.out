@@ -1,0 +1,24 @@
+CONCAT
+
+String too long
+Ok
+ 128 
+
+Ok
+255 OK 255 
+
+Ok
+256
+
+String too long
+Ok
+IN PRINT
+
+String too long
+Ok
+
+String too long in 30
+Ok
+ 128  254 
+
+Ok

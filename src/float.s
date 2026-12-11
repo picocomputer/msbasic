@@ -220,18 +220,101 @@ INCREMENT_FAC_MANTISSA:
         inc     FAC+1
 RTS12:
         rts
+; ----------------------------------------------------------------------------
+; OVERFLOW: reached where an rts goes back to whoever asked for the
+; arithmetic (JOVP has dropped a level where there is one).
+; Armed by INPUT around FIN (input.s L2B34): drop FIN's frames and go to
+; RESPERR, which asks again with ?REDO FROM START, or raises an error
+; when I/O is redirected (INPUT#, CMD).
+; Dialect 4: otherwise an error, as Altair BASIC had it. Dialect 5, as
+; GW-BASIC's OVFLS: an error if ON ERROR is set, else print "Overflow"
+; and go on with the largest number of the right sign. X, Y and INDEX
+; are kept: ROUND_FAC's callers need them.
+; ----------------------------------------------------------------------------
 OVERFLOW:
-        ; Armed by INPUT around FIN (input.s L2B34): drop FIN's frames
-        ; and go to RESPERR, which asks again with ?REDO FROM START, or
-        ; raises ?FILE DATA when I/O is redirected (INPUT#, CMD).
-        ldx     input_fin_sp
+.if DIALECT = 5
+        phx
+        phy
+        ldx     #ERR_OVERFLOW
+        jsr     fp_report
+.else
+        ldx     #ERR_OVERFLOW
+.endif
+        lda     input_fin_sp
         beq     @error
+        tax
         txs
         stz     input_fin_sp
+.if DIALECT = 5
+        stz     ovf_mode
+.endif
         jmp     RESPERR
 @error:
-        ldx     #ERR_OVERFLOW
+.if DIALECT = 5
+        jsr     fp_saturate
+        ply
+        plx
+        rts
+.else
         jmp     ERROR
+.endif
+
+.if DIALECT = 5
+; ----------------------------------------------------------------------------
+; fp_report — GW-BASIC's DV010 for error X (overflow or division by
+; zero): with ON ERROR set, raise the error; else print the words on the
+; terminal, once only when ovf_mode asks for that, and return.
+; ----------------------------------------------------------------------------
+fp_report:
+        lda     TRAPPTR+1
+        beq     :+
+        jmp     ERROR
+:       lda     ovf_mode
+        cmp     #$02
+        beq     @done           ; printed once already
+        lsr     a
+        bcc     :+
+        lda     #$02            ; once-only: no more after this one
+        sta     ovf_mode
+:       lda     INDEX
+        pha
+        lda     INDEX+1
+        pha
+        lda     out_fd          ; to the terminal, even in PRINT# or CMD
+        pha
+        lda     POSX
+        pha
+        lda     tty_fd
+        sta     out_fd
+        jsr     err_words
+        jsr     CRDO
+        pla
+        tax                     ; POSX of the redirected output
+        pla
+        sta     out_fd
+        cmp     tty_fd
+        beq     :+              ; not redirected: CRDO set POSX
+        stx     POSX
+:       pla
+        sta     INDEX+1
+        pla
+        sta     INDEX
+@done:
+        rts
+
+; ----------------------------------------------------------------------------
+; fp_saturate — FAC = the largest number, sign as FACSIGN (GW-BASIC's
+; DOINF: "machine infinity").
+; ----------------------------------------------------------------------------
+fp_saturate:
+        lda     #$FF
+        sta     FAC
+        sta     FAC+1
+        sta     FAC+2
+        sta     FAC+3
+        stz     FACEXTENSION
+        rts
+.endif
 
 ; ----------------------------------------------------------------------------
 ; SHIFT 1,X THRU 3,X RIGHT
@@ -434,7 +517,7 @@ ADD_EXPONENTS1:
         clc
         adc     FAC
         bcc     L393C
-        bmi     JOV
+        bmi     JOVS
         clc
         .byte   $2C
 L393C:
@@ -456,7 +539,7 @@ L3947:
 OUTOFRNG:
         lda     FACSIGN
         eor     #$FF
-        bmi     JOV
+        bmi     JOVP
 
 ; ----------------------------------------------------------------------------
 ; POP RETURN ADDRESS AND SET FAC=0
@@ -465,6 +548,15 @@ ZERO:
         pla
         pla
         jmp     ZERO_FAC
+; Overflow in ADD_EXPONENTS: the sign is SGNCPR's. It and OUTOFRNG are
+; called by FMULT, FDIV and EXP: drop that return, so OVERFLOW returns
+; from FMULT, FDIV or EXP.
+JOVS:
+        lda     SGNCPR
+        sta     FACSIGN
+JOVP:
+        pla
+        pla
 JOV:
         jmp     OVERFLOW
 
@@ -583,9 +675,19 @@ L39F6:
         sta     FACEXTENSION
         plp
         jmp     COPY_RESULT_INTO_FAC
+; Division by zero. Dialect 5, as GW-BASIC's DIV0S: an error if ON ERROR
+; is set, else print "Division by zero" and go on with the largest
+; number, sign as the dividend's.
 L3A02:
         ldx     #ERR_ZERODIV
+.if DIALECT = 5
+        jsr     fp_report
+        lda     ARGSIGN
+        sta     FACSIGN
+        jmp     fp_saturate
+.else
         jmp     ERROR
+.endif
 
 ; ----------------------------------------------------------------------------
 ; COPY RESULT INTO FAC MANTISSA, AND NORMALIZE
@@ -904,6 +1006,18 @@ RTS17:
 ; (A) = FIRST CHAR, C=0 IF DIGIT.
 ; ----------------------------------------------------------------------------
 FIN:
+.if DIALECT = 5
+        ; As GW-BASIC's FIN: a number too big prints "Overflow" once
+        ; however many times it overflows. pha/pla keep A and C.
+        pha
+        lda     #$01
+        sta     ovf_mode
+        pla
+        jsr     FIN0
+        stz     ovf_mode
+        rts
+FIN0:
+.endif
         ldy     #$00
         ldx     #SERLEN-TMPEXP
 L3B6F:
@@ -1025,9 +1139,13 @@ GETEXP:
         cmp     #10 ; MAX_EXPON
         bcc     L3C2C
         lda     #$64
+.if DIALECT = 5
+        bra     L3C3A           ; 1E100: overflows, so 100 is plenty
+.else
         bit     EXPSGN
         bmi     L3C3A
         jmp     OVERFLOW
+.endif
 L3C2C:
         asl     a
         asl     a
@@ -1322,8 +1440,22 @@ FPWRT:
         beq     EXP
         lda     ARG
         bne     L3DD5
+        ; 0 ^ y: 0, but division by zero for y < 0, as Altair BASIC 4.0
+        ; and GW-BASIC both have it (GW-BASIC: positive "infinity").
+        bit     FACSIGN
+        bmi     :+
         jmp     STA_IN_FAC_SIGN_AND_EXP
+:       stz     ARGSIGN
+        jmp     L3A02
 L3DD5:
+.if DIALECT = 5
+        lda     #$01            ; one overflow message at most, as
+        sta     ovf_mode        ; GW-BASIC's FPWR
+        jsr     L3DD6
+        stz     ovf_mode
+        rts
+L3DD6:
+.endif
         ldx     #TEMP3
         ldy     #$00
         jsr     STORE_FAC_AT_YX_ROUNDED

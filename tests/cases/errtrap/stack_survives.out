@@ -1,0 +1,47 @@
+-1 E 11  20 
+ 1 
+ 1  1 E 11  500 
+ 1  2  10 
+ 2  1 E 11  500 
+ 2  2  10 
+LOOPS DONE
+
+OK
+
+OK
+BACK FROM GOSUB
+
+OK
+
+OK
+IN 1 
+DONE
+
+OK
+
+OK
+ERR 1 
+AT 30
+
+OK
+
+OK
+R 3 R 3 LOOP DONE
+
+OK
+
+OK
+I= 4 
+RETURNED TO 20
+
+OK
+
+OK
+SUB 1 
+HANDLER GOSUB
+K 1 K 2 
+SUB 2 
+SUB 3 
+DONE
+
+OK

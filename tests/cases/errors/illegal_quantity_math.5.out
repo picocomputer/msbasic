@@ -1,0 +1,32 @@
+SQR(-1)
+
+Illegal function call
+Ok
+LOG(0)
+
+Illegal function call
+Ok
+LOG(-1)
+
+Illegal function call
+Ok
+(-8)^(1/3)
+
+Illegal function call
+Ok
+A%=32768
+
+Illegal function call
+Ok
+A%=-32769
+
+Illegal function call
+Ok
+OK A%=-32768
+-32768 
+
+Ok
+(-8)^3 OK
+-512 
+
+Ok

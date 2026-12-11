@@ -12,27 +12,26 @@
 ; and continues.
 ;
 ; A numeric reply too big for a float, like 1E39, also prints
-; "?REDO FROM START" instead of stopping with ?OVERFLOW ERROR (see
-; L2B34 and OVERFLOW). READ keeps ?OVERFLOW; INPUT# and INPUT under
-; CMD get ?FILE DATA, as for a malformed number.
+; "?REDO FROM START" instead of stopping with an overflow error (see
+; L2B34 and OVERFLOW); dialect 5 prints "Overflow" first, as GW-BASIC
+; does, or traps it when ON ERROR is set. READ keeps the overflow;
+; INPUT# and INPUT under CMD get "Device I/O error", as for a
+; malformed number.
 
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
-; INPUT CONVERSION ERROR: illegal char in numeric field. Distinguishes
-; INPUT (?REDO FROM START), READ (line number from DATA), and GET
-; (line number = $FFxx so SYNERR doesn't print a real line).
+; INPUT CONVERSION ERROR: illegal char in numeric field. INPUT asks
+; again (?REDO FROM START). READ gives a syntax error in the DATA line,
+; as GW-BASIC's DATSNE does: ERL is the DATA line. GET gives it in the
+; GET's line, so that a trap and ERL see a real line.
 ; ----------------------------------------------------------------------------
 INPUTERR:
         lda     INPUTFLG
         beq     RESPERR             ; INPUT path
-        bmi     L2A63               ; READ path
-        ldy     #$FF                ; GET path
-        bne     L2A67
-L2A63:
-        lda     Z8C
+        bpl     SYNERR4             ; GET path
+        lda     Z8C                 ; READ path
         ldy     Z8C+1
-L2A67:
         sta     CURLIN
         sty     CURLIN+1
 SYNERR4:
@@ -41,14 +40,18 @@ SYNERR4:
 RESPERR:
         lda     CURDVC
         bmi     LCA8F             ; $FF = no redirect → reprompt
-        ldx     #ERR_BADDATA
-        jmp     ERROR
+        ldx     #ERR_DEVIO          ; INPUT# or INPUT under CMD
+        lda     Z96
+        and     #$02
+        beq     :+
+        ldx     #ERR_INPAST         ; a number wanted at the end of the
+:       jmp     ERROR               ; file: GW-BASIC's "Input past end"
 LCA8F:
         lda     #<ERRREENTRY
         ldy     #>ERRREENTRY
         jsr     STROUT
-        lda     OLDTEXT
-        ldy     OLDTEXT+1
+        lda     SAVTXT              ; the INPUT statement again
+        ldy     SAVTXT+1
         sta     TXTPTR
         sty     TXTPTR+1
         rts
@@ -329,9 +332,18 @@ L2BA1:
         rts
 
 ; ----------------------------------------------------------------------------
+.if DIALECT = 4
 ERREXTRA:
         .byte   "?EXTRA IGNORED"
         .byte   $0D,$0A,$00
 ERRREENTRY:
         .byte   "?REDO FROM START"
         .byte   $0D,$0A,$00
+.else
+ERREXTRA:
+        .byte   "?Extra ignored"
+        .byte   $0D,$0A,$00
+ERRREENTRY:
+        .byte   "?Redo from start"
+        .byte   $0D,$0A,$00
+.endif

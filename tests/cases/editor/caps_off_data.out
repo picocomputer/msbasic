@@ -3,8 +3,8 @@
 30 REM Rem Kept
 40 X = 1:PRINT "x";X
 
-OK
+Ok
 ABC|Def|GHI|MIXED CASE
 x 1 
 
-OK
+Ok

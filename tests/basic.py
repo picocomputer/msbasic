@@ -287,11 +287,9 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
 
 def after_banner(text):
     """<text> after the first OK line, the end of the banner."""
-    for ok in (b"OK\r\n", b"OK\n"):
-        at = text.find(ok)
-        if at >= 0:
-            return text[at + len(ok):]
-    return text
+    # Dialect 4 prompts "OK", dialect 5 "Ok", as GW-BASIC.
+    m = re.search(rb"(?m)^O[Kk]\r?\n", text)
+    return text[m.end():] if m else text
 
 
 def show(data):

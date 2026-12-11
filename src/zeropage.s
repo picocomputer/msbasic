@@ -111,3 +111,22 @@ auto_run:      .res 1   ; cold-boot auto-load + RUN state machine
                         ;   2..4 = post-EOF emitting "UN\r" through INLIN
                         ;          (the 'R' is emitted directly from
                         ;          the EOF→start_auto_run handoff)
+
+; Error trapping (ON ERROR GOTO, RESUME, ERR, ERL), as GW-BASIC keeps it.
+SAVTXT:        .res 2   ; TXTPTR at the start of the statement running now
+SAVSTK:        .res 1   ; SP at the start of that statement: a trapped
+                        ; error unwinds to it, so FOR and GOSUB survive
+TRAPPTR:       .res 2   ; ON ERROR GOTO line's address less 1 (a TXTPTR);
+                        ; high byte 0 = no trap (program text is at $0200 up)
+ONEFLG:        .res 1   ; bit 7 set while a trap's handler runs
+ERRNUM:        .res 1   ; ERR
+ERRLIN:        .res 2   ; ERL; $FFFF for a direct statement
+ERRTXT:        .res 2   ; SAVTXT of the statement that failed, for RESUME
+FNSTK:         .res 1   ; SP of the innermost FN call's frame, 0 = none:
+                        ; an error puts back the parameters FN saved
+val_end:       .res 2   ; the byte VAL zeroed after its string, high
+val_byte:      .res 1   ; byte 0 = none: an error puts it back
+.if DIALECT = 5
+ovf_mode:      .res 1   ; overflow messages: 0 print every one; 1 print
+                        ; one, then 2: print no more (GW-BASIC's FLGOVC)
+.endif

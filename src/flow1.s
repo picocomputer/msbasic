@@ -25,6 +25,9 @@ FOR:
 L2619:
         pla
         pla
+        tsx                     ; FOR has dropped the frames it ended:
+        stx     SAVSTK          ; a trap must not bring them back (GW-
+                                ; BASIC's FOR updates SAVSTK the same)
         lda     #(BYTES_FP + 4)
         jsr     CHKMEM
         jsr     DATAN
@@ -80,13 +83,15 @@ L2665:
 ; ----------------------------------------------------------------------------
 NEWSTT:
         jsr     ISCNTC
-        lda     TXTPTR
-        ldy     TXTPTR+1
-        cpy     #>__INBUF_START__
-        beq     LC6D4
-        sta     OLDTEXT
-        sty     OLDTEXT+1
-LC6D4:
+        lda     TXTPTR          ; where this statement starts and the
+        sta     SAVTXT          ; stack it starts with (GW-BASIC's
+        lda     TXTPTR+1        ; SAVTXT, SAVSTK): for a trapped error,
+        sta     SAVTXT+1        ; INPUT's ?REDO, and CONT after INPUT's
+        tsx                     ; Ctrl-C. CONT's own place (OLDTEXT,
+        stx     SAVSTK          ; OLDLIN) is set only by STOP, END,
+                                ; Ctrl-C and the program's end, as in
+                                ; GW-BASIC, never by program text a
+                                ; typed line runs (GOSUB, a handler).
         ldy     #$00
 L2683:
         lda     (TXTPTR),y
@@ -94,7 +99,7 @@ L2683:
         ldy     #$02
         lda     (TXTPTR),y
         clc
-        jeq     L2701
+        jeq     PRGEND
         iny
         lda     (TXTPTR),y
         sta     CURLIN
@@ -151,6 +156,36 @@ LC721:
         jmp     GOTO
 
 ; ----------------------------------------------------------------------------
+; END OF THE PROGRAM (OR OF A TYPED LINE), C=0. A handler that runs off
+; the end of the program has forgotten its RESUME (GW-BASIC's PRGEND).
+; ----------------------------------------------------------------------------
+PRGEND:
+        lda     TXTPTR+1
+        cmp     #>__INBUF1_START__
+        bcs     @done           ; a typed line
+        bit     ONEFLG
+        bpl     @end
+        lda     CURLIN
+        and     CURLIN+1
+        inc     a
+        bne     @noresume
+@end:
+        lda     TXTPTR          ; CONT here ends again (GW-BASIC's
+        sta     OLDTEXT         ; ENDCON)
+        lda     TXTPTR+1
+        sta     OLDTEXT+1
+        lda     CURLIN
+        sta     OLDLIN
+        lda     CURLIN+1
+        sta     OLDLIN+1
+@done:
+        clc
+        bra     L2701
+@noresume:
+        ldx     #ERR_NORESUME
+        jmp     ERROR
+
+; ----------------------------------------------------------------------------
 ; "RESTORE" STATEMENT
 ; ----------------------------------------------------------------------------
 RESTORE:
@@ -172,17 +207,24 @@ STOP:
 ; "END" STATEMENT
 ; ----------------------------------------------------------------------------
 END:
+        bne     RET1
+        stz     ONEFLG          ; END leaves a handler (GW-BASIC's ENDST)
         clc
 END2:
         bne     RET1
         lda     TXTPTR
         ldy     TXTPTR+1
-        ldx     CURLIN+1
+        bra     L26F0
+; Ctrl-C at INPUT's prompt (C=1): CONT runs the INPUT again.
+CONTROL_C_TYPED:
+        lda     SAVTXT
+        ldy     SAVTXT+1
+L26F0:
+        ldx     CURLIN+1        ; not in a typed line
         inx
         beq     END4
         sta     OLDTEXT
         sty     OLDTEXT+1
-CONTROL_C_TYPED:
         lda     CURLIN
         ldy     CURLIN+1
         sta     OLDLIN

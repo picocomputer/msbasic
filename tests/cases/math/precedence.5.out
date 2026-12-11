@@ -1,0 +1,33 @@
+DIV FIRST 4 
+
+Ok
+LEFT TO RIGHT 8  2  1.5 
+
+Ok
+PARENS 2  5.75  15 
+
+Ok
+POW BEFORE NEG-4  4 
+
+Ok
+POW LEFT 64.0001  512 
+
+Ok
+POW BEFORE MUL 18  18 
+
+Ok
+NEG VS MUL 6 -6  3 
+
+Ok
+REL AFTER ADD-1  0 
+
+Ok
+NOT LOW-3 -3 
+
+Ok
+AND BEFORE OR 1  0 
+
+Ok
+REL BEFORE AND-1 -1 
+
+Ok

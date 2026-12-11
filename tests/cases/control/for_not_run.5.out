@@ -1,0 +1,8 @@
+BODY RAN I= 5 
+AFTER, I= 6 
+BODY RAN I= 1 
+AFTER, I= 0 
+ONCE I= 1 
+AFTER, I= 2 
+
+Ok

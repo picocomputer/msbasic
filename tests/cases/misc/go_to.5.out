@@ -1,0 +1,15 @@
+GO TO OK
+GOTO OK
+
+Syntax error in 70
+Ok
+GOTO OK
+
+Syntax error in 70
+Ok
+
+Syntax error
+Ok
+10 GO TO 30
+
+Ok

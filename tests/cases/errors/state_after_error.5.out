@@ -1,0 +1,22 @@
+
+Illegal function call in 110
+Ok
+ 5 KEPT 7  1 
+
+Ok
+10 A=5:B$="KEPT":DIM C(3):C(2)=7
+
+Ok
+
+RETURN without GOSUB
+Ok
+
+NEXT without FOR
+Ok
+
+Can't continue
+Ok
+NOT REACHED
+
+Illegal function call in 110
+Ok

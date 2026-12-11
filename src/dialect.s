@@ -57,7 +57,8 @@ dialect_load_line:
         jsr     dialect_switch
         jsr     lsav_panic              ; could not switch: drop the file
         jmp     RESTART
-@bad:   jmp     lsav_load_err
+@bad:   ldx     #ERR_DIRECTFILE         ; GW-BASIC's "Direct statement in file"
+        jmp     lsav_load_err
 
 ; ------------------------------------------------------------
 ; dialect_match — match the pattern at dialect_pats+X against the line at

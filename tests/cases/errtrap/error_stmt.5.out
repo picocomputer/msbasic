@@ -1,0 +1,88 @@
+
+NEXT without FOR
+Ok
+
+Syntax error
+Ok
+
+Division by zero
+Ok
+
+Unprintable error
+Ok
+
+No RESUME
+Ok
+
+RESUME without error
+Ok
+
+Missing operand
+Ok
+
+Unprintable error
+Ok
+
+Unprintable error
+Ok
+
+Unprintable error
+Ok
+
+File not found
+Ok
+
+Unprintable error
+Ok
+
+Device I/O error
+Ok
+
+Path/File access error
+Ok
+
+Path not found
+Ok
+
+Unprintable error
+Ok
+
+Unprintable error
+Ok
+
+Unprintable error
+Ok
+
+Unprintable error
+Ok
+
+Illegal function call
+Ok
+
+Illegal function call
+Ok
+
+Illegal function call
+Ok
+
+Illegal function call
+Ok
+
+Type mismatch
+Ok
+
+Syntax error
+Ok
+
+Syntax error
+Ok
+ 2 
+
+Ok
+
+Unprintable error in 10
+Ok
+TRAPPED 200  20 
+TRAPPED 3  30 
+
+Ok

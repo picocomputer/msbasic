@@ -4,8 +4,8 @@
 40 DATA ABC,"def"
 50 READ X$,Y$:PRINT X$;Y$
 
-OK
+Ok
 lower
  1  2 ABCdef
 
-OK
+Ok

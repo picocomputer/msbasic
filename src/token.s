@@ -2,7 +2,7 @@
 
         keyword_rts "END", END
         keyword_rts "FOR", FOR
-        keyword_rts "NEXT", NEXT
+        keyword_rts "NEXT", NEXT, TOKEN_NEXT
         keyword_rts "DATA", DATA
         keyword_rts "INPUT#", INPUTH
         keyword_rts "INPUT", INPUT
@@ -33,6 +33,10 @@
         keyword_rts "CLOSE", CLOSE
         keyword_rts "GET", GET
         keyword_rts "NEW", NEW
+        ; Error trapping. Bin A is searched before bin B, so ERROR is
+        ; found before ERR. New tokens go last so no older one moves.
+        keyword_rts "ERROR", ERRSTMT, TOKEN_ERROR
+        keyword_rts "RESUME", RESUME
 
         count_tokens
 
@@ -83,6 +87,10 @@ UNFNC:
         keyword_addr "MID$", MIDSTR
 
         keyword "GO", TOKEN_GO
+        ; ERR and ERL are read like variables, not called like the
+        ; functions above, so they come after them (FRM_ELEMENT).
+        keyword "ERR", TOKEN_ERR
+        keyword "ERL", TOKEN_ERL
 
         .segment "KEYWORDS_A"
 TOKEN_NAME_TABLE_A_END:

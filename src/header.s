@@ -16,4 +16,8 @@ WARM_START:
         cld
         jsr ria_init_io
         stz input_fin_sp          ; a reset mid-FIN must not leave INPUT armed
+        stz ONEFLG                ; nor a handler running
+.if DIALECT = 5
+        stz ovf_mode
+.endif
         jmp RESTART

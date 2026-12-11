@@ -1,0 +1,25 @@
+NONNEG-1 
+
+Ok
+STRING ARG-1 
+
+Ok
+MONOTONIC-1 
+
+Ok
+MILLIS-1 
+
+Ok
+STR TEMPS-1 
+
+Ok
+
+Syntax error
+Ok
+
+Type mismatch
+Ok
+LOOP-1 
+
+Syntax error in 30
+Ok

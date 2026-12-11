@@ -1,0 +1,30 @@
+IMPLICIT 11
+
+Subscript out of range
+Ok
+IMPLICIT 10
+FINE
+
+Ok
+DIMMED
+
+Subscript out of range
+Ok
+TOO MANY DIMS
+
+Subscript out of range
+Ok
+TOO FEW DIMS
+
+Subscript out of range
+Ok
+STRING ARRAY
+
+Subscript out of range
+Ok
+ 0  1  2  3 
+Subscript out of range in 30
+Ok
+ 4 
+
+Ok

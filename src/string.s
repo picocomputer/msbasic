@@ -164,7 +164,7 @@ L3306:
         pla
         rts
 L3311:
-        ldx     #ERR_MEMFULL
+        ldx     #ERR_STRSPACE
         lda     DATAFLG
         bmi     JERR
         jsr     GARBAG
@@ -703,16 +703,19 @@ L35AC:
         inx
 L35C4:
         stx     DEST+1
-        ldy     #$00
-        lda     (DEST),y
-        pha
+        lda     (DEST)
+        sta     val_byte        ; kept where ERROR can put it back
         lda     #$00
-        sta     (DEST),y
+        sta     (DEST)
+        lda     DEST
+        sta     val_end
+        lda     DEST+1
+        sta     val_end+1
         jsr     CHRGOT
         jsr     FIN
-        pla
-        ldy     #$00
-        sta     (DEST),y
+        lda     val_byte
+        sta     (val_end)
+        stz     val_end+1
 
 ; ----------------------------------------------------------------------------
 ; COPY STRNG2 INTO TXTPTR

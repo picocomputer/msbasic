@@ -1,0 +1,36 @@
+CHR$(256)
+
+Illegal function call
+Ok
+CHR$(-1)
+
+Illegal function call
+Ok
+MID$ START 0
+
+Illegal function call
+Ok
+MID$ START 256
+
+Illegal function call
+Ok
+MID$ LEN -1
+
+Illegal function call
+Ok
+LEFT$ -1
+
+Illegal function call
+Ok
+RIGHT$ 256
+
+Illegal function call
+Ok
+ASC EMPTY
+
+Illegal function call
+Ok
+MID$ PAST END OK
+[]
+
+Ok

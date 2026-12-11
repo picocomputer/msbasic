@@ -1,0 +1,13 @@
+wait "Ok\r\n"
+type "10 INPUT A:PRINT \"GOT\";A\r20 PRINT \"DONE\"\rRUN\r"
+run 10
+wait "? "
+key c+ctrl
+wait "Break in 10\r\n"
+expect "Ok\r\n"
+type "CONT\r"
+run 10
+wait "? "
+type "5\r"
+wait "GOT 5 \r\n"
+expect "DONE\r\n"

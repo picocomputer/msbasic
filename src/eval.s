@@ -14,13 +14,12 @@ NEXT2:
         sty     FORPNT+1
         jsr     GTFORPNT
         beq     NEXT3
-        ; The BEQ below needs Z set, so the code must be zero.
-        .assert ERR_NOFOR = 0, error, "NEXT WITHOUT FOR must be error 0"
         ldx     #ERR_NOFOR
 GERR:
-        beq     JERROR
+        jmp     ERROR
 NEXT3:
         txs
+        stx     SAVSTK          ; inner FOR frames are gone for good
         txa
         clc
         adc     #$04
@@ -58,6 +57,7 @@ L2C22:
         adc     #2*BYTES_FP+7
         tax
         txs
+        stx     SAVSTK          ; this FOR's frame is gone for good
         jsr     CHRGOT
         cmp     #$2C
         bne     L2C1F
@@ -121,6 +121,9 @@ FRMEVL1:
         lda     #$01
         jsr     CHKMEM
         jsr     FRM_ELEMENT
+.if DIALECT = 5
+        stz     ovf_mode        ; overflow messages print again (GW-
+.endif                          ; BASIC's LPOPER clears FLGOVC here)
         lda     #$00
         sta     CPRTYP
 FRMEVL2:
@@ -357,6 +360,10 @@ L2D74:
         bne     L2D7B
         jmp     L31F3
 L2D7B:
+        cmp     #TOKEN_ERR
+        beq     ERR_FN
+        cmp     #TOKEN_ERL
+        beq     ERL_FN
         cmp     #TOKEN_SGN
         bcc     PARCHK
         jmp     UNARY
@@ -421,6 +428,23 @@ L2DC2:
         jmp     LOAD_FAC_FROM_YA
 
 ; ----------------------------------------------------------------------------
+; ERR AND ERL: THE LAST ERROR'S NUMBER AND LINE (65535: A TYPED LINE)
+; ----------------------------------------------------------------------------
+ERR_FN:
+        ldy     ERRNUM
+        jsr     SNGFLT
+        jmp     CHRGET
+ERL_FN:
+        lda     ERRLIN+1
+        sta     FAC+1
+        lda     ERRLIN
+        sta     FAC+2
+        ldx     #$90
+        sec
+        jsr     FLOAT2
+        jmp     CHRGET
+
+; ----------------------------------------------------------------------------
 UNARY:
         asl     a
         pha
@@ -451,6 +475,12 @@ L2DEF:
         pla
         tay
 L2DF4:
+.if DIALECT = 5
+        lda     #$01            ; a function prints one overflow message
+        sta     ovf_mode        ; at most, as GW-BASIC's dispatch has it;
+                                ; FRMEVL clears it after (string functions
+                                ; return straight there)
+.endif
         lda     UNFNC-TOKEN_SGN-TOKEN_SGN+$100,y
         sta     JMPADRS+1
         lda     UNFNC-TOKEN_SGN-TOKEN_SGN+$101,y
