@@ -40,6 +40,8 @@ SPACE_FOR_GOSUB     := $20
 CR                  := 13
 LF                  := 10
 
-; Floating point and var size in bytes
-BYTES_FP            := 5
+; Floating point and var size in bytes. A number is 4 bytes: an
+; exponent byte and a 24-bit mantissa whose top bit holds the sign
+; when stored (Microsoft's 6-digit format, upstream CONFIG_SMALL).
+BYTES_FP            := 4
 BYTES_PER_VARIABLE  := BYTES_FP + 2

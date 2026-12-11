@@ -16,7 +16,7 @@ LD353:
 
 ; ----------------------------------------------------------------------------
 ; GET SPACE AND MAKE DESCRIPTOR FOR STRING WHOSE
-; ADDRESS IS IN FAC+3,4 AND WHOSE LENGTH IS IN A-REG
+; ADDRESS IS IN FAC_LAST-1,FAC_LAST AND WHOSE LENGTH IS IN A-REG
 ; ----------------------------------------------------------------------------
 STRINI:
         ldx     FAC_LAST-1
@@ -39,7 +39,7 @@ STRSPA:
 ; BUILD A DESCRIPTOR FOR STRING STARTING AT Y,A
 ; AND TERMINATED BY $00 OR QUOTATION MARK
 ; RETURN WITH DESCRIPTOR IN A TEMPORARY
-; AND ADDRESS OF DESCRIPTOR IN FAC+3,4
+; AND ADDRESS OF DESCRIPTOR IN FAC_LAST-1,FAC_LAST
 ; ----------------------------------------------------------------------------
 STRLIT:
         ldx     #$22
@@ -51,7 +51,7 @@ STRLIT:
 ; AND TERMINATED BY $00, (CHARAC), OR (ENDCHR)
 ;
 ; RETURN WITH DESCRIPTOR IN A TEMPORARY
-; AND ADDRESS OF DESCRIPTOR IN FAC+3,4
+; AND ADDRESS OF DESCRIPTOR IN FAC_LAST-1,FAC_LAST
 ; ----------------------------------------------------------------------------
 STRLT2:
         sta     STRNG1
@@ -85,6 +85,12 @@ L32B6:
         lda     STRNG1+1
         beq     LD399
         cmp     #>__INBUF_START__
+        beq     LD399
+        ; FOUTBUF too: STR$ builds its text there, and the next number
+        ; printed would change a variable that still pointed at it.
+        ; (Upstream kept FOUT's buffer in page 0, which the test above
+        ; already copies.)
+        cmp     #>__FOUTBUF_START__
         bne     PUTNEW
 LD399:
         tya
@@ -97,7 +103,7 @@ LD399:
 ; STORE DESCRIPTOR IN TEMPORARY DESCRIPTOR STACK
 ;
 ; THE DESCRIPTOR IS NOW IN FAC, FAC+1, FAC+2
-; PUT ADDRESS OF TEMP DESCRIPTOR IN FAC+3,4
+; PUT ADDRESS OF TEMP DESCRIPTOR IN FAC_LAST-1,FAC_LAST
 ; ----------------------------------------------------------------------------
 PUTNEW:
         ldx     TEMPPT
@@ -443,7 +449,7 @@ FRESTR:
         jsr     CHKSTR
 
 ; ----------------------------------------------------------------------------
-; IF STRING DESCRIPTOR POINTED TO BY FAC+3,4 IS
+; IF STRING DESCRIPTOR POINTED TO BY FAC_LAST-1,FAC_LAST IS
 ; A TEMPORARY STRING, RELEASE IT.
 ; ----------------------------------------------------------------------------
 FREFAC:

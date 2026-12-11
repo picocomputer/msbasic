@@ -65,7 +65,6 @@ DEF:
         jsr     CHKCLS
         lda     #TOKEN_EQUAL
         jsr     SYNCHR
-        pha
         lda     VARPNT+1
         pha
         lda     VARPNT
@@ -105,7 +104,6 @@ L31F3:
         lda     (FNCNAM),y
         beq     LD288
         sta     VARPNT+1
-        iny
 L3219:
         lda     (VARPNT),y
         pha
@@ -142,9 +140,6 @@ L324A:
 L3250:
         ldy     #$00
         pla
-        sta     (FNCNAM),y
-        pla
-        iny
         sta     (FNCNAM),y
         pla
         iny

@@ -68,10 +68,10 @@ LET2:
         jsr     ROUND_FAC
         jsr     AYINT
         ldy     #$00
-        lda     FAC+3
+        lda     FAC_LAST-1
         sta     (FORPNT),y
         iny
-        lda     FAC+4
+        lda     FAC_LAST
         sta     (FORPNT),y
         rts
 L2923:
@@ -84,7 +84,7 @@ LETSTRING:
         pla
 
 ; ----------------------------------------------------------------------------
-; INSTALL STRING, DESCRIPTOR ADDRESS IS AT FAC+3,4
+; INSTALL STRING, DESCRIPTOR ADDRESS IS AT FAC_LAST-1,FAC_LAST
 ; ----------------------------------------------------------------------------
 PUTSTR:
         ldy     #$02

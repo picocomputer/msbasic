@@ -45,12 +45,12 @@ COLD_START:
         ldx #TEMPST
         stx TEMPPT
 
-        ; Seed RNDSEED with 31 bits of OS entropy. RNDSEED is 5 bytes
-        ; of FP: exponent + 4-byte mantissa. Set exponent $80 for a
+        ; Seed RNDSEED with 23 bits of OS entropy. RNDSEED is 4 bytes
+        ; of FP: exponent + 3-byte mantissa. Set exponent $80 for a
         ; well-formed value; the RND step below normalizes. Bit 7
         ; of mantissa byte 1 is the sign bit in storage, so use
         ; RIA_SREG+1 there — lrand masks 0x7FFFFFFF, so that byte's
-        ; high bit is guaranteed zero (positive). The other three
+        ; high bit is guaranteed zero (positive). The other two
         ; bytes carry random bits with no sign-position constraint.
         lda #$80
         sta RNDSEED
@@ -63,8 +63,6 @@ COLD_START:
         stx RNDSEED+3
         lda RIA_SREG+1
         sta RNDSEED+1
-        lda RIA_SREG
-        sta RNDSEED+4
 
         ; Step the generator once (RND with a positive argument) so
         ; RNDSEED holds normalized algorithm output rather than raw

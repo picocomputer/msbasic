@@ -3,12 +3,12 @@
 ; ----------------------------------------------------------------------------
 ; "FOR" STATEMENT
 ;
-; FOR PUSHES 18 BYTES ON THE STACK:
+; FOR PUSHES 16 BYTES ON THE STACK:
 ; 2 -- TXTPTR
 ; 2 -- LINE NUMBER
-; 5 -- INITIAL (CURRENT)  FOR VARIABLE VALUE
+; 4 -- INITIAL (CURRENT)  FOR VARIABLE VALUE
 ; 1 -- STEP SIGN
-; 5 -- STEP VALUE
+; 4 -- STEP VALUE
 ; 2 -- ADDRESS OF FOR VARIABLE IN VARTAB
 ; 1 -- FOR TOKEN ($81)
 ; ----------------------------------------------------------------------------

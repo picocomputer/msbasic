@@ -2,8 +2,9 @@
 
 ; ------------------------------------------------------------
 ; CLOCK_FN — "CLOCK" function. CLOCK(x) = seconds since boot
-; as a float with 0.001s resolution, from the RIA_ATTR_CLK_RUN_MS
-; 31-bit millisecond count. The argument is evaluated and discarded
+; as a float, from the RIA_ATTR_CLK_RUN_MS 31-bit millisecond
+; count. The 24-bit mantissa holds whole milliseconds for the
+; first 2^24 ms (about 4.6 hours); after that the count rounds. The argument is evaluated and discarded
 ; (FRE/POS convention — UNARY has no zero-arity parse).
 ;   In:  FAC = evaluated argument (any type)
 ;   Out: FAC = milliseconds/1000, VALTYP numeric for UNARY's CHKNUM
@@ -18,17 +19,18 @@ CLOCK_FN:
         lda     #RIA_OP_ATTR_GET
         sta     RIA_OP
         jsr     RIA_SPIN          ; A=b0(LSB), X=b1, RIA_SREG=b2, RIA_SREG+1=b3
-        sta     FAC+4             ; FAC+1..4 = the count as unsigned
-        stx     FAC+3             ; 32-bit int, MSB first
-        lda     RIA_SREG
+        sta     FACEXTENSION      ; FAC+1..3 and the extension byte =
+        stx     FAC+3             ; the count as an unsigned 32-bit
+        lda     RIA_SREG          ; int, MSB first
         sta     FAC+2
         lda     RIA_SREG+1
         sta     FAC+1
         lda     #$A0              ; exponent 2^32 (cf. $90 for the
         sta     FAC               ; 16-bit float in LINPRTNS)
         stz     FACSIGN
-        stz     FACEXTENSION      ; participates in NORMALIZE's shifts
-        sec                       ; positive
+        sec                       ; positive; NORMALIZE shifts the low
+                                  ; byte in from the extension, and the
+                                  ; copy to ARG rounds it off
         jsr     NORMALIZE_FAC1
         jsr     COPY_FAC_TO_ARG_ROUNDED
         lda     #<CONTHOU
@@ -37,7 +39,7 @@ CLOCK_FN:
         jmp     DIV               ; FAC = ARG/1000 (DIV10's entry, float.s)
 
 CONTHOU:
-        .byte   $8A,$7A,$00,$00,$00     ; 1000.0 (cf. CONTEN 10.0 in float.s)
+        .byte   $8A,$7A,$00,$00         ; 1000.0 (cf. CONTEN 10.0 in float.s)
 
 ; ------------------------------------------------------------
 ; TIMESTR_FN — "TIME$" function. TIME$(f$) = local time formatted

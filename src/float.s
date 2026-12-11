@@ -90,9 +90,6 @@ L369B:
         eor     #$FF
         adc     ARGEXTENSION
         sta     FACEXTENSION
-        lda     4,y
-        sbc     4,x
-        sta     FAC+4
         lda     3,y
         sbc     3,x
         sta     FAC+3
@@ -120,10 +117,8 @@ L36C7:
         stx     FAC+1
         ldx     FAC+3
         stx     FAC+2
-        ldx     FAC+4
-        stx     FAC+3
         ldx     FACEXTENSION
-        stx     FAC+4
+        stx     FAC+3
         sty     FACEXTENSION
         adc     #$08
         cmp     #(MANTISSA_BYTES+1)*8
@@ -147,9 +142,6 @@ STA_IN_FAC_SIGN:
 FADD4:
         adc     ARGEXTENSION
         sta     FACEXTENSION
-        lda     FAC+4
-        adc     ARG+4
-        sta     FAC+4
         lda     FAC+3
         adc     ARG+3
         sta     FAC+3
@@ -167,7 +159,6 @@ FADD4:
 NORMALIZE_FAC3:
         adc     #$01
         asl     FACEXTENSION
-        rol     FAC+4
         rol     FAC+3
         rol     FAC+2
         rol     FAC+1
@@ -187,7 +178,6 @@ NORMALIZE_FAC6:
         ror     FAC+1
         ror     FAC+2
         ror     FAC+3
-        ror     FAC+4
         ror     FACEXTENSION
 L3764:
         rts
@@ -213,9 +203,6 @@ COMPLEMENT_FAC_MANTISSA:
         lda     FAC+3
         eor     #$FF
         sta     FAC+3
-        lda     FAC+4
-        eor     #$FF
-        sta     FAC+4
         lda     FACEXTENSION
         eor     #$FF
         sta     FACEXTENSION
@@ -226,8 +213,6 @@ COMPLEMENT_FAC_MANTISSA:
 ; INCREMENT FAC MANTISSA
 ; ----------------------------------------------------------------------------
 INCREMENT_FAC_MANTISSA:
-        inc     FAC+4
-        bne     RTS12
         inc     FAC+3
         bne     RTS12
         inc     FAC+2
@@ -249,7 +234,7 @@ OVERFLOW:
         jmp     ERROR
 
 ; ----------------------------------------------------------------------------
-; SHIFT 1,X THRU 5,X RIGHT
+; SHIFT 1,X THRU 3,X RIGHT
 ; (A) = NEGATIVE OF SHIFT COUNT
 ; (X) = POINTER TO BYTES TO BE SHIFTED
 ;
@@ -258,10 +243,8 @@ OVERFLOW:
 SHIFT_RIGHT1:
         ldx     #RESULT-1
 SHIFT_RIGHT2:
-        ldy     4,x
-        sty     FACEXTENSION
         ldy     3,x
-        sty     4,x
+        sty     FACEXTENSION
         ldy     2,x
         sty     3,x
         ldy     1,x
@@ -294,7 +277,6 @@ LB58E:
 SHIFT_RIGHT4:
         ror     2,x
         ror     3,x
-        ror     4,x
         ror     a
         iny
         bne     LB588
@@ -304,21 +286,20 @@ SHIFT_RIGHT5:
 
 ; ----------------------------------------------------------------------------
 CON_ONE:
-        .byte   $81,$00,$00,$00,$00
+        .byte   $81,$00,$00,$00
 POLY_LOG:
-        .byte   $03
-        .byte   $7F,$5E,$56,$CB,$79
-        .byte   $80,$13,$9B,$0B,$64
-        .byte   $80,$76,$38,$93,$16
-        .byte   $82,$38,$AA,$3B,$20
+        .byte   $02
+        .byte   $80,$19,$56,$62
+        .byte   $80,$76,$22,$F3
+        .byte   $82,$38,$AA,$40
 CON_SQR_HALF:
-        .byte   $80,$35,$04,$F3,$34
+        .byte   $80,$35,$04,$F3
 CON_SQR_TWO:
-        .byte   $81,$35,$04,$F3,$34
+        .byte   $81,$35,$04,$F3
 CON_NEG_HALF:
-        .byte   $80,$80,$00,$00,$00
+        .byte   $80,$80,$00,$00
 CON_LOG_TWO:
-        .byte   $80,$31,$72,$17,$F8
+        .byte   $80,$31,$72,$18
 
 ; ----------------------------------------------------------------------------
 ; "LOG" FUNCTION
@@ -371,10 +352,7 @@ FMULTT:
         sta     RESULT
         sta     RESULT+1
         sta     RESULT+2
-        sta     RESULT+3
         lda     FACEXTENSION
-        jsr     MULTIPLY1
-        lda     FAC+4
         jsr     MULTIPLY1
         lda     FAC+3
         jsr     MULTIPLY1
@@ -397,9 +375,6 @@ L38A7:
         tay
         bcc     L38C3
         clc
-        lda     RESULT+3
-        adc     ARG+4
-        sta     RESULT+3
         lda     RESULT+2
         adc     ARG+3
         sta     RESULT+2
@@ -413,7 +388,6 @@ L38C3:
         ror     RESULT
         ror     RESULT+1
         ror     RESULT+2
-        ror     RESULT+3
         ror     FACEXTENSION
         tya
         lsr     a
@@ -428,9 +402,6 @@ LOAD_ARG_FROM_YA:
         sta     INDEX
         sty     INDEX+1
         ldy     #BYTES_FP-1
-        lda     (INDEX),y
-        sta     ARG+4
-        dey
         lda     (INDEX),y
         sta     ARG+3
         dey
@@ -518,7 +489,7 @@ L3970:
 
 ; ----------------------------------------------------------------------------
 CONTEN:
-        .byte   $84,$20,$00,$00,$00
+        .byte   $84,$20,$00,$00
 
 ; ----------------------------------------------------------------------------
 ; DIVIDE FAC BY 10
@@ -567,9 +538,6 @@ L39A1:
         bne     L39B7
         ldy     ARG+3
         cpy     FAC+3
-        bne     L39B7
-        ldy     ARG+4
-        cpy     FAC+4
 L39B7:
         php
         rol     a
@@ -584,7 +552,6 @@ L39C4:
         bcs     L39D5
 L39C7:
         asl     ARG_LAST
-        rol     ARG+3
         rol     ARG+2
         rol     ARG+1
         bcs     L39B7
@@ -592,9 +559,6 @@ L39C7:
         bpl     L39B7
 L39D5:
         tay
-        lda     ARG+4
-        sbc     FAC+4
-        sta     ARG+4
         lda     ARG+3
         sbc     FAC+3
         sta     ARG+3
@@ -633,8 +597,6 @@ COPY_RESULT_INTO_FAC:
         sta     FAC+2
         lda     RESULT+2
         sta     FAC+3
-        lda     RESULT+3
-        sta     FAC+4
         jmp     NORMALIZE_FAC2
 
 ; ----------------------------------------------------------------------------
@@ -644,9 +606,6 @@ LOAD_FAC_FROM_YA:
         sta     INDEX
         sty     INDEX+1
         ldy     #MANTISSA_BYTES
-        lda     (INDEX),y
-        sta     FAC+4
-        dey
         lda     (INDEX),y
         sta     FAC+3
         dey
@@ -693,9 +652,6 @@ STORE_FAC_AT_YX_ROUNDED:
         stx     INDEX
         sty     INDEX+1
         ldy     #MANTISSA_BYTES
-        lda     FAC+4
-        sta     (INDEX),y
-        dey
         lda     FAC+3
         sta     (INDEX),y
         dey
@@ -813,7 +769,6 @@ FLOAT1:
 ; ----------------------------------------------------------------------------
 FLOAT2:
         lda     #$00
-        sta     FAC+4
         sta     FAC+3
 LDB21:
         stx     FAC
@@ -860,10 +815,6 @@ FCOMP2:
         cmp     FAC+2
         bne     L3B0A
         iny
-        lda     (DEST),y
-        cmp     FAC+3
-        bne     L3B0A
-        iny
         lda     #$7F
         cmp     FACEXTENSION
         lda     (DEST),y
@@ -880,10 +831,10 @@ L3B10:
 ; QUICK INTEGER FUNCTION
 ;
 ; CONVERTS FP VALUE IN FAC TO INTEGER VALUE
-; IN FAC+1...FAC+4, BY SHIFTING RIGHT WITH SIGN
+; IN FAC+1...FAC+3, BY SHIFTING RIGHT WITH SIGN
 ; EXTENSION UNTIL FRACTIONAL BITS ARE OUT.
 ;
-; THIS SUBROUTINE ASSUMES THE EXPONENT < 32.
+; THIS SUBROUTINE ASSUMES THE EXPONENT < 24.
 ; ----------------------------------------------------------------------------
 QINT:
         lda     FAC
@@ -941,7 +892,6 @@ QINT3:
         sta     FAC+1
         sta     FAC+2
         sta     FAC+3
-        sta     FAC+4
         tay
 RTS17:
         rts
@@ -1094,12 +1044,14 @@ L3C3A:
         jmp     FIN4
 
 ; ----------------------------------------------------------------------------
+; These are /1000 of what the labels say: 99999.9375, 999999.4375
+; and 1E6 (upstream CONFIG_SMALL).
 CON_99999999_9:
-        .byte   $9B,$3E,$BC,$1F,$FD
+        .byte   $91,$43,$4F,$F8
 CON_999999999:
-        .byte   $9E,$6E,$6B,$27,$FD
+        .byte   $94,$74,$23,$F7
 CON_BILLION:
-        .byte   $9E,$6E,$6B,$28,$00
+        .byte   $94,$74,$24,$00
 
 ; ----------------------------------------------------------------------------
 ; PRINT "IN <LINE #>"
@@ -1159,11 +1111,11 @@ L3C8C:
         lda     #<CON_BILLION
         ldy     #>CON_BILLION
         jsr     FMULT
-        lda     #<-9
+        lda     #<-6
 L3C95:
         sta     INDX
 ; ----------------------------------------------------------------------------
-; ADJUST UNTIL 1E8 <= (FAC) <1E9
+; ADJUST UNTIL 1E5 <= (FAC) <1E6
 ; ----------------------------------------------------------------------------
 L3C97:
         lda     #<CON_999999999
@@ -1190,11 +1142,11 @@ L3CBB:
 L3CBE:
         jsr     QINT
 ; ----------------------------------------------------------------------------
-; FAC+1...FAC+4 IS NOW IN INTEGER FORM
+; FAC+1...FAC+3 IS NOW IN INTEGER FORM
 ; WITH POWER OF TEN ADJUSTMENT IN TMPEXP
 ;
-; IF -10 < TMPEXP > 1, PRINT IN DECIMAL FORM
-; OTHERWISE, PRINT IN EXPONENTIAL FORM
+; IF TMPEXP IS IN THE RANGE THE ADC/CMP BELOW TEST (3*BYTES_FP-5 AND
+; 3*BYTES_FP-4), PRINT IN DECIMAL FORM; OTHERWISE IN EXPONENTIAL FORM
 ; ----------------------------------------------------------------------------
         ldx     #$01
         lda     INDX
@@ -1237,9 +1189,6 @@ LDD3A:
 L3CF6:
         lda     FAC_LAST
         clc
-        adc     DECTBL+3,y
-        sta     FAC+4
-        lda     FAC+3
         adc     DECTBL+2,y
         sta     FAC+3
         lda     FAC+2
@@ -1264,7 +1213,6 @@ L3D23:
         iny
         iny
         iny
-        iny
         sty     VARPNT
         ldy     STRNG2
         iny
@@ -1286,7 +1234,7 @@ L3D3E:
         cpy     #DECTBL_END-DECTBL
         bne     L3CF6
 ; ----------------------------------------------------------------------------
-; NINE DIGITS HAVE BEEN STORED IN STRING.  NOW LOOK
+; SIX DIGITS HAVE BEEN STORED IN STRING.  NOW LOOK
 ; BACK AND LOP OFF TRAILING ZEROES AND A TRAILING
 ; DECIMAL POINT.
 ; ----------------------------------------------------------------------------
@@ -1340,22 +1288,19 @@ L3D94:
 
 ; ----------------------------------------------------------------------------
 CON_HALF:
-        .byte   $80,$00,$00,$00,$00
+        .byte   $80,$00,$00,$00
 
 ; ----------------------------------------------------------------------------
-; POWERS OF 10 FROM 1E8 DOWN TO 1,
-; AS 32-BIT INTEGERS, WITH ALTERNATING SIGNS
+; POWERS OF 10 FROM 1E5 DOWN TO 1,
+; AS 24-BIT INTEGERS, WITH ALTERNATING SIGNS
 ; ----------------------------------------------------------------------------
 DECTBL:
-        .byte    $FA,$0A,$1F,$00    ; -100000000
-        .byte    $00,$98,$96,$80    ; 10000000
-        .byte    $FF,$F0,$BD,$C0    ; -1000000
-        .byte    $00,$01,$86,$A0    ; 100000
-        .byte    $FF,$FF,$D8,$F0    ; -10000
-        .byte    $00,$00,$03,$E8    ; 1000
-        .byte    $FF,$FF,$FF,$9C    ; -100
-        .byte    $00,$00,$00,$0A    ; 10
-        .byte    $FF,$FF,$FF,$FF    ; -1
+        .byte    $FE,$79,$60        ; -100000
+        .byte    $00,$27,$10        ; 10000
+        .byte    $FF,$FC,$18        ; -1000
+        .byte    $00,$00,$64        ; 100
+        .byte    $FF,$FF,$F6        ; -10
+        .byte    $00,$00,$01        ; 1
 DECTBL_END:
 C_ZERO = CON_HALF + 2
 
@@ -1418,17 +1363,16 @@ L3E0F:
 
 ; ----------------------------------------------------------------------------
 CON_LOG_E:
-        .byte   $81,$38,$AA,$3B,$29
+        .byte   $81,$38,$AA,$3B
 POLY_EXP:
-        .byte   $07
-        .byte   $71,$34,$58,$3E,$56
-        .byte   $74,$16,$7E,$B3,$1B
-        .byte   $77,$2F,$EE,$E3,$85
-        .byte   $7A,$1D,$84,$1C,$2A
-        .byte   $7C,$63,$59,$58,$0A
-        .byte   $7E,$75,$FD,$E7,$C6
-        .byte   $80,$31,$72,$18,$10
-        .byte   $81,$00,$00,$00,$00
+        .byte   $06
+        .byte   $74,$63,$90,$8C
+        .byte   $77,$23,$0C,$AB
+        .byte   $7A,$1E,$94,$00
+        .byte   $7C,$63,$42,$80
+        .byte   $7E,$75,$FE,$D0
+        .byte   $80,$31,$72,$15
+        .byte   $81,$00,$00,$00
 
 ; ----------------------------------------------------------------------------
 ; "EXP" FUNCTION

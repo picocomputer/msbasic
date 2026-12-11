@@ -147,8 +147,8 @@ LD015:
 ; ----------------------------------------------------------------------------
 ; MAKE A NEW SIMPLE VARIABLE
 ;
-; MOVE ARRAYS UP 7 BYTES TO MAKE ROOM FOR NEW VARIABLE
-; ENTER 7-BYTE VARIABLE DATA IN THE HOLE
+; MOVE ARRAYS UP 6 BYTES TO MAKE ROOM FOR NEW VARIABLE
+; ENTER 6-BYTE VARIABLE DATA IN THE HOLE
 ; ----------------------------------------------------------------------------
 MAKENEWVARIABLE:
         lda     ARYTAB
@@ -179,8 +179,6 @@ L2F68:
         lda     VARNAM+1
         sta     (LOWTR),y
         lda     #$00
-        iny
-        sta     (LOWTR),y
         iny
         sta     (LOWTR),y
         iny

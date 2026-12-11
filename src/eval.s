@@ -239,8 +239,6 @@ LEB69:
 ; ----------------------------------------------------------------------------
 FRM_STACK3:
         jsr     ROUND_FAC
-        lda     FAC+4
-        pha
         lda     FAC+3
         pha
         lda     FAC+2
@@ -261,7 +259,7 @@ GOEX:
 ;
 ; (A) = PRECEDENCE BYTE
 ; STACK:  1 -- CPRMASK
-;         5 -- (ARG)
+;         4 -- (ARG)
 ;         2 -- ADDR OF PERFORMER
 ; ----------------------------------------------------------------------------
 FRM_PERFORM1:
@@ -282,8 +280,6 @@ FRM_PERFORM2:
         sta     ARG+2
         pla
         sta     ARG+3
-        pla
-        sta     ARG+4
         pla
         sta     ARGSIGN
         eor     FACSIGN
@@ -414,10 +410,10 @@ L2DB1:
         ldx     VALTYP+1
         bpl     L2DC2
         ldy     #$00
-        lda     (FAC+3),y
+        lda     (FAC_LAST-1),y
         tax
         iny
-        lda     (FAC+3),y
+        lda     (FAC_LAST-1),y
         tay
         txa
         jmp     GIVAYF

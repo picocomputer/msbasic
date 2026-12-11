@@ -20,12 +20,11 @@ L2FAF:
 ; ----------------------------------------------------------------------------
 NEG32768:
         .byte   $90,$80,$00,$00
-        .byte   $00; bugfix: short number
 
 ; ----------------------------------------------------------------------------
 ; EVALUATE NUMERIC FORMULA AT TXTPTR
 ; CONVERTING RESULT TO INTEGER 0 <= X <= 32767
-; IN FAC+3,4
+; IN FAC_LAST-1,FAC_LAST
 ; ----------------------------------------------------------------------------
 MAKINT:
         jsr     CHRGET
@@ -171,6 +170,10 @@ MAKE_NEW_ARRAY:
         lda     #$00
         tay
         sta     STRNG2+1
+        ; Element size: BYTES_FP for a number, one less for a
+        ; string (VARNAM+1 bit 7) = 3, one less again for an integer
+        ; (VARNAM bit 7 too) = 2.
+        .assert BYTES_FP = 4, error, "array element sizes assume 4-byte numbers"
         ldx     #BYTES_FP
         lda     VARNAM
         sta     (LOWTR),y
@@ -181,7 +184,6 @@ L3078:
         lda     VARNAM+1
         sta     (LOWTR),y
         bpl     L3081
-        dex
         dex
 L3081:
         stx     STRNG2
@@ -311,9 +313,8 @@ L3135:
         lda     VARNAM+1
         bpl     L313B
         dex
-        dex
 L313B:
-        stx     RESULT+2
+        stx     RESULT_LAST-2
         lda     #$00
         jsr     MULTIPLY_SUBS1
         txa

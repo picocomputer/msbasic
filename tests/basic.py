@@ -73,6 +73,8 @@ DEFAULT_ROM = os.path.join(ROOT, "build", "cc65", "release", "basic", "basic.rp6
 # No letters, so it survives any caps mode a case leaves set.
 SENTINEL = b"@@=#=#=#=@@"
 DEFAULT_TIMEOUT = 20.0
+# A case that prints more than this is a runaway; its output is cut here.
+MAX_OUTPUT = 256 * 1024
 # The dialect that name.out is written for. Other dialects use
 # name.<label>.out or name.<dialect>.out where they print something else.
 BASE_DIALECT = "4S"
@@ -210,6 +212,8 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
                 break
             if case.until and case.until in after_banner(out):
                 break
+            if len(out) > MAX_OUTPUT:
+                break           # a runaway program: stop reading
         done.set()
         with grew:
             grew.notify_all()
@@ -245,7 +249,9 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     threading.Thread(target=writer, daemon=True).start()
     finished = done.wait(case.timeout)
     problem = None
-    if not finished:
+    if len(out) > MAX_OUTPUT:
+        problem = f"printed more than {MAX_OUTPUT} bytes (memseed {memseed})"
+    elif not finished:
         problem = f"timed out after {case.timeout:g}s (memseed {memseed})"
     elif case.sentinel and SENTINEL not in out:
         problem = f"BASIC exited (code {proc.poll()}) before the end of the test (memseed {memseed})"

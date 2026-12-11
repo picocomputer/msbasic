@@ -87,12 +87,9 @@ Y
 Y
 Y
 Y
-Y
 N
 YES
 100
-Y
-Y
 Y
 N
 NO
