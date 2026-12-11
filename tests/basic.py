@@ -259,7 +259,7 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     # with every change to the interpreter.
     text = re.sub(rb"(?i)\d+( BYTES FREE)", rb"N\1", text)
     # and the version, which is the build time on a developer's machine.
-    text = re.sub(rb"(?im)^(picocomputer basic\n).*\n", rb"\1VERSION\n", text)
+    text = re.sub(rb"(?im)^(picocomputer basic ).*\n", rb"\1VERSION\n", text)
     if case.sentinel:
         cut = text.find(SENTINEL)
         if cut >= 0:

@@ -263,8 +263,7 @@ QT_AUTORUN:
 
 .if DIALECT = 4
 QT_BANNER:
-        .byte   "PICOCOMPUTER BASIC", CR, LF
-        .byte   BASIC_VERSION_UPPER, CR, LF
+        .byte   "PICOCOMPUTER BASIC ", BASIC_VERSION_UPPER, CR, LF
   .if DOUBLES
         .byte   "MICROSOFT BASIC 4.X COMPATIBLE WITH SINGLES AND DOUBLES ("
   .else
@@ -277,8 +276,7 @@ QT_BYTES_FREE:
         .byte   " BYTES FREE", CR, LF, 0
 .else
 QT_BANNER:
-        .byte   "Picocomputer BASIC", CR, LF
-        .byte   BASIC_VERSION, CR, LF
+        .byte   "Picocomputer BASIC ", BASIC_VERSION, CR, LF
   .if DOUBLES
         .byte   "Microsoft BASIC 5.x compatible with singles and doubles ("
   .else
