@@ -48,6 +48,7 @@ jobs:
       - name: Test
         run: |
           set -euo pipefail
+          sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libegl1 libgles2 libx11-6 libxi6 libxcursor1 libpulse0 >/dev/null
           ctest --test-dir build/cc65/release -j "$(nproc)" --output-on-failure
 
