@@ -17,11 +17,6 @@
 
 .segment "CODE"
 
-; A file error with no more to say: GW-BASIC's "Device I/O error".
-lsav_err_devio:
-        ldx     #ERR_DEVIO
-        jmp     ERROR
-
 ; ============================================================
 ; SAVE "filename"
 ; Open file for write (creating/truncating), redirect CHROUT
@@ -32,7 +27,7 @@ SAVE:
         jsr     ria_push_string
         lda     #O_WRONLY | O_CREAT | O_TRUNC
         jsr     ria_open
-        bcs     lsav_err_devio
+        jcs     os_error
         sta     lsav_fd
         sta     out_fd                 ; redirect CHROUT to the file
         jsr     dialect_save_line      ; REM ... dialect <label>
@@ -56,8 +51,7 @@ SAVE:
         lda     lsav_fd
         stz     lsav_fd
         jsr     ria_close
-        cpx     #$FF
-        beq     lsav_err_devio         ; flush failed ⇒ file truncated
+        jmi     os_error               ; flush failed ⇒ file truncated
         rts
 
 ; ============================================================
@@ -70,12 +64,10 @@ SAVE:
 ; path resets SP, so we don't preserve registers.
 ; ============================================================
 lsav_abort:
-        lda     out_fd
-        cmp     tty_fd
-        beq     @done
         lda     tty_fd
         sta     out_fd
         lda     lsav_fd
+        beq     @done
         jsr     ria_close
         stz     lsav_fd
 @done:
@@ -96,9 +88,7 @@ lsav_abort:
 lsav_panic:
         lda     tty_fd
         sta     out_fd
-        sta     in_fd                  ; CHKIN may have redirected input
-                                       ; for INPUT#; restore so the next
-                                       ; GET#/INPUT# starts clean
+        sta     in_fd
         lda     #<CHRIN
         sta     getln_vec
         lda     #>CHRIN
@@ -120,7 +110,8 @@ lsav_panic:
 ; feeds bytes from the file; on EOF it closes the file, restores
 ; the default GETLN, resets the stack, and jmps to RESTART.
 ; RUN "filename" is a LOAD that arms auto_run, so the EOF types
-; RUN as it does for the launch argument.
+; RUN as it does for the launch argument. Both close every file once
+; the program's file is open, as GW-BASIC does.
 ; ============================================================
 RUNFILE:
         lda     #$01
@@ -132,10 +123,10 @@ lsav_load:
         jsr     ria_push_string
         lda     #O_RDONLY
         jsr     ria_open
-        bcc     :+
-        ldx     #ERR_NOTFOUND          ; the stack is reset by the error
-        jmp     ERROR
-:
+        jcs     os_error               ; the stack is reset by the error
+        pha
+        jsr     close_all_files        ; (lsav_fd is still 0)
+        pla
         sta     lsav_fd
         pla
         sta     auto_run

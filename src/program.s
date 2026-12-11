@@ -588,17 +588,23 @@ CLEARC:
         stz     ONEFLG                  ; no handler, ERL = 0; ERR stays
         stz     ERRLIN
         stz     ERRLIN+1
-        jsr     close_all_files
-        lda     #<MEMTOP
-        ldy     #>MEMTOP
+        lda     VARTAB                  ; no variables, temporaries or
+        ldy     VARTAB+1                ; strings now, so closing a random
+        sta     ARYTAB                  ; file has nothing to move (NEW
+        sty     ARYTAB+1                ; has already dropped the
+        sta     STREND                  ; variables, leaving ARYTAB stale)
+        sty     STREND+1
+        ldx     #TEMPST
+        stx     TEMPPT
+        lda     strtop
+        ldy     strtop+1
         sta     FRETOP
         sty     FRETOP+1
-        lda     VARTAB
-        ldy     VARTAB+1
-        sta     ARYTAB
-        sty     ARYTAB+1
-        sta     STREND
-        sty     STREND+1
+        jsr     close_all_files
+        lda     strtop                  ; string space ends below any
+        ldy     strtop+1                ; record buffers still open (LOAD)
+        sta     FRETOP
+        sty     FRETOP+1
         jsr     RESTORE
 ; ----------------------------------------------------------------------------
 STKINI:
@@ -647,10 +653,10 @@ L2581:
         jsr     CHRGOT
         beq     L2598
         cmp     #TOKEN_MINUS
-        bne     L2520
+        jne     L2520
         jsr     CHRGET
         jsr     LINGET
-        bne     L2520
+        jne     L2520
 L2598:
         lda     LINNUM
         ora     LINNUM+1
@@ -660,7 +666,7 @@ L2598:
         sta     LINNUM+1
 L25A6:
         jsr     pager_arm               ; arms --More-- (gates on direct mode,
-                                        ; no CMD redirect, out_fd == tty,
+                                        ; no PRINT # under way, out_fd == tty,
                                         ; terminal dims). Placed
                                         ; AFTER LIST's arg-dispatch so it
                                         ; doesn't clobber the carry/zero flags
@@ -823,17 +829,12 @@ err_words:
 ; err_clean — put I/O back to the terminal after an error: tear down
 ; LOAD/SAVE (if LOAD was feeding lines, e.g. OUT OF MEMORY in
 ; NUMBERED_LINE, close the file and unhook getln_vec, or RESTART would
-; loop right back into the file), and end any redirect of output
-; (PRINT#, CMD) or input (INPUT#, GET#). Files stay open.
+; loop right back into the file), and end any PRINT # or WRITE #
+; output. Files stay open.
 ; ----------------------------------------------------------------------------
 err_clean:
         ria_zxstack                     ; bytes pushed for an OS call the
                                         ; error cut short (OPEN's name)
         jsr     lsav_panic
         lsr     Z14
-        lda     CURDVC
-        bmi     :+                      ; $FF = no redirect
-        jsr     CLRCH
-        lda     #$FF
-        sta     CURDVC
-:       rts
+        jmp     io_restore

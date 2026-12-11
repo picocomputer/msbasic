@@ -15,14 +15,13 @@ Ok
 Illegal function call
 Ok
 
-Syntax error
-Ok
-
 Type mismatch
 Ok
 
+Syntax error
 Ok
 
+Syntax error
 Ok
 
 Ok
@@ -35,7 +34,29 @@ Ok
 
 Bad file number
 Ok
+CLOSE TWICE IS FINE
+
+Ok
+
+Ok
+
+Ok
+
+Bad file number
+Ok
+
+Ok
+
+Ok
+
+Bad file number
+Ok
+
+Syntax error
+Ok
 REUSED
 
-Illegal function call in 40
+Ok
+IN A PROGRAM
+
 Ok

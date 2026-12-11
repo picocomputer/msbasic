@@ -208,7 +208,10 @@ STOP:
 ; ----------------------------------------------------------------------------
 END:
         bne     RET1
+        jsr     close_all_files ; END closes every file (GW-BASIC's
+                                ; ENDST); STOP and the program's end don't
         stz     ONEFLG          ; END leaves a handler (GW-BASIC's ENDST)
+        lda     #$00            ; Z=1 for END2
         clc
 END2:
         bne     RET1

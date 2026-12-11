@@ -14,7 +14,6 @@ CPRMASK:       .res 1
 Z14:           .res 1
 CURDVC:        .res 1
 POSX:          .res 1
-Z96:           .res 1
 TEMPPT:        .res 1
 LASTPT:        .res 2
 TEMPST:        .res 9

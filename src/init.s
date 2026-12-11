@@ -41,8 +41,8 @@ COLD_START:
 
         stz SHIFTSIGNEXT
         stz LASTPT+1
-        lda #$FF              ; "no I/O redirect" sentinel; CMD/INPUT#/
-        sta CURDVC            ; GET# overwrite with lfn 0..7
+        lda #$FF              ; no PRINT # under way (file.s)
+        sta CURDVC
         stz Z14
         stz POSX
         stz lsav_fd
@@ -257,8 +257,7 @@ COLD_START:
 @argv_open_failed:
         lda DEST+1                ; no autorun asset is not an error
         beq @argv_skip_load
-        ldx #ERR_NOTFOUND         ; the file named to run is missing
-        jmp ERROR
+        jmp os_error              ; the file named to run won't open
 
 QT_AUTORUN:
         .byte   "ROM:AUTORUN.BAS", 0

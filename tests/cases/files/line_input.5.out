@@ -1,0 +1,25 @@
+[  leading, "quoted", trailing  ]
+PROMPT> [a,b,c]
+SEMI> <POS 13 >
+COMMA[d]
+
+Type mismatch in 50
+Ok
+
+Illegal direct
+Ok
+
+Syntax error
+Ok
+
+Syntax error
+Ok
+
+Illegal direct
+Ok
+X
+Syntax error in 10
+Ok
+
+Syntax error in 10
+Ok

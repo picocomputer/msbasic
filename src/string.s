@@ -178,10 +178,13 @@ L3311:
 ; IN MEMORY (AGAINST HIMEM), FREEING UP SPACE
 ; BELOW STRING AREA DOWN TO STREND.
 ; ----------------------------------------------------------------------------
+; String space ends at strtop, below the random-file record buffers
+; (file.s), so the collector never moves or frees a FIELD string.
+; ----------------------------------------------------------------------------
 GARBAG:
 
-        ldx     #<MEMTOP
-        lda     #>MEMTOP
+        ldx     strtop
+        lda     strtop+1
 FINDHIGHESTSTRING:
         stx     FRETOP
         sta     FRETOP+1
@@ -293,6 +296,8 @@ CHECK_VARIABLE:
         tax
         iny
         lda     (INDEX),y
+        bit     gc_reloc                ; file.s moving string space for a
+        jmi     rb_desc                 ; record buffer: fix this one up
         cmp     FRETOP+1
         bcc     L33D5
         bne     CHECK_BUMP

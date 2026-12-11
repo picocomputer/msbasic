@@ -132,18 +132,3 @@ L2963:
         lda     (DSCPTR),y
         sta     (FORPNT),y
         rts
-
-PRINTH:
-        jsr     CMD
-        jmp     LCAD6
-CMD:
-        jsr     GETBYT
-        beq     LC98F
-        lda     #$2C
-        jsr     SYNCHR
-LC98F:
-        php
-        jsr     CHKOUT
-        stx     CURDVC
-        plp
-        jmp     PRINT

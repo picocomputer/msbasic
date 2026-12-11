@@ -192,10 +192,8 @@ chrout_pager:
 ; Gates:
 ;   - direct mode only (CURLIN+1 == $FF). LIST from inside a
 ;     running program keeps upstream's straight-through behavior.
-;   - no CMD redirect (CURDVC == $FF). When the user has done
-;     `OPEN n,"tty:","w":CMD n`, the lfn's fd matches tty_fd so
-;     the out_fd check below can't tell us apart from default
-;     routing — CURDVC is the only reliable signal.
+;   - no PRINT # under way (CURDVC == $FF), which LIST never is
+;     today; kept as the reliable signal should one ever list.
 ;   - out_fd == tty_fd (catches SAVE, which swaps out_fd to a
 ;     file fd without touching CURDVC — no --More-- bytes should
 ;     land in saved files).
@@ -213,9 +211,9 @@ pager_arm:
         lda     CURLIN+1
         cmp     #$FF
         bne     @ret
-        lda     CURDVC                    ; CMD redirect active?
+        lda     CURDVC                    ; PRINT # under way?
         cmp     #$FF
-        bne     @ret                      ; yes — user wants raw stream
+        bne     @ret                      ; yes — not the terminal
         lda     out_fd
         cmp     tty_fd
         bne     @ret

@@ -1,11 +1,10 @@
         init_token_tables
 
         keyword_rts "END", END
-        keyword_rts "FOR", FOR
+        keyword_rts "FOR", FOR, TOKEN_FOR
         keyword_rts "NEXT", NEXT, TOKEN_NEXT
         keyword_rts "DATA", DATA
-        keyword_rts "INPUT#", INPUTH
-        keyword_rts "INPUT", INPUT
+        keyword_rts "INPUT", INPUT, TOKEN_INPUT
         keyword_rts "DIM", DIM
         keyword_rts "READ", READ
         keyword_rts "LET", LET
@@ -23,12 +22,10 @@
         keyword_rts "SAVE", SAVE
         keyword_rts "DEF", DEF
         keyword_rts "POKE", POKE
-        keyword_rts "PRINT#", PRINTH
         keyword_rts "PRINT", PRINT, TOKEN_PRINT
         keyword_rts "CONT", CONT
         keyword_rts "LIST", LIST
         keyword_rts "CLEAR", CLEAR
-        keyword_rts "CMD", CMD
         keyword_rts "OPEN", OPEN
         keyword_rts "CLOSE", CLOSE
         keyword_rts "GET", GET
@@ -37,6 +34,23 @@
         ; found before ERR. New tokens go last so no older one moves.
         keyword_rts "ERROR", ERRSTMT, TOKEN_ERROR
         keyword_rts "RESUME", RESUME
+        ; Files (see file.s). DATA must stay $83: FINDATA and the
+        ; tokenizer test for it by number.
+        keyword_rts "LINE", LINE
+        keyword_rts "RESET", RESET
+.if DIALECT = 5
+        keyword_rts "WRITE", WRITE
+.endif
+        keyword_rts "FIELD", FIELD
+        keyword_rts "LSET", LSET
+        keyword_rts "RSET", RSET
+        keyword_rts "PUT", PUT
+        keyword_rts "KILL", KILL
+        keyword_rts "NAME", NAME
+        keyword_rts "FILES", FILES
+        keyword_rts "CHDIR", CHDIR
+        keyword_rts "MKDIR", MKDIR
+        keyword_rts "RMDIR", RMDIR
 
         count_tokens
 
@@ -75,13 +89,26 @@ UNFNC:
         keyword_addr "TAN", TAN
         keyword_addr "ATN", ATN
         keyword_addr "PEEK", PEEK
-        keyword_addr "LEN", LEN
+        keyword_addr "LEN", LEN, TOKEN_LEN
         keyword_addr "STR$", STR
         keyword_addr "VAL", VAL
         keyword_addr "ASC", ASC
         keyword_addr "CHR$", CHRSTR
         keyword_addr "CLOCK", CLOCK_FN
         keyword_addr "TIME$", TIMESTR_FN
+        ; One-argument functions end here: from LEFT$ on, UNARY reads a
+        ; string and a number.
+        keyword_addr "EOF", EOF_FN
+        keyword_addr "LOC", LOC_FN
+        keyword_addr "LOF", LOF_FN
+        keyword_addr "MKI$", MKI_FN
+        keyword_addr "MKS$", MKS_FN
+        keyword_addr "CVI", CVI_FN
+        keyword_addr "CVS", CVS_FN
+        ; MKD$ and CVD come with double precision; until then they are
+        ; reserved, and a Syntax error, so a type-in that uses them stops.
+        keyword_addr "MKD$", SYNERR
+        keyword_addr "CVD", SYNERR
         keyword_addr "LEFT$", LEFTSTR, TOKEN_LEFTSTR
         keyword_addr "RIGHT$", RIGHTSTR
         keyword_addr "MID$", MIDSTR

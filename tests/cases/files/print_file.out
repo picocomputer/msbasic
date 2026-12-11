@@ -1,0 +1,14 @@
+SCREEN COLUMN 13 
+LOF 118 
+[AB]
+[ 1 -2  3.5 ]
+[X         Y         Z]
+[NO NEWLINE SAME LINE]
+[     T   S]
+[]
+[          COMMA FIRST]
+[ABCFILE COLUMN KEPT]
+[]
+[LAST]
+
+OK

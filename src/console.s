@@ -20,28 +20,43 @@ chrout_fd:
         bmi @write_err            ; rc<0 on failure
         lda RIA_A                 ; bytes_written, low byte
         cmp #1
-        bcc @write_fd             ; 0 bytes (tx queue full) — re-push, retry
+        bcc @none
         tya                       ; A = original byte (PLY/PLX preserve it)
         ply
         plx
         rts
 
+@none:
+        ; Nothing written. The terminal and a device opened as a file
+        ; (PRINT # to TTY:) report 0 while their queue is full: try
+        ; again. A file that takes nothing is full.
+        ria_zxstack
+        lda out_fd
+        cmp tty_fd
+        beq @write_fd
+        ldx CURDVC
+        bmi @full                 ; SAVE
+        lda f_mode,x
+        bmi @write_fd             ; a device
+@full:
+        ply
+        plx
+        ldx #ERR_DISKFULL
+        jmp ERROR
+
 @write_err:
         ; tty: write failures are unrecoverable — ERROR's own message
         ; would just re-enter CHROUT — so eat them. Non-tty out_fd
         ; means either SAVE redirected to a file (disk full mid-LIST)
-        ; or CHKOUT redirected to a user PRINT# fd; either way route
-        ; through ERROR. lsav_panic prologue restores out_fd to tty
-        ; and tears down any active LOAD/SAVE state, idempotent when
-        ; neither is active — so PRINT# write errors get the right
-        ; teardown without a spurious close on lsav_fd=0.
+        ; or PRINT # to a file; either way route the OS error through
+        ; ERROR. lsav_panic and io_restore in err_clean put the output
+        ; back on the terminal and tear down any SAVE.
         lda out_fd
         cmp tty_fd
         beq @write_drop
-        ria_zxstack
         ply
         plx
-        jmp lsav_err_devio
+        jmp os_error
 @write_drop:
         tya
         ply
@@ -66,11 +81,9 @@ chrout_vec_reset:
 
 ; ------------------------------------------------------------
 ; GETIN
-;   Non-blocking read of one byte from in_fd (defaults to tty:; CHKIN
-;   redirects it for GET#). Returns A=char or A=0/Z=1 if no byte ready.
-;   Preserves X, Y. Used by GET. On a redirected fd
-;   at EOF the OS returns 0 too, so we just report "" — GET# never
-;   sets Z96's EOF bit, so a BASIC loop polling a pipe stays clean.
+;   Non-blocking read of one byte from in_fd (tty:). Returns A=char
+;   or A=0/Z=1 if no byte ready. Preserves X, Y. Used by the LIST
+;   pager.
 ; ------------------------------------------------------------
 GETIN:
         phx
@@ -97,19 +110,28 @@ GETIN:
 ; ------------------------------------------------------------
 ; ria_init_io
 ;   Open "tty:" O_WRONLY into tty_fd, "con:" O_RDONLY into con_fd.
-;   Also wipes LFTAB and resets in_fd/out_fd/lsav_fd so a warm
-;   start doesn't carry stale fds from the prior run — the OS
+;   Also closes the file table and resets in_fd/out_fd/lsav_fd so a
+;   warm start doesn't carry stale fds from the prior run — the OS
 ;   side has invalidated all of them by the time we reach here.
+;   Sets RIA_ERRNO to cc65's numbering, which os_error maps.
 ; ------------------------------------------------------------
 ria_init_io:
-        ; Wipe LFTAB to all $FF (no lfn open).
-        ldx #<(__LFTAB_SIZE__ - 1)
-        lda #$FF
-@wipe_lftab:
-        sta __LFTAB_START__,x
+        ldx #F_MAX
+@wipe:
+        stz f_mode,x
         dex
-        bpl @wipe_lftab
+        bpl @wipe
         stz lsav_fd
+        lda #<MEMTOP              ; no record buffers: string space
+        sta strtop                ; reaches the top
+        lda #>MEMTOP
+        sta strtop+1
+        lda #$FF
+        sta CURDVC                ; no PRINT # under way
+        sta dir_fd                ; no directory open (FILES, KILL)
+        ldx #1                    ; RIA_ERRNO in cc65's numbers
+        lda #RIA_ATTR_ERRNO_OPT
+        jsr ria_attr_set
 
         lda #':'
         sta RIA_XSTACK
@@ -136,16 +158,14 @@ ria_init_io:
         sta con_fd
 
         ; Default CHROUT target = tty_fd. SAVE temporarily swaps this
-        ; to a file fd to capture LIST output to disk; CHKOUT swaps
-        ; it to a user fd for PRINT#.
+        ; to a file fd to capture LIST output to disk; PRINT # swaps
+        ; it to a file's fd.
         lda tty_fd
         sta out_fd
-        ; Default GET / GETIN source = tty_fd. CHKIN redirects it
-        ; for GET#.
+        ; GETIN's source (the LIST pager's keys) = tty_fd.
         sta in_fd
         ; Default GETLN target = CHRIN. LOAD swaps this to its
-        ; own per-byte file-reader, then restores on EOF; CHKIN swaps
-        ; it to ria_filin for INPUT#.
+        ; own per-byte file-reader, then restores on EOF.
         lda #<CHRIN
         sta getln_vec
         lda #>CHRIN
@@ -204,6 +224,7 @@ ISCNTC:
         ; fall through to break_to_stop
 
 break_to_stop:
+        jsr io_restore            ; PRINT # output back to the terminal
         jsr lsav_abort            ; restore I/O if SAVE was mid-LIST
         jsr chrout_vec_reset      ; restore CHROUT dispatch (pager/tab)
         lda #$00                  ; Z=1 for STOP entry (the jsr above
@@ -304,8 +325,7 @@ CHRIN:
         ; End of the line. The line editor echoes Enter as CR LF, which
         ; puts the cursor in column 0, so match it in POSX. Otherwise a
         ; TAB() after INPUT counts the prompt as still on the line.
-        ; Under CMD to a file, POSX is the file's column, which saw no
-        ; echo, so leave it.
+        ; (Only when output is the terminal: SAVE's out_fd saw no echo.)
         lda out_fd
         cmp tty_fd
         bne @cr

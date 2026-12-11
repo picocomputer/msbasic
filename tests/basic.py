@@ -11,7 +11,7 @@ to the console as typed, then the runner types PRINT "<sentinel>" and reads
 what BASIC prints until the sentinel appears. What BASIC printed up to the
 first OK (the banner) is dropped, as is everything from the sentinel on.
 Line endings are compared as \\n. In a banner, the version line reads as
-VERSION and the number in "<n> BYTES FREE" as N.
+VERSION and the number that starts a "<n> BYTES FREE" line as N.
 
 Lines at the top of name.bas that start with "#!" are directions to the
 runner, not typed:
@@ -263,7 +263,9 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     text = bytes(out).replace(b"\r\n", b"\n")
     # A banner after a dialect switch shows the free memory, which changes
     # with every change to the interpreter.
-    text = re.sub(rb"(?i)\d+( BYTES FREE)", rb"N\1", text)
+    # Only a banner's line starts with the number: FILES prints a space
+    # first, and its count of free bytes on the drive is compared.
+    text = re.sub(rb"(?im)^\d+( BYTES FREE)", rb"N\1", text)
     # and the version, which is the build time on a developer's machine.
     text = re.sub(rb"(?im)^(picocomputer basic ).*\n", rb"\1VERSION\n", text)
     if case.sentinel:

@@ -224,8 +224,7 @@ RTS12:
 ; OVERFLOW: reached where an rts goes back to whoever asked for the
 ; arithmetic (JOVP has dropped a level where there is one).
 ; Armed by INPUT around FIN (input.s L2B34): drop FIN's frames and go to
-; RESPERR, which asks again with ?REDO FROM START, or raises an error
-; when I/O is redirected (INPUT#, CMD).
+; RESPERR, which asks again with ?REDO FROM START.
 ; Dialect 4: otherwise an error, as Altair BASIC had it. Dialect 5, as
 ; GW-BASIC's OVFLS: an error if ON ERROR is set, else print "Overflow"
 ; and go on with the largest number of the right sign. X, Y and INDEX
@@ -280,7 +279,7 @@ fp_report:
         pha
         lda     INDEX+1
         pha
-        lda     out_fd          ; to the terminal, even in PRINT# or CMD
+        lda     out_fd          ; to the terminal, even in PRINT #
         pha
         lda     POSX
         pha
@@ -295,6 +294,7 @@ fp_report:
         cmp     tty_fd
         beq     :+              ; not redirected: CRDO set POSX
         stx     POSX
+        stz     tty_posx        ; the terminal is at a new line
 :       pla
         sta     INDEX+1
         pla

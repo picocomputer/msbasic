@@ -62,34 +62,94 @@ ordinary errors.
 
 ## File I/O
 
-Up to sixteen files may be open at once. Logical file numbers (lfn) are integers in the range `0..15`.
+Files work as in Microsoft's disk BASICs: Altair Disk BASIC 4.x in
+dialect 4, GW-BASIC in dialect 5. File numbers are 1 to 15 and the `#`
+is optional. Names go to the OS unchanged, so devices such as `TTY:`
+(raw keys, no echo) and `CON:` (the line editor) open like files, and
+paths such as `MSC0:/dir/name` work.
 
 ```basic
-OPEN <lfn>, <name$> [, <mode$>]
-CLOSE <lfn>
+OPEN mode$, [#]n, name$ [, reclen]      : mode O, I, A (append) or R
+OPEN name$ [FOR INPUT|OUTPUT|APPEND|RANDOM] AS [#]n [LEN=reclen]
+                                        : dialect 5 only; no FOR is RANDOM
+CLOSE [[#]n [, [#]n ...]]               : no number closes every file
+RESET                                   : closes every file
+PRINT #n, list                          : as PRINT, with the file's own column
+WRITE [#n,] list                        : dialect 5: commas, strings in quotes
+INPUT #n, variables                     : items as GW-BASIC reads them
+LINE INPUT [;]["prompt";] v$            : a whole line from the keyboard
+LINE INPUT #n, v$                       : a whole line from a file
+EOF(n)  LOC(n)  LOF(n)
+FIELD [#]n, width AS v$ [, width AS v$ ...]
+LSET v$ = x$    RSET v$ = x$            : into v$'s own bytes, space filled
+GET [#]n [, record]  PUT [#]n [, record]: no record: the one after the last
+MKI$(n)  MKS$(n)  CVI(s$)  CVS(s$)      : numbers as 2 or 4 bytes
 ```
 
-`<mode$>` is a Unix-style string. If omitted, the default is `"r"`.
+Files are written with LF line ends; LF, CR or CR LF end a line when
+reading. Reading past the end is "Input past end"; as in GW-BASIC, a
+file that ends with a blank line gives one more item, empty (0 or "").
+`MKD$` and `CVD` are reserved for double precision and are a Syntax
+error until it comes. `EOF` on a device is
+true when nothing is waiting. `LOC` counts 128-byte blocks read
+(rounded up, at least 1) or written since the open, and `LOF` is the
+length in bytes; on a device `LOC` is 1 when a byte is waiting and `LOF`
+is 0. A read from a device waits for data, and Ctrl-C there is a Break.
+`END`, `NEW`, `RUN`, `CLEAR`, `LOAD`, entering a program line and a
+dialect switch close every file; `STOP` and errors leave them open. OS
+errors are reported with GW-BASIC's numbers (53 File not found, 75
+Path/File access error, 68 Device Unavailable and so on), and `ON ERROR`
+traps them.
 
-| Mode      | Flags                          |
-| --------- | ------------------------------ |
-| `"r"`     | read-only (default)            |
-| `"w"`     | write, create, truncate        |
-| `"a"`     | write, create, append          |
-| `"rw"` / `"r+"` | read/write                |
-| `"w+"`    | read/write, create, truncate   |
-| `"a+"`    | read/write, create, append     |
+Random files work as in GW-BASIC. Each one open has a record buffer of
+its record length (default 128, 1 to 255), taken from the top of string
+space when it opens and given back when it closes, so `FRE` drops by
+that much while it is open. `FIELD` points string variables into the buffer, `LSET` and
+`RSET` fill them in place, and `GET` and `PUT` move a record between the
+buffer and the file. Records are numbered from 1 to 16,777,215. A `GET`
+past the end of the file reads zeros where there is nothing and makes
+`EOF` true; `PUT` past the end fills the gap with zeros. `LOC` is the
+record last read or written. A `LET` or `INPUT` into a fielded
+variable moves it out of the buffer, and closing the file empties the
+variables fielded into it. `MKI$` and `CVI` use two bytes, low byte
+first; `MKS$` and `CVS` use the 4-byte Microsoft Binary Format that
+GW-BASIC files hold. `MKI$` rounds in dialect 5 (GW-BASIC's `CINT`,
+"Overflow" outside -32768 to 32767) and drops the fraction in dialect 4
+("Illegal function call" outside). `PRINT #`, `INPUT #`, `LINE INPUT #`
+and `WRITE #` on a random file are "Bad file mode".
 
-Once a file is open, the lfn drives I/O redirection on CBM-style statements:
+On a device, `GET` waits for a record's worth of bytes and ignores the
+record number, so this reads one key as typed, with no echo, and Ctrl-C
+breaks the wait:
 
 ```basic
-PRINT# <lfn>, <expr-list>      : write to the file
-INPUT# <lfn>, <var-list>       : read from the file (newline-delimited)
-GET#   <lfn>, <var>            : read one byte from the file
-CMD    <lfn> [, <expr-list>]   : redirect subsequent PRINT output
+OPEN "R", 1, "TTY:", 1 : FIELD 1, 1 AS K$ : GET 1 : PRINT ASC(K$)
 ```
 
-Reads return EOF when the OS returns fewer bytes than requested. `INPUT#` then bails cleanly to the caller; `GET#` simply returns an empty value, so polling a pipe in BASIC is a normal `GET#` loop.
+`EOF(1)` on it is true while no key is waiting.
+
+Directories work as in GW-BASIC, in both dialects:
+
+```basic
+FILES [spec$]           : list the entries that match, then the bytes free
+KILL spec$              : remove files (never a directory)
+NAME old$ AS new$       : rename or move on the same drive
+CHDIR path$             : change directory; a drive name changes drive
+MKDIR path$   RMDIR path$
+```
+
+A spec is a directory part, up to the last `/`, `\` or `:`, then a
+pattern: `*` matches any run of characters and `?` any one, ignoring
+case, and as in MS-DOS `*.*` matches every name and `*.` the names with
+no dot. `KILL` with a pattern removes every file that matches. `FILES`
+prints the current directory, then each entry padded to 12 characters
+and followed by `<DIR>` for a directory, as many to a line as fit, then
+the bytes free on the drive. Hidden entries (on the emulator's own
+drive, names that start with `.`) are left out. No match is "File not
+found"; `NAME` onto a name that exists is "File already exists", and to
+another drive "Rename across disks"; `MKDIR` of a name that exists,
+`RMDIR` of a file or a directory that is not empty, and `KILL` of a
+directory are "Path/File access error".
 
 `LOAD` and `SAVE` operate on plain ASCII — the same byte stream `LIST` emits — so program files are interchangeable with anything that produces text:
 

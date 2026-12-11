@@ -53,6 +53,9 @@ ria_push_string:
         jsr     FRMEVL
         jsr     CHKSTR
         jsr     FREFAC                 ; A=length, INDEX=ptr to bytes
+; ria_push_name — the same for a string already evaluated: A = length,
+; INDEX = its bytes.
+ria_push_name:
         tay
         bne     @push_loop
         ldx     #ERR_BADNAME           ; empty name: GW-BASIC's "Bad file name"
@@ -87,8 +90,10 @@ LINPRTNS:
 ; 0 takes letters as typed, 1 makes them upper case.
 ; ------------------------------------------------------------
 ria_caps_set:
-        stx RIA_XSTACK            ; the upper bytes short-stack to 0
         lda #RIA_ATTR_RLN_CAPS
+; ria_attr_set — set RIA attribute A to X (0-127).
+ria_attr_set:
+        stx RIA_XSTACK            ; the upper bytes short-stack to 0
         sta RIA_A
         lda #RIA_OP_ATTR_SET
         sta RIA_OP

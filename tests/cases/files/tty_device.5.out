@@ -1,11 +1,20 @@
-
-Ok
 TO TTY 1  2 
+ 0  0 
 
 Ok
+APPEND TO TTY
 
 Ok
-CMD TO TTY
+RANDOM TTY: LOF 0 
+
+Ok
+WAITING:-1  0  0 
+[hello, world]
+ 42 [quoted, yes]
+AFTER:-1 
 DONE
+
+Ok
+TYPING GOES TO BASIC AGAIN
 
 Ok

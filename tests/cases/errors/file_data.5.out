@@ -2,7 +2,7 @@ MISSING FILE
 
 File not found
 Ok
-LFN 16
+FILE 16
 
 Bad file number
 Ok
@@ -14,17 +14,13 @@ IN USE
 
 File already open
 Ok
-PRINT# UNOPENED
+PRINT # UNOPENED
 
 Bad file number
 Ok
-INPUT# UNOPENED
+INPUT # UNOPENED
 
 Bad file number
-Ok
-GET# UNOPENED
-
-Illegal direct
 Ok
 CLOSE UNOPENED
 
@@ -36,11 +32,9 @@ Ok
 WRITE TEXT
 
 Ok
+ 0 
 
-Device I/O error in 20
+Input past end in 40
 Ok
 
-Ok
-
-Bad file number in 10
 Ok

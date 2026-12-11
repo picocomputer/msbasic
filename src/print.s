@@ -6,6 +6,13 @@
 ; ----------------------------------------------------------
 PRINT:
         beq CRDO                  ; bare PRINT → newline
+        cmp #'#'                  ; PRINT # n, ... (file.s)
+        bne print_dispatch        ; (Z=0: not the end)
+        jsr file_out_open
+        jsr print_go
+        jmp io_restore
+print_go:
+        beq CRDO                  ; end of statement → newline
 print_dispatch:
         beq L29DD                 ; end of statement → exit
         cmp #TOKEN_TAB
@@ -30,7 +37,7 @@ PRSTRING:
         jsr STRPRT
 print_after_item:
         jsr CHRGOT
-        jmp PRINT
+        jmp print_go
 
 print_advance:
         jsr CHRGET

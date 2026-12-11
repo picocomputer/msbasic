@@ -1,0 +1,20 @@
+ 5  0 
+B= 0 -1 
+5 0 
+B$=[]-1 
+ 0 
+A$=[]-1 
+ERR 62 ERL 230 EOF-1 
+NOT HERE
+ 7  0 
+CR LF: B= 0 -1 
+ 8  0 
+ERR 62 ERL 420 EOF-1 
+NOT HERE
+ITEM 1  1 
+ITEM 2  2 
+ITEM 3  3 
+ITEM 4  0 
+DONE
+
+Ok
