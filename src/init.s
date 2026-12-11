@@ -85,8 +85,16 @@ COLD_START:
         lda #>WARM_START
         sta $FFFD
 
+        ; The banner: what this is, which build, which dialect, and the
+        ; memory free. The label is the one the dialect was loaded by.
         lda #<QT_BANNER
         ldy #>QT_BANNER
+        jsr STROUT
+        lda #<SYS_LABEL
+        ldy #>SYS_LABEL
+        jsr STROUT
+        lda #<QT_BANNER_END
+        ldy #>QT_BANNER_END
         jsr STROUT
 
         ldx #<(MEMTOP - __TXTTAB_START__ - 3)
@@ -251,8 +259,34 @@ COLD_START:
 QT_AUTORUN:
         .byte   "ROM:AUTORUN.BAS", 0
 
-QT_BANNER:
-        .byte   "MICROSOFT BASIC", CR, LF, 0
+.include "version.inc"        ; BASIC_VERSION, made by the build
 
+.if DIALECT = 4
+QT_BANNER:
+        .byte   "PICOCOMPUTER BASIC", CR, LF
+        .byte   BASIC_VERSION_UPPER, CR, LF
+  .if DOUBLES
+        .byte   "MICROSOFT BASIC 4.X COMPATIBLE WITH SINGLES AND DOUBLES ("
+  .else
+        .byte   "MICROSOFT BASIC 4.X COMPATIBLE WITH SINGLES ("
+  .endif
+        .byte   0
+QT_BANNER_END:
+        .byte   ")", CR, LF, 0
 QT_BYTES_FREE:
         .byte   " BYTES FREE", CR, LF, 0
+.else
+QT_BANNER:
+        .byte   "Picocomputer BASIC", CR, LF
+        .byte   BASIC_VERSION, CR, LF
+  .if DOUBLES
+        .byte   "Microsoft BASIC 5.x compatible with singles and doubles ("
+  .else
+        .byte   "Microsoft BASIC 5.x compatible with singles ("
+  .endif
+        .byte   0
+QT_BANNER_END:
+        .byte   ")", CR, LF, 0
+QT_BYTES_FREE:
+        .byte   " Bytes free", CR, LF, 0
+.endif

@@ -19,6 +19,23 @@ target_sources(basic PRIVATE
     src/boot.s
 )
 
+# The version in the banner, as the rp6502 firmware does it: a release
+# passes -DBASIC_VERSION=<v>, a CI build -DBASIC_CI=<run id>, and a
+# developer's build gets the time it was built. The two are dropped from
+# the cache so a later configure without them does not reuse them.
+set(basic_version_value "${BASIC_VERSION}")
+set(basic_ci_value "${BASIC_CI}")
+unset(BASIC_VERSION CACHE)
+unset(BASIC_CI CACHE)
+set(version_inc ${CMAKE_CURRENT_BINARY_DIR}/version.inc)
+set(version_cmd ${CMAKE_COMMAND} -DOUT=${version_inc}
+    "-DVERSION=${basic_version_value}" "-DCI=${basic_ci_value}"
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/version.cmake)
+execute_process(COMMAND ${version_cmd})
+add_custom_target(basic_version ALL COMMAND ${version_cmd}
+    BYPRODUCTS ${version_inc} VERBATIM)
+set_source_files_properties(src/msbasic.s PROPERTIES OBJECT_DEPENDS ${version_inc})
+
 # Each dialect is assembled from the same source with two switches, then
 # linked by tools/link_dialect.py so that it ends at the system page.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -33,7 +50,9 @@ foreach(label 5S 5D 4S 4D)
     target_compile_options(dialect-${label} PRIVATE
         "SHELL:--asm-define DIALECT=${dialect}"
         "SHELL:--asm-define DOUBLES=${doubles}"
+        "SHELL:--asm-include-dir ${CMAKE_CURRENT_BINARY_DIR}"
     )
+    add_dependencies(dialect-${label} basic_version)
     set(image ${CMAKE_CURRENT_BINARY_DIR}/dialect-${label}.bin)
     add_custom_command(
         OUTPUT ${image}
