@@ -6,7 +6,7 @@ project(MSBASIC-RP6502 ASM)
 
 # The boot ROM, basic.rp6502: start-up code at $0200 that reads -d<label>,
 # the loader in the system page (src/system.inc), and the four dialect
-# images as named assets, dialect-<label>.bin. The default dialect, 4S,
+# images as named assets, dialect-<label>.bin. The default dialect, 5S,
 # comes first, since the RIA searches named assets in order.
 add_executable(basic)
 target_link_options(basic PRIVATE
@@ -22,7 +22,7 @@ target_sources(basic PRIVATE
 # Each dialect is assembled from the same source with two switches, then
 # linked by tools/link_dialect.py so that it ends at the system page.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-foreach(label 4S 4D 5S 5D)
+foreach(label 5S 5D 4S 4D)
     string(SUBSTRING ${label} 0 1 dialect)
     if(label MATCHES "D$")
         set(doubles 1)

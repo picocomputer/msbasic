@@ -1,6 +1,6 @@
 ; The boot ROM: this start-up code, the loader at SYS_PAGE, and the dialect
 ; images as named assets. It picks the dialect from the arguments, the
-; last -d<label> (or -D<label>), else 4S, and starts it with the loader.
+; last -d<label> (or -D<label>), else 5S, and starts it with the loader.
 ; The dialect reads the rest of the arguments itself.
 
 .include "rp6502.inc"
@@ -113,5 +113,5 @@ putc:
 
 label:  .word   0
 default_label:
-        .byte   "4S", 0
+        .byte   "5S", 0
 unable: .byte   "Unable to load dialect ", 0

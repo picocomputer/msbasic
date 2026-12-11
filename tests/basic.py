@@ -21,6 +21,8 @@ runner, not typed:
   #! startup             keep what BASIC prints after the BYTES FREE line,
                          such as an error from a file named in #! args
   #! nosentinel          type nothing extra; read until BASIC exits
+  #! default             start in the boot ROM's default dialect: the
+                         runner adds no -d<label>
   #! until <text>        type nothing extra; stop once <text> has been
                          printed, and keep the output up to and including it
                          (for a program left waiting for input)
@@ -70,6 +72,9 @@ DEFAULT_ROM = os.path.join(ROOT, "build", "cc65", "release", "basic", "basic.rp6
 # No letters, so it survives any caps mode a case leaves set.
 SENTINEL = b"@@=#=#=#=@@"
 DEFAULT_TIMEOUT = 20.0
+# The dialect that name.out is written for. Other dialects use
+# name.<label>.out or name.<dialect>.out where they print something else.
+BASE_DIALECT = "4S"
 
 
 class Case:
@@ -83,6 +88,7 @@ class Case:
         self.startup = False
         self.sentinel = True
         self.until = None
+        self.default = False
         self.steps = []   # ("type", bytes) or ("wait", bytes)
         with open(path, "rb") as f:
             raw = f.read()
@@ -117,6 +123,8 @@ class Case:
             self.startup = True
         elif key == "nosentinel":
             self.sentinel = False
+        elif key == "default":
+            self.default = True
         elif key == "until":
             self.sentinel = False
             self.until = " ".join(rest).encode("latin-1")
@@ -125,7 +133,7 @@ class Case:
 
     def use_dialect(self, label):
         """Start in dialect <label> unless the case picks its own."""
-        if not any(a[:2].lower() == "-d" for a in self.args):
+        if not self.default and not any(a[:2].lower() == "-d" for a in self.args):
             self.args = ["-d" + label] + self.args
 
     def expected_paths(self, label=None):
@@ -134,7 +142,7 @@ class Case:
         name.<dialect>.out (name.5.out), then name.out."""
         base = self.path[:-4]
         paths = []
-        if label:
+        if label and label.upper() != BASE_DIALECT:
             paths += [f"{base}.{label}.out", f"{base}.{label[0]}.out"]
         return paths + [base + ".out"]
 
@@ -294,7 +302,8 @@ def check(case, emu, rom, workdir, label=None, update=False, save_file=None,
         if old != got:
             # In another dialect, a difference goes to name.<dialect>.out,
             # unless a more specific file already holds this case.
-            if label and expected_path == case.expected_paths(label)[-1]:
+            if len(case.expected_paths(label)) > 1 and \
+                    expected_path == case.expected_paths(label)[-1]:
                 expected_path = case.expected_paths(label)[1]
             with open(expected_path, "wb") as f:
                 f.write(got)
@@ -336,10 +345,10 @@ def main():
     parser.add_argument("--save-file", help="the .sav for the one case")
     parser.add_argument("--emu", help="the emulator; default $RP6502_EMU, or the one beside the ROM")
     parser.add_argument("--rom", help="the ROM; default the release build")
-    parser.add_argument("--dialect", metavar="LABEL",
+    parser.add_argument("--dialect", metavar="LABEL", default="4S",
                         help="run each case in this dialect (adds -d<LABEL> unless the "
                              "case picks one) and compare with name.<LABEL>.out where "
-                             "there is one")
+                             "there is one; default 4S")
     parser.add_argument("--update", action="store_true", help="write .out files from the output")
     parser.add_argument("--memseed", type=int,
                         help="fill memory from this seed; default a seed from the case's name")
@@ -354,8 +363,7 @@ def main():
 
     if args.case:
         case = Case(os.path.abspath(args.case))
-        if args.dialect:
-            case.use_dialect(args.dialect)
+        case.use_dialect(args.dialect)
         passed, report = check(case, emu, rom, os.getcwd(), args.dialect,
                                save_file=args.save_file, memseed=args.memseed)
         if report:
@@ -363,9 +371,8 @@ def main():
         return 0 if passed else 1
 
     cases = collect(paths)
-    if args.dialect:
-        for c in cases:
-            c.use_dialect(args.dialect)
+    for c in cases:
+        c.use_dialect(args.dialect)
     work = os.path.join(os.path.dirname(rom), "test-basic")
     failed = 0
     start = time.time()
