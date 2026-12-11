@@ -63,9 +63,10 @@ dialect_load_line:
         bne     @switch
         jmp     L2351                   ; this dialect: read on
 @switch:
-        ldx     #ERR_BADMODE            ; MERGE can't switch: Bad file mode
-        lda     lsav_merge              ; (decision 76: a mismatch during
-        jne     lsav_load_err           ; MERGE is an error)
+        ldx     #ERR_BADMODE            ; MERGE and ,R can't switch: Bad
+        lda     lsav_merge              ; file mode (decision 75: a mismatch
+        ora     lsav_keep               ; during MERGE is an error; ,R keeps
+        jne     lsav_load_err           ; files, which a switch can't)
         lda     auto_run                ; 1: RUN after the load
         and     #$01
         ora     #SYS_MODE_LOAD
@@ -280,7 +281,6 @@ dialect_is_running:
 ; ------------------------------------------------------------
 dialect_switch:
         pha                             ; the mode, for SYS_LOAD
-        stz     lsav_keep               ; ,R can't keep them across
         lda     lsav_fd                 ; close_all_files keeps the files
         pha                             ; while LOAD is reading; here they
         stz     lsav_fd                 ; must go, or the fds are lost

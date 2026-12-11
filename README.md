@@ -52,8 +52,7 @@ dialect 5 takes them as typed.
   first, so this comes after what the command has already done, as for
   any command that fails: `NEW DIALECT` has cleared the program and
   closed the files, and `LOAD` or `RUN "file"` has cleared the program,
-  closed the files (with `,R` too: the files can't be kept across a
-  switch) and closes its file. At start-up, a `-d<label>` that
+  closed the files and closes its file. At start-up, a `-d<label>` that
   can't be loaded ends BASIC with the message.
 
 ### The system area
@@ -320,8 +319,10 @@ another. `LOAD` and `RUN "file"` close every open file; with `,R`
 files stay open, so it can go on reading or writing them. `SAVE
 "prog.bas",A` is accepted and writes the same text. Anything else after
 the name, `,P` included, is a Syntax error, and `SAVE` then makes no
-file. When the file's first line names another dialect, the switch
-closes the files even with `,R`.
+file. A file whose first line names another dialect can't be loaded
+with `,R`, nor merged: switching dialect starts a whole new BASIC, which
+can't keep files open, so `LOAD "prog.bas",R` and `RUN "prog.bas",R` give
+Bad file mode and leave the files open.
 
 `MERGE "sub.bas"`, typed at the prompt, reads a file's lines in as if
 they were typed: a line replaces the line with its number, others are
