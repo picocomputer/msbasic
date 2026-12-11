@@ -1,0 +1,46 @@
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+10 GOTO 65529
+20 GOTO 10
+65529 GOTO 20
+Ok
+Ok
+65510 GOTO 65528
+65519 GOTO 65510
+65528 GOTO 65519
+Ok
+Ok
+1 GOTO 3
+2 GOTO 1
+3 GOTO 2
+Ok
+Ok
+Ok
+Ok
+RENUM OF NO PROGRAM
+Ok
+10 RENUM
+Ok
+Syntax error in 10
+Ok

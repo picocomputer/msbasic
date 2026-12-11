@@ -10,12 +10,11 @@ ON_ERROR:
         jsr     CHRGET
         cmp     #TOKEN_GO
         bne     @goto
-        jsr     CHRGET
-        lda     #TOKEN_TO
-        .byte   $2C
+        jsr     go_word
 @goto:
-        lda     #TOKEN_GOTO
-        jsr     SYNCHR
+        cmp     #TOKEN_GOTO
+        bne     JSYNERR
+        jsr     CHRGET
         jsr     LINGET
         lda     LINNUM
         ora     LINNUM+1
@@ -263,12 +262,29 @@ L2866:
 
 ; ----------------------------------------------------------------------------
 ; "IF" STATEMENT
+;
+; IF c THEN line|statements [ELSE line|statements], IF c GOTO line [ELSE
+; ...] (Altair 4.0 manual, IF...THEN...ELSE; GW-BASIC's IFS, GWMAIN.ASM
+; 2578-2632). A comma may stand before THEN or GOTO (IF X, THEN). The
+; cruncher puts a hidden ":" before each ELSE, so an ELSE reached by
+; running the THEN clause starts a statement, and that statement skips
+; the rest of the line, as REM (GW-BASIC's ELSES).
 ; ----------------------------------------------------------------------------
 IF:
         jsr     FRMEVL
         jsr     CHRGOT
+        cmp     #','
+        bne     :+
+        jsr     CHRGET
+:       cmp     #TOKEN_GOTO
+        beq     L2884
+        cmp     #TOKEN_GO               ; GO TO, not GO SUB (GW-BASIC
+        bne     L287F                   ; crunches GO SUB to GOSUB, which
+        jsr     go_peek                 ; IF does not take)
         cmp     #TOKEN_GOTO
         beq     L2884
+        jmp     SYNERR
+L287F:
         lda     #TOKEN_THEN
         jsr     SYNCHR
 L2884:
@@ -276,17 +292,89 @@ L2884:
         bne     L288D
 
 ; ----------------------------------------------------------------------------
-; "REM" STATEMENT, OR FALSE "IF" STATEMENT
+; FALSE "IF": ON AFTER THE ELSE THAT MATCHES THIS IF, OR THE NEXT LINE.
+; Each ELSE matches the closest IF before it that has none (GW-BASIC's
+; FALSIF): every IF passed on the way needs an ELSE of its own. The
+; search looks at the start of each statement for ELSE (behind its
+; hidden ":"), counts IFs, steps over a function's second byte, and
+; never looks inside quotes, a remark or DATA's items, which hold bytes
+; as typed.
+; ----------------------------------------------------------------------------
+        ldx     #$01            ; the ELSEs to pass, the last one ours
+        ldy     #$00
+@scan:  lda     (TXTPTR),y
+        beq     @eol
+        iny
+        cmp     #':'
+        beq     @colon
+        cmp     #'"'
+        beq     @quote
+        cmp     #$FF
+        beq     @fn
+        cmp     #TOKEN_IF
+        beq     @if
+        cmp     #TOKEN_DATA
+        beq     @data
+        cmp     #TOKEN_REM
+        beq     @rem
+        cmp     #TOKEN_SQUOTE
+        bne     @scan
+@rem:   lda     (TXTPTR),y      ; the rest of the line
+        beq     @eol
+        iny
+        bra     @rem
+@fn:    iny
+        bra     @scan
+@if:    inx
+        bra     @scan
+@quote: lda     (TXTPTR),y
+        beq     @eol
+        iny
+        cmp     #'"'
+        bne     @quote
+        bra     @scan
+@data:  lda     (TXTPTR),y      ; to the ":" that ends DATA
+        beq     @eol
+        iny
+        cmp     #':'
+        beq     @colon
+        cmp     #'"'
+        bne     @data
+@dq:    lda     (TXTPTR),y
+        beq     @eol
+        iny
+        cmp     #'"'
+        bne     @dq
+        bra     @data
+@colon: lda     (TXTPTR),y
+        cmp     #TOKEN_ELSE
+        bne     @scan
+        dex
+        beq     @else
+        iny
+        bra     @scan
+@else:  jsr     ADDON           ; at the ELSE
+        jsr     CHRGET
+        bra     L2890
+@eol:   jmp     ADDON           ; at the line's end
+
+; ----------------------------------------------------------------------------
+; "REM" STATEMENT, AND "ELSE" REACHED BY RUNNING A THEN CLAUSE
 ; ----------------------------------------------------------------------------
 REM:
         jsr     REMN
-        beq     ADDON
+        jmp     ADDON
+; THE CLAUSE TO RUN: A LINE NUMBER, STATEMENTS, OR NOTHING (THEN :)
 L288D:
         jsr     CHRGOT
+L2890:
+        beq     L2896                   ; ":" or the end
         bcs     L2895
         jmp     GOTO
 L2895:
         jmp     EXECUTE_STATEMENT
+L2896:
+        rts
 
 ; ----------------------------------------------------------------------------
 ; "ON" STATEMENT
@@ -298,12 +386,15 @@ ON:
         cmp     #TOKEN_ERROR
         jeq     ON_ERROR
         jsr     GETBYT
-        pha
+        cmp     #TOKEN_GO               ; ON n GO TO, ON n GO SUB
+        bne     :+
+        jsr     go_word
+:       pha
         cmp     #TOKEN_GOSUB
         beq     L28A4
 L28A0:
         cmp     #TOKEN_GOTO
-        bne     SYNERR2
+        jne     SYNERR
 L28A4:
         dec     FAC_LAST
         bne     L28AC

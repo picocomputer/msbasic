@@ -9,6 +9,7 @@ COLD_START:
         ; rewrite $FFFC below.
         ldx #STACK_TOP
         txs
+        stx SAVSTK                ; an error goes back to this stack
         cld
 
         ; CHRGET runs in zero page; the image carries a copy.

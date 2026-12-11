@@ -170,16 +170,27 @@ L2FDE:
         cmp     #$2C
         beq     L2FDE
         sty     EOLPNTR
-        jsr     CHKCLS
+        cmp     #']'            ; ) or ] closes, whichever opened
+        bne     :+              ; (GW-BASIC's PTRGET, BIPTRG.ASM 405-410)
+        jsr     CHRGET
+        bra     :++
+:       jsr     CHKCLS
+:
         pla
         sta     VALTYP
         pla
         sta     VALTYP+1
         and     #$7F
         sta     DIMFLG
+        jsr     find_array
+        bcs     USE_OLD_ARRAY
+        bra     MAKE_NEW_ARRAY
+
 ; ----------------------------------------------------------------------------
-; SEARCH ARRAY TABLE FOR THIS ARRAY NAME
+; SEARCH ARRAY TABLE FOR THE ARRAY NAMED VARNAM: C=1 FOUND, LOWTR AT IT;
+; C=0 NOT THERE, LOWTR = STREND
 ; ----------------------------------------------------------------------------
+find_array:
         ldx     ARYTAB
         lda     ARYTAB+1
 L301F:
@@ -188,7 +199,9 @@ L301F:
         cmp     STREND+1
         bne     L302B
         cpx     STREND
-        beq     MAKE_NEW_ARRAY
+        bne     L302B
+        clc
+        rts
 L302B:
         ldy     #$00
         lda     (LOWTR),y
@@ -197,7 +210,7 @@ L302B:
         bne     L303A
         lda     VARNAM+1
         cmp     (LOWTR),y
-        beq     USE_OLD_ARRAY
+        beq     L3049           ; C=1
 L303A:
         iny
         lda     (LOWTR),y
@@ -208,6 +221,9 @@ L303A:
         lda     (LOWTR),y
         adc     LOWTR+1
         bcc     L301F
+        .byte   $24             ; BIT zp: on to SUBERR
+L3049:
+        rts
 
 ; ----------------------------------------------------------------------------
 ; ERROR:  BAD SUBSCRIPTS

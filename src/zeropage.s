@@ -40,7 +40,7 @@ TXPSV:         .res 2
 CPRTYP:        .res 1
 FNCNAM:
 TEMP3:         .res 2 ; spans +DSCPTR (a 4-byte FP temp)
-TOKBASE      = TEMP3 ; tokenize/LIST keyword-table base (program.s).
+TOKBASE      = TEMP3 ; tokenizer: the keyword name it tries (program.s).
                      ; TEMP3's only other writers are FPWRT and TAN —
                      ; expression evaluation, never live during
                      ; PARSE_INPUT_LINE or LIST. LIST's line numbers go
@@ -67,10 +67,13 @@ TEMP1X       = TEMP1+(5-BYTES_FP) ; FP rounding scratch (float.s, trig.s)
 HIGHDS:        .res 2
 HIGHTR:        .res 2
 TEMP2:         .res 1 ; spans +INDX+LOWTR
-TOKBASE_TOKEN = TEMP2 ; tokenizer bin marker, $80/$C0 (program.s).
+TOKBASE_TOKEN = TEMP2 ; tokenizer: which list, $00 or $FF (program.s).
+LSTATE       = TEMP2 ; LIST: tokens, DATA, string or remark (program.s).
                       ; TEMP2's only other writer is the POLYNOMIAL
-                      ; series loop — never live while tokenizing
-                      ; (PARSE_INPUT_LINE makes no calls at all).
+                      ; series loop — never live while tokenizing or
+                      ; listing (PARSE_INPUT_LINE calls only
+                      ; dialect_upper and crunch_put; LIST's line
+                      ; numbers go through FOUT).
 INDX:
 TMPEXP:        .res 1
 EXPON:         .res 1
@@ -121,8 +124,17 @@ ONEFLG:        .res 1   ; bit 7 set while a trap's handler runs
 ERRNUM:        .res 1   ; ERR
 ERRLIN:        .res 2   ; ERL; $FFFF for a direct statement
 ERRTXT:        .res 2   ; SAVTXT of the statement that failed, for RESUME
-FNSTK:         .res 1   ; SP of the innermost FN call's frame, 0 = none:
-                        ; an error puts back the parameters FN saved
+trcflg:        .res 1   ; bit 7: TRON's trace is on
+fn_p:          .res 2   ; FN calls (misc2.s): the definition's text,
+fn_c:          .res 2   ; the caller's text,
+fn_a:          .res 2   ; a parameter's name,
+fn_n:          .res 1   ; the arguments counted,
+fn_cur:        .res 1   ; the running call's parameters: how many,
+fn_blk:        .res 1   ; and where the first is (SP-1)
+FNSTK:         .res 1   ; every FN entry on the stack, linked, newest
+                        ; first, 0 = none: GARBAG's roots
+fn_sdsc:       .res 3   ; a string argument's descriptor, made its own
+rel_ptr:       .res 2   ; RENUM: a pointer that follows the program
 val_end:       .res 2   ; the byte VAL zeroed after its string, high
 val_byte:      .res 1   ; byte 0 = none: an error puts it back
 .if DIALECT = 5

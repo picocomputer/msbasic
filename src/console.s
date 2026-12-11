@@ -281,6 +281,10 @@ CHRIN:
         cmp #1
         beq @got_byte             ; line byte ready
 
+        lda auto_len              ; the line editor is reading now: AUTO
+        beq :+                    ; offers its number in it (typed.s)
+        jsr auto_poke
+:
         lda #RIA_OP_RLN_LASTKEY
         sta RIA_OP
         jsr RIA_SPIN

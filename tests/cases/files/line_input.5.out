@@ -1,7 +1,5 @@
 [  leading, "quoted", trailing  ]
 PROMPT> [a,b,c]
-SEMI> <POS 14 >
-COMMA[d]
 Type mismatch in 50
 Ok
 {typed, direct}

@@ -124,7 +124,7 @@ open_mode:
         jsr     CHKCOM
         jsr     open_name
         jsr     CHRGOT
-        beq     open_go
+        jeq     open_go
         jsr     CHKCOM
         jsr     open_reclen
         bra     open_go
@@ -171,8 +171,13 @@ open_keyword:
         jsr     fnum_parse
         stx     f_new_num
         jsr     CHRGOT
+        cmp     #$FF                    ; LEN is a function: $FF, its token
+        jne     open_go
+        ldy     #1
+        lda     (TXTPTR),y
         cmp     #TOKEN_LEN
-        bne     open_go
+        jne     open_go
+        jsr     CHRGET
         jsr     CHRGET
         lda     #TOKEN_EQUAL
         jsr     SYNCHR
@@ -327,7 +332,13 @@ match_word:
         inc     TXTPTR+1
 :       cmp     #$80
         bcc     @cmp
-        jsr     token_name              ; INDEX = its name
+        cmp     #$FF                    ; C=1: a function, its token
+        bcc     :+                      ; follows
+        lda     (TXTPTR)
+        inc     TXTPTR
+        bne     :+
+        inc     TXTPTR+1
+:       jsr     token_name              ; INDEX = its name
 @intok: lda     (INDEX)
         inc     INDEX
         bne     :+
@@ -365,32 +376,6 @@ mw_append:      .byte   "APPEND", 0
 mw_random:      .byte   "RANDOM", 0
 .endif
 
-; ------------------------------------------------------------
-; token_name — INDEX = the name of token A in the keyword tables. X kept.
-; ------------------------------------------------------------
-token_name:
-        phx
-        ldx     #<TOKEN_NAME_TABLE_A
-        ldy     #>TOKEN_NAME_TABLE_A
-        cmp     #$C0
-        bcc     :+
-        ldx     #<TOKEN_NAME_TABLE_B
-        ldy     #>TOKEN_NAME_TABLE_B
-:       stx     INDEX
-        sty     INDEX+1
-        and     #$3F                    ; its place in the table
-        tax
-        beq     @done
-@skip:  lda     (INDEX)
-        inc     INDEX
-        bne     :+
-        inc     INDEX+1
-:       asl     a
-        bcc     @skip
-        dex
-        bne     @skip
-@done:  plx
-        rts
 
 ; ============================================================
 ; CLOSE [[#]n[,[#]n...]] — no number closes every file. A number not
@@ -452,6 +437,11 @@ close_all_files:
         clc
         lda     lsav_fd
         bne     @done
+        lda     lsav_keep               ; the RUN after LOAD ,R or RUN ,R:
+        beq     :+                      ; the files stay open (Altair 4.0
+        stz     lsav_keep               ; manual 2-5c; GW-BASIC's RUNFLG)
+        rts
+:
         jsr     io_restore
         stz     f_err
         ldx     #F_MAX
@@ -600,19 +590,31 @@ LINE:
         jmp     in_assign
 
 @keys:  stz     lin_semi
-        cmp     #';'                    ; Enter leaves the cursor on the line
+.if DIALECT = 5
+        ; LINE INPUT; : Enter leaves the cursor on the line (BASIC-80
+        ; 5.0, GW-BASIC's SCNSEM). Dialect 4 has LINE INPUT ["prompt";]
+        ; v$ only (Altair 4.0 manual, addenda item 1), so a ";" there,
+        ; or a "," after the prompt, is a Syntax error.
+        cmp     #';'
         bne     :+
         dec     lin_semi
         jsr     CHRGET
-:       cmp     #'"'
+:
+.endif
+        cmp     #'"'
         bne     @var
         jsr     STRTXT
+.if DIALECT = 5
         jsr     CHRGOT
-        cmp     #','                    ; GW-BASIC takes either
+        cmp     #','                    ; GW-BASIC's QTINP takes either
         beq     :+
         cmp     #';'
         jne     SYNERR
 :       jsr     CHRGET
+.else
+        lda     #';'
+        jsr     SYNCHR
+.endif
         jsr     STRPRT
 @var:   jsr     line_var
         lda     POSX

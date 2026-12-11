@@ -1,0 +1,19 @@
+NOWNOW
+Ok
+ 5  5 
+Ok
+DD
+Ok
+Syntax error
+Ok
+ 0 
+Syntax error
+Ok
+10 CL=7:PRINT CLOCK
+20 TIME$="X":PRINT TIME$("%Y")
+Ok
+ 0 
+Syntax error in 10
+Ok
+Type mismatch in 20
+Ok

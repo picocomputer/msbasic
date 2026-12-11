@@ -1,17 +1,16 @@
+Syntax error
 Ok
+Syntax error
 Ok
 Type mismatch
 Ok
 Ok
+File not found
 Ok
-20 PRINT "B"
-Ok
-Ok
-20 PRINT "B"
-30 PRINT "C"
 Ok
 File not found
 Ok
-20 PRINT "B"
-30 PRINT "C"
+Ok
+File not found
+Ok
 Ok

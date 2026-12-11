@@ -1,0 +1,58 @@
+Ok
+ 0 
+Ok
+ 255 
+Ok
+ 77  255 
+Ok
+ 12  34  34 
+Ok
+Ok
+ 5 
+Ok
+ 9 
+Ok
+ 5 
+ 9 
+Ok
+ 77  9 
+Ok
+Ok
+ 77 
+Ok
+ 77 
+Ok
+Overflow
+Ok
+ 77 
+Ok
+ 6 
+Ok
+ 9 
+Ok
+Overflow
+Ok
+ 6 
+Ok
+ 9 
+Ok
+ 6 
+Ok
+ 77 
+Ok
+ 77 
+Ok
+Syntax error
+Ok
+Missing operand
+Ok
+Type mismatch
+Ok
+Syntax error
+Ok
+WAIT READ RAM
+Ok
+ 1 
+Ok
+10 DEF SEG:POKE 30000,1:DEF SEG=1:POKE 30000,2:DEF SEG:PRINT PEEK(30000)
+Ok

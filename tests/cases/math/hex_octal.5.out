@@ -1,0 +1,36 @@
+ 16  255  32767 -32768 -1  0 -21555  4095 
+Ok
+ 15  15 -1 -32768  32767  0  0 
+Ok
+ 0  0  0 -16  32  32  15 
+Ok
+ 255  15  255 
+Ok
+ 4660 
+Ok
+Overflow
+Ok
+Overflow
+Ok
+Overflow
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+ 0  0 
+Ok
+ 1  0 
+Ok
+ 1  0 
+Ok
+ 31  0  7  0  15  0 
+Ok
+ 31  15 -32768 
+Ok
+10 A=&HFFFF:B=&O7:PRINT A;B
+Ok
+-1  7 
+Ok
+?  31 
+Ok

@@ -880,6 +880,24 @@ LDB21:
         jmp     NORMALIZE_FAC1
 
 ; ----------------------------------------------------------------------------
+; "FIX" FUNCTION: SGN(X)*INT(ABS(X)), the whole part (Altair 4.0 manual,
+; FIX). "CSNG" FUNCTION: X, a number; every number is single here
+; (Altair 4.0 manual, CSNG). UNARY checks the argument is a number after.
+; ----------------------------------------------------------------------------
+FIX_FN:
+        jsr     CHKNUM
+        lda     FACSIGN
+        pha
+        stz     FACSIGN
+        jsr     INT
+        pla
+        ldx     FAC
+        beq     CSNG_FN         ; 0 has no sign
+        sta     FACSIGN
+CSNG_FN:
+        rts
+
+; ----------------------------------------------------------------------------
 ; "ABS" FUNCTION
 ; ----------------------------------------------------------------------------
 ABS:
@@ -1026,6 +1044,8 @@ L3B6F:
         dex
         bpl     L3B6F
         bcc     FIN2
+        cmp     #'&'
+        jeq     fin_amp
         cmp     #$2D
         bne     L3B7E
         stx     SERLEN
@@ -1096,7 +1116,11 @@ L3BE7:
         dec     EXPON
         bne     L3BE7
 L3BEE:
-        lda     SERLEN
+        jsr     CHRGOT          ; a ! after the number: single
+        cmp     #'!'            ; precision, which it is (Altair 4.0
+        bne     :+              ; manual; GW-BASIC's FIN)
+        jsr     CHRGET
+:       lda     SERLEN
         bmi     L3BF3
         rts
 L3BF3:
@@ -1163,6 +1187,98 @@ L3C3A:
         jmp     FIN4
 
 ; ----------------------------------------------------------------------------
+; ----------------------------------------------------------------------------
+; &H HEX AND &O OR & OCTAL CONSTANTS, 16 BITS: &H8000 TO &HFFFF ARE
+; -32768 TO -1 (Altair 4.0 manual; GW-BASIC's OCTCNS, GWEVAL.ASM
+; 811-890). As GW-BASIC: at most four hex digits, an octal value over
+; &O177777, Overflow; an 8 or 9 in an octal constant, Syntax error (in
+; INPUT, ?Redo from start); no digits, 0. Dialect 4: a letter straight
+; after a hex constant's digits is a Syntax error (Altair 4.0 manual:
+; "The constant may not contain any characters other than the digits
+; 0 - 9 or letters A - F, or a SYNTAX ERROR will occur"); GW-BASIC
+; stops before it.
+; INDEX: the value; EXPON (0 from FIN): the hex digits.
+; ----------------------------------------------------------------------------
+fin_amp:
+        stz     INDEX
+        stz     INDEX+1
+        jsr     CHRGET
+        jsr     dialect_upper   ; VAL and INPUT may hold &h or &o
+        ldy     #4              ; bits a digit
+        cmp     #'H'
+        beq     @hex
+        dey
+        cmp     #'O'
+        beq     @oct
+        jsr     CHRGOT          ; "&" alone: this is the first digit
+        bra     @oct1
+@oct:   jsr     CHRGET
+@oct1:  bcs     @end
+        cmp     #'8'
+        bcs     @bad
+        bra     @add
+@hex:   inc     TXTPTR          ; the hex digits are read as they come,
+        bne     :+              ; spaces too (GW-BASIC's LOPHEX)
+        inc     TXTPTR+1
+:       lda     (TXTPTR)
+        jsr     dialect_upper
+        cmp     #'0'
+        bcc     @end
+        cmp     #'9'+1
+        bcc     @hdig
+        cmp     #'A'
+        bcc     @end
+        cmp     #'F'+1
+.if DIALECT = 4
+        bcc     :+
+        jsr     ISLETC          ; G to Z straight after the digits
+        bcs     @bad
+        bra     @end
+:
+.else
+        bcs     @end
+.endif
+        sbc     #'A'-10-1       ; C=0: A = 10 to 15
+@hdig:  inc     EXPON
+        ldx     EXPON
+        cpx     #5
+        bcs     @ovf            ; a fifth hex digit
+@add:   and     #$0F
+        phy
+        plx
+:       asl     INDEX
+        rol     INDEX+1
+        bcs     @ovf
+        dex
+        bne     :-
+        ora     INDEX
+        sta     INDEX
+        cpy     #4
+        beq     @hex
+        bra     @oct
+@end:
+        jsr     CHRGOT
+        lda     INDEX+1
+        ldy     INDEX
+        jmp     GIVAYF
+@ovf:
+.if DIALECT = 5
+        lda     input_fin_sp    ; INPUT: Overflow, ?Redo from start
+        jne     OVERFLOW
+.endif
+        ldx     #ERR_OVERFLOW
+        jmp     ERROR
+@bad:
+.if DIALECT = 5
+        ldx     input_fin_sp    ; INPUT: ?Redo from start
+        beq     :+
+        txs
+        stz     input_fin_sp
+        jmp     RESPERR
+:
+.endif
+        jmp     SYNERR
+
 ; These are /1000 of what the labels say: 99999.9375, 999999.4375
 ; and 1E6 (upstream CONFIG_SMALL).
 CON_99999999_9:

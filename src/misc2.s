@@ -69,106 +69,337 @@ LD288:
         ldx     #ERR_UNDEFFN
 L31AF:
         jmp     ERROR
+; ----------------------------------------------------------------------------
+; USER FUNCTIONS: DEF FNname[(p1,p2...)]=formula, called FNname[(a1,
+; a2...)]. Any type, any number of parameters of any type, none at all
+; (DEF FNR=RND(1), called FNR); the arguments are made the parameters'
+; types and the result the function's (Altair 3.2 supplement, "USER-
+; DEFINED-FUNCTIONS"; Altair 4.0 manual, DEF; decision "Remaining
+; questions settled by the split rule" for no parameters in dialect 4).
+; As GW-BASIC's DEF and FNDOER (GWEVAL.ASM 1209-1440): DEF keeps where
+; the text after the name is and makes the parameters; nothing after
+; the list is read until the function is called. The function's
+; variable entry (var.s: FN names) holds that text pointer, 0 until DEF
+; has run.
+; ----------------------------------------------------------------------------
 DEF:
+        cmp     #TOKEN_FN
+        bne     DEFSEG
         jsr     FNC
         jsr     ERRDIR
-        jsr     CHKOPN
-        lda     #$80
+        lda     TXTPTR
+        sta     (FNCNAM)
+        ldy     #$01
+        lda     TXTPTR+1
+        sta     (FNCNAM),y
+        jsr     CHRGOT
+        cmp     #'('
+        bne     @end
+        jsr     CHRGET
+@param: lda     #$80            ; no arrays
         sta     SUBFLG
         jsr     PTRGET
-        jsr     CHKNUM
-        jsr     CHKCLS
+        jsr     CHRGOT
+        cmp     #')'
+        beq     @end
+        jsr     CHKCOM
+        bra     @param
+@end:   jmp     DATA
+
+; ----------------------------------------------------------------------------
+; DEF SEG [=n]: which memory PEEK and POKE reach (decisions "Extended RAM",
+; "Dialect 4 and XRAM", "Dialects are self-contained"). DEF SEG=1 is XRAM,
+; through the RIA's portal 0; DEF SEG alone, or any other n, is the 6502's
+; RAM. As GW-BASIC's DEF (GWEVAL.ASM 1208-1226): SEG is the letters S, E,
+; G after DEF, not a keyword; it may be typed; n is 0 to 65535 as an
+; address is (GETADR: FRMQNT, GWMAIN.ASM 3076-3082). The choice lasts
+; through RUN, CLEAR and NEW (GW-BASIC sets SAVSEG only at start-up,
+; ITSA86.ASM 151) and is RAM when the dialect starts.
+; ----------------------------------------------------------------------------
+DEFSEG:
+        lda     #'S'
+        jsr     SYNCHR
+        lda     #'E'
+        jsr     SYNCHR
+        lda     #'G'
+        jsr     SYNCHR
+        beq     @ram            ; DEF SEG alone
         lda     #TOKEN_EQUAL
         jsr     SYNCHR
-        lda     VARPNT+1
-        pha
-        lda     VARPNT
-        pha
-        lda     TXTPTR+1
-        pha
-        lda     TXTPTR
-        pha
-        jsr     DATA
-        jmp     L3250
+        jsr     FRMNUM
+        jsr     GETADR
+        lda     LINNUM+1
+        bne     @ram
+        lda     LINNUM
+        cmp     #1
+        bne     @ram
+        lda     #$FF
+        .byte   $2C             ; BIT abs: skip the next lda
+@ram:   lda     #0
+        sta     def_seg
+        rts
+
+def_seg:        .byte   0       ; $FF: PEEK and POKE reach XRAM
+
+; FNC — FN and a name: FNCNAM = the function's value, VALTYP its type,
+; TXTPTR at what follows the name.
 FNC:
         lda     #TOKEN_FN
         jsr     SYNCHR
         ora     #$80
-        sta     SUBFLG
+        ldx     #$C0            ; a function's name, no arrays (PTRGET)
+        stx     SUBFLG
         jsr     PTRGET3
         sta     FNCNAM
         sty     FNCNAM+1
-        jmp     CHKNUM
+        rts
+
+; ----------------------------------------------------------------------------
+; A CALL OF A USER FUNCTION (FRM_ELEMENT). The arguments are worked out
+; first, each in the caller's place and made its parameter's type, and
+; put on the stack, 7 bytes each: a link, the parameter's name (typed by
+; the DEF table now, as GW-BASIC's call does) and its value, laid out as
+; a variable's. Then the formula runs with those entries as the
+; parameters: PTRGET looks there first (var.s), as GW-BASIC's looks in
+; PARM1 (BIPTRG.ASM 188-196). So no variable is made or changed by a
+; call, and a call inside the formula hides this one's parameters, as
+; in GW-BASIC. Every entry, from its push to its drop, is linked from
+; FNSTK, so GARBAG keeps and moves its string; each string argument is
+; the entry's own (a variable's is copied, a temporary taken over, as
+; LET does: PUTSTR), so no other descriptor shares it. An error drops
+; the entries with the stack (ERROR).
+; Stack: the function's type (2), TEMPPT (1), the entries, the caller's
+; TXTPTR (2), the outer call's fn_blk and fn_cur (2) and the entries'
+; count (1). While an argument is worked out the stack also holds the
+; count, P, the parameter's name and its kind.
+; fn_p (P): the definition's text, at the "(" or "," or ")" just read.
+; ----------------------------------------------------------------------------
 L31F3:
         jsr     FNC
-        lda     FNCNAM+1
+        lda     VALTYP+1
         pha
-        lda     FNCNAM
+        lda     VALTYP
         pha
-        jsr     PARCHK
-        jsr     CHKNUM
-        pla
-        sta     FNCNAM
-        pla
-        sta     FNCNAM+1
-        ldy     #$02
+        ldy     #$01
         lda     (FNCNAM),y
-        sta     VARPNT
-        tax
-        iny
-        lda     (FNCNAM),y
-        beq     LD288
-        sta     VARPNT+1
-L3219:
-        lda     (VARPNT),y
+        bne     :+
+        jmp     LD288           ; never defined
+:       sta     fn_p+1
+        lda     (FNCNAM)
+        sta     fn_p
+        lda     TEMPPT
         pha
-        dey
-        bpl     L3219
-        ldy     VARPNT+1
-        jsr     STORE_FAC_AT_YX_ROUNDED
+        stz     fn_n
+        lda     (fn_p)
+        cmp     #'('
+        jne     @bind           ; no parameters
+        jsr     SYNCHR          ; the caller's "("
+@arg:   lda     #$07
+        jsr     CHKMEM
+        lda     TXTPTR          ; the parameter
+        sta     fn_c
         lda     TXTPTR+1
-        pha
-        lda     TXTPTR
-        pha
-        lda     (FNCNAM),y
+        sta     fn_c+1
+        lda     fn_p
         sta     TXTPTR
-        iny
-        lda     (FNCNAM),y
+        lda     fn_p+1
         sta     TXTPTR+1
-        lda     VARPNT+1
+        jsr     CHRGET          ; past the "(" or ","
+        lda     #$01            ; its name and type only
+        sta     SUBFLG
+        jsr     PTRGET
+        stz     SUBFLG
+        ldx     fn_n
+        phx
+        ldx     TXTPTR+1
+        phx
+        ldx     TXTPTR
+        phx
+        lda     VARNAM
         pha
-        lda     VARPNT
+        lda     VARNAM+1
         pha
-        lda     FNSTK           ; link the frame, so that an error can
-        pha                     ; put the parameter back (see ERROR)
+        lda     VALTYP          ; its kind: $FF string, $80 integer,
+        ora     VALTYP+1        ; 0 single
+        pha
+        lda     fn_c            ; the argument
+        sta     TXTPTR
+        lda     fn_c+1
+        sta     TXTPTR+1
+        jsr     FRMEVL
+        pla
+        tax
+        pla
+        sta     fn_a+1
+        pla
+        sta     fn_a
+        pla
+        sta     fn_p
+        pla
+        sta     fn_p+1
+        pla
+        sta     fn_n
+        txa
+        bmi     @notsng
+        jsr     CHKNUM          ; single: packed, as in a variable
+        jsr     ROUND_FAC
+        lda     FAC+3
+        pha
+        lda     FAC+2
+        pha
+        lda     FACSIGN
+        ora     #$7F
+        and     FAC+1
+        pha
+        lda     FAC
+        bra     @push
+@notsng:
+        inx
+        beq     @str
+        jsr     CHKNUM          ; integer: Overflow out of range
+        jsr     FRCINT
+        lda     #$00
+        pha
+        pha
+        lda     FAC_LAST
+        pha
+        lda     FAC_LAST-1
+        bra     @push
+@str:   jsr     CHKSTR          ; string: a descriptor of its own
+        lda     FORPNT+1        ; (a LET under way holds FORPNT)
+        pha
+        lda     FORPNT
+        pha
+        lda     #<fn_sdsc
+        sta     FORPNT
+        stz     FORPNT+1
+        jsr     PUTSTR
+        pla
+        sta     FORPNT
+        pla
+        sta     FORPNT+1
+        lda     #$00
+        pha
+        lda     fn_sdsc+2
+        pha
+        lda     fn_sdsc+1
+        pha
+        lda     fn_sdsc
+@push:  pha
+        lda     fn_a+1          ; the name
+        pha
+        lda     fn_a
+        pha
+        lda     FNSTK           ; the link: GARBAG sees it from now on
+        pha
         tsx
         stx     FNSTK
-        jsr     FRMNUM
-        jsr     CHRGOT          ; junk after the body: the frame is still
-        beq     L324A           ; linked, so ERROR puts the parameter back
-        jmp     SYNERR
-L324A:
+        inc     fn_n
+        jsr     CHRGOT          ; "," in both lists, or ")" in both
+        cmp     #','
+        bne     @close
+        lda     (fn_p)
+        cmp     #','
+        bne     @syn
+        jsr     CHRGET
+        jmp     @arg
+@close: lda     #')'
+        jsr     SYNCHR
+        lda     (fn_p)
+        cmp     #')'
+        beq     @bind
+@syn:   jmp     SYNERR
+@bind:  lda     TXTPTR          ; the caller's place
+        pha
+        lda     TXTPTR+1
+        pha
+        lda     fn_blk          ; the outer call's parameters, hidden
+        pha
+        lda     fn_cur
+        pha
+        lda     fn_n
+        pha
+        tsx                     ; X: the first entry, at $0101,X
+        inx
+        inx
+        inx
+        inx
+        inx
+        stx     fn_blk
+        sta     fn_cur          ; these are the parameters now
+        tay
+        beq     @temps
+:       txa
+        clc
+        adc     #$07
+        tax
+        dey
+        bne     :-
+@temps: lda     $0101,x         ; the temporaries the arguments made
+        sta     TEMPPT          ; are dropped
+        sec
+        sbc     #$03
+        sta     LASTPT
+        lda     fn_p            ; the formula, after the "=" (GW-BASIC's
+        sta     TXTPTR          ; FRMEQL)
+        lda     fn_p+1
+        sta     TXTPTR+1
+        lda     (fn_p)
+        cmp     #')'
+        bne     :+
+        jsr     CHRGET
+:       lda     #TOKEN_EQUAL
+        jsr     SYNCHR
+        jsr     FRMEVL
+        jsr     CHRGOT          ; more after the formula
+        bne     @syn
+        bit     VALTYP          ; a string that is not a temporary (a
+        bpl     @unbind         ; parameter's or a variable's): a copy
+        lda     FAC_LAST        ; in a temporary, so nothing else shares
+        beq     @unbind         ; it (GW-BASIC's NOCPRS and STRCPY)
+        lda     (FAC_LAST-1)
+        jsr     STRINI
+        lda     DSCPTR
+        ldy     DSCPTR+1
+        sta     STRNG1
+        sty     STRNG1+1
+        jsr     MOVINS
+        jsr     PUTNEW
+@unbind:
+        pla                     ; the count
+        tay
+        pla                     ; the outer call's parameters shown
+        sta     fn_cur          ; again
         pla
-        sta     FNSTK
-        pla
-        sta     FNCNAM
-        pla
-        sta     FNCNAM+1
-        pla
-        sta     TXTPTR
+        sta     fn_blk
         pla
         sta     TXTPTR+1
-L3250:
-        ldy     #$00
         pla
-        sta     (FNCNAM),y
+        sta     TXTPTR
+        tsx                     ; drop the entries; FNSTK as before the
+        tya                     ; call: the oldest one's link
+        beq     @dropped
+:       lda     $0101,x
+        sta     FNSTK
+        txa
+        clc
+        adc     #$07
+        tax
+        dey
+        bne     :-
+        txs
+@dropped:
+        pla                     ; TEMPPT at the call
+        pla                     ; the function's type
+        bmi     @sres
         pla
-        iny
-        sta     (FNCNAM),y
-        pla
-        iny
-        sta     (FNCNAM),y
-        pla
-        iny
-        sta     (FNCNAM),y
-        rts
+        jsr     CHKNUM
+        tax
+        bpl     @rts
+        jsr     FRCINT          ; an integer function
+        lda     FAC_LAST-1
+        ldy     FAC_LAST
+        jmp     GIVAYF
+@sres:  pla
+        jmp     CHKSTR
+@rts:   rts

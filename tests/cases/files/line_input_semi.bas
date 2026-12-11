@@ -1,0 +1,14 @@
+10 LINE INPUT;"SEMI> ";C$:PRINT "<POS";POS(0);">"
+20 PRINT "[";C$;"]"
+RUN
+xyz
+10 LINE INPUT "COMMA",D$:PRINT "[";D$;"]"
+RUN
+d
+10 LINE INPUT "SEMI";D$:PRINT "[";D$;"]"
+RUN
+e
+LINE INPUT;A$
+f
+PRINT "[";A$;"]"
+LIST

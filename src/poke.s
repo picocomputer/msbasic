@@ -72,9 +72,15 @@ PEEK:
         lda     LINNUM
         pha
         jsr     GETADR
-        ldy     #$00
+        bit     def_seg
+        bpl     :+
+        jsr     xram_addr
+        ldy     RIA_RW0
+        bra     @got
+:       ldy     #$00
         lda     (LINNUM),y
         tay
+@got:
         pla
         sta     LINNUM
         pla
@@ -86,9 +92,25 @@ PEEK:
 ; ----------------------------------------------------------------------------
 POKE:
         jsr     GTNUM
-        txa
+        bit     def_seg
+        bpl     :+
+        jsr     xram_addr
+        stx     RIA_RW0
+        rts
+:       txa
         ldy     #$00
         sta     (LINNUM),y
+        rts
+
+; xram_addr — portal 0 at LINNUM in XRAM, for DEF SEG=1 (RIA registers
+; ADDR0 and RW0: ria.rst, "XRAM Portals"). No OS call. A, X and Y kept.
+xram_addr:
+        pha
+        lda     LINNUM
+        sta     RIA_ADDR0
+        lda     LINNUM+1
+        sta     RIA_ADDR0+1
+        pla
         rts
 
 ; ----------------------------------------------------------------------------

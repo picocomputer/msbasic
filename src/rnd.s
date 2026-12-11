@@ -5,6 +5,19 @@ CONRND1:
 CONRND2:
         .byte   $68,$28,$B1,$46
 
+; RND(X), and RND alone, which is RND(1) (BASIC-80 5.0; GW-BASIC's ISFUN
+; and RNDMON, GWEVAL.ASM 902-913, MATH1.ASM 2583-2592; decision
+; "Remaining questions settled by the split rule": both dialects).
+; A: the character after the name.
+RND_FN:
+        cmp     #'('
+        beq     :+
+        lda     #<CON_ONE
+        ldy     #>CON_ONE
+        jsr     LOAD_FAC_FROM_YA
+        bra     RND
+:       jsr     PARCHK
+        jsr     CHKNUM
 RND:
         jsr     SIGN
         tax

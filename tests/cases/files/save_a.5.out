@@ -1,0 +1,16 @@
+Ok
+Ok
+-1 -1 -1 -1 -1 
+Ok
+Ok
+Ok
+10 PRINT "SAVED WITH ,A"
+20 REM SAME TEXT
+Ok
+Ok
+IN A PROGRAM
+Ok
+Ok
+Ok
+10 SAVE "C.BAS",A:PRINT "IN A PROGRAM"
+Ok

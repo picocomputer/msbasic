@@ -9,6 +9,13 @@
 ; be the dialect line.
 lsav_first:
         .byte   0
+; 1 while MERGE reads its file (typed.s), not LOAD.
+lsav_merge:
+        .byte   0
+; 1 from LOAD ,R or RUN ,R until the RUN that follows the load: that
+; RUN's CLEARC keeps the files open (close_all_files).
+lsav_keep:
+        .byte   0
 
 ; ------------------------------------------------------------
 ; dialect_new — the main loop calls this with a typed line that has no
@@ -51,6 +58,9 @@ dialect_load_line:
         bne     @switch
         jmp     L2351                   ; this dialect: read on
 @switch:
+        ldx     #ERR_BADMODE            ; MERGE can't switch: Bad file mode
+        lda     lsav_merge              ; (decision 76: a mismatch during
+        jne     lsav_load_err           ; MERGE is an error)
         lda     lsav_fd
         sta     SYS_FD
         lda     auto_run                ; 1: RUN after the load
@@ -269,6 +279,7 @@ dialect_switch:
         ldx     dialect_label+1
         jsr     SYS_PROBE
         bcs     @fail
+        stz     lsav_keep               ; ,R can't keep them across
         lda     lsav_fd                 ; close_all_files keeps the files
         pha                             ; while LOAD is reading; here they
         stz     lsav_fd                 ; must go, or the fds are lost

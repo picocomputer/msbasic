@@ -10,34 +10,69 @@
     .byte    .strat(str,.strlen(str)-1) | $80
 .endmacro
 
-; Two-bin keyword name tables. KEYWORDS_A holds names for tokens
-; $80..$BF (statements). KEYWORDS_B holds $C0..$FF (operators,
-; reserved, functions, GO). The walkers in program.s pick a bin by
-; bit 6 of the token byte. Each bin has its own DUMMY counter so
-; tokens get values from their bin's base ($80 or $C0).
+; Keyword tokens (decision "Keyword tokens over 128", GW-BASIC's scheme).
+; Statements and syntax words are one-byte tokens, $80 up to $FE.
+; Functions are two bytes: $FF, then $80 up to $FF. Both bytes of every
+; token have bit 7 set, so no line scanner mistakes one for a colon, a
+; quote or a line's end; a scanner that looks for a particular token
+; must step over the byte after an $FF.
 ;
-; Macro-type implies bin:
-;   keyword_rts  → bin A  (statements with RTS-style address)
-;   keyword      → bin B  (operators, reserved, GO; no address)
-;   keyword_addr → bin B  (functions with addr-style vector)
+; The names are laid out as Microsoft laid them out: a name's last
+; letter has bit 7 set, and a lookup walks the list. One list in
+; KEYWORDS: the one-byte tokens in token order (the statements, which
+; have an address in TOKEN_ADDRESS_TABLE, then the syntax words), a 0,
+; the functions in token order (those with an address in UNFNC, then
+; those read like variables), and a 0. The tokenizer tries the names in
+; that order and takes the first that matches, so a keyword must come
+; before any shorter keyword that begins it (DEFINT before DEF, GOTO
+; before GO); kw_order stops the build when one does not.
+;
+;   keyword_rts  name, vec[, tok]   statement: one byte, RTS-style address
+;   keyword      name[, tok]        syntax word: one byte, no address
+;   keyword_fn   name, vec[, tok]   function: $FF + byte, address in UNFNC
+;   keyword_var  name[, tok]        function with no address (ERR, ERL)
 
 .macro init_token_tables
         .segment "VECTORS"
 TOKEN_ADDRESS_TABLE:
-        .segment "KEYWORDS_A"
-TOKEN_NAME_TABLE_A:
-        .segment "KEYWORDS_B"
-TOKEN_NAME_TABLE_B:
+        .segment "KEYWORDS"
+TOKEN_NAME_TABLE:
         .segment "DUMMY_A"
 DUMMY_A_START:
         .segment "DUMMY_B"
 DUMMY_B_START:
+        kw_stage .set 0         ; 0 statements, 1 syntax words,
+.endmacro                       ; 2 functions, 3 variable-like functions
+
+; Stop the build if a shorter keyword that begins this one comes before
+; it in the list (it would always match first), or if it is there twice.
+; Each name's prefixes are kept as symbols kw_<hi>_<lo>_<length>: the
+; first four characters in base 128 in hi, the rest in lo.
+.macro kw_order key
+        kw_hi .set 0
+        kw_lo .set 0
+    .repeat .strlen(key), I
+        .if I < 4
+            kw_hi .set kw_hi * 128 + .strat(key, I)
+        .else
+            kw_lo .set kw_lo * 128 + .strat(key, I)
+        .endif
+        .if I < .strlen(key) - 1
+            .ifdef .ident(.sprintf("kw_%X_%X_%d", kw_hi, kw_lo, I + 1))
+                .error .sprintf("keyword %s comes after a shorter keyword that begins it", key)
+            .endif
+        .endif
+    .endrep
+    .ifdef .ident(.sprintf("kw_%X_%X_%d", kw_hi, kw_lo, .strlen(key)))
+        .error .sprintf("keyword %s is in the list twice", key)
+    .endif
+        .ident(.sprintf("kw_%X_%X_%d", kw_hi, kw_lo, .strlen(key))) = 1
 .endmacro
 
 .macro define_token_a token
         .segment "DUMMY_A"
         .ifnblank token
-            token := <(*-DUMMY_A_START)+$80
+            token := (*-DUMMY_A_START)+$80
         .endif
         .res 1
 .endmacro
@@ -45,41 +80,73 @@ DUMMY_B_START:
 .macro define_token_b token
         .segment "DUMMY_B"
         .ifnblank token
-            token := <(*-DUMMY_B_START)+$C0
+            token := (*-DUMMY_B_START)+$80
         .endif
         .res 1
 .endmacro
 
-; lay down a keyword (bin B), optionally define a token symbol
-.macro keyword key, token
-        .segment "KEYWORDS_B"
-        htasc    key
-        define_token_b token
+.macro kw_name key
+        kw_order key
+        .segment "KEYWORDS"
+        htasc   key
 .endmacro
 
-; lay down a keyword and an address (RTS style, bin A statement),
-; optionally define a token symbol
+; a statement: one-byte token and an address (RTS style)
 .macro keyword_rts key, vec, token
+        .assert kw_stage = 0, error, "statements come before the syntax words and functions"
         .segment "VECTORS"
-        .word    vec-1
-        .segment "KEYWORDS_A"
-        htasc    key
+        .word   vec-1
+        kw_name key
         define_token_a token
 .endmacro
 
-; lay down a keyword and an address (function in bin B; vector in
-; UNFNC), optionally define a token symbol
-.macro keyword_addr key, vec, token
+; a syntax word or operator: one-byte token, no address
+.macro keyword key, token
+        .if kw_stage = 0
+            .segment "DUMMY_A"
+            NUM_TOKENS := (*-DUMMY_A_START)     ; statements with an address
+            kw_stage .set 1
+        .endif
+        .assert kw_stage = 1, error, "syntax words come before the functions"
+        kw_name key
+        define_token_a token
+.endmacro
+
+; a function: $FF and a token byte, address in UNFNC
+.macro keyword_fn key, vec, token
+        .if kw_stage < 2
+            .segment "DUMMY_A"
+            NUM_ONE_BYTE := (*-DUMMY_A_START)
+            .segment "KEYWORDS"
+            .byte   0                           ; the one-byte names end
+FUNCTION_NAME_TABLE:
+            .segment "VECTORS"
+UNFNC:
+            kw_stage .set 2
+        .endif
+        .assert kw_stage = 2, error, "functions with an address come first"
         .segment "VECTORS"
-        .addr    vec
-        .segment "KEYWORDS_B"
-        htasc    key
+        .addr   vec
+        kw_name key
         define_token_b token
 .endmacro
 
-.macro count_tokens
-        .segment "DUMMY_A"
-        NUM_TOKENS := <(*-DUMMY_A_START)
+; a function read like a variable (ERR, ERL): $FF and a token byte, no
+; address; FRM_ELEMENT tests for each
+.macro keyword_var key, token
+        .assert kw_stage >= 2, error, "variable-like functions come after the others"
+        kw_stage .set 3
+        kw_name key
+        define_token_b token
+.endmacro
+
+.macro end_token_tables
+        .segment "KEYWORDS"
+        .byte   0
+        .segment "DUMMY_B"
+        NUM_FUNCTIONS := (*-DUMMY_B_START)
+        .assert NUM_ONE_BYTE <= $7F, error, "one-byte tokens are $80..$FE"
+        .assert NUM_FUNCTIONS <= $80, error, "function tokens are $FF $80..$FF"
 .endmacro
 
 ; Error messages. A message's entry is its error number, the GW-BASIC

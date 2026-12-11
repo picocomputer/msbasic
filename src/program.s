@@ -26,36 +26,37 @@ ERROR:
         sta     (val_end)
         stz     val_end+1
 @fn:
-        ldx     FNSTK                   ; FN calls the error cut short:
-        beq     @fndone                 ; their parameters get back the
-@frame:                                 ; values they had (frame at SP+1:
-        lda     $0102,x                 ; outer FNSTK, the variable's
-        sta     INDEX                   ; address, TXTPTR, the value)
-        lda     $0103,x
-        sta     INDEX+1
-        lda     $0106,x
-        sta     (INDEX)
-        ldy     #$01
-        lda     $0107,x
-        sta     (INDEX),y
-        iny
-        lda     $0108,x
-        sta     (INDEX),y
-        iny
-        lda     $0109,x
-        sta     (INDEX),y
-        lda     $0101,x
-        tax
-        bne     @frame
-        stx     FNSTK
-@fndone:
+        stz     FNSTK                   ; FN calls the error cut short:
+        stz     fn_cur                  ; their entries go with the stack
         lda     CURLIN
         sta     ERRLIN
         lda     CURLIN+1
         sta     ERRLIN+1
+        and     CURLIN                  ; an error in a program line makes
+        inc     a                       ; it the current line, "." (GW-
+        beq     ERRESM                  ; BASIC's DOT, GWMAIN.ASM 476-480)
+        lda     CURLIN
+        sta     dot
+        lda     CURLIN+1
+        sta     dot+1
 ; Enter here with X = ERRNUM to raise ERR again at ERL: ON ERROR GOTO 0
 ; in a handler stops with the error that ran it.
 ERRESM:
+.if DIALECT = 5
+        lda     ERRLIN                  ; an error in a program line: CONT
+        and     ERRLIN+1                ; runs the failed statement again
+        inc     a                       ; (GW-BASIC's ERRMOR, GWMAIN.ASM
+        beq     :+                      ; 493-500; a direct line's error
+        lda     SAVTXT                  ; leaves OLDTXT alone)
+        sta     OLDTEXT
+        lda     SAVTXT+1
+        sta     OLDTEXT+1
+        lda     ERRLIN
+        sta     OLDLIN
+        lda     ERRLIN+1
+        sta     OLDLIN+1
+:
+.endif
         lda     TRAPPTR+1
         beq     ERRFATAL                ; no trap
         lda     ERRLIN
@@ -102,7 +103,31 @@ ERRFATAL:
 .endif
         ldx     ERRNUM
         jsr     err_words
-        jsr     STKINI
+        ; The stack goes back to where the failed statement started, so
+        ; FOR and GOSUB survive for CONT or a direct GOTO, as GW-BASIC's
+        ; ERESET does (GWMAIN.ASM 487-489; BIMISC.ASM 130: "versions
+        ; where stack context survives other errors"); out of memory
+        ; drops it all (OMERR, BIMISC.ASM 125-135). A direct-mode error
+        ; leaves CONT possible (Altair 4.0 manual, CONT: only 4K and 8K
+        ; lose it; GW-BASIC's ERRMOR, GWMAIN.ASM 494-497). In dialect 4
+        ; an error in a program line ends it ("CAN'T CONTINUE ... an
+        ; error occured", Altair 4.0 manual, error messages); dialect 5
+        ; has set CONT to run the statement again (ERRESM).
+        ldx     SAVSTK
+        lda     ERRNUM
+        cmp     #ERR_MEMFULL
+        bne     :+
+        ldx     #STACK_TOP
+:       txs
+.if DIALECT = 4
+        lda     ERRLIN
+        and     ERRLIN+1
+        inc     a
+        beq     :+
+        stz     OLDTEXT+1
+:
+.endif
+        jsr     stk_clean
         lda     ERRLIN                  ; " in" the line ERL names
         sta     CURLIN
         lda     ERRLIN+1
@@ -141,7 +166,12 @@ RESTART:
                                         ; Idempotent when the pager wasn't
                                         ; armed (non-LIST RESTART paths).
 L2351:
+        tsx                             ; an error before a statement
+        stx     SAVSTK                  ; runs (a line typed, a command)
+                                        ; keeps the stack as it is here
+        jsr     auto_prompt             ; AUTO's next number (typed.s)
         jsr     INLIN
+        jsr     auto_typed              ; Ctrl-C ends AUTO
         stx     TXTPTR
         sty     TXTPTR+1
         jsr     CHRGET
@@ -164,12 +194,11 @@ L2351:
         lda     lsav_fd
         jne     dialect_load_line
         jsr     dialect_new             ; NEW DIALECT is typed-only
-        jsr     PARSE_INPUT_LINE
-        ldx     #0                      ; the line runs from KBUF, so an
-:       lda     __INBUF_START__,x       ; INPUT or LINE INPUT reply, read
-        sta     KBUF,x                  ; into INBUF, leaves it alone
-        inx                             ; (GW-BASIC's KBUF and BUF)
-        bne     :-
+        jsr     typed_cmd               ; so are CONT and the like
+        jsr     PARSE_INPUT_LINE        ; the line runs from KBUF, so an
+                                        ; INPUT or LINE INPUT reply, read
+                                        ; into INBUF, leaves it alone
+                                        ; (GW-BASIC's KBUF and BUF)
         lda     #':'                    ; KBUF-1 lies in start-up code
         sta     KBUF-1                  ; (header.s)
         lda     #<(KBUF-1)              ; the first statement of a typed
@@ -198,15 +227,24 @@ fake_end:
 NUMBERED_LINE:
         stz     lsav_first              ; a file's dialect line comes first
         jsr     LINGET
+        jsr     auto_star               ; not the "*" AUTO showed
         jsr     PARSE_INPUT_LINE
         sty     EOLPNTR
+        jsr     auto_next               ; the current line; AUTO's next
         jsr     FNDLIN
         bcs     @found
-        lda     __INBUF_START__         ; a bare number for a line that
+        jsr     kbuf_blank              ; a bare number for a line that
         jne     PUT_NEW_LINE            ; does not exist: GW-BASIC's
-        ldx     #ERR_UNDEFSTAT          ; USERR
+        lda     auto_on                 ; USERR, except in AUTO (GWMAIN.ASM
+        jne     FIX_LINKS               ; 700-712)
+        ldx     #ERR_UNDEFSTAT
         jmp     ERROR
 @found:
+        jsr     kbuf_blank              ; in AUTO, a bare number keeps
+        bne     :+                      ; its line (GW-BASIC: "Don't erase
+        lda     auto_on                 ; line on null input when in AUTO
+        jne     FIX_LINKS               ; mode")
+:
         ldy     #$01
         lda     (LOWTR),y
         sta     INDEX+1
@@ -252,7 +290,7 @@ L23AD:
 PUT_NEW_LINE:
         jsr     SETPTRS
         jsr     LE33D
-        lda     __INBUF_START__
+        jsr     kbuf_blank
         jeq     L2351
         clc
         lda     VARTAB
@@ -292,7 +330,7 @@ L23E6:
         lda     LINNUM+1
         sta     (LOWTR),y
 
-        ; Text-copy loop: walks Y from EOLPNTR-1 down to 4. INBUF
+        ; Text-copy loop: walks Y from EOLPNTR-1 down to 4. KBUF
         ; offset 0 lines up with (LOWTR) offset 4, so the `-4` on the
         ; src keeps src and dest sharing Y.
         ldy     EOLPNTR
@@ -300,7 +338,7 @@ L23E6:
         dey
         cpy     #$04
         bcc     @done
-        lda     __INBUF_START__-4,y
+        lda     KBUF-4,y
         sta     (LOWTR),y
         bra     @txt
 @done:
@@ -351,200 +389,218 @@ RET3:
 
 ; ----------------------------------------------------------------------------
 ; TOKENIZE THE INPUT LINE
+;
+; Crunches the typed line in INBUF, from TXTPTR, into KBUF (GW-BASIC's
+; KRUNCH, BUF to KBUF): keywords become tokens (macros.s), "?" becomes
+; PRINT, and the rest is kept as typed, letters in upper case. Keywords
+; are found wherever they start, as the Altair and 6502 releases do;
+; spaces are kept and never skipped inside one. Taken as typed, with no
+; search: spaces, digits, ":" and ";"; a string to its closing quote;
+; DATA's items to the next ":"; the rest of the line after REM or ';
+; the hex digits after &H (decision 107: &HDEF is no DEF). ELSE and '
+; get a hidden ":" before them (GW-BASIC's KRUNCH; LIST leaves it out).
+; A byte with bit 7 set outside a string, DATA or a remark becomes $7F.
+;
+; Returns Y = the crunched length + 5: 4 for a line's link and number,
+; and its ending 0. Two more 0s follow it, so a typed line's end looks
+; like the end of a program to NEWSTT. A crunched line longer than 250
+; bytes, which would not fit in a program line, is error 23, Line buffer
+; overflow (Altair 4.0 and GW-BASIC).
 ; ----------------------------------------------------------------------------
 PARSE_INPUT_LINE:
         ldx     TXTPTR
         ldy     #$04
-        sty     DATAFLG
-L246C:
+        stz     DATAFLG                 ; bit 6: in DATA's items
+@loop:
         lda     __INBUF_START__,x
-        cmp     #$20
-        beq     L24AC
+        cmp     #' '
+        beq     @put
         sta     ENDCHR
-        cmp     #$22
-        beq     L24D0
+        cmp     #'"'
+        beq     @quote
         bit     DATAFLG
-        bvs     L24AC
-        cmp     #$3F
-        bne     L2484
+        bvs     @put
+        cmp     #'?'
+        bne     :+
         lda     #TOKEN_PRINT
-        bne     L24AC
-L2484:
-        cmp     #$30
-        bcc     L248C
-        cmp     #$3C
-        bcc     L24AC
-; ----------------------------------------------------------------------------
-; SEARCH TOKEN NAME TABLE FOR MATCH STARTING
-; WITH CURRENT CHAR FROM INPUT LINE
-; ----------------------------------------------------------------------------
-L248C:
-        ; Reset bin-A pointer on every matcher entry. Earlier successful
-        ; matches in this line may have left TOKBASE/TOKBASE_TOKEN
-        ; pointing at bin B (e.g. the '=' operator), which would make
-        ; this matcher invocation skip bin A entirely.
-        lda     #<TOKEN_NAME_TABLE_A
-        sta     TOKBASE
-        lda     #>TOKEN_NAME_TABLE_A
-        sta     TOKBASE+1
-        lda     #$80
-        sta     TOKBASE_TOKEN
-        sty     STRNG2
-        ldy     #$00
-        sty     EOLPNTR
-        dey
-        stx     TXTPTR
-        dex
-L2496:
-        iny
-L2497:
+        bra     @put
+:       cmp     #'&'
+        beq     @amp
+        cmp     #'0'
+        jcc     @search
+        cmp     #';'+1
+        jcs     @search
+@put:                                   ; store A; X is at its last byte
         inx
-L2498:
+        jsr     dialect_upper
+        jsr     crunch_put
+        cmp     #$00
+        beq     @end
+        cmp     #':'
+        bne     :+
+        stz     DATAFLG
+:       bit     DATAFLG                 ; DATA's items hold no tokens
+        bvs     @loop
+        cmp     #TOKEN_DATA
+        bne     :+
+        lda     #$40
+        sta     DATAFLG
+        bra     @loop
+:       cmp     #TOKEN_REM
+        beq     @rem
+        cmp     #TOKEN_SQUOTE
+        bne     @loop
+@rem:   stz     ENDCHR                  ; the rest of the line
+@lit:   lda     __INBUF_START__,x       ; as typed, to ENDCHR or the end
+        beq     @put
+        cmp     ENDCHR
+        beq     @put
+        inx
+        cmp     #$07                    ; control characters are dropped,
+        beq     :+                      ; but a bell is kept, as Microsoft's
+        cmp     #' '                    ; INLIN keeps it (6502 BASIC
+        bcc     @lit                    ; inline.s: "cmp #$07")
+:       jsr     crunch_put
+        bra     @lit
+@quote: inx
+        jsr     crunch_put
+        bra     @lit
+
+; ---END OF LINE: the 0 is at KBUF[Y-5]. NEWSTT reads a typed line's end
+; at (TXTPTR),2 as the next line's link: two more 0s, as GW-BASIC.
+@end:   sta     KBUF-4,y
+        sta     KBUF-3,y
+        rts
+
+; ---&H: the hex digits after it are taken as typed---------------------
+@amp:   lda     __INBUF_START__+1,x
+        jsr     dialect_upper
+        cmp     #'H'
+        bne     @notamp
+        lda     #'&'
+        inx
+        jsr     crunch_put
+        lda     #'H'
+@hex:   inx
+        jsr     crunch_put
         lda     __INBUF_START__,x
-        ; Reject high-bit-set input chars: the sbc-equals-$80 endmark below
-        ; must only fire for the table's bit-7 terminator, never for the
-        ; input byte. Must run BEFORE any cmp — cmp clobbers N with the
-        ; comparison result, not the original A's bit 7.
-        bmi     L24D7
-        ; Case-fold a-z → A-Z so keywords are case-insensitive. The fold
-        ; only happens here in the keyword-match path, NOT in the quoted-
-        ; string copy path (L24D0), so string literals preserve case.
-        cmp     #'a'
-        bcc     L2498_NOFOLD
-        cmp     #'z'+1
-        bcs     L2498_NOFOLD
-        and     #$DF
-L2498_NOFOLD:
+        jsr     dialect_upper
+        cmp     #'0'
+        bcc     @hexend
+        cmp     #'9'+1
+        bcc     @hex
+        cmp     #'A'
+        bcc     @hexend
+        cmp     #'F'+1
+        bcc     @hex
+@hexend:
+        jmp     @loop
+@notamp:
+        lda     #'&'
+        bra     @put
+
+; ---SEARCH THE KEYWORD NAMES FOR ONE STARTING AT X----------------------
+; The one-byte list, then the functions; the first match wins. TXTPTR
+; keeps where the name would start, STRNG2 the output place, EOLPNTR the
+; name's place in its list, TOKBASE the name, TOKBASE_TOKEN which list
+; ($FF: the functions).
+@search:
+        stx     TXTPTR
+        sty     STRNG2
+        lda     #<TOKEN_NAME_TABLE
+        sta     TOKBASE
+        lda     #>TOKEN_NAME_TABLE
+        sta     TOKBASE+1
+        stz     EOLPNTR
+        stz     TOKBASE_TOKEN
+@name:  ldy     #$00
+@char:  lda     __INBUF_START__,x
+        bmi     @skip                   ; bit 7 set: matches no name
+        jsr     dialect_upper
         sec
         sbc     (TOKBASE),y
-        beq     L2496
+        beq     @same
         cmp     #$80
-        bne     L24D7
-        ora     EOLPNTR
-        ; Inject bin base ($80 or $C0) into the matched-token byte.
-        ; A is currently $80 | EOLPNTR; ORing with TOKBASE_TOKEN
-        ; converts to $C0 | EOLPNTR when we're scanning bin B.
-        ; EOLPNTR is bin-local: reset on every L248C entry (fresh
-        ; matcher invocation) and again on bin switch in L24DB. It
-        ; never accumulates across bins — the eval.s TAND/OR reuse
-        ; of this slot is on a different code path.
-        ora     TOKBASE_TOKEN
-; ----------------------------------------------------------------------------
-; STORE CHARACTER OR TOKEN IN OUTPUT LINE
-; ----------------------------------------------------------------------------
-L24AA:
-        ldy     STRNG2
-L24AC:
-        inx
+        beq     @found                  ; the name's last letter
+@skip:  lda     (TOKBASE),y             ; to the end of this name
+        bmi     @next
         iny
-        cmp     #'a'                  ; fold a-z → A-Z so variable
-        bcc     :+                    ; names match keyword behavior
-        cmp     #'z'+1                ; (TOKEN bytes ≥$80 and digits
-        bcs     :+                    ; <'a' both skip the fold)
-        and     #$DF
-:
-        sta     __INBUF_START__-5,y
-        lda     __INBUF_START__-5,y
-        beq     L24EA
+        bra     @skip
+@same:  inx
+        iny
+        bra     @char
+@next:  tya                             ; TOKBASE += Y + 1
         sec
-        sbc     #$3A
-        beq     L24BF
-        cmp     #$49
-        bne     L24C1
-L24BF:
-        sta     DATAFLG
-L24C1:
-        sec
-        sbc     #TOKEN_REM-':'
-        bne     L246C
-        sta     ENDCHR
-; ----------------------------------------------------------------------------
-; HANDLE LITERAL (BETWEEN QUOTES) OR REMARK,
-; BY COPYING CHARS UP TO ENDCHR.
-; ----------------------------------------------------------------------------
-L24C8:
-        lda     __INBUF_START__,x
-        beq     L24AC
-        cmp     ENDCHR
-        beq     L24AC
-        cmp     #$20                    ; silently drop control chars
-        bcc     :+                      ; ($01..$1F) inside string/REM
-                                        ; literals: the LIST --More--
-                                        ; pager assumes ASCII-clean
-                                        ; output, and there is no
-                                        ; legitimate reason for a
-                                        ; tokenized program to carry
-                                        ; raw control bytes through a
-                                        ; SAVE/LOAD roundtrip.
-L24D0:
-        iny
-        sta     __INBUF_START__-5,y
-:       inx
-        bne     L24C8
-; ----------------------------------------------------------------------------
-; ADVANCE POINTER TO NEXT TOKEN NAME
-; ----------------------------------------------------------------------------
-L24D7:
-        ldx     TXTPTR
-        inc     EOLPNTR
-L24DB:
-        ; Y enters here at the position where the matcher's last sbc
-        ; happened — that byte may be a regular char OR a high-bit
-        ; terminator (mismatch on the LAST byte of a keyword). Check
-        ; the terminator case explicitly before scanning forward.
-        lda     (TOKBASE),y
-        bmi     @past_term      ; already at terminator: just step past
-@scan:
-        iny
-        lda     (TOKBASE),y
-        bpl     @scan           ; scan forward to high-bit terminator
-@past_term:
-        iny
-        lda     (TOKBASE),y
-        bne     L2498
-        ; Hit the bin's null terminator. If we're still in bin A,
-        ; switch to bin B and resume scanning at its first keyword.
-        ; If already in bin B, treat the input char as a literal.
-        lda     TOKBASE_TOKEN
-        cmp     #$C0
-        bcs     @no_match
-        lda     #<TOKEN_NAME_TABLE_B
+        adc     TOKBASE
         sta     TOKBASE
-        lda     #>TOKEN_NAME_TABLE_B
-        sta     TOKBASE+1
-        lda     #$C0
-        sta     TOKBASE_TOKEN
-        ldy     #$00            ; index at bin B's first keyword
+        bcc     :+
+        inc     TOKBASE+1
+:       inc     EOLPNTR
+        ldx     TXTPTR
+        lda     (TOKBASE)
+        bne     @name
+        bit     TOKBASE_TOKEN           ; the end of a list
+        bmi     @none
+        dec     TOKBASE_TOKEN           ; on to the functions
         stz     EOLPNTR
-        jmp     L2498           ; out of bra range after the L24C8 ctrl-char
-                                ; filter added 4 bytes upstream
-
-@no_match:
+        inc     TOKBASE
+        bne     @name
+        inc     TOKBASE+1
+        bra     @name
+@none:  ldy     STRNG2
         lda     __INBUF_START__,x
-        bpl     L24AA
-        ; High-bit byte outside a string literal — neither a keyword
-        ; (the bmi guard in L2498 prevented a match) nor a valid
-        ; literal char. Substitute $7F and let the line tokenize so
-        ; the user can edit it; the parser will syntax-error on the
-        ; $7F at run time.
+        bpl     @put2
         lda     #$7F
-        bra     L24AA
-; ---END OF LINE — reached via L24AC's beq when a $00 has been stored.
-; The line terminator is in place at INBUF[Y-5]. Also stamp a $00 at
-; INBUF[Y-3] (A=0 on the beq path): NEWSTT's direct-mode lookahead
-; reads (TXTPTR),2 as the synthetic "next-line link high" byte and
-; needs to see $00 to fall back to RESTART. Without this store,
-; residual input bytes left in INBUF (e.g. 'T' at INBUF[3] after
-; "LIST" is tokenized to 2 bytes) drive NEWSTT into a phantom-line
-; path that SYNERRs with a garbage CURLIN.
-; INBUF is page-aligned (assert in defines.s), so <(INBUF-1)=$FF wraps
-; and we compensate with dec TXTPTR+1.
-L24EA:
-        sta     __INBUF_START__-3,y
-        dec     TXTPTR+1
-        lda     #<(__INBUF_START__-1)
-        sta     TXTPTR
+        bra     @put2
+@found: ldy     STRNG2
+        lda     EOLPNTR
+        ora     #$80
+        bit     TOKBASE_TOKEN
+        bpl     @one
+        pha                             ; a function: $FF, then its token
+        lda     #$FF                    ; (which the tests after @put must
+        jsr     crunch_put              ; not see: it can equal DATA's or
+        pla                             ; REM's)
+        inx
+        jsr     crunch_put
+        jmp     @loop
+@one:   cmp     #TOKEN_ELSE
+        beq     @colon
+        cmp     #TOKEN_SQUOTE
+        bne     @put2
+@colon: pha                             ; a hidden ":" before ELSE and '
+        lda     #':'
+        jsr     crunch_put
+        pla
+@put2:  jmp     @put
+
+; crunch_put — store A at KBUF[Y-4], Y+1. Line buffer overflow when a
+; byte that is not the line's ending 0 would not fit in a program line.
+; kbuf_blank — Z=1 when the crunched line holds nothing but spaces: a
+; bare number, which deletes the line (GW-BASIC's MAIN tests the first
+; character with CHRGTR, which skips spaces, GWMAIN.ASM 677-681). X and
+; Y are kept.
+kbuf_blank:
+        phx
+        ldx     #$FF
+:       inx
+        lda     KBUF,x
+        cmp     #' '
+        beq     :-
+        plx
+        cmp     #$00
         rts
+
+crunch_put:
+        iny
+        sta     KBUF-5,y
+        cpy     #$FF
+        bcc     @rts
+        cmp     #$01
+        bcs     @lbo
+@rts:   rts
+@lbo:   ldx     #ERR_LBO
+        jmp     ERROR
 
 ; ----------------------------------------------------------------------------
 ; SEARCH FOR LINE
@@ -596,6 +652,9 @@ L2520:
 NEW:
         bne     L2520
 SCRTCH:
+        stz     trcflg                  ; NEW turns the trace off (Altair
+                                        ; 4.0 manual, TRON)
+        stz     auto_on                 ; and AUTO (GW-BASIC's SCRTCH)
         stz     __TXTTAB_START__+1
         stz     __TXTTAB_START__+2
         lda     #<(__TXTTAB_START__+3)
@@ -611,7 +670,9 @@ SETPTRS:
 ; "CLEAR" STATEMENT
 ; ----------------------------------------------------------------------------
 CLEAR:
-        bne     L256A
+        beq     CLEARC
+        jsr     DATA            ; arguments are taken and ignored (decision
+                                ; "CLEAR arguments ignored")
 CLEARC:
         stz     TRAPPTR+1               ; as GW-BASIC's CLEARC: no trap,
         stz     ONEFLG                  ; no handler, ERL = 0; ERR stays
@@ -634,11 +695,13 @@ CLEARC:
         ldy     strtop+1                ; record buffers still open (LOAD)
         sta     FRETOP
         sty     FRETOP+1
-        jsr     RESTORE
+        jsr     RESTORE_ALL
+        ldx     #25             ; every letter single precision again
+:       stz     DEFTBL,x        ; (GW-BASIC's CLEARC)
+        dex
+        bpl     :-
 ; ----------------------------------------------------------------------------
 STKINI:
-        ldx     #TEMPST
-        stx     TEMPPT
         ply                       ; Y = return-low (was pla; tay)
         pla                       ; A = return-high
         ldx     #STACK_TOP
@@ -646,7 +709,12 @@ STKINI:
         pha                       ; push return-high
         phy                       ; push return-low (was tya; pha)
         stz     OLDTEXT+1
+; The rest of STKINI, without the stack and CONT (ERRFATAL).
+stk_clean:
+        ldx     #TEMPST
+        stx     TEMPPT
         stz     FNSTK
+        stz     fn_cur
         stz     val_end+1
         stz     SUBFLG
         stz     input_fin_sp      ; no INPUT is parsing a reply now
@@ -671,25 +739,33 @@ STXTPT:
 ; ----------------------------------------------------------------------------
 ; "LIST" STATEMENT
 ; ----------------------------------------------------------------------------
+; LIST alone lists it all, LIST n just line n (0 too), LIST n- from n to
+; the end, LIST -m and LIST n-m to m (Altair 4.0 manual, LIST; GW-
+; BASIC's SCNLIN, GWMAIN.ASM 838-866).
 LIST:
         bcc     L2581
+        beq     list_all
+        cmp     #'.'                    ; the current line
         beq     L2581
         cmp     #TOKEN_MINUS
         bne     L256A
 L2581:
-        jsr     LINGET
+        jsr     LINSPC
         jsr     FNDLIN
         jsr     CHRGOT
-        beq     L2598
+        beq     L25A6                   ; one line
         cmp     #TOKEN_MINUS
         jne     L2520
         jsr     CHRGET
-        jsr     LINGET
+        beq     L2598                   ; n-: to the end
+        jsr     LINSPC
         jne     L2520
+        bra     L25A6
+list_all:
+        stz     LINNUM
+        stz     LINNUM+1
+        jsr     FNDLIN
 L2598:
-        lda     LINNUM
-        ora     LINNUM+1
-        bne     L25A6
         lda     #$FF
         sta     LINNUM
         sta     LINNUM+1
@@ -725,8 +801,16 @@ L25A6X:
 L25C1:
         bcs     L25E5
 ; ---LIST ONE LINE----------------
+; LSTATE says how the bytes are read: $00 as tokens, $20 in DATA's items
+; (to the next ":"), $40 in a string (bit 6, also in DATA), $80 after
+; REM or ' (the rest of the line). Outside tokens the bytes are printed
+; as they were typed, so a string's bytes with bit 7 set stay text.
+; The hidden ":" before ELSE or ' is left out.
 L25C3:
+        stx     dot                     ; the line listed is the current
+        sta     dot+1                   ; line (GWLIST.ASM 331)
         sty     FORPNT
+        stz     LSTATE
         jsr     LINPRTNS
         lda     #$20
 L25CA:
@@ -734,6 +818,7 @@ L25CA:
         and     #$7F
 L25CE:
         jsr     OUTDO
+L25D1:
         iny
         beq     L25E5
         lda     (LOWTRX),y
@@ -757,40 +842,84 @@ L25CE:
 L25E5:
         rts
 L25E8:
-        bpl     L25CE
-        sty     FORPNT          ; save program-memory Y BEFORE clobbering for table lookup
-        ; Bit 7 always set on tokens, so "bit 6 set" ≡ "byte ≥ $C0".
-        ; CMP preserves A and leaves carry already set for bin B's SBC.
-        cmp     #$C0
-        bcs     @bin_b
-        sec
-        sbc     #$7F            ; A = 1-based index in bin A
-        ldx     #<TOKEN_NAME_TABLE_A
-        ldy     #>TOKEN_NAME_TABLE_A
-        bra     @set_base
-@bin_b:
-        sbc     #$BF            ; A = 1-based index in bin B (carry already set)
-        ldx     #<TOKEN_NAME_TABLE_B
-        ldy     #>TOKEN_NAME_TABLE_B
-@set_base:
-        stx     TOKBASE
-        sty     TOKBASE+1
-        tax
-        ldy     #$FF
-L25F2:
-        dex
-        beq     L25FD
-L25F5:
+        ldx     LSTATE
+        bmi     L25CE                   ; a remark: as typed
+        cmp     #'"'
+        bne     @nq
+        pha
+        txa
+        eor     #$40
+        sta     LSTATE
+        pla
+        bra     L25CE
+@nq:    cpx     #$40
+        bcs     L25CE                   ; in a string
+        cmp     #':'
+        bne     @nc
+        stz     LSTATE                  ; DATA's items end
         iny
-        lda     (TOKBASE),y
-        bpl     L25F5
-        bmi     L25F2
-L25FD:
+        lda     (LOWTRX),y
+        dey
+        cmp     #TOKEN_ELSE
+        beq     L25D1                   ; hidden
+        cmp     #TOKEN_SQUOTE
+        beq     L25D1
+        lda     #':'
+        bra     L25CE
+@nc:    cpx     #$20
+        beq     L25CE                   ; in DATA's items
+        cmp     #$80
+        bcc     L25CE
+        ldx     #$80                    ; a token: is it REM, ' or DATA?
+        cmp     #TOKEN_REM
+        beq     @st
+        cmp     #TOKEN_SQUOTE
+        beq     @st
+        ldx     #$20
+        cmp     #TOKEN_DATA
+        bne     @tok
+@st:    stx     LSTATE
+@tok:   cmp     #$FF                    ; C=1: a function, its token
+        bcc     :+                      ; follows
         iny
-        lda     (TOKBASE),y
-        bmi     L25CA
+        lda     (LOWTRX),y
+:       sty     FORPNT
+        jsr     token_name
+@name:  lda     (INDEX)
+        bmi     L25CA                   ; the last letter
         jsr     OUTDO
-        bra     L25FD
+        inc     INDEX
+        bne     @name
+        inc     INDEX+1
+        bra     @name
+
+; ----------------------------------------------------------------------------
+; token_name — INDEX = the name of the token whose last byte is A: a
+; function's (the byte after $FF) when C=1, else a one-byte token's.
+; X kept.
+; ----------------------------------------------------------------------------
+token_name:
+        phx
+        ldx     #<TOKEN_NAME_TABLE
+        ldy     #>TOKEN_NAME_TABLE
+        bcc     :+
+        ldx     #<FUNCTION_NAME_TABLE
+        ldy     #>FUNCTION_NAME_TABLE
+:       stx     INDEX
+        sty     INDEX+1
+        and     #$7F                    ; its place in the list
+        tax
+        beq     @done
+@skip:  lda     (INDEX)
+        inc     INDEX
+        bne     :+
+        inc     INDEX+1
+:       asl     a
+        bcc     @skip
+        dex
+        bne     @skip
+@done:  plx
+        rts
 
 ; ----------------------------------------------------------------------------
 ; err_words — print the words of error X: dialect 5 as the table has

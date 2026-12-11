@@ -10,7 +10,7 @@
 ; 1 -- STEP SIGN
 ; 4 -- STEP VALUE
 ; 2 -- ADDRESS OF FOR VARIABLE IN VARTAB
-; 1 -- FOR TOKEN ($81)
+; 1 -- FOR TOKEN
 ; ----------------------------------------------------------------------------
 FOR:
         lda     #$80
@@ -46,6 +46,7 @@ L2619:
         jsr     SYNCHR
         jsr     CHKNUM
         jsr     FRMNUM
+        jsr     for_int
         lda     FACSIGN
         ora     #$7F
         and     FAC+1
@@ -68,6 +69,7 @@ STEP:
         bne     L2665
         jsr     CHRGET
         jsr     FRMNUM
+        jsr     for_int
 L2665:
         jsr     SIGN
         jsr     FRM_STACK2
@@ -75,7 +77,7 @@ L2665:
         pha
         lda     FORPNT
         pha
-        lda     #$81
+        lda     #TOKEN_FOR
         pha
 
 ; ----------------------------------------------------------------------------
@@ -109,8 +111,11 @@ L2683:
         tya
         adc     TXTPTR
         sta     TXTPTR
-        bcc     NEWSTT2
+        bcc     :+
         inc     TXTPTR+1
+:       bit     trcflg
+        bpl     NEWSTT2
+        jsr     trace_line
 NEWSTT2:
         jsr     CHRGET
         jsr     EXECUTE_STATEMENT
@@ -146,14 +151,15 @@ COLON:
 SYNERR1:
         jmp     SYNERR
 
-; GO TO
+; GO TO, GO SUB; MID$(...)=, the one function that starts a statement
+; (Altair 4.0 manual, MID$; decision "Function tokens as statements").
 LC721:
+        cmp     #$FF-$80
+        jeq     MIDSTMT
         cmp     #TOKEN_GO-$80
         bne     SYNERR1
-        jsr     CHRGET
-        lda     #TOKEN_TO
-        jsr     SYNCHR
-        jmp     GOTO
+        jsr     go_word
+        jmp     EXECUTE_STATEMENT1
 
 ; ----------------------------------------------------------------------------
 ; END OF THE PROGRAM (OR OF A TYPED LINE), C=0. A handler that runs off
@@ -184,9 +190,24 @@ PRGEND:
         jmp     ERROR
 
 ; ----------------------------------------------------------------------------
-; "RESTORE" STATEMENT
+; "RESTORE" STATEMENT. RESTORE line: READ goes on from the first DATA at
+; or after the line, which must exist (Undefined line number), as
+; GW-BASIC's RESTORE (BIMISC.ASM 547-560; decision "CLEAR arguments
+; ignored": both dialects). As there, what is not a line number reads as
+; line 0.
 ; ----------------------------------------------------------------------------
 RESTORE:
+        beq     RESTORE_ALL
+        jsr     LINGET
+        jsr     FNDLIN
+        jcc     UNDERR
+        lda     LOWTR           ; C=1: the byte before the line
+        sbc     #$01
+        ldy     LOWTR+1
+        bcs     SETDA
+        dey
+        bra     SETDA
+RESTORE_ALL:
         lda     #<__TXTTAB_START__
         ldy     #>__TXTTAB_START__
 SETDA:
@@ -246,22 +267,70 @@ L2701:
 L270E:
         jmp     RESTART
 
-; ----------------------------------------------------------------------------
-; "CONT" COMMAND
-; ----------------------------------------------------------------------------
-CONT:
-        bne     RET1
-        ldx     #ERR_CANTCONT
-        ldy     OLDTEXT+1
-        bne     L271C
-        jmp     ERROR
-L271C:
-        lda     OLDTEXT
-        sta     TXTPTR
-        sty     TXTPTR+1
-        lda     OLDLIN
-        ldy     OLDLIN+1
-        sta     CURLIN
-        sty     CURLIN+1
 RET1:
         rts
+
+; ----------------------------------------------------------------------------
+; GO TO AND GO SUB, WITH ANY SPACES BETWEEN (DECISION 101; GW-BASIC'S
+; CRUNCHER TAKES THEM SO, GWMAIN.ASM 1043-1060). TXTPTR IS AT A GO TOKEN.
+; go_peek: A = TOKEN_GOTO, Y = THE TO TOKEN'S OFFSET, OR A = TOKEN_GOSUB,
+; Y = THE B'S OFFSET; TXTPTR STAYS. go_word: THE SAME, WITH TXTPTR MOVED
+; THERE, SO THE NEXT CHRGET READS WHAT FOLLOWS, AND C=1. ANYTHING ELSE
+; AFTER GO IS A SYNTAX ERROR.
+; ----------------------------------------------------------------------------
+go_word:
+        jsr     go_peek
+        pha
+        jsr     ADDON
+        pla
+        sec
+        rts
+go_peek:
+        ldy     #$00
+:       iny
+        lda     (TXTPTR),y
+        cmp     #' '
+        beq     :-
+        cmp     #TOKEN_TO
+        beq     @to
+        cmp     #'S'
+        jne     SYNERR
+        iny
+        lda     (TXTPTR),y
+        cmp     #'U'
+        jne     SYNERR
+        iny
+        lda     (TXTPTR),y
+        cmp     #'B'
+        jne     SYNERR
+        lda     #TOKEN_GOSUB
+        rts
+@to:    lda     #TOKEN_GOTO
+        rts
+
+; ----------------------------------------------------------------------------
+; AN INTEGER FOR VARIABLE (Altair 3.2 supplement, "FOR LOOPS (Integer)";
+; GW-BASIC): the limit and the step are made integers as CINT does,
+; Overflow out of range (dialect 4 floors, dialect 5 rounds).
+; for_int: FAC so, when the variable at FORPNT is an integer.
+; for_isint: N=1 when it is (bit 7 of its name's first byte). X, Y and
+; INDEX are changed.
+; ----------------------------------------------------------------------------
+for_int:
+        jsr     for_isint
+        bpl     RTS_FI
+        jsr     FRCINT
+        lda     FAC_LAST-1
+        ldy     FAC_LAST
+        jmp     GIVAYF
+for_isint:
+        lda     FORPNT
+        sta     INDEX
+        ldx     FORPNT+1
+        dex
+        stx     INDEX+1
+        ldy     #$FE
+        lda     (INDEX),y
+RTS_FI:
+        rts
+

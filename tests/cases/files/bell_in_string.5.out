@@ -1,0 +1,11 @@
+Ok
+ 3 
+Ok
+Ok
+Ok
+Ok
+ 3 
+Ok
+10 A$="XY":PRINT LEN(A$)
+20 REM RM
+Ok

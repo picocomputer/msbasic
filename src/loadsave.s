@@ -23,8 +23,26 @@
 ; to the file fd, JSR LIST to detokenize the program, restore
 ; CHROUT back to tty, close the file.
 ; ============================================================
+; SAVE "name"[,A]: ,A (Altair 4.0 manual 2-5d) writes the same text, as
+; every program file here is text. Any other option, ,P included, is a
+; Syntax error before the file is made (GW-BASIC's SAVE, DSKCOM.ASM
+; 477-515, checks before it opens).
 SAVE:
-        jsr     ria_push_string
+        jsr     FRMEVL
+        jsr     CHKSTR
+        jsr     FREFAC                 ; A = length, INDEX = its bytes
+        pha
+        jsr     CHRGOT
+        beq     @name
+        cmp     #','
+        bne     @syn
+        jsr     CHRGET
+        cmp     #'A'
+        bne     @syn
+        jsr     CHRGET
+        bne     @syn
+@name:  pla
+        jsr     ria_push_name
         lda     #O_WRONLY | O_CREAT | O_TRUNC
         jsr     ria_open
         jcs     os_error
@@ -53,6 +71,7 @@ SAVE:
         jsr     ria_close
         jmi     os_error               ; flush failed ⇒ file truncated
         rts
+@syn:   jmp     SYNERR
 
 ; ============================================================
 ; lsav_abort — release SAVE-mid-LIST state when Ctrl-C interrupts
@@ -94,6 +113,8 @@ lsav_panic:
         lda     #>CHRIN
         sta     getln_vec+1
         stz     auto_run
+        stz     lsav_merge
+        stz     lsav_keep
         lda     lsav_fd
         beq     @done
         stz     lsav_fd
@@ -104,14 +125,18 @@ lsav_panic:
         rts
 
 ; ============================================================
-; LOAD "filename"
+; LOAD "filename"[,R] and RUN "filename"[,R]
 ; Open file, clear current program, install the GETLN hook, and
 ; jmp into the interpreter's input loop. The hook (lsav_load_chrin)
 ; feeds bytes from the file; on EOF it closes the file, restores
 ; the default GETLN, resets the stack, and jmps to RESTART.
 ; RUN "filename" is a LOAD that arms auto_run, so the EOF types
 ; RUN as it does for the launch argument. Both close every file once
-; the program's file is open, as GW-BASIC does.
+; the program's file is open, as GW-BASIC does. ,R runs the program and
+; keeps the files open (Altair 4.0 manual 2-5c; GW-BASIC's LRUN and
+; LOAD, DSKCOM.ASM 296-336: RUNFLG 201 for ,R): lsav_keep tells the RUN
+; at the end not to close them. Anything else after the name is a
+; Syntax error, found once the file is open, as GW-BASIC finds it.
 ; ============================================================
 RUNFILE:
         lda     #$01
@@ -125,11 +150,29 @@ lsav_load:
         jsr     ria_open
         jcs     os_error               ; the stack is reset by the error
         pha
-        jsr     close_all_files        ; (lsav_fd is still 0)
+        stz     lsav_keep
+        jsr     CHRGOT
+        beq     @close
+        cmp     #','
+        bne     @syn
+        jsr     CHRGET
+        cmp     #'R'
+        bne     @syn
+        jsr     CHRGET
+        bne     @syn
+        plx                            ; ,R: run it, keep the files
         pla
+        lda     #$01
+        pha
+        phx
+        sta     lsav_keep
+        bra     @open
+@close: jsr     close_all_files        ; (lsav_fd is still 0)
+@open:  pla
         sta     lsav_fd
         pla
         sta     auto_run
+        stz     lsav_merge
         lda     #$01
         sta     lsav_first             ; a dialect line may come first
         stz     TEMP1                  ; LOAD borrows TEMP1 as the
@@ -144,6 +187,9 @@ lsav_load:
         sta     getln_vec+1
 
         jmp     L2351                  ; into the interpreter input loop
+@syn:   pla
+        jsr     ria_close
+        jmp     SYNERR
 
 ; ============================================================
 ; lsav_load_err — abort an in-progress LOAD with error X
@@ -156,6 +202,8 @@ lsav_load:
 ; whatever the caller pushed on entry.
 ; ============================================================
 lsav_load_err:                         ; X = the error
+        stz     lsav_merge
+        stz     lsav_keep
         phx
         lda     lsav_fd
         jsr     ria_close
@@ -245,6 +293,7 @@ lsav_load_chrin:
         lda     lsav_fd
         jsr     ria_close
         stz     lsav_fd                ; clear LOAD-active flag
+        stz     lsav_merge
 
         lda     auto_run
         cmp     #$01

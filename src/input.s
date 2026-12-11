@@ -110,21 +110,33 @@ inp_check:
 @var:   jsr     CHRGOT                  ; the variable: its kind, then
         jsr     ISLETC                  ; past it
         jcc     @syn
-        ldx     #0                      ; X: 0 a number, $FF a string
+        and     #$1F                    ; Y: the first letter, for the
+        tay                             ; DEF table
 :       jsr     CHRGET
         bcc     :-
         jsr     ISLETC
         bcs     :-
+        ldx     #$FF                    ; X: 0 a number, $FF a string
+        cmp     #'$'
+        beq     @suffix
+        inx
+        cmp     #'%'
+        beq     @suffix
+        cmp     #'!'
+        beq     @suffix
+        lda     DEFTBL-1,y              ; no suffix after all
         cmp     #'$'
         bne     :+
         dex
-        bra     @suffix
-:       cmp     #'%'
-        bne     @paren
+:       jsr     CHRGOT
+        bra     @paren
 @suffix:
         jsr     CHRGET
 @paren: cmp     #'('
+        beq     :+
+        cmp     #'['            ; brackets as subscripts (PTRGET)
         bne     @vdone
+:
         ldy     #1                      ; depth
 @p:     jsr     CHRGET
         cmp     #0
@@ -138,11 +150,16 @@ inp_check:
         bne     @pq
         bra     @p
 @popen: cmp     #'('
-        bne     :+
-        iny
+        beq     :+
+        cmp     #'['
+        bne     :++
+:       iny
         bra     @p
 :       cmp     #')'
+        beq     :+
+        cmp     #']'
         bne     @p
+:
         dey
         bne     @p
         jsr     CHRGET
@@ -367,10 +384,14 @@ FINDATA:
         iny
         sta     Z8C+1
 L2B7C:
-        lda     (TXTPTR),y
-        tax
+        lda     (TXTPTR),y          ; the statement's first word, past
+        cmp     #' '                ; any spaces (GW-BASIC's DATLOP reads
+        bne     :+                  ; it with CHRGTR, GWMAIN.ASM 3025):
+        iny                         ; 10 A=1: DATA 5 and an indented
+        bra     L2B7C               ; 20   DATA 6 are found
+:       tax
         jsr     ADDON
-        cpx     #$83
+        cpx     #TOKEN_DATA
         bne     FINDATA
         jmp     INSTART
 

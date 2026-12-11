@@ -79,14 +79,51 @@ ordinary errors.
 ## Numbers to integers
 
 Where BASIC needs an integer (an integer variable, `CINT`, a subscript,
-`ON`, the operators `AND` `OR` `NOT`, `CHR$`, `MID$` and the like, file
-numbers, `POKE` and `PEEK`), dialect 4 drops the fraction downwards, as
+`ON`, the operators `AND` `OR` `NOT` `XOR` `EQV` `IMP` `\` `MOD`, an
+integer `FOR` variable's limit and step, `CHR$`, `MID$` and the like,
+file numbers, `POKE` and `PEEK`), dialect 4 drops the fraction downwards, as
 `INT` does (Altair BASIC: `CINT(X)=INT(X)`), and dialect 5 rounds half
 away from zero, as GW-BASIC does (`A%=2.5` is 3). Outside -32768 to
 32767 an assignment or `CINT` is "Overflow" in both; dialect 5 gives
 "Overflow" there everywhere, dialect 4 "Illegal function call" where the
 Altair manual says so. `POKE` and `PEEK` take a negative address as
 65536 plus it.
+
+## Language
+
+Both dialects have the Altair BASIC 4.x Extended language: the `!` and
+`%` suffixes, `DEFINT`/`DEFSNG`/`DEFSTR` with letter ranges (`RUN`,
+`CLEAR`, `NEW` and editing the program set them back), `&H`, `&O` and
+`&` constants (16 bits: `&HFFFF` is -1), the operators `\` `MOD` `XOR`
+`EQV` `IMP` with the Altair precedence, `IF ... THEN ... ELSE` (each
+`ELSE` belongs to the nearest `THEN` before it that has none; a comma may
+stand before `THEN`), integer `FOR` variables, brackets around array
+subscripts (`A[2]` is `A(2)`), `SWAP`, `ERASE`, `TRON`
+and `TROFF`, `DEF FN` with any number of parameters (none, too) of any
+type, `RESTORE <line>`, and `CLEAR` with arguments, which are ignored.
+`DEFDBL`, `#` and `D` exponents wait for double precision (a Syntax
+error until then). Integer `\` and `MOD` by zero are like `/`: an error
+in dialect 4; in dialect 5, "Division by zero" and the largest number,
+as GW-BASIC's.
+
+The functions `FIX`, `CSNG`, `INSTR([I,]X$,Y$)`, `STRING$(I,J)` and
+`STRING$(I,X$)`, `SPACE$`, `HEX$` and `OCT$` are as the Altair manual
+describes them, and `RND` alone is `RND(1)` in both dialects. `INSTR`'s
+`I` may be 0 in dialect 4, which finds nothing (0); dialect 5 refuses it
+with "Illegal function call", as GW-BASIC does. `HEX$` and `OCT$` take
+-32768 to 65535 and show a negative number as its 16-bit two's
+complement. `VAL` reads `&H`, `&O` and `&` constants. The statement
+`MID$(A$,I[,J])=B$` puts `B$` over `A$` from character `I`, `A$` keeping
+its length; a string that still lives in the program text (`A$="HELLO"`)
+is copied first, so the program is never changed.
+
+`DEF SEG=1` makes `PEEK` and `POKE` reach extended RAM (XRAM, 64K,
+through the RIA's portal 0); `DEF SEG` alone, or any other number, goes
+back to the 6502's RAM. The choice lasts through `RUN`, `CLEAR` and
+`NEW`, as GW-BASIC's segment does, and is RAM when the dialect starts.
+Dialect 4 maps nothing into XRAM, so all 64K is the program's; dialect
+5's graphics and sound will have areas of their own there. `WAIT` always
+reads RAM.
 
 ## Printing
 
@@ -101,10 +138,26 @@ column already passed goes there on the next line, and `TAB` and `SPC`
 take their argument modulo the width. `FRE` is never negative; `FRE` of a
 string collects the garbage first, `FRE(0)` does not.
 
+`PRINT USING f$;list` (and `PRINT #n, USING`) has the Altair 4.x
+fields in both dialects: `!` and `\ \` for strings; `#`, `.`, a leading
+`+` or a trailing `+` or `-`, `**`, `$$`, `**$`, `,` and `^^^^` for
+numbers; `%` before a number too wide for its field. Dialect 5 adds
+BASIC-80 5.0's `&` (the whole string) and `_` (the next character as it
+is); in dialect 4 those are ordinary characters. A field shows at most
+the 6 digits a number has; places past them are 0.
+
+The column that `POS`, `TAB` and the commas count goes back to 0 at a
+carriage return, on to the next multiple of 8 at a tab, `CHR$(9)`, and
+back one at a backspace, `CHR$(8)`, but not past 0. Other control
+characters do not move it, and escape sequences are not read.
+
 `INPUT` and `LINE INPUT` work typed at the prompt as well as in a
 program. In dialect 5, as in GW-BASIC, a reply with too few or too many
 items, or a bad number, is "?Redo from start" and nothing is assigned;
-dialect 4 asks `??` for more and says `?EXTRA IGNORED` for too many. An
+dialect 4 asks `??` for more and says `?EXTRA IGNORED` for too many.
+`LINE INPUT;` (the cursor stays on the line after Enter) and a comma
+after `LINE INPUT`'s prompt are dialect 5's (BASIC-80 5.0, GW-BASIC);
+dialect 4 has `LINE INPUT ["prompt";] v$`, as the Altair manual does. An
 empty item (`1,` for two numbers) is 0 or `""` in both. An empty reply
 leaves the variables as they were and goes on to the next statement in
 dialect 4, as the Altair manual says; in dialect 5 it is an empty item,
@@ -219,18 +272,60 @@ LOAD "prog.bas"
 
 `SAVE` always overwrites; `LOAD` replaces the program in memory.
 `RUN "prog.bas"` loads the file and runs it, so one program can start
-another.
+another. `LOAD` and `RUN "file"` close every open file; with `,R`
+(`LOAD "prog.bas",R` or `RUN "prog.bas",R`) the program runs and the
+files stay open, so it can go on reading or writing them. `SAVE
+"prog.bas",A` is accepted and writes the same text. Anything else after
+the name, `,P` included, is a Syntax error, and `SAVE` then makes no
+file. When the file's first line names another dialect, the switch
+closes the files even with `,R`.
 
-## Time functions
+`MERGE "sub.bas"`, typed at the prompt, reads a file's lines in as if
+they were typed: a line replaces the line with its number, others are
+added. A first line naming this dialect is skipped; one naming another
+dialect is "Bad file mode"; any other line without a number is "Direct
+statement in file".
 
-```basic
-CLOCK(<expr>)
-TIME$(<format$>)
-```
+## Program commands
 
-`CLOCK(0)` returns seconds since reset as a float with 0.001s resolution. The argument is evaluated and discarded.
+These are typed at the prompt as the first word of a line; in a program
+line their letters are ordinary text.
 
-`TIME$(f$)` returns the local time formatted by the OS's `strftime`, e.g. `TIME$("%"+CHR$(99))` for `"%c"`. The format string is passed to `strftime` unchanged, and its specifiers are case-sensitive.
+ - `AUTO [line][,[increment]]` numbers the lines as they are typed, from
+   10 by 10 unless given; `AUTO 100,` keeps the last increment. Each
+   number is offered in the line editor, followed by a space, or by `*`
+   when the line exists (what is typed replaces it; Enter alone keeps
+   it). The number can be edited; AUTO goes on from the line entered.
+   `CTRL-C` ends it, and AUTO stops by itself past 65529.
+ - `RENUM [new][,[old][,increment]]` renumbers the lines from `old` (the
+   first line if not given) as `new` (10), `new`+`increment` (10), and so
+   on. The line numbers after `GOTO`, `GOSUB`, `THEN`, `ELSE`,
+   `RESTORE`, `RESUME`, `RUN`, `LIST`, `RETURN`, `ON ... GOTO`/`GOSUB`
+   lists and `ERL` comparisons change with them; `ON ERROR GOTO 0` keeps
+   its 0. A number that names no line is left as it is, with `Undefined
+   line n in m`. Renumbering that would change the order of the lines or
+   go past 65529 is an Illegal function call, before anything changes.
+   As line numbers are kept as text in the program, a line can grow: a
+   line that would pass 255 bytes is "Line buffer overflow", and a
+   program that would not fit "Out of memory", again before anything
+   changes.
+ - `DELETE n`, `DELETE n-m`, `DELETE -n` and `DELETE n-` remove lines. The
+   last line named must exist, else Illegal function call.
+ - `.` is the current line in `LIST`, `DELETE`, `AUTO` and `RENUM`: the
+   last line typed or listed, or where an error stopped the program.
+ - `CONT` goes on after `STOP`, `END` or `CTRL-C`. An error in a direct
+   statement during the break does not stop it, and `FOR` and `GOSUB`
+   survive any error. After an error in a program line, dialect 4 says
+   "Can't continue" (Altair BASIC); dialect 5 runs the failed statement
+   again (GW-BASIC).
+ - `LIST n` lists line n alone, line 0 too.
+
+`DELETE` and `MERGE` clear the variables, as entering a line does.
+`RENUM` keeps them, and open files, `FOR` and `GOSUB`, the `READ` place
+and `ON ERROR`, as GW-BASIC's does; a string that was a literal in the
+program is copied to string space first. After `RENUM`, `CONT` goes on
+in dialect 5 (GW-BASIC) and is "Can't continue" in dialect 4 (the Altair
+manual: no `CONT` after the program is changed).
 
 ## Editor and runtime conveniences
 
@@ -240,5 +335,11 @@ TIME$(<format$>)
    at `--MORE--` each screenful; any key goes on, `Q` or `CTRL-C` stops.
  - Type a line number then press `TAB` to recall that line into the editor for in-place editing.
  - Keywords and variable names may be entered in lower case; they are normalized for tokenization and listing.
- - `RND()` is seeded with hardware entropy at cold start, so `RND` produces a different sequence on each boot without needing a manual seed.
+ - Line numbers run from 0 to 65529, as in Altair BASIC 4.x and GW-BASIC.
+ - One space after a line number is dropped and any more are kept, as
+   GW-BASIC does, so an indented listing lists back as it was typed.
+   A bell (`CHR$(7)`) inside a string or remark of a loaded line is kept.
+ - `'` starts a remark at the end of a statement (`10 PRINT A 'TOTAL`), as `REM` does.
+ - `GO TO` and `GO SUB` may be written with spaces.
+ - `RND` is seeded with hardware entropy at cold start, so it produces a different sequence on each boot without needing a manual seed; `RND(-n)` starts a repeatable one.
  - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Type `RESET` at the monitor prompt to warm-start the interpreter while preserving program memory.

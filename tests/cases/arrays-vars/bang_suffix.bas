@@ -1,0 +1,12 @@
+A!=1.5:A=2:PRINT A!;A
+A%=7:B!=A%/2:PRINT A%;A!;B!;B
+PRINT 1.5!;2!*3;-4!;1E2!;.5!+1
+DIM C!(3):C!(2)=2.5:PRINT C!(2);C(2)
+X=VAL("3!"):PRINT X
+INPUT "N";N:PRINT N
+2.5!
+LIST
+10 Q!=1.25:PRINT Q!;Q
+LIST
+RUN
+PRINT 1!!

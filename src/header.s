@@ -19,10 +19,15 @@ MEMTOP  := KBUF - 1
 WARM_START:
         ldx #STACK_TOP
         txs
+        stx SAVSTK                ; an error goes back to this stack
         cld
         jsr ria_init_io
         stz input_fin_sp          ; a reset mid-FIN must not leave INPUT armed
         stz ONEFLG                ; nor a handler running
+        stz auto_on               ; nor AUTO, MERGE or LOAD ,R
+        stz auto_len
+        stz lsav_merge
+        stz lsav_keep
 .if DIALECT = 5
         stz ovf_mode
 .endif

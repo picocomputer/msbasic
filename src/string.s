@@ -218,6 +218,8 @@ GARBAG:
 FINDHIGHESTSTRING:
         stx     FRETOP
         sta     FRETOP+1
+        ldy     #$03            ; descriptors 3 apart: the temporaries
+        sty     DSCLEN          ; and FN entries come first
         ldy     #$00
         sty     FNCNAM+1
         sty     FNCNAM    ; GC bugfix!
@@ -235,6 +237,26 @@ L333D:
         jsr     CHECK_VARIABLE
         beq     L333D
 L3346:
+        ldx     FNSTK           ; FN calls' string arguments and
+        beq     @fndone         ; parameters, on the stack (misc2.s)
+@fn:    lda     $0102,x         ; the name
+        bmi     @next           ; an integer
+        lda     $0103,x
+        bpl     @next           ; a number
+        txa
+        clc
+        adc     #$04
+        sta     INDEX
+        lda     #>STACK
+        sta     INDEX+1
+        phx
+        ldy     #$00
+        jsr     CHECK_VARIABLE
+        plx
+@next:  lda     $0101,x
+        tax
+        bne     @fn
+@fndone:
         lda     #BYTES_PER_VARIABLE
         sta     DSCLEN
         lda     VARTAB
@@ -761,3 +783,330 @@ POINT:
         stx     TXTPTR
         sty     TXTPTR+1
         rts
+
+; ----------------------------------------------------------------------------
+; "SPACE$" FUNCTION: SPACE$(I), I spaces, 0 <= I <= 255 (Altair 4.0
+; manual, SPACE$; GW-BASIC's SPACE$, BISTRS.ASM 683-701, CONINT).
+; ----------------------------------------------------------------------------
+SPACE_FN:
+        jsr     CONINT
+        txa
+        ldx     #' '
+        jsr     str_fill
+        pla                     ; past UNARY's CHKNUM
+        pla
+        jmp     PUTNEW
+
+; ----------------------------------------------------------------------------
+; "STRING$" FUNCTION: STRING$(I,J) is I characters of code J; STRING$(I,
+; X$) I of the first character of X$. I and J 0 to 255, X$ not null,
+; else Illegal function call (Altair 4.0 manual, STRING$; decision "Small
+; shared forms confirmed" for X$; GW-BASIC's STRNG$, BISTRS.ASM 659-681:
+; I is read first, then the second argument, then its kind).
+; A: the character after the name.
+; ----------------------------------------------------------------------------
+STRING_FN:
+        jsr     CHKOPN
+        jsr     GETBYT
+        phx
+        jsr     CHKCOM
+        jsr     FRMEVL
+        jsr     CHKCLS
+        bit     VALTYP
+        bmi     @str
+        jsr     CONINT
+        bra     @make
+@str:   jsr     GETSTR          ; as ASC
+        jeq     IQERR
+        lda     (INDEX)
+        tax
+@make:  pla
+        jsr     str_fill
+        jmp     PUTNEW
+
+; str_fill — a new string of A copies of X, its descriptor in FAC.
+str_fill:
+        phx
+        jsr     STRSPA
+        pla
+        ldy     FAC
+        beq     @done
+:       dey
+        sta     (FAC+1),y
+        bne     :-
+@done:  rts
+
+; ----------------------------------------------------------------------------
+; "HEX$" AND "OCT$" FUNCTIONS: the number in hexadecimal or octal, as an
+; unsigned 16-bit value (Altair 4.0 manual, HEX$ and OCT$). The argument
+; is -32768 to 65535, a negative one taken as 65536 more (GW-BASIC's
+; FOUTH and FOUTO, MATH1.ASM 2541-2545, FRQINT); outside it, Overflow.
+; Dialect 4 takes the whole part (INT), dialect 5 rounds (FRQINT).
+; ----------------------------------------------------------------------------
+HEX_FN:
+        ldy     #4              ; bits a digit
+        .byte   $2C             ; BIT abs: skip the next ldy
+OCT_FN:
+        ldy     #3
+        phy
+        jsr     CHKNUM
+.if DIALECT = 4
+        lda     FACSIGN
+        bpl     @pos
+        jsr     FRCINT          ; floored; Overflow below -32768
+        bra     @int
+@pos:   lda     FAC
+        cmp     #$91
+        bcc     :+
+        ldx     #ERR_OVERFLOW
+        jmp     ERROR
+:       jsr     QINT
+@int:
+.else
+        jsr     GETADR
+.endif
+        ply
+        stz     INDEX           ; INDEX+1, INDEX, FAC_LAST-1, FAC_LAST:
+        stz     INDEX+1         ; the value, shifted so its top digit's
+        ldx     #8              ; bits come out first: 16 bits as 4
+        cpy     #4              ; digits of 4, or as 6 digits of 3
+        beq     :+
+        ldx     #6
+:       asl     FAC_LAST
+        rol     FAC_LAST-1
+        rol     INDEX
+        dex
+        bne     :-
+        lda     #16             ; the digits: 4 or 6
+        cpy     #4
+        beq     :+
+        lda     #18
+:       sta     DEST+1          ; bits left
+        sty     DEST            ; bits a digit
+        ldx     #0              ; FOUTBUF index
+@digit: lda     #0
+        ldy     DEST
+:       asl     FAC_LAST
+        rol     FAC_LAST-1
+        rol     INDEX
+        rol     a
+        dey
+        bne     :-
+        pha
+        lda     DEST+1
+        sec
+        sbc     DEST
+        sta     DEST+1
+        pla
+        bne     @put
+        cpx     #0              ; no leading zeros, but 0 is "0"
+        bne     @put
+        ldy     DEST+1
+        bne     @digit
+@put:   ora     #'0'
+        cmp     #'9'+1
+        bcc     :+
+        adc     #'A'-'9'-2      ; C=1
+:       sta     __FOUTBUF_START__,x
+        inx
+        lda     DEST+1
+        bne     @digit
+        stz     __FOUTBUF_START__,x
+        pla                     ; past UNARY's CHKNUM
+        pla
+        jmp     LD353
+
+; ----------------------------------------------------------------------------
+; "INSTR" FUNCTION: INSTR([I,]X$,Y$), where Y$ is in X$ from character I
+; on (1 when I is left out); 0 when I > LEN(X$), X$ is null or Y$ is not
+; there; I when Y$ is null (Altair 4.0 manual, INSTR). I is 0 to 255,
+; else Illegal function call. Dialect 5 refuses I = 0 too (GW-BASIC's
+; INSTR, BISTRS.ASM 855-866); in dialect 4, as GW-BASIC's search would
+; take it without that test, I = 0 finds nothing: 0 (the Altair manual
+; allows 0 <= I).
+; A: the character after the name.
+; ----------------------------------------------------------------------------
+INSTR_FN:
+        jsr     CHKOPN
+        jsr     FRMEVL
+        lda     #1
+        bit     VALTYP
+        bmi     @x              ; no I
+        jsr     CONINT
+.if DIALECT = 5
+        txa
+        jeq     IQERR
+.endif
+        phx
+        jsr     CHKCOM
+        jsr     FRMEVL
+        jsr     CHKSTR
+        pla
+@x:     pha
+        lda     FAC_LAST        ; X$'s descriptor
+        pha
+        lda     FAC_LAST-1
+        pha
+        jsr     CHKCOM
+        jsr     FRMEVL
+        jsr     CHKCLS
+        jsr     FRESTR          ; Y$ (a temporary is freed; its text
+        sta     DEST+1          ; stays until something new is made)
+        lda     INDEX
+        sta     STRNG2
+        lda     INDEX+1
+        sta     STRNG2+1
+        pla
+        ply
+        jsr     FRETMP          ; X$; INDEX: its text
+        sta     DEST            ; DEST: LEN(X$), DEST+1: LEN(Y$)
+        plx                     ; I
+        dex                     ; I-1: where the search starts; I = 0
+        cpx     DEST            ; is 255 here, past any string
+        bcs     @zero
+        txa
+        tay
+        inx                     ; Y$ null: I
+        lda     DEST+1
+        beq     @retx
+@try:   tya                     ; does Y$ still fit from Y?
+        clc
+        adc     DEST+1
+        bcs     @zero
+        cmp     DEST
+        beq     :+
+        bcs     @zero
+:       tya
+        tax
+        clc
+        adc     INDEX
+        sta     STRNG1
+        lda     INDEX+1
+        adc     #0
+        sta     STRNG1+1
+        ldy     #0
+:       lda     (STRNG1),y
+        cmp     (STRNG2),y
+        bne     @next
+        iny
+        cpy     DEST+1
+        bne     :-
+        inx                     ; found: the position from 1
+@retx:  txa
+        bra     @ret
+@next:  txa
+        tay
+        iny
+        bra     @try
+@zero:  lda     #0
+@ret:   tay
+        jmp     SNGFLT
+
+; ----------------------------------------------------------------------------
+; "MID$" STATEMENT: MID$(X$,I[,J])=Y$ puts Y$ over X$ from character I,
+; until Y$ or X$ ends or J characters are done; X$ keeps its length
+; (Altair 4.0 manual, MID$; GW-BASIC's LHSMID, BISTRS.ASM 974-1080, in
+; its order: I = 0 is Illegal function call at once; J = 0 changes
+; nothing; I > LEN(X$) is Illegal function call after Y$ is read).
+; X$ is changed where it is. Its text may still be in the program
+; (A$="HELLO" points there), so it is copied into string space first;
+; a FIELD variable's record buffer is above string space and stays.
+; TXTPTR: at the $FF of a function's token.
+; ----------------------------------------------------------------------------
+MIDSTMT:
+        ldy     #$01
+        lda     (TXTPTR),y
+        cmp     #TOKEN_MIDSTR
+        jne     SYNERR
+        jsr     CHRGET
+        jsr     CHRGET
+        jsr     CHKOPN
+        jsr     PTRGET
+        sta     FAC_LAST-1
+        sty     FAC_LAST
+        jsr     CHKSTR
+        lda     FAC_LAST-1
+        pha
+        lda     FAC_LAST
+        pha
+        ldy     #$02            ; its text below string space?
+        lda     (FAC_LAST-1),y
+        cmp     FRETOP+1
+        bcc     @copy
+        bne     @in
+        dey
+        lda     (FAC_LAST-1),y
+        cmp     FRETOP
+        bcs     @in
+@copy:  lda     (FAC_LAST-1)
+        beq     @in             ; a null string has no text
+        jsr     STRINI          ; FAC: a new string as long; DSCPTR: X$
+        lda     DSCPTR
+        sta     STRNG1
+        lda     DSCPTR+1
+        sta     STRNG1+1
+        jsr     MOVINS
+        ldy     #$02
+:       lda     FAC,y
+        sta     (DSCPTR),y
+        dey
+        bne     :-
+@in:    jsr     CHKCOM
+        jsr     GETBYT          ; I
+        txa
+        jeq     IQERR
+        pha
+        ldx     #255            ; J
+        jsr     CHRGOT
+        cmp     #')'
+        beq     :+
+        jsr     CHKCOM
+        jsr     GETBYT
+:       phx
+        jsr     CHKCLS
+        lda     #TOKEN_EQUAL
+        jsr     SYNCHR
+        jsr     FRMEVL
+        jsr     FRESTR          ; Y$: A its length, INDEX its text
+        sta     DEST+1
+        plx                     ; J
+        ply                     ; I
+        pla                     ; X$'s descriptor
+        sta     STRNG1+1
+        pla
+        sta     STRNG1
+        txa
+        beq     @done           ; J = 0
+        stx     DEST            ; DEST: the characters to put
+        dey                     ; I-1
+        tya
+        cmp     (STRNG1)
+        jcs     IQERR           ; I > LEN(X$)
+        eor     #$FF            ; LEN(X$)-(I-1): the characters there
+        sec
+        adc     (STRNG1)
+        cmp     DEST
+        bcs     :+
+        sta     DEST
+:       lda     DEST+1          ; and Y$'s
+        cmp     DEST
+        bcs     :+
+        sta     DEST
+:       tya                     ; STRNG2: where they go
+        clc
+        ldy     #$01
+        adc     (STRNG1),y
+        sta     STRNG2
+        iny
+        lda     (STRNG1),y
+        adc     #0
+        sta     STRNG2+1
+        ldy     #0
+        ldx     DEST
+        beq     @done
+:       lda     (INDEX),y       ; forward, a byte at a time, as GW-BASIC
+        sta     (STRNG2),y      ; (MID$(A$,2)=A$ repeats A$'s first)
+        iny
+        dex
+        bne     :-
+@done:  rts

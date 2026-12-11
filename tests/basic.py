@@ -27,6 +27,16 @@ runner, not typed:
   #! until <text>        type nothing extra; stop once <text> has been
                          printed, and keep the output up to and including it
                          (for a program left waiting for input)
+  #! file <name> [crlf|cr] [noend] [escapes]
+                         the lines that follow, up to "#! endfile", are
+                         written to the file <name> in the folder BASIC
+                         starts in, before it starts (after the folder is
+                         emptied). Each line ends in LF, or CR LF with
+                         crlf, or CR with cr; noend leaves the last line
+                         without one. With escapes, \\xHH in a line is
+                         that byte and \\\\ is a backslash. A case may
+                         make any number of files; lines between are not
+                         typed, and no direction inside is read.
 
 One direction may also stand between typed lines, anywhere in the file:
 
@@ -48,6 +58,9 @@ Two ways to run it:
   tests/basic.py [--update] [--dialect L] [-j N] [--emu E] [--rom R] [case-or-folder...]
       Runs many cases at once, by default every case under tests/cases.
       --update writes each .out from what BASIC printed (review the diff).
+      In a dialect other than 4S, a difference goes to name.<dialect>.out
+      (name.5.out), except that 5D writes name.5D.out, as name.5.out is
+      5S's too.
 
   tests/basic.py --case path [--save-file F] rom.rp6502
       Runs one case. This is the form rp6502_test() runs under ctest.
@@ -93,14 +106,29 @@ class Case:
         self.until = None
         self.default = False
         self.steps = []   # ("type", bytes) or ("wait", bytes)
+        self.files = []   # (name, bytes): made before BASIC starts
         with open(path, "rb") as f:
             raw = f.read()
         body = raw.split(b"\n")
         if body and body[-1] == b"":
             body.pop()
         directives = True
+        making = None     # [name, options, lines] while in a #! file
         for line in body:
             line = line.rstrip(b"\r")
+            if making is not None:
+                if line.strip() == b"#! endfile":
+                    self.files.append((making[0], self._file_bytes(*making[1:])))
+                    making = None
+                else:
+                    making[2].append(line)
+                continue
+            if directives and line.startswith(b"#! file "):
+                words = line[2:].decode().split()
+                if len(words) < 2:
+                    raise ValueError(f"{path}: #! file needs a name")
+                making = [words[1], words[2:], []]
+                continue
             if directives and line.startswith(b"#!"):
                 self._directive(line[2:].decode().split())
                 continue
@@ -111,6 +139,25 @@ class Case:
                 raise ValueError(f"{path}: unknown direction {line.decode('latin-1')}")
             else:
                 self.steps.append(("type", line + b"\n"))
+        if making is not None:
+            raise ValueError(f"{path}: #! file {making[0]} has no #! endfile")
+
+    def _file_bytes(self, options, lines):
+        """The bytes of a #! file: its lines, each with its line end."""
+        bad = [o for o in options if o not in ("crlf", "cr", "noend", "escapes")]
+        if bad:
+            raise ValueError(f"{self.path}: unknown #! file option {bad[0]}")
+        end = b"\r\n" if "crlf" in options else b"\r" if "cr" in options else b"\n"
+        if "escapes" in options:
+            def unescape(line):
+                return re.sub(rb"\\(x[0-9A-Fa-f]{2}|\\)",
+                              lambda m: b"\\" if m.group(1) == b"\\"
+                              else bytes([int(m.group(1)[1:], 16)]), line)
+            lines = [unescape(l) for l in lines]
+        data = end.join(lines)
+        if lines and "noend" not in options:
+            data += end
+        return data
 
     def _directive(self, words):
         if not words:
@@ -180,6 +227,11 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     workdir = os.path.join(workdir, "files")
     shutil.rmtree(workdir, ignore_errors=True)
     os.makedirs(workdir)
+    for name, data in case.files:
+        path = os.path.join(workdir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
     if save_file is None:
         save_file = os.path.join(workdir, "save.sav")
     else:
@@ -310,10 +362,15 @@ def check(case, emu, rom, workdir, label=None, update=False, save_file=None,
                 old = f.read()
         if old != got:
             # In another dialect, a difference goes to name.<dialect>.out,
-            # unless a more specific file already holds this case.
-            if len(case.expected_paths(label)) > 1 and \
-                    expected_path == case.expected_paths(label)[-1]:
-                expected_path = case.expected_paths(label)[1]
+            # unless a more specific file already holds this case. 5D
+            # never writes name.5.out, which 5S reads too: its difference
+            # goes to name.5D.out.
+            paths = case.expected_paths(label)
+            if len(paths) > 1 and expected_path == paths[-1]:
+                expected_path = paths[1]
+            if len(paths) > 1 and expected_path == paths[1] and \
+                    label[0] != BASE_DIALECT[0] and label.upper()[1:] != "S":
+                expected_path = paths[0]
             with open(expected_path, "wb") as f:
                 f.write(got)
             return True, f"updated {os.path.relpath(expected_path, ROOT)}"
@@ -382,7 +439,16 @@ def main():
     cases = collect(paths)
     for c in cases:
         c.use_dialect(args.dialect)
-    work = os.path.join(os.path.dirname(rom), "test-basic")
+    # Each run has its own folder under test-basic, and its own copy of the
+    # ROM, so runs at the same time (or a build that rewrites the ROM while
+    # cases run) never share a case's files. It is removed when every case
+    # passes and kept for a look otherwise.
+    base = os.path.join(os.path.dirname(rom), "test-basic")
+    os.makedirs(base, exist_ok=True)
+    work = tempfile.mkdtemp(prefix="run-", dir=base)
+    private = os.path.join(work, os.path.basename(rom))
+    shutil.copyfile(rom, private)
+    rom = private
     failed = 0
     start = time.time()
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
@@ -397,6 +463,10 @@ def main():
                 print(report, end="" if report.endswith("\n") else "\n")
     print(f"{len(cases) - failed} passed, {failed} failed, "
           f"{len(cases)} cases in {time.time() - start:.1f}s")
+    if failed:
+        print(f"work folder kept: {work}")
+    else:
+        shutil.rmtree(work, ignore_errors=True)
     return 1 if failed else 0
 
 

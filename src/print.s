@@ -24,6 +24,8 @@ print_dispatch:
         jeq print_comma
         cmp #';'
         beq print_advance
+        cmp #TOKEN_USING          ; PRINT USING (using.s) ends the PRINT
+        jeq prinus
         jsr FRMEVL                ; evaluate expression
         bit VALTYP
         bmi PRSTRING              ; type bit 7 set → string
@@ -349,6 +351,14 @@ OUTDO:
         sta POSX
         inc POSX
         pla
+        bra outdo_emit
+:       cmp #$08                  ; backspace: back one column, not
+        bne :+                    ; past 0 (decision "Column counting")
+        pha
+        lda POSX
+        beq @bs
+        dec POSX
+@bs:    pla
         bra outdo_emit
 :       cmp #$20
         bcc outdo_emit            ; other control chars: emit, no inc

@@ -1,0 +1,62 @@
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+10 REM A
+20 REM B
+30 REM C
+40 REM D
+50 REM E
+60 REM F
+70 REM G
+Ok
+Ok
+Ok
+ 0 VARIABLES ARE CLEARED
+Ok
+Ok
+10 REM A
+50 REM E
+60 REM F
+70 REM G
+Ok
+Ok
+50 REM E
+60 REM F
+70 REM G
+Ok
+Ok
+50 REM E
+Ok
+Illegal function call
+Ok
+Ok
+Ok
+Illegal function call
+Ok
+Ok
+Ok
+10 DELETE 10
+Ok
+Syntax error in 10
+Ok

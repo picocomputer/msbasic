@@ -1,0 +1,32 @@
+ 1 
+Syntax error
+Ok
+ 2 
+Syntax error
+Ok
+ 3 
+Syntax error
+Ok
+ 4 
+Syntax error
+Ok
+Syntax error
+Ok
+Ok
+100 PRINT "TEN"
+110 PRINT "TWENTY"
+Ok
+Illegal function call
+Ok
+100 PRINT "TEN"
+110 PRINT "TWENTY"
+Ok
+30 AUTO:RENUM:DELETE:MERGE:CONT
+40 RENUMBER=5:PRINT RENUMBER
+100 PRINT "TEN"
+110 PRINT "TWENTY"
+Ok
+ 5 
+TEN
+TWENTY
+Ok

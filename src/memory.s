@@ -28,7 +28,7 @@ GTFORPNT:
         inx
 L2279:
         lda     STACK+1,x
-        cmp     #$81
+        cmp     #TOKEN_FOR
         bne     L22A1
         lda     FORPNT+1
         bne     L228E

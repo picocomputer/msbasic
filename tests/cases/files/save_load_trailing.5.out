@@ -1,15 +1,43 @@
 Ok
 Syntax error
 Ok
-10 PRINT "ORIGINAL"
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+File not found
+Ok
+NO A.BAS WAS MADE
 Ok
 Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+20 PRINT "KEPT"
+Ok
+A BAD OPTION LEAVES THE PROGRAM
+Ok
+File not found
+Ok
+File not found
+Ok
+File not found
 Ok
 Ok
-A.BAS WAS CREATED EMPTY
-Ok
-Ok
-10 PRINT "ORIGINAL"
-Ok
-TRAILING TEXT AFTER LOAD IGNORED
+ 2  2  2  2  2  2  2  2  2  2  2  2 NO FILE LEFT OPEN
 Ok

@@ -4,11 +4,12 @@ Ok
 Ok
 10 A=5:B$="KEPT":DIM C(3):C(2)=7
 Ok
-RETURN without GOSUB
+NOT REACHED
+Illegal function call in 110
 Ok
-NEXT without FOR
+Illegal function call in 110
 Ok
-Can't continue
+Illegal function call in 110
 Ok
 NOT REACHED
 Illegal function call in 110

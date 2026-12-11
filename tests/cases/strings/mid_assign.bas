@@ -1,0 +1,29 @@
+10 A$="HELLO"
+20 MID$(A$,2)="ABC"
+30 PRINT A$
+40 B$="WORLD":MID$(B$,3,1)="XYZ":PRINT B$
+50 C$="12345":MID$(C$,4)="ABCDE":PRINT C$
+60 D$="ABCD":MID$(D$,2)=D$:PRINT D$
+70 E$="ABC":MID$(E$,4,0)="Z":PRINT E$
+80 F$="ABC":MID$(F$,1)="":PRINT F$;LEN(F$)
+90 G$="XYZ"+"":MID$(G$,2,2)="Q":PRINT G$
+RUN
+RUN
+LIST
+H$="DIRECT":MID$(H$,1,1)="Q":PRINT H$
+DIM Z$(2):Z$(1)="ARRAY":MID$(Z$(1),2)="12":PRINT Z$(1)
+IF 1 THEN MID$(H$,6)="!":PRINT H$
+A$="HELLO":MID$(A$,0)="X"
+MID$(A$,6)="X"
+MID$(A$,6,0)="X"
+PRINT A$
+MID$(A$,256)="X"
+MID$(A$,1,256)="X"
+MID$(A$,1)=1
+MID$(N,1)="X"
+MID$(A$,1)
+MID$(A$)="X"
+MID$(A$,1,2,3)="X"
+MID$("ABC",1)="X"
+X=MID$(A$,1)
+PRINT A$

@@ -1,13 +1,9 @@
 10 LINE INPUT A$:PRINT "[";A$;"]"
 20 LINE INPUT "PROMPT> ";B$:PRINT "[";B$;"]"
-30 LINE INPUT;"SEMI> ";C$:PRINT "<POS";POS(0);">"
-40 LINE INPUT "COMMA",D$:PRINT "[";D$;"]"
 50 LINE INPUT X:PRINT "NOT REACHED"
 RUN
   leading, "quoted", trailing  
 a,b,c
-xyz
-d
 LINE INPUT A$:PRINT "{";A$;"}"
 typed, direct
 LINE A$

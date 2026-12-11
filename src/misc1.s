@@ -16,11 +16,15 @@ L28BE:
         bcs     L28B7
         sbc     #$2F
         sta     CHARAC
-        lda     LINNUM+1
-        sta     INDEX
-        cmp     #$19
-        jcs     SYNERR             ; was: bcs L28A0 (the "$AB collision" bug)
+        lda     LINNUM+1        ; line numbers are 0 to 65529 (Altair
+        sta     INDEX           ; 4.0 manual; GW-BASIC's LINGET): no
+        cmp     #>6553          ; more digits after 6553
+        bcc     :+
+        jne     SYNERR
         lda     LINNUM
+        cmp     #<6553
+        jcs     SYNERR
+:       lda     LINNUM
         asl     a
         rol     INDEX
         asl     a
