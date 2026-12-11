@@ -1,4 +1,4 @@
-#! args -c0
+#! args -d5S
 10 INPUT A$
 20 PRINT "[";A$;"]"
 30 INPUT B$

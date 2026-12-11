@@ -4,21 +4,60 @@ include(${CMAKE_CURRENT_LIST_DIR}/tools/rp6502.cmake)
 
 project(MSBASIC-RP6502 ASM)
 
+# The boot ROM, basic.rp6502: start-up code at $0200 that reads -d<label>,
+# the loader in the system page (src/system.inc), and the four dialect
+# images as named assets, dialect-<label>.bin. The default dialect, 4S,
+# comes first, since the RIA searches named assets in order.
 add_executable(basic)
 target_link_options(basic PRIVATE
-    -C ${CMAKE_CURRENT_SOURCE_DIR}/src/msbasic.cfg
+    -C ${CMAKE_CURRENT_SOURCE_DIR}/src/boot.cfg
 )
 set_target_properties(basic PROPERTIES
-    LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/msbasic.cfg
+    LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/boot.cfg
 )
 target_sources(basic PRIVATE
-    src/msbasic.s
+    src/boot.s
 )
+
+# Each dialect is assembled from the same source with two switches, then
+# linked by tools/link_dialect.py so that it ends at the system page.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+foreach(label 4S 4D 5S 5D)
+    string(SUBSTRING ${label} 0 1 dialect)
+    if(label MATCHES "D$")
+        set(doubles 1)
+    else()
+        set(doubles 0)
+    endif()
+    add_library(dialect-${label} OBJECT src/msbasic.s)
+    target_compile_options(dialect-${label} PRIVATE
+        "SHELL:--asm-define DIALECT=${dialect}"
+        "SHELL:--asm-define DOUBLES=${doubles}"
+    )
+    set(image ${CMAKE_CURRENT_BINARY_DIR}/dialect-${label}.bin)
+    add_custom_command(
+        OUTPUT ${image}
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/link_dialect.py
+            --ld65 ${CMAKE_LINKER}
+            --cfg ${CMAKE_CURRENT_SOURCE_DIR}/src/dialect.cfg
+            --top 0xFC80
+            --out ${image}
+            --map ${CMAKE_CURRENT_BINARY_DIR}/dialect-${label}.map
+            --dbg ${CMAKE_CURRENT_BINARY_DIR}/dialect-${label}.dbg
+            $<TARGET_OBJECTS:dialect-${label}>
+        DEPENDS dialect-${label} $<TARGET_OBJECTS:dialect-${label}>
+            src/dialect.cfg tools/link_dialect.py
+        COMMAND_EXPAND_LISTS
+        VERBATIM
+    )
+    rp6502_asset(basic dialect-${label}.bin ${image})
+endforeach()
 rp6502_asset(basic help src/help.txt)
-rp6502_byproduct(basic RAM(0x00E8) basic.00E8)
-rp6502_byproduct(basic RAM(0x1000) basic.1000)
-rp6502_byproduct(basic RAM(0xC000) basic.C000)
-rp6502_executable(basic RESET 0x1000)
+rp6502_byproduct(basic RAM(0x0200) basic.0200)
+rp6502_byproduct(basic RAM(0xFC80) basic.FC80)
+rp6502_executable(basic RESET 0x0200)
+
 # Tests: each tests/cases/**/name.bas (typed input) with name.out (what
 # BASIC prints) is one test, run by tests/basic.py. Each tests/scripts/**/
 # name.txt is an emulator script, for what typed lines can't do, such as

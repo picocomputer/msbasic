@@ -174,8 +174,8 @@ L3311:
 ; ----------------------------------------------------------------------------
 GARBAG:
 
-        ldx     #<(__TXTTAB_START__+__TXTTAB_SIZE__)
-        lda     #>(__TXTTAB_START__+__TXTTAB_SIZE__)
+        ldx     #<MEMTOP
+        lda     #>MEMTOP
 FINDHIGHESTSTRING:
         stx     FRETOP
         sta     FRETOP+1

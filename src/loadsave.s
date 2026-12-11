@@ -34,6 +34,7 @@ SAVE:
         bcs     lsav_err_baddata
         sta     lsav_fd
         sta     out_fd                 ; redirect CHROUT to the file
+        jsr     dialect_save_line      ; REM ... dialect <label>
 
         ; LIST is normally entered from statement dispatch with A and
         ; the carry flag set up by CHRGOT (A = current char, carry
@@ -134,6 +135,8 @@ lsav_load:
         sta     lsav_fd
         pla
         sta     auto_run
+        lda     #$01
+        sta     lsav_first             ; a dialect line may come first
         stz     TEMP1                  ; LOAD borrows TEMP1 as the
                                        ; per-line byte counter (float/
                                        ; string scratch, idle here)

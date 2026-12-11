@@ -1,13 +1,33 @@
 .segment "INIT"
 
+.import __CHRGET_LOAD__, __CHRGET_SIZE__
+
 COLD_START:
-        ; First-boot prologue. Reset vector points here on cold load
-        ; (CMake RESET 0x1000); HEADER's warm shim does the same setup
-        ; on every subsequent reset after we rewrite $FFFC below.
+        ; The loader jumps here, the first byte of the image, whenever
+        ; this dialect starts. SYS_MODE says why (see system.inc). HEADER's
+        ; warm shim does the same setup on every later reset, once we
+        ; rewrite $FFFC below.
         ldx #STACK_TOP
         txs
         cld
+
+        ; CHRGET runs in zero page; the image carries a copy.
+        ldx #<(__CHRGET_SIZE__ - 1)
+:       lda __CHRGET_LOAD__,x
+        sta CHRGET,x
+        dex
+        bpl :-
+
         jsr ria_init_io
+
+        ; Dialect 4 reads typed letters as upper case, as the old
+        ; machines did; dialect 5 takes them as typed.
+.if DIALECT = 4
+        ldx #$01
+.else
+        ldx #$00
+.endif
+        jsr ria_caps_set
 
         ; CURLIN+1 = $FF marks direct mode; otherwise error handling
         ; would print bogus line numbers from ZP garbage on cold boot.
@@ -78,12 +98,34 @@ COLD_START:
         ldy #>QT_BANNER
         jsr STROUT
 
-        ldx #<(__TXTTAB_SIZE__ - 3)
-        lda #>(__TXTTAB_SIZE__ - 3)
+        ldx #<(MEMTOP - __TXTTAB_START__ - 3)
+        lda #>(MEMTOP - __TXTTAB_START__ - 3)
         jsr LINPRTNS
         lda #<QT_BYTES_FREE
         ldy #>QT_BYTES_FREE
         jsr STROUT
+
+        ; Started by a switch: NEW DIALECT starts empty, and a LOAD or RUN
+        ; that met another dialect's line goes on reading its file here.
+        lda SYS_MODE
+        beq @boot
+        cmp #SYS_MODE_LOAD
+        bcs @continue_load
+        jmp RESTART
+@continue_load:
+        ; carry set: SYS_MODE_LOAD (2) or SYS_MODE_RUN (3)
+        and #$01                  ; 1 for RUN
+        sta auto_run
+        lda SYS_FD
+        sta lsav_fd
+        stz TEMP1                 ; lsav_load_chrin's per-line count
+        stz lsav_first            ; the dialect line has been read
+        lda #<lsav_load_chrin
+        sta getln_vec
+        lda #>lsav_load_chrin
+        sta getln_vec+1
+        jmp L2351
+@boot:
 
         ; Pull argv into INPUTBUFFER for parsing. The OS argv blob
         ; starts with a 2-byte offset table (offset_to_argv0,
@@ -103,10 +145,9 @@ COLD_START:
         bne @argv_pop
         ria_zxstack
 
-        ; Walk argv[1..]: each -c[0-2] updates the caps mode (last
-        ; one wins); the first non-flag argument is remembered as
-        ; the filename to LOAD+RUN.
-        ldx #$01                  ; X = caps mode (default 1)
+        ; Walk argv[1..]: -d<label> picked this dialect in the boot ROM
+        ; and is skipped here; the first other argument is the file to
+        ; LOAD+RUN.
         stz DEST                  ; DEST = first filename pointer (0 = none)
         stz DEST+1
         ldy #$02                  ; Y walks the offset table at INPUTBUFFER
@@ -137,16 +178,9 @@ COLD_START:
         bne @argv_filename
         iny
         lda (INDEX),y
-        cmp #'c'
-        bne @argv_filename
-        iny
-        lda (INDEX),y
-        sec
-        sbc #'0'
-        cmp #$03
-        bcs @argv_filename
-        tax                       ; valid -c<n>
-        bra @argv_next
+        ora #$20                  ; -d or -D
+        cmp #'d'
+        beq @argv_next
 
 @argv_filename:
         lda DEST+1                ; first non-flag wins
@@ -161,9 +195,6 @@ COLD_START:
         bra @argv_loop
 
 @argv_done:
-        ; Apply caps mode (default or -c<n>); ria_caps_set takes X.
-        jsr ria_caps_set
-
         ; If a filename was found, push it and auto-load. Without one,
         ; ROM:AUTORUN.BAS is loaded when the ROM has it, and DEST stays
         ; 0 so a failed open is not an error.
@@ -206,6 +237,8 @@ COLD_START:
         stz TEMP1                 ; lsav_load_chrin's per-line byte
                                   ; counter; must start at 0 (see
                                   ; loadsave.s)
+        lda #$01
+        sta lsav_first            ; a dialect line may come first
 
         ; Hook GETLN to lsav_load_chrin and arm the auto-run state
         ; machine. RESTART → L2351 → INLIN feeds program lines from

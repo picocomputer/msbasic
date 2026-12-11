@@ -33,7 +33,6 @@
         keyword_rts "CLOSE", CLOSE
         keyword_rts "GET", GET
         keyword_rts "NEW", NEW
-        keyword_rts "CAPS", CAPS
 
         count_tokens
 

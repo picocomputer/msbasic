@@ -1,5 +1,17 @@
 ; --- linker config imports and validation ---
-.import __TXTTAB_START__, __TXTTAB_SIZE__
+.import __TXTTAB_START__
+
+; --- dialect build switches (CMake passes them; see CMakeLists.txt) ---
+; DIALECT 4: Altair Disk BASIC 4.x behaviour. DIALECT 5: BASIC-80 5.0
+; behaviour with GW-BASIC features. DOUBLES 1 adds double precision.
+.ifndef DIALECT
+DIALECT = 4
+.endif
+.ifndef DOUBLES
+DOUBLES = 0
+.endif
+.assert DIALECT = 4 || DIALECT = 5, error, "DIALECT must be 4 or 5"
+.assert DOUBLES = 0 || DOUBLES = 1, error, "DOUBLES must be 0 or 1"
 .import __LFTAB_START__, __LFTAB_SIZE__
 .assert __LFTAB_SIZE__ <= 256, error, "LFTAB size must fit in X (<=256)"
 .import __FOUTBUF_START__, __FOUTBUF_SIZE__

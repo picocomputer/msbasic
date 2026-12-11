@@ -10,7 +10,7 @@ The emulator runs headless with no speed limit. Every line of name.bas goes
 to the console as typed, then the runner types PRINT "<sentinel>" and reads
 what BASIC prints until the sentinel appears. What BASIC printed up to the
 first OK (the banner) is dropped, as is everything from the sentinel on.
-Line endings are compared as \\n.
+Line endings are compared as \\n, and the number in "<n> BYTES FREE" as N.
 
 Lines at the top of name.bas that start with "#!" are directions to the
 runner, not typed:
@@ -32,15 +32,17 @@ One direction may also stand between typed lines, anywhere in the file:
 
 Everything typed is queued at once unless a wait holds it back.
 
-Ctrl-C: in emulator 0.45 a 0x03 on a headless run's stdin does not raise
-SIGINT, so tests of breaking a program are emulator scripts in tests/scripts.
+Ctrl-C: the runner feeds stdin through a pipe, and by design only a terminal
+turns 0x03 into SIGINT, so tests of breaking a program are emulator scripts
+in tests/scripts, which type Ctrl-C as a key.
 
-name.<label>.out, when it exists, is what a build with that label must print
-in place of name.out (for the dialect builds).
+With --dialect, name.<label>.out (such as name.5S.out), else
+name.<dialect>.out (name.5.out), when it exists, is what that dialect must
+print in place of name.out.
 
 Two ways to run it:
 
-  tests/basic.py [--update] [-j N] [--emu E] [--rom R] [case-or-folder...]
+  tests/basic.py [--update] [--dialect L] [-j N] [--emu E] [--rom R] [case-or-folder...]
       Runs many cases at once, by default every case under tests/cases.
       --update writes each .out from what BASIC printed (review the diff).
 
@@ -53,6 +55,7 @@ import concurrent.futures
 import difflib
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -120,13 +123,26 @@ class Case:
         else:
             raise ValueError(f"{self.path}: unknown direction #! {key}")
 
-    def expected_path(self, label=None):
+    def use_dialect(self, label):
+        """Start in dialect <label> unless the case picks its own."""
+        if not any(a[:2].lower() == "-d" for a in self.args):
+            self.args = ["-d" + label] + self.args
+
+    def expected_paths(self, label=None):
+        """The .out files that may hold what this case must print, most
+        specific first: name.<label>.out (such as name.5S.out), then
+        name.<dialect>.out (name.5.out), then name.out."""
         base = self.path[:-4]
+        paths = []
         if label:
-            special = f"{base}.{label}.out"
-            if os.path.exists(special):
-                return special
-        return base + ".out"
+            paths += [f"{base}.{label}.out", f"{base}.{label[0]}.out"]
+        return paths + [base + ".out"]
+
+    def expected_path(self, label=None):
+        for path in self.expected_paths(label):
+            if os.path.exists(path):
+                return path
+        return self.expected_paths(label)[-1]
 
     def plan(self):
         """The steps, with the sentinel line typed last when there is one."""
@@ -230,6 +246,9 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
         proc.kill()
     proc.wait()
     text = bytes(out).replace(b"\r\n", b"\n")
+    # A banner after a dialect switch shows the free memory, which changes
+    # with every change to the interpreter.
+    text = re.sub(rb"\d+ BYTES FREE", b"N BYTES FREE", text)
     if case.sentinel:
         cut = text.find(SENTINEL)
         if cut >= 0:
@@ -273,6 +292,10 @@ def check(case, emu, rom, workdir, label=None, update=False, save_file=None,
             with open(expected_path, "rb") as f:
                 old = f.read()
         if old != got:
+            # In another dialect, a difference goes to name.<dialect>.out,
+            # unless a more specific file already holds this case.
+            if label and expected_path == case.expected_paths(label)[-1]:
+                expected_path = case.expected_paths(label)[1]
             with open(expected_path, "wb") as f:
                 f.write(got)
             return True, f"updated {os.path.relpath(expected_path, ROOT)}"
@@ -313,7 +336,10 @@ def main():
     parser.add_argument("--save-file", help="the .sav for the one case")
     parser.add_argument("--emu", help="the emulator; default $RP6502_EMU, or the one beside the ROM")
     parser.add_argument("--rom", help="the ROM; default the release build")
-    parser.add_argument("--label", help="the build's dialect label, to pick name.<label>.out")
+    parser.add_argument("--dialect", metavar="LABEL",
+                        help="run each case in this dialect (adds -d<LABEL> unless the "
+                             "case picks one) and compare with name.<LABEL>.out where "
+                             "there is one")
     parser.add_argument("--update", action="store_true", help="write .out files from the output")
     parser.add_argument("--memseed", type=int,
                         help="fill memory from this seed; default a seed from the case's name")
@@ -328,20 +354,25 @@ def main():
 
     if args.case:
         case = Case(os.path.abspath(args.case))
-        passed, report = check(case, emu, rom, os.getcwd(), args.label,
+        if args.dialect:
+            case.use_dialect(args.dialect)
+        passed, report = check(case, emu, rom, os.getcwd(), args.dialect,
                                save_file=args.save_file, memseed=args.memseed)
         if report:
             print(report, end="" if report.endswith("\n") else "\n")
         return 0 if passed else 1
 
     cases = collect(paths)
+    if args.dialect:
+        for c in cases:
+            c.use_dialect(args.dialect)
     work = os.path.join(os.path.dirname(rom), "test-basic")
     failed = 0
     start = time.time()
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         jobs = {pool.submit(check, c, emu, rom,
                             os.path.join(work, c.name.replace(os.sep, "_")),
-                            args.label, args.update, None, args.memseed): c for c in cases}
+                            args.dialect, args.update, None, args.memseed): c for c in cases}
         for job in concurrent.futures.as_completed(jobs):
             passed, report = job.result()
             if not passed:

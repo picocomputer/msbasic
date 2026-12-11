@@ -80,3 +80,15 @@ LINPRTNS:
         ldy     #$00
         jsr     FOUT1
         jmp     STROUT
+
+; ------------------------------------------------------------
+; ria_caps_set — set the line editor's RIA_ATTR_RLN_CAPS to X:
+; 0 takes letters as typed, 1 makes them upper case.
+; ------------------------------------------------------------
+ria_caps_set:
+        stx RIA_XSTACK            ; the upper bytes short-stack to 0
+        lda #RIA_ATTR_RLN_CAPS
+        sta RIA_A
+        lda #RIA_OP_ATTR_SET
+        sta RIA_OP
+        jmp RIA_SPIN

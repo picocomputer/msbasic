@@ -101,11 +101,12 @@ L2351:
         stx     CURLIN+1
         bcc     NUMBERED_LINE
         ; First non-space char isn't a digit. If LOAD is feeding lines,
-        ; that's bad data — saved files contain only numbered lines.
-        ; Without this guard, a stray non-numbered line would execute
-        ; mid-LOAD as if typed at the prompt.
+        ; only the dialect line may lack a number, and only as the first
+        ; line; anything else is bad data. Without this guard, a stray
+        ; non-numbered line would execute mid-LOAD as if typed.
         lda     lsav_fd
-        jne     lsav_load_err
+        jne     dialect_load_line
+        jsr     dialect_new             ; NEW DIALECT is typed-only
         jsr     PARSE_INPUT_LINE
         jmp     NEWSTT2
 
@@ -113,6 +114,7 @@ L2351:
 ; HANDLE NUMBERED LINE
 ; ----------------------------------------------------------------------------
 NUMBERED_LINE:
+        stz     lsav_first              ; a file's dialect line comes first
         jsr     LINGET
         jsr     PARSE_INPUT_LINE
         sty     EOLPNTR
@@ -164,7 +166,7 @@ PUT_NEW_LINE:
         jsr     SETPTRS
         jsr     LE33D
         lda     __INBUF_START__
-        beq     L2351
+        jeq     L2351
         clc
         lda     VARTAB
         sta     HIGHTR
@@ -525,8 +527,8 @@ CLEAR:
         bne     L256A
 CLEARC:
         jsr     close_all_files
-        lda     #<(__TXTTAB_START__+__TXTTAB_SIZE__)
-        ldy     #>(__TXTTAB_START__+__TXTTAB_SIZE__)
+        lda     #<MEMTOP
+        ldy     #>MEMTOP
         sta     FRETOP
         sty     FRETOP+1
         lda     VARTAB

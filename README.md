@@ -18,17 +18,29 @@ Ported to cc65: https://github.com/mist64/msbasic
 ## Launch arguments
 
 ```
-basic [-c0|-c1|-c2] [<filename>]
+basic [-d<label>] [<filename>]
 ```
 
-| Flag       | Effect                                                      |
-| ---------- | ----------------------------------------------------------- |
-| `-c0`      | Caps mode off — characters echo as typed                    |
-| `-c1`      | Caps mode on (default) — letters always upper case          |
-| `-c2`      | Caps mode invert — swap upper/lower case                    |
-| `<name>`   | Auto-`LOAD` the file, then `RUN` it                         |
+| Flag         | Effect                                                    |
+| ------------ | --------------------------------------------------------- |
+| `-d<label>`  | Start in dialect `<label>`: `4S` (default), `4D`, `5S`, `5D` |
+| `<name>`     | Auto-`LOAD` the file, then `RUN` it                       |
 
-The same modes are reachable at runtime via `CAPS <expr>`.
+## Dialects
+
+The ROM holds four builds of BASIC, each a named asset
+`dialect-<label>.bin`. Dialect 4 reads typed letters as upper case;
+dialect 5 takes them as typed.
+
+- `NEW DIALECT <label>`, typed at the prompt, clears the program and
+  switches. Naming the running dialect is a plain `NEW`.
+- `SAVE` writes `REM Picocomputer 6502 BASIC dialect <label>` as the
+  first line of the file, with no line number. `LOAD`, `RUN "file"` and a
+  file named on the command line switch to that dialect when it is not the
+  running one, then go on reading the file. A file without the line loads
+  in the running dialect.
+- When a dialect can't be loaded, BASIC says `Unable to load dialect
+  <label>` and carries on in the one it was running.
 
 ## File I/O
 
@@ -71,14 +83,6 @@ LOAD "prog.bas"
 `SAVE` always overwrites; `LOAD` replaces the program in memory.
 `RUN "prog.bas"` loads the file and runs it, so one program can start
 another.
-
-## Other statements
-
-```basic
-CAPS <expr>
-```
-
-Sets the readline editor's caps mode at runtime: `0` off, `1` on, `2` invert. Same modes as the `-c<n>` launch flag.
 
 ## Time functions
 

@@ -1,6 +1,5 @@
-#! args -c0
+#! args -d5S
 print "Hello"
 10 rem Lower
 list
-CAPS 1
 print "Hello"
