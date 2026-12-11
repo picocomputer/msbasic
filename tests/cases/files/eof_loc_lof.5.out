@@ -9,28 +9,19 @@ RANDOM: LOC 0 LOF 550 EOF 0
 LOF KEEPS THE PLACE: 0123456789 550 
 EOF TWICE: 0  0 
 0123456789
-
 Ok
-
 Bad file mode
 Ok
-
 Bad file number
 Ok
-
 Bad file number
 Ok
-
 Bad file number
 Ok
-
 Illegal function call
 Ok
-
 Type mismatch
 Ok
-
 Syntax error
 Ok
-
 Ok

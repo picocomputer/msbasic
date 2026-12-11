@@ -31,29 +31,106 @@ MAKINT:
         jsr     FRMEVL
 
 ; ----------------------------------------------------------------------------
-; CONVERT FAC TO INTEGER
-; MUST BE POSITIVE AND LESS THAN 32768
+; Conversion of FAC to a 16-bit integer, in FAC_LAST-1 (high) and FAC_LAST.
+;
+; Dialect 4 floors, as Altair BASIC 4.x does (CINT(X)=INT(X), decision
+; "Floors"): AYINT gives "Illegal function call" outside -32768 to
+; 32767, as the Altair manual has it for the operators, subscripts and
+; MKI$; FRCINT gives "Overflow", for assignment to an integer variable
+; and CINT.
+; Dialect 5 rounds, half away from zero, as GW-BASIC's FRCINT does
+; (MATH2.ASM): -32768.4 is -32768, and outside the range is "Overflow"
+; (an ordinary error, not the arithmetic overflow that goes on). AYINT
+; and FRCINT are the same.
+; MKINT: the same, then "Illegal function call" if negative.
 ; ----------------------------------------------------------------------------
+.if DIALECT = 4
 MKINT:
         jsr     CHKNUM
         lda     FACSIGN
-        bmi     MI1
-
-; ----------------------------------------------------------------------------
-; CONVERT FAC TO INTEGER
-; MUST BE -32767 <= FAC <= 32767
-; ----------------------------------------------------------------------------
+        jmi     IQERR
 AYINT:
+        ldx     #ERR_ILLQTY
+        .byte   $2C             ; BIT abs: skip the next ldx
+FRCINT:
+        ldx     #ERR_OVERFLOW
         lda     FAC
         cmp     #$90
-        bcc     MI2
+        bcc     MI2             ; under 32768 in size
+        phx
         lda     #<NEG32768
         ldy     #>NEG32768
         jsr     FCOMP
-MI1:
-        bne     IQERR
+        plx
+        tay                     ; only -32768 itself
+        beq     MI2
+        jmp     ERROR
 MI2:
         jmp     QINT
+.else
+MKINT:
+        jsr     CHKNUM
+        jsr     AYINT
+        lda     FAC_LAST-1
+        jmi     IQERR
+        rts
+AYINT:
+FRCINT:
+        lda     FAC
+        cmp     #$80
+        bcs     @half           ; 0.5 or more in size
+        stz     FAC_LAST-1
+        stz     FAC_LAST
+        rts
+@half:  cmp     #$91
+        bcs     @ovf            ; 65536 or more
+        lda     #$98            ; shift the mantissa right until only
+        sec                     ; the whole part is left; the last bit
+        sbc     FAC             ; out is the half, added back
+        tax
+:       lsr     FAC+1
+        ror     FAC+2
+        ror     FAC+3
+        dex
+        bne     :-
+        lda     FAC+3
+        adc     #0
+        sta     FAC+3
+        lda     FAC+2
+        adc     #0
+        sta     FAC+2
+        bcs     @ovf
+        bit     FACSIGN
+        bmi     @neg
+        tax                     ; 32767 at most
+        bmi     @ovf
+        rts
+@neg:   cmp     #$80            ; 32768 at most
+        bcc     :+
+        bne     @ovf
+        lda     FAC+3
+        bne     @ovf
+:       lda     #0
+        sec
+        sbc     FAC+3
+        sta     FAC+3
+        lda     #0
+        sbc     FAC+2
+        sta     FAC+2
+        rts
+@ovf:   ldx     #ERR_OVERFLOW
+        jmp     ERROR
+.endif
+
+; ----------------------------------------------------------------------------
+; "CINT" FUNCTION: as FRCINT.
+; ----------------------------------------------------------------------------
+CINT_FN:
+        jsr     CHKNUM
+        jsr     FRCINT
+        lda     FAC_LAST-1
+        ldy     FAC_LAST
+        jmp     GIVAYF
 
 ; ----------------------------------------------------------------------------
 ; LOCATE ARRAY ELEMENT OR CREATE AN ARRAY

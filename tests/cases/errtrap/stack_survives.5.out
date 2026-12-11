@@ -5,37 +5,25 @@
  2  1 E 11  500 
  2  2  10 
 LOOPS DONE
-
 Ok
-
 Ok
 BACK FROM GOSUB
-
 Ok
-
 Ok
 IN 1 
 DONE
-
 Ok
-
 Ok
 ERR 1 
 AT 30
-
 Ok
-
 Ok
 R 3 R 3 LOOP DONE
-
 Ok
-
 Ok
 I= 4 
 RETURNED TO 20
-
 Ok
-
 Ok
 SUB 1 
 HANDLER GOSUB
@@ -43,5 +31,4 @@ K 1 K 2
 SUB 2 
 SUB 3 
 DONE
-
 Ok

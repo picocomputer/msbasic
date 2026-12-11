@@ -1,20 +1,13 @@
-
 OK
 NEG VAR-5 
-
 OK
 DOUBLE 5  5 
-
 OK
 NEG ZERO 0  0 
-
 OK
 PLUS 5 -5 
-
 OK
 NEG EXPR-6 -4 
-
 OK
 NEG FUNC-3 -2 
-
 OK

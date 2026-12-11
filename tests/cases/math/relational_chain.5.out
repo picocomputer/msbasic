@@ -1,21 +1,14 @@
 LT CHAIN-1 -1 
-
 Ok
 GT CHAIN 0  0 
-
 Ok
 EQ CHAIN 0  0 -1 
-
 Ok
 ASSIGN EQ-1 
-
 Ok
 ASSIGN NE 0 
-
 Ok
 ASSIGN FALSE 0 
-
 Ok
 COUNT-2 
-
 Ok

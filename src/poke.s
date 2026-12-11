@@ -19,20 +19,49 @@ COMBYTE:
         jmp     GETBYT
 
 ; ----------------------------------------------------------------------------
-; CONVERT (FAC) TO A 16-BIT VALUE IN LINNUM
+; CONVERT (FAC) TO A 16-BIT VALUE IN LINNUM: an address. A negative one
+; counts back from 65536.
+; Dialect 4, as the Altair BASIC 4.0 manual has POKE ("-32768<I<65536.
+; If I is negative, address is 65536+I"): floored; FC outside that.
+; Dialect 5, as GW-BASIC's FRQINT (GWMAIN.ASM): 32768 to 65535.x less
+; 65536, then FRCINT: rounded; Overflow outside -32768 to 65535.
 ; ----------------------------------------------------------------------------
 GETADR:
+.if DIALECT = 4
         lda     FACSIGN
-        bmi     GOIQ
-        lda     FAC
-        cmp     #$91
-        bcs     GOIQ
-        jsr     QINT
+        bpl     @pos
+        jsr     AYINT           ; floored; FC below -32768
         lda     FAC_LAST-1
+        cmp     #$80
+        bne     @done
+        lda     FAC_LAST
+        jeq     IQERR           ; -32768 itself
+        bra     @done
+@pos:   lda     FAC
+        cmp     #$91
+        jcs     IQERR
+        jsr     QINT
+.else
+        lda     FACSIGN
+        bmi     @int
+        lda     FAC
+        cmp     #$90
+        bne     @int            ; under 32768, or too big for FRCINT
+        lda     #<NEG65536
+        ldy     #>NEG65536
+        jsr     FADD
+@int:   jsr     FRCINT
+.endif
+@done:  lda     FAC_LAST-1
         ldy     FAC_LAST
         sty     LINNUM
         sta     LINNUM+1
         rts
+
+.if DIALECT = 5
+NEG65536:
+        .byte   $91,$80,$00,$00
+.endif
 
 ; ----------------------------------------------------------------------------
 ; "PEEK" FUNCTION

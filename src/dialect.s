@@ -1,6 +1,7 @@
 ; Dialect switching: NEW DIALECT <label> typed at the prompt, the
 ; "REM Picocomputer 6502 BASIC dialect <label>" line that SAVE writes
-; first and LOAD reads, and the call into the loader. See system.inc.
+; first and LOAD reads (any first line "REM ... DIALECT <label>"), and
+; the call into the loader. See system.inc.
 
 .segment "CODE"
 
@@ -33,17 +34,18 @@ dialect_new:
 @no:    rts
 
 ; ------------------------------------------------------------
-; dialect_load_line — LOAD read a line with no line number. The first
-; line of a file may be the dialect line: for the running dialect it is
-; skipped, for another dialect BASIC switches to it, which goes on
-; reading the file. Anything else is bad data, as before.
+; dialect_load_line — LOAD read a line with no line number. The very
+; first line of a file (a blank line before it counts) may be the dialect
+; line: REM, anything, then DIALECT <label> at its end, in either case.
+; For the running dialect it is skipped, for another dialect BASIC
+; switches to it, which goes on reading the file. Any other line with no
+; number is "Direct statement in file", as GW-BASIC's DIRDO.
 ; ------------------------------------------------------------
 dialect_load_line:
         lda     lsav_first
         beq     @bad
         stz     lsav_first
-        ldx     #dialect_pat_rem - dialect_pats
-        jsr     dialect_match
+        jsr     dialect_shebang
         bcs     @bad
         jsr     dialect_is_running
         bne     @switch
@@ -125,6 +127,113 @@ dialect_match:
 @fail:  sec
         rts
 
+; ------------------------------------------------------------
+; dialect_shebang — is the line at TXTPTR "REM ... DIALECT <label>"?
+; It starts with REM; the label is the one word after the last DIALECT
+; (a whole word, in either case), 1 to 15 characters, with only blanks
+; (spaces or tabs) after it. On a match, C=0 and
+; INDEX and dialect_label point at the label, upper-cased and ended with
+; a NUL in the line. C=1 otherwise.
+; ------------------------------------------------------------
+dialect_shebang:
+        lda     TXTPTR
+        sta     INDEX
+        lda     TXTPTR+1
+        sta     INDEX+1
+        ldy     #0
+        ldx     #dialect_kw_rem - dialect_pats
+        jsr     @word
+        bne     @fail
+        stz     @last
+@scan:  lda     (INDEX),y               ; find the last DIALECT that is
+        beq     @end                    ; a whole word: right after REM,
+        cpy     #3                      ; or with a blank before it
+        beq     :+
+        dey
+        lda     (INDEX),y
+        iny
+        jsr     dialect_blank
+        bne     @nxt
+:       phy
+        ldx     #dialect_kw_dialect - dialect_pats
+        jsr     @word
+        bne     :+
+        lda     (INDEX),y               ; and a blank or the end after it
+        beq     @hit
+        jsr     dialect_blank
+        bne     :+
+@hit:   sty     @last                   ; just after it
+:       ply
+@nxt:   iny
+        bra     @scan
+@end:   ldy     @last
+        beq     @fail
+        lda     (INDEX),y               ; at least one blank
+        jsr     dialect_blank
+        bne     @fail
+:       iny
+        lda     (INDEX),y
+        jsr     dialect_blank
+        beq     :-
+        sty     @last                   ; the label starts here
+@label: lda     (INDEX),y
+        beq     @ends
+        jsr     dialect_blank
+        beq     @ends
+        jsr     dialect_upper
+        sta     (INDEX),y
+        iny
+        bra     @label
+@ends:  tya
+        sec
+        sbc     @last
+        beq     @fail                   ; no label
+        cmp     #SYS_LABEL_MAX+1
+        bcs     @fail                   ; too long
+        phy
+:       lda     (INDEX),y               ; only blanks after it
+        beq     :+
+        iny
+        jsr     dialect_blank
+        beq     :-
+        ply
+@fail:  sec
+        rts
+:       ply
+        lda     #0
+        sta     (INDEX),y               ; end the label
+        lda     @last
+        clc
+        adc     INDEX
+        sta     INDEX
+        sta     dialect_label
+        lda     INDEX+1
+        adc     #0
+        sta     INDEX+1
+        sta     dialect_label+1
+        clc
+        rts
+; Z=1 if the pattern word at dialect_pats+X is at (INDEX),Y, in either
+; case; Y then points past it.
+@word:  lda     dialect_pats,x
+        beq     @wrts
+        lda     (INDEX),y
+        jsr     dialect_upper
+        cmp     dialect_pats,x
+        bne     @wrts
+        iny
+        inx
+        bra     @word
+@wrts:  rts
+@last:  .byte   0
+
+; Z=1 if A is a blank: a space or a tab.
+dialect_blank:
+        cmp     #' '
+        beq     :+
+        cmp     #9
+:       rts
+
 dialect_upper:
         cmp     #'a'
         bcc     :+
@@ -184,7 +293,7 @@ dialect_switch:
         sta     lsav_fd
         pha
 @fail:  pla
-        jsr     CRDO
+        jsr     CRDONZ
         lda     #<dialect_unable
         ldy     #>dialect_unable
         jsr     STROUT
@@ -211,8 +320,10 @@ dialect_save_line:
 dialect_pats:
 dialect_pat_new:
         .byte   "NEW DIALECT ", 0
-dialect_pat_rem:
-        .byte   "REM PICOCOMPUTER 6502 BASIC DIALECT ", 0
+dialect_kw_rem:
+        .byte   "REM", 0
+dialect_kw_dialect:
+        .byte   "DIALECT", 0
 
 .if DIALECT = 4
 dialect_rem:

@@ -54,9 +54,8 @@ f_lab:          .res F_MAX+1            ;  a byte, $FF end of file seen.
 
 f_cur:          .byte 0                 ; the file being read or measured
 f_in:           .byte 0                 ; the file INPUT # reads: a subscript
-f_rnd:          .byte 0                 ; the file of FIELD, GET or PUT
-in_nl:          .byte 0                 ; bit 7: INPUT # passed a line end
                                         ; may call EOF, which moves f_cur
+f_rnd:          .byte 0                 ; the file of FIELD, GET or PUT
 f_pos:          .res 4                  ; a file position, low byte first
 f_save:         .res 4
 f_cnt:          .byte 0                 ; bytes in the item being read
@@ -83,6 +82,7 @@ rl_p:           .word 0
 rnd_put:        .byte 0                 ; bit 7: PUT, else GET
 rnd_rec:        .res 3                  ; the record number
 rnd_cnt:        .byte 0                 ; bytes moved so far
+rnd_eof:        .byte 0                 ; GET: $FF when EOF is to be true
 fld_used:       .byte 0                 ; FIELD: bytes given out so far
 lset_flag:      .byte 0                 ; bit 7: LSET, else RSET
 lset_len:       .byte 0                 ; the variable's length
@@ -551,12 +551,14 @@ write_item:
 .endif
 
 ; ============================================================
-; INPUT #n, variables — items as GW-BASIC reads them: leading spaces
-; and line ends are skipped; a string may be in quotes; an unquoted
-; string ends at a comma or a line end and loses its trailing spaces; a
-; number ends at a space, comma or line end. A line end is LF, CR or CR
-; LF. The end of the file ends an item; an item that finds nothing
-; left, or only spaces, is "Input past end" (see in_item).
+; INPUT #n, variables — items as the releases read them: leading spaces
+; are skipped, and in dialect 4 line ends too; a string may be in
+; quotes; an unquoted string ends at a comma or a line end and loses its
+; trailing spaces; a number ends at a space, comma or line end. A line
+; end is LF, CR or CR LF (decision "Line endings"), each read as GW-BASIC
+; reads CR and an optional LF. The end of the file ends an item; an item
+; that finds nothing left, or only spaces, is "Input past end" (see
+; in_item).
 ; ============================================================
 INPUT_FILE:
         jsr     file_in_open
@@ -597,8 +599,7 @@ LINE:
         jsr     in_line
         jmp     in_assign
 
-@keys:  jsr     ERRDIR                  ; the line is read into INBUF
-        stz     lin_semi
+@keys:  stz     lin_semi
         cmp     #';'                    ; Enter leaves the cursor on the line
         bne     :+
         dec     lin_semi
@@ -657,26 +658,28 @@ line_var:
 ; ------------------------------------------------------------
 ; in_item — read one INPUT # item for a variable of type VALTYP into
 ; the scratch buffer at DEST, ending it with 0. The end of the file
-; before the item is "Input past end", unless a line end came first:
-; then the item is empty (a file that ends with a blank line), as
-; GW-BASIC's INPDOR has it.
+; before the item starts is "Input past end".
+; Dialect 4 skips line ends before an item, as the Altair BASIC 4.1
+; manual has it ("leading spaces, carriage returns and line feeds are
+; ignored"). Dialect 5 skips only spaces: a line end there ends the item
+; empty, 0 or "", as GW-BASIC's INPDOR does (DSKCOM.ASM, ICASLF), so a
+; blank line, or a comma at the end of a line, is an item.
 ; ------------------------------------------------------------
 in_item:
         jsr     scratch_setup
-        stz     in_nl
-@skip:  jsr     fget                    ; leading spaces and line ends go
-        bcc     @got
-        bit     in_nl                   ; the end of the file: after a line
-        bmi     in_end                  ; end the item is empty, as GW-BASIC
-        jmp     in_past                 ; ends it; else "Input past end"
-@got:   cmp     #' '
+@skip:  jsr     fget                    ; leading spaces (and line ends)
+        jcs     in_past
+        cmp     #' '
         beq     @skip
+.if DIALECT = 4
         jsr     is_eol
-        bne     :+
-        lda     #$80
-        sta     in_nl
-        bra     @skip
-:
+        beq     @skip
+.else
+        cmp     #CR
+        beq     in_cr
+        cmp     #LF
+        beq     in_end
+.endif
         bit     VALTYP
         bpl     @unq
         cmp     #'"'
@@ -1015,12 +1018,13 @@ fn_false:
 LOC_FN:
         jsr     fn_file
         lda     f_mode,x
-        bmi     @dev
+        jmi     @dev
         cmp     #FM_RANDOM
         beq     @rec
-        pha
         jsr     f_tell
-        pla
+        jcs     os_error
+        ldx     f_cur
+        lda     f_mode,x
         cmp     #FM_INPUT
         bne     @out
         lda     f_pos                   ; (position + 127) / 128
@@ -1049,9 +1053,9 @@ LOC_FN:
         lda     f_pos+1
         sbc     f_rechi,x
         sta     f_pos+1
-        bcs     float_pos
+        jcs     float_pos
         dec     f_pos+2
-        bra     float_pos
+        jmp     float_pos
 @rec:   lda     f_reclo,x
         sta     f_pos
         lda     f_rechi,x
@@ -1059,7 +1063,7 @@ LOC_FN:
         lda     f_recbk,x
         sta     f_pos+2
         stz     f_pos+3
-        bra     float_pos
+        jmp     float_pos
 @dev:   and     #$7F
         cmp     #FM_OUTPUT
         jeq     fn_false
@@ -1075,6 +1079,7 @@ LOF_FN:
         lda     f_mode,x
         jmi     fn_false
         jsr     f_tell                  ; where it is
+        jcs     os_error
         ldx     #3
 :       lda     f_pos,x
         sta     f_save,x
@@ -1083,6 +1088,7 @@ LOF_FN:
         bpl     :-
         lda     #1                      ; SEEK_END: f_pos = the length
         jsr     f_lseek
+        jcs     os_error
         ldx     #3
 :       lda     f_pos,x                 ; swap the length and where it was
         ldy     f_save,x
@@ -1093,6 +1099,7 @@ LOF_FN:
         bpl     :-
         lda     #2                      ; SEEK_SET: back where it was
         jsr     f_lseek
+        jcs     os_error
         ldx     #3
 :       lda     f_save,x
         sta     f_pos,x
@@ -1605,6 +1612,37 @@ PUT:    sec
         lda     #1                      ; SEEK_END: f_pos = the length
         jsr     f_lseek
         jcs     os_error
+        ; EOF as GW-BASIC sets it, sector by sector: true when the
+        ; 128-byte block that holds the record's last byte starts at or
+        ; past the end of the file (GIODSK.ASM, $READS sets F_ORCT).
+        ldx     f_cur
+        lda     f_reclen,x
+        dec     a                       ; the last byte: start + length-1
+        clc
+        adc     f_save
+        and     #$80                    ; (and leaves C alone)
+        sta     rnd_cnt
+        lda     f_save+1
+        adc     #0
+        tax
+        lda     f_save+2
+        adc     #0
+        tay
+        lda     f_save+3
+        adc     #0
+        pha
+        lda     rnd_cnt                 ; compare with the length
+        cmp     f_pos
+        txa
+        sbc     f_pos+1
+        tya
+        sbc     f_pos+2
+        pla
+        sbc     f_pos+3
+        lda     #0
+        bcc     :+
+        lda     #$FF
+:       sta     rnd_eof
         lda     f_save
         cmp     f_pos
         lda     f_save+1
@@ -1642,12 +1680,12 @@ PUT:    sec
         dex
         bne     :-
 @fill:  ldx     f_cur                   ; Y bytes were read
-        stz     f_la,x
+        lda     rnd_eof
+        sta     f_la,x
         tya
         cmp     f_reclen,x
         beq     @done
-        dec     f_la,x                  ; short: EOF is true
-:       lda     #0
+:       lda     #0                      ; zeros past the end
         sta     (DEST),y
         iny
         tya
@@ -1657,7 +1695,11 @@ PUT:    sec
 @put:   lda     #2                      ; SEEK_SET (past the end, the OS
         jsr     f_lseek                 ; fills the gap with zeros)
         jcs     os_error
-        bra     rnd_write
+        jsr     rnd_write
+        ldx     f_cur                   ; EOF is true after a PUT, as
+        lda     #$FF                    ; GW-BASIC's $WRITS leaves F_ORCT
+        sta     f_la,x
+        rts
 
 bad_rec:
         ldx     #ERR_BADREC
@@ -1800,39 +1842,9 @@ rec_offset:
 ; ============================================================
 MKI_FN:
         jsr     CHKNUM
-        lda     FACSIGN                 ; the size first, then the sign
-        sta     cv_num
-        stz     FACSIGN
-.if DIALECT = 5
-        jsr     FADDH                   ; GW-BASIC's CINT: rounded, half
-.endif                                  ; away from zero; Altair BASIC:
-        lda     FAC                     ; "fractional part is lost"
-        cmp     #$91
-        bcs     @big                    ; 65536 or more
-        jsr     QINT                    ; FAC+2,3 = the size
-        bit     cv_num
-        bpl     @pos
-        lda     #0
-        sec
-        sbc     FAC+3
-        sta     FAC+3
-        lda     #0
-        sbc     FAC+2
-        sta     FAC+2
-        bmi     @mk                     ; -1 to -32768
-        ora     FAC+3
-        beq     @mk                     ; 0
-@big:                                   ; outside -32768 to 32767:
-.if DIALECT = 5
-        ldx     #ERR_OVERFLOW           ; GW-BASIC "Overflow"
-        jmp     ERROR
-.else
-        jmp     IQERR                   ; Altair "FC error"
-.endif
-@pos:   lda     FAC+2
-        bmi     @big
-@mk:
-        lda     FAC+3
+        jsr     AYINT                   ; GW-BASIC: its CINT, Overflow;
+        lda     FAC+3                   ; Altair: floored ("fractional
+                                        ; part is lost"), FC error
         pha
         lda     FAC+2
         pha
@@ -2039,8 +2051,11 @@ fs_badname:
         jmp     ERROR
 
 ; ------------------------------------------------------------
-; RMDIR path$ — directories only: a file, or a directory that is not
-; empty, is "Path/File access error".
+; RMDIR path$ — directories only: a file, a directory that is not
+; empty, the current directory or one above it, and "." or "..", are
+; "Path/File access error" (the IBM PCjr manual's error 75 for removing
+; the current directory; the RIA reports it as EACCES on the Pico, EBUSY
+; or EINVAL in the emulator).
 ; ------------------------------------------------------------
 RMDIR:
         jsr     fs_eval_end
@@ -2054,6 +2069,10 @@ RMDIR:
         bcc     fs_rts
         lda     RIA_ERRNO
         cmp     #9                      ; EEXIST: not empty
+        beq     fs_access
+        cmp     #6                      ; EBUSY: in use
+        beq     fs_access
+        cmp     #7                      ; EINVAL: "." or ".."
         beq     fs_access
         jmp     os_error
 fs_rts: rts

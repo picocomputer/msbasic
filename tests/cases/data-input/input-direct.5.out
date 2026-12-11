@@ -1,0 +1,14 @@
+?  42 
+Ok
+X? [hello]
+Ok
+<a line, with comma>
+Ok
+?  3 ?  4 DONE
+Ok
+? ?Redo from start
+? Ok
+ 5 
+Ok
+? BACK ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ
+Ok

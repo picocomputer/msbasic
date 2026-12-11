@@ -1,3 +1,4 @@
+#! args -d4S
 10 INPUT "XYZ";X,Y,Z
 20 PRINT X;Y;Z
 30 INPUT A$,B$

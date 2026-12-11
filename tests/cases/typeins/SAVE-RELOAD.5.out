@@ -1,24 +1,16 @@
-
 Ok
-
 Ok
-
 Ok
-
 Ok
-
 Ok
 10 REM TYPE IT IN ONCE, SAVE IT, GET IT BACK
 20 DATA 3,"RED","GREEN","BLUE"
 30 READ N:FOR I=1 TO N:READ C$:PRINT I;C$;TAB(12);LEN(C$):NEXT
 40 PRINT "ROLL";INT(6*RND(1)+1)
-
 Ok
-
 Ok
- 1 RED       3 
- 2 GREEN     5 
- 3 BLUE      4 
+ 1 RED      3 
+ 2 GREEN    5 
+ 3 BLUE     4 
 ROLL 1 
-
 Ok

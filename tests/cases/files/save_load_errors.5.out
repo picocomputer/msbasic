@@ -1,33 +1,22 @@
-
 File not found
 Ok
 10 PRINT "KEPT"
-
 Ok
-
 Bad file name
 Ok
-
 Bad file name
 Ok
-
-Syntax error
+Missing operand
 Ok
-
-Syntax error
+Missing operand
 Ok
-
 Type mismatch
 Ok
-
 Type mismatch
 Ok
-
-Syntax error
+Missing operand
 Ok
-
-Syntax error
+Missing operand
 Ok
 10 PRINT "KEPT"
-
 Ok

@@ -5,8 +5,6 @@ ERR 6  40
 B$=XYZ A$=1E99
 ERR 6  50 
 X 0 
-
 Ok
 20 X=VAL("1E99"):PRINT "NEXT"
-
 Ok

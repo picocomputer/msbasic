@@ -1,16 +1,12 @@
 INPUT
-
-Illegal direct
+?  7 
 Ok
 LINE INPUT
-
-Illegal direct
+TEXT
 Ok
 DEF
-
 Illegal direct
 Ok
 INPUT PROMPT
-NAME
-Illegal direct
+NAME? BOB
 Ok

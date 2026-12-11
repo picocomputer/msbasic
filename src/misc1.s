@@ -66,7 +66,7 @@ LET:
 LET2:
         bpl     L2923
         jsr     ROUND_FAC
-        jsr     AYINT
+        jsr     FRCINT          ; out of range: Overflow
         ldy     #$00
         lda     FAC_LAST-1
         sta     (FORPNT),y

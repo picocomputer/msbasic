@@ -5,14 +5,11 @@
 50 GO TO 60
 60 PRINT "GO TO"
 70 ST=1:PRINT ST
-
 Ok
-
 Syntax error in 10
 Ok
  1  2 
 IFX
 GO TO
  1 
-
 Ok

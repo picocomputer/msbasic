@@ -3,7 +3,6 @@ your name?  1 bob
  3 bob
 bob in lower
 mixed Case 10 
-
 Ok
 10 REM typed in lower case with caps mode on
 20 INPUT "your name";N$
@@ -12,5 +11,4 @@ Ok
 50 PRINT "upper: ";N$
 60 A$="mixed Case"
 70 PRINT A$;LEN(A$)
-
 Ok

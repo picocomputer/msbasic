@@ -1,33 +1,22 @@
-
-Illegal function call
+Overflow
 Ok
-
-Illegal function call
+Overflow
 Ok
-
-Illegal function call
+Overflow
 Ok
-
-Illegal function call
+Overflow
 Ok
  0 
-
 Ok
-32767.9 32767 
-
+Overflow
 Ok
-
-Illegal function call
+Overflow
 Ok
 MIN-32768 
-
 Ok
 PROMOTE 32768 
-
 Ok
-
-Illegal function call in 20
+Overflow in 20
 Ok
  100 
-
 Ok

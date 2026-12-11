@@ -1,27 +1,18 @@
-FRE>0 0 
-
+FRE>0-1 
 Ok
 FRE<>0-1 
-
 Ok
 SAME ARG-1 
-
 Ok
 STRING ARG-1 
-
 Ok
 STR TEMPS-1 
-
 Ok
 DIM SHRINKS-1 
-
 Ok
 STRING SHRINKS-1 
-
 Ok
-
 Syntax error
 Ok
-
 Type mismatch
 Ok

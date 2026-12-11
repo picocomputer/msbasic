@@ -82,10 +82,40 @@ L32AA:
         inx
 L32B6:
         stx     STRNG2+1
+        ; An unquoted INPUT or DATA item (ENDCHR ","): drop its trailing
+        ; spaces, as GW-BASIC's STRLT2 does ("SUPPRESS TRAILING SPACES"),
+        ; and as the Altair manual says. STRNG2 stays at the terminator.
+        lda     ENDCHR
+        cmp     #','
+        bne     @keep
+@trim:  tya
+        beq     @trimd
+        dey
+        lda     (STRNG1),y
+        cmp     #' '
+        beq     @trim
+        iny
+@trimd: sty     FAC
+@keep:
         lda     STRNG1+1
         beq     LD399
         cmp     #>__INBUF_START__
         beq     LD399
+        ; KBUF too: the next typed line replaces a typed line's text.
+        ldx     STRNG1
+        cmp     #>KBUF
+        bcc     :+
+        bne     @kbuf_hi
+        cpx     #<KBUF
+        bcs     LD399
+        bra     :+
+@kbuf_hi:
+        cmp     #>(KBUF+256)
+        bcc     LD399
+        bne     :+
+        cpx     #<(KBUF+256)
+        bcc     LD399
+:       lda     STRNG1+1
         ; FOUTBUF too: STR$ builds its text there, and the next number
         ; printed would change a variable that still pointed at it.
         ; (Upstream kept FOUT's buffer in page 0, which the test above

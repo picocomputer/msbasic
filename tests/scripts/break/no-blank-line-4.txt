@@ -1,0 +1,19 @@
+# Dialect 4: Break starts a new line only when the cursor is not in column
+# 0, as the Altair 4.0 manual's sessions show ("[20]" then "BREAK IN 20"
+# on the next line, and no blank line before OK).
+wait "Ok\r\n"
+type "NEW DIALECT 4S\r"
+wait "BYTES FREE\r\n"
+wait "OK\r\n"
+type "10 GOTO 10\rRUN\r"
+run 10
+discard stdout
+key c+ctrl
+run 30
+expect-not "\r\nBREAK"
+expect "BREAK IN 10\r\nOK\r\n"
+discard stdout
+type "10 PRINT \"X\";:GOTO 10\rRUN\r"
+run 10
+key c+ctrl
+wait "X\r\nBREAK IN 10\r\nOK\r\n"

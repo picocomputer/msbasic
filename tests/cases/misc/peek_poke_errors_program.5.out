@@ -1,15 +1,11 @@
-
 Illegal function call in 10
 Ok
-
-Illegal function call in 20
+Overflow in 20
 Ok
-
-Illegal function call in 30
-Ok
-
+ 0 
 Syntax error in 40
 Ok
-
+Syntax error in 40
+Ok
 Type mismatch in 50
 Ok

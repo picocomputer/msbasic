@@ -223,8 +223,9 @@ RTS12:
 ; ----------------------------------------------------------------------------
 ; OVERFLOW: reached where an rts goes back to whoever asked for the
 ; arithmetic (JOVP has dropped a level where there is one).
-; Armed by INPUT around FIN (input.s L2B34): drop FIN's frames and go to
-; RESPERR, which asks again with ?REDO FROM START.
+; Dialect 5: armed by INPUT around FIN (input.s L2B34 and inp_check):
+; print "Overflow", drop FIN's frames and go to RESPERR, which asks again
+; with ?Redo from start, as GW-BASIC's CKOVER. Dialect 4 never arms it.
 ; Dialect 4: otherwise an error, as Altair BASIC had it. Dialect 5, as
 ; GW-BASIC's OVFLS: an error if ON ERROR is set, else print "Overflow"
 ; and go on with the largest number of the right sign. X, Y and INDEX

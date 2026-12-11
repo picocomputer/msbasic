@@ -8,7 +8,8 @@ RUN
 a,b,c
 xyz
 d
-LINE INPUT A$
+LINE INPUT A$:PRINT "{";A$;"}"
+typed, direct
 LINE A$
 LINE
 LINE INPUT

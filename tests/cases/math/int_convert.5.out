@@ -1,0 +1,59 @@
+ 2.5 -> 3 CINT 3 MKI 3 
+-.4 -> 0 CINT 0 MKI 0 
+-2.5 ->-3 CINT-3 MKI-3 
+-.5 ->-1 CINT-1 MKI-1 
+ .5 -> 1 CINT 1 MKI 1 
+ 1.5 -> 2 CINT 2 MKI 2 
+ 2.6 -> 3 CINT 3 MKI 3 
+-2.6 ->-3 CINT-3 MKI-3 
+ 32767.4 -> 32767 CINT 32767 MKI 32767 
+ERR 6 
+-32768.4 ->-32768 CINT-32768 MKI-32768 
+ERR 6 
+ERR 6 
+ERR 6 
+Ok
+Ok
+-32768 
+Ok
+ 0 
+Ok
+Type mismatch
+Ok
+ 0  7 
+Ok
+ 0 
+Ok
+Illegal function call
+Ok
+Subscript out of range
+Ok
+Overflow
+Ok
+Y6
+Ok
+T2
+Ok
+FELL
+Ok
+Illegal function call in 10
+Ok
+Overflow in 10
+Ok
+ 66 ABCDEFCD
+Ok
+Illegal function call
+Ok
+ 0 
+Ok
+Overflow
+Ok
+ 3  253  0 -4 
+Ok
+Overflow
+Ok
+Overflow
+Ok
+Ok
+RETURN without GOSUB
+Ok

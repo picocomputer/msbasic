@@ -160,15 +160,13 @@ LC721:
 ; the end of the program has forgotten its RESUME (GW-BASIC's PRGEND).
 ; ----------------------------------------------------------------------------
 PRGEND:
-        lda     TXTPTR+1
-        cmp     #>__INBUF1_START__
-        bcs     @done           ; a typed line
-        bit     ONEFLG
-        bpl     @end
         lda     CURLIN
         and     CURLIN+1
         inc     a
-        bne     @noresume
+        beq     @done           ; a typed line, or the fake end one
+                                ; resumes at
+        bit     ONEFLG
+        bmi     @noresume
 @end:
         lda     TXTPTR          ; CONT here ends again (GW-BASIC's
         sta     OLDTEXT         ; ENDCON)
@@ -236,10 +234,13 @@ END4:
         pla
         pla
 L2701:
-        lda     #<QT_BREAK
-        ldy     #>QT_BREAK
         ldx     #$00
         stx     Z14
+        php                     ; C: "in n" wanted
+        jsr     CRDONZ          ; Break starts a new line only if needed
+        plp
+        lda     #<QT_BREAK
+        ldy     #>QT_BREAK
         bcc     L270E
         jmp     PRINT_ERROR_LINNUM
 L270E:

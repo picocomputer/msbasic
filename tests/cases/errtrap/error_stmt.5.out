@@ -1,88 +1,93 @@
-
 NEXT without FOR
 Ok
-
 Syntax error
 Ok
-
 Division by zero
 Ok
-
 Unprintable error
 Ok
-
 No RESUME
 Ok
-
 RESUME without error
 Ok
-
 Missing operand
 Ok
-
+Line buffer overflow
+Ok
 Unprintable error
 Ok
-
 Unprintable error
 Ok
-
+FOR Without NEXT
+Ok
 Unprintable error
 Ok
-
+WHILE without WEND
+Ok
+WEND without WHILE
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+FIELD overflow
+Ok
+Unprintable error
+Ok
+Bad file number
+Ok
 File not found
 Ok
-
 Unprintable error
 Ok
-
 Device I/O error
 Ok
-
+Device Unavailable
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Rename across disks
+Ok
 Path/File access error
 Ok
-
-Path not found
-Ok
-
 Unprintable error
 Ok
-
 Unprintable error
 Ok
-
 Unprintable error
 Ok
-
 Unprintable error
 Ok
-
+Unprintable error
+Ok
 Illegal function call
 Ok
-
 Illegal function call
 Ok
-
 Illegal function call
 Ok
-
-Illegal function call
+Overflow
 Ok
-
 Type mismatch
 Ok
-
-Syntax error
+Missing operand
 Ok
-
 Syntax error
 Ok
  2 
-
 Ok
-
 Unprintable error in 10
 Ok
 TRAPPED 200  20 
 TRAPPED 3  30 
-
 Ok

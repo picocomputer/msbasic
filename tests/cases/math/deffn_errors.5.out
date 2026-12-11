@@ -1,31 +1,20 @@
-
 Illegal direct
 Ok
-
 Undefined user function
 Ok
 START
-
 Undefined user function in 20
 Ok
-
 Ok
-
 Type mismatch in 20
 Ok
-
 Ok
 Division by zero
  1.70141E+38 
-
 Ok
-
 Ok
-
 Syntax error in 10
 Ok
-
 Ok
-
 Type mismatch in 10
 Ok

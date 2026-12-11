@@ -1,38 +1,25 @@
 EQ-1  0 
-
 OK
 NE-1  0 -1 
-
 OK
 LT-1  0  0 
-
 OK
 GT-1  0  0 
-
 OK
 LE-1 -1  0 -1 
-
 OK
 GE-1 -1  0 -1 
-
 OK
 NEG-1 -1  0 
-
 OK
 FRAC-1 -1 
-
 OK
 ARITH-1 -1 -3 -2 
-
 OK
 STR-1 -1 -1  0 
-
 OK
 NONZERO TRUE
-
 OK
-
 OK
 FRACTION TRUE
-
 OK

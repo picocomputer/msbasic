@@ -1,27 +1,18 @@
- 1         2         3 
-
+ 1             2             3 
 Ok
-A         B         C         D         E
-
+A             B             C             D             E
 Ok
-123456789 X
-
+123456789     X
 Ok
-1234567890          X
-
+1234567890    X
 Ok
-12345678901         X
-
+12345678901   X
 Ok
--1        -2        -3 
-
+-1            -2            -3 
 Ok
-          SKIP
-
+              SKIP
 Ok
-                    TWO
-
+                            TWO
 Ok
-A                   C
-
+A                           C
 Ok

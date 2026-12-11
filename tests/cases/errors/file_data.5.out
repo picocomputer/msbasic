@@ -1,40 +1,29 @@
 MISSING FILE
-
 File not found
 Ok
 FILE 16
-
 Bad file number
 Ok
 BAD MODE
-
 Bad file mode
 Ok
 IN USE
-
 File already open
 Ok
 PRINT # UNOPENED
-
 Bad file number
 Ok
 INPUT # UNOPENED
-
 Bad file number
 Ok
 CLOSE UNOPENED
-
 Ok
 LOAD MISSING
-
 File not found
 Ok
 WRITE TEXT
-
 Ok
  0 
-
 Input past end in 40
 Ok
-
 Ok

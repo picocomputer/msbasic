@@ -1,25 +1,19 @@
 1E38 OK 1E+38 
-
 Ok
 1E38*1
 Overflow
  1.70141E+38 
-
 Ok
 1*1E38
 Overflow
  1.70141E+38 
-
 Ok
 1E38/1
  1E+38 
-
 Ok
 1E38*.5
  5E+37 
-
 Ok
 1E38+0
  1E+38 
-
 Ok

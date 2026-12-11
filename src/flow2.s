@@ -80,10 +80,6 @@ RESUME:
         jsr     ADDON
         jmp     DATA            ; to the end of the statement
 @again:
-        ; A typed line's first statement starts after the byte before
-        ; INBUF (INPUT's ","), so NEWSTT must find a ":" there.
-        lda     #':'
-        sta     __INBUF1_START__
         stz     ONEFLG
         lda     ERRTXT
         sta     TXTPTR

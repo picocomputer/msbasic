@@ -1,30 +1,20 @@
- 0 
-
+ 1 
 Ok
-AB 2 
-
+AB 3 
 Ok
-ABCDE 5 
-
+ABCDE 6 
 Ok
-           10 
-
+          10 
 Ok
-      5 
-
+      6 
 Ok
-A         B 11 
-
+A             B 16 
 Ok
-X 1 
-
+X 2 
 Ok
-STR ARG 7 
-
+STR ARG 8 
 Ok
-
 Syntax error
 Ok
-
 Type mismatch
 Ok

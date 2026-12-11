@@ -1,21 +1,14 @@
 PUT 123 
-
 OK
 MIN 0 
-
 OK
 MAX 255 
-
 OK
 TRUNC VAL 2 
-
 OK
 TRUNC ADDR 77  77 
-
 OK
 EXPR 18 
-
 OK
 SUM 255 
-
 OK

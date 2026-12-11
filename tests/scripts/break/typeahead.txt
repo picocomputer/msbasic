@@ -1,0 +1,14 @@
+# Ctrl-C drops the keys typed before it while the program ran, as
+# GW-BASIC's ITSCTC clears its keyboard queue, and keeps the keys typed
+# after it.
+wait "Ok\r\n"
+type "10 GOTO 10\rRUN\r"
+run 10
+type "PRINT 41"
+run 5
+key c+ctrl
+type "PRINT 42\r"
+run 30
+wait "Break in 10\r\nOk\r\n"
+wait " 42 \r\nOk\r\n"
+expect-not "41"

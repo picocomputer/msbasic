@@ -1,24 +1,18 @@
 A
 Division by zero
-
 Ok
 B
 Overflow
-
 Ok
 C
-
 Illegal function call in 10
 Ok
 D
-
-Illegal function call in 10
+Overflow in 10
 Ok
 E
-
 Illegal function call in 10
 Ok
 F
-
 Illegal function call in 10
 Ok

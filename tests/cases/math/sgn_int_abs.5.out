@@ -1,18 +1,12 @@
 SGN 1  0 -1  1 -1 
-
 Ok
 INT 0  7 -1 -2  1 
-
 Ok
 INT2 2 -3 -3  123456 
-
 Ok
 INT BIG 1E+10 -1E+09  1E+20 
-
 Ok
 ABS 5  5  0  1.5E-10 
-
 Ok
 ROUND 3.14  2.68 
-
 Ok

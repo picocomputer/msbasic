@@ -3,13 +3,10 @@
 30 DATA ?,??
 40 PRINT "?";:READ A$,B$:PRINTA$;B$
 50 PRINT
-
 OK
 AB
 ????
 
-
 OK
 DIRECT
-
 OK

@@ -1,24 +1,29 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
-; "FRE" FUNCTION
-;
-; COLLECTS GARBAGE AND RETURNS # BYTES OF MEMORY LEFT
+; "FRE" FUNCTION: the bytes free, 0 to 65535, as GW-BASIC's FRE
+; (BISTRS.ASM): a string argument collects the garbage first, a number
+; does not.
 ; ----------------------------------------------------------------------------
 FRE:
         lda     VALTYP
         beq     L3188
         jsr     FREFAC
-L3188:
         jsr     GARBAG
+L3188:
         sec
         lda     FRETOP
         sbc     STREND
         tay
         lda     FRETOP+1
         sbc     STREND+1
-; FALL INTO GIVAYF TO FLOAT THE VALUE
-; NOTE THAT VALUES OVER 32767 WILL RETURN AS NEGATIVE
+        ldx     #$00            ; float it unsigned
+        stx     VALTYP
+        sta     FAC+1
+        sty     FAC+2
+        ldx     #$90
+        sec
+        jmp     FLOAT2
 
 ; ----------------------------------------------------------------------------
 ; FLOAT THE SIGNED INTEGER IN A,Y
@@ -30,8 +35,18 @@ GIVAYF:
         sty     FAC+2
         ldx     #$90
         jmp     FLOAT1
+; POS(x): the column, from 0 in dialect 4 (Altair BASIC 4.x: "Leftmost
+; position =0"), from 1 in dialect 5 (GW-BASIC, GIOSCN.ASM: CSRX, and 1
+; when the cursor waits past the last column).
 POS:
         ldy     POSX
+.if DIALECT = 5
+        iny
+        cpy     tty_width
+        bcc     SNGFLT
+        beq     SNGFLT
+        ldy     #1
+.endif
 
 ; ----------------------------------------------------------------------------
 ; FLOAT (Y) INTO FAC, GIVING VALUE 0-255

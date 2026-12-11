@@ -1,20 +1,14 @@
-
 Ok
-
 Ok
 PARENT
 CHILD RUNNING
 A= 0 
-
 Ok
 10 PRINT "CHILD RUNNING"
 20 PRINT "A=";A
-
 Ok
-
 File not found
 Ok
 10 PRINT "CHILD RUNNING"
 20 PRINT "A=";A
-
 Ok

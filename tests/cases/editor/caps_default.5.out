@@ -3,9 +3,7 @@
 30 REM lower case remark
 40 DATA ABC,"def"
 50 READ X$,Y$:PRINT X$;Y$
-
 Ok
 lower
  1  2 ABCdef
-
 Ok

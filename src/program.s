@@ -95,7 +95,8 @@ ERRFATAL:
         ldx     #TEMPST                 ; free the string temporaries: " ERROR"
         stx     TEMPPT                  ; is printed with STROUT, which needs one
         jsr     err_clean
-        jsr     CRDO
+        jsr     CRDONZ                  ; (io_restore in err_clean put
+                                        ; the terminal's column in POSX)
 .if DIALECT = 4
         jsr     OUTQUES
 .endif
@@ -126,9 +127,11 @@ PRINT_LINNUM:
 ; ----------------------------------------------------------------------------
 RESTART:
         lsr     Z14
+        jsr     tty_width_get
         lda     auto_run                ; cold-boot auto-load suppresses
         bne     L2351                   ; the first "OK" so the program
                                         ; runs straight from the banner
+        jsr     CRDONZ
         lda     #<QT_OK
         ldy     #>QT_OK
         jsr     STROUT
@@ -143,10 +146,16 @@ L2351:
         sty     TXTPTR+1
         jsr     CHRGET
         tax
-        beq     L2351
-        ldx     #$FF
+        bne     :+
+        stz     lsav_first              ; a blank line: a file's dialect
+        bra     L2351                   ; line can't come after it
+:       ldx     #$FF
         stx     CURLIN
         stx     CURLIN+1
+        ldx     #<fake_end              ; an error before the line runs
+        stx     SAVTXT                  ; (a bad numbered line) resumes
+        ldx     #>fake_end              ; at an end of program, as
+        stx     SAVTXT+1                ; GW-BASIC's MAIN sets ENDPRG
         bcc     NUMBERED_LINE
         ; First non-space char isn't a digit. If LOAD is feeding lines,
         ; only the dialect line may lack a number, and only as the first
@@ -156,28 +165,48 @@ L2351:
         jne     dialect_load_line
         jsr     dialect_new             ; NEW DIALECT is typed-only
         jsr     PARSE_INPUT_LINE
-        lda     TXTPTR                  ; the first statement of a typed
-        sta     SAVTXT                  ; line skips NEWSTT, so note its
-        lda     TXTPTR+1                ; start here (see NEWSTT)
+        ldx     #0                      ; the line runs from KBUF, so an
+:       lda     __INBUF_START__,x       ; INPUT or LINE INPUT reply, read
+        sta     KBUF,x                  ; into INBUF, leaves it alone
+        inx                             ; (GW-BASIC's KBUF and BUF)
+        bne     :-
+        lda     #':'                    ; KBUF-1 lies in start-up code
+        sta     KBUF-1                  ; (header.s)
+        lda     #<(KBUF-1)              ; the first statement of a typed
+        sta     TXTPTR                  ; line skips NEWSTT, so note its
+        sta     SAVTXT                  ; start here (see NEWSTT)
+        lda     #>(KBUF-1)
+        sta     TXTPTR+1
         sta     SAVTXT+1
         tsx
         stx     SAVSTK
         jmp     NEWSTT2
 
+; A fake end of program (GW-BASIC's ENDPRG): ":", then a line end and a
+; zero link. RESUME and RESUME NEXT after a trapped error in a typed line
+; that never ran come here, and the program ends.
+fake_end:
+        .byte   ':', 0, 0, 0
+
 ; ----------------------------------------------------------------------------
 ; HANDLE NUMBERED LINE
 ; ----------------------------------------------------------------------------
+; Its errors, such as a bad line number, are trapped by ON ERROR GOTO
+; with ERL 65535, as GW-BASIC's are; the trap is cleared (CLEARC, in
+; SETPTRS) only once the line goes in, before the memory move, so out
+; of memory there is not trapped.
 NUMBERED_LINE:
         stz     lsav_first              ; a file's dialect line comes first
-        stz     TRAPPTR+1               ; entering a line clears the trap
-        stz     ONEFLG                  ; (CLEARC), so its errors, such as
-                                        ; a bad line number, are not
-                                        ; trapped: no statement ran
         jsr     LINGET
         jsr     PARSE_INPUT_LINE
         sty     EOLPNTR
         jsr     FNDLIN
-        bcc     PUT_NEW_LINE
+        bcs     @found
+        lda     __INBUF_START__         ; a bare number for a line that
+        jne     PUT_NEW_LINE            ; does not exist: GW-BASIC's
+        ldx     #ERR_UNDEFSTAT          ; USERR
+        jmp     ERROR
+@found:
         ldy     #$01
         lda     (LOWTR),y
         sta     INDEX+1
@@ -838,3 +867,4 @@ err_clean:
         jsr     lsav_panic
         lsr     Z14
         jmp     io_restore
+

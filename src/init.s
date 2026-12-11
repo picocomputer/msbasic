@@ -19,6 +19,7 @@ COLD_START:
         bpl :-
 
         jsr ria_init_io           ; also sets the dialect's caps mode
+        jsr tty_width_get         ; the terminal's width, for PRINT
 
         ; CURLIN+1 = $FF marks direct mode; otherwise error handling
         ; would print bogus line numbers from ZP garbage on cold boot.
@@ -90,22 +91,32 @@ COLD_START:
 
         ; The banner: what this is, which build, which dialect, and the
         ; memory free. The label is the one the dialect was loaded by.
+        ; init_puts, not STROUT: these texts lie where KBUF will be, and
+        ; STROUT would copy them into string space, which starts just
+        ; below KBUF, over this code. Nothing here may take string space.
         lda #<QT_BANNER
         ldy #>QT_BANNER
-        jsr STROUT
+        jsr init_puts
         lda #<SYS_LABEL
         ldy #>SYS_LABEL
-        jsr STROUT
+        jsr init_puts
         lda #<QT_BANNER_END
         ldy #>QT_BANNER_END
-        jsr STROUT
+        jsr init_puts
 
-        ldx #<(MEMTOP - __TXTTAB_START__ - 3)
         lda #>(MEMTOP - __TXTTAB_START__ - 3)
-        jsr LINPRTNS
+        sta FAC+1
+        lda #<(MEMTOP - __TXTTAB_START__ - 3)
+        sta FAC+2
+        ldx #$90
+        sec
+        jsr FLOAT2
+        ldy #$00
+        jsr FOUT1                 ; no STROUT: it would copy FOUTBUF into
+        jsr init_puts             ; string space, over this code
         lda #<QT_BYTES_FREE
         ldy #>QT_BYTES_FREE
-        jsr STROUT
+        jsr init_puts
 
         ; Started by a switch: NEW DIALECT starts empty, and a LOAD or RUN
         ; that met another dialect's line goes on reading its file here.
@@ -258,6 +269,19 @@ COLD_START:
         lda DEST+1                ; no autorun asset is not an error
         beq @argv_skip_load
         jmp os_error              ; the file named to run won't open
+
+; init_puts — print the text at (A,Y), ended by a NUL, with no string
+; descriptor.
+init_puts:
+        sta INDEX
+        sty INDEX+1
+        ldy #0
+:       lda (INDEX),y
+        beq :+
+        jsr OUTDO
+        iny
+        bne :-
+:       rts
 
 QT_AUTORUN:
         .byte   "ROM:AUTORUN.BAS", 0

@@ -6,9 +6,15 @@
 
 .segment "HEADER"
 
-; Program memory ends here. Everything below, back to the start of the
-; image, is start-up code that string space may overwrite once BASIC runs.
-MEMTOP:
+; Below this, back to the start of the image, is start-up code that is
+; not needed once BASIC runs. Its top 257 bytes become KBUF: a typed line
+; without a number, crunched, as it runs, with the ":" where its first
+; statement starts before it (program.s). They take no room in the file.
+; (When the start-up code is shorter, KBUF reaches down into what would
+; have been program memory.) Program memory ends at MEMTOP, below KBUF;
+; string space may overwrite the rest of the start-up code.
+KBUF    := * - 256
+MEMTOP  := KBUF - 1
 
 WARM_START:
         ldx #STACK_TOP

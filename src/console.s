@@ -109,7 +109,9 @@ GETIN:
 
 ; ------------------------------------------------------------
 ; ria_init_io
-;   Open "tty:" O_WRONLY into tty_fd, "con:" O_RDONLY into con_fd.
+;   Open "tty:" O_RDWR into tty_fd (the LIST pager reads its keys
+;   from it: an O_WRONLY tty: reads nothing), "con:" O_RDONLY into
+;   con_fd.
 ;   Also closes the file table and resets in_fd/out_fd/lsav_fd so a
 ;   warm start doesn't carry stale fds from the prior run — the OS
 ;   side has invalidated all of them by the time we reach here.
@@ -141,7 +143,7 @@ ria_init_io:
         sta RIA_XSTACK
         lda #'t'
         sta RIA_XSTACK
-        lda #O_WRONLY
+        lda #O_RDWR
         jsr ria_open
         sta tty_fd
 
@@ -192,9 +194,10 @@ ria_init_io:
 ;   the read clears the latch atomically, so the SIGINT poll itself
 ;   doesn't compete with GET for tty: bytes.
 ;   V=0 → no break (rts). V=1 → break:
-;     1. Drain tty: of any $03 bytes the user's Ctrl-C also queued
-;        (without this, a CONT'd GET would assign chr$(3) to its
-;        variable).
+;     1. Read tty: up to and including the $03 the user's Ctrl-C
+;        also queued (without this, a CONT'd GET would assign chr$(3)
+;        to its variable). Keys typed before it go too, as GW-BASIC's
+;        ITSCTC clears its keyboard queue; keys typed after it stay.
 ;     2. Call lsav_abort to tear down SAVE state if LIST was mid-
 ;        iteration; otherwise the BREAK message would land in the
 ;        save file (out_fd) instead of the terminal.
@@ -211,16 +214,21 @@ ria_init_io:
 ; ------------------------------------------------------------
 ISCNTC:
         bit RIA_IRQ               ; V = bit 6 (sigint latch); read clears
-        bvs :+
+        bvs @drain
         rts
-:       lda #$FF                  ; drain tty: of the user's Ctrl-C
-        sta RIA_XSTACK            ; count lo = 255; hi short-stacks
-        lda tty_fd
-        sta RIA_A
-        lda #RIA_OP_READ_XSTACK
+@drain: lda #$01                  ; read tty: up to and including the
+        sta RIA_XSTACK            ; Ctrl-C: GW-BASIC's ITSCTC clears its
+        lda tty_fd                ; keyboard queue (KYBINI), which holds
+        sta RIA_A                 ; the keys typed before the Ctrl-C;
+        lda #RIA_OP_READ_XSTACK   ; keys typed after it are kept
         sta RIA_OP
         jsr RIA_SPIN
-        ria_zxstack
+        cmp #1
+        bne :+                    ; nothing left
+        lda RIA_XSTACK
+        cmp #$03
+        bne @drain
+:       ria_zxstack
         ; fall through to break_to_stop
 
 break_to_stop:

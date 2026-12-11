@@ -1,3 +1,4 @@
+#! args -d4S
 10 INPUT "NUMBER";A
 20 PRINT "GOT";A
 30 INPUT "TWO";B,C

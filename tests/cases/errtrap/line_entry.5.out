@@ -1,23 +1,16 @@
 MAIN
-
 Ok
-
-Syntax error
+HANDLER 2  65535 
 Ok
-TRAP GONE
-
-Illegal function call
+TRAP KEPT
+HANDLER 5  65535 
 Ok
 MAIN
-
 Ok
 A
 B
-
 Ok
-
-Syntax error
+HANDLER 2  65535 
 Ok
 STILL TYPED
-
 Ok

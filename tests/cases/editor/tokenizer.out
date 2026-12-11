@@ -5,11 +5,9 @@
 50 PRINT "PRINT FOR TO"
 60 A = 1 + 2 :  PRINT   A
 70 READ A$,B$,C$:PRINT A$;"|";B$;"|";C$;"|";LEN(B$)
-
 OK
  1  2  3 Q
 PRINT FOR TO
  3 
-PRINT|FOR |GOTO| 4 
-
+PRINT|FOR|GOTO| 3 
 OK

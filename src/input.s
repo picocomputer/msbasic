@@ -5,16 +5,19 @@
 ; route through CONTROL_C_TYPED with C=1 so PRINT_ERROR_LINNUM
 ; prints "?BREAK IN <line>" before RESTART.
 ;
-; Behavior change: a blank Enter at the INPUT prompt no longer silently
-; breaks the program back to OK. For a numeric variable it prints
-; "?REDO FROM START" and re-runs the INPUT statement (same as a
-; malformed numeric response); for a string variable it assigns ""
-; and continues.
+; An empty reply: dialect 4 goes on to the next statement with the
+; variables left as they were, as the Altair 4.0 manual says ("a
+; carriage return in response to an INPUT statement will cause execution
+; to continue with the values of the variables in the variable list
+; unchanged"); the same for an empty reply to "??". Dialect 5 reads it
+; as GW-BASIC does: an empty item, 0 or "". An empty item inside a
+; reply ("1," or ",") is 0 or "" in both, as READ has it.
 ;
-; A numeric reply too big for a float, like 1E39, also prints
-; "?REDO FROM START" instead of stopping with an overflow error (see
-; L2B34 and OVERFLOW); dialect 5 prints "Overflow" first, as GW-BASIC
-; does, or traps it when ON ERROR is set. READ keeps the overflow.
+; A numeric reply too big for a float, like 1E39: dialect 5 prints
+; "Overflow", then "?Redo from start", as GW-BASIC's CKOVER does (see
+; L2B34 and OVERFLOW), or traps it when ON ERROR is set. Dialect 4
+; stops with ?OVERFLOW ERROR, as everywhere else (overflow is fatal
+; there, decision "Old/new behaviour switch"). READ keeps the overflow.
 ; INPUT # reads files with its own reader (file.s).
 
 .segment "CODE"
@@ -58,7 +61,6 @@ INPUT:
         jsr     SYNCHR
         jsr     STRPRT
 L2A9E:
-        jsr     ERRDIR
         lda     #$2C
         sta     __INBUF1_START__
 LCAF8:
@@ -75,10 +77,142 @@ LCAF8:
         sec
         jmp     CONTROL_C_TYPED
 @no_cancel:
-        ; An empty reply goes on too: PTRGET picks the numeric or
-        ; string path; L2B34 handles ?REDO for numeric, STRLT2 builds
-        ; "" for string.
+.if DIALECT = 4
+        lda     __INBUF_START__         ; an empty reply: on to the next
+        jeq     DATA                    ; statement, nothing assigned
+.endif
+.if DIALECT = 5
+        jsr     inp_check
+        ldx     #<(__INBUF_START__-1)
+        ldy     #>(__INBUF_START__-1)
+.endif
         jmp     L2ABE
+
+.if DIALECT = 5
+; ----------------------------------------------------------------------------
+; inp_check — GW-BASIC's first pass of INPUT (GWMAIN.ASM, VARLOP): before
+; anything is assigned, check that the reply has one item of the right
+; kind for every variable, and no more. Subscripts are skipped, not
+; worked out. Otherwise ?Redo from start: too few items, too many, or a
+; bad number, and nothing has been assigned. The checks are the ones the
+; second pass (PROCESS_INPUT_LIST) makes, so it can't fail on them.
+; TXTPTR is at the variable list, the reply in INBUF after its ",".
+; ----------------------------------------------------------------------------
+inp_check:
+        lda     TXTPTR
+        sta     @start
+        lda     TXTPTR+1
+        sta     @start+1
+        lda     #<(__INBUF_START__-1)
+        sta     INPTR
+        lda     #>(__INBUF_START__-1)
+        sta     INPTR+1
+@var:   jsr     CHRGOT                  ; the variable: its kind, then
+        jsr     ISLETC                  ; past it
+        jcc     @syn
+        ldx     #0                      ; X: 0 a number, $FF a string
+:       jsr     CHRGET
+        bcc     :-
+        jsr     ISLETC
+        bcs     :-
+        cmp     #'$'
+        bne     :+
+        dex
+        bra     @suffix
+:       cmp     #'%'
+        bne     @paren
+@suffix:
+        jsr     CHRGET
+@paren: cmp     #'('
+        bne     @vdone
+        ldy     #1                      ; depth
+@p:     jsr     CHRGET
+        cmp     #0
+        jeq     @syn
+        cmp     #'"'
+        bne     @popen
+@pq:    jsr     CHRGET                  ; a string in a subscript
+        cmp     #0
+        jeq     @syn
+        cmp     #'"'
+        bne     @pq
+        bra     @p
+@popen: cmp     #'('
+        bne     :+
+        iny
+        bra     @p
+:       cmp     #')'
+        bne     @p
+        dey
+        bne     @p
+        jsr     CHRGET
+@vdone: stx     @kind
+        lda     TXTPTR                  ; the reply's next item
+        sta     TXPSV
+        lda     TXTPTR+1
+        sta     TXPSV+1
+        lda     INPTR
+        sta     TXTPTR
+        lda     INPTR+1
+        sta     TXTPTR+1
+        jsr     CHRGOT
+        jeq     @redo                   ; too few items
+        jsr     CHRGET                  ; past the ","
+        bit     @kind
+        bpl     @num
+        cmp     #'"'
+        bne     @unq
+@q:     jsr     CHRGET                  ; to the closing quote
+        cmp     #0
+        beq     @after
+        cmp     #'"'
+        bne     @q
+        jsr     CHRGET
+        bra     @after
+@unq:   cmp     #0                      ; to a "," or the end
+        beq     @after
+        cmp     #','
+        beq     @after
+        jsr     CHRGET
+        bra     @unq
+@num:   tsx                             ; an overflow asks again, as at
+        inx                             ; L2B34 (A and C are kept for
+        inx                             ; FIN)
+        stx     input_fin_sp
+        jsr     FIN
+        stz     input_fin_sp
+        jsr     CHRGOT
+@after: beq     :+                      ; the item must end the reply
+        cmp     #','                    ; or come before a ","
+        jne     @redo
+:       lda     TXTPTR
+        sta     INPTR
+        lda     TXTPTR+1
+        sta     INPTR+1
+        lda     TXPSV                   ; the next variable
+        sta     TXTPTR
+        lda     TXPSV+1
+        sta     TXTPTR+1
+        jsr     CHRGOT
+        beq     @last
+        cmp     #','
+        jne     @syn
+        jsr     CHRGET
+        jmp     @var
+@last:  lda     (INPTR)                 ; too many items
+        jne     @redo
+        lda     @start
+        sta     TXTPTR
+        lda     @start+1
+        sta     TXTPTR+1
+        rts
+@redo:  pla                             ; RESPERR returns to NEWSTT
+        pla
+        jmp     RESPERR
+@syn:   jmp     SYNERR
+@start: .word   0
+@kind:  .byte   0
+.endif
 
 NXIN:
         jsr     OUTQUES             ; '?'
@@ -123,6 +257,21 @@ PROCESS_INPUT_ITEM:
         jmi     FINDATA             ; READ
         jsr     OUTQUES             ; '?' reprompt for next INPUT var
         jsr     NXIN
+.if DIALECT = 4
+        cmp     #$03                ; Ctrl-C: Break, as at the first "?"
+        bne     :+
+        sec
+        jmp     CONTROL_C_TYPED
+:       lda     __INBUF_START__     ; an empty reply: the rest of the
+        bne     :+                  ; variables are left as they were
+        lda     TXPSV
+        sta     TXTPTR
+        lda     TXPSV+1
+        sta     TXTPTR+1
+        jmp     DATA
+:       ldx     #<(__INBUF_START__-1)
+        ldy     #>(__INBUF_START__-1)
+.endif
         stx     TXTPTR
         sty     TXTPTR+1
 
@@ -135,6 +284,12 @@ INSTART:
         cmp     #$22
         beq     L2B1D
         lda     #$3A                ; ':' as terminator
+.if DIALECT = 5
+        ldx     INPUTFLG            ; INPUT: a ":" is part of the string,
+        bne     :+                  ; as GW-BASIC's FLGINP has it
+        lda     #','
+:
+.endif
         sta     CHARAC
         lda     #$2C                ; ',' as terminator
         clc
@@ -153,29 +308,20 @@ L2B28:
 
 ; ----------------------------------------------------------------------------
 L2B34:
-        ; Empty field on the INPUT path → ?REDO FROM START rather
-        ; than FIN-of-empty-as-0. READ ($98) keeps the legacy
-        ; behavior: DATA items have their own conventions. A still
-        ; holds CHRGET's char (BIT preserves A);
-        ; tax and ldx set N/Z but leave A and C alone, so FIN still
-        ; sees the CHRGET-set "C=0 iff digit" signal it requires.
-        tax
-        bne     @do_fin
-        ldx     INPUTFLG
-        bne     @do_fin
-        jmp     RESPERR
-@do_fin:
+        ; An empty field is 0, as in READ (FIN of nothing). A still
+        ; holds CHRGET's char and C its "C=0 iff digit" signal, which
+        ; FIN needs: tsx and stx leave them alone.
+.if DIALECT = 5
         ; A reply too big for a float, like 1E39, makes FIN jump to
         ; OVERFLOW. For INPUT, leave our SP in input_fin_sp so OVERFLOW
-        ; unwinds to RESPERR and asks again, the same as any other bad
-        ; number, instead of stopping the program. READ keeps ?OVERFLOW
-        ; ldx, tsx and stx leave A
-        ; and C for FIN. SP is never 0 here, since the GOSUB and FOR
-        ; checks keep stack headroom.
+        ; unwinds to RESPERR and asks again, as GW-BASIC's CKOVER does.
+        ; READ, and dialect 4, keep the overflow error. SP is never 0
+        ; here, since the GOSUB and FOR checks keep stack headroom.
         ldx     INPUTFLG
         bne     @fin
         tsx
         stx     input_fin_sp
+.endif
 @fin:
         jsr     FIN
         stz     input_fin_sp
@@ -236,12 +382,14 @@ INPDONE:
         bpl     L2B94               ; INPUT
         jmp     SETDA               ; READ
 L2B94:
+.if DIALECT = 4
         lda     (INPTR)             ; 65C02 zp-indirect
         beq     L2BA1
         lda     #<ERREXTRA
         ldy     #>ERREXTRA
         jmp     STROUT
-L2BA1:
+.endif
+L2BA1:                              ; dialect 5: inp_check has seen to it
         rts
 
 ; ----------------------------------------------------------------------------
@@ -253,9 +401,6 @@ ERRREENTRY:
         .byte   "?REDO FROM START"
         .byte   $0D,$0A,$00
 .else
-ERREXTRA:
-        .byte   "?Extra ignored"
-        .byte   $0D,$0A,$00
 ERRREENTRY:
         .byte   "?Redo from start"
         .byte   $0D,$0A,$00

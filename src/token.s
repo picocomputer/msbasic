@@ -105,6 +105,7 @@ UNFNC:
         keyword_addr "MKS$", MKS_FN
         keyword_addr "CVI", CVI_FN
         keyword_addr "CVS", CVS_FN
+        keyword_addr "CINT", CINT_FN
         ; MKD$ and CVD come with double precision; until then they are
         ; reserved, and a Syntax error, so a type-in that uses them stops.
         keyword_addr "MKD$", SYNERR

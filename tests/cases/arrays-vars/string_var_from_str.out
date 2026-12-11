@@ -1,19 +1,13 @@
 [ 3.1415] 3.14
-
 OK
  123 
 AFTER PRINT[ 5]
-
 OK
 B$ C$[ 77][ 9]
-
 OK
 CONCAT[ 400 1]
-
 OK
 EQUAL 0 
-
 OK
 COPIED[ 12][ 34]
-
 OK

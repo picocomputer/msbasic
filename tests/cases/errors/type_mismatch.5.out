@@ -1,51 +1,38 @@
 STRING TO NUMBER
-
 Type mismatch
 Ok
 NUMBER TO STRING
-
 Type mismatch
 Ok
 ADD
-
 Type mismatch
 Ok
 COMPARE
-
 Type mismatch
 Ok
 LEN
-
 Type mismatch
 Ok
 SQR
-
 Type mismatch
 Ok
 STR$
-
 Type mismatch
 Ok
 VAL
-
 Type mismatch
 Ok
 MID$
-
 Type mismatch
 Ok
 CHR$
-
 Type mismatch
 Ok
 INTEGER VAR
-
 Type mismatch
 Ok
 ARRAY
-
 Type mismatch
 Ok
-
 Type mismatch in 20
 Ok

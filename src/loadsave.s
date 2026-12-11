@@ -221,10 +221,12 @@ lsav_load_chrin:
         plx                            ; byte we just computed survives
         rts
 
-@too_long:
+@too_long:                             ; GW-BASIC's LBOERR
+        ldx     #ERR_LBO
+        bra     lsav_load_err          ; STKINI in ERROR resets SP
 @read_err:
         ldx     #ERR_DEVIO
-        bra     lsav_load_err          ; STKINI in ERROR resets SP
+        bra     lsav_load_err
 
 @eof:
         ; A last line with no newline ends here: give INLIN its CR
@@ -254,6 +256,7 @@ lsav_load_chrin:
         lda     #>CHRIN
         sta     getln_vec+1
         lsr     Z14
+        jsr     CRDONZ
         lda     #<QT_OK
         ldy     #>QT_OK
         jsr     STROUT

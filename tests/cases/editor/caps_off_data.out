@@ -2,9 +2,7 @@
 20 READ A$,B$,C$,D$:PRINT A$;"|";B$;"|";C$;"|";D$
 30 REM Rem Kept
 40 X = 1:PRINT "x";X
-
 Ok
 ABC|Def|GHI|MIXED CASE
 x 1 
-
 Ok

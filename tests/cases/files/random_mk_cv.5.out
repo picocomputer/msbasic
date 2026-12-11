@@ -21,35 +21,24 @@ LONGER STRINGS: 300  2.5
 FRACTIONS: 3 -3  7  0 
 CVI OF BYTES: 32767 -32768  1 
  2  4 
-
 Ok
-
 Illegal function call
 Ok
-
 Illegal function call
 Ok
-
 Illegal function call
 Ok
-
 Overflow
 Ok
-
 Overflow
 Ok
-
 Overflow
 Ok
-
 Type mismatch
 Ok
-
 Type mismatch
 Ok
-
 Type mismatch
 Ok
-
 Type mismatch
 Ok

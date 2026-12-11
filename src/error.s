@@ -1,10 +1,15 @@
 ; The error messages, one table for every dialect: GW-BASIC's numbers and
 ; GW-BASIC's words, as the GW-BASIC 1983 source (GWDATA.ASM, ERRTAB) has
-; them; 29-30 and 68-76 as the GW-BASIC 3.2x User's Guide, Appendix A has
+; them; 29-30 and 68-75 as the GW-BASIC 3.2x User's Guide, Appendix A has
 ; them. Dialect 5 prints the words as they are here. Dialect 4 prints
 ; them in upper case, the old way: "?SYNTAX ERROR".
-; A number missing here (28, 31-49, 56, 59, 60, 65, 77 up) is
-; "Unprintable error", as in GW-BASIC.
+; Only errors some build raises, or a later step will (26, 29, 30), have
+; words. A number missing here (24, 25, 27, 28, 31-49, 51, 56, 59, 60,
+; 65, 69-73, 76 up) is "Unprintable error", as in GW-BASIC. Left out:
+; 24, 25, 27 and 69 (no COM or LPT devices), 70-72 (the RIA reports
+; write-protect and not-ready as 75 and 68), 51 (GW-BASIC never raises
+; it), 73 (no feature stubs), 76 (the RIA reports a missing path as
+; ENOENT, 53).
 
 init_error_table
 
@@ -29,16 +34,12 @@ define_error ERR_UNDEFFN,    18, "Undefined user function"
 define_error ERR_NORESUME,   19, "No RESUME"
 define_error ERR_RESUMEWO,   20, "RESUME without error"
 define_error ERR_UNPRINT,    21, "Unprintable error"
-define_error ,               22, "Missing operand"
-define_error ,               23, "Line buffer overflow"
-define_error ,               24, "Device Timeout"
-define_error ,               25, "Device Fault"
+define_error ERR_MISSOP,     22, "Missing operand"
+define_error ERR_LBO,        23, "Line buffer overflow"
 define_error ,               26, "FOR Without NEXT"
-define_error ,               27, "Out of Paper"
 define_error ,               29, "WHILE without WEND"
 define_error ,               30, "WEND without WHILE"
 define_error ERR_FIELDOV,    50, "FIELD overflow"
-define_error ,               51, "Internal error"
 define_error ERR_BADFILENUM, 52, "Bad file number"
 define_error ERR_NOTFOUND,   53, "File not found"
 define_error ERR_BADMODE,    54, "Bad file mode"
@@ -52,13 +53,7 @@ define_error ERR_BADNAME,    64, "Bad file name"
 define_error ERR_DIRECTFILE, 66, "Direct statement in file"
 define_error ERR_TOOMANY,    67, "Too many files"
 define_error ERR_DEVUNAVAIL, 68, "Device Unavailable"
-define_error ,               69, "Communication buffer overflow"
-define_error ,               70, "Permission Denied"
-define_error ,               71, "Disk not Ready"
-define_error ,               72, "Disk media error"
-define_error ,               73, "Advanced Feature"
 define_error ERR_RENAME,     74, "Rename across disks"
 define_error ERR_ACCESS,     75, "Path/File access error"
-define_error ,               76, "Path not found"
 
 end_error_table

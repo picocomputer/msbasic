@@ -306,7 +306,8 @@ L2D31:
 L2D36:
         jmp     FIN
 L2D39:
-        jsr     ISLETC
+        beq     MOERR           ; the statement ends where an operand
+        jsr     ISLETC          ; should be (GW-BASIC's MOERR)
         bcs     FRM_VARIABLE
         cmp     #$2E
         beq     L2D36
@@ -394,6 +395,9 @@ SYNCHR:    ; XXX all CBM code calls SYNCHR instead of CHKCOM
 ; ----------------------------------------------------------------------------
 SYNERR:
         ldx     #ERR_SYNTAX
+        .byte   $2C             ; BIT abs: skip the next ldx
+MOERR:
+        ldx     #ERR_MISSOP
         jmp     ERROR
 ; ----------------------------------------------------------------------------
 MIN:
