@@ -404,7 +404,7 @@ L2D74:
         jmp     L31F3
 L2D7B:
         cmp     #$FF            ; a function: $FF, then its token
-        bne     PARCHK
+        bne     L2D7C
         jsr     CHRGET
         cmp     #TOKEN_ERR
         beq     ERR_FN
@@ -481,11 +481,25 @@ ERR_FN:
         ldy     ERRNUM
         jsr     SNGFLT
         jmp     CHRGET
+L2D7C:
+        cmp     #LINCON         ; a line number (IF ERL=100)
+        jne     PARCHK
+LINCON_EL:
+        ldy     #1
+        lda     (TXTPTR),y
+        tax
+        iny
+        lda     (TXTPTR),y
+        pha
+        jsr     ADDON           ; at its last byte
+        pla
+        bra     uint_el
 ERL_FN:
         lda     ERRLIN+1
+        ldx     ERRLIN
+uint_el:                        ; A,X (high, low) as a number; CHRGET
         sta     FAC+1
-        lda     ERRLIN
-        sta     FAC+2
+        stx     FAC+2
         ldx     #$90
         sec
         jsr     FLOAT2

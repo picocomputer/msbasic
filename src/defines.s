@@ -40,6 +40,14 @@ SPACE_FOR_GOSUB     := $20
 CR                  := 13
 LF                  := 10
 
+; A line number in a program line, where one follows GOTO, GOSUB, THEN
+; and the like, is kept as this byte and the number's 2 bytes, low byte
+; first (GW-BASIC's LINCON, GWMAIN.ASM 1243-1290). The 2 bytes can be
+; anything, 0, ":" and '"' too, so whatever walks the text steps over
+; all 3. The main loop drops the byte from a typed line, so it is found
+; nowhere else in a program.
+LINCON              := $0E
+
 ; Floating point and var size in bytes. A number is 4 bytes: an
 ; exponent byte and a 24-bit mantissa whose top bit holds the sign
 ; when stored (Microsoft's 6-digit format, upstream CONFIG_SMALL).

@@ -119,7 +119,10 @@ RUN:
         bne     L27CF
         jmp     SETPTRS
 L27CF:
-        jcs     RUNFILE         ; not a line number, so a file name
+        bcc     :+
+        cmp     #LINCON
+        jne     RUNFILE         ; not a line number, so a file name
+:
         jsr     CLEARC
         jmp     L27E9
 
@@ -241,7 +244,8 @@ L2852:
         rts
 
 ; ----------------------------------------------------------------------------
-; SCAN AHEAD TO NEXT ":" OR EOL
+; SCAN AHEAD TO NEXT ":" OR EOL, OUTSIDE QUOTES; A LINE NUMBER'S 2
+; BYTES (LINCON) ARE STEPPED OVER. Y = THE OFFSET OF THE ":" OR THE 0.
 ; ----------------------------------------------------------------------------
 DATAN:
         ldx     #$3A
@@ -263,8 +267,12 @@ L2866:
         beq     L2852
         iny
         cmp     #$22
-        bne     L2866; new: cont is faster
         beq     L285E
+        cmp     #LINCON         ; over a line number's 2 bytes
+        bne     L2866
+        iny
+        iny
+        bra     L2866
 
 ; ----------------------------------------------------------------------------
 ; "IF" STATEMENT
@@ -311,8 +319,8 @@ L2884:
 ; Each ELSE matches the closest IF before it that has none (GW-BASIC's
 ; FALSIF): every IF passed on the way needs an ELSE of its own. The
 ; search looks at the start of each statement for ELSE (behind its
-; hidden ":"), counts IFs, steps over a function's second byte, and
-; never looks inside quotes, a remark or DATA's items, which hold bytes
+; hidden ":"), counts IFs, steps over a function's second byte and a
+; line number's 2 bytes (LINCON), and never looks inside quotes, a remark or DATA's items, which hold bytes
 ; as typed.
 ; ----------------------------------------------------------------------------
         ldx     #$01            ; the ELSEs to pass, the last one ours
@@ -326,6 +334,8 @@ L2884:
         beq     @quote
         cmp     #$FF
         beq     @fn
+        cmp     #LINCON
+        beq     @lc
         cmp     #TOKEN_IF
         beq     @if
         cmp     #TOKEN_DATA
@@ -338,6 +348,7 @@ L2884:
         beq     @eol
         iny
         bra     @rem
+@lc:    iny                     ; a line number's 2 bytes
 @fn:    iny
         bra     @scan
 @if:    inx
@@ -384,8 +395,10 @@ L288D:
         jsr     CHRGOT
 L2890:
         beq     L2896                   ; ":" or the end
-        bcs     L2895
-        jmp     GOTO
+        bcc     L2894                   ; a line number, as digits
+        cmp     #LINCON                 ; or as the cruncher keeps it
+        bne     L2895
+L2894:  jmp     GOTO
 L2895:
         jmp     EXECUTE_STATEMENT
 L2896:

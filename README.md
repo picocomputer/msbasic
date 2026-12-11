@@ -319,14 +319,21 @@ line their letters are ordinary text.
    first line if not given) as `new` (10), `new`+`increment` (10), and so
    on. The line numbers after `GOTO`, `GOSUB`, `THEN`, `ELSE`,
    `RESTORE`, `RESUME`, `RUN`, `LIST`, `RETURN`, `ON ... GOTO`/`GOSUB`
-   lists and `ERL` comparisons change with them; `ON ERROR GOTO 0` keeps
-   its 0. A number that names no line is left as it is, with `Undefined
+   lists and the number just after `ERL` and a comparison (`ERL=100`,
+   not `100=ERL`, and not the `1` of `ERL=100+1`) change with them;
+   `ON ERROR GOTO 0` (or `GO TO 0`) keeps its 0. A number that names no line is left as it is, with `Undefined
    line n in m`. Renumbering that would change the order of the lines or
    go past 65529 is an Illegal function call, before anything changes.
-   As line numbers are kept as text in the program, a line can grow: a
-   line that would pass 255 bytes is "Line buffer overflow", and a
-   program that would not fit "Out of memory", again before anything
-   changes.
+   Those line numbers are kept in the program as 2-byte numbers, as
+   GW-BASIC keeps them, so `RENUM` changes them where they are: no line
+   changes length and nothing moves. `LIST` and `SAVE` write them in
+   plain decimal, so `GOTO 0010` lists as `GOTO 10`; a number past 65529
+   or with a fraction stays as it was typed. A line that `LIST`s in 255
+   characters or fewer and would list longer once its line numbers gain
+   digits is "Line buffer overflow", before anything changes, as `LOAD`
+   could not read it back from a `SAVE`d file. A byte 14 (`CHR$(14)`)
+   typed or read from a file is dropped from the line, even in a string,
+   as the program uses that byte to mark a line number.
  - `DELETE n`, `DELETE n-m`, `DELETE -n` and `DELETE n-` remove lines. The
    last line named must exist, else Illegal function call.
  - `.` is the current line in `LIST`, `DELETE`, `AUTO` and `RENUM`: the
@@ -340,8 +347,7 @@ line their letters are ordinary text.
 
 `DELETE` and `MERGE` clear the variables, as entering a line does.
 `RENUM` keeps them, and open files, `FOR` and `GOSUB`, the `READ` place
-and `ON ERROR`, as GW-BASIC's does; a string that was a literal in the
-program is copied to string space first. After `RENUM`, `CONT` goes on
+and `ON ERROR`, as GW-BASIC's does. After `RENUM`, `CONT` goes on
 in dialect 5 (GW-BASIC) and is "Can't continue" in dialect 4 (the Altair
 manual: no `CONT` after the program is changed).
 

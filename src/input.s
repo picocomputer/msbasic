@@ -150,7 +150,14 @@ inp_check:
         cmp     #'"'
         bne     @pq
         bra     @p
-@popen: cmp     #'('
+@popen: cmp     #LINCON                 ; over a line number's 2 bytes
+        bne     :+
+        phy                             ; (ERL=100 in a subscript)
+        ldy     #2
+        jsr     ADDON
+        ply
+        bra     @p
+:       cmp     #'('
         beq     :+
         cmp     #'['
         bne     :++

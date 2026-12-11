@@ -1,9 +1,9 @@
  10 :X<T><F>(1)<T><F>("A")
  20 :<T> 1 :<T>R
- 30 :<T> X <T> 10 :<T> 20
+ 30 :<T> X <T> <L 10 > :<T> <L 20 >
  40 :X<T>&HDEF<T>&HEND
  50 :<T> FRE,ELSE,'Q
  60 :<T>$<T>"N":X<T><F><T><F>
- 70 :<T> SUB 10:<T> <T> 10
+ 70 :<T> SUB <L 10 >:<T> <T> <L 10 >
  80 :<T><T>1)C<F>K TIME$ C<T>T
 OK

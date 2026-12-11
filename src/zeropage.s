@@ -134,7 +134,6 @@ fn_blk:        .res 1   ; and where the first is (SP-1)
 FNSTK:         .res 1   ; every FN entry on the stack, linked, newest
                         ; first, 0 = none: GARBAG's roots
 fn_sdsc:       .res 3   ; a string argument's descriptor, made its own
-rel_ptr:       .res 2   ; RENUM: a pointer that follows the program
 val_end:       .res 2   ; the byte VAL zeroed after its string, high
 val_byte:      .res 1   ; byte 0 = none: an error puts it back
 .if DIALECT = 5

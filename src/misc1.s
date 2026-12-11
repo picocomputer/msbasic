@@ -3,7 +3,12 @@
 ; ----------------------------------------------------------------------------
 ; CONVERT LINE NUMBER
 ; ----------------------------------------------------------------------------
+; Entered as after CHRGET. Takes the digits of a line number, or a
+; LINCON's binary number (the cruncher's), and returns A and the flags
+; from CHRGET after it. X and Y are changed.
 LINGET:
+        bcs     linget_nd
+LINGET0:
         ldx     #$00              ; sets Z=1 in addition to zeroing
         stx     LINNUM            ; LINNUM/LINNUM+1; the Z=1 is
         stx     LINNUM+1          ; load-bearing — see program.s:497
@@ -44,6 +49,19 @@ L28BE:
 L28EC:
         jsr     CHRGET
         jmp     L28BE
+linget_nd:
+        cmp     #LINCON
+        beq     :+
+        sec                     ; not a number: LINNUM = 0, Z=1, C=1
+        bra     LINGET0
+:       ldy     #1
+        lda     (TXTPTR),y
+        sta     LINNUM
+        iny
+        lda     (TXTPTR),y
+        sta     LINNUM+1
+        jsr     ADDON           ; at the number's last byte
+        jmp     CHRGET
 
 ; ----------------------------------------------------------------------------
 ; "LET" STATEMENT

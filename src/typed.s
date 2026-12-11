@@ -343,7 +343,17 @@ auto_typed:
         tya
         bne     :-
         stz     auto_len
-@done:  ldx     #<(__INBUF_START__-1)
+@done:  ldx     #0                      ; drop any LINCON byte typed (or
+        ldy     #0                      ; in a file), so the program holds
+@strip: lda     __INBUF_START__,x       ; none but the cruncher's
+        inx
+        cmp     #LINCON
+        beq     @strip
+        sta     __INBUF_START__,y
+        iny
+        cmp     #0
+        bne     @strip
+        ldx     #<(__INBUF_START__-1)
         ldy     #>(__INBUF_START__-1)
         rts
 
@@ -570,31 +580,19 @@ typed_crunch:
 ; are numbered from new (default 10) by increment (default 10). If that
 ; would put a line before one that is not renumbered, or number a line
 ; past 65529, or the increment is 0: Illegal function call, before
-; anything changes. Line numbers in the program change wherever
-; GW-BASIC's cruncher takes a number as a line number (LINRES,
-; GWMAIN.ASM 1189-1213): after GOTO, GOSUB, THEN, ELSE, RESTORE, RESUME,
-; RUN, LIST, RETURN and ERL, and on through a list (ON n GOTO a,b and
-; ERL=n) until a word or a name; ON ERROR GOTO 0 keeps its 0 (SCCLIN,
-; 3247-3256). A number that names no line stays as it is, and
-; "Undefined line n in m" is printed, m the line's number before RENUM
-; (GW-BASIC scans before it renumbers).
-;
-; This port keeps line numbers in a line as text, as Altair BASIC does,
-; so a line can grow or shrink. A dry pass first works out every line's
-; new length: a line that would pass 255 bytes is Line buffer overflow,
-; and a program that would not fit Out of memory, both before anything
-; changes. Then the program and the variables move up by the most it
-; ever grows, and each line is rebuilt in KBUF and copied down to its
-; place; the variables follow it down.
-; Variables, open files, FOR and GOSUB and the READ place are kept, as
-; GW-BASIC's RESEQ keeps them (it ends at STPRDY, with no RUNC). Every
-; pointer into the program follows its text (rel_walk): DEF FN's, READ's,
-; ON ERROR's, RESUME's, CONT's, those in FOR and GOSUB, and every string
-; variable or array element whose text lies in the program (A$="X", READ),
-; which keeps pointing there, as in GW-BASIC (whose RESEQ moves no text)
-; and so costs no string space. CONT: dialect 5 goes on (GW-BASIC's RESEQ leaves OLDTXT);
-; dialect 4 cannot ("execution cannot continue if the program was
-; modified during the break", Altair 4.0 manual, CONT).
+; anything changes. Line buffer overflow, also before anything changes,
+; if a line that LISTs in 255 bytes or fewer would list longer (its line
+; numbers gain digits): SAVE would write a line LOAD cannot read back.
+; Every line number in the program changes: the
+; cruncher keeps each as LINCON and 2 bytes (PARSE_INPUT_LINE says
+; where), so each is patched where it is and nothing moves. A number
+; that names no line stays as it is, and "Undefined line n in m" is
+; printed, m the line's number before RENUM (GW-BASIC scans before it
+; renumbers). Variables, open files, FOR and GOSUB and the READ place are
+; kept, as GW-BASIC's RESEQ keeps them (it ends at STPRDY, with no RUNC).
+; CONT: dialect 5 goes on (GW-BASIC's RESEQ leaves OLDTXT); dialect 4
+; cannot ("execution cannot continue if the program was modified during
+; the break", Altair 4.0 manual, CONT).
 ; ------------------------------------------------------------
 ren_nn:         .word   0       ; the first new number
 ren_mm:         .word   0       ; lines from this one are renumbered
@@ -602,40 +600,10 @@ ren_inc:        .word   0
 ren_cur:        .word   0       ; ren_find: the new number so far
 ren_val:        .word   0       ; a line number in the text
 ren_new:        .word   0       ; ... and what it becomes
-ren_lnum:       .word   0       ; the line being rebuilt, as it was
-ren_grow:       .word   0       ; growth of the lines so far
-ren_max:        .word   0       ; the most it grows at any line
-gap_lo:         .word   0       ; rebuilt lines end here; the lines not
-gap_hi:         .word   0       ; yet rebuilt start here
-ren_prt:        .byte   0       ; 0: the dry pass; 1: rebuild
-ren_ok:         .byte   0       ; 1: a number here is a line number
-ren_eg:         .byte   0       ; 1: after ERROR; 2: after ERROR GOTO
-ren_go:         .byte   0       ; 1: after GO (GO TO, GO SUB)
-ren_ovf:        .byte   0       ; not 0: the rebuilt line is too long
-ren_old:        .byte   0       ; the old line's length
-ren_ys:         .byte   0
-ren_ye:         .byte   0
-ren_xs:         .byte   0
-ren_tok:        .byte   0
-ren_big:        .byte   0       ; 1: digits past 65529, no line number
-ren_pg:         .word   0       ; the most a line has grown part way
-ren_gb:         .word   0       ; ren_grow before the line
-rel_mode:       .byte   0       ; rel_walk: 0 move up, 1 find, 2 set
-rel_on:         .byte   0       ; bit 7: ren_put follows the pointers
-rel_lo:         .word   0       ; pointers up to here are done
-rel_hi:         .word   0       ; the rebuild's old address
-rel_v:          .word   0       ; ... and where it goes
-rel_tgt:        .word   0       ; the next table entry the rebuild meets
-rel_hn:         .byte   0       ; entries in the heap
-rel_tn:         .byte   0       ; entries in the table
-rel_i:          .byte   0       ; entries the rebuild has reached
-rel_sz:         .byte   0       ; rel_sift: the heap's size
-rel_val:        .word   0
-rel_ovt:        .word   0       ; VARTAB and ARYTAB before RENUM
-rel_oat:        .word   0
-rel_d:          .word   0
-rel_ae:         .word   0       ; rel_walk: the end of an array
-rel_y:          .byte   0       ; rel_do: the offset of the word
+ren_lnum:       .word   0       ; the line it is in, as it was
+ren_len:        .word   0       ; a line's listed length
+ren_lim:        .byte   0       ; ... the most after RENUM, $FF + 256 *
+                                ; this
 
 RENUM:
         php
@@ -704,13 +672,13 @@ RENUM:
         sta     ren_cur+1
 @count: ldy     #1
         lda     (HIGHDS),y
-        beq     @dry                    ; no lines
+        beq     @chk                    ; no lines
         tax
         lda     (HIGHDS)
         sta     HIGHDS
         stx     HIGHDS+1
         lda     (HIGHDS),y
-        beq     @dry                    ; that was the last
+        beq     @chk                    ; that was the last
         clc
         lda     ren_cur
         adc     ren_inc
@@ -726,96 +694,93 @@ RENUM:
         bcc     @count
 @fc:    jmp     IQERR
 
-@dry:   stz     ren_prt
-        stz     gap_lo+1                ; no gap: the walk never jumps
-        lda     #<(__TXTTAB_START__+1)
-        sta     HIGHTR
+@chk:   lda     #<(__TXTTAB_START__+1)  ; no line may list past 255 bytes
+        sta     HIGHTR                  ; that did not before: LOAD could
+                                        ; not read it back
         lda     #>(__TXTTAB_START__+1)
         sta     HIGHTR+1
-        jsr     ren_pass
-        clc                             ; room for the program and the
-        lda     STREND                  ; variables to move up
-        adc     ren_max
-        tax
-        lda     STREND+1
-        adc     ren_max+1
-        bcs     @om
-        cpx     FRETOP
-        sbc     FRETOP+1
-        bcc     @move
-@om:    jmp     MEMERR
+@cl:    ldy     #1
+        lda     (HIGHTR),y
+        beq     @go
+        jsr     ren_listlen
+        lda     ren_len+1               ; a line that lists past 255
+        beq     :+                      ; bytes already may grow
+        lda     #$FF
+:       sta     ren_lim
+        ldy     #2                      ; the line's own number
+        lda     (HIGHTR),y
+        sta     ren_val
+        iny
+        lda     (HIGHTR),y
+        sta     ren_val+1
+@cs:    phy
+        jsr     ren_grow
+        ply
+@cs2:   iny
+        lda     (HIGHTR),y
+        beq     @cend
+        cmp     #LINCON
+        bne     @cs2
+        iny
+        lda     (HIGHTR),y
+        sta     ren_val
+        iny
+        lda     (HIGHTR),y
+        sta     ren_val+1
+        bra     @cs
+@cend:  lda     #$FF                    ; $FF to $FFFF
+        cmp     ren_len
+        lda     ren_lim
+        sbc     ren_len+1
+        bcs     :+
+        ldx     #ERR_LBO
+        jmp     ERROR
+:       jsr     ren_nextl
+        bra     @cl
 
-@move:  lda     VARTAB
-        sta     rel_ovt
-        lda     VARTAB+1
-        sta     rel_ovt+1
-        lda     ARYTAB
-        sta     rel_oat
-        lda     ARYTAB+1
-        sta     rel_oat+1
-        lda     ren_max
-        ora     ren_max+1
-        beq     @moved0
-        lda     STREND                  ; INDEX = the end of the arrays,
-        sta     INDEX                   ; DEST = where it moves to
-        clc
-        adc     ren_max
-        sta     DEST
-        lda     STREND+1
-        sta     INDEX+1
-        adc     ren_max+1
-        sta     DEST+1
-@up:    lda     INDEX
-        cmp     #<(__TXTTAB_START__+1)
-        bne     :+
-        lda     INDEX+1
-        cmp     #>(__TXTTAB_START__+1)
-        beq     @moved
-:       lda     INDEX
-        bne     :+
-        dec     INDEX+1
-:       dec     INDEX
-        lda     DEST
-        bne     :+
-        dec     DEST+1
-:       dec     DEST
-        lda     (INDEX)
-        sta     (DEST)
-        bra     @up
-@moved0:
-        lda     #<(__TXTTAB_START__+1)
-        sta     DEST
-        lda     #>(__TXTTAB_START__+1)
-        sta     DEST+1
-@moved: lda     DEST                    ; the lines start here now
+@go:    lda     #<(__TXTTAB_START__+1)  ; every line number in the text
         sta     HIGHTR
-        lda     DEST+1
+        lda     #>(__TXTTAB_START__+1)
         sta     HIGHTR+1
-        ldx     #VARTAB                 ; the variables too
-        jsr     ren_addmax
-        ldx     #ARYTAB
-        jsr     ren_addmax
-        ldx     #STREND
-        jsr     ren_addmax
-        stz     rel_mode                ; the pointers too
-        jsr     rel_walk
-        lda     HIGHTR                  ; the first the rebuild meets
-        sec
-        sbc     #1
-        sta     rel_hi
-        sta     rel_lo
-        lda     HIGHTR+1
-        sbc     #0
-        sta     rel_hi+1
-        sta     rel_lo+1
-        jsr     rel_first
-        lda     #$80
-        sta     rel_on
-        inc     ren_prt
-        jsr     ren_pass
-        stz     rel_on
-        stz     gap_lo+1                ; the walk below never jumps
-        lda     ren_nn                  ; number the lines
+@line:  ldy     #1
+        lda     (HIGHTR),y
+        beq     @hdrs
+        iny
+        lda     (HIGHTR),y
+        sta     ren_lnum
+        iny
+        lda     (HIGHTR),y
+        sta     ren_lnum+1
+@scan:  iny                             ; only line numbers hold LINCON
+        lda     (HIGHTR),y
+        beq     @nextl
+        cmp     #LINCON
+        bne     @scan
+        iny
+        lda     (HIGHTR),y
+        sta     ren_val
+        iny
+        lda     (HIGHTR),y
+        sta     ren_val+1
+        phy
+        jsr     ren_find
+        ply
+        bcc     @undef
+        lda     ren_new+1
+        sta     (HIGHTR),y
+        dey
+        lda     ren_new
+        sta     (HIGHTR),y
+        iny
+        bra     @scan
+@undef: phy
+        jsr     ren_undef
+        ply
+        bra     @scan
+@nextl: jsr     ren_nextl
+        bra     @line
+
+@hdrs:  lda     ren_nn                  ; then the lines' own numbers
         sta     ren_cur
         lda     ren_nn+1
         sta     ren_cur+1
@@ -837,1039 +802,107 @@ RENUM:
         jsr     ren_step
 @nexth: jsr     ren_next
         bra     @hdr
-@done:  jsr     LE33D                   ; links
+@done:
 .if DIALECT = 4
         stz     OLDTEXT+1               ; Altair: no CONT after a change
 .endif
-        sec                             ; FOR's variables have moved by
-        lda     VARTAB                  ; rel_d = VARTAB - its old place
-        sbc     rel_ovt
-        sta     rel_d
-        lda     VARTAB+1
-        sbc     rel_ovt+1
-        sta     rel_d+1
-        ldx     SAVSTK
-@for:   lda     STACK+1,x
-        cmp     #TOKEN_GOSUB
-        bne     :+
-        txa                             ; GOSUB: 5 bytes and the return
-        adc     #7-1                    ; to NEWSTT under them (C=1)
-        bra     @nfr
-:       cmp     #TOKEN_FOR
-        bne     @fordone
-        lda     STACK+2,x               ; its variable
-        cmp     rel_ovt
-        lda     STACK+3,x
-        sbc     rel_ovt+1
-        bcc     @nfor
-        lda     STACK+2,x
-        cmp     rel_oat
-        lda     STACK+3,x
-        sbc     rel_oat+1
-        bcs     @nfor
-        clc
-        lda     STACK+2,x
-        adc     rel_d
-        sta     STACK+2,x
-        lda     STACK+3,x
-        adc     rel_d+1
-        sta     STACK+3,x
-@nfor:  txa
-        clc
-        adc     #BYTES_PER_FRAME
-@nfr:   bcs     @fordone
-        tax
-        bra     @for
-@fordone:
         jmp     RESTART
 
-; ren_addmax — the word at X (zero page) += ren_max.
-ren_addmax:
-        clc
-        lda     0,x
-        adc     ren_max
-        sta     0,x
-        lda     1,x
-        adc     ren_max+1
-        sta     1,x
-        rts
-
-; ------------------------------------------------------------
-; rel_walk — each pointer that follows the program text: READ's place,
-; ON ERROR's line, RESUME's statement, CONT's, every DEF FN's text, every
-; string variable's and string array element's text, the string
-; temporaries still held (a function that ignores its string argument
-; keeps one until STOP, END or an error), and the text places in FOR and
-; GOSUB frames above SAVSTK. rel_mode says what is done with its value
-; (rel_do). A typed command runs RENUM, so no FN call is live (ERROR and
-; STKINI drop them).
-;
-; The rebuild relocates them a batch at a time. A walk gathers the
-; RELK least pointers above rel_lo into a heap (as a multiset: a value
-; equal to the greatest is left out), which is sorted into a table
-; (rel_tab). As the rebuild reaches each, rel_hook notes where it goes;
-; once it has reached them all, one walk sets every pointer from rel_lo
-; to there (a binary search), every pointer up to the rebuild's place
-; (bytes it skipped) to the place it puts the next byte, and gathers the
-; next batch. So there are about pointers / RELK walks, not one walk
-; for each pointer.
-; rel_first — the first batch: the least pointers above rel_lo.
-; rel_win — the batch is reached: set its pointers, gather the next.
-; ------------------------------------------------------------
-RELK    = 42                            ; 6 * 42 bytes of INBUF, free
-rel_hlo = __INBUF_START__               ; once a typed command runs:
-rel_hhi = rel_hlo+RELK                  ; the heap,
-rel_olo = rel_hhi+RELK                  ; the table's old addresses,
-rel_ohi = rel_olo+RELK
-rel_nlo = rel_ohi+RELK                  ; and its new ones
-rel_nhi = rel_nlo+RELK
-.assert rel_nhi+RELK <= __INBUF_START__+__INBUF_SIZE__, error, "RELK"
-rel_zp: .byte   DATPTR, TRAPPTR, ERRTXT, OLDTEXT
-rel_zp_end:
-
-rel_first:
-        lda     #1
-        bra     :+
-rel_win:
-        lda     #2
-:       sta     rel_mode
-        stz     rel_hn
-        jsr     rel_walk
-        lda     rel_hi                  ; done up to the rebuild's place
-        sta     rel_lo
-        lda     rel_hi+1
-        sta     rel_lo+1
-        ldx     rel_hn                  ; heapsort: the greatest to the end
-@sort:  cpx     #2
-        bcc     @sorted
-        dex
-        lda     rel_hlo,x
-        sta     rel_val
-        lda     rel_hhi,x
-        sta     rel_val+1
-        lda     rel_hlo
-        sta     rel_hlo,x
-        lda     rel_hhi
-        sta     rel_hhi,x
-        stx     rel_sz
-        phx
-        jsr     rel_sift
-        plx
-        bra     @sort
-@sorted:
-        ldx     rel_hn                  ; the table
-        stx     rel_tn
-        stz     rel_i
-        lda     #$FF
-        sta     rel_tgt
-        sta     rel_tgt+1
-        dex
-        bmi     @rts
-:       lda     rel_hlo,x
-        sta     rel_olo,x
-        lda     rel_hhi,x
-        sta     rel_ohi,x
-        dex
-        bpl     :-
-        lda     rel_olo
-        sta     rel_tgt
-        lda     rel_ohi
-        sta     rel_tgt+1
-@rts:   rts
-
-; rel_sift — rel_val into the heap from its root down; rel_sz entries.
-rel_sift:
-        ldx     #0
-@sd:    txa                             ; its first child
-        asl     a
-        inc     a
-        cmp     rel_sz
-        bcs     @place
-        tay
-        iny
-        cpy     rel_sz
-        bcs     @one
-        lda     rel_hlo-1,y             ; the greater child
-        cmp     rel_hlo,y
-        lda     rel_hhi-1,y
-        sbc     rel_hhi,y
-        bcc     @use
-@one:   dey
-@use:   lda     rel_val                 ; at least as great: here
-        cmp     rel_hlo,y
-        lda     rel_val+1
-        sbc     rel_hhi,y
-        bcs     @place
-        lda     rel_hlo,y
-        sta     rel_hlo,x
-        lda     rel_hhi,y
-        sta     rel_hhi,x
-        tya
+; ren_nextl — HIGHTR to the next line.
+ren_nextl:
+        lda     (HIGHTR)
         tax
-        bra     @sd
-@place: lda     rel_val
-        sta     rel_hlo,x
-        lda     rel_val+1
-        sta     rel_hhi,x
-        rts
-
-rel_walk:
-        stz     rel_ptr+1
-        ldx     #rel_zp_end-rel_zp-1
-:       lda     rel_zp,x
-        sta     rel_ptr
-        phx
-        ldy     #0
-        jsr     rel_do
-        plx
-        dex
-        bpl     :-
-        ldx     #TEMPST                 ; the string temporaries held
-@t:     cpx     TEMPPT
-        bcs     @tdone
-        stx     rel_ptr
-        phx
         ldy     #1
-        jsr     rel_do
-        plx
-        inx
-        inx
-        inx
-        bra     @t
-@tdone:
-        lda     VARTAB                  ; the simple variables: a function's
-        ldx     VARTAB+1                ; name has bit 7 set in its first
-@v:     sta     rel_ptr                 ; byte, and bit 5 there or bit 7
-        stx     rel_ptr+1               ; clear in the second (var.s); a
-        cpx     ARYTAB+1                ; string's has bit 7 clear in the
-        bne     :+                      ; first and set in the second
-        cmp     ARYTAB
-        beq     @arys
-:       ldy     #1
-        lda     (rel_ptr)
-        bpl     @str
-        and     #$20
-        bne     @fn
-        lda     (rel_ptr),y
-        bmi     @vnext                  ; an integer
-@fn:    ldy     #2                      ; its text pointer
-        bra     @do
-@str:   lda     (rel_ptr),y
-        bpl     @vnext                  ; a number
-        ldy     #3                      ; the descriptor's pointer
-@do:    jsr     rel_do
-@vnext: lda     rel_ptr
-        ldx     rel_ptr+1
-        clc
-        adc     #BYTES_PER_VARIABLE
-        bcc     @v
-        inx
-        bra     @v
-@arys:  lda     ARYTAB                  ; the string arrays' elements
-        ldx     ARYTAB+1
-@a:     sta     rel_ptr
-        stx     rel_ptr+1
-        cpx     STREND+1
-        bne     :+
-        cmp     STREND
-        beq     @frames
-:       ldy     #2                      ; its end
-        clc
-        lda     (rel_ptr),y
-        adc     rel_ptr
-        sta     rel_ae
-        iny
-        lda     (rel_ptr),y
-        adc     rel_ptr+1
-        sta     rel_ae+1
-        lda     (rel_ptr)
-        bmi     @anext                  ; integers
-        ldy     #1
-        lda     (rel_ptr),y
-        bpl     @anext                  ; numbers
-        ldy     #4                      ; the first element
-        lda     (rel_ptr),y
-        asl     a
-        adc     #5
-        adc     rel_ptr
-        sta     rel_ptr
-        bcc     @el
-        inc     rel_ptr+1
-@el:    lda     rel_ptr
-        cmp     rel_ae
-        lda     rel_ptr+1
-        sbc     rel_ae+1
-        bcs     @anext
-        ldy     #1
-        jsr     rel_do
-        lda     rel_ptr
-        clc
-        adc     #3
-        sta     rel_ptr
-        bcc     @el
-        inc     rel_ptr+1
-        bra     @el
-@anext: lda     rel_ae
-        ldx     rel_ae+1
-        bra     @a
-@frames:
-        lda     #>STACK
-        sta     rel_ptr+1
-        ldx     SAVSTK
-@f:     lda     STACK+1,x
-        cmp     #TOKEN_GOSUB
-        bne     @for
-        txa                             ; GOSUB: the text place at 3
-        clc
-        adc     #<(STACK+4)
-        sta     rel_ptr
-        phx
-        ldy     #0
-        jsr     rel_do
-        plx
-        txa                             ; 5 bytes, and RETURN's return
-        clc                             ; to NEWSTT under them
-        adc     #7
-        bcs     @rts
-        tax
-        bra     @f
-@for:   cmp     #TOKEN_FOR
-        bne     @rts
-        lda     STACK+16,x              ; FOR: the text place at 14, high
-        sta     rel_tmp                 ; byte first
-        lda     STACK+15,x
-        sta     rel_tmp+1
-        lda     #<rel_tmp
-        sta     rel_ptr
-        lda     #>rel_tmp
-        sta     rel_ptr+1
-        phx
-        ldy     #0
-        jsr     rel_do
-        plx
-        lda     rel_tmp
-        sta     STACK+16,x
-        lda     rel_tmp+1
-        sta     STACK+15,x
-        lda     #>STACK
-        sta     rel_ptr+1
-        txa
-        clc
-        adc     #BYTES_PER_FRAME
-        bcs     @rts
-        tax
-        bra     @f
-@rts:   rts
-
-rel_tmp:        .word   0
-
-; rel_do — on the word at rel_ptr+Y, by rel_mode:
-;   0 move up: one in the program before it moved += ren_max
-;   1 find: one above rel_lo and in the program goes into the heap
-;   2 set: one above rel_lo, up to the last table entry reached, becomes
-;     that entry's new address; one up to rel_hi (bytes the rebuild
-;     skipped) rel_v; others as find. Set values are at most rel_hi (a
-;     line is never rebuilt above where it was), which is rel_lo after
-;     the walk, so a pointer is never set twice.
-rel_do: sty     rel_y
-        lda     (rel_ptr),y
-        sta     rel_val
-        iny
-        lda     (rel_ptr),y
-        sta     rel_val+1
-        lda     rel_mode
-        jeq     @up
-        lda     rel_lo                  ; done already, or not the program
-        cmp     rel_val
-        lda     rel_lo+1
-        sbc     rel_val+1
-        jcs     @rts
-        lda     rel_mode
-        lsr     a
-        bcs     @cand
-        ldx     rel_i                   ; set: up to the last reached?
-        beq     @skip
-        dex
-        lda     rel_olo,x
-        cmp     rel_val
-        lda     rel_ohi,x
-        sbc     rel_val+1
-        bcc     @skip
-        stz     rel_sz                  ; yes: the first entry not below
-@bs:    cpx     rel_sz                  ; it, from rel_sz to X
-        beq     @hit
-        txa
-        clc
-        adc     rel_sz
-        lsr     a
-        tay
-        lda     rel_olo,y
-        cmp     rel_val
-        lda     rel_ohi,y
-        sbc     rel_val+1
-        bcs     :+
-        iny                             ; below it: after the middle
-        sty     rel_sz
-        bra     @bs
-:       tya                             ; not below: to the middle
-        tax
-        bra     @bs
-@hit:   lda     rel_nhi,x
-        pha
-        lda     rel_nlo,x
-        plx
-        jmp     @put
-@skip:  lda     rel_hi                  ; up to rel_hi: rel_v
-        cmp     rel_val
-        lda     rel_hi+1
-        sbc     rel_val+1
-        bcc     @cand
-        lda     rel_v
-        ldx     rel_v+1
-        jmp     @put
-@cand:  lda     rel_val                 ; in the program?
-        cmp     VARTAB
-        lda     rel_val+1
-        sbc     VARTAB+1
-        bcs     @rts
-        ldx     rel_hn                  ; into the heap
-        cpx     #RELK
-        bcs     @full
-        inc     rel_hn
-@sup:   txa                             ; sift up
-        beq     @place
-        dec     a
-        lsr     a
-        tay
-        lda     rel_hlo,y
-        cmp     rel_val
-        lda     rel_hhi,y
-        sbc     rel_val+1
-        bcs     @place
-        lda     rel_hlo,y
-        sta     rel_hlo,x
-        lda     rel_hhi,y
-        sta     rel_hhi,x
-        tya
-        tax
-        bra     @sup
-@place: lda     rel_val
-        sta     rel_hlo,x
-        lda     rel_val+1
-        sta     rel_hhi,x
-@rts:   rts
-@full:  lda     rel_val                 ; full: in place of the greatest,
-        cmp     rel_hlo                 ; if below it
-        lda     rel_val+1
-        sbc     rel_hhi
-        bcs     @rts
-        stx     rel_sz
-        jmp     rel_sift
-@up:    lda     rel_val                 ; move up: in the program before
-        cmp     #<(__TXTTAB_START__+1)  ; it moved, += ren_max
-        lda     rel_val+1
-        sbc     #>(__TXTTAB_START__+1)
-        bcc     @rts
-        lda     rel_val
-        cmp     rel_ovt
-        lda     rel_val+1
-        sbc     rel_ovt+1
-        bcs     @rts
-        clc
-        lda     rel_val
-        adc     ren_max
-        pha
-        lda     rel_val+1
-        adc     ren_max+1
-        tax
-        pla
-@put:   ldy     rel_y
-        sta     (rel_ptr),y
-        iny
-        txa
-        sta     (rel_ptr),y
+        lda     (HIGHTR),y
+        stx     HIGHTR
+        sta     HIGHTR+1
         rts
 
-; rel_hook — ren_put's, while the lines are rebuilt: the byte at
-; HIGHTR+Y goes to HIGHDS+X. Each table entry the rebuild reaches (or
-; passes: bytes it skips go where the next byte does) goes there; once
-; it has reached them all, rel_win. A, X and Y kept.
-rel_hook:
-        pha
-        tya
-        clc
-        adc     HIGHTR
-        sta     rel_hi
-        lda     HIGHTR+1
-        adc     #0
-        sta     rel_hi+1
-        lda     rel_hi
-        cmp     rel_tgt
-        lda     rel_hi+1
-        sbc     rel_tgt+1
-        bcc     @rts                    ; not there yet
-        phx
-        phy
-        txa
-        clc
-        adc     HIGHDS
-        sta     rel_v
-        lda     HIGHDS+1
-        adc     #0
-        sta     rel_v+1
-        ldx     rel_i
-@r:     lda     rel_v
-        sta     rel_nlo,x
-        lda     rel_v+1
-        sta     rel_nhi,x
-        inx
-        stx     rel_i
-        cpx     rel_tn
-        beq     @all
-        lda     rel_hi                  ; the next one passed too?
-        cmp     rel_olo,x
-        lda     rel_hi+1
-        sbc     rel_ohi,x
-        bcs     @r
-        lda     rel_olo,x
-        sta     rel_tgt
-        lda     rel_ohi,x
-        sta     rel_tgt+1
-        bra     :+
-@all:   jsr     rel_win
-:       ply
-        plx
-@rts:   pla
-        rts
-
-; ren_pass — rebuild every line from HIGHTR, into place from the start of
-; the program when ren_prt is 1; work out ren_grow and ren_max either way.
-ren_pass:
-        lda     #<(__TXTTAB_START__+1)
-        sta     HIGHDS
-        lda     #>(__TXTTAB_START__+1)
-        sta     HIGHDS+1
-        stz     ren_grow
-        stz     ren_grow+1
-        stz     ren_max
-        stz     ren_max+1
-@line:  lda     ren_prt
-        beq     :+
-        lda     HIGHDS                  ; rebuilt up to here, not from here
-        sta     gap_lo
-        lda     HIGHDS+1
-        sta     gap_lo+1
+; ren_listlen — ren_len = the length of the line at HIGHTR as LIST and
+; SAVE write it, without its line ending: it is listed to ren_count.
+ren_listlen:
+        stz     ren_len
+        stz     ren_len+1
         lda     HIGHTR
-        sta     gap_hi
+        sta     LOWTRX
         lda     HIGHTR+1
-        sta     gap_hi+1
-:       ldy     #1
+        sta     LOWTRX+1
+        ldy     #2
         lda     (HIGHTR),y
-        jeq     @end
-        jsr     ren_line                ; X = the new length
-        lda     ren_ovf
-        beq     :+
-        ldx     #ERR_LBO
-        jmp     ERROR
-:       clc                             ; ren_max covers the growth part
-        lda     ren_grow                ; way through a line too, so a
-        adc     ren_pg                  ; byte is never rebuilt above
-        sta     ren_gb                  ; where it was (rel_hook)
-        lda     ren_grow+1
-        adc     ren_pg+1
-        sta     ren_gb+1
-        bmi     :+
-        lda     ren_max
-        cmp     ren_gb
-        lda     ren_max+1
-        sbc     ren_gb+1
-        bcs     :+
-        lda     ren_gb
-        sta     ren_max
-        lda     ren_gb+1
-        sta     ren_max+1
-:       txa                             ; ren_grow += new - old
-        sec
-        sbc     ren_old
-        ldy     #0
-        bcs     :+
-        dey
-:       clc
-        adc     ren_grow
-        sta     ren_grow
-        tya
-        adc     ren_grow+1
-        sta     ren_grow+1
-        bmi     @nomax                  ; and ren_max = the most
-        lda     ren_max
-        cmp     ren_grow
-        lda     ren_max+1
-        sbc     ren_grow+1
-        bcs     @nomax
-        lda     ren_grow
-        sta     ren_max
-        lda     ren_grow+1
-        sta     ren_max+1
-@nomax: lda     ren_prt
-        beq     @adv
-        txa
-        tay
-:       dey
-        lda     KBUF,y
-        sta     (HIGHDS),y
-        tya
-        bne     :-
-@adv:   txa
-        clc
-        adc     HIGHDS
-        sta     HIGHDS
-        bcc     :+
-        inc     HIGHDS+1
-:       lda     ren_old
-        clc
-        adc     HIGHTR
-        sta     HIGHTR
-        bcc     :+
-        inc     HIGHTR+1
-:       jmp     @line
-@end:   lda     ren_prt
-        beq     @rts
-        bit     rel_on                  ; a pointer at the end of the
-        bpl     :+                      ; program follows it too
-        ldx     #0
-        ldy     #0
-        jsr     rel_hook
-        inx
+        sta     LINNUM
         iny
-        jsr     rel_hook
-        lda     rel_i                   ; and those of the last batch
-        beq     :+
-        jsr     rel_win
-:       lda     #0                      ; the end of the program
-        tay
-        sta     (HIGHDS),y
-        iny
-        sta     (HIGHDS),y
-        clc                             ; the variables follow it down
-        lda     HIGHDS
-        adc     #2
-        sta     DEST
-        lda     HIGHDS+1
-        adc     #0
-        sta     DEST+1
-        sec
-        lda     DEST
-        sbc     VARTAB
-        sta     rel_d
-        lda     DEST+1
-        sbc     VARTAB+1
-        sta     rel_d+1
-        lda     VARTAB
-        sta     INDEX
-        lda     VARTAB+1
-        sta     INDEX+1
-@mv:    lda     INDEX
-        cmp     STREND
-        bne     :+
-        lda     INDEX+1
-        cmp     STREND+1
-        beq     @mvd
-:       lda     (INDEX)
-        sta     (DEST)
-        inc     INDEX
-        bne     :+
-        inc     INDEX+1
-:       inc     DEST
-        bne     @mv
-        inc     DEST+1
-        bra     @mv
-@mvd:   ldx     #VARTAB
-        jsr     ren_addd
-        ldx     #ARYTAB
-        jsr     ren_addd
-        ldx     #STREND
-        jsr     ren_addd
-@rts:   rts
-
-; ren_addd — the word at X (zero page) += rel_d.
-ren_addd:
-        clc
-        lda     0,x
-        adc     rel_d
-        sta     0,x
-        lda     1,x
-        adc     rel_d+1
-        sta     1,x
+        lda     (HIGHTR),y
+        sta     LINNUM+1
+        lda     dot                     ; LIST sets the current line
+        pha
+        lda     dot+1
+        pha
+        lda     #<ren_count
+        sta     chrout_vec
+        lda     #>ren_count
+        sta     chrout_vec+1
+        jsr     L25A6X
+        jsr     chrout_vec_reset
+        pla
+        sta     dot+1
+        pla
+        sta     dot
         rts
 
-; ren_line — rebuild the line at HIGHTR into KBUF: X = its new length,
-; ren_old the old one, ren_ovf not 0 when it is too long.
-ren_line:
-        stz     ren_ovf
-        stz     ren_pg
-        stz     ren_pg+1
-        ldx     #0
-        ldy     #0
-:       lda     (HIGHTR),y              ; its link and number as they are
-        jsr     ren_put
-        iny
-        cpy     #4
-        bne     :-
-        lda     KBUF+2
-        sta     ren_lnum
-        lda     KBUF+3
-        sta     ren_lnum+1
-        stz     ren_ok
-        stz     ren_eg
-        stz     ren_go
-        ldx     #4
-        ldy     #4
-@loop:  lda     (HIGHTR),y
-        beq     @end
-        cmp     #'"'
-        beq     @str
-        cmp     #$FF
-        beq     @fn
-        cmp     #$80
-        bcs     @tok
-        cmp     #'0'
-        bcc     @spec
-        cmp     #'9'+1
-        jcc     @digit
-        cmp     #'A'
-        bcc     @spec
-        cmp     #'Z'+1
-        jcc     @ident
-@spec:  cmp     #' '                    ; a space changes nothing
-        beq     @put
-        cmp     #'&'
-        jeq     @amp
-        stz     ren_eg                  ; others keep ren_ok, as GW-BASIC's
-        stz     ren_go                  ; special characters do (NOTRS1)
-@put:   jsr     ren_put
-        iny
-        bra     @loop
-@end:   jsr     ren_put
-        iny
-        sty     ren_old
-        rts
-
-@str:   jsr     ren_put                 ; a string, as it is
-        iny
-        lda     (HIGHTR),y
-        beq     @loop
-        cmp     #'"'
-        bne     @str
-        bra     @put
-
-@fn:    jsr     ren_put                 ; a function: ERL takes line
-        iny                             ; numbers after it
-        lda     (HIGHTR),y
-        stz     ren_ok
-        cmp     #TOKEN_ERL
-        bne     :+
-        inc     ren_ok
-:       stz     ren_eg
-        stz     ren_go
-        bra     @put
-
-@tok:   cmp     #TOKEN_REM
-        beq     @rest
-        cmp     #TOKEN_SQUOTE
-        beq     @rest
-        cmp     #TOKEN_DATA
-        beq     @data
-        cmp     #TOKEN_PLUS             ; an operator keeps ren_ok
-        bcc     @word
-        cmp     #TOKEN_PLUS+5
-        bcc     @op
-        cmp     #TOKEN_BACKSLASH
-        bcc     @word
-        cmp     #TOKEN_LESS+1
-        bcc     @op
-@word:  sta     ren_tok                 ; a word: TO after GO is GOTO
-        stx     ren_xs
-        cmp     #TOKEN_TO
-        bne     :+
-        ldx     ren_go
+ren_count:
+        cmp     #CR
         beq     :+
-        lda     #TOKEN_GOTO
-:       stz     ren_ok                  ; line numbers after it?
-        ldx     #ren_lintoks_end-ren_lintoks-1
-:       cmp     ren_lintoks,x
-        beq     @lin
-        dex
-        bpl     :-
-        bra     @eg
-@lin:   inc     ren_ok
-@eg:    ldx     #1                      ; ERROR: 1; GOTO after it: 2
-        cmp     #TOKEN_ERROR
-        beq     @egset
-        ldx     #0
-        cmp     #TOKEN_GOTO
-        bne     @egset
-        ldx     ren_eg
-        cpx     #1
-        bne     @eg0
-        ldx     #2
-        bra     @egset
-@eg0:   ldx     #0
-@egset: stx     ren_eg
-        stz     ren_go
-        cmp     #TOKEN_GO
+        cmp     #LF
+        beq     :+
+        inc     ren_len
         bne     :+
-        inc     ren_go
-:       ldx     ren_xs
-        lda     ren_tok
-        jmp     @put
-@op:    stz     ren_eg
-        stz     ren_go
-        jmp     @put
+        inc     ren_len+1
+:       rts
 
-@rest:  jsr     ren_put                 ; REM and ': the rest as it is
-        iny
-        lda     (HIGHTR),y
-        bne     @rest
-        jmp     @loop
-
-@data:  stz     ren_ok                  ; DATA's items as they are, to a
-        stz     ren_eg                  ; ":" outside quotes
-        stz     ren_go
-        stz     ren_ys                  ; bit 7: in quotes
-@dat:   jsr     ren_put
-        iny
-        lda     (HIGHTR),y
-        beq     @dend
-        cmp     #'"'
-        bne     :+
-        pha
-        lda     ren_ys
-        eor     #$80
-        sta     ren_ys
-        pla
-:       bit     ren_ys
-        bmi     @dat
-        cmp     #':'
-        bne     @dat
-@dend:  jmp     @loop
-
-@ident: lda     ren_go                  ; GO SUB: SUB is GOSUB's
-        beq     @name
-        lda     (HIGHTR),y
-        cmp     #'S'
-        bne     @name
-        iny
-        lda     (HIGHTR),y
-        dey
-        cmp     #'U'
-        bne     @name
-        iny
-        iny
-        lda     (HIGHTR),y
-        dey
-        dey
-        cmp     #'B'
-        bne     @name
-        lda     #'S'
-        jsr     ren_putr
-        lda     #'U'
-        jsr     ren_putr
-        lda     #'B'
-        jsr     ren_putr
-        iny
-        iny
-        iny
-        lda     #1
-        sta     ren_ok
-        stz     ren_eg
-        stz     ren_go
-        jmp     @loop
-@name:  stz     ren_ok                  ; a name: letters and digits
-        stz     ren_eg
-        stz     ren_go
-@nm:    lda     (HIGHTR),y
-        jsr     ren_alnum
-        bcs     :+
-        jmp     @loop
-:       jsr     ren_put
-        iny
-        bra     @nm
-
-@amp:   jsr     ren_put                 ; &H..., &O..., &...
-        iny
-        bra     @name
-
-@digit: stz     ren_go
-        lda     ren_ok
-        bne     @linum
-        stz     ren_eg
-        lda     (HIGHTR),y
-        jmp     @put
-@linum: sty     ren_ys                  ; a line number: its digits, with
-        stz     ren_val                 ; spaces between them, as LINGET
-        stz     ren_val+1               ; reads it through CHRGET
-        stz     ren_big
-@ld:    lda     (HIGHTR),y
-        sec
-        sbc     #'0'
-        cmp     #10
-        bcs     @lend
-        pha
-        lda     ren_val+1               ; no more digits after 6552
-        cmp     #>6553
-        bcc     @dig
-        bne     @big
-        lda     ren_val
-        cmp     #<6553
-        bcc     @dig
-@big:   lda     #1
-        sta     ren_big
-@dig:   lda     ren_val                 ; ren_val = ren_val*10 + digit
-        asl     a
-        sta     DEST
-        lda     ren_val+1
-        rol     a
-        sta     DEST+1                  ; DEST = 2v
-        lda     DEST
-        asl     a
-        sta     ren_val
-        lda     DEST+1
-        rol     a
-        sta     ren_val+1
-        asl     ren_val
-        rol     ren_val+1               ; 8v
-        clc
-        lda     ren_val
-        adc     DEST
-        sta     ren_val
-        lda     ren_val+1
-        adc     DEST+1
-        sta     ren_val+1               ; 10v
-        pla
-        clc
-        adc     ren_val
-        sta     ren_val
-        bcc     :+
-        inc     ren_val+1
-:       iny
-        sty     ren_ye
-:       lda     (HIGHTR),y              ; spaces, then another digit?
-        cmp     #' '
-        bne     @ld
-        iny
-        bra     :-
-@lend:  ldy     ren_ye
-        lda     ren_big
-        jne     @asis                   ; too big to be a line number
-        lda     ren_eg
-        cmp     #2
-        bne     @find
-        lda     ren_val                 ; ON ERROR GOTO 0
-        ora     ren_val+1
-        beq     @asis
-@find:  stz     ren_eg
-        phy
+; ren_grow — ren_len += the digits line ren_val's new number has more
+; than it (none when there is no such line).
+ren_grow:
         jsr     ren_find
-        ply
-        bcc     @undef
-        lda     ren_new
-        cmp     ren_val
-        bne     @newnum
-        lda     ren_new+1
-        cmp     ren_val+1
-        beq     @asis
-@newnum:
-        lda     ren_new
-        sta     DEST
-        lda     ren_new+1
-        sta     DEST+1
-        phy
-        phx
-        jsr     num_digits
-        sty     ren_xs
-        plx
-        ldy     #0
-:       lda     numbuf,y
-        jsr     ren_putr
-        iny
-        cpy     ren_xs
-        bne     :-
-        ply
-        stx     DEST                    ; ren_pg = the most of X - Y
-        tya
-        eor     #$FF
+        bcc     @rts
+        lda     ren_val
+        ldx     ren_val+1
+        jsr     ren_digits
+        eor     #$FF                    ; - its digits ...
         sec
-        adc     DEST
-        sta     DEST
-        lda     #0
-        adc     #$FF                    ; high byte: borrow
-        sta     DEST+1
-        lda     ren_pg
-        cmp     DEST
-        lda     ren_pg+1
-        sbc     DEST+1
-        bvc     :+
-        eor     #$80
-:       bpl     :+
-        lda     DEST
-        sta     ren_pg
-        lda     DEST+1
-        sta     ren_pg+1
-:       jmp     @loop
-@undef: lda     ren_prt
-        beq     @asis
-        phx
-        phy
-        jsr     ren_undef
-        ply
-        plx
-@asis:  stz     ren_eg
-        lda     ren_ye                  ; the digits as they were
-        sta     ren_xs
-        ldy     ren_ys
-:       lda     (HIGHTR),y
-        jsr     ren_put
+        bra     :+
+@rts:   rts
+:       adc     ren_len
+        sta     ren_len
+        bcs     :+
+        dec     ren_len+1
+:       lda     ren_new                 ; ... + the new one's
+        ldx     ren_new+1
+        jsr     ren_digits
+        clc
+        adc     ren_len
+        sta     ren_len
+        bcc     :+
+        inc     ren_len+1
+:       rts
+
+; ren_digits — A = how many digits X:A has in decimal (1-5).
+ren_digits:
+        sta     INDEX
+        stx     INDEX+1
+        ldx     #3*2
+        ldy     #1
+@d:     lda     INDEX
+        cmp     ren_pow,x
+        lda     INDEX+1
+        sbc     ren_pow+1,x
+        bcc     :+
         iny
-        cpy     ren_xs
-        bne     :-
-        jmp     @loop
-
-; Line numbers follow these words (GW-BASIC's LINRES; the others there,
-; AUTO, RENUM, DELETE, EDIT and LLIST, are not tokens here).
-ren_lintoks:
-        .byte   TOKEN_GOTO, TOKEN_GOSUB, TOKEN_THEN, TOKEN_ELSE
-        .byte   TOKEN_RESTORE, TOKEN_RESUME, TOKEN_RUN, TOKEN_LIST
-        .byte   TOKEN_RETURN
-ren_lintoks_end:
-
-; ren_put — A at KBUF,X, then X+1; past 254 bytes, only ren_ovf is set.
-ren_put:
-        bit     rel_on
-        bpl     ren_putr
-        jsr     rel_hook
-ren_putr:
-        cpx     #$FF
-        bcs     @ovf
-        sta     KBUF,x
-        inx
+:       dex
+        dex
+        bpl     @d
+        tya
         rts
-@ovf:   stx     ren_ovf
-        rts
-
-; ren_alnum — C=1 when A is a letter or a digit.
-ren_alnum:
-        cmp     #'0'
-        bcc     @no
-        cmp     #'9'+1
-        bcc     @yes
-        cmp     #'A'
-        bcc     @no
-        cmp     #'Z'+1
-        bcc     @yes
-@no:    clc
-        rts
-@yes:   sec
-        rts
+ren_pow:        .word   10, 100, 1000, 10000
 
 ; ren_ge_mm — C=1 when the line at LOWTR is numbered from ren_mm up: one
 ; that RENUM renumbers.
@@ -1893,33 +926,15 @@ ren_step:
         sta     ren_cur+1
         rts
 
-; ren_next — LOWTR to the next line, found by its length (the links are
-; stale while RENUM rebuilds), jumping over the gap between the rebuilt
-; lines and the rest.
+; ren_next — LOWTR to the next line.
 ren_next:
-        ldy     #3
-:       iny
+        lda     (LOWTR)
+        tax
+        ldy     #1
         lda     (LOWTR),y
-        bne     :-
-        iny
-        tya
-        clc
-        adc     LOWTR
-        sta     LOWTR
-        bcc     ren_gap
-        inc     LOWTR+1
-ren_gap:
-        lda     LOWTR
-        cmp     gap_lo
-        bne     @rts
-        lda     LOWTR+1
-        cmp     gap_lo+1
-        bne     @rts
-        lda     gap_hi
-        sta     LOWTR
-        lda     gap_hi+1
+        stx     LOWTR
         sta     LOWTR+1
-@rts:   rts
+        rts
 
 ; ren_find — find line ren_val: C=1 and ren_new = its new number, or C=0
 ; when there is no such line.
@@ -1932,7 +947,6 @@ ren_find:
         sta     LOWTR
         lda     #>(__TXTTAB_START__+1)
         sta     LOWTR+1
-        jsr     ren_gap
 @walk:  ldy     #1
         lda     (LOWTR),y
         beq     @no                     ; the end
@@ -1974,38 +988,16 @@ ren_undef:
         jsr     CRDONZ
         lda     #<ren_msg
         ldy     #>ren_msg
-        jsr     ren_puts
-        lda     ren_val
-        ldy     ren_val+1
-        jsr     ren_putnum
+        jsr     STROUT
+        lda     ren_val+1
+        ldx     ren_val
+        jsr     LINPRTNS
         lda     #<QT_IN
         ldy     #>QT_IN
-        jsr     ren_puts
-        jsr     OUTSP
-        lda     ren_lnum
-        ldy     ren_lnum+1
-ren_putnum:
-        sta     DEST
-        sty     DEST+1
-        jsr     num_digits
-        sty     ren_xs
-        ldy     #0
-:       lda     numbuf,y
-        jsr     OUTDO
-        iny
-        cpy     ren_xs
-        bne     :-
-        rts
-ren_puts:
-        sta     INDEX
-        sty     INDEX+1
-        ldy     #0
-:       lda     (INDEX),y
-        beq     :+
-        jsr     OUTDO
-        iny
-        bne     :-
-:       rts
+        jsr     STROUT
+        lda     ren_lnum+1
+        ldx     ren_lnum
+        jmp     LINPRT
 
 .if DIALECT = 4
 ren_msg:        .byte   "UNDEFINED LINE ", 0
