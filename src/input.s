@@ -5,40 +5,51 @@
 ; route through CONTROL_C_TYPED with C=1 so PRINT_ERROR_LINNUM
 ; prints "?BREAK IN <line>" before RESTART.
 ;
-; An empty reply: dialect 4 goes on to the next statement with the
-; variables left as they were, as the Altair 4.0 manual says ("a
-; carriage return in response to an INPUT statement will cause execution
-; to continue with the values of the variables in the variable list
-; unchanged"); the same for an empty reply to "??". Dialect 5 reads it
-; as GW-BASIC does: an empty item, 0 or "". An empty item inside a
-; reply ("1," or ",") is 0 or "" in both, as READ has it.
+; Keyboard INPUT is GW-BASIC's in both dialects (owner decision): two
+; passes, as GWMAIN.ASM 2759-2866. The first (inp_check) checks the whole
+; reply against the variable list and assigns nothing; the second
+; (PROCESS_INPUT_LIST, shared with READ) assigns. Only the messages
+; differ (dialect 4: ?REDO FROM START, OVERFLOW), and the integer
+; conversion, which is FITINT's (array.s): dialect 4 floors, dialect 5
+; rounds.
 ;
-; A bad reply never stops the program; INPUT asks again, as GW-BASIC
-; does. A numeric reply too big for a float, like 1E39, prints
-; "Overflow" (dialect 4: OVERFLOW), then "?Redo from start", as
-; GW-BASIC's CKOVER does (see L2B34 and OVERFLOW), or is trapped when
-; ON ERROR is set. An integer variable's reply outside its range (40000
-; or -32769 for A%) is the same, in both dialects (owner decision). A bad &H or &O constant (&H1G, &O9) is ?Redo from
-; start, as CONERR. READ keeps the errors. Ctrl-C is a Break. INPUT #
-; reads files with its own reader (file.s).
+; An empty reply is one empty item, 0 or "" for the first variable, as
+; GW-BASIC's NUMINS (FIN of nothing) and STRLT2 have it; an empty item
+; inside a reply ("1," or ",") is 0 or "" too, as READ has it. So for
+; INPUT A,B: Enter and "1" are too few items (?Redo from start), "1," is
+; 1 and 0, "," is 0 and 0.
+;
+; A bad reply never stops the program, and nothing of it is assigned:
+; too few items, too many, a bad number, or text after a quoted string
+; is ?Redo from start. A numeric reply too big for a float, like 1E39,
+; prints "Overflow" (dialect 4: OVERFLOW), then ?Redo from start, as
+; GW-BASIC's CKOVER does (see inp_check and OVERFLOW), or is trapped
+; when ON ERROR is set. An integer variable's reply outside its range
+; (40000 or -32769 for A%) is the same (owner decision; GW-BASIC stops
+; with Overflow at the assignment, a side effect of its second pass). A
+; bad &H or &O constant (&H1G, &O9) is ?Redo from start, as CONERR. An
+; unquoted string item runs to a "," or the end: a ":" is part of it, as
+; GW-BASIC's FLGINP has it. READ keeps the errors and its ":" rule.
+; Ctrl-C is a Break. INPUT # reads files with its own reader (file.s).
 
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
-; INPUT CONVERSION ERROR: illegal char in numeric field. INPUT asks
-; again (?REDO FROM START). READ gives a syntax error in the DATA line,
-; as GW-BASIC's DATSNE does: ERL is the DATA line.
+; READ CONVERSION ERROR: an item that doesn't end at a "," or the end of
+; the DATA, like 1X for a number. A syntax error in the DATA line, as
+; GW-BASIC's DATSNE does: ERL is the DATA line. INPUT never comes here:
+; inp_check has asked again for such a reply (RESPERR) before the second
+; pass.
 ; ----------------------------------------------------------------------------
 INPUTERR:
-        lda     INPUTFLG
-        beq     RESPERR             ; INPUT path
-        lda     Z8C                 ; READ path
+        lda     Z8C
         ldy     Z8C+1
         sta     CURLIN
         sty     CURLIN+1
 SYNERR4:
         jmp     SYNERR
 
+; RESPERR: ?Redo from start, and the INPUT statement again.
 RESPERR:
         lda     #<ERRREENTRY
         ldy     #>ERRREENTRY
@@ -79,18 +90,11 @@ LCAF8:
         sec
         jmp     CONTROL_C_TYPED
 @no_cancel:
-.if DIALECT = 4
-        lda     INBUF         ; an empty reply: on to the next
-        jeq     DATA                    ; statement, nothing assigned
-.endif
-.if DIALECT = 5
         jsr     inp_check
         ldx     #<(INBUF-1)
         ldy     #>(INBUF-1)
-.endif
         jmp     L2ABE
 
-.if DIALECT = 5
 ; ----------------------------------------------------------------------------
 ; inp_check — GW-BASIC's first pass of INPUT (GWMAIN.ASM, VARLOP): before
 ; anything is assigned, check that the reply has one item of the right
@@ -99,7 +103,8 @@ LCAF8:
 ; bad number, and nothing has been assigned. The checks are the ones the
 ; second pass (PROCESS_INPUT_LIST) makes, so it can't fail on them;
 ; that includes an integer variable's range (40000 for A%), which asks
-; again with Overflow as 1E39 does.
+; again with Overflow as 1E39 does (FITINT: dialect 4 floors, dialect 5
+; rounds, as the assignment will).
 ; TXTPTR is at the variable list, the reply in INBUF after its ",".
 ; ----------------------------------------------------------------------------
 inp_check:
@@ -207,13 +212,13 @@ inp_check:
         beq     @after
         jsr     CHRGET
         bra     @unq
-@num:   tsx                             ; an overflow asks again, as at
-        inx                             ; L2B34 (A and C are kept for
-        inx                             ; FIN)
-        stx     input_fin_sp
-        jsr     FIN
+@num:   tsx                             ; FIN's overflow (1E39) and a bad
+        inx                             ; &H or &O unwind to RESPERR (A
+        inx                             ; and C are kept for FIN). SP is
+        stx     input_fin_sp            ; never 0: the GOSUB and FOR
+        jsr     FIN                     ; checks keep stack headroom
         bit     @kind                   ; an integer out of range: the
-        bvc     :+                      ; same (see L2B34)
+        bvc     :+                      ; same, before anything is assigned
         jsr     ROUND_FAC
         jsr     FITINT
         jcs     OVERFLOW
@@ -249,7 +254,6 @@ inp_check:
 @syn:   jmp     SYNERR
 @start: .word   0
 @kind:  .byte   0
-.endif
 
 NXIN:
         jsr     OUTQUES             ; '?'
@@ -265,7 +269,7 @@ READ:
         lda     #$98                ; READ
         .byte   $2C                 ; BIT abs — skip next 2 bytes
 L2ABE:
-        lda     #$00                ; INPUT (also the empty-line entry)
+        lda     #$00                ; INPUT: the second pass
 
 ; ----------------------------------------------------------------------------
 ; PROCESS INPUT LIST
@@ -288,29 +292,9 @@ PROCESS_INPUT_ITEM:
         ldy     INPTR+1
         stx     TXTPTR
         sty     TXTPTR+1
-        jsr     CHRGOT
-        bne     INSTART
-        bit     INPUTFLG
-        jmi     FINDATA             ; READ
-        jsr     OUTQUES             ; '?' reprompt for next INPUT var
-        jsr     NXIN
-.if DIALECT = 4
-        cmp     #$03                ; Ctrl-C: Break, as at the first "?"
-        bne     :+
-        sec
-        jmp     CONTROL_C_TYPED
-:       lda     INBUF     ; an empty reply: the rest of the
-        bne     :+                  ; variables are left as they were
-        lda     TXPSV
-        sta     TXTPTR
-        lda     TXPSV+1
-        sta     TXTPTR+1
-        jmp     DATA
-:       ldx     #<(INBUF-1)
-        ldy     #>(INBUF-1)
-.endif
-        stx     TXTPTR
-        sty     TXTPTR+1
+        jsr     CHRGOT              ; the end of this DATA: READ goes
+        jeq     FINDATA             ; on to the next (INPUT never ends
+                                    ; early: inp_check saw to that)
 
 ; ----------------------------------------------------------------------------
 INSTART:
@@ -321,13 +305,10 @@ INSTART:
         cmp     #$22
         beq     L2B1D
         lda     #$3A                ; ':' as terminator
-.if DIALECT = 5
         ldx     INPUTFLG            ; INPUT: a ":" is part of the string,
         bne     :+                  ; as GW-BASIC's FLGINP has it
         lda     #','
-:
-.endif
-        sta     CHARAC
+:       sta     CHARAC
         lda     #$2C                ; ',' as terminator
         clc
 L2B1D:
@@ -345,37 +326,12 @@ L2B28:
 
 ; ----------------------------------------------------------------------------
 L2B34:
-        ; An empty field is 0, as in READ (FIN of nothing). A still
-        ; holds CHRGET's char and C its "C=0 iff digit" signal, which
-        ; FIN needs: tsx and stx leave them alone.
-        ; A reply too big for a float, like 1E39, makes FIN jump to
-        ; OVERFLOW, and a bad &H or &O constant to fin_amp's @bad. For
-        ; INPUT, leave our SP in input_fin_sp so they unwind to RESPERR
-        ; and ask again, as GW-BASIC's CKOVER and CONERR do. READ keeps
-        ; the errors. SP is never 0 here, since the GOSUB and FOR checks
-        ; keep stack headroom.
-        ; An integer variable's reply out of range (40000) is checked
-        ; while still armed: it goes to OVERFLOW too, before it is
-        ; assigned, so INPUT asks again as for 1E39 (owner decision;
-        ; GW-BASIC stops with Overflow at the assignment, a side effect
-        ; of its second pass). READ keeps the error.
-        ldx     INPUTFLG
-        bne     @fin
-        tsx
-        stx     input_fin_sp
-@fin:
+        ; An empty field is 0 (FIN of nothing). A still holds
+        ; CHRGET's char and C its "C=0 iff digit" signal, which FIN
+        ; needs. For INPUT, inp_check has read this item already, with
+        ; a too-big number and an integer out of range asking again, so
+        ; neither happens here. READ keeps the errors.
         jsr     FIN
-        lda     input_fin_sp
-        beq     @let
-        bit     VALTYP+1
-        bpl     @let
-        jsr     ROUND_FAC       ; as LET2
-        jsr     FITINT
-        jcs     OVERFLOW
-        stz     input_fin_sp
-        jsr     LETINT
-        bra     INPUT_MORE
-@let:   stz     input_fin_sp
         lda     VALTYP+1
         jsr     LET2
 
@@ -436,22 +392,11 @@ INPDONE:
         ldx     INPUTFLG
         bpl     L2B94               ; INPUT
         jmp     SETDA               ; READ
-L2B94:
-.if DIALECT = 4
-        lda     (INPTR)             ; 65C02 zp-indirect
-        beq     L2BA1
-        lda     #<ERREXTRA
-        ldy     #>ERREXTRA
-        jmp     STROUT
-.endif
-L2BA1:                              ; dialect 5: inp_check has seen to it
-        rts
+L2B94:                              ; INPUT: inp_check has seen that
+        rts                         ; nothing is left over
 
 ; ----------------------------------------------------------------------------
 .if DIALECT = 4
-ERREXTRA:
-        .byte   "?EXTRA IGNORED"
-        .byte   $0D,$0A,$00
 ERRREENTRY:
         .byte   "?REDO FROM START"
         .byte   $0D,$0A,$00

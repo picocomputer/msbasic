@@ -223,8 +223,8 @@ RTS12:
 ; ----------------------------------------------------------------------------
 ; OVERFLOW: reached where an rts goes back to whoever asked for the
 ; arithmetic (JOVP has dropped a level where there is one).
-; Armed by keyboard INPUT around FIN (input.s L2B34, and inp_check in
-; dialect 5): unless ON ERROR is set, print "Overflow" (dialect 4:
+; Armed by keyboard INPUT's first pass around FIN (input.s inp_check):
+; unless ON ERROR is set, print "Overflow" (dialect 4:
 ; OVERFLOW) on a line of its own, drop FIN's frames and go to RESPERR,
 ; which asks again with ?Redo from start, as GW-BASIC's CKOVER
 ; (GWEVAL.ASM 844-852, GWMAIN.ASM 2830-2833). With ON ERROR set it is
@@ -1326,6 +1326,42 @@ GOSTROUT2:
         jmp     STROUT
 
 ; ----------------------------------------------------------------------------
+; SCALE (FAC), NOT 0 AND POSITIVE, UNTIL 99999.9375 < (FAC) <= 999999.4375,
+; SO THAT ROUNDED IT HAS 6 DIGITS; THE NUMBER IS (FAC)*10^(INDX).
+; BELOW 1 IT IS FIRST MULTIPLIED BY 1E6, SO THAT FEWER MUL10s ADD THEIR
+; ERROR. FOUT AND PRINT USING SCALE ALIKE, SO THEIR DIGITS AGREE.
+; (THE UPSTREAM LOOP LEFT 999999.4375 ITSELF UNROUNDED; ROUNDED, QINT
+; GIVES THE SAME 999999.)
+; ----------------------------------------------------------------------------
+FOUT_SCALE:
+        lda     #$00
+        ldx     FAC
+        cpx     #$81
+        bcs     @set            ; 1 or more
+        lda     #<CON_BILLION
+        ldy     #>CON_BILLION
+        jsr     FMULT
+        lda     #<-6
+@set:   sta     INDX
+@hi:    lda     #<CON_999999999
+        ldy     #>CON_999999999
+        jsr     FCOMP
+        beq     @rts
+        bpl     @div
+@lo:    lda     #<CON_99999999_9
+        ldy     #>CON_99999999_9
+        jsr     FCOMP
+        beq     @mul
+        bpl     @rts
+@mul:   jsr     MUL10
+        dec     INDX
+        bra     @lo
+@div:   jsr     DIV10
+        inc     INDX
+        bra     @hi
+@rts:   rts
+
+; ----------------------------------------------------------------------------
 ; CONVERT (FAC) TO STRING STARTING AT FOUTBUF+1
 ; RETURN WITH (Y,A) POINTING AT STRING
 ; ----------------------------------------------------------------------------
@@ -1352,43 +1388,8 @@ L3C73:
         bne     L3C84
         jmp     FOUT4
 L3C84:
-        lda     #$00
-        cpx     #$80
-        beq     L3C8C
-        bcs     L3C95
-L3C8C:
-        lda     #<CON_BILLION
-        ldy     #>CON_BILLION
-        jsr     FMULT
-        lda     #<-6
-L3C95:
-        sta     INDX
-; ----------------------------------------------------------------------------
-; ADJUST UNTIL 1E5 <= (FAC) <1E6
-; ----------------------------------------------------------------------------
-L3C97:
-        lda     #<CON_999999999
-        ldy     #>CON_999999999
-        jsr     FCOMP
-        beq     L3CBE
-        bpl     L3CB4
-L3CA2:
-        lda     #<CON_99999999_9
-        ldy     #>CON_99999999_9
-        jsr     FCOMP
-        beq     L3CAD
-        bpl     L3CBB
-L3CAD:
-        jsr     MUL10
-        dec     INDX
-        bne     L3CA2
-L3CB4:
-        jsr     DIV10
-        inc     INDX
-        bne     L3C97
-L3CBB:
+        jsr     FOUT_SCALE
         jsr     FADDH
-L3CBE:
         jsr     QINT
 ; ----------------------------------------------------------------------------
 ; FAC+1...FAC+3 IS NOW IN INTEGER FORM

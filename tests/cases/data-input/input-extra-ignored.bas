@@ -1,8 +1,0 @@
-#! args -d4S
-10 INPUT A,B
-20 PRINT A;B
-30 INPUT C$
-40 PRINT C$
-RUN
-1,2,3
-X,Y

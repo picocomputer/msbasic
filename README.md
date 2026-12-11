@@ -166,7 +166,11 @@ fields in both dialects: `!` and `\ \` for strings; `#`, `.`, a leading
 numbers; `%` before a number too wide for its field. Dialect 5 adds
 BASIC-80 5.0's `&` (the whole string) and `_` (the next character as it
 is); in dialect 4 those are ordinary characters. A field shows at most
-the 6 digits a number has; places past them are 0.
+the 6 digits a number has; places past them are 0. A sign is never
+dropped: in a `^^^^` field with no `+` or `-`, one place before the point
+is kept for a minus sign, unless the field has a `$`, as in PC-BASIC
+(`PRINT USING "#.##^^^^";-12345` prints `-.12E+05`). A number that still
+does not fit gets the `%`.
 
 The column that `POS`, `TAB` and the commas count goes back to 0 at a
 carriage return, on to the next multiple of 8 at a tab, `CHR$(9)`, and
@@ -174,23 +178,28 @@ back one at a backspace, `CHR$(8)`, but not past 0. Other control
 characters do not move it, and escape sequences are not read.
 
 `INPUT` and `LINE INPUT` work typed at the prompt as well as in a
-program. In dialect 5, as in GW-BASIC, a reply with too few or too many
-items, or a bad number, is "?Redo from start" and nothing is assigned;
-dialect 4 asks `??` for more and says `?EXTRA IGNORED` for too many.
+program. Keyboard `INPUT` reads a reply as GW-BASIC does, in both
+dialects: the whole reply is checked before anything is assigned, and a
+reply with too few or too many items, a bad number, or text after a
+quoted string is "?Redo from start" (dialect 4: `?REDO FROM START`) with
+nothing assigned. An empty item (`1,` for two numbers) is 0 or `""`, and
+so is an empty reply, which is one empty item: for `INPUT A,B`, Enter
+and `1` are asked for again, `1,` is 1 and 0. An unquoted string runs to
+a comma or the end of the reply, so a `:` is part of it. Unquoted
+strings in a reply or in `DATA` lose their leading and trailing spaces.
+A bad reply never stops the program; it is asked for again. A number
+too big for a float in a reply, or one outside -32768 to 32767 for an
+integer variable (40000 for `A%`, where GW-BASIC stops), is "Overflow"
+(dialect 4: `OVERFLOW`) then "?Redo from start", or is trapped when `ON
+ERROR` is set, again with nothing assigned, and a bad `&H` or `&O`
+constant (`&H1G`, `&O9`) is "?Redo from start". A number in a reply is
+read as the dialect reads one in a program: `12%` is 12 in dialect 5 and
+is asked for again in dialect 4, where a `%` after a number is not
+allowed. A fraction for an integer variable is converted as the
+dialect's `CINT` does: 2.7 is 2 in dialect 4 and 3 in dialect 5.
 `LINE INPUT;` (the cursor stays on the line after Enter) and a comma
 after `LINE INPUT`'s prompt are dialect 5's (BASIC-80 5.0, GW-BASIC);
-dialect 4 has `LINE INPUT ["prompt";] v$`, as the Altair manual does. An
-empty item (`1,` for two numbers) is 0 or `""` in both. An empty reply
-leaves the variables as they were and goes on to the next statement in
-dialect 4, as the Altair manual says; in dialect 5 it is an empty item,
-as in GW-BASIC. Unquoted strings in a reply or in `DATA` lose their
-leading and trailing spaces. A bad reply never stops the program; it is
-asked for again, as in GW-BASIC. A number too big for a float in a
-reply, or one outside -32768 to 32767 for an integer variable (40000
-for `A%`, where GW-BASIC stops), is "Overflow" (dialect 4: `OVERFLOW`)
-then "?Redo from start", or is trapped when `ON ERROR` is set, and a bad `&H` or `&O` constant
-(`&H1G`, `&O9`) is "?Redo from start", in both dialects. In dialect 4,
-items already read keep their values, as with a bad number.
+dialect 4 has `LINE INPUT ["prompt";] v$`, as the Altair manual does.
 
 ## File I/O
 

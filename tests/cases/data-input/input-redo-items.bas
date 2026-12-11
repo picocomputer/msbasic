@@ -1,4 +1,3 @@
-#! args -d5S
 10 A=-1:B=-1:INPUT A,B:PRINT A;B
 RUN
 1,2,3

@@ -1,4 +1,3 @@
-#! args -d4S
 10 INPUT B,C,D
 20 PRINT "B C D";B;C;D
 30 INPUT E,F
@@ -9,3 +8,4 @@ RUN
 1,2,
 ,5
 ,
+7
