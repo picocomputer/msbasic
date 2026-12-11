@@ -1129,17 +1129,27 @@ L3BE7:
         dec     EXPON
         bne     L3BE7
 L3BEE:
-        jsr     CHRGOT          ; a ! after the number: single
-        lsr     LOWTR           ; precision, which it is (Altair 4.0
-        bcs     :+              ; manual; GW-BASIC's FIN), but not after
-.if DIALECT = 5                 ; an exponent ($FINEX goes on to FN96,
-        cmp     #'%'            ; MATH1.ASM 2115-2117), so 1E2! is 100
-        beq     @eat            ; and then the !. Dialect 5, as
-.endif                          ; GW-BASIC's $FIN: a % is stepped over
-        cmp     #'!'            ; too, and changes nothing (12% is 12,
-        bne     :+              ; 12.5% is 12.5: FN400, MATH1.ASM
-@eat:   jsr     CHRGET          ; 2125-2128)
-:       lda     SERLEN
+        ; A % after a number is stepped over and changes nothing, also
+        ; after an exponent (12% is 12, 12.5% is 12.5, 1E2% is 100), in
+        ; both dialects, as PC-BASIC's _read_dec. A keyboard INPUT reply
+        ; (inp_check: input_fin_sp set) keeps it, so 12% there is a bad
+        ; number and asks again, as PC-BASIC's INPUT (from_repr with
+        ; allow_nonnum=False). A ! after the number is single precision,
+        ; which it is, and is stepped over too, but not after an
+        ; exponent, so 1E2! is 100 and then the ! (PC-BASIC: '!#' only
+        ; when not have_exp).
+        jsr     CHRGOT
+        cmp     #'%'
+        bne     @bang
+        ldx     input_fin_sp
+        bne     @done
+        bra     @eat
+@bang:  lsr     LOWTR           ; C: an exponent was read
+        bcs     @done
+        cmp     #'!'
+        bne     @done
+@eat:   jsr     CHRGET
+@done:  lda     SERLEN
         bmi     L3BF3
         rts
 L3BF3:

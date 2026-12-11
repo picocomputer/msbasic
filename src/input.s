@@ -104,7 +104,11 @@ LCAF8:
 ; second pass (PROCESS_INPUT_LIST) makes, so it can't fail on them;
 ; that includes an integer variable's range (40000 for A%), which asks
 ; again with Overflow as 1E39 does (FITINT: dialect 4 floors, dialect 5
-; rounds, as the assignment will).
+; rounds, as the assignment will); a bad number is found first, so
+; 40000% or 40000X is only ?Redo from start, as PC-BASIC has it. A % after
+; a number, which program text and DATA step over, is a bad number here
+; (12%), as PC-BASIC's INPUT has it: FIN leaves the % while input_fin_sp
+; is set.
 ; TXTPTR is at the variable list, the reply in INBUF after its ",".
 ; ----------------------------------------------------------------------------
 inp_check:
@@ -217,17 +221,21 @@ inp_check:
         inx                             ; and C are kept for FIN). SP is
         stx     input_fin_sp            ; never 0: the GOSUB and FOR
         jsr     FIN                     ; checks keep stack headroom
-        bit     @kind                   ; an integer out of range: the
-        bvc     :+                      ; same, before anything is assigned
+        jsr     CHRGOT                  ; a bad number (12%, 40000X) asks
+        beq     :+                      ; again before the range check,
+        cmp     #','                    ; so with no Overflow, as
+        bne     @redo                   ; PC-BASIC's INPUT
+:       bit     @kind                   ; an integer out of range: the
+        bvc     @ok                     ; same, before anything is assigned
         jsr     ROUND_FAC
         jsr     FITINT
         jcs     OVERFLOW
-:       stz     input_fin_sp
-        jsr     CHRGOT
-@after: beq     :+                      ; the item must end the reply
+@ok:    stz     input_fin_sp
+        bra     @next
+@after: beq     @next                   ; the item must end the reply
         cmp     #','                    ; or come before a ","
         jne     @redo
-:       lda     TXTPTR
+@next:  lda     TXTPTR
         sta     INPTR
         lda     TXTPTR+1
         sta     INPTR+1
@@ -248,7 +256,8 @@ inp_check:
         lda     @start+1
         sta     TXTPTR+1
         rts
-@redo:  pla                             ; RESPERR returns to NEWSTT
+@redo:  stz     input_fin_sp
+        pla                             ; RESPERR returns to NEWSTT
         pla
         jmp     RESPERR
 @syn:   jmp     SYNERR

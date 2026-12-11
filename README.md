@@ -123,7 +123,13 @@ subscripts (`A[2]` is `A(2)`), `SWAP`, `ERASE`, `TRON`
 and `TROFF`, `DEF FN` with any number of parameters (none, too) of any
 type, `RESTORE <line>`, and `CLEAR` with arguments, which are ignored.
 `DEFDBL`, `#` and `D` exponents wait for double precision (a Syntax
-error until then). Integer `\` and `MOD` by zero are like `/`: an error
+error until then). A `%` after a number in the program, in `DATA` or in
+`VAL`'s string is stepped over and changes nothing, as GW-BASIC and
+PC-BASIC do: `12%` is 12, `12.5%` is the single 12.5, and `40000%` is
+40000, not an Overflow; `1E2%` is 100. The program keeps the `%` as
+typed, so `LIST` shows it.
+
+Integer `\` and `MOD` by zero are like `/`: an error
 in dialect 4; in dialect 5, "Division by zero" and the largest number,
 as GW-BASIC's.
 
@@ -193,9 +199,10 @@ integer variable (40000 for `A%`, where GW-BASIC stops), is "Overflow"
 (dialect 4: `OVERFLOW`) then "?Redo from start", or is trapped when `ON
 ERROR` is set, again with nothing assigned, and a bad `&H` or `&O`
 constant (`&H1G`, `&O9`) is "?Redo from start". A number in a reply is
-read as the dialect reads one in a program: `12%` is 12 in dialect 5 and
-is asked for again in dialect 4, where a `%` after a number is not
-allowed. A fraction for an integer variable is converted as the
+read as one in a program, except that a `%` after it is a bad number:
+`12%` is asked for again, as PC-BASIC does. A bad number is caught
+before an integer's range, so `40000%` for `A%` is only "?Redo from
+start". A fraction for an integer variable is converted as the
 dialect's `CINT` does: 2.7 is 2 in dialect 4 and 3 in dialect 5.
 `LINE INPUT;` (the cursor stays on the line after Enter) and a comma
 after `LINE INPUT`'s prompt are dialect 5's (BASIC-80 5.0, GW-BASIC);
