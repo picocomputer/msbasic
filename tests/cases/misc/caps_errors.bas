@@ -1,0 +1,11 @@
+CAPS
+CAPS 3
+CAPS -1
+CAPS 256
+CAPS "1"
+CAPS 1,2
+print "still caps"
+10 CAPS 3
+20 CAPS
+RUN
+RUN 20

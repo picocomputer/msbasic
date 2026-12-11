@@ -1,0 +1,7 @@
+J= 1 
+J= 1 
+J= 1 
+OUTER DONE I= 4 J= 1 
+
+?NEXT WITHOUT FOR ERROR IN 70
+OK

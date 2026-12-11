@@ -1,0 +1,8 @@
+CMD 2
+CMD 16
+CMD 256
+CMD -1
+CMD
+CMD "A"
+10 CMD 3,"X"
+RUN

@@ -1,0 +1,17 @@
+A$=5
+A=" X"
+PRINT "A"+1
+PRINT 1+"A"
+PRINT "A"=1
+PRINT "A"*2
+PRINT -"A"
+PRINT NOT "A"
+PRINT "A" AND "B"
+PRINT "A"-"B"
+PRINT "A"/"B"
+IF "A" THEN PRINT "YES"
+10 A$="X"
+20 B=A$
+RUN
+20 B$=1+A$
+RUN

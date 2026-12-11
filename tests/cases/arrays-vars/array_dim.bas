@@ -1,0 +1,14 @@
+DIM A(15)
+FOR I=0 TO 15:A(I)=I+100:NEXT
+PRINT A(0);A(15)
+A(16)=1
+DIM B(0):B(0)=9:PRINT B(0)
+PRINT B(1)
+N=3:DIM C(N*2):C(6)=1:PRINT C(6)
+C(7)=1
+DIM D(3),E$(2),F%(4)
+D(3)=1:E$(2)="E":F%(4)=2:PRINT D(3);E$(2);F%(4)
+10 DIM G(5)
+20 G(5)=1:PRINT "G5";G(5)
+30 G(6)=1
+RUN

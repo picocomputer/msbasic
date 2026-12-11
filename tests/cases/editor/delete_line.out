@@ -1,0 +1,11 @@
+10 PRINT "A"
+30 PRINT "C"
+
+OK
+10 PRINT "A"
+30 PRINT "C"
+
+OK
+30 PRINT "C"
+
+OK

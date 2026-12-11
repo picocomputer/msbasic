@@ -1,0 +1,15 @@
+10 PRINT"A";:PRINT"B"
+20 REM ?"NOT A PRINT"
+30 DATA ?,??
+40 PRINT "?";:READ A$,B$:PRINTA$;B$
+50 PRINT
+
+OK
+AB
+????
+
+
+OK
+DIRECT
+
+OK

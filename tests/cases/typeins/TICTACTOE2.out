@@ -1,0 +1,107 @@
+
+OK
+                              TIC-TAC-TOE
+               CREATIVE COMPUTING  MORRISTOWN, NEW JERSEY
+
+
+
+THE BOARD IS NUMBERED:
+ 1  2  3
+ 4  5  6
+ 7  8  9
+
+
+
+DO YOU WANT 'X' OR 'O'? 
+THE COMPUTER MOVES TO...
+
+   !   !   
+---+---+---
+   ! X !   
+---+---+---
+   !   !   
+
+
+
+WHERE DO YOU MOVE? 
+ O !   !   
+---+---+---
+   ! X !   
+---+---+---
+   !   !   
+
+
+
+THE COMPUTER MOVES TO...
+
+ O ! X !   
+---+---+---
+   ! X !   
+---+---+---
+   !   !   
+
+
+
+WHERE DO YOU MOVE? 
+ O ! X !   
+---+---+---
+   ! X !   
+---+---+---
+   ! O !   
+
+
+
+THE COMPUTER MOVES TO...
+
+ O ! X !   
+---+---+---
+   ! X !   
+---+---+---
+   ! O ! X 
+
+
+
+WHERE DO YOU MOVE? THAT SQUARE IS OCCUPIED.
+
+
+
+WHERE DO YOU MOVE? 
+ O ! X !   
+---+---+---
+   ! X !   
+---+---+---
+ O ! O ! X 
+
+
+
+THE COMPUTER MOVES TO...
+
+ O ! X !   
+---+---+---
+ X ! X !   
+---+---+---
+ O ! O ! X 
+
+
+
+WHERE DO YOU MOVE? 
+ O ! X !   
+---+---+---
+ X ! X ! O 
+---+---+---
+ O ! O ! X 
+
+
+
+THE COMPUTER MOVES TO...
+
+ O ! X ! X 
+---+---+---
+ X ! X ! O 
+---+---+---
+ O ! O ! X 
+
+
+IT'S A DRAW. THANK YOU.
+
+OK

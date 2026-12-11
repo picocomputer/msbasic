@@ -18,6 +18,8 @@ runner, not typed:
   #! timeout <seconds>   wall-clock limit, default 20
   #! args <word>...      arguments for BASIC (argv[1..])
   #! banner              keep the banner in the output
+  #! startup             keep what BASIC prints after the BYTES FREE line,
+                         such as an error from a file named in #! args
   #! nosentinel          type nothing extra; read until BASIC exits
   #! until <text>        type nothing extra; stop once <text> has been
                          printed, and keep the output up to and including it
@@ -62,7 +64,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 CASES = os.path.join(HERE, "cases")
 DEFAULT_ROM = os.path.join(ROOT, "build", "cc65", "release", "basic", "basic.rp6502")
-SENTINEL = b"@@END-OF-TEST@@"
+# No letters, so it survives any caps mode a case leaves set.
+SENTINEL = b"@@=#=#=#=@@"
 DEFAULT_TIMEOUT = 20.0
 
 
@@ -74,6 +77,7 @@ class Case:
         self.timeout = DEFAULT_TIMEOUT
         self.args = []
         self.banner = False
+        self.startup = False
         self.sentinel = True
         self.until = None
         self.steps = []   # ("type", bytes) or ("wait", bytes)
@@ -106,6 +110,8 @@ class Case:
             self.args = rest
         elif key == "banner":
             self.banner = True
+        elif key == "startup":
+            self.startup = True
         elif key == "nosentinel":
             self.sentinel = False
         elif key == "until":
@@ -228,7 +234,11 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
         cut = text.find(SENTINEL)
         if cut >= 0:
             text = text[:cut]
-    if not case.banner:
+    if case.startup:
+        at = text.find(b"BYTES FREE\n")
+        if at >= 0:
+            text = text[at + len(b"BYTES FREE\n"):]
+    elif not case.banner:
         text = after_banner(text)
     if case.until:
         cut = text.find(case.until.replace(b"\r\n", b"\n"))

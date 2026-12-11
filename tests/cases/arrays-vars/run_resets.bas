@@ -1,0 +1,5 @@
+10 PRINT "A";A;"B$[";B$;"]"
+20 A=A+1:B$="SET":DIM C(2)
+RUN
+RUN
+PRINT A;B$

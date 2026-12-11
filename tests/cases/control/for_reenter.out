@@ -1,0 +1,15 @@
+I= 1 
+I= 2 
+I= 1 
+I= 2 
+C= 5 
+SUB I= 1 
+SUB I= 2 
+
+OK
+
+OK
+INNER I= 7 
+
+?NEXT WITHOUT FOR ERROR IN 30
+OK

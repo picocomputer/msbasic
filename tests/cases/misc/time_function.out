@@ -1,0 +1,24 @@
+EMPTY-1  0 
+
+OK
+LITERAL ABC
+
+OK
+PERCENT %
+
+OK
+YEAR LEN 4 
+
+OK
+YEAR OK-1 
+
+OK
+LOWER Y LEN 2 
+
+OK
+MONTH OK-1 
+
+OK
+MIXED <%>
+
+OK

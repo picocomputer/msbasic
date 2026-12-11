@@ -1,0 +1,19 @@
+
+OK
+
+?SYNTAX ERROR
+OK
+ERROR ENDED CMD
+
+OK
+
+OK
+< 10 >< 13 >< 10 >OK< 13 >< 10 >DIRECT< 10 >< 13 >< 10 >OK< 13 >< 10 ><EOF>
+
+OK
+
+?FILE DATA ERROR
+OK
+
+?FILE DATA ERROR
+OK

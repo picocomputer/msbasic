@@ -1,0 +1,23 @@
+ 1  2 
+
+OK
+A
+OK
+B
+
+OK
+
+
+OK
+END
+
+OK
+10 PRINT"LINE";10
+20 PRINT:PRINT"X"
+
+OK
+LINE 10 
+
+X
+
+OK

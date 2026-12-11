@@ -1,0 +1,9 @@
+A$="KIM COMPUTER"
+PRINT LEFT$(A$,LEN(A$)-1)
+PRINT MID$(A$,ASC("E")-64,3)
+PRINT RIGHT$(A$,LEN(A$)-4)
+PRINT CHR$(ASC("A")+25)
+PRINT LEN(STR$(LEN(A$)))
+PRINT MID$(A$+"!",LEN(A$),2)
+PRINT ("A"<"B")*5;NOT("A"="B");("A"="A")+("B"="B")
+PRINT LEFT$(A$,2+1)+STR$(LEN(MID$(A$,5)))

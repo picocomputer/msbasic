@@ -1,0 +1,6 @@
+10 READ A,B$,C
+20 PRINT "A";A
+30 PRINT "B[";B$;"]"
+40 PRINT "C";C
+50 DATA ,,
+RUN
