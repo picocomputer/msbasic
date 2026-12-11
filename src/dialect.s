@@ -279,7 +279,7 @@ dialect_is_running:
 ; lsav_fd still open.
 ; ------------------------------------------------------------
 dialect_switch:
-        pha
+        pha                             ; the mode, for SYS_LOAD
         stz     lsav_keep               ; ,R can't keep them across
         lda     lsav_fd                 ; close_all_files keeps the files
         pha                             ; while LOAD is reading; here they
@@ -293,20 +293,16 @@ dialect_switch:
         jsr     ria_close
         lda     con_fd
         jsr     ria_close
+        lda     lsav_fd                 ; the mode is pushed already
+        pha
         lda     dialect_label
-        sta     INDEX
-        lda     dialect_label+1
-        sta     INDEX+1
-        pla
-        ldx     lsav_fd
-        ldy     #INDEX
+        ldx     dialect_label+1
         jsr     SYS_LOAD
         ; It could not be loaded.
-        lda     lsav_fd                 ; ria_init_io forgets it
-        pha
-        jsr     ria_init_io
-        pla
+        jsr     ria_init_io             ; it forgets lsav_fd
+        pla                             ; the fd
         sta     lsav_fd
+        pla                             ; the mode
         jsr     CRDONZ
         lda     #<dialect_unable
         ldy     #>dialect_unable

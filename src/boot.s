@@ -12,7 +12,7 @@
 ARGV_BUF = $0300                        ; 512 bytes, free at boot
 ptr      = $00                          ; zero page is free at boot
 tp       = $02
-label    = $04                          ; the label, for the loader
+label    = $04                          ; the label
 
 .segment "BOOT"
 
@@ -81,8 +81,13 @@ boot:
         bcc     @arg
 
 @go:    lda     #SYS_MODE_BOOT
-        ldy     #label
+        pha
+        pha                             ; the fd: not used for BOOT
+        lda     label
+        ldx     label+1
         jsr     SYS_LOAD                ; returns only if it could not start
+        pla
+        pla
         ldx     #0
 @msg:   lda     unable,x
         beq     @name
