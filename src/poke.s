@@ -114,7 +114,9 @@ xram_addr:
         rts
 
 ; ----------------------------------------------------------------------------
-; "WAIT" STATEMENT
+; "WAIT" STATEMENT: WAIT I,J[,K] reads the byte at I, as PEEK does (XRAM
+; under DEF SEG=1), until (byte XOR K) AND J is not 0. Ctrl-C breaks the
+; wait, as GW-BASIC's FNWAIT (GWEVAL.ASM 1570-1595) polls the keyboard.
 ; ----------------------------------------------------------------------------
 WAIT:
         jsr     GTNUM
@@ -127,8 +129,14 @@ L3628:
         stx     FORPNT+1
         ldy     #$00
 L362C:
-        lda     (LINNUM),y
-        eor     FORPNT+1
+        jsr     ISCNTC          ; Ctrl-C breaks (GW-BASIC's POLKEY)
+        bit     def_seg
+        bpl     :+
+        jsr     xram_addr       ; each time round, as PEEK reads it
+        lda     RIA_RW0
+        bra     @got
+:       lda     (LINNUM),y
+@got:   eor     FORPNT+1
         and     FORPNT
         beq     L362C
 RTS3:

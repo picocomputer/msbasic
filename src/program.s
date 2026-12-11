@@ -169,6 +169,7 @@ L2351:
         tsx                             ; an error before a statement
         stx     SAVSTK                  ; runs (a line typed, a command)
                                         ; keeps the stack as it is here
+        jsr     close_raise             ; a close an edit's CLEARC kept
         jsr     auto_prompt             ; AUTO's next number (typed.s)
         jsr     INLIN
         jsr     auto_typed              ; Ctrl-C ends AUTO
@@ -288,7 +289,7 @@ L23AD:
         bne     L23AD
 ; ----------------------------------------------------------------------------
 PUT_NEW_LINE:
-        jsr     SETPTRS
+        jsr     setptrs_edit
         jsr     LE33D
         jsr     kbuf_blank
         jeq     L2351
@@ -348,7 +349,7 @@ L23E6:
 ; RE-ESTABLISH ALL FORWARD LINKS
 ; ----------------------------------------------------------------------------
 FIX_LINKS:
-        jsr     SETPTRS
+        jsr     setptrs_edit
         jsr     LE33D
         jmp     L2351
 LE33D:
@@ -665,6 +666,12 @@ SCRTCH:
 SETPTRS:
         jsr     STXTPT
         bra     CLEARC
+; setptrs_edit — SETPTRS for a program edit: a close that fails is
+; raised at L2351, once the edit is whole, not part-way through it.
+setptrs_edit:
+        lda     #1
+        sta     clr_keep
+        bra     SETPTRS
 
 ; ----------------------------------------------------------------------------
 ; "CLEAR" STATEMENT
@@ -674,6 +681,7 @@ CLEAR:
         jsr     DATA            ; arguments are taken and ignored (decision
                                 ; "CLEAR arguments ignored")
 CLEARC:
+        stz     def_seg                 ; DEF SEG back to RAM
         stz     TRAPPTR+1               ; as GW-BASIC's CLEARC: no trap,
         stz     ONEFLG                  ; no handler, ERL = 0; ERR stays
         stz     ERRLIN
@@ -700,6 +708,10 @@ CLEARC:
 :       stz     DEFTBL,x        ; (GW-BASIC's CLEARC)
         dex
         bpl     :-
+        lda     clr_keep                ; a close that failed: raised now,
+        stz     clr_keep                ; or for an edit at L2351
+        bne     STKINI
+        jsr     close_raise
 ; ----------------------------------------------------------------------------
 STKINI:
         ply                       ; Y = return-low (was pla; tay)

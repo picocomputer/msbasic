@@ -64,6 +64,17 @@ Two ways to run it:
 
   tests/basic.py --case path [--save-file F] rom.rp6502
       Runs one case. This is the form rp6502_test() runs under ctest.
+
+Each run of many cases works in a folder of its own, run-*, under
+test-basic beside the ROM (build/cc65/release/basic/test-basic). A run
+that passes removes its folder. A run that fails keeps it for a look,
+prints its path, and marks it with a file named FAILED. Every run then
+prunes test-basic: it keeps the newest KEEP_FAILED (3) failed runs and
+removes older ones, any run folder with no mark that is more than a day
+old (a run that was killed), and anything else there (folders from older
+versions of this runner). A run still in progress has no mark and is
+never touched, so runs may share test-basic. To clear them all, remove
+test-basic.
 """
 
 import argparse
@@ -91,6 +102,10 @@ MAX_OUTPUT = 256 * 1024
 # The dialect that name.out is written for. Other dialects use
 # name.<label>.out or name.<dialect>.out where they print something else.
 BASE_DIALECT = "4S"
+# Failed runs whose work folders are kept (see the top of this file).
+KEEP_FAILED = 3
+FAILED_MARK = "FAILED"
+STALE_SECONDS = 24 * 60 * 60
 
 
 class Case:
@@ -389,6 +404,37 @@ def check(case, emu, rom, workdir, label=None, update=False, save_file=None,
     return False, "".join(line if line.endswith("\n") else line + "\n" for line in report)
 
 
+def prune(base, keep=KEEP_FAILED):
+    """Removes the work folders under base that are no longer wanted: all
+    but the newest keep failed runs, unmarked runs more than a day old,
+    and anything that is not a run folder."""
+    now = time.time()
+    failed = []
+    for name in os.listdir(base):
+        path = os.path.join(base, name)
+        if not (name.startswith("run-") and os.path.isdir(path)):
+            if os.path.isdir(path):
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+            continue
+        mark = os.path.join(path, FAILED_MARK)
+        try:
+            failed.append((os.path.getmtime(mark), path))
+        except OSError:
+            try:
+                if now - os.path.getmtime(path) > STALE_SECONDS:
+                    shutil.rmtree(path, ignore_errors=True)
+            except OSError:
+                pass
+    failed.sort(reverse=True)
+    for _, path in failed[keep:]:
+        shutil.rmtree(path, ignore_errors=True)
+
+
 def collect(paths):
     cases = []
     for p in paths or [CASES]:
@@ -464,9 +510,12 @@ def main():
     print(f"{len(cases) - failed} passed, {failed} failed, "
           f"{len(cases)} cases in {time.time() - start:.1f}s")
     if failed:
-        print(f"work folder kept: {work}")
+        with open(os.path.join(work, FAILED_MARK), "w") as f:
+            f.write(f"{failed} of {len(cases)} cases failed in {args.dialect}\n")
+        print(f"work folder kept: {work} (the newest {KEEP_FAILED} failed runs are kept)")
     else:
         shutil.rmtree(work, ignore_errors=True)
+    prune(base)
     return 1 if failed else 0
 
 

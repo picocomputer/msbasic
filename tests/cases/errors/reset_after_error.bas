@@ -1,4 +1,4 @@
-PRINT CHR$(65)+(CHR$(66)+(CHR$(67)+CHR$(68)))
+PRINT "A"+("B"+("C"+("D"+("E"+("F"+("G"+("H"+("I"+("J"+"K")))))))))
 PRINT "TEMPS FREED":PRINT CHR$(65)+(CHR$(66)+CHR$(67))
 10 N=N+1
 20 GOSUB 10

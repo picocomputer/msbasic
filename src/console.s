@@ -2,8 +2,11 @@
 
 ; ------------------------------------------------------------
 ; chrout_fd — default CHROUT target.
-;   Writes A to out_fd. Retries when bytes_written == 0 (OS-side
-;   tx queue full; tty: backpressures by reporting 0 until drain).
+;   Writes A to out_fd: the terminal, a file or device (PRINT #,
+;   WRITE #) or SAVE's file. Every write has one rule: -1 is an OS
+;   error (a full disk is ENOSPC, "Disk full"); 0 bytes taken means
+;   busy (the tx queue of tty: or a device is full until it drains),
+;   so try again, and a Ctrl-C while it waits is a Break.
 ;   Preserves A, X, Y.
 ; ------------------------------------------------------------
 chrout_fd:
@@ -27,22 +30,9 @@ chrout_fd:
         rts
 
 @none:
-        ; Nothing written. The terminal and a device opened as a file
-        ; (PRINT # to TTY:) report 0 while their queue is full: try
-        ; again. A file that takes nothing is full.
         ria_zxstack
-        lda out_fd
-        cmp tty_fd
-        beq @write_fd
-        ldx CURDVC
-        bmi @full                 ; SAVE
-        lda f_mode,x
-        bmi @write_fd             ; a device
-@full:
-        ply
-        plx
-        ldx #ERR_DISKFULL
-        jmp ERROR
+        jsr wr_wait               ; Ctrl-C: a Break, no return
+        bra @write_fd
 
 @write_err:
         ; tty: write failures are unrecoverable — ERROR's own message
@@ -124,6 +114,8 @@ ria_init_io:
         dex
         bpl @wipe
         stz lsav_fd
+        stz f_err                 ; no close error kept
+        stz clr_keep
         lda #<MEMTOP              ; no record buffers: string space
         sta strtop                ; reaches the top
         lda #>MEMTOP
@@ -214,33 +206,65 @@ ria_init_io:
 ; ------------------------------------------------------------
 ISCNTC:
         bit RIA_IRQ               ; V = bit 6 (sigint latch); read clears
-        bvs @drain
+        bvs :+
         rts
-@drain: lda #$01                  ; read tty: up to and including the
-        sta RIA_XSTACK            ; Ctrl-C: GW-BASIC's ITSCTC clears its
-        lda tty_fd                ; keyboard queue (KYBINI), which holds
-        sta RIA_A                 ; the keys typed before the Ctrl-C;
-        lda #RIA_OP_READ_XSTACK   ; keys typed after it are kept
+:       jsr tty_drain
+        jmp break_to_stop
+
+; tty_drain — read tty: up to and including the Ctrl-C: GW-BASIC's
+; ITSCTC clears its keyboard queue (KYBINI), which holds the keys typed
+; before the Ctrl-C; keys typed after it are kept.
+tty_drain:
+        lda #$01
+        sta RIA_XSTACK
+        lda tty_fd
+        sta RIA_A
+        lda #RIA_OP_READ_XSTACK
         sta RIA_OP
         jsr RIA_SPIN
         cmp #1
         bne :+                    ; nothing left
         lda RIA_XSTACK
         cmp #$03
-        bne @drain
+        bne tty_drain
 :       ria_zxstack
-        ; fall through to break_to_stop
+        rts
 
+; ------------------------------------------------------------
+; wr_wait — a write took nothing (chrout_fd, PUT): returns when there
+;   was no Ctrl-C, for the caller to try again. A Ctrl-C is a Break,
+;   as ISCNTC makes it (tty: drained up to the Ctrl-C, output back on
+;   the terminal, SAVE torn down), at the statement's start as a read
+;   waiting on a device makes it (dev_break), so CONT runs the
+;   statement again. The byte that was not taken is not lost: the
+;   statement that wrote it runs again.
+;   Keeps A, X, Y when there was no Ctrl-C.
+; ------------------------------------------------------------
+wr_wait:
+        bit RIA_IRQ               ; V = bit 6 (sigint latch); read clears
+        bvs :+
+        rts
+:       jsr tty_drain
+        jsr break_io
+        sec                       ; C=1: "Break in n"
+        jmp CONTROL_C_TYPED
+
+; break_to_stop — a Break at TXTPTR: ISCNTC, and the LIST pager's q,
+; Q or Ctrl-C.
 break_to_stop:
-        jsr io_restore            ; PRINT # output back to the terminal
-        jsr lsav_abort            ; restore I/O if SAVE was mid-LIST
-        jsr chrout_vec_reset      ; restore CHROUT dispatch (pager/tab)
+        jsr break_io
         lda #$00                  ; Z=1 for STOP entry (the jsr above
                                   ; clobbered Z via lda #>chrout_fd, and
                                   ; STOP→END2's `bne RET1` would otherwise
                                   ; short-circuit out of the BREAK path).
         sec                       ; C=1 for STOP entry
         jmp STOP
+
+; break_io — before a Break prints: output back on the terminal.
+break_io:
+        jsr io_restore            ; PRINT # output back to the terminal
+        jsr lsav_abort            ; restore I/O if SAVE was mid-LIST
+        jmp chrout_vec_reset      ; restore CHROUT dispatch (pager/tab)
 
 ; ------------------------------------------------------------
 ; CHRIN

@@ -2,9 +2,12 @@ TWO LEVELS OK
 ABC
 Ok
 THREE LEVELS
-String formula too complex
+ABCD
 Ok
 DIRECT LITERALS
+ABCD
+Ok
+ELEVEN
 String formula too complex
 Ok
 VARIABLES OK
@@ -13,5 +16,7 @@ Ok
 TWO LEVELS OK
 ABC
 THREE LEVELS
-String formula too complex in 20
+ABCD
+ELEVEN LEVELS
+String formula too complex in 30
 Ok

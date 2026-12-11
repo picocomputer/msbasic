@@ -489,8 +489,9 @@ DELETE:
         lda     HIGHTR+1
         sta     INDEX+1
         jsr     mem_down
-        jsr     SETPTRS                 ; clears variables, as an edit does
+        jsr     setptrs_edit            ; clears variables, as an edit does
         jsr     LE33D
+        jsr     close_raise
         jmp     RESTART
 @fc1:   plp
 @fc:    jmp     IQERR
@@ -588,9 +589,10 @@ typed_crunch:
 ; Variables, open files, FOR and GOSUB and the READ place are kept, as
 ; GW-BASIC's RESEQ keeps them (it ends at STPRDY, with no RUNC). Every
 ; pointer into the program follows its text (rel_walk): DEF FN's, READ's,
-; ON ERROR's, RESUME's, CONT's and those in FOR and GOSUB. A string
-; that lies in the program text (A$="X") is copied to string space
-; first. CONT: dialect 5 goes on (GW-BASIC's RESEQ leaves OLDTXT);
+; ON ERROR's, RESUME's, CONT's, those in FOR and GOSUB, and every string
+; variable or array element whose text lies in the program (A$="X", READ),
+; which keeps pointing there, as in GW-BASIC (whose RESEQ moves no text)
+; and so costs no string space. CONT: dialect 5 goes on (GW-BASIC's RESEQ leaves OLDTXT);
 ; dialect 4 cannot ("execution cannot continue if the program was
 ; modified during the break", Altair 4.0 manual, CONT).
 ; ------------------------------------------------------------
@@ -620,15 +622,20 @@ ren_pg:         .word   0       ; the most a line has grown part way
 ren_gb:         .word   0       ; ren_grow before the line
 rel_mode:       .byte   0       ; rel_walk: 0 move up, 1 find, 2 set
 rel_on:         .byte   0       ; bit 7: ren_put follows the pointers
-rel_pos:        .word   0
-rel_next:       .word   0       ; the next pointer the rebuild meets
-rel_v:          .word   0
+rel_lo:         .word   0       ; pointers up to here are done
+rel_hi:         .word   0       ; the rebuild's old address
+rel_v:          .word   0       ; ... and where it goes
+rel_tgt:        .word   0       ; the next table entry the rebuild meets
+rel_hn:         .byte   0       ; entries in the heap
+rel_tn:         .byte   0       ; entries in the table
+rel_i:          .byte   0       ; entries the rebuild has reached
+rel_sz:         .byte   0       ; rel_sift: the heap's size
 rel_val:        .word   0
 rel_ovt:        .word   0       ; VARTAB and ARYTAB before RENUM
 rel_oat:        .word   0
 rel_d:          .word   0
-rs_p:           .word   0       ; ren_strs: the descriptor
-rs_e:           .word   0       ; ... and the end of its array
+rel_ae:         .word   0       ; rel_walk: the end of an array
+rel_y:          .byte   0       ; rel_do: the offset of the word
 
 RENUM:
         php
@@ -726,7 +733,6 @@ RENUM:
         lda     #>(__TXTTAB_START__+1)
         sta     HIGHTR+1
         jsr     ren_pass
-        jsr     ren_strs                ; strings out of the program text
         clc                             ; room for the program and the
         lda     STREND                  ; variables to move up
         adc     ren_max
@@ -796,10 +802,12 @@ RENUM:
         lda     HIGHTR                  ; the first the rebuild meets
         sec
         sbc     #1
-        sta     rel_pos
+        sta     rel_hi
+        sta     rel_lo
         lda     HIGHTR+1
         sbc     #0
-        sta     rel_pos+1
+        sta     rel_hi+1
+        sta     rel_lo+1
         jsr     rel_first
         lda     #$80
         sta     rel_on
@@ -886,193 +894,170 @@ ren_addmax:
         sta     1,x
         rts
 
-; ren_strs — every string whose text lies in the program (a literal
-; assigned or READ) is copied to string space, so that it does not
-; move with the program. Out of string space here changes nothing else.
-ren_strs:
-        lda     VARTAB
-        ldx     VARTAB+1
-@sv:    sta     rs_p
-        stx     rs_p+1
-        cpx     ARYTAB+1
-        bne     :+
-        cmp     ARYTAB
-        beq     @arys
-:       sta     INDEX
-        stx     INDEX+1
-        lda     (INDEX)
-        bmi     @snext                  ; an integer or a function
-        ldy     #1
-        lda     (INDEX),y
-        bpl     @snext                  ; a number
-        jsr     rs_p2
-        jsr     rs_one
-        jsr     rs_m2
-@snext: lda     rs_p
-        clc
-        adc     #BYTES_PER_VARIABLE
-        ldx     rs_p+1
-        bcc     @sv
-        inx
-        bra     @sv
-@arys:  lda     ARYTAB
-        ldx     ARYTAB+1
-@av:    sta     rs_p
-        stx     rs_p+1
-        cpx     STREND+1
-        bne     :+
-        cmp     STREND
-        beq     @rts
-:       sta     INDEX
-        stx     INDEX+1
-        ldy     #2                      ; its end
-        clc
-        lda     (INDEX),y
-        adc     INDEX
-        sta     rs_e
-        iny
-        lda     (INDEX),y
-        adc     INDEX+1
-        sta     rs_e+1
-        lda     (INDEX)
-        bmi     @anext
-        ldy     #1
-        lda     (INDEX),y
-        bpl     @anext                  ; not strings
-        ldy     #4                      ; the first element
-        lda     (INDEX),y
-        asl     a
-        adc     #5
-        adc     rs_p
-        sta     rs_p
-        bcc     @el
-        inc     rs_p+1
-@el:    lda     rs_p
-        cmp     rs_e
-        lda     rs_p+1
-        sbc     rs_e+1
-        bcs     @anext
-        jsr     rs_one
-        lda     rs_p
-        clc
-        adc     #3
-        sta     rs_p
-        bcc     @el
-        inc     rs_p+1
-        bra     @el
-@anext: lda     rs_e
-        ldx     rs_e+1
-        bra     @av
-@rts:   rts
-
-rs_p2:  lda     #2                      ; rs_p += 2
-        .byte   $2C
-rs_m2:  lda     #$FE                    ; rs_p -= 2
-        ldx     #$00
-        cmp     #$80
-        bcc     :+
-        dex
-:       clc
-        adc     rs_p
-        sta     rs_p
-        txa
-        adc     rs_p+1
-        sta     rs_p+1
-        rts
-
-; rs_one — the descriptor at rs_p: its string to string space if it
-; lies in the program.
-rs_one: lda     rs_p
-        sta     INDEX
-        lda     rs_p+1
-        sta     INDEX+1
-        ldy     #2
-        lda     (INDEX),y
-        tax
-        dey
-        lda     (INDEX),y
-        cmp     #<(__TXTTAB_START__+1)
-        txa
-        sbc     #>(__TXTTAB_START__+1)
-        bcc     @rts
-        lda     (INDEX),y
-        cmp     VARTAB
-        txa
-        sbc     VARTAB+1
-        bcs     @rts
-        lda     (INDEX)
-        beq     @rts
-        jsr     GETSPA                  ; may collect: nothing here moves
-        lda     rs_p
-        sta     STRNG1
-        lda     rs_p+1
-        sta     STRNG1+1
-        lda     FRESPC
-        pha
-        lda     FRESPC+1
-        pha
-        jsr     MOVINS
-        lda     rs_p
-        sta     INDEX
-        lda     rs_p+1
-        sta     INDEX+1
-        ldy     #2
-        pla
-        sta     (INDEX),y
-        dey
-        pla
-        sta     (INDEX),y
-@rts:   rts
-
 ; ------------------------------------------------------------
 ; rel_walk — each pointer that follows the program text: READ's place,
-; ON ERROR's line, RESUME's statement, CONT's, every DEF FN's text,
-; and the text places in FOR and GOSUB frames above SAVSTK. rel_mode
-; says what is done with its value (rel_op).
-; rel_first — rel_next = the least of them above rel_pos.
+; ON ERROR's line, RESUME's statement, CONT's, every DEF FN's text, every
+; string variable's and string array element's text, the string
+; temporaries still held (a function that ignores its string argument
+; keeps one until STOP, END or an error), and the text places in FOR and
+; GOSUB frames above SAVSTK. rel_mode says what is done with its value
+; (rel_do). A typed command runs RENUM, so no FN call is live (ERROR and
+; STKINI drop them).
+;
+; The rebuild relocates them a batch at a time. A walk gathers the
+; RELK least pointers above rel_lo into a heap (as a multiset: a value
+; equal to the greatest is left out), which is sorted into a table
+; (rel_tab). As the rebuild reaches each, rel_hook notes where it goes;
+; once it has reached them all, one walk sets every pointer from rel_lo
+; to there (a binary search), every pointer up to the rebuild's place
+; (bytes it skipped) to the place it puts the next byte, and gathers the
+; next batch. So there are about pointers / RELK walks, not one walk
+; for each pointer.
+; rel_first — the first batch: the least pointers above rel_lo.
+; rel_win — the batch is reached: set its pointers, gather the next.
 ; ------------------------------------------------------------
+RELK    = 42                            ; 6 * 42 bytes of INBUF, free
+rel_hlo = __INBUF_START__               ; once a typed command runs:
+rel_hhi = rel_hlo+RELK                  ; the heap,
+rel_olo = rel_hhi+RELK                  ; the table's old addresses,
+rel_ohi = rel_olo+RELK
+rel_nlo = rel_ohi+RELK                  ; and its new ones
+rel_nhi = rel_nlo+RELK
+.assert rel_nhi+RELK <= __INBUF_START__+__INBUF_SIZE__, error, "RELK"
 rel_zp: .byte   DATPTR, TRAPPTR, ERRTXT, OLDTEXT
 rel_zp_end:
 
 rel_first:
-        lda     #$FF
-        sta     rel_next
-        sta     rel_next+1
         lda     #1
-        sta     rel_mode
+        bra     :+
+rel_win:
+        lda     #2
+:       sta     rel_mode
+        stz     rel_hn
+        jsr     rel_walk
+        lda     rel_hi                  ; done up to the rebuild's place
+        sta     rel_lo
+        lda     rel_hi+1
+        sta     rel_lo+1
+        ldx     rel_hn                  ; heapsort: the greatest to the end
+@sort:  cpx     #2
+        bcc     @sorted
+        dex
+        lda     rel_hlo,x
+        sta     rel_val
+        lda     rel_hhi,x
+        sta     rel_val+1
+        lda     rel_hlo
+        sta     rel_hlo,x
+        lda     rel_hhi
+        sta     rel_hhi,x
+        stx     rel_sz
+        phx
+        jsr     rel_sift
+        plx
+        bra     @sort
+@sorted:
+        ldx     rel_hn                  ; the table
+        stx     rel_tn
+        stz     rel_i
+        lda     #$FF
+        sta     rel_tgt
+        sta     rel_tgt+1
+        dex
+        bmi     @rts
+:       lda     rel_hlo,x
+        sta     rel_olo,x
+        lda     rel_hhi,x
+        sta     rel_ohi,x
+        dex
+        bpl     :-
+        lda     rel_olo
+        sta     rel_tgt
+        lda     rel_ohi
+        sta     rel_tgt+1
+@rts:   rts
+
+; rel_sift — rel_val into the heap from its root down; rel_sz entries.
+rel_sift:
+        ldx     #0
+@sd:    txa                             ; its first child
+        asl     a
+        inc     a
+        cmp     rel_sz
+        bcs     @place
+        tay
+        iny
+        cpy     rel_sz
+        bcs     @one
+        lda     rel_hlo-1,y             ; the greater child
+        cmp     rel_hlo,y
+        lda     rel_hhi-1,y
+        sbc     rel_hhi,y
+        bcc     @use
+@one:   dey
+@use:   lda     rel_val                 ; at least as great: here
+        cmp     rel_hlo,y
+        lda     rel_val+1
+        sbc     rel_hhi,y
+        bcs     @place
+        lda     rel_hlo,y
+        sta     rel_hlo,x
+        lda     rel_hhi,y
+        sta     rel_hhi,x
+        tya
+        tax
+        bra     @sd
+@place: lda     rel_val
+        sta     rel_hlo,x
+        lda     rel_val+1
+        sta     rel_hhi,x
+        rts
+
 rel_walk:
         stz     rel_ptr+1
         ldx     #rel_zp_end-rel_zp-1
 :       lda     rel_zp,x
         sta     rel_ptr
         phx
+        ldy     #0
         jsr     rel_do
         plx
         dex
         bpl     :-
-        lda     VARTAB                  ; DEF FN's: a function's name has
-        ldx     VARTAB+1                ; bit 7 set in its first byte, and
-@v:     sta     rel_ptr                 ; bit 5 there or bit 7 clear in
-        stx     rel_ptr+1               ; the second (var.s)
-        cpx     ARYTAB+1
-        bne     :+
+        ldx     #TEMPST                 ; the string temporaries held
+@t:     cpx     TEMPPT
+        bcs     @tdone
+        stx     rel_ptr
+        phx
+        ldy     #1
+        jsr     rel_do
+        plx
+        inx
+        inx
+        inx
+        bra     @t
+@tdone:
+        lda     VARTAB                  ; the simple variables: a function's
+        ldx     VARTAB+1                ; name has bit 7 set in its first
+@v:     sta     rel_ptr                 ; byte, and bit 5 there or bit 7
+        stx     rel_ptr+1               ; clear in the second (var.s); a
+        cpx     ARYTAB+1                ; string's has bit 7 clear in the
+        bne     :+                      ; first and set in the second
         cmp     ARYTAB
-        beq     @frames
-:       lda     (rel_ptr)
-        bpl     @vnext
+        beq     @arys
+:       ldy     #1
+        lda     (rel_ptr)
+        bpl     @str
         and     #$20
         bne     @fn
-        ldy     #1
         lda     (rel_ptr),y
-        bmi     @vnext
-@fn:    jsr     rs_val2                 ; the value: its text pointer
-        jsr     rel_do
-        lda     rel_ptr
-        sec
-        sbc     #2
-        sta     rel_ptr
-        bcs     @vnext
-        dec     rel_ptr+1
+        bmi     @vnext                  ; an integer
+@fn:    ldy     #2                      ; its text pointer
+        bra     @do
+@str:   lda     (rel_ptr),y
+        bpl     @vnext                  ; a number
+        ldy     #3                      ; the descriptor's pointer
+@do:    jsr     rel_do
 @vnext: lda     rel_ptr
         ldx     rel_ptr+1
         clc
@@ -1080,6 +1065,53 @@ rel_walk:
         bcc     @v
         inx
         bra     @v
+@arys:  lda     ARYTAB                  ; the string arrays' elements
+        ldx     ARYTAB+1
+@a:     sta     rel_ptr
+        stx     rel_ptr+1
+        cpx     STREND+1
+        bne     :+
+        cmp     STREND
+        beq     @frames
+:       ldy     #2                      ; its end
+        clc
+        lda     (rel_ptr),y
+        adc     rel_ptr
+        sta     rel_ae
+        iny
+        lda     (rel_ptr),y
+        adc     rel_ptr+1
+        sta     rel_ae+1
+        lda     (rel_ptr)
+        bmi     @anext                  ; integers
+        ldy     #1
+        lda     (rel_ptr),y
+        bpl     @anext                  ; numbers
+        ldy     #4                      ; the first element
+        lda     (rel_ptr),y
+        asl     a
+        adc     #5
+        adc     rel_ptr
+        sta     rel_ptr
+        bcc     @el
+        inc     rel_ptr+1
+@el:    lda     rel_ptr
+        cmp     rel_ae
+        lda     rel_ptr+1
+        sbc     rel_ae+1
+        bcs     @anext
+        ldy     #1
+        jsr     rel_do
+        lda     rel_ptr
+        clc
+        adc     #3
+        sta     rel_ptr
+        bcc     @el
+        inc     rel_ptr+1
+        bra     @el
+@anext: lda     rel_ae
+        ldx     rel_ae+1
+        bra     @a
 @frames:
         lda     #>STACK
         sta     rel_ptr+1
@@ -1092,6 +1124,7 @@ rel_walk:
         adc     #<(STACK+4)
         sta     rel_ptr
         phx
+        ldy     #0
         jsr     rel_do
         plx
         txa                             ; 5 bytes, and RETURN's return
@@ -1111,6 +1144,7 @@ rel_walk:
         lda     #>rel_tmp
         sta     rel_ptr+1
         phx
+        ldy     #0
         jsr     rel_do
         plx
         lda     rel_tmp
@@ -1129,49 +1163,108 @@ rel_walk:
 
 rel_tmp:        .word   0
 
-rs_val2:
-        lda     rel_ptr                 ; rel_ptr += 2
-        clc
-        adc     #2
-        sta     rel_ptr
-        bcc     :+
-        inc     rel_ptr+1
-:       rts
-
-; rel_do — rel_op on the word at rel_ptr.
-rel_do: lda     (rel_ptr)
+; rel_do — on the word at rel_ptr+Y, by rel_mode:
+;   0 move up: one in the program before it moved += ren_max
+;   1 find: one above rel_lo and in the program goes into the heap
+;   2 set: one above rel_lo, up to the last table entry reached, becomes
+;     that entry's new address; one up to rel_hi (bytes the rebuild
+;     skipped) rel_v; others as find. Set values are at most rel_hi (a
+;     line is never rebuilt above where it was), which is rel_lo after
+;     the walk, so a pointer is never set twice.
+rel_do: sty     rel_y
+        lda     (rel_ptr),y
         sta     rel_val
-        ldy     #1
+        iny
         lda     (rel_ptr),y
         sta     rel_val+1
         lda     rel_mode
-        beq     @up
-        lsr     a
-        bcc     @set
-        lda     rel_pos                 ; find: rel_pos < it < rel_next
+        jeq     @up
+        lda     rel_lo                  ; done already, or not the program
         cmp     rel_val
-        lda     rel_pos+1
+        lda     rel_lo+1
         sbc     rel_val+1
-        bcs     @rts
-        lda     rel_val
-        cmp     rel_next
-        lda     rel_val+1
-        sbc     rel_next+1
-        bcs     @rts
-        lda     rel_val
-        sta     rel_next
-        lda     rel_val+1
-        sta     rel_next+1
-@rts:   rts
-@set:   lda     rel_val                 ; set: it = rel_pos becomes rel_v
-        cmp     rel_pos
-        bne     @rts
-        lda     rel_val+1
-        cmp     rel_pos+1
-        bne     @rts
+        jcs     @rts
+        lda     rel_mode
+        lsr     a
+        bcs     @cand
+        ldx     rel_i                   ; set: up to the last reached?
+        beq     @skip
+        dex
+        lda     rel_olo,x
+        cmp     rel_val
+        lda     rel_ohi,x
+        sbc     rel_val+1
+        bcc     @skip
+        stz     rel_sz                  ; yes: the first entry not below
+@bs:    cpx     rel_sz                  ; it, from rel_sz to X
+        beq     @hit
+        txa
+        clc
+        adc     rel_sz
+        lsr     a
+        tay
+        lda     rel_olo,y
+        cmp     rel_val
+        lda     rel_ohi,y
+        sbc     rel_val+1
+        bcs     :+
+        iny                             ; below it: after the middle
+        sty     rel_sz
+        bra     @bs
+:       tya                             ; not below: to the middle
+        tax
+        bra     @bs
+@hit:   lda     rel_nhi,x
+        pha
+        lda     rel_nlo,x
+        plx
+        jmp     @put
+@skip:  lda     rel_hi                  ; up to rel_hi: rel_v
+        cmp     rel_val
+        lda     rel_hi+1
+        sbc     rel_val+1
+        bcc     @cand
         lda     rel_v
         ldx     rel_v+1
-        bra     @put
+        jmp     @put
+@cand:  lda     rel_val                 ; in the program?
+        cmp     VARTAB
+        lda     rel_val+1
+        sbc     VARTAB+1
+        bcs     @rts
+        ldx     rel_hn                  ; into the heap
+        cpx     #RELK
+        bcs     @full
+        inc     rel_hn
+@sup:   txa                             ; sift up
+        beq     @place
+        dec     a
+        lsr     a
+        tay
+        lda     rel_hlo,y
+        cmp     rel_val
+        lda     rel_hhi,y
+        sbc     rel_val+1
+        bcs     @place
+        lda     rel_hlo,y
+        sta     rel_hlo,x
+        lda     rel_hhi,y
+        sta     rel_hhi,x
+        tya
+        tax
+        bra     @sup
+@place: lda     rel_val
+        sta     rel_hlo,x
+        lda     rel_val+1
+        sta     rel_hhi,x
+@rts:   rts
+@full:  lda     rel_val                 ; full: in place of the greatest,
+        cmp     rel_hlo                 ; if below it
+        lda     rel_val+1
+        sbc     rel_hhi
+        bcs     @rts
+        stx     rel_sz
+        jmp     rel_sift
 @up:    lda     rel_val                 ; move up: in the program before
         cmp     #<(__TXTTAB_START__+1)  ; it moved, += ren_max
         lda     rel_val+1
@@ -1185,44 +1278,38 @@ rel_do: lda     (rel_ptr)
         clc
         lda     rel_val
         adc     ren_max
-        tay
+        pha
         lda     rel_val+1
         adc     ren_max+1
         tax
-        tya
-@put:   sta     (rel_ptr)
-        ldy     #1
+        pla
+@put:   ldy     rel_y
+        sta     (rel_ptr),y
+        iny
         txa
         sta     (rel_ptr),y
         rts
 
 ; rel_hook — ren_put's, while the lines are rebuilt: the byte at
-; HIGHTR+Y goes to HIGHDS+X. Once the rebuild reaches (or passes) the
-; next pointer, every pointer there follows it. X and Y kept.
+; HIGHTR+Y goes to HIGHDS+X. Each table entry the rebuild reaches (or
+; passes: bytes it skips go where the next byte does) goes there; once
+; it has reached them all, rel_win. A, X and Y kept.
 rel_hook:
         pha
         tya
         clc
         adc     HIGHTR
-        sta     rel_v
+        sta     rel_hi
         lda     HIGHTR+1
         adc     #0
-        sta     rel_v+1
-        lda     rel_v
-        cmp     rel_next
-        lda     rel_v+1
-        sbc     rel_next+1
+        sta     rel_hi+1
+        lda     rel_hi
+        cmp     rel_tgt
+        lda     rel_hi+1
+        sbc     rel_tgt+1
         bcc     @rts                    ; not there yet
         phx
         phy
-        lda     rel_v                   ; this place, for rel_first
-        pha
-        lda     rel_v+1
-        pha
-        lda     rel_next
-        sta     rel_pos
-        lda     rel_next+1
-        sta     rel_pos+1
         txa
         clc
         adc     HIGHDS
@@ -1230,15 +1317,27 @@ rel_hook:
         lda     HIGHDS+1
         adc     #0
         sta     rel_v+1
-        lda     #2
-        sta     rel_mode
-        jsr     rel_walk
-        pla
-        sta     rel_pos+1
-        pla
-        sta     rel_pos
-        jsr     rel_first
-        ply
+        ldx     rel_i
+@r:     lda     rel_v
+        sta     rel_nlo,x
+        lda     rel_v+1
+        sta     rel_nhi,x
+        inx
+        stx     rel_i
+        cpx     rel_tn
+        beq     @all
+        lda     rel_hi                  ; the next one passed too?
+        cmp     rel_olo,x
+        lda     rel_hi+1
+        sbc     rel_ohi,x
+        bcs     @r
+        lda     rel_olo,x
+        sta     rel_tgt
+        lda     rel_ohi,x
+        sta     rel_tgt+1
+        bra     :+
+@all:   jsr     rel_win
+:       ply
         plx
 @rts:   pla
         rts
@@ -1335,7 +1434,18 @@ ren_pass:
 :       jmp     @line
 @end:   lda     ren_prt
         beq     @rts
-        lda     #0                      ; the end of the program
+        bit     rel_on                  ; a pointer at the end of the
+        bpl     :+                      ; program follows it too
+        ldx     #0
+        ldy     #0
+        jsr     rel_hook
+        inx
+        iny
+        jsr     rel_hook
+        lda     rel_i                   ; and those of the last batch
+        beq     :+
+        jsr     rel_win
+:       lda     #0                      ; the end of the program
         tay
         sta     (HIGHDS),y
         iny

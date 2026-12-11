@@ -74,7 +74,7 @@ other number prints "Unprintable error".
 In dialect 5, as in GW-BASIC, division by zero and overflow are trapped
 when `ON ERROR` is set; otherwise BASIC prints the message, uses the
 largest number of the right sign and goes on. In dialect 4 they are
-ordinary errors.
+ordinary errors, except in a reply to `INPUT` (see Printing).
 
 ## Numbers to integers
 
@@ -117,13 +117,14 @@ complement. `VAL` reads `&H`, `&O` and `&` constants. The statement
 its length; a string that still lives in the program text (`A$="HELLO"`)
 is copied first, so the program is never changed.
 
-`DEF SEG=1` makes `PEEK` and `POKE` reach extended RAM (XRAM, 64K,
-through the RIA's portal 0); `DEF SEG` alone, or any other number, goes
-back to the 6502's RAM. The choice lasts through `RUN`, `CLEAR` and
-`NEW`, as GW-BASIC's segment does, and is RAM when the dialect starts.
-Dialect 4 maps nothing into XRAM, so all 64K is the program's; dialect
-5's graphics and sound will have areas of their own there. `WAIT` always
-reads RAM.
+`DEF SEG=1` makes `PEEK`, `POKE` and `WAIT` reach extended RAM (XRAM,
+64K, through the RIA's portal 0); `DEF SEG=0`, or `DEF SEG` alone, goes
+back to the 6502's RAM, and any other number is "Illegal function call".
+The choice goes back to RAM whenever the variables are cleared: `RUN`,
+`CLEAR`, `NEW`, `LOAD`, `RUN "file"`, a program line typed and a dialect
+switch. Dialect 4 maps nothing into XRAM, so all 64K is the program's;
+dialect 5's graphics and sound will have areas of their own there.
+Ctrl-C breaks a `WAIT`.
 
 ## Printing
 
@@ -162,9 +163,12 @@ empty item (`1,` for two numbers) is 0 or `""` in both. An empty reply
 leaves the variables as they were and goes on to the next statement in
 dialect 4, as the Altair manual says; in dialect 5 it is an empty item,
 as in GW-BASIC. Unquoted strings in a reply or in `DATA` lose their
-leading and trailing spaces. A number too big for a float in a reply is
-"Overflow" then "?Redo from start" in dialect 5, as in GW-BASIC, and
-`?OVERFLOW ERROR` in dialect 4, where overflow always stops the program.
+leading and trailing spaces. A bad reply never stops the program; it is
+asked for again, as in GW-BASIC. A number too big for a float in a
+reply is "Overflow" (dialect 4: `OVERFLOW`) then "?Redo from start", or
+is trapped when `ON ERROR` is set, and a bad `&H` or `&O` constant
+(`&H1G`, `&O9`) is "?Redo from start", in both dialects. In dialect 4,
+items already read keep their values, as with a bad number.
 
 ## File I/O
 
@@ -199,12 +203,23 @@ comma, as an empty item (0 or ""); dialect 4 skips line ends before an
 item, as the Altair manual says.
 `MKD$` and `CVD` are reserved for double precision and are a Syntax
 error until it comes. `EOF` on a device is
-true when nothing is waiting. `LOC` counts 128-byte blocks read
-(rounded up, at least 1) or written since the open, and `LOF` is the
-length in bytes; on a device `LOC` is 1 when a byte is waiting and `LOF`
-is 0. A read from a device waits for data, and Ctrl-C there is a Break.
+true when nothing is waiting. `LOC` works as in GW-BASIC, in both
+dialects: an integer (past 32767 it wraps to negative numbers) counting
+the 128-byte blocks GW-BASIC would have read or written since the open.
+Opening for input reads the first block, so `LOC` is 1 at once, even
+for an empty file, and a block is read when BASIC first looks at a byte
+in it (`EOF` looks at the next byte). Output writes a block when the
+first byte past it comes, so `LOC` is 0 until the 129th byte; append
+counts from the block the file ends in. `LOF` is the length in bytes
+(a double in GW-BASIC; here a single, as there is no double type yet).
+On a device `LOC` is 1 when a byte is waiting and `LOF` is 0. A read
+from a device waits for data, and Ctrl-C there is a Break.
+A write the OS takes nothing of, to a file or a device, is tried
+again, and Ctrl-C there is a Break; a full disk is "Disk full".
 `END`, `NEW`, `RUN`, `CLEAR`, `LOAD`, entering a program line and a
-dialect switch close every file; `STOP` and errors leave them open. OS
+dialect switch close every file; `STOP` and errors leave them open. A
+close the OS fails is reported as `CLOSE` reports it, after the rest
+are closed. OS
 errors are reported with GW-BASIC's numbers (53 File not found, 75
 Path/File access error, 68 Device Unavailable and so on), and `ON ERROR`
 traps them.
@@ -216,10 +231,10 @@ that much while it is open. `FIELD` points string variables into the buffer, `LS
 `RSET` fill them in place, and `GET` and `PUT` move a record between the
 buffer and the file. Records are numbered from 1 to 16,777,215. A `GET`
 past the end of the file reads zeros where there is nothing; `PUT` past
-the end fills the gap with zeros. `EOF` follows GW-BASIC's 128-byte
-sectors: after a `GET` it is true when the sector that holds the
-record's last byte starts at or past the end of the file, and after a
-`PUT` it is true. `LOC` is the record last read or written; it moves
+the end fills the gap with zeros. `EOF` is true when the last `GET`
+read a record that starts at or past the end of the file; a `PUT`
+leaves it as it was. `LOC` is the record last read or written (0
+before any), as an integer, so record 40000 gives -25536; it moves
 even when the `GET` or `PUT` then fails, as in GW-BASIC. A `LET` or `INPUT` into a fielded
 variable moves it out of the buffer, and closing the file empties the
 variables fielded into it. `MKI$` and `CVI` use two bytes, low byte
@@ -242,7 +257,7 @@ OPEN "R", 1, "TTY:", 1 : FIELD 1, 1 AS K$ : GET 1 : PRINT ASC(K$)
 Directories work as in GW-BASIC, in both dialects:
 
 ```basic
-FILES [spec$]           : list the entries that match, then the bytes free
+FILES [spec$]           : list the entries that match
 KILL spec$              : remove files (never a directory)
 NAME old$ AS new$       : rename or move on the same drive
 CHDIR path$             : change directory; a drive name changes drive
@@ -251,17 +266,20 @@ MKDIR path$   RMDIR path$
 
 A spec is a directory part, up to the last `/`, `\` or `:`, then a
 pattern: `*` matches any run of characters and `?` any one, ignoring
-case, and as in MS-DOS `*.*` matches every name and `*.` the names with
-no dot. `KILL` with a pattern removes every file that matches. `FILES`
-prints the current directory, then each entry padded to 12 characters
-and followed by `<DIR>` for a directory, as many to a line as fit, then
-the bytes free on the drive. Hidden entries (on the emulator's own
-drive, names that start with `.`) are left out. No match is "File not
-found"; `NAME` onto a name that exists is "File already exists", and to
-another drive "Rename across disks"; `MKDIR` of a name that exists,
-`RMDIR` of a file, of a directory that is not empty, of the current
-directory or of `.` or `..`, and `KILL` of a directory are "Path/File
-access error".
+case. A `.` is a character like any other, as in a Linux shell: `*`
+matches every name, `*.*` the names with a dot and `*.` the names that
+end in one. `KILL` with a pattern removes every file that matches.
+`FILES` prints as the monitor's `DIR` does: the directory's absolute
+path, then one entry to a line, `<DIR>` or the size (in bytes up to
+999999, else in K, M or G to a tenth) before the name. A name too long
+for the terminal's width ends in `...`. The listing pages at `--More--`
+as `LIST` does. Hidden and system entries (on the emulator's own drive,
+names that start with `.`) are left out. No match is "File not
+found". The OS has one call that removes files and directories, so
+`KILL` of a directory and `RMDIR` of a file are "Path/File access
+error" before it is called. Otherwise `KILL`, `NAME`, `CHDIR`, `MKDIR`
+and `RMDIR` report what the OS reports, through the same table of OS
+errors as every other command.
 
 `LOAD` and `SAVE` operate on plain ASCII — the same byte stream `LIST` emits — so program files are interchangeable with anything that produces text:
 

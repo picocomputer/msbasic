@@ -2,34 +2,31 @@ Ok
 Ok
 Ok
 SAVE:/
-new.txt          
- 67018752 Bytes free
+     9 new.txt
 Ok
 the text
 Ok
 File not found
 Ok
 Ok
-File already exists
 Ok
 SAVE:/
-other.txt         new.txt          
- 67018752 Bytes free
+     9 other.txt
 Ok
 Ok
 Ok
-SAVE:/
-moved.txt        
- 67014656 Bytes free
+Ok
+SAVE:/dir
+     9 moved.txt
 Ok
 Ok
 SAVE:/
-other.txt         folder      <DIR>
- 67014656 Bytes free
+     0 other.txt
+ <DIR> folder
 Ok
-Rename across disks
+Device Unavailable
 Ok
-Rename across disks
+Device Unavailable
 Ok
 Bad file name
 Ok
@@ -49,6 +46,6 @@ Ok
 Ok
 Ok
 SAVE:/
-y                 folder      <DIR>
- 67014656 Bytes free
+     0 y
+ <DIR> folder
 Ok

@@ -7,7 +7,7 @@ FILE2 REC2 [COPY                ]
 FILE2 REC 2 [COPY                ] 2 
 A$=[AAAAAAAAAA] B$=[ZZYY        BBBBBBBB]
 E$=[ZZYY        BBBBBBBB]
-LOC2= 2 LOC1= 3 
-[12345               ]
+LOC2= 1 LOC1= 3 
+[12345EC-1           ]
 LOF2= 100 LOF1= 20 
 OK

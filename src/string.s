@@ -137,7 +137,7 @@ LD399:
 ; ----------------------------------------------------------------------------
 PUTNEW:
         ldx     TEMPPT
-        cpx     #TEMPST+9
+        cpx     #TEMPST+3*NUMTMP
         bne     PUTEMP
         ldx     #ERR_FRMCPX
 JERR:

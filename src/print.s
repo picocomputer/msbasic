@@ -58,10 +58,6 @@ print_dispatch:
 @nospace:
         dex
 @space: stx pr_space
-        txa
-        clc
-        adc pr_len
-        jsr print_fit
         jsr STRPRT
         lda pr_space
         beq print_after_item
@@ -69,8 +65,6 @@ print_dispatch:
         bra print_after_item
 
 PRSTRING:
-        lda (FAC_LAST-1)          ; its length
-        jsr print_fit
         jsr STRPRT
 print_after_item:
         jsr CHRGOT
@@ -103,28 +97,6 @@ print_comma:
         dex
         bne :-
         jmp print_advance
-
-; ----------------------------------------------------------
-; print_fit — before an item of A characters: a new line first when
-; the line has something on it and the item would go past the width
-; (GW-BASIC's LINCHK; Altair 4.0's LINCHK, Appendix L).
-; ----------------------------------------------------------
-print_fit:
-        tax
-        jsr out_width
-        inc a
-        beq @rts                  ; no limit
-        lda POSX
-        beq @rts
-        stx pr_len
-        clc
-        adc pr_len
-        bcs @cr                   ; past 255
-        dec a
-        cmp pr_width
-        bcc @rts
-@cr:    jmp CRDO
-@rts:   rts
 
 ; ----------------------------------------------------------
 ; out_width — A = pr_width = the width of the output: the terminal's,
@@ -350,7 +322,9 @@ OUTDO:
         ora #$07
         sta POSX
         inc POSX
-        pla
+        bne @tab
+        dec POSX                  ; stays at 255
+@tab:   pla
         bra outdo_emit
 :       cmp #$08                  ; backspace: back one column, not
         bne :+                    ; past 0 (decision "Column counting")
@@ -362,16 +336,9 @@ OUTDO:
         bra outdo_emit
 :       cmp #$20
         bcc outdo_emit            ; other control chars: emit, no inc
-        pha                       ; a printable character at the width
-        lda POSX                  ; of the terminal: the terminal wraps
-        cmp tty_width             ; the line itself, so only the column
-        bcc :+                    ; count follows it. BASIC never adds
-        lda out_fd                ; bytes to the stream (owner's rule).
-        cmp tty_fd
-        bne :+
-        stz POSX
-:       pla
-        inc POSX
+        inc POSX                  ; a printable character: one column,
+        bne outdo_emit            ; counting up to 255 and staying there
+        dec POSX
 outdo_emit:
         jmp (chrout_vec)          ; tail call
 outdo_done:

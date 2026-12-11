@@ -223,13 +223,15 @@ RTS12:
 ; ----------------------------------------------------------------------------
 ; OVERFLOW: reached where an rts goes back to whoever asked for the
 ; arithmetic (JOVP has dropped a level where there is one).
-; Dialect 5: armed by INPUT around FIN (input.s L2B34 and inp_check):
-; print "Overflow", drop FIN's frames and go to RESPERR, which asks again
-; with ?Redo from start, as GW-BASIC's CKOVER. Dialect 4 never arms it.
-; Dialect 4: otherwise an error, as Altair BASIC had it. Dialect 5, as
-; GW-BASIC's OVFLS: an error if ON ERROR is set, else print "Overflow"
-; and go on with the largest number of the right sign. X, Y and INDEX
-; are kept: ROUND_FAC's callers need them.
+; Armed by keyboard INPUT around FIN (input.s L2B34, and inp_check in
+; dialect 5): unless ON ERROR is set, print "Overflow" (dialect 4:
+; OVERFLOW) on a line of its own, drop FIN's frames and go to RESPERR,
+; which asks again with ?Redo from start, as GW-BASIC's CKOVER
+; (GWEVAL.ASM 844-852, GWMAIN.ASM 2830-2833). With ON ERROR set it is
+; trapped. Not armed: dialect 4, an error, as Altair BASIC had it.
+; Dialect 5, as GW-BASIC's OVFLS: an error if ON ERROR is set, else
+; print "Overflow" and go on with the largest number of the right sign.
+; X, Y and INDEX are kept: ROUND_FAC's callers need them.
 ; ----------------------------------------------------------------------------
 OVERFLOW:
 .if DIALECT = 5
@@ -239,6 +241,13 @@ OVERFLOW:
         jsr     fp_report
 .else
         ldx     #ERR_OVERFLOW
+        lda     input_fin_sp
+        beq     @error
+        lda     TRAPPTR+1       ; ON ERROR: trapped (ERROR disarms it)
+        bne     @error
+        lda     #<QT_INPUT_OVERFLOW
+        ldy     #>QT_INPUT_OVERFLOW
+        jsr     STROUT
 .endif
         lda     input_fin_sp
         beq     @error
@@ -257,6 +266,8 @@ OVERFLOW:
         rts
 .else
         jmp     ERROR
+QT_INPUT_OVERFLOW:
+        .byte   "OVERFLOW",$0D,$0A,$00
 .endif
 
 .if DIALECT = 5
@@ -1062,6 +1073,8 @@ FIN3:
         beq     FIN10
         cmp     #$45
         bne     FIN7
+        lda     #$01            ; an exponent: no suffix after it
+        tsb     LOWTR           ; (L3BEE)
         jsr     CHRGET
         bcc     FIN5
         cmp     #TOKEN_MINUS
@@ -1117,9 +1130,15 @@ L3BE7:
         bne     L3BE7
 L3BEE:
         jsr     CHRGOT          ; a ! after the number: single
-        cmp     #'!'            ; precision, which it is (Altair 4.0
-        bne     :+              ; manual; GW-BASIC's FIN)
-        jsr     CHRGET
+        lsr     LOWTR           ; precision, which it is (Altair 4.0
+        bcs     :+              ; manual; GW-BASIC's FIN), but not after
+.if DIALECT = 5                 ; an exponent ($FINEX goes on to FN96,
+        cmp     #'%'            ; MATH1.ASM 2115-2117), so 1E2! is 100
+        beq     @eat            ; and then the !. Dialect 5, as
+.endif                          ; GW-BASIC's $FIN: a % is stepped over
+        cmp     #'!'            ; too, and changes nothing (12% is 12,
+        bne     :+              ; 12.5% is 12.5: FN400, MATH1.ASM
+@eat:   jsr     CHRGET          ; 2125-2128)
 :       lda     SERLEN
         bmi     L3BF3
         rts
@@ -1195,8 +1214,8 @@ L3C3A:
 ; INPUT, ?Redo from start); no digits, 0. Dialect 4: a letter straight
 ; after a hex constant's digits is a Syntax error (Altair 4.0 manual:
 ; "The constant may not contain any characters other than the digits
-; 0 - 9 or letters A - F, or a SYNTAX ERROR will occur"); GW-BASIC
-; stops before it.
+; 0 - 9 or letters A - F, or a SYNTAX ERROR will occur"; in INPUT,
+; ?REDO FROM START); GW-BASIC stops before it.
 ; INDEX: the value; EXPON (0 from FIN): the hex digits.
 ; ----------------------------------------------------------------------------
 fin_amp:
@@ -1262,22 +1281,17 @@ fin_amp:
         ldy     INDEX
         jmp     GIVAYF
 @ovf:
-.if DIALECT = 5
         lda     input_fin_sp    ; INPUT: Overflow, ?Redo from start
-        jne     OVERFLOW
-.endif
+        jne     OVERFLOW        ; (CKOVER)
         ldx     #ERR_OVERFLOW
         jmp     ERROR
 @bad:
-.if DIALECT = 5
-        ldx     input_fin_sp    ; INPUT: ?Redo from start
+        ldx     input_fin_sp    ; INPUT: ?Redo from start (CONERR)
         beq     :+
         txs
         stz     input_fin_sp
         jmp     RESPERR
-:
-.endif
-        jmp     SYNERR
+:       jmp     SYNERR
 
 ; These are /1000 of what the labels say: 99999.9375, 999999.4375
 ; and 1E6 (upstream CONFIG_SMALL).

@@ -8,11 +8,14 @@ Ok
 Ok
  0 
 Ok
-CLOSED
+Bad file number
 Ok
 Ok
 Direct statement in file
 Ok
+Ok
+Ok
+CLOSED
 Ok
 10 PRINT "MINE 10"
 15 PRINT "MERGED 15"

@@ -1,0 +1,13 @@
+# FILES pages at --MORE--, as LIST does, and a key goes on.
+wait "Ok\r\n"
+type "CHDIR \"SAVE:/\":MKDIR \"many\":CHDIR \"many\"\r"
+type "FOR I=1 TO 60:OPEN \"O\",1,\"file\"+MID$(STR$(I),2):CLOSE:NEXT:PRINT \"MADE\"\r"
+wait "MADE\r\n"
+expect "Ok\r\n"
+type "FILES\r"
+wait "MORE--"
+type " "
+wait "MORE--"
+type " "
+wait "     0 file60\r\n"
+expect "Ok\r\n"

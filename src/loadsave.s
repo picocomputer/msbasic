@@ -168,6 +168,10 @@ lsav_load:
         sta     lsav_keep
         bra     @open
 @close: jsr     close_all_files        ; (lsav_fd is still 0)
+        bcc     @open
+        pla                            ; a close failed: not loaded
+        jsr     ria_close
+        jmp     close_raise
 @open:  pla
         sta     lsav_fd
         pla

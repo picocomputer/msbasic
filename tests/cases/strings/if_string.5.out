@@ -1,10 +1,10 @@
-LITERAL A IS TRUE
+Type mismatch
 Ok
+Type mismatch
 Ok
 NEXT LINE
 Ok
- 1  2 
-String formula too complex in 20
+Type mismatch in 20
 Ok
  1  2  3  4  5 LOOP DONE
 Ok

@@ -286,6 +286,7 @@ dialect_switch:
         jsr     close_all_files
         pla
         sta     lsav_fd
+        jsr     close_raise             ; a close failed: no switch
         ; The next dialect opens the console again for itself.
         lda     tty_fd
         jsr     ria_close

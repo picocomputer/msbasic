@@ -1,28 +1,38 @@
 OK
 OK
 OK
-SAVE:/
-F1.DAT            F2.DAT            F3.DAT            F4.DAT           
-F5.DAT            KEEP.TXT          F9.TXT            F.DAT       <DIR>
- 67014656 BYTES FREE
+SAVE:/K
+     0 F1.DAT
+     0 F2.DAT
+     0 F3.DAT
+     0 F4.DAT
+     0 F5.DAT
+     0 KEEP.TXT
+     0 F9.TXT
+ <DIR> F.DAT
 OK
 OK
-SAVE:/
-F2.DAT            F3.DAT            F4.DAT            F5.DAT           
-KEEP.TXT          F9.TXT            F.DAT       <DIR>
- 67014656 BYTES FREE
+SAVE:/K
+     0 F2.DAT
+     0 F3.DAT
+     0 F4.DAT
+     0 F5.DAT
+     0 KEEP.TXT
+     0 F9.TXT
+ <DIR> F.DAT
 OK
 ?FILE NOT FOUND ERROR
 OK
 OK
-SAVE:/
-KEEP.TXT          F9.TXT            F.DAT       <DIR>
- 67014656 BYTES FREE
+SAVE:/K
+     0 KEEP.TXT
+     0 F9.TXT
+ <DIR> F.DAT
 OK
 OK
-SAVE:/
-KEEP.TXT          F.DAT       <DIR>
- 67014656 BYTES FREE
+SAVE:/K
+     0 KEEP.TXT
+ <DIR> F.DAT
 OK
 ?FILE NOT FOUND ERROR
 OK
@@ -33,9 +43,8 @@ OK
 OK
 ?FILE NOT FOUND ERROR
 OK
-SAVE:/
-F.DAT       <DIR>
- 67014656 BYTES FREE
+SAVE:/K
+ <DIR> F.DAT
 OK
 OK
 ?FILE NOT FOUND ERROR
@@ -67,4 +76,19 @@ OK
 ?MISSING OPERAND ERROR
 OK
 ?TYPE MISMATCH ERROR
+OK
+OK
+OK
+OK
+OK
+P.Q PQ S.T.U LEFT
+OK
+OK
+PQ LEFT
+OK
+OK
+OK
+LEFT
+OK
+OK
 OK

@@ -16,7 +16,7 @@ CURDVC:        .res 1
 POSX:          .res 1
 TEMPPT:        .res 1
 LASTPT:        .res 2
-TEMPST:        .res 9
+TEMPST:        .res 3*NUMTMP
 INDEX:         .res 2
 DEST:          .res 2
 RESULT:        .res BYTES_FP

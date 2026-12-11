@@ -1,7 +1,7 @@
 Ok
 Ok
 Ok
-Path/File access error
+File already exists
 Ok
 File not found
 Ok
@@ -12,20 +12,17 @@ Ok
 Device Unavailable
 Ok
 SAVE:/
-one         <DIR>
- 67014656 Bytes free
+ <DIR> one
 Ok
 Ok
 SAVE:/one
-two         <DIR>
- 67014656 Bytes free
+ <DIR> two
 Ok
 Ok
 Ok
 Ok
-SAVE:/one
-f.txt            
- 67010560 Bytes free
+SAVE:/one/two
+     7 f.txt
 Ok
 File not found
 Ok
@@ -39,9 +36,9 @@ Ok
 in two
 Ok
 Ok
-Path/File access error
+File already exists
 Ok
-Path/File access error
+File already exists
 Ok
 Path/File access error
 Ok
@@ -60,11 +57,11 @@ Ok
 Ok
 Ok
 Ok
-Path/File access error
+File already open
 Ok
-Path/File access error
+Bad file name
 Ok
-Path/File access error
+Bad file name
 Ok
 Ok
 Ok

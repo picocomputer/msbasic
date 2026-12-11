@@ -45,3 +45,16 @@ LF                  := 10
 ; when stored (Microsoft's 6-digit format, upstream CONFIG_SMALL).
 BYTES_FP            := 4
 BYTES_PER_VARIABLE  := BYTES_FP + 2
+
+; String temporaries: the descriptors a formula holds while it runs.
+; A function that ignores its string argument, such as POS("A"), never
+; frees its temporary, in the 6502 source (POS, misc2.s) and in GW-BASIC
+; (POS, GIOSCN.ASM 276-280; only STKINI and END reset TEMPPT, BIMISC.ASM
+; 292 and 585), so a loop of them ends in String formula too complex
+; once they are all used. Dialect 4: 3, as the Microsoft 6502 source
+; (TEMPST .res 9); dialect 5: 10, as GW-BASIC (NUMTMP=10, OEM.H 307).
+.if DIALECT = 5
+NUMTMP              := 10
+.else
+NUMTMP              := 3
+.endif

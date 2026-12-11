@@ -17,7 +17,9 @@
 ; File numbers are 1 to 15. Names go to the OS unchanged, so devices
 ; such as TTY: and CON: open like files. A file that can't seek is a
 ; device: its reads wait for data (Ctrl-C breaks the wait), and EOF is
-; true when nothing is waiting.
+; true when nothing is waiting. Writes don't tell files from devices:
+; -1 is an OS error, and a write that takes nothing is tried again
+; (Ctrl-C breaks the wait).
 ;
 ; Files are read a byte at a time with one byte of look-ahead kept per
 ; file: EOF fills it to see whether more is coming, and a CR keeps the
@@ -41,16 +43,18 @@ f_fd            = __LFTAB_START__       ; the OS file descriptor
 .assert __LFTAB_SIZE__ >= F_MAX+1, error, "LFTAB too small for the file table"
 f_mode:         .res F_MAX+1            ; 0 closed, else FM_* | FM_DEVICE
 f_reclen:       .res F_MAX+1            ; record length, 1-255
-f_reclo:        .res F_MAX+1            ; random: record last read/written;
-f_rechi:        .res F_MAX+1            ;  sequential: block at the open (LOC)
-f_recbk:        .res F_MAX+1            ; random: the record's top byte
+f_reclo:        .res F_MAX+1            ; random: record last read/written,
+f_rechi:        .res F_MAX+1            ;  low byte first (LOC). Sequential
+f_recbk:        .res F_MAX+1            ;  output: the 128-byte sector the
+                                        ;  OPEN's position is in (LOC)
 f_buflo:        .res F_MAX+1            ; random: the record buffer
 f_bufhi:        .res F_MAX+1
 f_col:          .res F_MAX+1            ; PRINT # column
 f_la:           .res F_MAX+1            ; look-ahead: 0 none, 1 f_lab holds
 f_lab:          .res F_MAX+1            ;  a byte, $FF end of file seen.
                                         ;  A random file: $FF when the
-                                        ;  last GET passed the end (EOF)
+                                        ;  last GET's record started at or
+                                        ;  past the end (EOF)
 
 f_cur:          .byte 0                 ; the file being read or measured
 f_in:           .byte 0                 ; the file INPUT # reads: a subscript
@@ -60,7 +64,9 @@ f_pos:          .res 4                  ; a file position, low byte first
 f_save:         .res 4
 f_cnt:          .byte 0                 ; bytes in the item being read
 f_cap:          .byte 0                 ; most bytes the item may have
-f_err:          .byte 0                 ; a close failed
+f_err:          .byte 0                 ; a close failed, not yet raised:
+f_errno:        .res 2                  ;  its RIA_ERRNO (close_raise)
+clr_keep:       .byte 0                 ; CLEARC keeps a close error (edit)
 tty_posx:       .byte 0                 ; terminal column during PRINT #
 ; OPEN's arguments while it reads them
 f_new_num:      .byte 0
@@ -82,7 +88,7 @@ rl_p:           .word 0
 rnd_put:        .byte 0                 ; bit 7: PUT, else GET
 rnd_rec:        .res 3                  ; the record number
 rnd_cnt:        .byte 0                 ; bytes moved so far
-rnd_eof:        .byte 0                 ; GET: $FF when EOF is to be true
+rnd_eof:        .byte 0                 ; GET: bit 7 when EOF is to be true
 fld_used:       .byte 0                 ; FIELD: bytes given out so far
 lset_flag:      .byte 0                 ; bit 7: LSET, else RSET
 lset_len:       .byte 0                 ; the variable's length
@@ -219,15 +225,17 @@ open_go:
         ldx     f_cur                   ; a device can't
         lda     #FM_DEVICE
         bcs     @kind
-        lda     f_new_mode
-        cmp     #FM_APPEND              ; LOC counts the blocks written
-        bne     @file                   ; since the open
-        jsr     pos_blocks
+        lda     f_new_mode              ; append: LOC counts from the
+        cmp     #FM_APPEND              ; sector holding the end, which
+        bne     @file                   ; GW-BASIC rewrites (APPFIN,
+        jsr     pos_blocks              ; GIODSK.ASM 274-323)
         ldx     f_cur
         lda     f_pos
         sta     f_reclo,x
         lda     f_pos+1
         sta     f_rechi,x
+        lda     f_pos+2
+        sta     f_recbk,x
 @file:  lda     #0
 @kind:  sta     mw_want
         lda     f_new_mode
@@ -400,8 +408,7 @@ CLOSE:
 
 RESET:
         jsr     close_all_files
-        jcs     os_error
-        rts
+        jmp     close_raise
 
 ; ------------------------------------------------------------
 ; close_file — close file X (any number; one not open is left alone).
@@ -428,31 +435,58 @@ close_file:
         rts
 
 ; ------------------------------------------------------------
-; close_all_files — close every file; C=1 when a close failed. Called
-; by CLEARC (NEW, RUN, CLEAR, LOAD), END, RESET, CLOSE and a dialect
-; switch. While LOAD reads its file, CLEARC runs for every line, and
-; the files stay.
+; close_all_files — close every file. Each is marked closed before the
+; OS closes it, so a close that fails is never tried again, and the
+; rest are still closed. The first failure is kept for close_raise
+; (C=1 while one is kept). Called
+; by CLEARC (NEW, RUN, CLEAR, LOAD, and every line entered), END,
+; RESET, CLOSE and a dialect switch. While LOAD reads its file, CLEARC
+; runs for every line, and the files stay (LOAD has closed them, or ,R
+; keeps them). While MERGE reads, a line that goes in closes them, as a
+; typed line does: GW-BASIC's MERGE protects only the file it reads
+; (NLONLY=1, DSKCOM.ASM 442-445; CLSFIL, GIO86.ASM 880-885), and the
+; Altair 4.0 manual says MERGE acts as if the lines were typed (2811-
+; 2812). The file MERGE reads is not one of the numbered files.
 ; ------------------------------------------------------------
 close_all_files:
         clc
         lda     lsav_fd
-        bne     @done
+        beq     :+
+        lda     lsav_merge
+        beq     @done
+:
         lda     lsav_keep               ; the RUN after LOAD ,R or RUN ,R:
         beq     :+                      ; the files stay open (Altair 4.0
         stz     lsav_keep               ; manual 2-5c; GW-BASIC's RUNFLG)
         rts
 :
         jsr     io_restore
-        stz     f_err
         ldx     #F_MAX
 @loop:  jsr     close_file
         bcc     :+
+        lda     f_err                   ; the first failure is the one
+        bne     :+                      ; raised
         dec     f_err
+        lda     RIA_ERRNO
+        sta     f_errno
+        lda     RIA_ERRNO+1
+        sta     f_errno+1
 :       dex
         bne     @loop
         lda     f_err
         cmp     #1                      ; C=1: one failed
 @done:  rts
+
+; close_raise — raise the close error close_all_files kept, through the
+; errno table as CLOSE does; return when there is none.
+close_raise:
+        lda     f_err
+        beq     :+
+        stz     f_err
+        lda     f_errno
+        ldy     f_errno+1
+        jmp     errno_error
+:       rts
 
 ; ============================================================
 ; PRINT # and WRITE #: the output goes to the file, with the file's own
@@ -861,7 +895,7 @@ fget:
 @dev:   jsr     dev_break
         jsr     f_read1
         bcs     @dev
-        jmp     dev_break               ; a Ctrl-C typed before the read
+        jmp     dev_break_byte          ; a Ctrl-C typed before the read
                                         ; returned: the byte may be it
 @file:  jsr     f_read1
         bcc     @rts
@@ -901,7 +935,7 @@ in_peek:
         ldx     f_cur
         ldy     f_mode,x
         bpl     :+
-        jsr     dev_break               ; a device: the byte may be Ctrl-C
+        jsr     dev_break_byte          ; a device: the byte may be Ctrl-C
 :       jsr     unget
         ldx     f_cur
 @have:  lda     f_lab,x
@@ -946,30 +980,28 @@ f_read1:
 
 ; dev_break — while a read waits on a device: Ctrl-C is a Break, as at
 ; INPUT; CONT runs the statement again. The line editor is told, in case
-; the device is CON:, and the device's waiting bytes are dropped. TTY:
-; also delivers the Ctrl-C as a byte ($03), so a read that returns a
-; byte checks again: the byte read is dropped with the rest. A and C are
-; kept when there was no Ctrl-C.
+; the device is CON:. Nothing waiting on the device is thrown away.
+; A and C are kept when there was no Ctrl-C.
 dev_break:
         bit     RIA_IRQ                 ; V = the Ctrl-C latch; read clears
+        bvs     dev_brk
+        rts
+; dev_break_byte — the same, just after a read returned the byte in A.
+; On a Break the byte is kept as the look-ahead, unless it is the $03
+; TTY: delivers for the Ctrl-C itself.
+dev_break_byte:
+        bit     RIA_IRQ
         bvs     :+
         rts
-:       ldx     f_cur                   ; the look-ahead goes too
-        stz     f_la,x
+:       cmp     #$03
+        beq     dev_brk
+        jsr     unget
+dev_brk:
         lda     #$03
         sta     RIA_XSTACK
         lda     #RIA_OP_RLN_POKE
         sta     RIA_OP
         jsr     RIA_SPIN
-        lda     #$FF
-        sta     RIA_XSTACK
-        ldx     f_cur
-        lda     f_fd,x
-        sta     RIA_A
-        lda     #RIA_OP_READ_XSTACK
-        sta     RIA_OP
-        jsr     RIA_SPIN
-        ria_zxstack
         sec
         jmp     CONTROL_C_TYPED
 
@@ -1013,59 +1045,72 @@ fn_false:
         tay
         jmp     GIVAYF
 
-; LOC(n): random files, the record last read or written. Sequential
-; files, 128-byte blocks as GW-BASIC counts them: read in so far,
-; rounded up and at least 1, for input; written since the open, for
-; output. A device: 1 when a byte is waiting to be read, else 0.
+; LOC(n), as GW-BASIC's (GIO86.ASM 610-616): an integer, through MAKINT,
+; so the count's low 16 bits as a signed number (40000 is -25536).
+;   A random file: the record last read or written, 0 before any GET or
+; PUT (DSKLOC, GIODSK.ASM 104-110, gives FD.LOG; the open zeroes it,
+; 263-268; DSKRND sets it to the record, 480-490).
+;   A sequential file: F.CLOC, the 128-byte sectors read or written
+; since the OPEN, which zeroes it (249-251); $READS adds 1 for each
+; sector read (623), $WRITS for each written (664). These are worked
+; out from the OS position, as this BASIC has no sector buffer:
+;   Input reads the first sector at the OPEN (259), so LOC is 1 at once,
+; even for an empty file ($READS counts before it reads). The next is
+; read only when a byte is wanted and the buffer is empty (DSKINP
+; 382-397; EOF looks at the next byte the same way, 80-85), so LOC is 1
+; plus the sector of the furthest byte looked at: the end of the file
+; once it has been seen (the OS position), else the last byte taken from
+; the OS, which may be the look-ahead (the OS position less 1).
+;   Output writes a sector only when a byte comes for a full buffer
+; (FILOU4, 437-440), so after n bytes LOC is (n-1)/128, 0 before the
+; 129th; CLOSE's flush (338-345) comes after the last LOC can be asked.
+; Append reads the last sector back, zeroes the count (APPFIN, 274-323)
+; and goes on writing into it: n counts from that sector's start, which
+; OPEN keeps in f_reclo..f_recbk.
+;   A device: 1 when a byte is waiting, else 0. (GW-BASIC's COM: gives
+; the characters waiting, 255 at most: COMLOC, GIOCOM.ASM 596-608.)
 LOC_FN:
         jsr     fn_file
         lda     f_mode,x
-        jmi     @dev
+        bmi     @dev
         cmp     #FM_RANDOM
         beq     @rec
-        jsr     f_tell
+        jsr     f_tell                  ; f_pos = the OS position
         jcs     os_error
         ldx     f_cur
         lda     f_mode,x
         cmp     #FM_INPUT
         bne     @out
-        lda     f_pos                   ; (position + 127) / 128
-        clc
-        adc     #127
-        sta     f_pos
-        bcc     :+
-        inc     f_pos+1
-        bne     :+
-        inc     f_pos+2
-        bne     :+
-        inc     f_pos+3
+        lda     f_la,x
+        bmi     :+                      ; the end seen: the byte there
+        jsr     pos_dec                 ; else the byte before (0 stays)
 :       jsr     pos_blocks
-        lda     f_pos
-        ora     f_pos+1
-        ora     f_pos+2
-        jne     float_pos
-        inc     f_pos
-        jmp     float_pos
-@out:   jsr     pos_blocks
+        inc     f_pos                   ; sector numbers count from 1
+        bne     @int
+        inc     f_pos+1
+        bra     @int
+@out:   jsr     pos_dec                 ; n - 1
+        bcc     @zero                   ; nothing written
+        jsr     pos_blocks
         ldx     f_cur
+        sec                             ; less the sector it began in
         lda     f_pos
-        sec
         sbc     f_reclo,x
         sta     f_pos
         lda     f_pos+1
         sbc     f_rechi,x
         sta     f_pos+1
-        jcs     float_pos
-        dec     f_pos+2
-        jmp     float_pos
-@rec:   lda     f_reclo,x
-        sta     f_pos
-        lda     f_rechi,x
-        sta     f_pos+1
-        lda     f_recbk,x
-        sta     f_pos+2
-        stz     f_pos+3
-        jmp     float_pos
+        lda     f_pos+2
+        sbc     f_recbk,x
+        bcs     @int                    ; borrow: nothing written since
+@zero:  stz     f_pos                   ; an append's OPEN at a sector's
+        stz     f_pos+1                 ; start
+@int:   lda     f_pos+1
+        ldy     f_pos
+        jmp     GIVAYF
+@rec:   lda     f_rechi,x
+        ldy     f_reclo,x
+        jmp     GIVAYF
 @dev:   and     #$7F
         cmp     #FM_OUTPUT
         jeq     fn_false
@@ -1075,7 +1120,9 @@ LOC_FN:
         ldy     #1
         jmp     GIVAYF
 
-; LOF(n): the length of a file in bytes; 0 for a device.
+; LOF(n): the length of a file in bytes; 0 for a device. GW-BASIC gives
+; it as a double (DSKLOF, GIODSK.ASM 116-127, sets VALTYP 8); this
+; BASIC's numbers are all singles, so lengths past 2^24 round.
 LOF_FN:
         jsr     fn_file
         lda     f_mode,x
@@ -1137,6 +1184,23 @@ pos_blocks:
         sta     f_pos+2
         stz     f_pos+3
         rts
+
+; pos_dec — f_pos = f_pos - 1, C=1; when f_pos is 0 it stays 0, C=0.
+pos_dec:
+        lda     f_pos
+        ora     f_pos+1
+        ora     f_pos+2
+        ora     f_pos+3
+        clc
+        beq     @done
+        ldx     #0
+:       dec     f_pos,x                 ; a byte that was 0 borrows
+        lda     f_pos,x
+        inx
+        cmp     #$FF
+        beq     :-
+        sec
+@done:  rts
 
 ; ------------------------------------------------------------
 ; f_tell — f_pos = where file f_cur is. C=1 when it can't seek: a
@@ -1559,7 +1623,8 @@ RSET:   clc
 ; Records run to 16,777,215, as the GW-BASIC 3.2 manual has them;
 ; others are "Bad record number". GET past the end of the file reads
 ; zeros where there is nothing, as GW-BASIC (and Altair BASIC) did,
-; and makes EOF true. On a device the record number is not used: GET
+; and EOF is true when the record starts at or past the end; PUT
+; leaves EOF alone. On a device the record number is not used: GET
 ; waits for a record's worth of bytes, and Ctrl-C breaks the wait.
 ; ============================================================
 GET:    clc
@@ -1614,47 +1679,20 @@ PUT:    sec
         lda     #1                      ; SEEK_END: f_pos = the length
         jsr     f_lseek
         jcs     os_error
-        ; EOF as GW-BASIC sets it, sector by sector: true when the
-        ; 128-byte block that holds the record's last byte starts at or
-        ; past the end of the file (GIODSK.ASM, $READS sets F_ORCT).
-        ldx     f_cur
-        lda     f_reclen,x
-        dec     a                       ; the last byte: start + length-1
-        clc
-        adc     f_save
-        and     #$80                    ; (and leaves C alone)
-        sta     rnd_cnt
+        lda     f_save                  ; the record starts at or past
+        cmp     f_pos                   ; the end: EOF is true
         lda     f_save+1
-        adc     #0
-        tax
-        lda     f_save+2
-        adc     #0
-        tay
-        lda     f_save+3
-        adc     #0
-        pha
-        lda     rnd_cnt                 ; compare with the length
-        cmp     f_pos
-        txa
         sbc     f_pos+1
-        tya
+        lda     f_save+2
         sbc     f_pos+2
-        pla
+        lda     f_save+3
         sbc     f_pos+3
         lda     #0
-        bcc     :+
-        lda     #$FF
-:       sta     rnd_eof
-        lda     f_save
-        cmp     f_pos
-        lda     f_save+1
-        sbc     f_pos+1
-        lda     f_save+2
-        sbc     f_pos+2
-        lda     f_save+3
-        sbc     f_pos+3
+        ror     a
+        sta     rnd_eof                 ; bit 7: EOF
         ldy     #0
-        bcs     @fill                   ; the record starts past the end
+        bit     rnd_eof
+        bmi     @fill                   ; nothing to read
         ldx     #3
 :       lda     f_save,x
         sta     f_pos,x
@@ -1697,11 +1735,7 @@ PUT:    sec
 @put:   lda     #2                      ; SEEK_SET (past the end, the OS
         jsr     f_lseek                 ; fills the gap with zeros)
         jcs     os_error
-        jsr     rnd_write
-        ldx     f_cur                   ; EOF is true after a PUT, as
-        lda     #$FF                    ; GW-BASIC's $WRITS leaves F_ORCT
-        sta     f_la,x
-        rts
+        jmp     rnd_write               ; EOF stays as the last GET left it
 
 bad_rec:
         ldx     #ERR_BADREC
@@ -1723,9 +1757,9 @@ rnd_dev:
         bne     :-
         rts
 
-; rnd_write — write file f_cur's record buffer (at DEST). A file that
-; takes less is full; a device that takes less is busy, so the rest is
-; tried again.
+; rnd_write — write file f_cur's record buffer (at DEST). -1 is an OS
+; error (a full disk is ENOSPC, "Disk full"); what is not taken is tried
+; again, file or device alike, and Ctrl-C while it waits is a Break.
 rnd_write:
         stz     rnd_cnt
 @again: ldx     f_cur
@@ -1748,12 +1782,8 @@ rnd_write:
         ldx     f_cur
         cmp     f_reclen,x
         bcs     @done
-        lda     f_mode,x
-        bpl     @full
-        jsr     dev_break
+        jsr     wr_wait
         bra     @again
-@full:  ldx     #ERR_DISKFULL
-        jmp     ERROR
 @done:  rts
 
 ; rec_get — rnd_rec = the record number in FAC, rounded; 1 to
@@ -1913,16 +1943,18 @@ CVS_FN:
 ;
 ; A spec is a directory part, up to its last "/", "\" or ":", and a
 ; pattern after it, where "*" matches any run of characters and "?" any
-; one, ignoring case. The OS lists every entry, so BASIC matches them.
-; As in MS-DOS, a pattern that ends in "." or ".*" also matches a name
-; with no dot, so "*.*" is every name. Hidden and system entries are
-; left out, as MS-DOS leaves them out of a search.
+; one, ignoring case; "." is a character like any other, as a Linux
+; shell has it ("*.*" is the names with a dot). The OS lists every
+; entry, so BASIC matches them. Hidden and system entries are left out,
+; as the monitor's DIR leaves them out.
 ;
 ; FILES and a KILL with a pattern work in the free memory between the
 ; arrays and the strings (fs_setup): the pattern at STREND, then the path
-; (the directory part, then each entry's name) at STREND+256.
+; (the directory part, then each entry's name) at STREND+256. FILES
+; also takes STREND+512 and STREND+768 for paths and its line buffer.
 ; ============================================================
-FS_ROOM_PAGES   = 3                     ; 256 pattern + 512 path bytes
+FS_KILL_PAGES   = 3                     ; 256 pattern + 512 path bytes
+FS_FILES_PAGES  = 4                     ; and 256 for paths and a line
 FA_HIDSYS       = $06                   ; fattrib: Hidden, System
 FA_DIR          = $10                   ; fattrib: Directory
 
@@ -1937,8 +1969,23 @@ fs_nlen:        .byte 0                 ; the entry's name length
 fs_attr:        .byte 0                 ; the entry's attributes
 fs_found:       .byte 0                 ; entries matched
 fs_spec:        .byte 0                 ; bit 7: there is a spec
+fs_pages:       .byte 0                 ; the free memory needed, pages
+fs_size:        .res 4                  ; the entry's size
 fs_width:       .byte 0                 ; FILES: the terminal's width
-fs_num:         .res 6                  ; FILES: bytes free
+fs_num:         .res 5                  ; FILES: a number to print
+fs_tmp:         .res 5
+fs_addend:      .byte 0
+fs_unit:        .byte 0                 ; 0 K, 1 M, 2 G
+fs_tenth:       .byte 0
+fs_olen:        .byte 0                 ; the current directory's length
+fs_ylen:        .byte 0                 ; the named drive's folder's
+fs_c:           .byte 0
+fs_w:           .byte 0
+fs_ok:          .byte 0
+fs_neg:         .byte 0
+fs_nm:          .byte 0                 ; a name's most characters
+fs_lp:          .byte 0
+fs_cnt:         .byte 0
 
 ; fs_eval — a string expression at TXTPTR: its descriptor in fs_desc,
 ; still a temporary.
@@ -2028,8 +2075,8 @@ fs_stat:
 @rts:   rts
 
 ; ------------------------------------------------------------
-; CHDIR path$, MKDIR path$ — the OS calls, nothing more. MKDIR of a
-; name that exists is "Path/File access error", as GW-BASIC gives it.
+; CHDIR path$, MKDIR path$ — the OS calls, nothing more: an OS error
+; goes through the errno table, as every command's does.
 ; ------------------------------------------------------------
 CHDIR:
         lda     #RIA_OP_CHDIR
@@ -2041,10 +2088,8 @@ MKDIR:
         jsr     fs_take
         pla
         jsr     fs_call
-        bcc     fs_rts
-        lda     RIA_ERRNO
-        cmp     #9                      ; EEXIST
-        jne     os_error
+        jcs     os_error
+        rts
 fs_access:
         ldx     #ERR_ACCESS
         jmp     ERROR
@@ -2053,11 +2098,10 @@ fs_badname:
         jmp     ERROR
 
 ; ------------------------------------------------------------
-; RMDIR path$ — directories only: a file, a directory that is not
-; empty, the current directory or one above it, and "." or "..", are
-; "Path/File access error" (the IBM PCjr manual's error 75 for removing
-; the current directory; the RIA reports it as EACCES on the Pico, EBUSY
-; or EINVAL in the emulator).
+; RMDIR path$ — directories only: a file is "Path/File access error".
+; The OS has one remove call for both, so the type is checked first;
+; any OS error, the stat's or the remove's, goes through the errno
+; table.
 ; ------------------------------------------------------------
 RMDIR:
         jsr     fs_eval_end
@@ -2066,23 +2110,11 @@ RMDIR:
         jcs     os_error
         and     #FA_DIR
         beq     fs_access
-        lda     #RIA_OP_REMOVE
-        jsr     fs_call
-        bcc     fs_rts
-        lda     RIA_ERRNO
-        cmp     #9                      ; EEXIST: not empty
-        beq     fs_access
-        cmp     #6                      ; EBUSY: in use
-        beq     fs_access
-        cmp     #7                      ; EINVAL: "." or ".."
-        beq     fs_access
-        jmp     os_error
-fs_rts: rts
+        jmp     fs_remove
 
 ; ------------------------------------------------------------
-; NAME old$ AS new$ — old must exist (53) and new must not (58), as
-; GW-BASIC checks; the OS would replace it. A move to another drive is
-; "Rename across disks". AS is matched as letters.
+; NAME old$ AS new$ — the OS's rename, nothing more: an OS error goes
+; through the errno table. AS is matched as letters.
 ; ------------------------------------------------------------
 NAME:
         jsr     fs_eval
@@ -2103,26 +2135,14 @@ NAME:
         pla
         sta     fs_desc
         jsr     fs_take                 ; the old name
-        jsr     fs_stat
-        jcs     os_error                ; old missing: 53
-        jsr     fs_swap
-        jsr     fs_stat
-        jsr     fs_swap
-        bcs     :+
-        ldx     #ERR_FILEEXISTS
-        jmp     ERROR
-:       jsr     fs_push                 ; old, then new on top of it with
+        jsr     fs_push                 ; old, then new on top of it with
         jsr     fs_swap                 ; its 0
         stz     RIA_XSTACK
         jsr     fs_push
         lda     #RIA_OP_RENAME
         jsr     fs_op
-        bcc     fs_rts
-        lda     RIA_ERRNO
-        cmp     #4                      ; ENODEV: another drive
-        jne     os_error
-        ldx     #ERR_RENAME
-        jmp     ERROR
+        jcs     os_error
+        rts
 
 ; fs_swap — swap the old and new names (C kept).
 fs_swap:
@@ -2137,8 +2157,10 @@ fs_swap:
         rts
 
 ; ------------------------------------------------------------
-; KILL spec$ — remove files: a directory is "Path/File access error". A
-; pattern removes every file that matches; none is "File not found".
+; KILL spec$ — remove files: a directory is "Path/File access error"
+; (the OS has one remove call for both, so the type is checked first;
+; any OS error goes through the errno table). A pattern removes every
+; file that matches; none is "File not found".
 ; ------------------------------------------------------------
 KILL:
         jsr     fs_eval_end
@@ -2165,6 +2187,8 @@ fs_remove:
 kill_pat:
         lda     #$80
         sta     fs_spec
+        lda     #FS_KILL_PAGES
+        sta     fs_pages
         jsr     fs_setup
 @again: jsr     fs_opendir
 @next:  jsr     fs_readdir
@@ -2192,18 +2216,23 @@ kill_pat:
         rts
 
 ; ------------------------------------------------------------
-; FILES [spec$] — as GW-BASIC: the current directory, the entries that
-; match in columns, then the bytes free on the drive. A name is padded
-; to 12 characters (an 8.3 name's width) and followed by <DIR> for a
-; directory, or 5 spaces; entries are a space apart, and a line holds
-; as many as fit the terminal's width. No match is "File not found".
+; FILES [spec$] — as the monitor's DIR prints a directory: the
+; directory's absolute path, then the entries that match, one to a
+; line: " <DIR> name" for a directory, else the size in 6 columns
+; ("%6u") or, past 999999 bytes, in tenths of K, M or G ("%3u.%u" and
+; the letter, 1024-based, rounded), then a space and the name. A name
+; longer than the terminal's width less 7 is cut to fit and its last 3
+; characters become "...". The output pages at --More--, as LIST's
+; does. No match is "File not found".
 ; ------------------------------------------------------------
 FILES:
         stz     fs_spec                 ; no spec: every entry
         beq     :+
         dec     fs_spec
         jsr     fs_eval_end
-:       jsr     fs_setup
+:       lda     #FS_FILES_PAGES
+        sta     fs_pages
+        jsr     fs_setup
         jsr     fs_opendir              ; a bad path fails before the header
         lda     #RIA_ATTR_RLN_WIDTH
         sta     RIA_A
@@ -2211,138 +2240,389 @@ FILES:
         sta     RIA_OP
         jsr     RIA_SPIN
         sta     fs_width
-        lda     #RIA_OP_GETCWD          ; the current directory
-        sta     RIA_OP
-        jsr     RIA_SPIN
-        bmi     @cwdgo
-        jsr     fs_pull                 ; read before it is printed
-        jsr     fs_out
-@cwdgo: jsr     CRDO
+        jsr     pager_arm               ; --More--, as LIST has it
+        jsr     fs_header
 @next:  jsr     fs_readdir
         bcs     @end
         inc     fs_found
-        lda     fs_nlen                 ; the entry's width: the name to
-        cmp     #12                     ; 12 characters, then 5
-        bcs     :+
-        lda     #12
-:       clc
-        adc     #5
-        bcs     @wide
-        ldx     POSX
-        beq     @name
-        sec                             ; a space, if it fits
-        adc     POSX
-        bcs     @nl
-        cmp     fs_width
-        bcc     @sp
-        beq     @sp
-@nl:    jsr     CRDO
-        bra     @name
-@wide:  ldx     POSX
-        bne     @nl
-        bra     @name
-@sp:    jsr     OUTSP
-@name:  jsr     fs_out
-@pad:   cpy     #12
-        bcs     @mark
-        jsr     OUTSP
-        iny
-        bra     @pad
-@mark:  ldx     #4
-        lda     fs_attr
-        and     #FA_DIR
-        beq     @blank
-:       lda     fs_dirmark,x
-        jsr     OUTDO
-        dex
-        bpl     :-
-        bra     @next
-@blank: jsr     OUTSP
-        dex
-        bpl     @blank
+        jsr     fs_entry
         bra     @next
 @end:   jsr     dir_close
         lda     fs_found
         jeq     fs_notfound
-        lda     POSX
+        rts
+
+; fs_header — print the absolute path of the directory listed, as the
+; monitor does: in lines of the terminal's width (126 at most). The OS
+; resolves it: CHDIR to the directory part, GETCWD, then CHDIR back to
+; where the drive it names was, and to the directory that was current.
+; A path the OS can't give (GETCWD's ERANGE) is no line at all.
+fs_header:
+        stz     fs_ylen
+        lda     fs_dlen
+        bne     @dir
+        lda     #1                      ; the current directory, to the
+        jsr     fs_page                 ; path buffer
+        jsr     fs_cwd
+        jcs     @rts
+        jmp     @print
+@dir:   lda     #2                      ; the current directory, to the
+        jsr     fs_page                 ; path buffer's second page
+        jsr     fs_cwd
+        jcs     @rts
+        sta     fs_olen
+        jsr     fs_path                 ; a drive named? its folder, to the
+        ldy     #0                      ; fourth page
+:       lda     (STRNG1),y
+        iny
+        cmp     #':'
+        beq     @drive
+        cpy     fs_dlen
+        bne     :-
+        bra     @go
+@drive: tya                             ; the drive name, its colon too
+        jsr     fs_chdir1
+        bcs     @back
+        lda     #3
+        jsr     fs_page
+        jsr     fs_cwd
+        bcs     @back
+        sta     fs_ylen
+@go:    lda     fs_dlen                 ; the directory part
+        jsr     fs_chdir1
+        bcs     @back
+        lda     #1                      ; its path, over the directory part
+        jsr     fs_page                 ; (opened already)
+        jsr     fs_cwd
+@back:  ror     fs_ok                   ; bit 7: no path
+        sta     fs_c
+        lda     fs_ylen                 ; back to the drive's folder
         beq     :+
+        lda     #3
+        jsr     fs_page
+        lda     fs_ylen
+        jsr     fs_chdir
+:       lda     #2                      ; and to the current directory
+        jsr     fs_page
+        lda     fs_olen
+        jsr     fs_chdir
+        bit     fs_ok
+        bmi     @rts
+        lda     #1
+        jsr     fs_page
+        lda     fs_c
+@print: sta     fs_c                    ; fs_c bytes at INDEX
+        lda     fs_width                ; in lines of at most 126
+        cmp     #126+1
+        bcc     :+
+        lda     #126
+:       sta     fs_w
+        ldy     #0
+        ldx     #0
+@char:  cpy     fs_c
+        beq     @last
+        lda     (INDEX),y
+        jsr     OUTDO
+        iny
+        inx
+        cpx     fs_w
+        bne     @char
         jsr     CRDO
-:       jsr     fs_pushdir              ; the drive of the listing
-        lda     #RIA_OP_GETFREE
+        ldx     #0
+        bra     @char
+@last:  txa
+        beq     @rts
+        jmp     CRDO
+@rts:   rts
+
+; fs_chdir1 — CHDIR to the first A bytes of the path buffer.
+fs_chdir1:
+        pha
+        lda     #1
+        jsr     fs_page
+        pla
+; fs_chdir — CHDIR to the A bytes at INDEX; C=1 when it failed.
+fs_chdir:
+        jsr     ria_push_name
+        lda     #RIA_OP_CHDIR
+        jmp     fs_op
+
+; fs_cwd — GETCWD to INDEX: C=0, A = its length (not 0); C=1 when it
+; failed.
+fs_cwd:
+        lda     #RIA_OP_GETCWD
         jsr     fs_op
-        jcs     os_error
-        stz     fs_num                  ; free blocks * 512
-        ldx     #1
-:       lda     RIA_XSTACK
+        bcs     @fail
+        sta     fs_c
+        ldy     #0
+:       cpy     fs_c
+        beq     :+
+        lda     RIA_XSTACK
+        sta     (INDEX),y
+        iny
+        bra     :-
+:       ria_zxstack
+        lda     fs_c
+        beq     @none
+        clc
+        rts
+@fail:  ria_zxstack
+@none:  sec
+        rts
+
+; fs_page — INDEX = STREND + A pages (DEST is STREND).
+fs_page:
+        clc
+        adc     DEST+1
+        sta     INDEX+1
+        lda     DEST
+        sta     INDEX
+        rts
+
+; fs_entry — print the entry fs_readdir has read, as the monitor's
+; fil_dir_entry_response makes the line: in a line buffer (the fourth
+; page), as snprintf would into 128 bytes, then printed.
+fs_entry:
+        lda     DEST                    ; STRNG1 = the line buffer
+        sta     STRNG1
+        lda     DEST+1
+        clc
+        adc     #3
+        sta     STRNG1+1
+        ldy     #0
+        lda     fs_attr
+        and     #FA_DIR
+        beq     @file
+        ldx     #0
+:       lda     fs_dirpre,x
+        sta     (STRNG1),y
+        iny
+        inx
+        cpx     #7
+        bne     :-
+        jmp     @name
+@file:  ldx     #0                      ; fs_num = the size
+:       lda     fs_size,x
         sta     fs_num,x
         inx
-        cpx     #5
+        cpx     #4
         bne     :-
-        stz     fs_num+5
-        ria_zxstack
-        asl     fs_num
-        rol     fs_num+1
-        rol     fs_num+2
-        rol     fs_num+3
-        rol     fs_num+4
-        rol     fs_num+5
-        jsr     OUTSP
-        ldx     #0                      ; digits, last first, on the stack
-@div:   lda     #0
-        ldy     #48
-@bit:   asl     fs_num
-        rol     fs_num+1
-        rol     fs_num+2
-        rol     fs_num+3
-        rol     fs_num+4
-        rol     fs_num+5
-        rol     a
-        cmp     #10
+        stz     fs_num+4
+        ldx     #0                      ; up to 999999: "%6u "
+        jsr     fs_cmpsize
+        bcs     @big
+        lda     #6
+        jsr     fs_digits
+        jmp     @sp
+@big:   ldx     #0                      ; X = the unit: K, M, G
+:       phx
+        inx
+        jsr     fs_cmpsize
+        plx
         bcc     :+
-        sbc     #10
-        inc     fs_num
-:       dey
-        bne     @bit
+        inx
+        cpx     #2
+        bne     :-
+:       stx     fs_unit
+        asl     fs_num                  ; tenths: (size * 10 + div / 2)
+        rol     fs_num+1                ; / div
+        rol     fs_num+2
+        rol     fs_num+3
+        rol     fs_num+4
+        ldx     #4
+:       lda     fs_num,x
+        sta     fs_tmp,x
+        dex
+        bpl     :-
+        ldx     #2
+:       asl     fs_num
+        rol     fs_num+1
+        rol     fs_num+2
+        rol     fs_num+3
+        rol     fs_num+4
+        dex
+        bne     :-
+        clc
+        ldx     #0
+:       lda     fs_num,x
+        adc     fs_tmp,x
+        sta     fs_num,x
+        inx
+        txa                             ; (C kept)
+        eor     #5
+        bne     :-
+        ldx     fs_unit                 ; + div / 2
+        lda     fs_halfval,x
+        sta     fs_addend
+        lda     fs_halfidx,x
+        tax
+        clc
+:       lda     fs_num,x
+        adc     fs_addend
+        sta     fs_num,x
+        stz     fs_addend
+        inx
+        txa                             ; (C kept)
+        eor     #5
+        bne     :-
+        ldx     fs_unit                 ; / div
+        lda     fs_shift,x
+        tax
+:       lsr     fs_num+4
+        ror     fs_num+3
+        ror     fs_num+2
+        ror     fs_num+1
+        ror     fs_num
+        dex
+        bne     :-
+        phy
+        jsr     fs_div10
+        ply
+        ora     #'0'
+        sta     fs_tenth
+        lda     #3                      ; "%3u.%u%c "
+        jsr     fs_digits
+        lda     #'.'
+        sta     (STRNG1),y
+        iny
+        lda     fs_tenth
+        sta     (STRNG1),y
+        iny
+        ldx     fs_unit
+        lda     fs_units,x
+        sta     (STRNG1),y
+        iny
+@sp:    lda     #' '
+        sta     (STRNG1),y
+        iny
+@name:  lda     fs_width                ; the name: at most the width less
+        sec                             ; 7, and 119; all of it when the
+        sbc     #7                      ; width is less than 7
+        ror     fs_neg                  ; bit 7 clear: less than 7
+        cmp     #119+1
+        bcc     :+
+        lda     #119
+:       sta     fs_nm
+        stz     fs_c
+@copy:  lda     fs_c
+        cmp     fs_nlen
+        beq     @nl
+        bit     fs_neg
+        bpl     :+
+        cmp     fs_nm
+        bcs     @nl
+:       cpy     #127                    ; snprintf's 128 bytes, 0 last
+        beq     @cut
+        phy
+        ldy     fs_c
+        lda     (INDEX),y
+        ply
+        sta     (STRNG1),y
+        iny
+        inc     fs_c
+        bra     @copy
+@nl:    cpy     #127                    ; the "\n", if it fits
+@cut:   ror     fs_ok                   ; bit 7: it does not
+        sty     fs_c
+        bit     fs_neg                  ; a name cut short ends in "..."
+        bpl     @out
+        lda     fs_nm
+        cmp     fs_nlen
+        bcs     @out
+        adc     #4
+        tay
+        lda     #'.'
+        sta     (STRNG1),y
+        iny
+        sta     (STRNG1),y
+        iny
+        sta     (STRNG1),y
+@out:   ldy     #0
+:       cpy     fs_c
+        beq     :+
+        lda     (STRNG1),y
+        jsr     OUTDO
+        iny
+        bra     :-
+:       bit     fs_ok
+        bmi     :+
+        jmp     CRDO
+:       rts
+
+; fs_cmpsize — C=1 when fs_size >= fs_lims entry X.
+fs_cmpsize:
+        txa
+        asl     a
+        asl     a
+        tax
+        lda     fs_size
+        cmp     fs_lims,x
+        lda     fs_size+1
+        sbc     fs_lims+1,x
+        lda     fs_size+2
+        sbc     fs_lims+2,x
+        lda     fs_size+3
+        sbc     fs_lims+3,x
+        rts
+
+; fs_digits — fs_num in decimal at least A wide, right-aligned, to the
+; line buffer at Y (Y moves past it); "%*u".
+fs_digits:
+        sta     fs_w
+        sty     fs_lp
+        stz     fs_cnt
+:       jsr     fs_div10
         ora     #'0'
         pha
-        inx
+        inc     fs_cnt
         lda     fs_num
         ora     fs_num+1
         ora     fs_num+2
         ora     fs_num+3
         ora     fs_num+4
-        ora     fs_num+5
-        bne     @div
-:       pla
-        jsr     OUTDO
-        dex
         bne     :-
-        ldx     #fs_free_end - fs_free - 1
-:       lda     fs_free,x
-        jsr     OUTDO
-        dex
-        bpl     :-
-        jmp     CRDO
-
-; fs_out — print fs_nlen bytes at INDEX; Y = fs_nlen.
-fs_out: ldy     #0
-:       cpy     fs_nlen
-        beq     :+
-        lda     (INDEX),y
-        jsr     OUTDO
+        ldy     fs_lp
+:       lda     fs_cnt
+        cmp     fs_w
+        bcs     :+
+        lda     #' '
+        sta     (STRNG1),y
         iny
+        dec     fs_w
         bra     :-
-:       rts
+:       pla
+        sta     (STRNG1),y
+        iny
+        dec     fs_cnt
+        bne     :-
+        rts
 
-fs_dirmark:
-        .byte   ">RID<"                 ; <DIR>, printed last first
-fs_free:                                ; (the banner's words are gone by now)
-.if DIALECT = 4
-        .byte   "EERF SETYB "           ; " BYTES FREE", last first
-.else
-        .byte   "eerf setyB "           ; " Bytes free", last first
-.endif
-fs_free_end:
+; fs_div10 — fs_num = fs_num / 10, A = the remainder. Clobbers X.
+fs_div10:
+        lda     #0
+        ldx     #40
+@bit:   asl     fs_num
+        rol     fs_num+1
+        rol     fs_num+2
+        rol     fs_num+3
+        rol     fs_num+4
+        rol     a
+        cmp     #10
+        bcc     :+
+        sbc     #10
+        inc     fs_num
+:       dex
+        bne     @bit
+        rts
+
+fs_dirpre:      .byte   " <DIR> "
+fs_lims:        .dword  1000000         ; past 999999: K
+                .dword  1000 * 1024     ; size / 1024 >= 1000: M
+                .dword  1000 * 1024 * 1024 ; G
+fs_units:       .byte   "KMG"
+fs_shift:       .byte   10, 20, 30      ; div = 2^shift
+fs_halfidx:     .byte   1, 2, 3         ; div / 2: $200, $80000,
+fs_halfval:     .byte   $02, $08, $20   ; $20000000
 
 fs_notfound:
         ldx     #ERR_NOTFOUND
@@ -2416,12 +2696,12 @@ fs_setup:
 :       lda     #0
         sta     (DEST),y
         rts
-@room:  lda     FRETOP                  ; C=1: FS_ROOM_PAGES pages free
+@room:  lda     FRETOP                  ; C=1: fs_pages pages free
         sec
         sbc     STREND
         lda     FRETOP+1
         sbc     STREND+1
-        cmp     #FS_ROOM_PAGES
+        cmp     fs_pages
         rts
 
 ; fs_path — STRNG1 = the path buffer, STREND+256.
@@ -2468,8 +2748,8 @@ fs_opendir:
         rts
 
 ; fs_readdir — the next entry that matches: C=0, its name at INDEX
-; (after the directory part in the path buffer), fs_nlen and fs_attr;
-; fs_found counts it. C=1 at the end. Ctrl-C is a Break. An entry the
+; (after the directory part in the path buffer), fs_nlen, fs_attr and
+; fs_size. C=1 at the end. Ctrl-C is a Break. An entry the
 ; OS cannot read (ENOENT or EACCES) is skipped, as the OS goes on to
 ; the next one.
 fs_readdir:
@@ -2485,7 +2765,13 @@ fs_readdir:
         cmp     #3                      ; EACCES
         beq     fs_readdir
         jmp     os_error
-@got:   ldx     #12
+@got:   ldx     #0                      ; fsize
+:       lda     RIA_XSTACK
+        sta     fs_size,x
+        inx
+        cpx     #4
+        bne     :-
+        ldx     #8                      ; fdate, ftime, crdate, crtime
 :       lda     RIA_XSTACK
         dex
         bne     :-
@@ -2514,33 +2800,11 @@ fs_readdir:
         bcs     fs_readdir
 @rts:   rts
 
-; fs_pull — pull A bytes of a returned string into the path buffer
-; after the directory part: INDEX = it, fs_nlen = its length.
-fs_pull:
-        sta     fs_nlen
-        jsr     fs_nameptr
-        ldy     #0
-:       cpy     fs_nlen
-        beq     :+
-        lda     RIA_XSTACK
-        sta     (INDEX),y
-        iny
-        bra     :-
-:       ria_zxstack
-        rts
-
 ; fs_match — C=0 when the name at INDEX (0 at its end) matches the
 ; pattern at DEST: "*" any run, "?" any one character, letters in
-; either case; at the end of the name, the pattern may still have "*"s,
-; and a "." followed only by "*"s.
+; either case, "." like any other; at the end of the name, the pattern
+; may still have "*"s.
 fs_match:
-        ldy     #0                      ; a dot in the name?
-:       lda     (INDEX),y
-        beq     :+
-        iny
-        cmp     #'.'
-        bne     :-
-:       sta     fs_dot                  ; 0: no dot
         ldy     #0                      ; Y: the pattern, X: the name
         ldx     #0
         lda     #$FF
@@ -2583,21 +2847,12 @@ fs_match:
         bne     :+
         iny
         bra     @end
-:       cmp     #'.'                    ; "." and "*"s match no
-        bne     @last                   ; extension
-        ldx     fs_dot
-        bne     @last
-:       iny
-        lda     (DEST),y
-        cmp     #'*'
-        beq     :-
-@last:  cmp     #1                      ; C=0 when at the pattern's end
+:       cmp     #1                      ; C=0 when at the pattern's end
         rts
 @no:    sec
         rts
 
 fs_star:        .byte 0
-fs_dot:         .byte 0
 fs_starn:       .byte 0
 fs_ch:          .byte 0
 
@@ -2629,11 +2884,15 @@ dir_close:
 ; one table, as GW-BASIC words them. Anything else is "Device I/O error".
 ; ============================================================
 os_error:
+        lda     RIA_ERRNO
+        ldy     RIA_ERRNO+1
+; errno_error — the same for the errno in A (low) and Y (high).
+errno_error:
         ria_zxstack
         ldx     #ERR_DEVIO
-        lda     RIA_ERRNO+1
+        cpy     #0
         bne     @raise
-        ldy     RIA_ERRNO
+        tay
         cpy     #errno_errors_end - errno_errors
         bcs     @raise
         ldx     errno_errors,y

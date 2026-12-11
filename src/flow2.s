@@ -173,7 +173,13 @@ L2809:
         ldx     #>(__TXTTAB_START__+1)
 L280D:
         jsr     FL1
-        bcc     UNDERR
+        bcs     @found
+        jsr     FNDLIN          ; not after this line: search again from
+        bcc     UNDERR          ; the start, as GW-BASIC's GOTO does
+                                ; (GWMAIN.ASM 2120-2133), since CURLIN
+                                ; in a FOR or GOSUB frame is stale after
+                                ; RENUM
+@found:
         lda     LOWTRX
         sbc     #$01
         sta     TXTPTR
@@ -288,6 +294,15 @@ L287F:
         lda     #TOKEN_THEN
         jsr     SYNCHR
 L2884:
+        jsr     CHKNUM          ; a string condition is Type mismatch, after
+                                ; THEN is checked (GW-BASIC's IFS calls
+                                ; VSIGN, GWMAIN.ASM 2587-2592; VSIGN,
+                                ; MATH1.ASM 2658-2660). Both dialects:
+                                ; VSIGN's type dispatch came with the
+                                ; integer type of Extended 4.x (IF A%),
+                                ; and Altair 4.x has TYPE MISMATCH; the
+                                ; 6502 source, from the 8K BASIC with
+                                ; one number type, takes a string
         lda     FAC
         bne     L288D
 

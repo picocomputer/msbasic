@@ -8,7 +8,8 @@ OPEN "O",1,"other.txt":CLOSE
 NAME "new.txt" AS "other.txt"
 FILES
 MKDIR "dir"
-NAME "new.txt" AS "dir/moved.txt"
+NAME "other.txt" AS "dir/moved.txt"
+OPEN "O",1,"other.txt":CLOSE
 FILES "dir/"
 NAME "dir" AS "folder"
 FILES

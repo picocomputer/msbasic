@@ -35,17 +35,14 @@ GIVAYF:
         sty     FAC+2
         ldx     #$90
         jmp     FLOAT1
-; POS(x): the column, from 0 in dialect 4 (Altair BASIC 4.x: "Leftmost
-; position =0"), from 1 in dialect 5 (GW-BASIC, GIOSCN.ASM: CSRX, and 1
-; when the cursor waits past the last column).
+; POS(x): the column count, from 0 in dialect 4 (Altair BASIC 4.x:
+; "Leftmost position =0"), from 1 in dialect 5 (GW-BASIC). It stops at 255.
 POS:
         ldy     POSX
 .if DIALECT = 5
         iny
-        cpy     tty_width
-        bcc     SNGFLT
-        beq     SNGFLT
-        ldy     #1
+        bne     SNGFLT
+        dey
 .endif
 
 ; ----------------------------------------------------------------------------
@@ -107,14 +104,14 @@ DEF:
 @end:   jmp     DATA
 
 ; ----------------------------------------------------------------------------
-; DEF SEG [=n]: which memory PEEK and POKE reach (decisions "Extended RAM",
-; "Dialect 4 and XRAM", "Dialects are self-contained"). DEF SEG=1 is XRAM,
-; through the RIA's portal 0; DEF SEG alone, or any other n, is the 6502's
-; RAM. As GW-BASIC's DEF (GWEVAL.ASM 1208-1226): SEG is the letters S, E,
-; G after DEF, not a keyword; it may be typed; n is 0 to 65535 as an
-; address is (GETADR: FRMQNT, GWMAIN.ASM 3076-3082). The choice lasts
-; through RUN, CLEAR and NEW (GW-BASIC sets SAVSEG only at start-up,
-; ITSA86.ASM 151) and is RAM when the dialect starts.
+; DEF SEG [=n]: which memory PEEK, POKE and WAIT reach (decisions
+; "Extended RAM", "Dialect 4 and XRAM", "Dialects are self-contained").
+; DEF SEG=1 is XRAM, through the RIA's portal 0; DEF SEG=0, or DEF SEG
+; alone, is the 6502's RAM; any other n is Illegal function call. As
+; GW-BASIC's DEF (GWEVAL.ASM 1208-1226): SEG is the letters S, E, G after
+; DEF, not a keyword; it may be typed; n is read as an address is
+; (GETADR: FRMQNT, GWMAIN.ASM 3076-3082). CLEARC sets it back to RAM, so
+; RUN, CLEAR, NEW, LOAD, a program edit and a dialect switch all do.
 ; ----------------------------------------------------------------------------
 DEFSEG:
         lda     #'S'
@@ -129,17 +126,18 @@ DEFSEG:
         jsr     FRMNUM
         jsr     GETADR
         lda     LINNUM+1
-        bne     @ram
+        jne     IQERR
         lda     LINNUM
+        beq     @set
         cmp     #1
-        bne     @ram
+        jne     IQERR
         lda     #$FF
         .byte   $2C             ; BIT abs: skip the next lda
 @ram:   lda     #0
-        sta     def_seg
+@set:   sta     def_seg
         rts
 
-def_seg:        .byte   0       ; $FF: PEEK and POKE reach XRAM
+def_seg:        .byte   0       ; $FF: PEEK, POKE and WAIT reach XRAM
 
 ; FNC — FN and a name: FNCNAM = the function's value, VALTYP its type,
 ; TXTPTR at what follows the name.

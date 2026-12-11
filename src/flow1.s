@@ -229,11 +229,17 @@ END:
         bne     RET1
         jsr     close_all_files ; END closes every file (GW-BASIC's
                                 ; ENDST); STOP and the program's end don't
+        jsr     close_raise     ; a close that failed, as CLOSE reports it
         stz     ONEFLG          ; END leaves a handler (GW-BASIC's ENDST)
         lda     #$00            ; Z=1 for END2
         clc
 END2:
         bne     RET1
+        ldx     #TEMPST         ; STOP, END and Ctrl-C free the string
+        stx     TEMPPT          ; temporaries (GW-BASIC's CONSTP,
+                                ; BIMISC.ASM 583-586: "RESET STRING
+                                ; TEMP POINTER"; the program's end and a
+                                ; typed line's end, ENDCON, do not)
         lda     TXTPTR
         ldy     TXTPTR+1
         bra     L26F0

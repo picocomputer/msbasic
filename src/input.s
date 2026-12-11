@@ -13,12 +13,13 @@
 ; as GW-BASIC does: an empty item, 0 or "". An empty item inside a
 ; reply ("1," or ",") is 0 or "" in both, as READ has it.
 ;
-; A numeric reply too big for a float, like 1E39: dialect 5 prints
-; "Overflow", then "?Redo from start", as GW-BASIC's CKOVER does (see
-; L2B34 and OVERFLOW), or traps it when ON ERROR is set. Dialect 4
-; stops with ?OVERFLOW ERROR, as everywhere else (overflow is fatal
-; there, decision "Old/new behaviour switch"). READ keeps the overflow.
-; INPUT # reads files with its own reader (file.s).
+; A bad reply never stops the program; INPUT asks again, as GW-BASIC
+; does. A numeric reply too big for a float, like 1E39, prints
+; "Overflow" (dialect 4: OVERFLOW), then "?Redo from start", as
+; GW-BASIC's CKOVER does (see L2B34 and OVERFLOW), or is trapped when
+; ON ERROR is set. A bad &H or &O constant (&H1G, &O9) is ?Redo from
+; start, as CONERR. READ keeps the errors. Ctrl-C is a Break. INPUT #
+; reads files with its own reader (file.s).
 
 .segment "CODE"
 
@@ -328,17 +329,16 @@ L2B34:
         ; An empty field is 0, as in READ (FIN of nothing). A still
         ; holds CHRGET's char and C its "C=0 iff digit" signal, which
         ; FIN needs: tsx and stx leave them alone.
-.if DIALECT = 5
         ; A reply too big for a float, like 1E39, makes FIN jump to
-        ; OVERFLOW. For INPUT, leave our SP in input_fin_sp so OVERFLOW
-        ; unwinds to RESPERR and asks again, as GW-BASIC's CKOVER does.
-        ; READ, and dialect 4, keep the overflow error. SP is never 0
-        ; here, since the GOSUB and FOR checks keep stack headroom.
+        ; OVERFLOW, and a bad &H or &O constant to fin_amp's @bad. For
+        ; INPUT, leave our SP in input_fin_sp so they unwind to RESPERR
+        ; and ask again, as GW-BASIC's CKOVER and CONERR do. READ keeps
+        ; the errors. SP is never 0 here, since the GOSUB and FOR checks
+        ; keep stack headroom.
         ldx     INPUTFLG
         bne     @fin
         tsx
         stx     input_fin_sp
-.endif
 @fin:
         jsr     FIN
         stz     input_fin_sp

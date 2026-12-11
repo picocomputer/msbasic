@@ -4,119 +4,140 @@ File not found
 Ok
 Ok
 SAVE:/
-data        <DIR>
- 67018752 Bytes free
+ <DIR> data
 Ok
 Ok
 Ok
 Ok
 Ok
 SAVE:/
-data        <DIR> notes.txt         game.bas          readme           
-a-long-file-name.text     
- 67014656 Bytes free
+ <DIR> data
+    10 notes.txt
+     0 game.bas
+     0 readme
+     0 a-long-file-name.text
 Ok
 SAVE:/
-data        <DIR> notes.txt         game.bas          readme           
-a-long-file-name.text     
- 67014656 Bytes free
+    10 notes.txt
+     0 game.bas
+     0 a-long-file-name.text
 Ok
 SAVE:/
-data        <DIR> notes.txt         game.bas          readme           
-a-long-file-name.text     
- 67014656 Bytes free
+ <DIR> data
+    10 notes.txt
+     0 game.bas
+     0 readme
+     0 a-long-file-name.text
 Ok
 SAVE:/
-notes.txt        
- 67014656 Bytes free
+    10 notes.txt
 Ok
 SAVE:/
-notes.txt        
- 67014656 Bytes free
+    10 notes.txt
 Ok
 SAVE:/
-data        <DIR> readme           
- 67014656 Bytes free
+File not found
 Ok
 SAVE:/
-data        <DIR> game.bas         
- 67014656 Bytes free
+     0 game.bas
 Ok
 SAVE:/
-game.bas         
- 67014656 Bytes free
+     0 game.bas
 Ok
 SAVE:/
-notes.txt         game.bas          readme            a-long-file-name.text     
- 67014656 Bytes free
+    10 notes.txt
+     0 game.bas
+     0 readme
+     0 a-long-file-name.text
 Ok
 SAVE:/
-readme           
- 67014656 Bytes free
+File not found
 Ok
 SAVE:/
-readme           
- 67014656 Bytes free
+     0 readme
 Ok
 SAVE:/
-notes.txt         a-long-file-name.text     
- 67014656 Bytes free
+    10 notes.txt
+     0 a-long-file-name.text
 Ok
 SAVE:/
-data        <DIR>
- 67014656 Bytes free
+ <DIR> data
 Ok
-SAVE:/
+SAVE:/data
 File not found
 Ok
 SAVE:/
 File not found
 Ok
 SAVE:/
-data        <DIR> notes.txt         game.bas          readme           
-a-long-file-name.text     
- 67014656 Bytes free
+ <DIR> data
+    10 notes.txt
+     0 game.bas
+     0 readme
+     0 a-long-file-name.text
 Ok
 SAVE:/
-data        <DIR> notes.txt         game.bas          readme           
-a-long-file-name.text     
- 67014656 Bytes free
+ <DIR> data
+    10 notes.txt
+     0 game.bas
+     0 readme
+     0 a-long-file-name.text
 Ok
 SAVE:/
-data        <DIR> notes.txt         game.bas          readme           
-a-long-file-name.text     
- 67014656 Bytes free
+ <DIR> data
+    10 notes.txt
+     0 game.bas
+     0 readme
+     0 a-long-file-name.text
 Ok
 SAVE:/
-data        <DIR> notes.txt         game.bas          readme           
-a-long-file-name.text     
- 67014656 Bytes free
+ <DIR> data
+    10 notes.txt
+     0 game.bas
+     0 readme
+     0 a-long-file-name.text
 Ok
-SAVE:/
-f1.dat            f2.dat            f3.dat            f4.dat           
-f5.dat            f6.dat            f7.dat            f8.dat           
-f9.dat            f10.dat           f11.dat          
-a-very-long-name-that-takes-most-of-a-line-by-itself.txt      sub         <DIR>
- 67010560 Bytes free
+SAVE:/data
+     0 f1.dat
+     0 f2.dat
+     0 f3.dat
+     0 f4.dat
+     0 f5.dat
+     0 f6.dat
+     0 f7.dat
+     0 f8.dat
+     0 f9.dat
+     0 f10.dat
+     0 f11.dat
+     0 a-very-long-name-that-takes-most-of-a-line-by-itself.txt
+ <DIR> sub
 Ok
-SAVE:/
-f1.dat            f10.dat           f11.dat          
- 67010560 Bytes free
+SAVE:/data
+     0 f1.dat
+     0 f10.dat
+     0 f11.dat
 Ok
-SAVE:/
+SAVE:/data/sub
 File not found
 Ok
 Ok
 SAVE:/data
-f1.dat            f2.dat            f3.dat            f4.dat           
-f5.dat            f6.dat            f7.dat            f8.dat           
-f9.dat            f10.dat           f11.dat          
-a-very-long-name-that-takes-most-of-a-line-by-itself.txt      sub         <DIR>
- 67010560 Bytes free
+     0 f1.dat
+     0 f2.dat
+     0 f3.dat
+     0 f4.dat
+     0 f5.dat
+     0 f6.dat
+     0 f7.dat
+     0 f8.dat
+     0 f9.dat
+     0 f10.dat
+     0 f11.dat
+     0 a-very-long-name-that-takes-most-of-a-line-by-itself.txt
+ <DIR> sub
 Ok
-SAVE:/data
-game.bas         
- 67010560 Bytes free
+SAVE:/
+     0 game.bas
 Ok
 Ok
 Bad file name

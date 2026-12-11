@@ -1,28 +1,38 @@
 Ok
 Ok
 Ok
-SAVE:/
-f1.dat            f2.dat            f3.dat            f4.dat           
-f5.dat            keep.txt          f9.txt            f.dat       <DIR>
- 67014656 Bytes free
+SAVE:/k
+     0 f1.dat
+     0 f2.dat
+     0 f3.dat
+     0 f4.dat
+     0 f5.dat
+     0 keep.txt
+     0 f9.txt
+ <DIR> f.dat
 Ok
 Ok
-SAVE:/
-f2.dat            f3.dat            f4.dat            f5.dat           
-keep.txt          f9.txt            f.dat       <DIR>
- 67014656 Bytes free
+SAVE:/k
+     0 f2.dat
+     0 f3.dat
+     0 f4.dat
+     0 f5.dat
+     0 keep.txt
+     0 f9.txt
+ <DIR> f.dat
 Ok
 File not found
 Ok
 Ok
-SAVE:/
-keep.txt          f9.txt            f.dat       <DIR>
- 67014656 Bytes free
+SAVE:/k
+     0 keep.txt
+     0 f9.txt
+ <DIR> f.dat
 Ok
 Ok
-SAVE:/
-keep.txt          f.dat       <DIR>
- 67014656 Bytes free
+SAVE:/k
+     0 keep.txt
+ <DIR> f.dat
 Ok
 File not found
 Ok
@@ -33,9 +43,8 @@ Ok
 Ok
 File not found
 Ok
-SAVE:/
-f.dat       <DIR>
- 67014656 Bytes free
+SAVE:/k
+ <DIR> f.dat
 Ok
 Ok
 File not found
@@ -67,4 +76,19 @@ Ok
 Missing operand
 Ok
 Type mismatch
+Ok
+Ok
+Ok
+Ok
+Ok
+p.q pq s.t.u LEFT
+Ok
+Ok
+pq LEFT
+Ok
+Ok
+Ok
+LEFT
+Ok
+Ok
 Ok
