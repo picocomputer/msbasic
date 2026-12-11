@@ -23,7 +23,7 @@ basic [-d<label>] [<filename>]
 
 | Flag         | Effect                                                    |
 | ------------ | --------------------------------------------------------- |
-| `-d<label>`  | Start in dialect `<label>`: `4S` (default), `4D`, `5S`, `5D` |
+| `-d<label>`  | Start in dialect `<label>`: `5S` (default), `5D`, `4S`, `4D` |
 | `<name>`     | Auto-`LOAD` the file, then `RUN` it                       |
 
 ## Dialects
