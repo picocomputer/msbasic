@@ -91,7 +91,7 @@ LINPRTNS:
 ; ------------------------------------------------------------
 ria_caps_set:
         lda #RIA_ATTR_RLN_CAPS
-; ria_attr_set — set RIA attribute A to X (0-127).
+; ria_attr_set — set RIA attribute A to X (0-255).
 ria_attr_set:
         stx RIA_XSTACK            ; the upper bytes short-stack to 0
         sta RIA_A

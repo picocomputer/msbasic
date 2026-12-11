@@ -62,6 +62,13 @@ COLD_START:
         ; RIA_SREG+1 there — lrand masks 0x7FFFFFFF, so that byte's
         ; high bit is guaranteed zero (positive). The other two
         ; bytes carry random bits with no sign-position constraint.
+        ; The line editor holds 255 characters. The OS default is 254,
+        ; room for a C program's newline; BASIC never stores the
+        ; newline, so INBUF takes 255 and its zero.
+        ldx #255
+        lda #RIA_ATTR_RLN_LENGTH
+        jsr ria_attr_set
+
         lda #$80
         sta RNDSEED
         lda #RIA_ATTR_LRAND
