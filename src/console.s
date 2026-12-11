@@ -156,7 +156,15 @@ ria_init_io:
         sta chrout_vec
         lda #>chrout_fd
         sta chrout_vec+1
-        rts
+        ; Dialect 4 reads typed letters as upper case, as the old
+        ; machines did; dialect 5 takes them as typed. A reset of the
+        ; 6502 clears the setting, so set it on every start.
+.if DIALECT = 4
+        ldx #$01
+.else
+        ldx #$00
+.endif
+        jmp ria_caps_set
 
 ; ------------------------------------------------------------
 ; ISCNTC — break detection via OS sidechannel.

@@ -20,6 +20,8 @@ dialect_new:
         ldx     #dialect_pat_new - dialect_pats
         jsr     dialect_match
         bcs     @no
+        pla                             ; neither way back returns
+        pla
         jsr     dialect_is_running
         bne     @switch
         jsr     SCRTCH
@@ -157,7 +159,12 @@ dialect_switch:
         ldx     dialect_label+1
         jsr     SYS_PROBE
         bcs     @fail
+        lda     lsav_fd                 ; close_all_files keeps the files
+        pha                             ; while LOAD is reading; here they
+        stz     lsav_fd                 ; must go, or the fds are lost
         jsr     close_all_files
+        pla
+        sta     lsav_fd
         ; The next dialect opens the console again for itself.
         lda     tty_fd
         jsr     ria_close

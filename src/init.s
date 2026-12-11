@@ -18,16 +18,7 @@ COLD_START:
         dex
         bpl :-
 
-        jsr ria_init_io
-
-        ; Dialect 4 reads typed letters as upper case, as the old
-        ; machines did; dialect 5 takes them as typed.
-.if DIALECT = 4
-        ldx #$01
-.else
-        ldx #$00
-.endif
-        jsr ria_caps_set
+        jsr ria_init_io           ; also sets the dialect's caps mode
 
         ; CURLIN+1 = $FF marks direct mode; otherwise error handling
         ; would print bogus line numbers from ZP garbage on cold boot.

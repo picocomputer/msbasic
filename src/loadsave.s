@@ -230,6 +230,17 @@ lsav_load_chrin:
         bra     lsav_load_err          ; STKINI in ERROR resets SP
 
 @eof:
+        ; A last line with no newline ends here: give INLIN its CR
+        ; first, with LOAD still active, so the line is read as part of
+        ; the file. The next call finds EOF again with the count at 0.
+        lda     TEMP1
+        beq     @eof_done
+        stz     TEMP1
+        ply
+        plx
+        lda     #$0D
+        rts
+@eof_done:
         ; STROUT below clobbers CHROUT's scratch slots, but X/Y are on
         ; the 6502 stack from entry, safe there.
         lda     lsav_fd

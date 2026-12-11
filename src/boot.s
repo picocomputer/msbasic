@@ -11,6 +11,7 @@
 
 ARGV_BUF = $0300                        ; 512 bytes, free at boot
 ptr      = $00                          ; zero page is free at boot
+tp       = $02
 
 .segment "BOOT"
 
@@ -37,10 +38,14 @@ boot:
         sta     label
         lda     #>default_label
         sta     label+1
-        ldy     #2                      ; argv[1] on
-@arg:   lda     ARGV_BUF,y
+        lda     #<(ARGV_BUF+2)          ; argv[1] on; the table can pass
+        sta     tp                      ; 256 bytes, so walk it with a
+        lda     #>(ARGV_BUF+2)          ; pointer
+        sta     tp+1
+@arg:   lda     (tp)
         sta     ptr
-        lda     ARGV_BUF+1,y
+        ldy     #1
+        lda     (tp),y
         sta     ptr+1
         ora     ptr
         beq     @go
@@ -54,10 +59,7 @@ boot:
         lda     (ptr)
         cmp     #'-'
         bne     @next
-        phy
-        ldy     #1
-        lda     (ptr),y
-        ply
+        lda     (ptr),y                 ; Y = 1
         ora     #$20                    ; -d or -D
         cmp     #'d'
         bne     @next
@@ -68,9 +70,15 @@ boot:
         lda     ptr+1
         adc     #0
         sta     label+1
-@next:  iny
-        iny
-        bne     @arg
+@next:  clc
+        lda     tp
+        adc     #2
+        sta     tp
+        bcc     @arg
+        inc     tp+1
+        lda     tp+1
+        cmp     #>(ARGV_BUF+512)
+        bcc     @arg
 
 @go:    lda     label
         ldx     label+1
