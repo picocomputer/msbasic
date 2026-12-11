@@ -363,17 +363,13 @@ OUTDO:
 :       cmp #$20
         bcc outdo_emit            ; other control chars: emit, no inc
         pha                       ; a printable character at the width
-        lda POSX                  ; of the terminal goes on a new line:
-        cmp tty_width             ; dialect 4 sends CR LF first, as
-        bcc :+                    ; Altair BASIC's terminal WIDTH and
-        lda out_fd                ; GW-BASIC's CRIFEL for devices do;
-        cmp tty_fd                ; dialect 5 lets the terminal wrap the
-        bne :+                    ; line, as GW-BASIC's screen driver
-.if DIALECT = 4                   ; does (SCNDRV.ASM: one logical line)
-        jsr CRDO
-.else
+        lda POSX                  ; of the terminal: the terminal wraps
+        cmp tty_width             ; the line itself, so only the column
+        bcc :+                    ; count follows it. BASIC never adds
+        lda out_fd                ; bytes to the stream (owner's rule).
+        cmp tty_fd
+        bne :+
         stz POSX
-.endif
 :       pla
         inc POSX
 outdo_emit:
