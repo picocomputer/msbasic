@@ -1,0 +1,347 @@
+#!/usr/bin/env python3
+"""Runs BASIC test cases in the emulator and compares what BASIC prints.
+
+A case is a pair of files:
+
+  name.bas   what is typed, a line at a time, exactly as a person types it
+  name.out   what BASIC must print in reply
+
+The emulator runs headless with no speed limit. Every line of name.bas goes
+to the console as typed, then the runner types PRINT "<sentinel>" and reads
+what BASIC prints until the sentinel appears. What BASIC printed up to the
+first OK (the banner) is dropped, as is everything from the sentinel on.
+Line endings are compared as \\n.
+
+Lines at the top of name.bas that start with "#!" are directions to the
+runner, not typed:
+
+  #! timeout <seconds>   wall-clock limit, default 20
+  #! args <word>...      arguments for BASIC (argv[1..])
+  #! banner              keep the banner in the output
+  #! nosentinel          type nothing extra; read until BASIC exits
+  #! until <text>        type nothing extra; stop once <text> has been
+                         printed, and keep the output up to and including it
+                         (for a program left waiting for input)
+
+One direction may also stand between typed lines, anywhere in the file:
+
+  #! wait <text>         stop typing until BASIC prints <text> (searched from
+                         where the last wait matched)
+
+Everything typed is queued at once unless a wait holds it back.
+
+Ctrl-C: in emulator 0.45 a 0x03 on a headless run's stdin does not raise
+SIGINT, so tests of breaking a program are emulator scripts in tests/scripts.
+
+name.<label>.out, when it exists, is what a build with that label must print
+in place of name.out (for the dialect builds).
+
+Two ways to run it:
+
+  tests/basic.py [--update] [-j N] [--emu E] [--rom R] [case-or-folder...]
+      Runs many cases at once, by default every case under tests/cases.
+      --update writes each .out from what BASIC printed (review the diff).
+
+  tests/basic.py --case path [--save-file F] rom.rp6502
+      Runs one case. This is the form rp6502_test() runs under ctest.
+"""
+
+import argparse
+import concurrent.futures
+import difflib
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+CASES = os.path.join(HERE, "cases")
+DEFAULT_ROM = os.path.join(ROOT, "build", "cc65", "release", "basic", "basic.rp6502")
+SENTINEL = b"@@END-OF-TEST@@"
+DEFAULT_TIMEOUT = 20.0
+
+
+class Case:
+    def __init__(self, path):
+        self.path = path
+        self.name = os.path.relpath(path, CASES)[:-4] if path.startswith(CASES) \
+            else os.path.basename(path)[:-4]
+        self.timeout = DEFAULT_TIMEOUT
+        self.args = []
+        self.banner = False
+        self.sentinel = True
+        self.until = None
+        self.steps = []   # ("type", bytes) or ("wait", bytes)
+        with open(path, "rb") as f:
+            raw = f.read()
+        body = raw.split(b"\n")
+        if body and body[-1] == b"":
+            body.pop()
+        directives = True
+        for line in body:
+            line = line.rstrip(b"\r")
+            if directives and line.startswith(b"#!"):
+                self._directive(line[2:].decode().split())
+                continue
+            directives = False
+            if line.startswith(b"#! wait ") or line == b"#! wait":
+                self.steps.append(("wait", line[8:]))
+            elif line.startswith(b"#!"):
+                raise ValueError(f"{path}: unknown direction {line.decode('latin-1')}")
+            else:
+                self.steps.append(("type", line + b"\n"))
+
+    def _directive(self, words):
+        if not words:
+            return
+        key, rest = words[0], words[1:]
+        if key == "timeout":
+            self.timeout = float(rest[0])
+        elif key == "args":
+            self.args = rest
+        elif key == "banner":
+            self.banner = True
+        elif key == "nosentinel":
+            self.sentinel = False
+        elif key == "until":
+            self.sentinel = False
+            self.until = " ".join(rest).encode("latin-1")
+        else:
+            raise ValueError(f"{self.path}: unknown direction #! {key}")
+
+    def expected_path(self, label=None):
+        base = self.path[:-4]
+        if label:
+            special = f"{base}.{label}.out"
+            if os.path.exists(special):
+                return special
+        return base + ".out"
+
+    def plan(self):
+        """The steps, with the sentinel line typed last when there is one."""
+        steps = list(self.steps)
+        if self.sentinel:
+            steps.append(("type", b'PRINT "' + SENTINEL + b'"\n'))
+        return steps
+
+
+def find_emu(rom):
+    env = os.environ.get("RP6502_EMU")
+    if env:
+        return env
+    beside = os.path.join(os.path.dirname(rom), "rp6502-emu")
+    if os.path.exists(beside):
+        return beside
+    return "rp6502-emu"
+
+
+def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
+    """Runs one case and returns (output bytes, problem or None). The
+    emulator runs in <workdir>/files, emptied first, so the files a case
+    writes with SAVE or OPEN start from nothing on every run."""
+    workdir = os.path.join(workdir, "files")
+    shutil.rmtree(workdir, ignore_errors=True)
+    os.makedirs(workdir)
+    if save_file is None:
+        save_file = os.path.join(workdir, "save.sav")
+    else:
+        try:
+            os.remove(save_file)
+        except FileNotFoundError:
+            pass
+    if memseed is None:
+        memseed = int.from_bytes(hashlib.sha256(case.name.encode()).digest()[:4], "little")
+    cmd = [emu, "--headless", "--phi2", "0", "--memseed", str(memseed),
+           "--save-file", save_file, rom]
+    if case.args:
+        cmd += ["--"] + case.args
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, cwd=workdir)
+    out = bytearray()
+    err = bytearray()
+    done = threading.Event()
+    grew = threading.Condition()
+
+    def reader():
+        while True:
+            chunk = proc.stdout.read1(65536)
+            if not chunk:
+                break
+            with grew:
+                out.extend(chunk)
+                grew.notify_all()
+            if case.sentinel and SENTINEL in out:
+                break
+            if case.until and case.until in after_banner(out):
+                break
+        done.set()
+        with grew:
+            grew.notify_all()
+
+    def writer():
+        seek = 0
+        try:
+            for kind, data in case.plan():
+                if kind == "type":
+                    proc.stdin.write(data)
+                    proc.stdin.flush()
+                    continue
+                with grew:
+                    while True:
+                        at = bytes(out).find(data, seek)
+                        if at >= 0:
+                            seek = at + len(data)
+                            break
+                        if done.is_set():
+                            return
+                        grew.wait(0.5)
+            if not case.sentinel and not case.until:
+                proc.stdin.close()
+        except (BrokenPipeError, ValueError, OSError):
+            pass
+
+    def err_reader():
+        for chunk in iter(lambda: proc.stderr.read1(65536), b""):
+            err.extend(chunk)
+
+    threading.Thread(target=reader, daemon=True).start()
+    threading.Thread(target=err_reader, daemon=True).start()
+    threading.Thread(target=writer, daemon=True).start()
+    finished = done.wait(case.timeout)
+    problem = None
+    if not finished:
+        problem = f"timed out after {case.timeout:g}s (memseed {memseed})"
+    elif case.sentinel and SENTINEL not in out:
+        problem = f"BASIC exited (code {proc.poll()}) before the end of the test (memseed {memseed})"
+    elif case.until and case.until not in after_banner(out):
+        problem = f"BASIC exited (code {proc.poll()}) before it printed {case.until!r} (memseed {memseed})"
+    if proc.poll() is None:
+        proc.kill()
+    proc.wait()
+    text = bytes(out).replace(b"\r\n", b"\n")
+    if case.sentinel:
+        cut = text.find(SENTINEL)
+        if cut >= 0:
+            text = text[:cut]
+    if not case.banner:
+        text = after_banner(text)
+    if case.until:
+        cut = text.find(case.until.replace(b"\r\n", b"\n"))
+        if cut >= 0:
+            text = text[:cut + len(case.until.replace(b"\r\n", b"\n"))]
+    if err:
+        problem = (problem + "; " if problem else "") + "stderr: " + err.decode("latin-1").strip()
+    return text, problem
+
+
+def after_banner(text):
+    """<text> after the first OK line, the end of the banner."""
+    for ok in (b"OK\r\n", b"OK\n"):
+        at = text.find(ok)
+        if at >= 0:
+            return text[at + len(ok):]
+    return text
+
+
+def show(data):
+    return data.decode("latin-1").splitlines(keepends=True)
+
+
+def check(case, emu, rom, workdir, label=None, update=False, save_file=None,
+          memseed=None):
+    """Returns (passed, report)."""
+    got, problem = run_case(case, emu, rom, workdir, save_file, memseed)
+    expected_path = case.expected_path(label)
+    if update and not problem:
+        old = None
+        if os.path.exists(expected_path):
+            with open(expected_path, "rb") as f:
+                old = f.read()
+        if old != got:
+            with open(expected_path, "wb") as f:
+                f.write(got)
+            return True, f"updated {os.path.relpath(expected_path, ROOT)}"
+        return True, None
+    if not os.path.exists(expected_path):
+        return False, (f"{case.name}: no {os.path.basename(expected_path)}"
+                       + (f"; {problem}" if problem else "")
+                       + "\n" + got.decode("latin-1"))
+    with open(expected_path, "rb") as f:
+        want = f.read()
+    if want == got and not problem:
+        return True, None
+    report = [f"FAIL {case.name}" + (f": {problem}" if problem else "")]
+    if want != got:
+        report += difflib.unified_diff(show(want), show(got), "expected", "got")
+    return False, "".join(line if line.endswith("\n") else line + "\n" for line in report)
+
+
+def collect(paths):
+    cases = []
+    for p in paths or [CASES]:
+        p = os.path.abspath(p)
+        if os.path.isdir(p):
+            for dirpath, _, files in os.walk(p):
+                cases += [os.path.join(dirpath, f) for f in files if f.endswith(".bas")]
+        elif p.endswith(".bas"):
+            cases.append(p)
+        elif os.path.exists(p + ".bas"):
+            cases.append(p + ".bas")
+        else:
+            raise SystemExit(f"no case at {p}")
+    return [Case(p) for p in sorted(cases)]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--case", help="run this one case (the ctest form)")
+    parser.add_argument("--save-file", help="the .sav for the one case")
+    parser.add_argument("--emu", help="the emulator; default $RP6502_EMU, or the one beside the ROM")
+    parser.add_argument("--rom", help="the ROM; default the release build")
+    parser.add_argument("--label", help="the build's dialect label, to pick name.<label>.out")
+    parser.add_argument("--update", action="store_true", help="write .out files from the output")
+    parser.add_argument("--memseed", type=int,
+                        help="fill memory from this seed; default a seed from the case's name")
+    parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
+    parser.add_argument("paths", nargs="*", help="cases or folders; a .rp6502 is the ROM")
+    args = parser.parse_args()
+
+    roms = [p for p in args.paths if p.endswith(".rp6502")]
+    paths = [p for p in args.paths if not p.endswith(".rp6502")]
+    rom = os.path.abspath(args.rom or (roms[0] if roms else DEFAULT_ROM))
+    emu = args.emu or find_emu(rom)
+
+    if args.case:
+        case = Case(os.path.abspath(args.case))
+        passed, report = check(case, emu, rom, os.getcwd(), args.label,
+                               save_file=args.save_file, memseed=args.memseed)
+        if report:
+            print(report, end="" if report.endswith("\n") else "\n")
+        return 0 if passed else 1
+
+    cases = collect(paths)
+    work = os.path.join(os.path.dirname(rom), "test-basic")
+    failed = 0
+    start = time.time()
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        jobs = {pool.submit(check, c, emu, rom,
+                            os.path.join(work, c.name.replace(os.sep, "_")),
+                            args.label, args.update, None, args.memseed): c for c in cases}
+        for job in concurrent.futures.as_completed(jobs):
+            passed, report = job.result()
+            if not passed:
+                failed += 1
+            if report:
+                print(report, end="" if report.endswith("\n") else "\n")
+    print(f"{len(cases) - failed} passed, {failed} failed, "
+          f"{len(cases)} cases in {time.time() - start:.1f}s")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

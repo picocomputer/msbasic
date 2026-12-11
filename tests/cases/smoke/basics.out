@@ -1,0 +1,13 @@
+ 2 HI
+ .333333333 
+
+OK
+ 1.41421356          1E+10     1E-03 
+
+OK
+
+?SYNTAX ERROR
+OK
+10 PRINT 1+1;"HI":PRINT 1/3
+
+OK
