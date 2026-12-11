@@ -1343,7 +1343,7 @@ FOUT1:
         bpl     L3C73
         lda     #$2D
 L3C73:
-        sta     __FOUTBUF_START__,y
+        sta     FOUTBUF,y
         sta     FACSIGN
         sty     STRNG2
         iny
@@ -1420,12 +1420,12 @@ L3CDF:
         ldy     STRNG2
         lda     #$2E
         iny
-        sta     __FOUTBUF_START__,y
+        sta     FOUTBUF,y
         txa
         beq     L3CF0
         lda     #$30
         iny
-        sta     __FOUTBUF_START__,y
+        sta     FOUTBUF,y
 L3CF0:
         sty     STRNG2
 ; ----------------------------------------------------------------------------
@@ -1467,12 +1467,12 @@ L3D23:
         iny
         tax
         and     #$7F
-        sta     __FOUTBUF_START__,y
+        sta     FOUTBUF,y
         dec     INDX
         bne     L3D3E
         lda     #$2E
         iny
-        sta     __FOUTBUF_START__,y
+        sta     FOUTBUF,y
 L3D3E:
         sty     STRNG2
         ldy     VARPNT
@@ -1490,7 +1490,7 @@ L3D3E:
 LDD96:
         ldy     STRNG2
 L3D4E:
-        lda     __FOUTBUF_START__,y
+        lda     FOUTBUF,y
         dey
         cmp     #$30
         beq     L3D4E
@@ -1508,9 +1508,9 @@ L3D5B:
         tax
         lda     #$2D
 L3D6B:
-        sta     __FOUTBUF_START__+2,y
+        sta     FOUTBUF+2,y
         lda     #$45
-        sta     __FOUTBUF_START__+1,y
+        sta     FOUTBUF+1,y
         txa
         ldx     #$2F
         sec
@@ -1519,20 +1519,20 @@ L3D77:
         sbc     #$0A
         bcs     L3D77
         adc     #$3A
-        sta     __FOUTBUF_START__+4,y
+        sta     FOUTBUF+4,y
         txa
-        sta     __FOUTBUF_START__+3,y
+        sta     FOUTBUF+3,y
         lda     #$00
-        sta     __FOUTBUF_START__+5,y
+        sta     FOUTBUF+5,y
         beq     L3D94
 FOUT4:
-        sta     __FOUTBUF_START__,y
+        sta     FOUTBUF,y
 L3D8F:
         lda     #$00
-        sta     __FOUTBUF_START__+1,y
+        sta     FOUTBUF+1,y
 L3D94:
-        lda     #<(__FOUTBUF_START__+1)
-        ldy     #>(__FOUTBUF_START__+1)
+        lda     #<(FOUTBUF+1)
+        ldy     #>(FOUTBUF+1)
         rts
 
 ; ----------------------------------------------------------------------------

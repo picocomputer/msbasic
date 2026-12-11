@@ -4,9 +4,12 @@
 
 COLD_START:
         ; The loader jumps here, the first byte of the image, whenever
-        ; this dialect starts. SYS_MODE says why (see system.inc). HEADER's
-        ; warm shim does the same setup on every later reset, once we
-        ; rewrite $FFFC below.
+        ; this dialect starts, with A = why (SYS_MODE_*, system.inc) and
+        ; X = the program file's fd for SYS_MODE_LOAD and SYS_MODE_RUN.
+        ; HEADER's warm shim does the same setup on every later reset,
+        ; once we rewrite $FFFC below.
+        sta init_mode
+        stx init_fd
         ldx #STACK_TOP
         txs
         stx SAVSTK                ; an error goes back to this stack
@@ -91,15 +94,15 @@ COLD_START:
         sta $FFFD
 
         ; The banner: what this is, which build, which dialect, and the
-        ; memory free. The label is the one the dialect was loaded by.
+        ; memory free.
         ; init_puts, not STROUT: these texts lie where KBUF will be, and
         ; STROUT would copy them into string space, which starts just
         ; below KBUF, over this code. Nothing here may take string space.
         lda #<QT_BANNER
         ldy #>QT_BANNER
         jsr init_puts
-        lda #<SYS_LABEL
-        ldy #>SYS_LABEL
+        lda #<dialect_self
+        ldy #>dialect_self
         jsr init_puts
         lda #<QT_BANNER_END
         ldy #>QT_BANNER_END
@@ -121,7 +124,7 @@ COLD_START:
 
         ; Started by a switch: NEW DIALECT starts empty, and a LOAD or RUN
         ; that met another dialect's line goes on reading its file here.
-        lda SYS_MODE
+        lda init_mode
         beq @boot
         cmp #SYS_MODE_LOAD
         bcs @continue_load
@@ -130,7 +133,7 @@ COLD_START:
         ; carry set: SYS_MODE_LOAD (2) or SYS_MODE_RUN (3)
         and #$01                  ; 1 for RUN
         sta auto_run
-        lda SYS_FD
+        lda init_fd
         sta lsav_fd
         stz TEMP1                 ; lsav_load_chrin's per-line count
         stz lsav_first            ; the dialect line has been read
@@ -154,7 +157,7 @@ COLD_START:
         ldy #$00
 @argv_pop:
         lda RIA_XSTACK
-        sta __INBUF_START__,y
+        sta INBUF,y
         iny
         bne @argv_pop
         ria_zxstack
@@ -166,10 +169,10 @@ COLD_START:
         stz DEST+1
         ldy #$02                  ; Y walks the offset table at INPUTBUFFER
 @argv_loop:
-        lda __INBUF_START__,y
+        lda INBUF,y
         sta INDEX
         iny
-        lda __INBUF_START__,y
+        lda INBUF,y
         sta INDEX+1
         iny
         ; null entry → end of table
@@ -179,10 +182,10 @@ COLD_START:
         ; offset → absolute pointer
         clc
         lda INDEX
-        adc #<__INBUF_START__
+        adc #<INBUF
         sta INDEX
         lda INDEX+1
-        adc #>__INBUF_START__
+        adc #>INBUF
         sta INDEX+1
 
         phy                       ; save loop Y across the (INDEX),y reads
@@ -286,6 +289,11 @@ init_puts:
 
 QT_AUTORUN:
         .byte   "ROM:AUTORUN.BAS", 0
+
+init_mode:                    ; A and X from the loader
+        .byte   0
+init_fd:
+        .byte   0
 
 .include "version.inc"        ; BASIC_VERSION, made by the build
 

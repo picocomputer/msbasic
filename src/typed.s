@@ -1,8 +1,11 @@
 ; Typed-only commands (decisions 91 and 93): recognised only as the
-; first word of a line typed at the prompt, and never tokenized, so in a
-; program their letters are ordinary text (30 PRINT "X":CONT is a Syntax
-; error in 30): CONT, AUTO, RENUM, DELETE and MERGE. Also here: the
-; current line "." (LINSPC) and AUTO's part in the main loop.
+; first word of a line typed at the prompt, and only as a whole word
+; (owner decision: what follows it is the line's end or no letter), and
+; never tokenized, so in a program their letters are ordinary text (30
+; PRINT "X":CONT is a Syntax error in 30): CONT, AUTO, RENUM, DELETE and
+; MERGE. CONTINUE or AUTOX=5 is an ordinary line. Also here: the current
+; line "." (LINSPC), AUTO's part in the main loop, and the text offered
+; in the line editor at the prompt.
 
 .segment "CODE"
 
@@ -30,15 +33,17 @@ dot:    .word   0
 
 ; AUTO: 0 when off; else the character shown after the line number, " "
 ; or "*" when the line exists (GW-BASIC's AUTFLG). The next line and the
-; increment, which starts at 0, as GW-BASIC's AUTINC does: AUTO 100, with
-; no AUTO before it is an Illegal function call.
+; increment, which starts at 10 (owner decision: AUTO 100, with no AUTO
+; before it counts by 10; GW-BASIC's AUTINC is not set before, GWDATA.ASM
+; 1224-1226).
 auto_on:        .byte   0
 auto_line:      .word   0
-auto_inc:       .word   0
-; The number and its mark, offered in the line editor; auto_len is not 0
-; while the offer waits for CHRIN to make it.
-auto_text:      .res    6
-auto_len:       .byte   0
+auto_inc:       .word   10
+; The length of the text at INBUF to offer in the line editor at the
+; prompt (offer_poke): AUTO's number and mark, or a typed line refused
+; with Line buffer overflow. Not 0 while the offer waits for CHRIN.
+offer_len:      .byte   0
+offer_nd:       .byte   0       ; its digits, in numbuf, for CSI n @
 
 ; numbuf — num_digits's digits.
 numbuf:         .res    5
@@ -77,8 +82,16 @@ typed_cmd:
         inc     EOLPNTR
         lda     typed_words+1,x
         bne     @word
-        rts
-@found: pla                             ; it does not return
+@no:    rts
+@found: iny                             ; a whole word: no letter after
+        lda     (TXTPTR),y              ; it (no word starts another)
+        dey
+        and     #$DF
+        cmp     #'A'
+        bcc     :+
+        cmp     #'Z'+1
+        bcc     @no
+:       pla                             ; it does not return
         pla
         jsr     ADDON                   ; TXTPTR at the word's last letter
         tsx
@@ -174,10 +187,11 @@ num_digits:
 ; ------------------------------------------------------------
 ; AUTO [line][,[increment]] (Altair 4.0 manual, 1-3a; GW-BASIC's AUTO,
 ; GWMAIN.ASM 2539-2575): line 10 and increment 10 when not given; a
-; comma with no increment after it takes the last AUTO's. A missing line
-; before the comma is 0, as GW-BASIC's LINSPC gives. An increment of 0
-; is an Illegal function call. The main loop does the rest (auto_prompt,
-; auto_typed, auto_star, auto_next).
+; comma with no increment after it takes the last AUTO's (10 before any).
+; A missing line before the comma is 10 too (owner decision; GW-BASIC's
+; LINSPC gives 0). An increment of 0 is an Illegal function call. The
+; main loop does the rest (auto_prompt, auto_typed, auto_star,
+; auto_next).
 ; ------------------------------------------------------------
 AUTO:
         php
@@ -186,6 +200,8 @@ AUTO:
         stz     auto_line+1
         plp
         beq     @inc10                  ; AUTO: 10,10
+        cmp     #','
+        beq     @comma                  ; AUTO ,n: from 10
         jsr     linspc_end
         php
         lda     LINNUM
@@ -194,7 +210,7 @@ AUTO:
         sta     auto_line+1
         plp
         beq     @inc10
-        jsr     CHKCOM
+@comma: jsr     CHKCOM
         beq     @last                   ; AUTO n, : the last increment
         jsr     LINGET
         jsr     CHRGOT
@@ -221,14 +237,17 @@ AUTO:
 
 ; ------------------------------------------------------------
 ; auto_prompt — before the main loop reads a typed line: in AUTO, the
-; line number and " ", or "*" when that line exists, waits in auto_text
-; for CHRIN to offer in the line editor, where it can be changed as if
+; line number and " ", or "*" when that line exists, waits in INBUF for
+; CHRIN to offer in the line editor, where it can be changed as if
 ; typed. (GW-BASIC prints them on the screen, where its editor reads
-; them back with the line: MAIN, GWMAIN.ASM 609-622.)
+; them back with the line: MAIN, GWMAIN.ASM 609-622.) A refused line
+; waiting there already holds its number.
 ; ------------------------------------------------------------
 auto_prompt:
         lda     auto_on
         beq     @rts
+        lda     offer_len               ; a refused line is offered
+        bne     @rts
         lda     lsav_fd                 ; LOAD or MERGE is reading
         bne     @rts
         lda     auto_line
@@ -246,41 +265,75 @@ auto_prompt:
         ldx     #$FF
 :       inx
         lda     numbuf,x
-        sta     auto_text,x
+        sta     INBUF,x
         dey
         bne     :-
         inx
         lda     auto_on
-        sta     auto_text,x
+        sta     INBUF,x
         inx
-        stx     auto_len
+        jmp     offer_set
 @rts:   rts
 
+; offer_set — offer the first X bytes of INBUF in the line editor at the
+; next read of con:. Their count's digits are made now, so offer_poke
+; follows that read with as little delay as can be: keys typed ahead are
+; taken by the line editor while the 6502 runs. DEST is changed.
+offer_set:
+        stx     offer_len
+        stx     DEST
+        stz     DEST+1
+        jsr     num_digits
+        sty     offer_nd
+        rts
+
 ; ------------------------------------------------------------
-; auto_poke — CHRIN calls this when a read of con: has started the line
-; editor and auto_len is not 0: the number goes in the line editor as
-; typed (term.rst, Non-blocking Read Line: "poke the text after the first
-; read()"). Home, then room for it, so a key typed already stays after
-; it. A, X and Y are changed.
+; line_lbo — Line buffer overflow for the line the main loop read. A line
+; typed at the prompt, not one LOAD or MERGE reads, is still in INBUF
+; (with its number) and is offered in the line editor at the next prompt,
+; so it can be shortened and entered (owner decision). A trapped error
+; drops the offer (ERROR).
 ; ------------------------------------------------------------
-auto_poke:
-        ldy     auto_len
+line_lbo:
+        lda     lsav_fd
+        bne     @err
+        ldx     #$FF
+:       inx
+        lda     INBUF,x
+        bne     :-
+        jsr     offer_set
+@err:   ldx     #ERR_LBO
+        jmp     ERROR
+
+; ------------------------------------------------------------
+; offer_poke — CHRIN calls this when a read of con: has started the line
+; editor and offer_len is not 0: that much of INBUF goes in the line
+; editor as typed (term.rst, Non-blocking Read Line: "To start the line
+; with text already in it, poke the text after the first read()"). Home,
+; then room for it (ICH), so a key typed already stays after it. A, X
+; and Y are changed.
+; ------------------------------------------------------------
+offer_poke:
+        ldy     offer_len
 :       dey
-        lda     auto_text,y
+        lda     INBUF,y
         sta     RIA_XSTACK
         tya
         bne     :-
         lda     #'@'                    ; CSI n @ (ICH), then CSI H (Home),
         sta     RIA_XSTACK              ; pushed last to first
-        lda     auto_len
-        ora     #'0'
+        ldy     offer_nd
+:       dey
+        lda     numbuf,y
         sta     RIA_XSTACK
+        tya
+        bne     :-
         ldx     #4
 :       lda     @home,x
         sta     RIA_XSTACK
         dex
         bpl     :-
-        stz     auto_len
+        stz     offer_len
         lda     #RIA_OP_RLN_POKE
         sta     RIA_OP
         jmp     RIA_SPIN
@@ -288,20 +341,21 @@ auto_poke:
 
 ; ------------------------------------------------------------
 ; auto_typed — the main loop calls this after INLIN, A = its signal (3
-; for Ctrl-C). Ctrl-C ends AUTO: dialect 4 goes back to OK, as the Altair
-; 4.0 manual's example shows ("120 ^C" / "OK"); dialect 5 reads the next
-; line with no Ok, as GW-BASIC's MAIN does (GWMAIN.ASM 624-629). A line
-; that came before the number could be offered (typed ahead of it) gets
-; the number in front, as if the editor had shown it. Returns X/Y =
-; INBUF-1, as INLIN does.
+; for Ctrl-C). Any offer is made or moot by now. Ctrl-C ends AUTO:
+; dialect 4 goes back to OK, as the Altair 4.0 manual's example shows
+; ("120 ^C" / "OK"); dialect 5 reads the next line with no Ok, as
+; GW-BASIC's MAIN does (GWMAIN.ASM 624-629). (The offer always lands:
+; the first read of con: returns nothing and starts the line editor, so
+; a line typed ahead is typed after it.) Returns X/Y = INBUF-1, as INLIN
+; does.
 ; ------------------------------------------------------------
 auto_typed:
+        stz     offer_len
         ldx     auto_on
         beq     @done
         cmp     #$03
-        bne     @line
+        bne     @done
         stz     auto_on
-        stz     auto_len
         pla                             ; it does not return
         pla
 .if DIALECT = 4
@@ -309,52 +363,18 @@ auto_typed:
 .else
         jmp     L2351
 .endif
-@line:  lda     auto_len
-        beq     @done
-        ldx     #$FF                    ; X = the line's length
-:       inx
-        lda     __INBUF_START__,x
-        bne     :-
-        txa                             ; no longer than 254 with it
-        clc
-        adc     auto_len
-        bcs     @cut
-        cmp     #$FF
-        bcc     @fits
-@cut:   lda     #$FE
-        sec
-        sbc     auto_len
-        tax
-        stz     __INBUF_START__,x
-@fits:  txa                             ; move it up, its 0 too
-        clc
-        adc     auto_len
-        tay
-:       lda     __INBUF_START__,x
-        sta     __INBUF_START__,y
-        dey
-        dex
-        cpx     #$FF
-        bne     :-
-        ldy     auto_len
-:       dey
-        lda     auto_text,y
-        sta     __INBUF_START__,y
-        tya
-        bne     :-
-        stz     auto_len
 @done:  ldx     #0                      ; drop any LINCON byte typed (or
         ldy     #0                      ; in a file), so the program holds
-@strip: lda     __INBUF_START__,x       ; none but the cruncher's
+@strip: lda     INBUF,x       ; none but the cruncher's
         inx
         cmp     #LINCON
         beq     @strip
-        sta     __INBUF_START__,y
+        sta     INBUF,y
         iny
         cmp     #0
         bne     @strip
-        ldx     #<(__INBUF_START__-1)
-        ldy     #>(__INBUF_START__-1)
+        ldx     #<(INBUF-1)
+        ldy     #>(INBUF-1)
         rts
 
 ; ------------------------------------------------------------
@@ -367,9 +387,9 @@ auto_typed:
 ; as it was typed.
 ; ------------------------------------------------------------
 auto_star:
-        ldx     TXTPTR
+        jsr     inbuf_x
 @back:  dex
-        lda     __INBUF_START__,x
+        lda     INBUF,x
         cmp     #' '
         beq     @back
         cmp     #$09
@@ -380,15 +400,14 @@ auto_star:
         lda     auto_on
         cmp     #'*'
         bne     @space
-        cmp     __INBUF_START__,x
+        cmp     INBUF,x
         bne     @space
         inx
-@space: lda     __INBUF_START__,x
+@space: lda     INBUF,x
         cmp     #' '
         bne     @done
         inx
-@done:  stx     TXTPTR
-        rts
+@done:  jmp     inbuf_set
 
 ; auto_next — NUMBERED_LINE calls this with the line's number in LINNUM:
 ; the current line is now that line, and in AUTO the next number is that
@@ -581,11 +600,12 @@ typed_crunch:
 ; would put a line before one that is not renumbered, or number a line
 ; past 65529, or the increment is 0: Illegal function call, before
 ; anything changes. Line buffer overflow, also before anything changes,
-; if a line that LISTs in 255 bytes or fewer would list longer (its line
-; numbers gain digits): SAVE would write a line LOAD cannot read back.
-; Every line number in the program changes: the
-; cruncher keeps each as LINCON and 2 bytes (PARSE_INPUT_LINE says
-; where), so each is patched where it is and nothing moves. A number
+; if a line would list longer than 255 characters (its line numbers gain
+; digits): the line editor and LOAD could not read it back, so no line
+; ever lists longer (kbuf_fits). Every line number in the program
+; changes: the cruncher keeps each as LINCON and 2 bytes
+; (PARSE_INPUT_LINE says where), so each is patched where it is and
+; nothing moves. A number
 ; that names no line stays as it is, and "Undefined line n in m" is
 ; printed, m the line's number before RENUM (GW-BASIC scans before it
 ; renumbers). Variables, open files, FOR and GOSUB and the READ place are
@@ -601,9 +621,6 @@ ren_cur:        .word   0       ; ren_find: the new number so far
 ren_val:        .word   0       ; a line number in the text
 ren_new:        .word   0       ; ... and what it becomes
 ren_lnum:       .word   0       ; the line it is in, as it was
-ren_len:        .word   0       ; a line's listed length
-ren_lim:        .byte   0       ; ... the most after RENUM, $FF + 256 *
-                                ; this
 
 RENUM:
         php
@@ -694,19 +711,23 @@ RENUM:
         bcc     @count
 @fc:    jmp     IQERR
 
-@chk:   lda     #<(__TXTTAB_START__+1)  ; no line may list past 255 bytes
-        sta     HIGHTR                  ; that did not before: LOAD could
-                                        ; not read it back
+@chk:   lda     #<(__TXTTAB_START__+1)  ; no line may list past 255
+        sta     HIGHTR                  ; characters after it
         lda     #>(__TXTTAB_START__+1)
         sta     HIGHTR+1
 @cl:    ldy     #1
         lda     (HIGHTR),y
         beq     @go
-        jsr     ren_listlen
-        lda     ren_len+1               ; a line that lists past 255
-        beq     :+                      ; bytes already may grow
-        lda     #$FF
-:       sta     ren_lim
+        lda     HIGHTR                  ; list_cnt = its listed length now
+        sta     LOWTRX
+        lda     HIGHTR+1
+        sta     LOWTRX+1
+        ldy     #2
+        lda     (HIGHTR),y
+        tax
+        iny
+        lda     (HIGHTR),y
+        jsr     list_len
         ldy     #2                      ; the line's own number
         lda     (HIGHTR),y
         sta     ren_val
@@ -728,11 +749,8 @@ RENUM:
         lda     (HIGHTR),y
         sta     ren_val+1
         bra     @cs
-@cend:  lda     #$FF                    ; $FF to $FFFF
-        cmp     ren_len
-        lda     ren_lim
-        sbc     ren_len+1
-        bcs     :+
+@cend:  lda     list_cnt+1
+        beq     :+
         ldx     #ERR_LBO
         jmp     ERROR
 :       jsr     ren_nextl
@@ -818,48 +836,7 @@ ren_nextl:
         sta     HIGHTR+1
         rts
 
-; ren_listlen — ren_len = the length of the line at HIGHTR as LIST and
-; SAVE write it, without its line ending: it is listed to ren_count.
-ren_listlen:
-        stz     ren_len
-        stz     ren_len+1
-        lda     HIGHTR
-        sta     LOWTRX
-        lda     HIGHTR+1
-        sta     LOWTRX+1
-        ldy     #2
-        lda     (HIGHTR),y
-        sta     LINNUM
-        iny
-        lda     (HIGHTR),y
-        sta     LINNUM+1
-        lda     dot                     ; LIST sets the current line
-        pha
-        lda     dot+1
-        pha
-        lda     #<ren_count
-        sta     chrout_vec
-        lda     #>ren_count
-        sta     chrout_vec+1
-        jsr     L25A6X
-        jsr     chrout_vec_reset
-        pla
-        sta     dot+1
-        pla
-        sta     dot
-        rts
-
-ren_count:
-        cmp     #CR
-        beq     :+
-        cmp     #LF
-        beq     :+
-        inc     ren_len
-        bne     :+
-        inc     ren_len+1
-:       rts
-
-; ren_grow — ren_len += the digits line ren_val's new number has more
+; ren_grow — list_cnt += the digits line ren_val's new number has more
 ; than it (none when there is no such line).
 ren_grow:
         jsr     ren_find
@@ -871,18 +848,18 @@ ren_grow:
         sec
         bra     :+
 @rts:   rts
-:       adc     ren_len
-        sta     ren_len
+:       adc     list_cnt
+        sta     list_cnt
         bcs     :+
-        dec     ren_len+1
+        dec     list_cnt+1
 :       lda     ren_new                 ; ... + the new one's
         ldx     ren_new+1
         jsr     ren_digits
         clc
-        adc     ren_len
-        sta     ren_len
+        adc     list_cnt
+        sta     list_cnt
         bcc     :+
-        inc     ren_len+1
+        inc     list_cnt+1
 :       rts
 
 ; ren_digits — A = how many digits X:A has in decimal (1-5).

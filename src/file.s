@@ -39,8 +39,8 @@ FM_RANDOM       = 3
 FM_APPEND       = 4                     ; OPEN only: becomes FM_OUTPUT
 FM_DEVICE       = $80                   ; bit 7: a device, not a file
 
-f_fd            = __LFTAB_START__       ; the OS file descriptor
-.assert __LFTAB_SIZE__ >= F_MAX+1, error, "LFTAB too small for the file table"
+f_fd            = LFTAB       ; the OS file descriptor
+.assert FOUTBUF - LFTAB >= F_MAX+1, error, "LFTAB too small for the file table"
 f_mode:         .res F_MAX+1            ; 0 closed, else FM_* | FM_DEVICE
 f_reclen:       .res F_MAX+1            ; record length, 1-255
 f_reclo:        .res F_MAX+1            ; random: record last read/written,
@@ -552,7 +552,9 @@ write_item:
         lda     (INDEX)
         cmp     #' '
         bne     :+
-        inc     INDEX                   ; FOUTBUF does not cross a page
+        inc     INDEX
+        bne     :+
+        inc     INDEX+1
 :       lda     INDEX
         ldy     INDEX+1
         jsr     STROUT
@@ -666,8 +668,8 @@ LINE:
         jmp     CONTROL_C_TYPED
 :       stz     CHARAC
         stz     ENDCHR
-        lda     #<__INBUF_START__
-        ldy     #>__INBUF_START__
+        lda     #<INBUF
+        ldy     #>INBUF
         jsr     STRLT2                  ; copies the line out of INBUF
         pla
         bit     lin_semi
@@ -1786,16 +1788,21 @@ rnd_write:
         bra     @again
 @done:  rts
 
-; rec_get — rnd_rec = the record number in FAC, rounded; 1 to
-; 16,777,215, else "Bad record number".
+; rec_get — rnd_rec = the record number in FAC; 1 to 16,777,215, else
+; "Bad record number". Dialect 4 drops the fraction: it is an integer
+; expression, "truncated to an integer" (Altair 4.0 manual, page 5).
+; Dialect 5 rounds, as GW-BASIC's GET and PUT do.
 rec_get:
         lda     FACSIGN
         jmi     bad_rec
+.if DIALECT = 5
         lda     FAC
         cmp     #$98                    ; under 2^23 there may be a
         bcs     :+                      ; fraction
         jsr     FADDH
-:       lda     FAC
+:
+.endif
+        lda     FAC
         cmp     #$98
         beq     @big                    ; 2^23 or more: the mantissa is it
         jcs     bad_rec                 ; 2^24 or more

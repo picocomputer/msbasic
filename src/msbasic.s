@@ -41,3 +41,4 @@
 .include "rnd.s"
 .include "trig.s"
 .include "init.s"
+.include "buffers.s"

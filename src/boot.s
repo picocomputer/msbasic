@@ -1,5 +1,5 @@
-; The boot ROM: this start-up code, the loader at SYS_PAGE, and the dialect
-; images as named assets. It picks the dialect from the arguments, the
+; The boot ROM: this start-up code, the loader at the top of RAM, and the
+; dialect images as named assets. It picks the dialect from the arguments, the
 ; last -d<label> (or -D<label>), else 5S, and starts it with the loader.
 ; The dialect reads the rest of the arguments itself.
 
@@ -12,6 +12,7 @@
 ARGV_BUF = $0300                        ; 512 bytes, free at boot
 ptr      = $00                          ; zero page is free at boot
 tp       = $02
+label    = $04                          ; the label, for the loader
 
 .segment "BOOT"
 
@@ -19,7 +20,6 @@ boot:
         ldx     #$FF
         txs
         cld
-        stz     SYS_MODE                ; SYS_MODE_BOOT
 
         lda     #RIA_OP_ARGV
         sta     RIA_OP
@@ -80,8 +80,8 @@ boot:
         cmp     #>(ARGV_BUF+512)
         bcc     @arg
 
-@go:    lda     label
-        ldx     label+1
+@go:    lda     #SYS_MODE_BOOT
+        ldy     #label
         jsr     SYS_LOAD                ; returns only if it could not start
         ldx     #0
 @msg:   lda     unable,x
@@ -119,7 +119,6 @@ putc:
         plx
         rts
 
-label:  .word   0
 default_label:
         .byte   "5S", 0
 unable: .byte   "Unable to load dialect ", 0

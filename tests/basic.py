@@ -45,6 +45,13 @@ One direction may also stand between typed lines, anywhere in the file:
 
 Everything typed is queued at once unless a wait holds it back.
 
+In a typed line, {{<name>}}, {{<name>+<n>}} or {{<name>-<n>}} is the
+address of the symbol <name> in the dialect the case starts in, in
+decimal, from that dialect's dialect-<label>.dbg beside the ROM or in the
+folder above it (or --symbols). It is for a case that must reach one of
+BASIC's own bytes, such as POKE {{LFTAB+1}},99, which moves with every
+build.
+
 Ctrl-C: the runner feeds stdin through a pipe, and by design only a terminal
 turns 0x03 into SIGINT, so tests of breaking a program are emulator scripts
 in tests/scripts, which type Ctrl-C as a key.
@@ -59,8 +66,9 @@ Two ways to run it:
       Runs many cases at once, by default every case under tests/cases.
       --update writes each .out from what BASIC printed (review the diff).
       In a dialect other than 4S, a difference goes to name.<dialect>.out
-      (name.5.out), except that 5D writes name.5D.out, as name.5.out is
-      5S's too.
+      from that dialect's S build (5S writes name.5.out), else to
+      name.<label>.out (5D writes name.5D.out, as name.5.out is 5S's
+      too; 4D writes name.4D.out).
 
   tests/basic.py --case path [--save-file F] rom.rp6502
       Runs one case. This is the form rp6502_test() runs under ctest.
@@ -225,6 +233,55 @@ class Case:
         return steps
 
 
+# Where the dialects' .dbg files are: set by main from the ROM it was given.
+SYMBOL_DIRS = []
+_symbols = {}
+_symbols_lock = threading.Lock()
+
+
+def dialect_symbols(label):
+    """{name: value} for the dialect <label>, from dialect-<label>.dbg."""
+    with _symbols_lock:
+        if label in _symbols:
+            return _symbols[label]
+        table = {}
+        for folder in SYMBOL_DIRS:
+            path = os.path.join(folder, f"dialect-{label}.dbg")
+            if os.path.exists(path):
+                with open(path) as f:
+                    for line in f:
+                        if not line.startswith("sym\t"):
+                            continue
+                        fields = dict(kv.split("=", 1) for kv in line[4:].strip().split(","))
+                        if fields.get("scope") == "0" and "val" in fields:
+                            table[fields["name"].strip('"')] = int(fields["val"], 0)
+                break
+        else:
+            raise ValueError(f"no dialect-{label}.dbg in {', '.join(SYMBOL_DIRS) or 'no folder'}")
+        _symbols[label] = table
+        return table
+
+
+def start_label(case):
+    """The dialect the case starts in: its last -d<label>, else 5S."""
+    label = "5S"
+    for a in case.args:
+        if a[:2].lower() == "-d":
+            label = a[2:].upper()
+    return label
+
+
+def with_symbols(case, data):
+    """<data> with each {{name[+-n]}} replaced by the symbol's address."""
+    def value(m):
+        table = dialect_symbols(start_label(case))
+        name = m.group(1).decode()
+        if name not in table:
+            raise ValueError(f"{case.path}: no symbol {name} in dialect {start_label(case)}")
+        return str(table[name] + int(m.group(2) or b"0")).encode()
+    return re.sub(rb"\{\{([A-Za-z_][A-Za-z0-9_]*)([+-]\d+)?\}\}", value, data)
+
+
 def find_emu(rom):
     env = os.environ.get("RP6502_EMU")
     if env:
@@ -239,6 +296,11 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     """Runs one case and returns (output bytes, problem or None). The
     emulator runs in <workdir>/files, emptied first, so the files a case
     writes with SAVE or OPEN start from nothing on every run."""
+    try:
+        plan = [(kind, with_symbols(case, data) if kind == "type" else data)
+                for kind, data in case.plan()]
+    except ValueError as e:
+        return b"", str(e)
     workdir = os.path.join(workdir, "files")
     shutil.rmtree(workdir, ignore_errors=True)
     os.makedirs(workdir)
@@ -288,7 +350,7 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     def writer():
         seek = 0
         try:
-            for kind, data in case.plan():
+            for kind, data in plan:
                 if kind == "type":
                     proc.stdin.write(data)
                     proc.stdin.flush()
@@ -376,16 +438,16 @@ def check(case, emu, rom, workdir, label=None, update=False, save_file=None,
             with open(expected_path, "rb") as f:
                 old = f.read()
         if old != got:
-            # In another dialect, a difference goes to name.<dialect>.out,
-            # unless a more specific file already holds this case. 5D
-            # never writes name.5.out, which 5S reads too: its difference
-            # goes to name.5D.out.
+            # In another dialect, a difference goes to name.<dialect>.out
+            # when the label is that dialect's S build (5S writes
+            # name.5.out), else to name.<label>.out (5D, and 4D, whose
+            # name.4.out would be read by no other label), unless a more
+            # specific file already holds this case.
             paths = case.expected_paths(label)
-            if len(paths) > 1 and expected_path == paths[-1]:
-                expected_path = paths[1]
-            if len(paths) > 1 and expected_path == paths[1] and \
-                    label[0] != BASE_DIALECT[0] and label.upper()[1:] != "S":
-                expected_path = paths[0]
+            if len(paths) > 1 and expected_path in paths[1:]:
+                shared = label[0] != BASE_DIALECT[0] and label.upper()[1:] == "S"
+                if expected_path == paths[-1] or not shared:
+                    expected_path = paths[1] if shared else paths[0]
             with open(expected_path, "wb") as f:
                 f.write(got)
             return True, f"updated {os.path.relpath(expected_path, ROOT)}"
@@ -464,6 +526,9 @@ def main():
     parser.add_argument("--update", action="store_true", help="write .out files from the output")
     parser.add_argument("--memseed", type=int,
                         help="fill memory from this seed; default a seed from the case's name")
+    parser.add_argument("--symbols", metavar="DIR",
+                        help="the folder of the dialects' .dbg files, for {{name}}; "
+                             "default beside the ROM or the folder above it")
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
     parser.add_argument("paths", nargs="*", help="cases or folders; a .rp6502 is the ROM")
     args = parser.parse_args()
@@ -472,6 +537,8 @@ def main():
     paths = [p for p in args.paths if not p.endswith(".rp6502")]
     rom = os.path.abspath(args.rom or (roms[0] if roms else DEFAULT_ROM))
     emu = args.emu or find_emu(rom)
+    SYMBOL_DIRS[:] = [args.symbols] if args.symbols else \
+        [os.path.dirname(rom), os.path.dirname(os.path.dirname(rom))]
 
     if args.case:
         case = Case(os.path.abspath(args.case))

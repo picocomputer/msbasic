@@ -1,8 +1,9 @@
 # AUTO offers each line number in the line editor, where it can be
 # changed as if typed, followed by a space, or by "*" when the line
 # exists (Altair 4.0 manual 1-3a; GW-BASIC's MAIN). A line typed ahead
-# of the offer gets the number in front. Ctrl-C ends AUTO; dialect 5
-# then reads the next line with no Ok, as GW-BASIC's MAIN does.
+# of the offer comes after the number, as the offer is made at the first
+# read of the line. Ctrl-C ends AUTO; dialect 5 then reads the next line
+# with no Ok, as GW-BASIC's MAIN does.
 wait "Ok\r\n"
 type "20 PRINT \"OLD 20\"\r"
 type "AUTO\r"

@@ -89,6 +89,8 @@ LET2:
         bpl     L2923
         jsr     ROUND_FAC
         jsr     FRCINT          ; out of range: Overflow
+; LETINT — the integer in FAC_LAST-1, FAC_LAST to the variable at FORPNT.
+LETINT:
         ldy     #$00
         lda     FAC_LAST-1
         sta     (FORPNT),y

@@ -56,9 +56,11 @@ pu_s:           .res    6       ; and as characters,
 pu_l:           .byte   0       ;   this many
 pu_lz:          .byte   0       ; zeros before them
 pu_ni:          .byte   0       ; digits before the point
+pu_np:          .byte   0       ; E form: the field's places for them
 pu_x:           .byte   0       ; E form: the exponent
 pu_neg:         .byte   0       ; bit 7: the number is negative
 pu_k:           .res    2
+PU_DIGITS = 6                   ; a number's digits (a single's)
 PU_BUF = 32
 pu_buf:         .res    PU_BUF  ; the part before the point, built back
                                 ; from its end
@@ -419,6 +421,7 @@ pu_number:
         bne     :+
         dex
 :       stx     pu_ni
+        stx     pu_np
         lda     pu_flags
         lsr     a
         bcs     @scale          ; E form
@@ -476,7 +479,7 @@ pu_number:
         clc
         adc     pu_d
         sec
-        sbc     #6
+        sbc     #PU_DIGITS
         bcs     @round          ; 6 or more: all of them
         eor     #$FF
         inc     a
@@ -503,7 +506,7 @@ pu_number:
         bcc     @digits
         lda     pu_al           ; E form: the exponent, for the digits
         clc                     ; all after the point,
-        adc     #6
+        adc     #PU_DIGITS
         sta     pu_x
         lda     pu_sh           ; then one more when rounding made a digit
         beq     @expo           ; more ($PUFE): 10^(6-pu_sh)
@@ -522,7 +525,7 @@ pu_number:
         stz     pu_m            ; 10^(5-pu_sh)
         stz     pu_m+1
         stz     pu_m+2
-        cpx     #6*3
+        cpx     #PU_DIGITS*3
         beq     @expo
         lda     pu_pow,x
         sta     pu_m
@@ -571,7 +574,13 @@ pu_number:
 @place: ldx     #PU_BUF
         ldy     pu_ni
         bne     :+
-        lda     #'0'
+        lda     pu_flags        ; no digits there: a 0, except in the E
+        lsr     a               ; form with no point. There $FOTZS
+        bcc     @z0             ; blanks the zeros and, at the E, puts
+        lda     pu_c            ; no 0 back: $FINCH (MATH1.ASM 670) has
+        beq     @dol            ; "e" before "E", so FZ45 (297-307)
+                                ; sends "E" to FZ60, not FZ50
+@z0:    lda     #'0'
         dex
         sta     pu_buf,x
         bra     @dol
@@ -615,8 +624,34 @@ pu_number:
 :       lda     pu_sign
 :       dex
         sta     pu_buf,x
-        ; Fit it to pu_e places ($PUFXE).
-@fit:   ldy     #' '
+        ; E form: $PUFE builds the part before the point from $FBUFF+1,
+        ; the sign's place, then the digits $FOTCV and $FOTZC put
+        ; there: PU_DIGITS-pu_d of them, or pu_np when more. $FOTZS
+        ; puts the sign, $ and 0 before the first digit that is not 0,
+        ; and $PUFXE fits what is from $FBUFF+1 on (MATH1.ASM 156), so
+        ; what lands before it is not printed: a sign or $ with no
+        ; leading 0 digit to take its place (PRINT USING ".######^^^^";
+        ; -5 prints .500000E+01).
+@fit:   lda     pu_flags
+        lsr     a
+        bcc     @fill
+        lda     #PU_DIGITS
+        sec
+        sbc     pu_d
+        bcc     :+              ; pu_d > PU_DIGITS
+        cmp     pu_np
+        bcs     :++
+:       lda     pu_np
+:       inc     a               ; the places from $FBUFF+1 to the point
+        sta     pu_k
+        lda     #PU_BUF
+        sec
+        sbc     pu_k            ; the first of them in pu_buf
+        stx     pu_k
+        cmp     pu_k
+        bcc     @fill
+        tax
+@fill:  ldy     #' '
         lda     pu_flags
         and     #$20
         beq     :+
@@ -785,7 +820,7 @@ pu_dig:
 @skip:  inx
         inx
         inx
-        cpx     #6*3
+        cpx     #PU_DIGITS*3
         bne     @pow
         sty     pu_l
         rts

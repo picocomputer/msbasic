@@ -3,7 +3,7 @@
 ; ------------------------------------------------------------
 ; chrout_buf — tab completion's CHROUT target. Appends A to
 ; INBUF[inbuf_off], saturating at $FF so a >256-char detokenized
-; line can't walk past INBUF into the RIA register page at $FF00;
+; line can't walk past INBUF into the loader above it;
 ; ria_tab_completion checks inbuf_off == $FF after L25A6X to
 ; detect overflow and abandon the completion.
 ; Preserves A, X, Y.
@@ -13,7 +13,7 @@ chrout_buf:
         ldy inbuf_off
         cpy #$FF                  ; buffer full → silently drop
         beq @done
-        sta __INBUF_START__,y
+        sta INBUF,y
         inc inbuf_off
 @done:
         ply
@@ -139,7 +139,7 @@ ria_tab_completion:
         ; bottom.
 @push_list:
         dey
-        lda __INBUF_START__,y
+        lda INBUF,y
         sta RIA_XSTACK
         tya
         bne @push_list

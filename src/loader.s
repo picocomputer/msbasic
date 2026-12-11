@@ -1,34 +1,32 @@
-; Dialect loader. The boot ROM installs it at SYS_PAGE, where it stays for
-; as long as BASIC runs; every dialect calls it there to switch to another.
-; See system.inc for the entry points and the hand-off block.
+; Dialect loader. The boot ROM installs it at the top of RAM, where it
+; stays for as long as BASIC runs: its code from SYS_LOADER up, and its
+; entry, a JMP, at SYS_LOAD. Every dialect calls it there to switch to
+; another. See system.inc for how to call it.
 ;
 ; A dialect asset, ROM:dialect-<label>.bin, is a 2-byte load address, low
 ; byte first, then the image. The loader reads the image to that address
-; and jumps to it. The image must end at or below SYS_IMAGE_TOP.
+; and jumps to it. The image must end at or below SYS_LOADER.
 ;
-; It uses no zero page and no RAM outside the system page, so a failed
-; attempt returns to a dialect that is exactly as it was.
+; It uses no RAM outside its own, and reads the caller's zero page only for
+; the label, so a failed attempt returns to a dialect that is exactly as
+; it was.
 
 .segment "LOADER"
 
-        jmp     load                    ; SYS_LOAD
-        jmp     probe                   ; SYS_PROBE
-
-; ------------------------------------------------------------
-; probe: C=0 when ROM:dialect-<label>.bin opens. Changes nothing.
-; ------------------------------------------------------------
-probe:
-        jsr     open_asset
-        bcs     @ret
-        jsr     close_a
-        clc
-@ret:   rts
+; The ROM puts this segment at LOADER_FILE (basic.FC80, CMakeLists.txt),
+; so it starts with the room from there up to SYS_LOADER.
+LOADER_FILE = $FC80
+        .res    SYS_LOADER - LOADER_FILE
 
 ; ------------------------------------------------------------
 ; load: open, read the header, then read the image over whatever is
 ; there and jump to it. Returns C=1 only before anything is written.
 ; ------------------------------------------------------------
 load:
+        .assert * = SYS_LOADER, error, "the loader must start at SYS_LOADER"
+        sta     mode
+        stx     xval
+        sty     getc+1                  ; the label's pointer
         jsr     open_asset
         bcc     :+
         rts
@@ -47,8 +45,8 @@ load:
         lda     RIA_XSTACK
         sta     @store+2
         sta     start+1
-        cmp     #>SYS_IMAGE_TOP
-        bcs     @bad                    ; would start in the system page
+        cmp     #>SYS_LOADER
+        bcs     @bad                    ; would start in the loader
         cmp     #$02
         bcs     @good                   ; not in zero page or stack
 @bad:   stz     RIA_OP                  ; drop anything left on the XSTACK
@@ -58,19 +56,6 @@ load:
         rts
 @good:
         ; Past here the running dialect is overwritten: no way back.
-        ldy     #$FF
-@label: iny                             ; copy the label, upper case
-        jsr     getc
-        sta     SYS_LABEL,y
-        beq     @copied
-        cmp     #'a'
-        bcc     @label
-        cmp     #'z'+1
-        bcs     @label
-        and     #$DF
-        sta     SYS_LABEL,y
-        bra     @label
-@copied:
         ldx     #$FF
         txs
 @chunk: lda     #$00                    ; count = 255, high byte first
@@ -84,12 +69,12 @@ load:
         bmi     fatal
         tay
         beq     @eof
-@byte:  lda     @store+2                ; below SYS_IMAGE_TOP?
-        cmp     #>SYS_IMAGE_TOP
+@byte:  lda     @store+2                ; below SYS_LOADER?
+        cmp     #>SYS_LOADER
         bcc     @below
-        bne     fatal                   ; image runs into the system page
+        bne     fatal                   ; image runs into the loader
         lda     @store+1
-        cmp     #<SYS_IMAGE_TOP
+        cmp     #<SYS_LOADER
         bcs     fatal
 @below: lda     RIA_XSTACK
 @store:  sta     $FFFF
@@ -101,6 +86,8 @@ load:
         bra     @chunk
 @eof:   lda     fd
         jsr     close_a
+        lda     mode
+        ldx     xval
         jmp     (start)
 
 ; Part of the image is in memory and the rest is not: nothing can run.
@@ -119,13 +106,11 @@ fatal:
 :       bra     :-
 
 ; ------------------------------------------------------------
-; open_asset: A/X = label. Opens ROM:dialect-<label>.bin read-only.
-; C=0, A=fd on success. C=1 on failure, or for a label that is empty or
-; longer than SYS_LABEL_MAX.
+; open_asset: opens ROM:dialect-<label>.bin read-only, the label at the
+; pointer getc reads through. C=0, A=fd on success. C=1 on failure, or for
+; a label that is empty or longer than SYS_LABEL_MAX.
 ; ------------------------------------------------------------
 open_asset:
-        sta     getc+1
-        stx     getc+2
         ldy     #$FF
 @len:   iny
         cpy     #SYS_LABEL_MAX+1
@@ -159,7 +144,7 @@ open_asset:
 @fail:  sec
         rts
 
-getc:   lda     $FFFF,y                 ; operand set by open_asset
+getc:   lda     ($00),y                 ; operand set by load
         rts
 
 close_a:
@@ -174,6 +159,9 @@ suffix: .byte   ".bin"
 suffix_len = * - suffix
 
 fd:     .byte   0
+mode:   .byte   0
+xval:   .byte   0
 start:  .word   0
 
-        .assert * <= SYS_MODE, error, "loader runs into the hand-off block"
+        .assert * = SYS_LOAD, error, "the loader must end where SYS_LOAD starts: move SYS_LOADER (system.inc)"
+        jmp     load                    ; SYS_LOAD

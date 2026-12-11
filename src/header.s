@@ -25,7 +25,7 @@ WARM_START:
         stz input_fin_sp          ; a reset mid-FIN must not leave INPUT armed
         stz ONEFLG                ; nor a handler running
         stz auto_on               ; nor AUTO, MERGE or LOAD ,R
-        stz auto_len
+        stz offer_len
         stz lsav_merge
         stz lsav_keep
 .if DIALECT = 5

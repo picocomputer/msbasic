@@ -80,6 +80,8 @@ ERRESM:
 .if DIALECT = 5
         stz     ovf_mode
 .endif
+        stz     offer_len               ; a refused typed line is not
+                                        ; offered again (line_lbo)
         dec     ONEFLG                  ; $FF: in the handler
         lda     SAVTXT
         sta     ERRTXT
@@ -231,6 +233,7 @@ NUMBERED_LINE:
         jsr     auto_star               ; not the "*" AUTO showed
         jsr     PARSE_INPUT_LINE
         sty     EOLPNTR
+        jsr     kbuf_fits               ; it lists in 255 characters
         jsr     auto_next               ; the current line; AUTO's next
         jsr     FNDLIN
         bcs     @found
@@ -393,6 +396,25 @@ RET3:
 
 .include "inline.s"
 
+; inbuf_x — X = TXTPTR's place in INBUF, for TXTPTR in INBUF.
+inbuf_x:
+        lda     TXTPTR
+        sec
+        sbc     #<INBUF
+        tax
+        rts
+
+; inbuf_set — TXTPTR = INBUF + X.
+inbuf_set:
+        txa
+        clc
+        adc     #<INBUF
+        sta     TXTPTR
+        lda     #>INBUF
+        adc     #0
+        sta     TXTPTR+1
+        rts
+
 ; ----------------------------------------------------------------------------
 ; TOKENIZE THE INPUT LINE
 ;
@@ -413,14 +435,16 @@ RET3:
 ; and its ending 0. Two more 0s follow it, so a typed line's end looks
 ; like the end of a program to NEWSTT. A crunched line longer than 250
 ; bytes, which would not fit in a program line, is error 23, Line buffer
-; overflow (Altair 4.0 and GW-BASIC).
+; overflow (Altair 4.0 and GW-BASIC); a typed line comes back in the
+; line editor (line_lbo).
 ; ----------------------------------------------------------------------------
 PARSE_INPUT_LINE:
-        ldx     TXTPTR
+        jsr     inbuf_x                 ; TXTPTR's low byte is the cruncher's
+                                        ; place to keep X from here on
         ldy     #$04
         stz     DATAFLG                 ; bit 6: in DATA's items
 @loop:
-        lda     __INBUF_START__,x
+        lda     INBUF,x
         cmp     #' '
         beq     @put
         sta     ENDCHR
@@ -463,7 +487,7 @@ PARSE_INPUT_LINE:
         cmp     #TOKEN_SQUOTE
         jne     @state
 @rem:   stz     ENDCHR                  ; the rest of the line
-@lit:   lda     __INBUF_START__,x       ; as typed, to ENDCHR or the end
+@lit:   lda     INBUF,x       ; as typed, to ENDCHR or the end
         beq     @put
         cmp     ENDCHR
         beq     @put
@@ -512,11 +536,11 @@ PARSE_INPUT_LINE:
         lda     DATAFLG
         and     #$20
         beq     @stname
-        lda     __INBUF_START__,x
+        lda     INBUF,x
         jsr     dialect_upper
         cmp     #'U'
         bne     @stname
-        lda     __INBUF_START__+1,x
+        lda     INBUF+1,x
         jsr     dialect_upper
         cmp     #'B'
         bne     @stname
@@ -599,7 +623,7 @@ PARSE_INPUT_LINE:
         stz     INDEX+1
         stz     CHARAC                  ; not 0: past 65529
 @ld:    stx     EOLPNTR                 ; just after the last digit
-@lsp:   lda     __INBUF_START__,x
+@lsp:   lda     INBUF,x
         inx
         cmp     #' '
         beq     @lsp
@@ -639,13 +663,13 @@ PARSE_INPUT_LINE:
 @lend:  ldx     EOLPNTR
         lda     CHARAC
         bne     @ltext                  ; too big
-        lda     __INBUF_START__,x
+        lda     INBUF,x
         cmp     #'.'
         beq     @ltext                  ; a fraction
         lda     DATAFLG                 ; after ERL: 1E3, 100% and the
         and     #$10                    ; like are numbers
         beq     @lerl
-        lda     __INBUF_START__,x
+        lda     INBUF,x
         jsr     dialect_upper
         ldy     #crunch_numsuf_end-crunch_numsuf-1
 :       cmp     crunch_numsuf,y
@@ -660,7 +684,7 @@ PARSE_INPUT_LINE:
         beq     @ltext
 @lbin:  ldy     STRNG2
         cpy     #$FC                    ; room for 3 bytes and the line's 0
-        jcs     crunch_lbo
+        jcs     line_lbo
         lda     #LINCON
         jsr     crunch_put
         lda     INDEX
@@ -678,12 +702,12 @@ PARSE_INPUT_LINE:
 @ltext: ldx     TXTPTR
         ldy     STRNG2
         stz     DATAFLG                 ; the digits as typed
-        lda     __INBUF_START__,x
+        lda     INBUF,x
         jmp     @put
 
 ; ---&H: the hex digits after it are taken as typed---------------------
 @amp:   stz     DATAFLG                 ; a name or a number: no line
-        lda     __INBUF_START__+1,x     ; numbers after it
+        lda     INBUF+1,x     ; numbers after it
         jsr     dialect_upper
         cmp     #'H'
         bne     @notamp
@@ -693,7 +717,7 @@ PARSE_INPUT_LINE:
         lda     #'H'
 @hex:   inx
         jsr     crunch_put
-        lda     __INBUF_START__,x
+        lda     INBUF,x
         jsr     dialect_upper
         cmp     #'0'
         bcc     @hexend
@@ -724,7 +748,7 @@ PARSE_INPUT_LINE:
         stz     EOLPNTR
         stz     TOKBASE_TOKEN
 @name:  ldy     #$00
-@char:  lda     __INBUF_START__,x
+@char:  lda     INBUF,x
         bmi     @skip                   ; bit 7 set: matches no name
         jsr     dialect_upper
         sec
@@ -758,7 +782,7 @@ PARSE_INPUT_LINE:
         inc     TOKBASE+1
         bra     @name
 @none:  ldy     STRNG2
-        lda     __INBUF_START__,x
+        lda     INBUF,x
         bpl     @put2
         lda     #$7F
         bra     @put2
@@ -812,11 +836,8 @@ crunch_put:
         cpy     #$FF
         bcc     @rts
         cmp     #$01
-        bcs     crunch_lbo
+        jcs     line_lbo
 @rts:   rts
-crunch_lbo:
-        ldx     #ERR_LBO
-        jmp     ERROR
 
 ; The words a line number follows (GW-BASIC's LINRES; the others there,
 ; AUTO, RENUM, DELETE, EDIT and LLIST, are not tokens here).
@@ -1052,20 +1073,7 @@ L25C1:
 L25C3:
         stx     dot                     ; the line listed is the current
         sta     dot+1                   ; line (GWLIST.ASM 331)
-        sty     FORPNT
-        stz     LSTATE
-        jsr     LINPRTNS
-        lda     #$20
-L25CA:
-        ldy     FORPNT
-        and     #$7F
-L25CE:
-        jsr     OUTDO
-L25D1:
-        iny
-        beq     L25E5
-        lda     (LOWTRX),y
-        bne     L25E8
+        jsr     list_line
         ; End of line: emit a trailing LF and advance to next line.
         ; Putting CRDO here (rather than at L25A6X's top) keeps the
         ; file format clean: each line is followed by exactly one LF,
@@ -1084,6 +1092,30 @@ L25D1:
                                         ; in the L25A6 entry prologue.
 L25E5:
         rts
+
+; ----------------------------------------------------------------------------
+; list_line — print one line as LIST shows it: its number X (low) and A
+; (high), a space, then its crunched text from (LOWTRX),4 to the 0, with
+; no line ending. The current line and Ctrl-C are left to the caller, so
+; list_len can measure any line with it.
+; ----------------------------------------------------------------------------
+list_line:
+        ldy     #3
+        sty     FORPNT
+        stz     LSTATE
+        jsr     LINPRTNS
+        lda     #$20
+L25CA:
+        ldy     FORPNT
+        and     #$7F
+L25CE:
+        jsr     OUTDO
+L25D1:
+        iny
+        beq     @rts
+        lda     (LOWTRX),y
+        bne     L25E8
+@rts:   rts
 L25E8:
         ldx     LSTATE
         bmi     L25CE                   ; a remark: as typed
@@ -1147,6 +1179,57 @@ L25E8:
         jsr     LINPRTNS
         ldy     FORPNT
         jmp     L25D1
+
+; ----------------------------------------------------------------------------
+; list_len — list_cnt = how many characters list_line prints for line X
+; (low) and A (high) with its text at (LOWTRX),4: LIST's own printer,
+; counted, not printed. POSX and chrout_vec are kept.
+; ----------------------------------------------------------------------------
+list_cnt:       .word   0
+
+list_len:
+        stz     list_cnt
+        stz     list_cnt+1
+        ldy     POSX
+        phy
+        ldy     chrout_vec
+        phy
+        ldy     chrout_vec+1
+        phy
+        ldy     #<@count
+        sty     chrout_vec
+        ldy     #>@count
+        sty     chrout_vec+1
+        jsr     list_line
+        pla
+        sta     chrout_vec+1
+        pla
+        sta     chrout_vec
+        pla
+        sta     POSX
+        rts
+@count: inc     list_cnt                ; A, X and Y kept, as chrout_fd
+        bne     :+
+        inc     list_cnt+1
+:       rts
+
+; ----------------------------------------------------------------------------
+; kbuf_fits — a numbered line, crunched in KBUF, whose listing would be
+; longer than 255 characters is refused with Line buffer overflow (owner
+; decision): the line editor and LOAD read no longer line, so SAVE would
+; write one that could not be read back. As RENUM measures its lines.
+; ----------------------------------------------------------------------------
+kbuf_fits:
+        lda     #<(KBUF-4)              ; the text at KBUF, as at (LOWTRX),4
+        sta     LOWTRX
+        lda     #>(KBUF-4)
+        sta     LOWTRX+1
+        ldx     LINNUM
+        lda     LINNUM+1
+        jsr     list_len
+        lda     list_cnt+1
+        jne     line_lbo
+        rts
 
 ; ----------------------------------------------------------------------------
 ; token_name — INDEX = the name of the token whose last byte is A: a

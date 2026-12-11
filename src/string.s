@@ -10,8 +10,8 @@ STR:
         pla
         pla
 LD353:
-        lda     #<__FOUTBUF_START__
-        ldy     #>__FOUTBUF_START__
+        lda     #<FOUTBUF
+        ldy     #>FOUTBUF
         bra     STRLIT
 
 ; ----------------------------------------------------------------------------
@@ -97,31 +97,25 @@ L32B6:
         iny
 @trimd: sty     FAC
 @keep:
+        ; A string in a buffer is copied to string space, as the next line
+        ; read or number printed changes it: in zero page, in KBUF (the
+        ; next typed line replaces a typed line's text), or in the buffers
+        ; at the top of the image (buffers.s), INBUF and FOUTBUF (STR$
+        ; builds its text there). Upstream kept FOUT's buffer in page 0.
+        ldx     STRNG1
         lda     STRNG1+1
         beq     LD399
-        cmp     #>__INBUF_START__
-        beq     LD399
-        ; KBUF too: the next typed line replaces a typed line's text.
-        ldx     STRNG1
-        cmp     #>KBUF
-        bcc     :+
-        bne     @kbuf_hi
-        cpx     #<KBUF
+        cpx     #<LFTAB                 ; the lowest of the buffers
+        sbc     #>LFTAB
         bcs     LD399
-        bra     :+
-@kbuf_hi:
-        cmp     #>(KBUF+256)
-        bcc     LD399
-        bne     :+
+        cpx     #<KBUF
+        lda     STRNG1+1
+        sbc     #>KBUF
+        bcc     PUTNEW                  ; below KBUF
         cpx     #<(KBUF+256)
-        bcc     LD399
-:       lda     STRNG1+1
-        ; FOUTBUF too: STR$ builds its text there, and the next number
-        ; printed would change a variable that still pointed at it.
-        ; (Upstream kept FOUT's buffer in page 0, which the test above
-        ; already copies.)
-        cmp     #>__FOUTBUF_START__
-        bne     PUTNEW
+        lda     STRNG1+1
+        sbc     #>(KBUF+256)
+        bcs     PUTNEW                  ; above KBUF
 LD399:
         tya
         jsr     STRINI
@@ -907,11 +901,11 @@ OCT_FN:
         cmp     #'9'+1
         bcc     :+
         adc     #'A'-'9'-2      ; C=1
-:       sta     __FOUTBUF_START__,x
+:       sta     FOUTBUF,x
         inx
         lda     DEST+1
         bne     @digit
-        stz     __FOUTBUF_START__,x
+        stz     FOUTBUF,x
         pla                     ; past UNARY's CHKNUM
         pla
         jmp     LD353
@@ -919,11 +913,10 @@ OCT_FN:
 ; ----------------------------------------------------------------------------
 ; "INSTR" FUNCTION: INSTR([I,]X$,Y$), where Y$ is in X$ from character I
 ; on (1 when I is left out); 0 when I > LEN(X$), X$ is null or Y$ is not
-; there; I when Y$ is null (Altair 4.0 manual, INSTR). I is 0 to 255,
-; else Illegal function call. Dialect 5 refuses I = 0 too (GW-BASIC's
-; INSTR, BISTRS.ASM 855-866); in dialect 4, as GW-BASIC's search would
-; take it without that test, I = 0 finds nothing: 0 (the Altair manual
-; allows 0 <= I).
+; there; I when Y$ is null (Altair 4.0 manual, INSTR). I is 1 to 255,
+; else Illegal function call, in both dialects (GW-BASIC's INSTR,
+; BISTRS.ASM 855-866; for dialect 4 an owner decision: strings count
+; from 1, so I = 0 means nothing, though the Altair manual has 0<=I).
 ; A: the character after the name.
 ; ----------------------------------------------------------------------------
 INSTR_FN:
@@ -933,10 +926,8 @@ INSTR_FN:
         bit     VALTYP
         bmi     @x              ; no I
         jsr     CONINT
-.if DIALECT = 5
         txa
         jeq     IQERR
-.endif
         phx
         jsr     CHKCOM
         jsr     FRMEVL
@@ -961,8 +952,8 @@ INSTR_FN:
         jsr     FRETMP          ; X$; INDEX: its text
         sta     DEST            ; DEST: LEN(X$), DEST+1: LEN(Y$)
         plx                     ; I
-        dex                     ; I-1: where the search starts; I = 0
-        cpx     DEST            ; is 255 here, past any string
+        dex                     ; I-1: where the search starts
+        cpx     DEST
         bcs     @zero
         txa
         tay

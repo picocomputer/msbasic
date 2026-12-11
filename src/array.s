@@ -43,6 +43,8 @@ MAKINT:
 ; (an ordinary error, not the arithmetic overflow that goes on). AYINT
 ; and FRCINT are the same.
 ; MKINT: the same, then "Illegal function call" if negative.
+; FITINT: the conversion without the error: C=1 when out of range (FAC
+; is then lost), else C=0. Keyboard INPUT uses it to ask again.
 ; ----------------------------------------------------------------------------
 .if DIALECT = 4
 MKINT:
@@ -54,19 +56,26 @@ AYINT:
         .byte   $2C             ; BIT abs: skip the next ldx
 FRCINT:
         ldx     #ERR_OVERFLOW
+        phx
+        jsr     FITINT
+        plx
+        bcc     :+
+        jmp     ERROR
+:       rts
+FITINT:
         lda     FAC
         cmp     #$90
-        bcc     MI2             ; under 32768 in size
-        phx
+        bcc     @fit            ; under 32768 in size
         lda     #<NEG32768
         ldy     #>NEG32768
         jsr     FCOMP
-        plx
         tay                     ; only -32768 itself
-        beq     MI2
-        jmp     ERROR
-MI2:
-        jmp     QINT
+        beq     @fit
+        sec
+        rts
+@fit:   jsr     QINT
+        clc
+        rts
 .else
 MKINT:
         jsr     CHKNUM
@@ -76,11 +85,18 @@ MKINT:
         rts
 AYINT:
 FRCINT:
+        jsr     FITINT
+        bcc     :+
+        ldx     #ERR_OVERFLOW
+        jmp     ERROR
+:       rts
+FITINT:
         lda     FAC
         cmp     #$80
         bcs     @half           ; 0.5 or more in size
         stz     FAC_LAST-1
         stz     FAC_LAST
+        clc
         rts
 @half:  cmp     #$91
         bcs     @ovf            ; 65536 or more
@@ -104,7 +120,7 @@ FRCINT:
         bmi     @neg
         tax                     ; 32767 at most
         bmi     @ovf
-        rts
+        rts                     ; (C=0)
 @neg:   cmp     #$80            ; 32768 at most
         bcc     :+
         bne     @ovf
@@ -117,9 +133,10 @@ FRCINT:
         lda     #0
         sbc     FAC+2
         sta     FAC+2
+        clc
         rts
-@ovf:   ldx     #ERR_OVERFLOW
-        jmp     ERROR
+@ovf:   sec
+        rts
 .endif
 
 ; ----------------------------------------------------------------------------

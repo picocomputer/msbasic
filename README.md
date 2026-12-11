@@ -48,7 +48,29 @@ dialect 5 takes them as typed.
   a blank line before the dialect line included, is "Direct statement in
   file"; blank lines between numbered lines are skipped.
 - When a dialect can't be loaded, BASIC says `Unable to load dialect
-  <label>` and carries on in the one it was running.
+  <label>` and carries on in the one it was running. Nothing checks
+  first, so this comes after what the command has already done, as for
+  any command that fails: `NEW DIALECT` has cleared the program and
+  closed the files, and `LOAD` or `RUN "file"` has cleared the program,
+  closed the files (with `,R` too: the files can't be kept across a
+  switch) and closes its file. At start-up, a `-d<label>` that
+  can't be loaded ends BASIC with the message.
+
+### The system area
+
+The top of RAM is shared by every dialect:
+
+| Address                | What                                              |
+| ---------------------- | ------------------------------------------------- |
+| `&HFEFD`-`&HFEFF`      | the loader's entry, a `JMP`: the one fixed address |
+| below `&HFEFD`         | the loader, which reads a dialect's image from the ROM and starts it |
+| below the loader       | the running dialect's image, its buffers at the top |
+
+The loader's code sits directly below its entry, so its lowest address,
+which is the top of each image, moves when the loader changes; each
+dialect is built to end there. `PEEK(&HFEFE)+256*PEEK(&HFEFF)` is that
+address. A switch reads the new image over the old one, so nothing but
+the loader is kept.
 
 ## Errors
 
@@ -109,8 +131,8 @@ as GW-BASIC's.
 The functions `FIX`, `CSNG`, `INSTR([I,]X$,Y$)`, `STRING$(I,J)` and
 `STRING$(I,X$)`, `SPACE$`, `HEX$` and `OCT$` are as the Altair manual
 describes them, and `RND` alone is `RND(1)` in both dialects. `INSTR`'s
-`I` may be 0 in dialect 4, which finds nothing (0); dialect 5 refuses it
-with "Illegal function call", as GW-BASIC does. `HEX$` and `OCT$` take
+`I` of 0 is "Illegal function call" in both dialects, as in GW-BASIC:
+strings count from 1. `HEX$` and `OCT$` take
 -32768 to 65535 and show a negative number as its 16-bit two's
 complement. `VAL` reads `&H`, `&O` and `&` constants. The statement
 `MID$(A$,I[,J])=B$` puts `B$` over `A$` from character `I`, `A$` keeping
@@ -165,8 +187,9 @@ dialect 4, as the Altair manual says; in dialect 5 it is an empty item,
 as in GW-BASIC. Unquoted strings in a reply or in `DATA` lose their
 leading and trailing spaces. A bad reply never stops the program; it is
 asked for again, as in GW-BASIC. A number too big for a float in a
-reply is "Overflow" (dialect 4: `OVERFLOW`) then "?Redo from start", or
-is trapped when `ON ERROR` is set, and a bad `&H` or `&O` constant
+reply, or one outside -32768 to 32767 for an integer variable (40000
+for `A%`, where GW-BASIC stops), is "Overflow" (dialect 4: `OVERFLOW`)
+then "?Redo from start", or is trapped when `ON ERROR` is set, and a bad `&H` or `&O` constant
 (`&H1G`, `&O9`) is "?Redo from start", in both dialects. In dialect 4,
 items already read keep their values, as with a bad number.
 
@@ -229,7 +252,9 @@ its record length (default 128, 1 to 255), taken from the top of string
 space when it opens and given back when it closes, so `FRE` drops by
 that much while it is open. `FIELD` points string variables into the buffer, `LSET` and
 `RSET` fill them in place, and `GET` and `PUT` move a record between the
-buffer and the file. Records are numbered from 1 to 16,777,215. A `GET`
+buffer and the file. Records are numbered from 1 to 16,777,215; a
+record number's fraction is dropped in dialect 4 (the Altair manual's
+integer expressions) and rounded in dialect 5 (GW-BASIC). A `GET`
 past the end of the file reads zeros where there is nothing; `PUT` past
 the end fills the gap with zeros. `EOF` is true when the last `GET`
 read a record that starts at or past the end of the file; a `PUT`
@@ -306,11 +331,14 @@ statement in file".
 
 ## Program commands
 
-These are typed at the prompt as the first word of a line; in a program
-line their letters are ordinary text.
+These are typed at the prompt as the first word of a line, as a whole
+word: the line's end or anything but a letter follows it (`RENUM100`,
+`DELETE-50`, `CONT.`). Followed by a letter (`CONTINUE`, `AUTOX=5`) it is
+an ordinary line. In a program line their letters are ordinary text.
 
  - `AUTO [line][,[increment]]` numbers the lines as they are typed, from
-   10 by 10 unless given; `AUTO 100,` keeps the last increment. Each
+   10 by 10 unless given (`AUTO ,20` starts at 10); `AUTO 100,` keeps
+   the last increment, 10 before any `AUTO`. Each
    number is offered in the line editor, followed by a space, or by `*`
    when the line exists (what is typed replaces it; Enter alone keeps
    it). The number can be edited; AUTO goes on from the line entered.
@@ -328,10 +356,9 @@ line their letters are ordinary text.
    GW-BASIC keeps them, so `RENUM` changes them where they are: no line
    changes length and nothing moves. `LIST` and `SAVE` write them in
    plain decimal, so `GOTO 0010` lists as `GOTO 10`; a number past 65529
-   or with a fraction stays as it was typed. A line that `LIST`s in 255
-   characters or fewer and would list longer once its line numbers gain
-   digits is "Line buffer overflow", before anything changes, as `LOAD`
-   could not read it back from a `SAVE`d file. A byte 14 (`CHR$(14)`)
+   or with a fraction stays as it was typed. A line that would list
+   longer than 255 characters once its line numbers gain digits is "Line
+   buffer overflow", before anything changes (see Line length). A byte 14 (`CHR$(14)`)
    typed or read from a file is dropped from the line, even in a string,
    as the program uses that byte to mark a line number.
  - `DELETE n`, `DELETE n-m`, `DELETE -n` and `DELETE n-` remove lines. The
@@ -350,6 +377,18 @@ line their letters are ordinary text.
 and `ON ERROR`, as GW-BASIC's does. After `RENUM`, `CONT` goes on
 in dialect 5 (GW-BASIC) and is "Can't continue" in dialect 4 (the Altair
 manual: no `CONT` after the program is changed).
+
+## Line length
+
+No program line ever lists longer than 255 characters, as the line
+editor and `LOAD` read no longer line, so whatever `SAVE` writes can be
+read back. A line typed or loaded whose listing would be longer (`?`
+lists as `PRINT`) is refused with "Line buffer overflow", and so is one
+too long to crunch (more than 250 bytes). A line typed at the prompt
+that is refused this way comes back in the line editor at the next
+prompt, with its number, to be shortened and entered; `CTRL-C` drops
+it. In `LOAD` or `MERGE` the error ends the reading, with the lines
+before it in.
 
 ## Editor and runtime conveniences
 

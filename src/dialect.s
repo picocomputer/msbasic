@@ -2,6 +2,9 @@
 ; "REM Picocomputer 6502 BASIC dialect <label>" line that SAVE writes
 ; first and LOAD reads (any first line "REM ... DIALECT <label>"), and
 ; the call into the loader. See system.inc.
+;
+; Each dialect knows its own label, dialect_self, from its build: a dialect
+; asked to switch to itself goes on as it is, and does not load again.
 
 .segment "CODE"
 
@@ -21,8 +24,9 @@ lsav_keep:
 ; dialect_new — the main loop calls this with a typed line that has no
 ; line number, TXTPTR at its first character. Returns if the line is not
 ; NEW DIALECT <label>. Otherwise does it and goes to RESTART: a plain NEW
-; for the running dialect, else a switch, or an error message when the
-; dialect can't be loaded, with the program untouched.
+; for the running dialect, else a NEW and then a switch. When the dialect
+; can't be loaded, BASIC says so and goes on, after the NEW, in the running
+; dialect.
 ; ------------------------------------------------------------
 dialect_new:
         ldx     #dialect_pat_new - dialect_pats
@@ -35,6 +39,7 @@ dialect_new:
         jsr     SCRTCH
         jmp     RESTART
 @switch:
+        jsr     SCRTCH
         lda     #SYS_MODE_NEW
         jsr     dialect_switch
         jmp     RESTART
@@ -61,8 +66,6 @@ dialect_load_line:
         ldx     #ERR_BADMODE            ; MERGE can't switch: Bad file mode
         lda     lsav_merge              ; (decision 76: a mismatch during
         jne     lsav_load_err           ; MERGE is an error)
-        lda     lsav_fd
-        sta     SYS_FD
         lda     auto_run                ; 1: RUN after the load
         and     #$01
         ora     #SYS_MODE_LOAD
@@ -260,25 +263,23 @@ dialect_is_running:
         ldy     #$FF
 :       iny
         lda     (INDEX),y
-        cmp     SYS_LABEL,y
+        cmp     dialect_self,y
         bne     :+
         tax
         bne     :-
 :       rts
 
 ; ------------------------------------------------------------
-; dialect_switch — A = SYS_MODE for the new dialect; the label is the one
-; dialect_match found.
-; Does not return when the switch works. When the dialect can't be
-; loaded, prints "Unable to load dialect <label>" and returns, with
-; the program and its variables as they were.
+; dialect_switch — A = why (SYS_MODE_*), for the label dialect_match
+; found; for SYS_MODE_LOAD and SYS_MODE_RUN, lsav_fd is the file being
+; read. There is no check first: the files are closed (a close that fails
+; is an error, and no switch), then the loader is called. It does not
+; return when the switch works. When the dialect can't be loaded, prints
+; "Unable to load dialect <label>" and returns, with the files closed and
+; lsav_fd still open.
 ; ------------------------------------------------------------
 dialect_switch:
         pha
-        lda     dialect_label
-        ldx     dialect_label+1
-        jsr     SYS_PROBE
-        bcs     @fail
         stz     lsav_keep               ; ,R can't keep them across
         lda     lsav_fd                 ; close_all_files keeps the files
         pha                             ; while LOAD is reading; here they
@@ -292,19 +293,20 @@ dialect_switch:
         jsr     ria_close
         lda     con_fd
         jsr     ria_close
-        pla
-        sta     SYS_MODE
         lda     dialect_label
-        ldx     dialect_label+1
+        sta     INDEX
+        lda     dialect_label+1
+        sta     INDEX+1
+        pla
+        ldx     lsav_fd
+        ldy     #INDEX
         jsr     SYS_LOAD
-        ; The asset opened a moment ago and now does not.
+        ; It could not be loaded.
         lda     lsav_fd                 ; ria_init_io forgets it
         pha
         jsr     ria_init_io
         pla
         sta     lsav_fd
-        pha
-@fail:  pla
         jsr     CRDONZ
         lda     #<dialect_unable
         ldy     #>dialect_unable
@@ -324,10 +326,19 @@ dialect_save_line:
         lda     #<dialect_rem
         ldy     #>dialect_rem
         jsr     STROUT
-        lda     #<SYS_LABEL
-        ldy     #>SYS_LABEL
+        lda     #<dialect_self
+        ldy     #>dialect_self
         jsr     STROUT
         jmp     CRDO
+
+; This dialect's label, from its build: 4S, 4D, 5S or 5D.
+dialect_self:
+        .byte   '0' + DIALECT
+.if DOUBLES
+        .byte   "D", 0
+.else
+        .byte   "S", 0
+.endif
 
 dialect_pats:
 dialect_pat_new:

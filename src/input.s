@@ -17,7 +17,8 @@
 ; does. A numeric reply too big for a float, like 1E39, prints
 ; "Overflow" (dialect 4: OVERFLOW), then "?Redo from start", as
 ; GW-BASIC's CKOVER does (see L2B34 and OVERFLOW), or is trapped when
-; ON ERROR is set. A bad &H or &O constant (&H1G, &O9) is ?Redo from
+; ON ERROR is set. An integer variable's reply outside its range (40000
+; or -32769 for A%) is the same, in both dialects (owner decision). A bad &H or &O constant (&H1G, &O9) is ?Redo from
 ; start, as CONERR. READ keeps the errors. Ctrl-C is a Break. INPUT #
 ; reads files with its own reader (file.s).
 
@@ -63,7 +64,7 @@ INPUT:
         jsr     STRPRT
 L2A9E:
         lda     #$2C
-        sta     __INBUF1_START__
+        sta     INBUF1
 LCAF8:
         jsr     NXIN
         ; INLIN signals cancel via A=$03 (CHRIN's @sigint).
@@ -79,13 +80,13 @@ LCAF8:
         jmp     CONTROL_C_TYPED
 @no_cancel:
 .if DIALECT = 4
-        lda     __INBUF_START__         ; an empty reply: on to the next
+        lda     INBUF         ; an empty reply: on to the next
         jeq     DATA                    ; statement, nothing assigned
 .endif
 .if DIALECT = 5
         jsr     inp_check
-        ldx     #<(__INBUF_START__-1)
-        ldy     #>(__INBUF_START__-1)
+        ldx     #<(INBUF-1)
+        ldy     #>(INBUF-1)
 .endif
         jmp     L2ABE
 
@@ -96,7 +97,9 @@ LCAF8:
 ; kind for every variable, and no more. Subscripts are skipped, not
 ; worked out. Otherwise ?Redo from start: too few items, too many, or a
 ; bad number, and nothing has been assigned. The checks are the ones the
-; second pass (PROCESS_INPUT_LIST) makes, so it can't fail on them.
+; second pass (PROCESS_INPUT_LIST) makes, so it can't fail on them;
+; that includes an integer variable's range (40000 for A%), which asks
+; again with Overflow as 1E39 does.
 ; TXTPTR is at the variable list, the reply in INBUF after its ",".
 ; ----------------------------------------------------------------------------
 inp_check:
@@ -104,9 +107,9 @@ inp_check:
         sta     @start
         lda     TXTPTR+1
         sta     @start+1
-        lda     #<(__INBUF_START__-1)
+        lda     #<(INBUF-1)
         sta     INPTR
-        lda     #>(__INBUF_START__-1)
+        lda     #>(INBUF-1)
         sta     INPTR+1
 @var:   jsr     CHRGOT                  ; the variable: its kind, then
         jsr     ISLETC                  ; past it
@@ -117,18 +120,22 @@ inp_check:
         bcc     :-
         jsr     ISLETC
         bcs     :-
-        ldx     #$FF                    ; X: 0 a number, $FF a string
-        cmp     #'$'
+        ldx     #$FF                    ; X: $FF a string, $40 an
+        cmp     #'$'                    ; integer, 0 another number
         beq     @suffix
-        inx
+        ldx     #$40
         cmp     #'%'
         beq     @suffix
+        ldx     #0
         cmp     #'!'
         beq     @suffix
         lda     DEFTBL-1,y              ; no suffix after all
         cmp     #'$'
         bne     :+
         dex
+:       cmp     #'%'
+        bne     :+
+        ldx     #$40
 :       jsr     CHRGOT
         bra     @paren
 @suffix:
@@ -205,7 +212,12 @@ inp_check:
         inx                             ; FIN)
         stx     input_fin_sp
         jsr     FIN
-        stz     input_fin_sp
+        bit     @kind                   ; an integer out of range: the
+        bvc     :+                      ; same (see L2B34)
+        jsr     ROUND_FAC
+        jsr     FITINT
+        jcs     OVERFLOW
+:       stz     input_fin_sp
         jsr     CHRGOT
 @after: beq     :+                      ; the item must end the reply
         cmp     #','                    ; or come before a ","
@@ -287,15 +299,15 @@ PROCESS_INPUT_ITEM:
         bne     :+
         sec
         jmp     CONTROL_C_TYPED
-:       lda     __INBUF_START__     ; an empty reply: the rest of the
+:       lda     INBUF     ; an empty reply: the rest of the
         bne     :+                  ; variables are left as they were
         lda     TXPSV
         sta     TXTPTR
         lda     TXPSV+1
         sta     TXTPTR+1
         jmp     DATA
-:       ldx     #<(__INBUF_START__-1)
-        ldy     #>(__INBUF_START__-1)
+:       ldx     #<(INBUF-1)
+        ldy     #>(INBUF-1)
 .endif
         stx     TXTPTR
         sty     TXTPTR+1
@@ -342,13 +354,28 @@ L2B34:
         ; and ask again, as GW-BASIC's CKOVER and CONERR do. READ keeps
         ; the errors. SP is never 0 here, since the GOSUB and FOR checks
         ; keep stack headroom.
+        ; An integer variable's reply out of range (40000) is checked
+        ; while still armed: it goes to OVERFLOW too, before it is
+        ; assigned, so INPUT asks again as for 1E39 (owner decision;
+        ; GW-BASIC stops with Overflow at the assignment, a side effect
+        ; of its second pass). READ keeps the error.
         ldx     INPUTFLG
         bne     @fin
         tsx
         stx     input_fin_sp
 @fin:
         jsr     FIN
+        lda     input_fin_sp
+        beq     @let
+        bit     VALTYP+1
+        bpl     @let
+        jsr     ROUND_FAC       ; as LET2
+        jsr     FITINT
+        jcs     OVERFLOW
         stz     input_fin_sp
+        jsr     LETINT
+        bra     INPUT_MORE
+@let:   stz     input_fin_sp
         lda     VALTYP+1
         jsr     LET2
 

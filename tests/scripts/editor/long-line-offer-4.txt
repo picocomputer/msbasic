@@ -1,0 +1,66 @@
+# Dialect 4: a typed line that would list longer than 255 characters is refused
+# with Line buffer overflow (the line editor and LOAD read no longer
+# line), and so is one too long to crunch. Either comes back in the line
+# editor at the next prompt, to be shortened and entered (owner
+# decisions). In AUTO it comes back with its number, and AUTO goes on.
+# (Long lines are checked in halves: a script line has a length limit.)
+wait "Ok\r\n"
+type "NEW DIALECT 4S\r"
+wait "BYTES FREE\r\n"
+wait "OK\r\n"
+type "1 ?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:REMXXXXXXXXXXX\r"
+wait "?LINE BUFFER OVERFLOW ERROR\r\nOK\r\n"
+wait console "OK\r\n"
+wait console "REMXXXXXXXXXXX"
+key backspace
+type "\r"
+type "LIST\r"
+wait "1 PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:"
+wait "PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:REMXXXXXXXXXX\r\nOK\r\n"
+# Too long to crunch: 254 characters typed, 254 crunched, 250 fit.
+type "A$=\"XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+type "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\r"
+wait "?LINE BUFFER OVERFLOW ERROR\r\nOK\r\n"
+wait console "OK\r\n"
+wait console "XXXXXXXXXXXXXXXXXXXX"
+run 10
+key backspace
+key backspace
+key backspace
+key backspace
+key backspace
+key backspace
+key backspace
+key backspace
+key backspace
+key backspace
+type "\r"
+type "PRINT LEN(A$)\r"
+wait " 240 \r\nOK\r\n"
+# In AUTO: the line comes back with its number.
+type "AUTO 100\r"
+wait console "100 "
+type "?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:REM\r"
+wait "?LINE BUFFER OVERFLOW ERROR\r\nOK\r\n"
+wait console "OK\r\n"
+wait console "?:REM"
+key backspace
+key backspace
+key backspace
+key backspace
+type "\r"
+wait console "110 "
+key c+ctrl
+wait console "^C\r\n"
+type "LIST 100\r"
+wait "100 PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:"
+wait "PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT\r\nOK\r\n"
+# Ctrl-C at the prompt drops the line that came back.
+type "1 ?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:REMXXXXXXXXXXX\r"
+wait "?LINE BUFFER OVERFLOW ERROR\r\nOK\r\n"
+wait console "OK\r\n"
+wait console "REMXXXXXXXXXXX"
+key c+ctrl
+wait console "^C\r\n"
+type "PRINT 7\r"
+wait " 7 \r\nOK\r\n"
