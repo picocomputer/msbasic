@@ -40,6 +40,35 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
+; o6_to_reply — from the variable list to the reply (or DATA): TXPSV =
+; TXTPTR, TXTPTR = INPTR. o6_to_list — back: INPTR = TXTPTR, TXTPTR =
+; TXPSV. Both end with CHRGOT (its A and flags: Z=1 at the end). X and
+; Y kept (inp_check keeps the kind in X; the second pass's X and Y were
+; INPTR here once, but every path after sets them before use: FIN,
+; DATAN, CHKCOM and STRLT2's caller load their own).
+; ----------------------------------------------------------------------------
+o6_to_reply:
+        lda     TXTPTR
+        sta     TXPSV
+        lda     TXTPTR+1
+        sta     TXPSV+1
+        lda     INPTR
+        sta     TXTPTR
+        lda     INPTR+1
+        sta     TXTPTR+1
+        jmp     CHRGOT
+o6_to_list:
+        lda     TXTPTR
+        sta     INPTR
+        lda     TXTPTR+1
+        sta     INPTR+1
+        lda     TXPSV
+        sta     TXTPTR
+        lda     TXPSV+1
+        sta     TXTPTR+1
+        jmp     CHRGOT
+
+; ----------------------------------------------------------------------------
 ; READ CONVERSION ERROR: an item that doesn't end at a "," or the end of
 ; the DATA, like 1X for a number. A syntax error in the DATA line, as
 ; GW-BASIC's DATSNE does: ERL is the DATA line. INPUT never comes here:
@@ -244,15 +273,7 @@ inp_check:
         bne     @p
         jsr     CHRGET
 @vdone: stx     @kind
-        lda     TXTPTR                  ; the reply's next item
-        sta     TXPSV
-        lda     TXTPTR+1
-        sta     TXPSV+1
-        lda     INPTR
-        sta     TXTPTR
-        lda     INPTR+1
-        sta     TXTPTR+1
-        jsr     CHRGOT
+        jsr     o6_to_reply             ; the reply's next item
         jeq     @redo                   ; too few items
         jsr     CHRGET                  ; past the ","
         bit     @kind
@@ -293,15 +314,7 @@ inp_check:
 @after: beq     @next                   ; the item must end the reply
         cmp     #','                    ; or come before a ","
         jne     @redo
-@next:  lda     TXTPTR
-        sta     INPTR
-        lda     TXTPTR+1
-        sta     INPTR+1
-        lda     TXPSV                   ; the next variable
-        sta     TXTPTR
-        lda     TXPSV+1
-        sta     TXTPTR+1
-        jsr     CHRGOT
+@next:  jsr     o6_to_list              ; the next variable
         beq     @last
         cmp     #','
         jne     @syn
@@ -346,15 +359,7 @@ PROCESS_INPUT_ITEM:
         jsr     PTRGET
         sta     FORPNT
         sty     FORPNT+1
-        lda     TXTPTR
-        ldy     TXTPTR+1
-        sta     TXPSV
-        sty     TXPSV+1
-        ldx     INPTR
-        ldy     INPTR+1
-        stx     TXTPTR
-        sty     TXTPTR+1
-        jsr     CHRGOT              ; the end of this DATA: READ goes
+        jsr     o6_to_reply         ; the end of this DATA: READ goes
         jeq     FINDATA             ; on to the next (INPUT never ends
                                     ; early: inp_check saw to that)
 
@@ -412,15 +417,7 @@ INPUT_MORE:
         beq     L2B48
         jmp     INPUTERR
 L2B48:
-        lda     TXTPTR
-        ldy     TXTPTR+1
-        sta     INPTR
-        sty     INPTR+1
-        lda     TXPSV
-        ldy     TXPSV+1
-        sta     TXTPTR
-        sty     TXTPTR+1
-        jsr     CHRGOT
+        jsr     o6_to_list
         beq     INPDONE
         jsr     CHKCOM
         jmp     PROCESS_INPUT_ITEM
