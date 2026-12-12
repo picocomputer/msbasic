@@ -30,14 +30,12 @@
 ; no maths function while it lays out a number.
 ; ----------------------------------------------------------------------------
 .if DOUBLES
-SQ_N    = DMB
 TRIG_N  = DMB                   ; trig_reduce's mantissa (a double's)
 TRIG_C  = 24                    ; and constant: 7 bytes by 24
 TRIG_M  = DMB                   ; the multiplier
 TRIG_F  = 0
 TT_LEN  = 2*BYTES_VAL
 .else
-SQ_N    = MANTISSA_BYTES
 TRIG_N  = MANTISSA_BYTES        ; 3 bytes by 12
 TRIG_C  = 12
 TRIG_M  = 5                     ; the series' 40 bits
@@ -45,8 +43,7 @@ TRIG_F  = 5
 TT_LEN  = BYTES_VAL+7           ; TAN's X, then N, its exponent, quarter
 .endif
 TRIG_P  = TRIG_N+TRIG_C         ; the product
-SQ_ALL  = 3*SQ_N+4 + 2*(SQ_N+2) ; sq_b, sq_t and sq_u
-SQ_LEN  = SQ_ALL+5
+SQ_LEN  = 2*BYTES_VAL+1        ; sq_x, sq_y, sq_c
 TRIG_LEN = TRIG_P+TRIG_C+TRIG_M+TRIG_F+6
 M_LEN   = 5*BYTES_VAL+1
 PW_LEN  = ARGSIGN-ARG+1+3*BYTES_VAL+6+XM_LEN
@@ -65,14 +62,9 @@ M_B:    .res    .max(PW_LEN, TT_LEN)
 .segment "CODE"
 
 ; SQR's
-sq_b    = M_A                           ; R and the radicand, 3N+4
-sq_t    = sq_b+3*SQ_N+4                 ; T (4Q), N+2
-sq_u    = sq_t+SQ_N+2                   ; R - (T+1), N+2
-sq_n    = sq_u+SQ_N+2                   ; N
-sq_l    = sq_n+1                        ; L, 3N+4
-sq_r    = sq_n+2                        ; R's bytes, N+2
-sq_e    = sq_n+3                        ; the root's exponent
-sq_c    = sq_n+4                        ; bits to go
+sq_x    = M_A                           ; X
+sq_y    = sq_x+BYTES_VAL                ; y
+sq_c    = sq_y+BYTES_VAL                ; rounds to go
 ; trig_reduce's (trig.s)
 trig_p  = M_A                           ; the product
 trig_cc = trig_p+TRIG_P                 ; the multiplicand (the constant)
@@ -373,17 +365,12 @@ g_sermain:
         rts
 
 ; ----------------------------------------------------------------------------
-; "SQR" FUNCTION: the square root, bit by bit, exactly, then rounded to
-; the nearest (halfway to even), so a perfect square gives its root
-; exactly (SQR(26569) is 163). One routine for singles and doubles: N is
-; the mantissa's bytes, M its 8N bits as a whole number. FAC =
-; M/2^8N*2^p; for p even the root is SQR(M*2^(8N+16))/2^(8N+8)*2^(p/2),
-; for p odd SQR(M*2^(8N+15))/2^(8N+8)*2^((p+1)/2); either way the root Q
-; has 8N+8 bits, its top bit set: the mantissa, FACEXTENSION, and what
-; is left over (any) fp_sticky. The exponent, $80+p, becomes
-; ($80+p+129)/2. Q is found as on paper, two bits of the radicand at a
-; time: R = 4R + the two bits; if R >= 4Q+1, R = R-(4Q+1) and the bit is
-; 1; Q = 2Q + the bit. T holds 4Q.
+; "SQR" FUNCTION, by Newton's method (decision "Newton SQR"): y = (y +
+; X/y)/2, starting from X with its exponent halved (within a factor of
+; SQR(2) of the root), 4 rounds for a single, 5 for a double. Each y is
+; rounded as it is stored; X/y and the sum keep their bits more, and the
+; last y is rounded once. Within about half a step (worst 0.504 measured);
+; a perfect square gives its root exactly (SQR(26569) is 163).
 ; ----------------------------------------------------------------------------
 SQR:    lda     FAC
         bne     :+
@@ -391,126 +378,32 @@ SQR:    lda     FAC
 :
         bit     FACSIGN
         jmi     IQERR
-        ldx     #MANTISSA_BYTES
-.if DOUBLES
-        bit     VALTYP
-        bvc     :+
-        ldx     #DMB
-:
-.endif
-        stx     sq_n
-        txa                     ; L = 3N+4 bytes of R and the radicand,
-        asl     a               ; R first: N+2 bytes
-        adc     sq_n
-        adc     #4
-        sta     sq_l
-        txa
-        inc     a
-        inc     a
-        sta     sq_r
-        ldx     #SQ_ALL-1       ; all 0, T and U too
-:       stz     sq_b,x
-        dex
-        bpl     :-
-        ldx     sq_n            ; M after R
-        txa
-        asl     a
-        tay
-        iny                     ; at 2N+1, M's last byte
-:       lda     FAC,x
-        sta     sq_b,y
-        dey
-        dex
-        bne     :-
-        lda     FAC             ; the exponent
+        ldx     #sq_x-o2_base   ; X
+        jsr     o2_st
+        lda     FAC             ; y: the exponent $80+p made ($80+p+129)/2
         clc
         adc     #129
         ror     a
-        sta     sq_e
-        lda     FAC
-        lsr     a
-        bcc     @even
-        ldx     sq_r            ; p odd: M*2^(8N+15)
-        ldy     sq_n
-        iny
-        clc
-:       ror     sq_b,x
-        inx
-        dey
-        bne     :-
-@even:  lda     sq_n            ; 8N+8 bits
-        inc     a
-        asl     a
-        asl     a
-        asl     a
-        sta     sq_c
-@bit:   jsr     sq_shl          ; R = 4R + the next two bits
-        jsr     sq_shl
-        ldx     sq_r            ; U = R - (T+1)
-        dex
-        clc
-:       lda     sq_b,x
-        sbc     sq_t,x
-        sta     sq_u,x
-        dex
-        bpl     :-
-        bcc     @zero           ; R < 4Q+1: the bit is 0
-        ldx     sq_r
-        dex
-:       lda     sq_u,x
-        sta     sq_b,x
-        dex
-        bpl     :-
-@zero:  php                     ; C: the bit
-        ldx     sq_r            ; T = 2T, + 4 for the bit
-        clc
-:       rol     sq_t-1,x
-        dex                     ; (dex keeps C)
-        bne     :-
-        plp
-        bcc     :+
-        ldx     sq_r
-        lda     #4
-        ora     sq_t-1,x
-        sta     sq_t-1,x
-:       dec     sq_c
-        bne     @bit
-        lda     #2              ; Q = T/4
-        sta     sq_c
-@quarter:
-        ldx     #0
-        ldy     sq_r
-        clc
-:       ror     sq_t,x
-        inx
-        dey
-        bne     :-
-        dec     sq_c
-        bne     @quarter
-        ldx     sq_n            ; Q's top N bytes, the mantissa
-:       lda     sq_t,x
-        sta     FAC,x
-        dex
-        bne     :-
-        ldx     sq_n
-        lda     sq_t+1,x        ; the next, FACEXTENSION
-        sta     FACEXTENSION
-        lda     #0              ; R not 0: fp_sticky
-        ldx     sq_r
-:       ora     sq_b-1,x
-        dex
-        bne     :-
-        sta     fp_sticky
-        lda     sq_e
         sta     FAC
+        lda     #4              ; rounds: 4, a double's 5
+.if DOUBLES
+        bit     VALTYP
+        bvc     :+
+        lda     #5
+:
+.endif
+        sta     sq_c
+@it:    ldx     #sq_y-o2_base   ; y, rounded
+        jsr     o2_st
+        ldx     #sq_x-o2_base   ; X/y
+        jsr     o2_lda
+        jsr     g_div
+        ldx     #sq_y-o2_base   ; + y
+        jsr     o2_ladd
+        dec     FAC             ; halved (never 0: y and X/y are over 0)
+        dec     sq_c
+        bne     @it
         jmp     g_round
-; sq_shl — R and the radicand, L bytes, one bit left.
-sq_shl: ldx     sq_l
-        clc
-:       rol     sq_b-1,x
-        dex                     ; (dex keeps C)
-        bne     :-
-        rts
 
 ; ----------------------------------------------------------------------------
 ; "LOG" FUNCTION. LOGX: the same, not rounded (X^Y keeps a single's 8
