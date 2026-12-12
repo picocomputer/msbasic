@@ -305,6 +305,16 @@ CRDONZ:
         rts
 
 ; ----------------------------------------------------------
+; msg_out — STROUT for one of message.s's messages: A = its offset from
+; msgs (lda #name-msgs). Falls into STROUT.
+; ----------------------------------------------------------
+msg_out:
+        clc
+        adc #<msgs
+        ldy #>msgs
+        bcc STROUT
+        iny
+; ----------------------------------------------------------
 ; STROUT(Y:A) — print null-terminated string at Y:A.
 ; Goes through STRLIT/FREFAC so temporary BASIC strings get
 ; freed correctly (matches upstream contract).

@@ -920,21 +920,15 @@ o4_ren_top:
 ; its own (GW-BASIC's SCCLIN: CRDONZ, LINM, LINPRT, INPRT).
 ren_undef:
         jsr     CRDONZ
-        lda     #<ren_msg
-        ldy     #>ren_msg
-        jsr     STROUT
+        lda     #ren_msg-msgs
+        jsr     msg_out
         lda     ren_val+1
         ldx     ren_val
         jsr     LINPRTNS
-        lda     #<QT_IN
-        ldy     #>QT_IN
-        jsr     STROUT
+        lda     #QT_IN-msgs
+        jsr     msg_out
         lda     ren_lnum+1
         ldx     ren_lnum
         jmp     LINPRT
 
-.if DIALECT = 4
-ren_msg:        .byte   "UNDEFINED LINE ", 0
-.else
-ren_msg:        .byte   "Undefined line ", 0
-.endif
+; ren_msg is in message.s.

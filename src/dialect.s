@@ -300,9 +300,8 @@ dialect_switch:
         sta     lsav_fd
         pla                             ; the mode
         jsr     CRDONZ
-        lda     #<dialect_unable
-        ldy     #>dialect_unable
-        jsr     STROUT
+        lda     #dialect_unable-msgs
+        jsr     msg_out
         lda     dialect_label
         ldy     dialect_label+1
         jsr     STROUT
@@ -315,22 +314,13 @@ dialect_label:
 ; dialect_save_line — SAVE writes this line before the program.
 ; ------------------------------------------------------------
 dialect_save_line:
-        lda     #<dialect_rem
-        ldy     #>dialect_rem
-        jsr     STROUT
-        lda     #<dialect_self
-        ldy     #>dialect_self
-        jsr     STROUT
+        lda     #dialect_rem-msgs
+        jsr     msg_out
+        lda     #dialect_self-msgs
+        jsr     msg_out
         jmp     CRDO
 
-; This dialect's label, from its build: 4S, 4D, 5S or 5D.
-dialect_self:
-        .byte   '0' + DIALECT
-.if DOUBLES
-        .byte   "D", 0
-.else
-        .byte   "S", 0
-.endif
+; dialect_self, this dialect's label, is in message.s.
 
 dialect_pats:
 dialect_pat_new:
@@ -340,14 +330,4 @@ dialect_kw_rem:
 dialect_kw_dialect:
         .byte   "DIALECT", 0
 
-.if DIALECT = 4
-dialect_rem:
-        .byte   "REM PICOCOMPUTER 6502 BASIC DIALECT ", 0
-dialect_unable:
-        .byte   "UNABLE TO LOAD DIALECT ", 0
-.else
-dialect_rem:
-        .byte   "REM Picocomputer 6502 BASIC dialect ", 0
-dialect_unable:
-        .byte   "Unable to load dialect ", 0
-.endif
+; dialect_rem and dialect_unable are in message.s.

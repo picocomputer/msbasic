@@ -164,9 +164,8 @@ RESTART:
         bne     L2351                   ; the first "OK" so the program
                                         ; runs straight from the banner
         jsr     CRDONZ
-        lda     #<QT_OK
-        ldy     #>QT_OK
-        jsr     STROUT
+        lda     #QT_OK-msgs
+        jsr     msg_out
         jsr     chrout_vec_reset        ; disarms LIST's --More-- pager AFTER
                                         ; QT_OK so its CR LFs are counted
                                         ; (rather than scrolling unwatched).
@@ -1744,9 +1743,8 @@ err_words:
         pla
 .if DIALECT = 4
         bmi     @done
-        lda     #<QT_ERROR
-        ldy     #>QT_ERROR
-        jmp     STROUT
+        lda     #QT_ERROR-msgs
+        jmp     msg_out
 .endif
 @done:
         rts
