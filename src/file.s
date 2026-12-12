@@ -1086,12 +1086,8 @@ rb_next:
 f_read1:
         lda     #$01
         sta     RIA_XSTACK
-        ldx     f_cur
-        lda     f_fd,x
-        sta     RIA_A
         lda     #RIA_OP_READ_XSTACK
-        sta     RIA_OP
-        jsr     RIA_SPIN
+        jsr     o5_fdop
         jmi     os_error
         cmp     #$01
         bcc     :+
@@ -1199,8 +1195,7 @@ LOC_FN:
         bmi     @dev
         cmp     #FM_RANDOM
         beq     @rec
-        jsr     f_tell                  ; f_pos = the OS position
-        jcs     os_error
+        jsr     o5_tell                 ; f_pos = the OS position
         ldx     f_cur
         lda     f_mode,x
         cmp     #FM_INPUT
@@ -1252,44 +1247,25 @@ LOF_FN:
         tay
         jmp     GIVAYF
 :
-        jsr     f_tell                  ; where it is
-        jcs     os_error
+        jsr     o5_tell                 ; where it is
+        jsr     o5_seek_end             ; f_pos = the length
         ldx     #3
-:       lda     f_pos,x
-        sta     f_save,x
-        stz     f_pos,x
+:       lda     f_pos,x                 ; kept in fs_num (FILES's, idle
+        sta     fs_num,x                ; here)
         dex
         bpl     :-
-        lda     #1                      ; SEEK_END: f_pos = the length
-        jsr     f_lseek
-        jcs     os_error
-        ldx     #3
-:       lda     f_pos,x                 ; swap the length and where it was
-        ldy     f_save,x
-        sta     f_save,x
-        tya
-        sta     f_pos,x
-        dex
-        bpl     :-
-        lda     #2                      ; SEEK_SET: back where it was
-        jsr     f_lseek
-        jcs     os_error
-        ldx     #3
-:       lda     f_save,x
-        sta     f_pos,x
-        dex
-        bpl     :-
+        jsr     o5_seek_save            ; back where it was
 
-; float_pos — FAC = f_pos, unsigned, a single.
+; float_pos — FAC = fs_num's low 4 bytes, unsigned, a single.
 float_pos:
         stz     VALTYP          ; (the file number may have been VT_INT)
-        lda     f_pos+3
+        lda     fs_num+3
         sta     FAC+1
-        lda     f_pos+2
+        lda     fs_num+2
         sta     FAC+2
-        lda     f_pos+1
+        lda     fs_num+1
         sta     FAC+3
-        lda     f_pos
+        lda     fs_num
         sta     FACEXTENSION
         stz     FACSIGN
         stz     fp_sticky       ; all 32 bits are there: nothing below
@@ -1298,17 +1274,19 @@ float_pos:
         jsr     NORMALIZE_FAC2
         jmp     ROUND_FAC       ; to the nearest single
 
-; pos_blocks — f_pos = f_pos / 128.
+; pos_blocks — f_pos = f_pos / 128 (its top bit is dropped first, as
+; it always was; LOC keeps only 16 bits of the result).
 pos_blocks:
-        asl     f_pos
-        rol     f_pos+1
-        rol     f_pos+2
-        rol     f_pos+3
+        lda     f_pos
+        asl     a                       ; C = bit 7
         lda     f_pos+1
+        rol     a
         sta     f_pos
         lda     f_pos+2
+        rol     a
         sta     f_pos+1
         lda     f_pos+3
+        rol     a
         sta     f_pos+2
         stz     f_pos+3
         rts
@@ -1338,10 +1316,10 @@ pos_dec:
 ; failure.
 ; ------------------------------------------------------------
 f_tell:
-        stz     f_pos
-        stz     f_pos+1
-        stz     f_pos+2
-        stz     f_pos+3
+        ldx     #3
+:       stz     f_pos,x
+        dex
+        bpl     :-
         lda     #0
 f_lseek:
         pha
@@ -1352,12 +1330,8 @@ f_lseek:
         bpl     :-
         pla
         sta     RIA_XSTACK
-        ldx     f_cur
-        lda     f_fd,x
-        sta     RIA_A
         lda     #RIA_OP_LSEEK_CC65
-        sta     RIA_OP
-        jsr     RIA_SPIN
+        jsr     o5_fdop
         sta     f_pos
         stx     f_pos+1
         lda     RIA_SREG
@@ -1367,6 +1341,49 @@ f_lseek:
         asl     a                       ; only -1, a failure, is negative
         rts
 
+; o5_tell — f_tell, and C=1 (a device, or a failure) is an OS error.
+o5_tell:
+        jsr     f_tell
+        bra     o5_chk
+
+; o5_seek_end — f_save = f_pos, then f_pos = the length of file f_cur
+; (SEEK_END); a failure is an OS error.
+o5_seek_end:
+        ldx     #3
+:       lda     f_pos,x
+        sta     f_save,x
+        stz     f_pos,x
+        dex
+        bpl     :-
+        lda     #1                      ; SEEK_END
+        bra     o5_lseek
+
+; o5_seek_save — file f_cur back to f_save (SEEK_SET), f_pos = it; a
+; failure is an OS error.
+o5_seek_save:
+        ldx     #3
+:       lda     f_save,x
+        sta     f_pos,x
+        dex
+        bpl     :-
+        lda     #2                      ; SEEK_SET
+; o5_lseek — f_lseek, and a failure is an OS error.
+o5_lseek:
+        jsr     f_lseek
+o5_chk: jcs     os_error
+        rts
+
+; o5_fdop — start RIA operation A on file f_cur's descriptor; A, X as
+; RIA_SPIN returns them, N = the sign of X (RIA_SPIN's LDX: the callers'
+; jmi os_error reads it). Y is lost.
+; o5_fdopx — the same for file X; o5_opy — for the descriptor in Y.
+o5_fdop:
+        ldx     f_cur
+o5_fdopx:
+        ldy     f_fd,x
+o5_opy: sty     RIA_A
+        sta     RIA_OP
+        jmp     RIA_SPIN
 ; ============================================================
 ; Random files, as GW-BASIC has them. Each open random file has a
 ; record buffer as long as its records. The buffers lie above string
@@ -1817,15 +1834,9 @@ PUT:    sec
         jmi     rnd_dev
         bit     rnd_put
         jmi     @put
-        ldx     #3                      ; a seek past the end would
-:       lda     f_pos,x                 ; lengthen the file, so see where
-        sta     f_save,x                ; the end is first
-        stz     f_pos,x
-        dex
-        bpl     :-
-        lda     #1                      ; SEEK_END: f_pos = the length
-        jsr     f_lseek
-        jcs     os_error
+        jsr     o5_seek_end             ; a seek past the end would
+                                        ; lengthen the file, so see where
+                                        ; the end is first
         stz     rnd_eof                 ; bit 7: EOF, when the record does
         ldx     #0                      ; not lie wholly inside the file
         ldy     #4                      ; (GW-BASIC 3.23: record * length
@@ -1851,23 +1862,12 @@ PUT:    sec
 @past:  dec     rnd_eof                 ; nothing to read
         ldy     #0
         bra     @fill
-@read:  ldx     #3
-:       lda     f_save,x
-        sta     f_pos,x
-        dex
-        bpl     :-
-        lda     #2                      ; SEEK_SET
-        jsr     f_lseek
-        jcs     os_error
-        stz     RIA_XSTACK              ; the count, high byte first
+@read:  jsr     o5_seek_save            ; SEEK_SET to the record
         ldx     f_cur
-        lda     f_reclen,x
-        sta     RIA_XSTACK
-        lda     f_fd,x
-        sta     RIA_A
+        lda     f_reclen,x              ; the count; its high byte
+        sta     RIA_XSTACK              ; short-stacks to 0
         lda     #RIA_OP_READ_XSTACK
-        sta     RIA_OP
-        jsr     RIA_SPIN
+        jsr     o5_fdopx
         jmi     os_error
         ldy     #0
         tax
@@ -1891,8 +1891,7 @@ PUT:    sec
         bne     :-
 @done:  rts
 @put:   lda     #2                      ; SEEK_SET (past the end, the OS
-        jsr     f_lseek                 ; fills the gap with zeros)
-        jcs     os_error
+        jsr     o5_lseek                ; fills the gap with zeros)
         jmp     rnd_write               ; EOF stays as the last GET left it
 
 bad_rec:
@@ -1927,11 +1926,8 @@ rnd_write:
         sta     RIA_XSTACK
         cpy     rnd_cnt
         bne     :-
-        lda     f_fd,x
-        sta     RIA_A
         lda     #RIA_OP_WRITE_XSTACK
-        sta     RIA_OP
-        jsr     RIA_SPIN
+        jsr     o5_fdopx
         jmi     os_error
         ria_zxstack
         clc
@@ -3052,12 +3048,10 @@ fs_upper:
 ; dir_close — close the directory FILES or KILL has open, if any. Also
 ; called after an error or a break (io_restore).
 dir_close:
-        lda     dir_fd
+        ldy     dir_fd
         bmi     :+
-        sta     RIA_A
         lda     #RIA_OP_CLOSEDIR
-        sta     RIA_OP
-        jsr     RIA_SPIN
+        jsr     o5_opy
         lda     #$FF
         sta     dir_fd
 :       rts
