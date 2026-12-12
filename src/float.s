@@ -1108,16 +1108,13 @@ FIN:
         rts
 FIN0:
 .endif
-        ldy     #$00
-        sty     fin_type
-        sty     fin_dbl
-        sty     fin_bl          ; N = 0
-        sty     fin_nd          ; its digits, from the first that is not 0
-        sty     fin_drop        ; digits past MAXDIG before the point
-        sty     fin_stk         ; not 0: one of them was not 0
+        ldy     #$00            ; (A and C kept for fin_skip)
+        ldx     #o1_fin0_end-fin_type-1
+:       stz     fin_type,x      ; fin_type to fin_exh (BUFFERS, in a row)
+        dex
+        bpl     :-
         sty     INDX            ; digits after the point
         sty     EXPON
-        sty     fin_exh
         sty     LOWTR           ; bit 7 a point (bit 6 a second one),
         sty     EXPSGN          ; bit 1 a D, bit 0 an exponent
         sty     SERLEN          ; $FF: a minus
@@ -1744,15 +1741,17 @@ big_fac:
 
 fin_mode:
         .byte   0
-fin_type:
-        .byte   0
 
 .segment "BUFFERS"
+; fin_type to fin_exh are set to 0 together by FIN0: keep them in a row.
+fin_type:       .res    1
 fin_dbl:        .res    1       ; VT_DBL: make a double
-fin_nd:         .res    1
-fin_drop:       .res    1
-fin_stk:        .res    1
+fin_bl:         .res    1       ; N = 0
+fin_nd:         .res    1       ; its digits, from the first that is not 0
+fin_drop:       .res    1       ; digits past MAXDIG before the point
+fin_stk:        .res    1       ; not 0: one of them was not 0
 fin_exh:        .res    1       ; the exponent's high byte (EXPON low)
+o1_fin0_end:
 fin_e:          .res    2       ; E (fin_cvt)
 fin_k:          .res    2
 fin_t:          .res    1
@@ -1760,7 +1759,6 @@ fin_s:          .res    2       ; the shift
 big_c:          .res    1
 big_h:          .res    1
 big_t:          .res    1
-fin_bl:         .res    1
 fin_b:          .res    BIGLEN
 .segment "CODE"
 
