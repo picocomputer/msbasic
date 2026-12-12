@@ -258,48 +258,16 @@ NUMBERED_LINE:
         bne     :+                      ; its line (GW-BASIC: "Don't erase
         lda     auto_on                 ; line on null input when in AUTO
         jne     FIX_LINKS               ; mode")
-:
-        ldy     #$01
-        lda     (LOWTR),y
+:       lda     (LOWTR)                 ; the old line goes: the rest,
+        sta     INDEX                   ; from the line its link names,
+        ldy     #$01                    ; moves down over it (mem_down,
+        lda     (LOWTR),y               ; as DELETE does)
         sta     INDEX+1
-        lda     VARTAB
-        sta     INDEX
+        lda     LOWTR
+        sta     DEST
         lda     LOWTR+1
         sta     DEST+1
-        lda     LOWTR
-        dey
-        sbc     (LOWTR),y
-        clc
-        adc     VARTAB
-        sta     VARTAB
-        sta     DEST
-        lda     VARTAB+1
-        adc     #$FF
-        sta     VARTAB+1
-        sbc     LOWTR+1
-        tax
-        sec
-        lda     LOWTR
-        sbc     VARTAB
-        tay
-        bcs     L23A5
-        inx
-        dec     DEST+1
-L23A5:
-        clc
-        adc     INDEX
-        bcc     L23AD
-        dec     INDEX+1
-        clc
-L23AD:
-        lda     (INDEX),y
-        sta     (DEST),y
-        iny
-        bne     L23AD
-        inc     INDEX+1
-        inc     DEST+1
-        dex
-        bne     L23AD
+        jsr     mem_down
 ; ----------------------------------------------------------------------------
 PUT_NEW_LINE:
         jsr     setptrs_edit
@@ -858,13 +826,13 @@ crunch_num:
 .endif
         clc                             ; &H 4, &O 3: HEXCON, OCTCON
         adc     #OCTCON-3
-        sta     cn_code
+        tax
         lda     INDEX
         sta     cn_val
         lda     INDEX+1
         sta     cn_val+1
         lda     #3
-        jmp     @emit
+        bra     @emit
 @dec:   lda     FAC                     ; 32768 or more: a single
         cmp     #$90
         bcs     @sng
@@ -877,33 +845,30 @@ crunch_num:
         cmp     #10
         bcs     @int1
         adc     #DIGCON                 ; 0 to 9: the code alone
-        sta     cn_code
+        tax
         lda     #1
-        jmp     @emit
-@int1:  lda     #INT1CON
-        sta     cn_code
+        bra     @emit
+@int1:  ldx     #INT1CON
         lda     #2
-        jmp     @emit
-@int2:  lda     #INTCON
-        sta     cn_code
+        bra     @emit
+@int2:  ldx     #INTCON
         lda     #3
-        jmp     @emit
+        bra     @emit
 @sng:   ldx     #<cn_val
         ldy     #>cn_val
         jsr     STORE_FAC_AT_YX_ROUNDED
-        lda     #SNGCON
-        sta     cn_code
+        ldx     #SNGCON
         lda     #BYTES_FP+1
 .if DOUBLES
         bra     @emit
 @dbl:   ldx     #<cn_val
         ldy     #>cn_val
         jsr     dstore
-        lda     #DBLCON
-        sta     cn_code
+        ldx     #DBLCON
         lda     #BYTES_DBL+1
 .endif
-@emit:  sta     cn_tmp                  ; the bytes: the code, then cn_val
+@emit:  stx     cn_code                 ; X: the code, A: its length
+        sta     cn_tmp                  ; the bytes: the code, then cn_val
         plx
         ply
         jsr     cn_room
@@ -930,7 +895,8 @@ crunch_unwind:
 .if DIALECT = 5
         stz     ovf_mode
 .endif
-        jmp     (crunch_to)
+        jmp     $FFFF                   ; crunch_to: patched (self-
+crunch_to = * - 2                       ; modifying: where it goes on)
 cn_fail:
         plx
         ply
@@ -1004,7 +970,6 @@ crunch_typed:
         jmp     crunch_put
 @rts:   rts
 
-crunch_to:      .word   0       ; where crunch_unwind goes on
 crunch_sp:      .byte   0       ; the stack while FIN reads for crunch_num
                                 ; or num_list; 0: not
 cn_end:         .byte   0       ; past the number, in INBUF
@@ -1057,12 +1022,6 @@ NUMGOT:
         sec
         sbc     #$D0
 @rts:   rts
-
-inc_txtptr:
-        inc     TXTPTR
-        bne     :+
-        inc     TXTPTR+1
-:       rts
 
 ; The words a line number follows (GW-BASIC's LINRES; EDIT and LLIST are
 ; not here).
@@ -1533,9 +1492,7 @@ L25E8:
 @name:  lda     (INDEX)
         bmi     L25CA                   ; the last letter
         jsr     OUTDO
-        inc     INDEX
-        bne     @name
-        inc     INDEX+1
+        jsr     o4_incidx
         bra     @name
 
 ; list_num — list_line's number in binary, code A at (LOWTRX),Y, as
@@ -1553,7 +1510,6 @@ list_num:
         ldx     #0
         cmp     #SNGCON
         beq     @flt
-        ldx     #0                      ; X: the high byte
         cmp     #INTCON
         beq     @two
         cmp     #DIGCON
@@ -1593,18 +1549,15 @@ list_num:
         jmp     L25D1
 @two:   iny
         lda     (LOWTRX),y
-        pha
+        tax
         iny
         lda     (LOWTRX),y
-        tax
-        pla
         bra     @dec
 @one:   iny
         lda     (LOWTRX),y
-@dec:   sty     FORPNT                  ; A low, X high
-        phx
         tax
-        pla
+        lda     #0
+@dec:   sty     FORPNT                  ; X low, A high
         jsr     LINPRTNS
         ldy     FORPNT
         jmp     L25D1
@@ -1705,10 +1658,8 @@ token_name:
         tax
         beq     @done
 @skip:  lda     (INDEX)
-        inc     INDEX
-        bne     :+
-        inc     INDEX+1
-:       asl     a
+        jsr     o4_incidx               ; A and C kept
+        asl     a
         bcc     @skip
         dex
         bne     @skip
@@ -1736,10 +1687,10 @@ err_words:
         asl     a                       ; drop the "ends in error" bit
         beq     @found
 @skip:
-        jsr     @step                   ; past the number, then the words
+        jsr     o4_incidx               ; past the number, then the words
         lda     (INDEX)
         bpl     @skip
-        jsr     @step
+        jsr     o4_incidx
         bra     @entry
 @unprintable:
         ldx     #ERR_UNPRINT
@@ -1748,7 +1699,7 @@ err_words:
         lda     (INDEX)
         pha                             ; bit 7: the words end in "error"
 @char:
-        jsr     @step
+        jsr     o4_incidx
         lda     (INDEX)
         and     #$7F
 .if DIALECT = 4
@@ -1771,7 +1722,9 @@ err_words:
 .endif
 @done:
         rts
-@step:
+
+; o4_incidx — INDEX + 1. A, X, Y and C kept.
+o4_incidx:
         inc     INDEX
         bne     :+
         inc     INDEX+1
