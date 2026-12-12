@@ -514,13 +514,16 @@ MULTIPLY2:
 L38A7:
         tay
         bcc     L38C3
-        ldx     #MANTISSA_BYTES ; (X is free: SHIFT_RIGHT1 sets its own)
-        clc
-:       lda     RESULT-1,x
-        adc     ARG,x
-        sta     RESULT-1,x
-        dex                     ; (keeps C)
-        bne     :-
+        clc                     ; (left unrolled: a loop here makes the
+        lda     RESULT+2        ; maths functions a quarter slower)
+        adc     ARG+3
+        sta     RESULT+2
+        lda     RESULT+1
+        adc     ARG+2
+        sta     RESULT+1
+        lda     RESULT
+        adc     ARG+1
+        sta     RESULT
 L38C3:
         ror     RESULT
         ror     RESULT+1

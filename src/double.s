@@ -398,12 +398,13 @@ dmulx:
         dex
         bpl     :-
         plx
-@shift: phx
-        ldx     #<-DMB
-:       ror     DRES+DMB,x      ; (inx keeps C)
-        inx
-        bne     :-
-        plx
+@shift: ror     DRES            ; (left unrolled: a loop here makes
+        ror     DRES+1          ; double maths a fifth slower)
+        ror     DRES+2
+        ror     DRES+3
+        ror     DRES+4
+        ror     DRES+5
+        ror     DRES+6
         ror     FACEXTENSION
         bcc     :+
         rol     fp_sticky       ; C=1: a bit fell off the end
