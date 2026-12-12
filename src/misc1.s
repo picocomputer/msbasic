@@ -115,14 +115,14 @@ LET2:
         jsr     ROUND_FAC
         jsr     FRCINT          ; out of range: Overflow
 ; LETINT — the integer in FAC_LAST-1, FAC_LAST to the variable at FORPNT.
-; A, Y and the flags are changed (every caller goes on to CHRGOT, a
-; compare, or the next statement).
+; (Left unrolled: a loop saves 1 byte and costs every integer LET about
+; 8 cycles.)
 LETINT:
+        lda     FAC_LAST-1
+        sta     (FORPNT)
         ldy     #$01
-:       lda     FAC_LAST-1,y
+        lda     FAC_LAST
         sta     (FORPNT),y
-        dey
-        bpl     :-
         rts
 L2923:
 
