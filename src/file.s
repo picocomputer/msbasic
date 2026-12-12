@@ -355,10 +355,10 @@ fmode_not:
 
 ; o5_fmode — A = file X's mode without FM_DEVICE, compared with A.
 o5_fmode:
-        sta     mw_want
+        sta     @cmp+1                  ; (self-modifying)
         lda     f_mode,x
         and     #$7F
-        cmp     mw_want
+@cmp:   cmp     #0
         rts
 
 ; ------------------------------------------------------------
@@ -1336,6 +1336,7 @@ f_lseek:
         lda     RIA_SREG+1
         sta     f_pos+3
         asl     a                       ; only -1, a failure, is negative
+o5_seek_rts:
         rts
 
 ; o5_tell — f_tell, and C=1 (a device, or a failure) is an OS error.
@@ -1367,8 +1368,47 @@ o5_seek_save:
 ; o5_lseek — f_lseek, and a failure is an OS error.
 o5_lseek:
         jsr     f_lseek
-o5_chk: jcs     os_error
-        rts
+o5_chk: bcc     o5_seek_rts             ; else on into os_error
+
+; ============================================================
+; os_error — raise the BASIC error for the OS call that just failed:
+; RIA_ERRNO, in cc65's numbering (set at start-up, ria_init_io), through
+; one table, as GW-BASIC words them. Anything else is "Device I/O Error".
+; ============================================================
+os_error:
+        lda     RIA_ERRNO
+        ldy     RIA_ERRNO+1
+; errno_error — the same for the errno in A (low) and Y (high).
+errno_error:
+        ria_zxstack
+        ldx     #ERR_DEVIO
+        cpy     #0
+        bne     @raise
+        tay
+        cpy     #errno_errors_end - errno_errors
+        bcs     @raise
+        ldx     errno_errors,y
+@raise: jmp     ERROR
+
+errno_errors:
+        .byte   ERR_DEVIO               ; 0
+        .byte   ERR_NOTFOUND            ; 1 ENOENT
+        .byte   ERR_MEMFULL             ; 2 ENOMEM
+        .byte   ERR_ACCESS              ; 3 EACCES
+        .byte   ERR_DEVUNAVAIL          ; 4 ENODEV
+        .byte   ERR_TOOMANY             ; 5 EMFILE
+        .byte   ERR_FILEOPEN            ; 6 EBUSY
+        .byte   ERR_BADNAME             ; 7 EINVAL
+        .byte   ERR_DISKFULL            ; 8 ENOSPC
+        .byte   ERR_FILEEXISTS          ; 9 EEXIST
+        .byte   ERR_DEVIO               ; 10 EAGAIN
+        .byte   ERR_DEVIO               ; 11 EIO
+        .byte   ERR_DEVIO               ; 12 EINTR
+        .byte   ERR_DEVIO               ; 13 ENOSYS
+        .byte   ERR_DEVIO               ; 14 ESPIPE
+        .byte   ERR_DEVIO               ; 15 ERANGE
+        .byte   ERR_BADFILENUM          ; 16 EBADF
+errno_errors_end:
 
 ; o5_fdop — start RIA operation A on file f_cur's descriptor; A, X as
 ; RIA_SPIN returns them, N = the sign of X (RIA_SPIN's LDX: the callers'
@@ -1414,8 +1454,8 @@ o5_room_om:
 ; first if it is not; X = the free bytes' low byte, as last measured.
 ; (FRETOP is never below STREND.)
 o5_room:
-        sta     o5_need
-        sty     o5_need+1
+        sta     @lo+1                   ; the need, into the compares
+        sty     @hi+1                   ; (self-modifying)
         jsr     @test
         bcs     @ok
         jsr     GARBAG
@@ -1425,11 +1465,9 @@ o5_room:
         tax
         lda     FRETOP+1
         sbc     STREND+1
-        cpx     o5_need                 ; C: X,A >= the need
-        sbc     o5_need+1
+@lo:    cpx     #0                      ; C: X,A >= the need
+@hi:    sbc     #0
 @ok:    rts
-
-o5_need:        .word 0
 
 ; ------------------------------------------------------------
 ; rb_take — file f_cur has just opened: string space moves down by its
@@ -3019,43 +3057,3 @@ dir_close:
         lda     #$FF
         sta     dir_fd
 :       rts
-
-; ============================================================
-; os_error — raise the BASIC error for the OS call that just failed:
-; RIA_ERRNO, in cc65's numbering (set at start-up, ria_init_io), through
-; one table, as GW-BASIC words them. Anything else is "Device I/O Error".
-; ============================================================
-os_error:
-        lda     RIA_ERRNO
-        ldy     RIA_ERRNO+1
-; errno_error — the same for the errno in A (low) and Y (high).
-errno_error:
-        ria_zxstack
-        ldx     #ERR_DEVIO
-        cpy     #0
-        bne     @raise
-        tay
-        cpy     #errno_errors_end - errno_errors
-        bcs     @raise
-        ldx     errno_errors,y
-@raise: jmp     ERROR
-
-errno_errors:
-        .byte   ERR_DEVIO               ; 0
-        .byte   ERR_NOTFOUND            ; 1 ENOENT
-        .byte   ERR_MEMFULL             ; 2 ENOMEM
-        .byte   ERR_ACCESS              ; 3 EACCES
-        .byte   ERR_DEVUNAVAIL          ; 4 ENODEV
-        .byte   ERR_TOOMANY             ; 5 EMFILE
-        .byte   ERR_FILEOPEN            ; 6 EBUSY
-        .byte   ERR_BADNAME             ; 7 EINVAL
-        .byte   ERR_DISKFULL            ; 8 ENOSPC
-        .byte   ERR_FILEEXISTS          ; 9 EEXIST
-        .byte   ERR_DEVIO               ; 10 EAGAIN
-        .byte   ERR_DEVIO               ; 11 EIO
-        .byte   ERR_DEVIO               ; 12 EINTR
-        .byte   ERR_DEVIO               ; 13 ENOSYS
-        .byte   ERR_DEVIO               ; 14 ESPIPE
-        .byte   ERR_DEVIO               ; 15 ERANGE
-        .byte   ERR_BADFILENUM          ; 16 EBADF
-errno_errors_end:
