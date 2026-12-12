@@ -115,6 +115,8 @@ trig_s  = trig_x+BYTES_VAL
 ; INT. The k entries take a constant (X, o2_k) and load it first: g_ldfk,
 ; g_ldak, g_cmpk, and g_addk and g_mulk (FAC = K + FAC, K * FAC).
 .if DOUBLES
+; (the D builds: the arithmetic takes the size, A, at o1_add, o1_mul,
+; o1_div and o1_rnda, double.s; o2_sz gives it from VALTYP)
 g_ldfk: jsr     o2_k
 g_ldf:  bit     VALTYP
         jvc     LOAD_FAC_FROM_YA
@@ -137,36 +139,35 @@ g_addk: jsr     g_ldak
         bra     g_add
 o2_ladd:
         jsr     o2_lda
-g_add:  bit     VALTYP
-        jvs     daddx
-        lda     FAC             ; (Z for FADDX: FAC = 0)
-        jmp     FADDX
+g_add:  jsr     o2_sz
+        jmp     o1_add
 g_mulk: jsr     g_ldak
         bra     g_mul
 o2_lmul:
         jsr     o2_lda
-g_mul:  bit     VALTYP
-        jvs     dmulx
-        lda     FAC             ; (Z for FMULX: FAC = 0)
-        jmp     FMULX
+g_mul:  jsr     o2_sz
+        jmp     o1_mul
 o2_ldiv:
         jsr     o2_lda
-g_div:  bit     VALTYP
-        jvs     ddivx
-        lda     FAC             ; (Z for FDIVX: FAC = 0)
-        jmp     FDIVX
+g_div:  jsr     o2_sz
+        jmp     o1_div
 g_round:
-        bit     VALTYP
-        jvc     ROUND_FAC
-        jmp     dround
+        jsr     o2_sz
+        jmp     o1_rnda
 g_cmpk: jsr     o2_k
 g_cmp:  bit     VALTYP
         jvc     FCOMP
-        jsr     dload_arg
-        jmp     dcmp
+        jmp     dcmpm
 g_int:  bit     VALTYP
         jvc     INT
         jmp     dint
+; o2_sz — A = the size in use, the mantissa bytes: a single's, or for
+; VALTYP VT_DBL a double's. X and Y kept.
+o2_sz:  lda     #MANTISSA_BYTES
+        bit     VALTYP
+        bvc     :+
+        lda     #DMB
+:       rts
 .else
 g_ldf           := LOAD_FAC_FROM_YA
 g_lda           := LOAD_ARG_FROM_YA

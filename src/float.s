@@ -3,6 +3,14 @@
 MANTISSA_BYTES     := BYTES_FP - 1
 
 ; ----------------------------------------------------------------------------
+; THE S BUILDS' ARITHMETIC: + - * /, normalizing and rounding, for
+; singles, written for their 3 mantissa bytes. The D builds have one copy
+; for singles and doubles instead, taking the size (double.s); what both
+; use (ZERO_FAC, fac_min, OVERFLOW, SHIFT_RIGHT for QINT, the packing,
+; FCOMP's ends, ...) is outside the .if blocks.
+; ----------------------------------------------------------------------------
+.if !DOUBLES
+; ----------------------------------------------------------------------------
 ; FAC = ARG - FAC
 ; ----------------------------------------------------------------------------
 FSUBT:
@@ -124,6 +132,7 @@ L36C7:
         adc     #$08
         cmp     #(MANTISSA_BYTES+1)*8
         bne     L36C7
+.endif
 
 ; ----------------------------------------------------------------------------
 ; SET FAC = 0
@@ -137,6 +146,7 @@ STA_IN_FAC_SIGN:
         sta     FACSIGN
         rts
 
+.if !DOUBLES
 ; ----------------------------------------------------------------------------
 ; ADD MANTISSAS OF FAC AND ARG INTO FAC
 ; ----------------------------------------------------------------------------
@@ -191,6 +201,7 @@ L3764:
 norm_low:
         bne     ZERO_FAC
         ldx     #BYTES_FP-1
+.endif
 fac_min:
         lda     FAC+1
         eor     #$80
@@ -239,6 +250,7 @@ o1_negm:
         bne     :-
         rts
 
+.if !DOUBLES
 ; ----------------------------------------------------------------------------
 ; INCREMENT FAC MANTISSA
 ; ----------------------------------------------------------------------------
@@ -250,6 +262,7 @@ INCREMENT_FAC_MANTISSA:
         inc     FAC+1
 RTS12:
         rts
+.endif
 ; ----------------------------------------------------------------------------
 ; OVERFLOW: reached where an rts goes back to whoever asked for the
 ; arithmetic (JOVP has dropped a level where there is one).
@@ -408,8 +421,10 @@ fp_saturate:
 ; RETURN WITH (Y)=0, CARRY=0, EXTENSION BITS IN A-REG
 ; BITS SHIFTED OUT BELOW THE EXTENSION SET fp_sticky.
 ; ----------------------------------------------------------------------------
+.if !DOUBLES
 SHIFT_RIGHT1:
         ldx     #RESULT-1
+.endif
 SHIFT_RIGHT2:
         ldy     FACEXTENSION    ; the byte that falls off the end
         beq     :+
@@ -457,6 +472,7 @@ SHIFT_RIGHT5:
         clc
         rts
 
+.if !DOUBLES
 ; ----------------------------------------------------------------------------
 ; FAC = ARG * FAC
 ; FLAG: FMULTT and FMULX are entered with Z set from FAC: eval.s op_mul
@@ -542,6 +558,7 @@ L38C3:
         bne     L38A7           ; (C=1 at the end: see MULTIPLY1)
 L3903:
         rts
+.endif
 
 ; ----------------------------------------------------------------------------
 ; UNPACK NUMBER AT (Y,A) INTO ARG
@@ -578,8 +595,10 @@ LOAD_ARG_FROM_YA:
 ;
 ; ALSO CHECK FOR OVERFLOW, AND SET RESULT SIGN
 ; ----------------------------------------------------------------------------
+.if !DOUBLES
 ADD_EXPONENTS:
         lda     ARG
+.endif
 ADD_EXPONENTS1:
         beq     ZERO
         clc
@@ -628,6 +647,7 @@ JOVP:
 JOV:
         jmp     OVERFLOW
 
+.if !DOUBLES
 ; ----------------------------------------------------------------------------
 ; FAC = ARG / FAC
 ; FLAG: FDIVT and FDIVX are entered with Z set from FAC (FDIVX's first
@@ -742,6 +762,7 @@ div_ovf:
         lda     SGNCPR
         sta     FACSIGN
         jmp     OVERFLOW
+.endif
 ; Division by zero. Dialect 5, as GW-BASIC's DIV0S: an error if ON ERROR
 ; is set, else print "Division by zero" and go on with the largest
 ; number, sign as the dividend's.
@@ -756,6 +777,7 @@ L3A02:
         jmp     ERROR
 .endif
 
+.if !DOUBLES
 ; ----------------------------------------------------------------------------
 ; COPY RESULT INTO FAC MANTISSA, AND NORMALIZE
 ; ----------------------------------------------------------------------------
@@ -766,6 +788,7 @@ COPY_RESULT_INTO_FAC:
         dex
         bpl     :-
         jmp     NORMALIZE_FAC2
+.endif
 
 ; ----------------------------------------------------------------------------
 ; UNPACK (Y,A) INTO FAC
@@ -830,6 +853,7 @@ o1_pack:
         sta     (INDEX)
         rts
 
+.if !DOUBLES
 ; ----------------------------------------------------------------------------
 ; COPY ARG INTO FAC
 ; ----------------------------------------------------------------------------
@@ -876,6 +900,7 @@ ROUND_KEEP:
         stz     FACEXTENSION
         stz     fp_sticky
 RTS16:  rts
+.endif
 
 ; ----------------------------------------------------------------------------
 ; TEST FAC FOR ZERO AND SIGN
@@ -972,6 +997,10 @@ FCOMP:
 ; ----------------------------------------------------------------------------
 FCOMP2:
         sty     DEST+1
+.if DOUBLES
+        ldx     #MANTISSA_BYTES ; a single; o1_cmp: DEST set, X the
+o1_cmp: stx     fp_l            ; mantissa bytes (double.s dcmp: a double)
+.endif
         ldy     #$00
         lda     (DEST),y
         iny
@@ -986,6 +1015,16 @@ FCOMP2:
         ora     #$80
         cmp     FAC+1
         bne     L3B0A
+.if DOUBLES
+:       iny                     ; the rest, to the size in fp_l
+        lda     (DEST),y
+        cmp     FAC,y
+        bne     L3B0A
+        cpy     fp_l
+        bcc     :-
+        lda     #$00            ; equal: A=0, Z=1, C=1 (the cpy), as the
+        rts                     ; S builds' sbc leaves them
+.else
         iny
         lda     (DEST),y
         cmp     FAC+2
@@ -995,8 +1034,9 @@ FCOMP2:
         sec
         sbc     FAC_LAST
         beq     L3B32           ; A=0: equal
-L3B0A:                          ; (FLAGS: double.s dcmp comes here too, C
-        lda     FACSIGN         ; from its cmp: 1, ARG bigger in size)
+.endif
+L3B0A:                          ; (FLAGS: C from the cmp or sbc before
+        lda     FACSIGN         ; it: 1, (DEST) bigger in size)
         bcc     L3B10
         eor     #$FF
 L3B10:

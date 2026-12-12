@@ -195,7 +195,10 @@ pw_sp:         .res 1   ; X^Y: the SP OVERFLOW unwinds to (pw_arm, an
 
 ARGTYP:        .res 1   ; the left operand's VALTYP, with ARG (eval.s)
 .if DOUBLES
-DRES:          .res BYTES_DBL ; a double product or quotient (double.s)
+DRES:          .res BYTES_DBL-1 ; a product or quotient's mantissa
+                                ; (double.s, both sizes)
+fp_l:          .res 1   ; the mantissa bytes of the arithmetic under way:
+                        ; 3 single, 7 double (double.s; every entry sets it)
 .endif
 
 tty_fd:        .res 1   ; fd for RP6502 tty: device

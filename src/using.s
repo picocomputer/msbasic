@@ -439,8 +439,7 @@ pu_number:
         bvc     :+
         lda     #<DCON_1E16     ; (a double against a double's 10^16)
         ldy     #>DCON_1E16
-        jsr     dload_arg
-        jsr     dcmp
+        jsr     dcmpm
         bra     @c16
 :
 .endif
