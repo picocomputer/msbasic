@@ -1640,8 +1640,10 @@ token_name:
         tax
         beq     @done
 @skip:  lda     (INDEX)
-        jsr     o4_incidx               ; A and C kept
-        asl     a
+        inc     INDEX                   ; inline, not o4_incidx: LIST walks
+        bne     :+                      ; hundreds of table bytes per
+        inc     INDEX+1                 ; keyword, the JSR cost 20% of LIST
+:       asl     a
         bcc     @skip
         dex
         bne     @skip
