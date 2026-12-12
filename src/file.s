@@ -867,10 +867,9 @@ scratch_setup:
         sta     DEST
         lda     STREND+1
         sta     DEST+1
-        jsr     @room
-        bcs     @full
-        jsr     GARBAG
-        jsr     @room
+        lda     #<256
+        ldy     #>256
+        jsr     o5_room                 ; X = the free bytes' low byte
         bcs     @full
         cpx     #2
         bcs     :+
@@ -881,14 +880,6 @@ scratch_setup:
         bra     @cap
 @full:  lda     #255
 @cap:   sta     f_cap
-        rts
-@room:  lda     FRETOP                  ; X = free bytes, low byte;
-        sec                             ; C=1: 256 or more
-        sbc     STREND
-        tax
-        lda     FRETOP+1
-        sbc     STREND+1
-        cmp     #1
         rts
 
 ; put — add A to the item (a 0 byte is dropped, as GW-BASIC does).
@@ -1402,22 +1393,37 @@ o5_opy: sty     RIA_A
 ; memory".
 ; ------------------------------------------------------------
 rb_room:
-        jsr     @fits
+        lda     f_new_len               ; 1 to 255 (open_go)
+        ldy     #0
+; o5_room_om — o5_room, and too little is "Out of memory".
+o5_room_om:
+        jsr     o5_room
+        bcc     :+
+        rts
+:       ldx     #ERR_MEMFULL
+        jmp     ERROR
+
+; o5_room — C=1 when FRETOP - STREND (the free memory between the arrays
+; and the strings) is at least Y,A bytes (high, low), collecting garbage
+; first if it is not; X = the free bytes' low byte, as last measured.
+; (FRETOP is never below STREND.)
+o5_room:
+        sta     o5_need
+        sty     o5_need+1
+        jsr     @test
         bcs     @ok
         jsr     GARBAG
-        jsr     @fits
-        bcs     @ok
-        ldx     #ERR_MEMFULL
-        jmp     ERROR
-@fits:  lda     FRETOP                  ; C=1: FRETOP - STREND >= f_new_len
+@test:  lda     FRETOP
         sec
         sbc     STREND
         tax
         lda     FRETOP+1
         sbc     STREND+1
-        bne     @ok                     ; 256 or more (C=1)
-        cpx     f_new_len
+        cpx     o5_need                 ; C: X,A >= the need
+        sbc     o5_need+1
 @ok:    rts
+
+o5_need:        .word 0
 
 ; ------------------------------------------------------------
 ; rb_take — file f_cur has just opened: string space moves down by its
@@ -2153,7 +2159,6 @@ fs_nlen:        .byte 0                 ; the entry's name length
 fs_attr:        .byte 0                 ; the entry's attributes
 fs_found:       .byte 0                 ; entries matched
 fs_spec:        .byte 0                 ; bit 7: there is a spec
-fs_pages:       .byte 0                 ; the free memory needed, pages
 fs_num:         .res 5                  ; FILES: a number to print
 fs_tmp:         .res 5
 fs_addend:      .byte 0
@@ -2364,12 +2369,11 @@ o5_chk2:
 kill_pat:
         lda     #$80
         sta     fs_spec
-        lda     #FS_KILL_PAGES
-        sta     fs_pages
+        ldy     #FS_KILL_PAGES
         jsr     fs_setup
 @again: jsr     fs_opendir
 @next:  jsr     fs_readdir
-        bcs     @end
+        bcs     o5_fs_end
         lda     fs_attr
         and     #FA_DIR
         bne     @next
@@ -2387,10 +2391,6 @@ kill_pat:
         jsr     fs_remove
         inc     fs_found
         bra     @again
-@end:   jsr     dir_close
-        lda     fs_found
-        jeq     fs_notfound
-        rts
 
 ; ------------------------------------------------------------
 ; FILES [spec$] — as the monitor's DIR prints a directory: the
@@ -2403,24 +2403,25 @@ kill_pat:
 ; does. No match is "File not found".
 ; ------------------------------------------------------------
 FILES:
-        stz     fs_spec                 ; no spec: every entry
-        beq     :+
+        stz     fs_spec                 ; no spec: every entry. Z is the
+        beq     :+                      ; statement's CHRGET (STZ keeps it)
         dec     fs_spec
         jsr     fs_eval_end
-:       lda     #FS_FILES_PAGES
-        sta     fs_pages
+:       ldy     #FS_FILES_PAGES
         jsr     fs_setup
         jsr     fs_opendir              ; a bad path fails before the header
         jsr     pager_arm               ; --More--, as LIST has it
         jsr     fs_header
 @next:  jsr     fs_readdir
-        bcs     @end
+        bcs     o5_fs_end
         inc     fs_found
         jsr     fs_entry
         bra     @next
-@end:   jsr     dir_close
+o5_fs_end:                              ; FILES and KILL: none is "File
+        jsr     dir_close               ; not found"
         lda     fs_found
         jeq     fs_notfound
+o5_fs_rts:
         rts
 
 ; fs_header — print the absolute path of the directory listed, as the
@@ -2430,17 +2431,14 @@ FILES:
 ; A path the OS can't give (GETCWD's ERANGE) is no line at all.
 fs_header:
         stz     fs_ylen
-        lda     fs_dlen
-        bne     @dir
-        lda     #1                      ; the current directory, to the
-        jsr     fs_page                 ; path buffer
-        jsr     fs_cwd
-        jcs     @rts
-        jmp     @print
-@dir:   lda     #2                      ; the current directory, to the
-        jsr     fs_page                 ; path buffer's second page
-        jsr     fs_cwd
-        jcs     @rts
+        lda     fs_dlen                 ; the current directory, to the
+        cmp     #1                      ; path buffer; with a directory
+        lda     #1                      ; part, to its second page
+        adc     #0
+        jsr     o5_cwd_page
+        jcs     o5_fs_rts
+        ldx     fs_dlen
+        jeq     @print                  ; A = its length
         sta     fs_olen
         jsr     fs_path                 ; a drive named? its folder, to the
         ldy     #0                      ; fourth page
@@ -2455,16 +2453,14 @@ fs_header:
         jsr     fs_chdir1
         bcs     @back
         lda     #3
-        jsr     fs_page
-        jsr     fs_cwd
+        jsr     o5_cwd_page
         bcs     @back
         sta     fs_ylen
 @go:    lda     fs_dlen                 ; the directory part
         jsr     fs_chdir1
         bcs     @back
         lda     #1                      ; its path, over the directory part
-        jsr     fs_page                 ; (opened already)
-        jsr     fs_cwd
+        jsr     o5_cwd_page             ; (opened already)
 @back:  ror     fs_ok                   ; bit 7: no path
         sta     fs_c
         lda     fs_ylen                 ; back to the drive's folder
@@ -2518,6 +2514,9 @@ fs_chdir:
         lda     #RIA_OP_CHDIR
         jmp     fs_op
 
+; o5_cwd_page — fs_page A, then fs_cwd.
+o5_cwd_page:
+        jsr     fs_page
 ; fs_cwd — GETCWD to INDEX: C=0, A = its length (not 0); C=1 when it
 ; failed.
 fs_cwd:
@@ -2792,20 +2791,15 @@ fs_notfound:
         jmp     ERROR
 
 ; ------------------------------------------------------------
-; fs_setup — for FILES and a KILL pattern: make room, take the spec (if
-; fs_desc+1 is not 0), and split it: the directory part at STREND+256
+; fs_setup — for FILES and a KILL pattern: make room (Y pages), take the
+; spec (if fs_spec bit 7 is set), and split it: the directory part at STREND+256
 ; (fs_dlen bytes), the pattern at STREND, ending with 0. DEST = STREND.
 ; fs_found = 0.
 ; ------------------------------------------------------------
 fs_setup:
-        jsr     @room
-        bcs     :+
-        jsr     GARBAG
-        jsr     @room
-        bcs     :+
-        ldx     #ERR_MEMFULL
-        jmp     ERROR
-:       stz     fs_found
+        lda     #0
+        jsr     o5_room_om
+        stz     fs_found
         lda     STREND
         sta     DEST
         lda     STREND+1
@@ -2858,13 +2852,6 @@ fs_setup:
         bne     :-
 :       lda     #0
         sta     (DEST),y
-        rts
-@room:  lda     FRETOP                  ; C=1: fs_pages pages free
-        sec
-        sbc     STREND
-        lda     FRETOP+1
-        sbc     STREND+1
-        cmp     fs_pages
         rts
 
 ; fs_path — STRNG1 = the path buffer, STREND+256.
