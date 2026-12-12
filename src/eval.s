@@ -48,17 +48,21 @@ NEXT3:
 .endif
         txs
         stx     SAVSTK          ; inner FOR frames are gone for good
-        jsr     for_isint
-        bmi     next_int
 .if DIALECT = 5
         bit     for_first
         bmi     @step
-        lda     #<for_val       ; the first pass: the start value
-        ldy     #>for_val
-        jsr     LOAD_FAC_FROM_YA
-        bra     @set
+        lda     #<for_val       ; the first pass: the start value (an
+        ldy     #>for_val       ; integer already for an integer
+        jsr     LOAD_FAC_FROM_YA ; variable: for_int)
+        jsr     for_isint
+        bpl     @set
+        jsr     FRCINT
+        jsr     LETINT
+        jmp     o3_icmp
 @step:
 .endif
+        jsr     for_isint
+        bmi     next_int
         tsx
         txa
         clc
@@ -94,7 +98,7 @@ next_cmp:                       ; A: 1, 0 or $FF as the variable is past,
         sta     TXTPTR+1
 L2C1F:
         jmp     NEWSTT
-L2C22:
+L2C22:                          ; C=1: the sbc above came out 0
         txa
         adc     #BYTES_PER_FRAME-1
         tax
@@ -106,10 +110,8 @@ L2C22:
         jsr     CHRGET
 .if DIALECT = 5
         jeq     NEXT_NOFOR      ; NEXT I, with no name after
-        lda     #$80
-        sta     for_first
-        jsr     next_at
-.else
+        jsr     NEXT            ; (never returns: NEXT drops the stack
+.else                           ; to the frame; the return is for GTFORPNT)
         jsr     NEXT1
 .endif
 
@@ -121,17 +123,6 @@ L2C22:
 ; keeping its value (Altair 3.2 supplement, integer FOR; GW-BASIC 3.23).
 next_int:
         tsx
-.if DIALECT = 5
-        bit     for_first
-        bmi     @step
-        lda     #<for_val       ; the first pass: the start value, an
-        ldy     #>for_val       ; integer already (for_int)
-        jsr     LOAD_FAC_FROM_YA
-        jsr     FRCINT
-        jsr     LETINT
-        bra     @cmp
-@step:
-.endif
         ldy     #$01
         lda     (FORPNT),y      ; the variable: high byte first
         clc
@@ -139,11 +130,12 @@ next_int:
         sta     INDEX
         lda     (FORPNT)
         adc     STACK+FR_STEP+2,x
-        bvs     @ovf
+        bvs     o3_iovf
         sta     (FORPNT)
         lda     INDEX
         sta     (FORPNT),y
-@cmp:   tsx
+o3_icmp:                        ; (dialect 5's first pass comes here)
+        tsx
         ldy     #$01
         sec
         lda     (FORPNT),y
@@ -160,7 +152,7 @@ next_int:
 @v:     bmi     @gt             ; overflowed: the sign is the other way
 @lt:    lda     #$FF
         bra     @to
-@ovf:   ldx     #ERR_OVERFLOW
+o3_iovf:ldx     #ERR_OVERFLOW
         jmp     ERROR
 
 .if DIALECT = 5
