@@ -465,9 +465,14 @@ DELETE:
 @fc:    jmp     IQERR
 
 ; mem_down — copy (INDEX) up to VARTAB down to (LOWTR); VARTAB = the
-; end of the copy. LOWTR is kept (DEST moves). X = VARTAB on return.
+; end of the copy. LOWTR is kept (DEST and INDEX move). X and Y changed.
 ; mem_move — the same up to the zero-page pointer at X (var.s's ERASE:
-; STREND), which becomes the end of the copy.
+; STREND), which becomes the end of the copy. The copy goes up through
+; memory, so it may overlap as long as LOWTR <= INDEX. Whole pages go
+; by (zp),Y, about 2.5 times as fast as a byte loop that steps both
+; pointers (line replace, DELETE, ERASE, and so MERGE and LOAD). The end
+; must not be below INDEX. Returns X = 0; no caller reads the flags (they
+; go on to setptrs_edit, or CHKMORE).
 mem_down:
         ldx     #VARTAB
 mem_move:
@@ -475,25 +480,39 @@ mem_move:
         sta     DEST
         lda     LOWTR+1
         sta     DEST+1
-@loop:  lda     INDEX
-        cmp     0,x
-        lda     INDEX+1
-        sbc     1,x
-        bcs     @done
-        lda     (INDEX)
-        sta     (DEST)
-        inc     INDEX
-        bne     :+
-        inc     INDEX+1
-:       inc     DEST
-        bne     @loop
-        inc     DEST+1
-        bra     @loop
-@done:  lda     DEST
+        sec                             ; the count: the end - INDEX
+        lda     0,x
+        sbc     INDEX
+        sta     @part+1                 ; (patched: the last part's bytes)
+        lda     1,x
+        sbc     INDEX+1
+        tay                             ; its whole pages
+        clc                             ; the new end: DEST + the count
+        lda     @part+1
+        adc     DEST
         sta     0,x
-        lda     DEST+1
+        tya
+        adc     DEST+1
         sta     1,x
-        rts
+        tya
+        ldy     #0
+        tax                             ; X = the pages (Z from TAX)
+        beq     @part
+@page:  lda     (INDEX),y
+        sta     (DEST),y
+        iny
+        bne     @page
+        inc     INDEX+1
+        inc     DEST+1
+        dex
+        bne     @page
+@part:  cpy     #$00                    ; patched; Y = 0 here
+        beq     @done
+        lda     (INDEX),y
+        sta     (DEST),y
+        iny
+        bra     @part
+@done:  rts
 
 ; ------------------------------------------------------------
 ; MERGE "name" (Altair 4.0 manual 2-5e; GW-BASIC's MERGE, DSKCOM.ASM

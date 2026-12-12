@@ -347,15 +347,22 @@ L23E6:
 
 ; ----------------------------------------------------------------------------
 ; CLEAR ALL VARIABLES
-; RE-ESTABLISH ALL FORWARD LINKS
+; RE-ESTABLISH THE FORWARD LINKS FROM THE LINE AT LOWTR
 ; ----------------------------------------------------------------------------
 FIX_LINKS:
         jsr     setptrs_edit
         jsr     LE33D
         jmp     L2351
+; LE33D — the links from the line at LOWTR to the end. An edit (line
+; entry, DELETE) changes nothing before LOWTR: the lines there stay
+; where they were, and the one before still links to LOWTR, where the
+; first line after the change now starts. So only the rest is relinked,
+; which makes LOAD and MERGE linear: a line added at the end relinks
+; one line, not the whole program. LOWTR must be where the change is
+; (FNDLIN's place, kept by mem_down, setptrs_edit and BLTU's callers).
 LE33D:
-        lda     #<(__TXTTAB_START__+1)
-        ldy     #>(__TXTTAB_START__+1)
+        lda     LOWTR
+        ldy     LOWTR+1
         sta     INDEX
         sty     INDEX+1
 L23FA:
@@ -1112,6 +1119,8 @@ SETPTRS:
         bra     CLEARC
 ; setptrs_edit — SETPTRS for a program edit: a close that fails is
 ; raised at L2351, once the edit is whole, not part-way through it.
+; LOWTR is kept (nothing in SETPTRS or CLEARC writes it): LE33D, after
+; it, relinks from LOWTR (PUT_NEW_LINE, FIX_LINKS, DELETE).
 setptrs_edit:
         lda     #1
         sta     clr_keep
