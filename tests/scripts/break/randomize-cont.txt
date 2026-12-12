@@ -9,5 +9,5 @@ type "CONT\r"
 run 10
 wait "Random number seed (-32768 to 32767)"
 type "5\r"
-wait " 3.53754E-02 \r\n"
+wait " 3.537536E-02 \r\n"
 expect "DONE\r\n"

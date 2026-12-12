@@ -9,16 +9,16 @@ Ok
  32768 -32768  0 -32767  1 
 Ok
 Division by zero
- 1.70141E+38 
+ 1.701412E+38 
 Ok
 Division by zero
- 1.70141E+38 
+ 1.701412E+38 
 Ok
 Division by zero
--1.70141E+38 
+-1.701412E+38 
 Ok
 Division by zero
- 1.70141E+38 
+ 1.701412E+38 
 Ok
 Overflow
 Ok
@@ -29,7 +29,7 @@ Ok
 Overflow
 Ok
 Division by zero
-AFTER 1.70141E+38 
+AFTER 1.701412E+38 
 Ok
 ERR 11  20 
 ERR 11  30 

@@ -1,6 +1,6 @@
-SQR 0  1  2  1.41421  12 
+SQR 0  1  2  1.414214  12 
 Ok
-SQR2 .5  100000  2  .00001 
+SQR2 .5  100000  2  9.999998E-06 
 Ok
 Illegal function call
 Ok

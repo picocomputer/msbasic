@@ -47,8 +47,8 @@ TEMP3:         .res 2 ; spans +DSCPTR (a 4-byte FP temp)
 TOKBASE      = TEMP3 ; tokenizer: the keyword name it tries (program.s).
                      ; TEMP3's only other writers are FPWRT and TAN —
                      ; expression evaluation, never live during
-                     ; PARSE_INPUT_LINE or LIST. LIST's line numbers go
-                     ; through FOUT, which touches no TEMPs.
+                     ; PARSE_INPUT_LINE or LIST. LIST's numbers go
+                     ; through FOUT and FIN, which touch no TEMPs.
 DSCPTR:        .res 2
 DSCLEN:        .res 2
 JMPADRS      = DSCLEN + 1
@@ -76,8 +76,9 @@ LSTATE       = TEMP2 ; LIST: tokens, DATA, string or remark (program.s).
                       ; TEMP2's only other writer is the POLYNOMIAL
                       ; series loop — never live while tokenizing or
                       ; listing (the keyword search calls only
-                      ; dialect_upper; the cruncher's FIN and FOUT, and
-                      ; LIST's numbers through FOUT, never reach it).
+                      ; dialect_upper; the cruncher's FIN, and LIST's
+                      ; numbers through num_list, FOUT's digits read back
+                      ; by FIN, never reach it).
 INDX:
 TMPEXP:        .res 1
 EXPON:         .res 1

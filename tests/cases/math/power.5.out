@@ -1,21 +1,21 @@
 INT POW 1024  27  100000 -8  16 
 Ok
-FRAC POW 2  3  1.41421 
+FRAC POW 2  3  1.414214 
 Ok
 NEG EXP .5  .01  .5 
 Ok
 ZERO 1  0  1  1 
 Ok
-BIG 1E+38  1.26765E+30 
+BIG 1E+38  1.267651E+30 
 Ok
 NEG BASE FRAC
 Illegal function call
 Ok
 ZERO NEGDivision by zero
- 1.70141E+38 
+ 1.701412E+38 
 Ok
 OVEROverflow
- 1.70141E+38 
+ 1.701412E+38 
 Ok
 Illegal function call in 10
 Ok

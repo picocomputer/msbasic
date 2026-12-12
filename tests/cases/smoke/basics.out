@@ -1,7 +1,7 @@
  2 HI
- .333333 
+ .3333333 
 OK
- 1.41421       1E+10         1E-03 
+ 1.414214      1E+10         .001 
 OK
 ?MISSING OPERAND ERROR
 OK

@@ -1,7 +1,7 @@
 Ok
 Syntax error
 Ok
-%123457000000.00
+%123456800000.00
 Syntax error
 Ok
 1
@@ -19,7 +19,7 @@ Syntax error
 Ok
 Syntax error
 Ok
-%$1,234,570.00
+%$1,234,568.00
 Syntax error
 Ok
  -1.00
@@ -28,7 +28,7 @@ Ok
 ******2.000
 Syntax error
 Ok
-12345.70-
+12345.68-
 Syntax error
 Ok
 %100.00
@@ -37,10 +37,10 @@ Ok
 0.00E+00
 Syntax error
 Ok
-1234570000000000.0
+1234568000000000.0
 Syntax error
 Ok
-123,457,000,000.00
+123,456,800,000.00
 Syntax error
 Ok
 Syntax error
