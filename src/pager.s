@@ -17,20 +17,17 @@
 ; Overlay bytes (--More--, BS/SP/BS erase) go through chrout_fd
 ; directly so they bypass chrout_pager.
 ;
-; Preserves A (pha at entry, pla before rts) so the chrout_pager
-; caller can re-emit its byte. Clobbers X. Refills more_rows_left
+; Preserves A and X (pushed at entry, pulled before rts) so the
+; chrout_pager caller can re-emit its byte. Refills more_rows_left
 ; from more_height-1 on the way out so each chrout_pager call site
 ; doesn't have to repeat that. @break jmps to break_to_stop and
 ; never returns; STKINI discards the stray pha.
 ; ------------------------------------------------------------
 more_prompt:
         pha                               ; save caller's byte
+        phx
         ldx     #0
-@emit:  lda     more_prompt_str,x
-        beq     @wait_first
-        jsr     chrout_fd
-        inx
-        bra     @emit
+        jsr     o4_more_out
 
 @wait_first:                              ; state: WAIT
         bit     RIA_IRQ                   ; SIGINT latched while scrolling?
@@ -66,22 +63,26 @@ more_prompt:
         ; $40..$7E → CSI final → END, fall through to erase
 
 @erase:
-        ldx     #0
-@er:    lda     more_erase_str,x
-        beq     @done
-        jsr     chrout_fd
-        inx
-        bra     @er
-@done:
-        lda     more_height               ; refill row budget for next page
-        sec
-        sbc     #1
-        sta     more_rows_left
+        ldx     #more_erase_str-more_prompt_str
+        jsr     o4_more_out
+        ldx     more_height               ; refill row budget for next page
+        dex
+        stx     more_rows_left
+        plx
         pla                               ; restore caller's byte
         rts
 
 @break:
         jmp     break_to_stop
+
+; o4_more_out — print more_prompt_str+X to its 0, by chrout_fd.
+o4_more_out:
+        lda     more_prompt_str,x
+        beq     @rts
+        jsr     chrout_fd
+        inx
+        bra     o4_more_out
+@rts:   rts
 
 more_prompt_str: .byte "--MORE--", 0
 more_erase_str:  .byte $08, $08, $08, $08, $08, $08, $08, $08
@@ -118,8 +119,8 @@ more_erase_str:  .byte $08, $08, $08, $08, $08, $08, $08, $08
 ;
 ; A/X/Y preserved (matches chrout_fd's contract). Y saved on
 ; entry / restored on exit because column tracking clobbers it.
-; X is preserved across more_prompt (more_prompt's own ldx/inx
-; loops clobber X, and STRPRT uses X as its own loop counter).
+; X is preserved across more_prompt (more_prompt keeps it: STRPRT uses
+; X as its own loop counter).
 ; ------------------------------------------------------------
 chrout_pager:
         phy
@@ -139,9 +140,8 @@ chrout_pager:
         ; first printable of an overflow row.
         ldy     more_rows_left
         bne     @bump
-        phx                               ; more_prompt preserves A
-        jsr     more_prompt               ; and refills more_rows_left
-        plx
+        jsr     more_prompt               ; keeps A and X, refills
+                                          ; more_rows_left
 @bump:
         inc     more_col
         bra     @done
@@ -158,9 +158,7 @@ chrout_pager:
 @wrap_check:
         ldy     more_rows_left
         bne     @wrap_emit
-        phx                               ; more_prompt clobbers X
         jsr     more_prompt
-        plx
 @wrap_emit:
         ldy     #1                        ; use Y so A keeps the byte for emit
         sty     more_col
@@ -173,9 +171,7 @@ chrout_pager:
 @lf:
         ldy     more_rows_left
         bne     @lf_emit
-        phx
         jsr     more_prompt
-        plx
 @lf_emit:
         dec     more_rows_left            ; safe: >0 after MORE-check
         ; fall through
@@ -210,10 +206,10 @@ chrout_pager:
 pager_arm:
         stz     more_height               ; default = disarmed
         lda     CURLIN+1
-        cmp     #$FF
+        inc     a                         ; $FF: direct
         bne     @ret
         lda     CURDVC                    ; PRINT # under way?
-        cmp     #$FF
+        inc     a
         bne     @ret                      ; yes — not the terminal
         lda     out_fd
         cmp     tty_fd
@@ -230,8 +226,7 @@ pager_arm:
         cmp     #2
         bcc     @ret
         sta     more_height               ; pager now considered armed
-        sec
-        sbc     #1                        ; reserve one row for the prompt
+        dec     a                         ; reserve one row for the prompt
         sta     more_rows_left
         stz     more_col
         lda     #<chrout_pager

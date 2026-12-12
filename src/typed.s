@@ -20,8 +20,12 @@ dot:    .word   0
 ; before it counts by 10; GW-BASIC's AUTINC is not set before, GWDATA.ASM
 ; 1224-1226).
 auto_on:        .byte   0
+o4_words:                       ; o4_linx's words, from here
 auto_line:      .word   0
 auto_inc:       .word   10
+; RENUM's (see RENUM)
+ren_nn:         .word   0       ; the first new number
+ren_mm:         .word   0       ; lines from this one are renumbered
 ; The length of the text at INBUF to offer in the line editor at the
 ; prompt (offer_poke): AUTO's number and mark, or a typed line refused
 ; with Line buffer overflow. Not 0 while the offer waits for CHRIN.
@@ -73,6 +77,41 @@ LINSPC:
 linspc_end:
         jsr     LINSPC
         jmp     CHRGOT
+
+; o4_linx — linspc_end, with LINNUM also put in the word at o4_words+X
+; (AUTO's and RENUM's line numbers). Returns A and the flags from CHRGOT.
+o4_linx:
+        phx
+        jsr     LINSPC
+        plx
+        lda     LINNUM
+        sta     o4_words,x
+        lda     LINNUM+1
+        sta     o4_words+1,x
+        jmp     CHRGOT
+
+; o4_fndx — FNDLIN for the line number in the word at o4_words+X.
+o4_fndx:
+        lda     o4_words,x
+        sta     LINNUM
+        lda     o4_words+1,x
+        sta     LINNUM+1
+        jmp     FNDLIN
+
+; o4_incarg — AUTO's and RENUM's increment, after the ",": a line number,
+; then the end of the statement, and not 0 (Illegal function call).
+; Entered with A and C from CHRGET, as LINGET is: the caller's CHKCOM
+; leaves them, and the JSR here keeps them. Returns LINNUM.
+; o4_nzlin: Illegal function call when LINNUM is 0 (also CLEAR's sizes).
+o4_incarg:
+        jsr     LINGET
+        jsr     CHRGOT
+        jne     SYNERR
+o4_nzlin:
+        lda     LINNUM
+        ora     LINNUM+1
+        jeq     IQERR
+        rts
 
 ; ------------------------------------------------------------
 ; num_digits — the decimal digits of the value in DEST into numbuf, with
@@ -129,36 +168,21 @@ AUTO:
         beq     @inc10                  ; AUTO: 10,10
         cmp     #','
         beq     @comma                  ; AUTO ,n: from 10
-        jsr     linspc_end
-        php
-        lda     LINNUM
-        sta     auto_line
-        lda     LINNUM+1
-        sta     auto_line+1
-        plp
+        ldx     #auto_line-o4_words
+        jsr     o4_linx
         beq     @inc10
 @comma: jsr     CHKCOM
-        beq     @last                   ; AUTO n, : the last increment
-        jsr     LINGET
-        jsr     CHRGOT
-        jne     SYNERR
+        beq     @on                     ; AUTO n, : the last increment
+        jsr     o4_incarg               ; (C from CHKCOM's CHRGET)
         bra     @inc
 @inc10: lda     #10
         sta     LINNUM
         stz     LINNUM+1
-        bra     @inc
-@last:  lda     auto_inc
-        sta     LINNUM
-        lda     auto_inc+1
-        sta     LINNUM+1
 @inc:   lda     LINNUM
-        ora     LINNUM+1
-        jeq     IQERR
-        lda     LINNUM
         sta     auto_inc
         lda     LINNUM+1
         sta     auto_inc+1
-        lda     #' '
+@on:    lda     #' '
         sta     auto_on
         jsr     prog_stop               ; from a program it ends
         jmp     L2351                   ; as GW-BASIC: no Ok
@@ -178,15 +202,14 @@ auto_prompt:
         bne     @rts
         lda     lsav_fd                 ; LOAD or MERGE is reading
         bne     @rts
-        lda     auto_line
-        sta     LINNUM
-        sta     DEST
-        lda     auto_line+1
-        sta     LINNUM+1
+        ldx     #auto_line-o4_words
+        jsr     o4_fndx                 ; C=1: the line exists
+        lda     LINNUM                  ; DEST = the number, for
+        sta     DEST                    ; num_digits (C kept)
+        lda     LINNUM+1
         sta     DEST+1
-        jsr     FNDLIN
         lda     #' '
-        bcc     :+
+        bcc     :+                      ; (C from FNDLIN)
         lda     #'*'
 :       sta     auto_on
         jsr     num_digits
@@ -256,16 +279,9 @@ offer_poke:
         sta     RIA_XSTACK
         tya
         bne     :-
-        ldx     #4
-:       lda     @home,x
-        sta     RIA_XSTACK
-        dex
-        bpl     :-
         stz     offer_len
-        lda     #RIA_OP_RLN_POKE
-        sta     RIA_OP
-        jmp     RIA_SPIN
-@home:  .byte   $1B, '[', 'H', $1B, '['
+        ldx     #4                      ; ESC [ H ESC [: the first 5 bytes
+        jmp     o4_poke                 ; of tab completion's (tabcomp.s)
 
 ; ------------------------------------------------------------
 ; auto_typed — the main loop calls this after INLIN, A = its signal (3
@@ -300,20 +316,18 @@ auto_typed:
 ; auto_star — NUMBERED_LINE calls this after LINGET, which leaves TXTPTR
 ; past any spaces after the number. As GW-BASIC's MAIN (GWMAIN.ASM
 ; 641-663): back up to just after the number (BAKSP, 1411-1421: over
-; spaces, tabs and line feeds), step over the "*" AUTO showed (NTASTC),
-; then eat one space; any more spaces are kept as typed, and LIST shows
-; them after the one space it prints, so an indented listing lists back
-; as it was typed.
+; spaces; GW-BASIC also backs over tabs and line feeds, but none can
+; reach INBUF: the line editor takes none and LOAD makes a tab a space
+; and refuses other control characters), step over the "*" AUTO showed
+; (NTASTC), then eat one space; any more spaces are kept as typed, and
+; LIST shows them after the one space it prints, so an indented listing
+; lists back as it was typed.
 ; ------------------------------------------------------------
 auto_star:
         jsr     inbuf_x
 @back:  dex
         lda     INBUF,x
         cmp     #' '
-        beq     @back
-        cmp     #$09
-        beq     @back
-        cmp     #$0A
         beq     @back
         inx
         lda     auto_on
@@ -374,9 +388,7 @@ DELETE:
         jeq     @fc                     ; DELETE alone: an error (manual)
         cmp     #','
         jeq     @fc
-        cmp     #TOKEN_MINUS
-        php                             ; Z=1: no first number
-        jsr     linspc_end
+        jsr     linspc_end              ; "-": no first number, 0
         php
         ldx     LINNUM
         stx     HIGHDS                  ; HIGHDS = the first number
@@ -409,14 +421,13 @@ DELETE:
         lda     HIGHDS+1
         sta     LINNUM+1
 @last:  jsr     FNDLIN                  ; the last line must be there
-        bcc     @fc1
+        bcc     @fc
         lda     (LOWTR)                 ; HIGHTR = the line after it
         sta     HIGHTR
         ldy     #1
         lda     (LOWTR),y
         sta     HIGHTR+1
-@first: plp
-        lda     HIGHDS
+@first: lda     HIGHDS
         sta     LINNUM
         lda     HIGHDS+1
         sta     LINNUM+1
@@ -441,7 +452,6 @@ DELETE:
         jsr     LE33D
         jsr     close_raise
         jmp     RESTART
-@fc1:   plp
 @fc:    jmp     IQERR
 
 ; mem_down — copy (INDEX) up to VARTAB down to (DEST); VARTAB = the end
@@ -526,8 +536,6 @@ MERGE:
 ; the break", Altair 4.0 manual, CONT). From a program the program
 ; ends, and CONT can't continue, as GW-BASIC 3.23.
 ; ------------------------------------------------------------
-ren_nn:         .word   0       ; the first new number
-ren_mm:         .word   0       ; lines from this one are renumbered
 ren_inc:        .word   0
 ren_cur:        .word   0       ; ren_find: the new number so far
 ren_val:        .word   0       ; a line number in the text
@@ -550,58 +558,34 @@ RENUM:
         beq     @check                  ; RENUM
         cmp     #','
         beq     @old
-        jsr     linspc_end
-        php
-        lda     LINNUM
-        sta     ren_nn
-        lda     LINNUM+1
-        sta     ren_nn+1
-        plp
+        ldx     #ren_nn-o4_words
+        jsr     o4_linx
         beq     @check
 @old:   jsr     CHKCOM
-        jsr     linspc_end
-        php
-        lda     LINNUM
-        sta     ren_mm
-        lda     LINNUM+1
-        sta     ren_mm+1
-        plp
+        ldx     #ren_mm-o4_words
+        jsr     o4_linx
         beq     @check
         jsr     CHKCOM
-        jsr     LINGET
-        jsr     CHRGOT
-        jne     SYNERR
-        lda     LINNUM
-        ora     LINNUM+1
-        jeq     IQERR
+        jsr     o4_incarg               ; (C from CHKCOM's CHRGET)
         lda     LINNUM
         sta     ren_inc
         lda     LINNUM+1
         sta     ren_inc+1
 
-@check: lda     ren_mm                  ; no line below old may be at or
-        sta     LINNUM                  ; above new
-        lda     ren_mm+1
-        sta     LINNUM+1
-        jsr     FNDLIN
+@check: ldx     #ren_mm-o4_words        ; no line below old may be at or
+        jsr     o4_fndx                 ; above new
         lda     LOWTR
         sta     HIGHDS
         lda     LOWTR+1
         sta     HIGHDS+1
-        lda     ren_nn
-        sta     LINNUM
-        lda     ren_nn+1
-        sta     LINNUM+1
-        jsr     FNDLIN
+        ldx     #ren_nn-o4_words
+        jsr     o4_fndx
         lda     LOWTR
         cmp     HIGHDS
         lda     LOWTR+1
         sbc     HIGHDS+1
         bcc     @fc
-        lda     ren_nn                  ; the last new number <= 65529
-        sta     ren_cur
-        lda     ren_nn+1
-        sta     ren_cur+1
+        jsr     o4_ren_top              ; the last new number <= 65529
 @count: ldy     #1
         lda     (HIGHDS),y
         beq     @chk                    ; no lines
@@ -611,13 +595,7 @@ RENUM:
         stx     HIGHDS+1
         lda     (HIGHDS),y
         beq     @chk                    ; that was the last
-        clc
-        lda     ren_cur
-        adc     ren_inc
-        sta     ren_cur
-        lda     ren_cur+1
-        adc     ren_inc+1
-        sta     ren_cur+1
+        jsr     ren_step                ; C=1: past 65535
         bcs     @fc
         lda     ren_cur
         cmp     #<65530
@@ -637,19 +615,16 @@ RENUM:
         sta     LOWTRX
         lda     HIGHTR+1
         sta     LOWTRX+1
-        ldy     #2
+        ldy     #2                      ; ren_val = the line's own number
         lda     (HIGHTR),y
+        sta     ren_val
         tax
         iny
         lda     (HIGHTR),y
-        jsr     list_len
-        ldy     #2                      ; the line's own number
-        lda     (HIGHTR),y
-        sta     ren_val
-        iny
-        lda     (HIGHTR),y
         sta     ren_val+1
-        jsr     ren_lc_line
+        jsr     list_len                ; (keeps ren_val)
+        ldy     #3                      ; ren_next_lc reads from Y+1: the
+        jsr     ren_lc_line             ; text (ren_lc_line keeps Y)
 @cs:    phy
         jsr     ren_grow
         ply
@@ -680,8 +655,8 @@ RENUM:
         bcc     @nextl
         phy
         jsr     ren_find
+        bcc     @undef                  ; (@undef pulls Y too)
         ply
-        bcc     @undef
         lda     ren_new+1
         sta     (HIGHTR),y
         dey
@@ -689,21 +664,13 @@ RENUM:
         sta     (HIGHTR),y
         iny
         bra     @scan
-@undef: phy
-        jsr     ren_undef
+@undef: jsr     ren_undef
         ply
         bra     @scan
 @nextl: jsr     ren_nextl
         bra     @line
 
-@hdrs:  lda     ren_nn                  ; then the lines' own numbers
-        sta     ren_cur
-        lda     ren_nn+1
-        sta     ren_cur+1
-        lda     #<(__TXTTAB_START__+1)
-        sta     LOWTR
-        lda     #>(__TXTTAB_START__+1)
-        sta     LOWTR+1
+@hdrs:  jsr     o4_ren_top              ; then the lines' own numbers
 @hdr:   ldy     #1
         lda     (LOWTR),y
         beq     @done
@@ -815,9 +782,7 @@ ren_grow:
         jsr     ren_digits
         eor     #$FF                    ; - its digits ...
         sec
-        bra     :+
-@rts:   rts
-:       adc     list_cnt
+        adc     list_cnt
         sta     list_cnt
         bcs     :+
         dec     list_cnt+1
@@ -827,28 +792,19 @@ ren_grow:
         clc
         adc     list_cnt
         sta     list_cnt
-        bcc     :+
+        bcc     @rts
         inc     list_cnt+1
-:       rts
+@rts:   rts
 
-; ren_digits — A = how many digits X:A has in decimal (1-5).
+; ren_digits — A = how many digits X:A has in decimal (1-5), by
+; num_digits (numbuf and DEST are changed; no offer can be waiting while
+; a statement runs). X and Y are changed.
 ren_digits:
-        sta     INDEX
-        stx     INDEX+1
-        ldx     #3*2
-        ldy     #1
-@d:     lda     INDEX
-        cmp     ren_pow,x
-        lda     INDEX+1
-        sbc     ren_pow+1,x
-        bcc     :+
-        iny
-:       dex
-        dex
-        bpl     @d
+        sta     DEST
+        stx     DEST+1
+        jsr     num_digits
         tya
         rts
-ren_pow:        .word   10, 100, 1000, 10000
 
 ; ren_ge_mm — C=1 when the line at LOWTR is numbered from ren_mm up: one
 ; that RENUM renumbers.
@@ -861,7 +817,8 @@ ren_ge_mm:
         sbc     ren_mm+1
         rts
 
-; ren_step — ren_cur += ren_inc.
+; ren_step — ren_cur += ren_inc. Returns C=1 when the sum passes 65535
+; (RENUM's count reads it).
 ren_step:
         clc
         lda     ren_cur
@@ -885,14 +842,7 @@ ren_next:
 ; ren_find — find line ren_val: C=1 and ren_new = its new number, or C=0
 ; when there is no such line.
 ren_find:
-        lda     ren_nn
-        sta     ren_cur
-        lda     ren_nn+1
-        sta     ren_cur+1
-        lda     #<(__TXTTAB_START__+1)
-        sta     LOWTR
-        lda     #>(__TXTTAB_START__+1)
-        sta     LOWTR+1
+        jsr     o4_ren_top
 @walk:  ldy     #1
         lda     (LOWTR),y
         beq     @no                     ; the end
@@ -926,6 +876,19 @@ ren_find:
 :       jsr     ren_next
         bra     @walk
 @no:    clc
+        rts
+
+; o4_ren_top — ren_cur = the first new number, LOWTR = the first line
+; (RENUM's count uses only ren_cur).
+o4_ren_top:
+        lda     ren_nn
+        sta     ren_cur
+        lda     ren_nn+1
+        sta     ren_cur+1
+        lda     #<(__TXTTAB_START__+1)
+        sta     LOWTR
+        lda     #>(__TXTTAB_START__+1)
+        sta     LOWTR+1
         rts
 
 ; ren_undef — print "Undefined line <ren_val> in <ren_lnum>" on a line of

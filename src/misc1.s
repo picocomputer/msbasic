@@ -33,41 +33,53 @@ LINGET:
 ; LINGET). Returns LINNUM, TXTPTR at the byte after the digits, and A and
 ; the flags from NUMGOT there. X and Y are changed.
 linget_digits:
-        ldx     #$00
-        stx     LINNUM
-        stx     LINNUM+1
+        stz     LINNUM
+        stz     LINNUM+1
 L28BE:
-        bcs     L28B7
-        sbc     #$2F
-        sta     CHARAC
-        lda     LINNUM+1        ; line numbers are 0 to 65529 (Altair
-        sta     INDEX           ; 4.0 manual; GW-BASIC's LINGET): no
-        cmp     #>6553          ; more digits after 6553
-        bcc     :+
-        jne     SYNERR
-        lda     LINNUM
-        cmp     #<6553
-        jcs     SYNERR
-:       lda     LINNUM
-        asl     a
-        rol     INDEX
-        asl     a
-        rol     INDEX
-        adc     LINNUM
-        sta     LINNUM
-        lda     INDEX
-        adc     LINNUM+1
-        sta     LINNUM+1
-        asl     LINNUM
-        rol     LINNUM+1
-        lda     LINNUM
-        adc     CHARAC
-        sta     LINNUM
-        bcc     L28EC
-        inc     LINNUM+1
-L28EC:
+        bcs     L28B7           ; C from CHRGET, then NUMGET: no digit
+        sbc     #$2F            ; C=0 here: A - "0"
+        ldx     #LINNUM         ; line numbers are 0 to 65529 (Altair
+        jsr     o4_x10          ; 4.0 manual; GW-BASIC's LINGET): no
+        jcs     SYNERR          ; more digits after 6553
         jsr     NUMGET
-        jmp     L28BE
+        bra     L28BE
+
+; o4_x10 — the word in zero page at X (0,X and 1,X) times 10, plus the
+; digit A (0 to 9), with C=0; but C=1 and the word left as it was when it
+; is 6553 or more (one digit more would pass 65529, the last line
+; number). Y kept. The line number readers share it (linget_digits, the
+; cruncher's line numbers, tab completion).
+o4_x10:
+        pha
+        lda     0,x
+        cmp     #<6553
+        lda     1,x
+        sbc     #>6553
+        bcs     @big
+        lda     1,x             ; word * 4: A low, 1,X high
+        pha
+        lda     0,x
+        asl     a
+        rol     1,x
+        asl     a
+        rol     1,x
+        clc                     ; + the word: * 5
+        adc     0,x
+        sta     0,x
+        pla
+        adc     1,x
+        sta     1,x
+        asl     0,x             ; * 10 (below 65530: C=0 after)
+        rol     1,x
+        pla                     ; + the digit
+        adc     0,x
+        sta     0,x
+        bcc     @rts
+        inc     1,x
+        clc
+@rts:   rts
+@big:   pla
+        rts
 
 ; ----------------------------------------------------------------------------
 ; "LET" STATEMENT
@@ -103,11 +115,12 @@ LET2:
         jsr     ROUND_FAC
         jsr     FRCINT          ; out of range: Overflow
 ; LETINT — the integer in FAC_LAST-1, FAC_LAST to the variable at FORPNT.
+; (Left unrolled: a loop saves 1 byte and costs every integer LET about
+; 8 cycles.)
 LETINT:
-        ldy     #$00
         lda     FAC_LAST-1
-        sta     (FORPNT),y
-        iny
+        sta     (FORPNT)
+        ldy     #$01
         lda     FAC_LAST
         sta     (FORPNT),y
         rts
@@ -175,13 +188,9 @@ L2963:
         sta     DSCPTR
         sty     DSCPTR+1
         jsr     FRETMS
-        ldy     #$00
-        lda     (DSCPTR),y
-        sta     (FORPNT),y
-        iny
-        lda     (DSCPTR),y
-        sta     (FORPNT),y
-        iny
-        lda     (DSCPTR),y
-        sta     (FORPNT),y
+        ldy     #$02                    ; the descriptor's 3 bytes (A, Y
+:       lda     (DSCPTR),y              ; and the flags changed: every
+        sta     (FORPNT),y              ; caller goes on to CHRGOT, pulls,
+        dey                             ; or the next statement)
+        bpl     :-
         rts

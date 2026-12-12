@@ -54,40 +54,14 @@ ria_tab_completion:
         sbc #'0'
         cmp #10
         bcs @bad                  ; not a digit
-        sta CHARAC                ; save digit (CHARAC is scratch here)
-        ; LINNUM = LINNUM*10 + CHARAC, with overflow → @bad.
-        ;   ×2 (preserved in A:X across the two ASLs that follow)
-        asl LINNUM
-        rol LINNUM+1
+        ; LINNUM = LINNUM*10 + digit; past 65529 → @bad (no such line
+        ; can exist, so FNDLIN would not find it either).
+        ldx #LINNUM
+        jsr o4_x10                ; Y kept
         bcs @bad
-        lda LINNUM
-        ldx LINNUM+1              ; A:X = LINNUM ×2
-        ;   ×8
-        asl LINNUM
-        rol LINNUM+1
-        bcs @bad
-        asl LINNUM
-        rol LINNUM+1
-        bcs @bad
-        ;   + ×2
-        clc
-        adc LINNUM
-        sta LINNUM
-        txa
-        adc LINNUM+1
-        sta LINNUM+1
-        bcs @bad
-        ;   + digit
-        clc
-        lda LINNUM
-        adc CHARAC
-        sta LINNUM
-        bcc @no_carry
-        inc LINNUM+1
-        beq @bad
-@no_carry:
         iny
-        bra @parse                ; overflow checks above bail long before Y wraps
+        bra @parse                ; (as before: leading zeros could count Y
+                                  ; on, but the editor holds under 256)
 
 @space:
         ; Accept a single space after the digits
@@ -144,18 +118,24 @@ ria_tab_completion:
         tya
         bne @push_list
         ldx #(esc_clear_line_end - esc_clear_line - 1)
-@push_esc:
-        lda esc_clear_line,x
-        sta RIA_XSTACK
-        dex
-        bpl @push_esc
-
-        ; --- Phase E: replace the readline buffer with our poke. ---
-        lda #RIA_OP_RLN_POKE
-        sta RIA_OP
-        jsr RIA_SPIN
+        jmp o4_poke               ; Phase E in o4_poke
 @done:
         rts
 
+; ------------------------------------------------------------
+; o4_poke — push esc_clear_line's first X+1 bytes, last first, then
+; replace the readline buffer with what is on xstack (RLN_POKE).
+; Returns as RIA_SPIN does. Tab completion and offer_poke (typed.s).
+; ------------------------------------------------------------
+o4_poke:
+        lda esc_clear_line,x
+        sta RIA_XSTACK
+        dex
+        bpl o4_poke
+        lda #RIA_OP_RLN_POKE
+        sta RIA_OP
+        jmp RIA_SPIN
+
+; Its first 5 bytes, ESC [ H ESC [, are also offer_poke's (typed.s).
 esc_clear_line: .byte $1B, '[', 'H', $1B, '[', '2', '5', '6', 'P'
 esc_clear_line_end:
