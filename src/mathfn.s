@@ -208,6 +208,11 @@ o2_ldiv:
 g_div:  lda     FAC             ; (Z for FDIVX: FAC = 0)
         jmp     FDIVX
 .endif
+; o2_addkr — g_addk, then g_round.
+o2_addkr:
+        jsr     g_addk
+        jmp     g_round
+
 ; o2_k — (Y,A) at constant X (ldk: its offset in KS, under 128): its
 ; single in KS, or when the precision is double, its double in KD, in the
 ; same order. X kept.
@@ -557,8 +562,7 @@ LOGX:   jsr     SIGN
         ldx     #m_t1-o2_base   ; d = m+1, rounded
         jsr     o2_ldf
         ldk     KS_ONE
-        jsr     g_addk
-        jsr     g_round
+        jsr     o2_addkr
         ldx     #m_t5-o2_base
         jsr     o2_st
         ldk     KS_ONE          ; r = m+1-d, what the rounding lost:

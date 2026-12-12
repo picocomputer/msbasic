@@ -29,21 +29,22 @@ NO_WANT = 10                    ; a single's 9, and one more
 ; leave it out by starting at FOUTBUF+1). FOUTV and FOUT1V: the same for
 ; an expression's value, a double (VALTYP VT_DBL, the D builds) too.
 ; ----------------------------------------------------------------------------
+.if DOUBLES
+FOUTV:
+        ldy     #$01
+FOUT1V:
+        lda     VALTYP
+        cmp     #VT_DBL
+        beq     fout_go         ; A = VT_DBL
+        bra     FOUT1
+.else
+FOUTV           := FOUT         ; (a single, always)
+FOUT1V          := FOUT1
+.endif
 FOUT:
         ldy     #$01
 FOUT1:
         lda     #0
-        bra     fout_go
-FOUTV:
-        ldy     #$01
-FOUT1V:
-        lda     #0
-.if DOUBLES
-        ldx     VALTYP
-        cpx     #VT_DBL
-        bne     fout_go
-        lda     #VT_DBL
-.endif
 fout_go:
         sta     no_type
         stz     no_lst

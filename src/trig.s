@@ -527,15 +527,13 @@ ATN:
         ldk     KS_SQR3         ; X*SQR(3)-1
         jsr     g_mulk
         ldk     KS_MONE
-        jsr     g_addk
-        jsr     g_round
+        jsr     o2_addkr
         ldx     #trig_s-o2_base
         jsr     o2_st
         ldx     #trig_x-o2_base ; X+SQR(3)
         jsr     o2_ldf
         ldk     KS_SQR3
-        jsr     g_addk
-        jsr     g_round
+        jsr     o2_addkr
         ldx     #trig_s-o2_base
         jsr     o2_ldiv
         jsr     g_round
@@ -544,8 +542,7 @@ ATN:
         pla
         bmi     :+
         ldk     KS_PI_SIXTH     ; + PI/6
-        jsr     g_addk
-        jsr     g_round
+        jsr     o2_addkr
 :       pla
         cmp     #$81
         bcc     :+
