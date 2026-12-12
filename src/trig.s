@@ -3,39 +3,72 @@
 SIN_COS_TAN_ATN:
 ; ----------------------------------------------------------------------------
 ; SIN, COS AND TAN, by GW-BASIC's method (MATH1.ASM, $SIN, $COS, $TAN
-; AND RR), but correct (decision "Maths audit fixes"): the angle is
-; reduced as a fraction of a circle, X * 1/(2*PI), the product kept
-; whole. A single is multiplied by 80 bits of 1/(2*PI), so every single
-; below 2^48 is within about one step (SIN(1E5) is the sine of 100000
-; itself, COS of the single nearest PI/2 is not 0), about 1.5 steps below
-; 2^56; from 2^56 up no fraction is kept, so SIN is 0 and COS 1. A
-; double (the D builds, decision "Maths functions in double precision")
-; is multiplied by 192 bits, so the reduction stays good up to the
-; largest double (2^127). The fraction's quarter of the circle sets
-; the sign and folds it to 0 to 1/4, which is then rounded to the
-; precision in use for the series (Hart 3341, POLY_SIN; a double's
-; minimax POLY_SIN_D); below 2^-16 (a double's 2^-30) it is just times
-; 2*PI. SIN of X below 2^-12 (a double's 2^-27) is X. The numbers are in
-; mathfn.s's g_ primitives (see there).
+; AND RR), but correct (decisions "Maths audit fixes", "Single SIN/COS/TAN
+; to about one step"): the angle is reduced as a fraction of a circle,
+; X * 1/(2*PI), the product kept whole. A single is multiplied by 96
+; bits of 1/(2*PI), so the fraction is good for every single below 2^56;
+; from 2^56 up no fraction is kept, so SIN is 0 and COS 1. A double (the
+; D builds, decision "Maths functions in double precision") is
+; multiplied by 192 bits, so the reduction stays good up to the largest
+; double (2^127). The fraction's quarter of the circle sets the sign and
+; folds it to F, 0 to 1/4.
+;
+; S builds: SIN(2*PI*F) = F*P(F^2) is worked out in fixed point, 40 bits,
+; nothing rounded on the way (P minimax, 6 terms, its error under
+; 2^-35), and rounded once at the end; TAN divides the two in fixed
+; point too, so all three are within about half a step. D builds: a
+; single is worked out as a double and rounded once to a single
+; (trig_dbl); a double rounds F and each step of the series (a minimax
+; POLY_SIN_D; below 2^-30 F is just times 2*PI). SIN of X below 2^-12 (a
+; double's 2^-27) is X, as is TAN of X below 2^-12 in the S builds. The
+; doubles' numbers are in mathfn.s's g_ primitives (see there).
 ; ----------------------------------------------------------------------------
+
+.if DOUBLES
+; trig_dbl — a single made a double, the rest of the caller run, and its
+; result made the nearest single (FRCSNG, on the stack under the
+; caller's return). A double: nothing. A single from 2^56 up keeps no
+; fraction of a circle, as in the S builds: it is taken as 0 (SIN 0,
+; COS 1, TAN 0).
+trig_dbl:
+        bit     VALTYP
+        bvs     @rts
+        lda     FAC
+        cmp     #$B9
+        bcc     :+
+        stz     FAC
+        stz     FACSIGN
+:       jsr     CDBLF
+        ply                     ; the caller's return
+        plx
+        lda     #>(FRCSNG-1)
+        pha
+        lda     #<(FRCSNG-1)
+        pha
+        phx
+        phy
+@rts:   rts
+.endif
 
 ; ----------------------------------------------------------------------------
 ; "COS" FUNCTION
 ; ----------------------------------------------------------------------------
 COS:
+.if DOUBLES
+        jsr     trig_dbl
+.endif
         lda     #$40            ; a quarter circle on
-        bra     trig_reduce
+        bra     trig_sc
 
 ; ----------------------------------------------------------------------------
 ; "SIN" FUNCTION
 ; ----------------------------------------------------------------------------
 SIN:
-        lda     #$75            ; X below 2^-12 (2^-27; or 0): X
 .if DOUBLES
-        bit     VALTYP
-        bvc     :+
-        lda     #$66
-:
+        jsr     trig_dbl
+        lda     #$66            ; X below 2^-27 (or 0): X
+.else
+        lda     #$75            ; X below 2^-12 (or 0): X
 .endif
         cmp     FAC
         beq     :+
@@ -43,16 +76,119 @@ SIN:
 :       lda     FACSIGN
         pha
         lda     #$00
-        jsr     trig_reduce
+        jsr     trig_sc
         pla
         bpl     @rts
         jmp     NEGOP           ; SIN(-X) = -SIN(X)
 @rts:   rts
 
+.if .not DOUBLES
+; trig_sc — FAC = SIN(2*PI*(F + A/256)), rounded, F the fraction of |FAC|
+; / (2*PI): A = 0 for SIN, $40 (a quarter) for COS.
+trig_sc:
+        jsr     trig_reduce
+        jcs     ZERO_FAC
+        jsr     trig_fac
+        bit     trig_q          ; quarters 2 and 3: negative
+        bpl     :+
+        jmp     NEGOP
+:       rts
+
+; ----------------------------------------------------------------------------
+; "TAN" FUNCTION: SIN(X) / COS(X), the two unrounded (trig_reduce),
+; divided in fixed point, and rounded once.
+; ----------------------------------------------------------------------------
+TAN:
+        lda     #$75            ; X below 2^-12 (or 0): X
+        cmp     FAC
+        beq     :+
+        jcs     @rts
+:       lda     FACSIGN
+        pha
+        ldx     #<trig_x
+        ldy     #>trig_x
+        jsr     g_st
+        lda     #$00            ; SIN: N, its exponent, its quarter
+        jsr     trig_reduce
+        jcs     @zero
+        ldx     #4
+:       lda     trig_p,x
+        sta     trig_s,x
+        dex
+        bpl     :-
+        lda     FAC
+        sta     trig_s+5
+        lda     trig_q
+        sta     trig_s+6
+        lda     #<trig_x        ; COS: D (never 0)
+        ldy     #>trig_x
+        jsr     g_ldf
+        lda     #$40
+        jsr     trig_reduce
+        stz     trig_cc         ; R = N, 6 bytes; Q = N / D in trig_m,
+        ldx     #4              ; 40 bits, by long division
+:       lda     trig_s,x
+        sta     trig_cc+1,x
+        dex
+        bpl     :-
+        lda     #40
+        sta     trig_t
+@div:   ldx     #4              ; R - D into trig_f and A
+        sec
+:       lda     trig_cc+1,x
+        sbc     trig_p,x
+        sta     trig_f,x
+        dex
+        bpl     :-
+        lda     trig_cc
+        sbc     #$00
+        bcc     :++             ; R < D: the bit is 0
+        sta     trig_cc         ; else R = R - D and it is 1
+        ldx     #4
+:       lda     trig_f,x
+        sta     trig_cc+1,x
+        dex
+        bpl     :-
+:       ldx     #4              ; Q = 2Q + the bit
+:       rol     trig_m,x
+        dex
+        bpl     :-
+        ldx     #5              ; R = 2R
+        clc
+:       rol     trig_cc,x
+        dex
+        bpl     :-
+        dec     trig_t
+        bne     @div
+        ldx     #4              ; N/D = Q/2^40 * 2^(Es-Ec+1)
+:       lda     trig_m,x
+        sta     trig_p,x
+        dex
+        bpl     :-
+        lda     #5
+        sta     trig_lp
+        lda     trig_s+5
+        sec
+        sbc     FAC
+        clc
+        adc     #$81
+        sta     FAC
+        jsr     trig_norm
+        jsr     trig_fac
+        pla                     ; TAN(-X) = -TAN(X); and the quarters'
+        eor     trig_s+6        ; signs
+        eor     trig_q
+        bpl     @rts
+        jmp     NEGOP
+@zero:  pla
+        jmp     ZERO_FAC
+@rts:   rts
+.else
 ; ----------------------------------------------------------------------------
 ; "TAN" FUNCTION: SIN(X) / COS(X)
 ; ----------------------------------------------------------------------------
 TAN:
+        jsr     trig_dbl
         ldx     #<trig_x
         ldy     #>trig_x
         jsr     g_st
@@ -70,95 +206,75 @@ TAN:
         jsr     g_div
         jmp     g_round
 
+; trig_sc — FAC = SIN(2*PI*(F + A/256)), F the fraction of |FAC| / (2*PI):
+; A = 0 for SIN, $40 (a quarter) for COS.
+trig_sc:
+        jsr     trig_reduce
+        lda     #$80            ; F made FAC, rounded
+        sta     FAC
+        jsr     trig_norm
+        jcs     ZERO_FAC        ; 0: SIN 0
+        jsr     trig_fac
+        lda     #$63            ; below 2^-30: times 2*PI
+        cmp     FAC
+        beq     @poly
+        bcc     @poly
+        ldk     KS_PI_DOUB
+        jsr     g_mulk
+        jsr     g_round
+        bra     @sign
+@poly:  lda     #<POLY_SIN_D
+        ldy     #>POLY_SIN_D
+        jsr     g_polyodd
+@sign:  bit     trig_q          ; quarters 2 and 3: negative
+        bpl     :+
+        jmp     NEGOP
+:       rts
+.endif
+
 ; ----------------------------------------------------------------------------
-; trig_reduce — FAC = SIN(2*PI*(F + A/256)), F the fraction of |FAC| /
-; (2*PI): A = 0 for SIN, $40 (a quarter) for COS. trig_p holds the
-; product of the mantissa (N bytes) and the constant (trig_cc, C bytes),
-; P bytes, the binary point before trig_p. Its numbers are in mathfn.s.
+; trig_reduce — F, the fraction of |FAC| / (2*PI), + A/256, folded: its
+; quarter in trig_q (bits 7 and 6), the rest folded to 0 to 1/4 in
+; trig_p (binary point before it). The product of the mantissa (trig_m,
+; TRIG_N bytes) and the constant (trig_cc, TRIG_C bytes) is TRIG_P bytes,
+; the binary point before trig_p. Its numbers are in mathfn.s. S builds:
+; then the series too: C=1, SIN 0; C=0, trig_p (10 bytes) is the result
+; unrounded, its top bit set, FAC its exponent.
 ; ----------------------------------------------------------------------------
 trig_reduce:
         sta     trig_add
-        jsr     g_round
-        ldx     #MANTISSA_BYTES ; a single: 3 bytes by 10
-        ldy     #10
-.if DOUBLES
-        bit     VALTYP
-        bvc     :+
-        ldx     #DMB            ; a double: 7 by 24
-        ldy     #24
-:
-.endif
-        stx     trig_n
-        sty     trig_lc
-        txa
-        clc
-        adc     trig_lc
+        lda     #TRIG_N
+        sta     trig_n
+        lda     #TRIG_C
+        sta     trig_lc
+        lda     #TRIG_P
         sta     trig_lp
-        dey                     ; the constant into trig_cc
-@const: lda     trig_c,y
-        sta     trig_cc,y
-        dey
-        bpl     @const
-        ldx     #TRIG_P-1
-:       stz     trig_p,x
+        ldx     #TRIG_C-1       ; the constant into trig_cc
+:       lda     trig_c,x
+        sta     trig_cc,x
+        dex
+        bpl     :-
+        ldx     #TRIG_N-1       ; the mantissa into trig_m
+:       lda     FAC+1,x
+        sta     trig_m,x
         dex
         bpl     :-
         lda     FAC
-        sta     trig_e
-        jeq     @frac           ; 0: the fraction is 0
-        lda     trig_n          ; P = m * C, 8N by 8C bits
-        asl     a
-        asl     a
-        asl     a
-        sta     trig_t
-@mbit:  jsr     trig_shl
-        ldx     trig_n          ; the mantissa's next bit
-        asl     FAC,x
-:       dex
-        beq     :+
-        rol     FAC,x
-        bra     :-
-:       bcc     @next
-        ldy     trig_lc         ; C added at P's end
-        dey
-        ldx     trig_lp
-        dex
-        clc
-:       lda     trig_p,x
-        adc     trig_cc,y
-        sta     trig_p,x
-        dex
-        dey
-        bpl     :-
-        bcc     @next
-:       inc     trig_p,x        ; carried on up
-        bne     @next
-        dex
-        bpl     :-
-@next:  dec     trig_t
-        bne     @mbit
+        jeq     @zero           ; 0: the fraction is 0
+        jsr     trig_mul
         ; X * 1/(2*PI) = P * 2^(e-$82-8P): the fraction is P moved
         ; e-$82 places to the left (the whole part dropped), or right.
-        lda     trig_lp
-        asl     a
-        asl     a
-        asl     a
-        sta     trig_t          ; P's bits
-        lda     trig_e
+        lda     FAC
         sec
         sbc     #$82
         beq     @frac
         bcc     @right
 .if DOUBLES
-        bit     VALTYP
-        bvs     :+
+        cmp     #TRIG_P*8       ; none past the product's end
+.else
+        cmp     #$B9-$82        ; from 2^56 up: no fraction
 .endif
-        cmp     #$B9-$82        ; a single from 2^56 up: no fraction
         bcs     @zero
-.if DOUBLES
-:       cmp     trig_t          ; a double: none past the product's end
-        bcs     @zero
-.endif
         tay
 @left:  jsr     trig_shl
         dey
@@ -166,12 +282,12 @@ trig_reduce:
         bra     @frac
 @right: eor     #$FF            ; -(e-$82) places
         inc     a
-        cmp     trig_t
+        cmp     #TRIG_P*8
         bcs     @zero
         tay
 @rshift:
         ldx     #0
-        lda     trig_lp
+        lda     #TRIG_P
         sta     trig_t
         clc
 :       ror     trig_p,x
@@ -193,8 +309,7 @@ trig_reduce:
         sta     trig_p
         bit     trig_q
         bvc     @fold
-        ldx     trig_lp         ; quarter 1 or 3: 1/4 - the rest
-        dex
+        ldx     #TRIG_P-1       ; quarter 1 or 3: 1/4 - the rest
         sec
 :       lda     #$00
         sbc     trig_p,x
@@ -205,29 +320,152 @@ trig_reduce:
         clc
         adc     #$40
         sta     trig_p
-@fold:  ; FAC = the fraction, 0 to 1/4, rounded to the precision in use
+@fold:
+.if DOUBLES
+        rts
+.else
+        ; F*P(F^2) in fixed point: F^2 from F's top 40 bits (W, 0.40);
+        ; F made 40 bits, top bit set, FAC its exponent; P's Horner sums
+        ; S = |c| - W*S (all positive), 8.32; then F*P.
+        ldx     #4
+:       lda     trig_p,x
+        sta     trig_m,x
+        sta     trig_cc,x
+        dex
+        bpl     :-
         lda     #$80
         sta     FAC
+        jsr     trig_norm
+        bcs     @rts            ; 0: SIN 0
+        ldx     #4
+:       lda     trig_p,x
+        sta     trig_f,x
+        dex
+        bpl     :-
+        lda     #5              ; 40 bits by 40 from here
+        sta     trig_n
+        sta     trig_lc
+        sta     trig_add        ; (the next coefficient)
+        asl     a
+        sta     trig_lp
+        jsr     trig_mul        ; W = F^2
+        ldx     #4
+:       lda     trig_p,x
+        sta     trig_m,x
+        lda     trig_k,x        ; S = the first coefficient
+        sta     trig_cc,x
+        dex
+        bpl     :-
+@horner:
+        jsr     trig_mul        ; S = |c| - W*S
+        lda     trig_add
+        clc
+        adc     #5
+        sta     trig_add
+        tay
+        ldx     #4
+        sec
+:       lda     trig_k-1,y
+        sbc     trig_p,x
+        sta     trig_cc,x
+        dey
+        dex
+        bpl     :-
+        lda     trig_add
+        cmp     #6*5
+        bcc     @horner
+        ldx     #4              ; F*P: 2^8 above the product's point
+:       lda     trig_f,x
+        sta     trig_m,x
+        dex
+        bpl     :-
+        jsr     trig_mul
+        lda     FAC
+        clc
+        adc     #8
+        sta     FAC
+        jmp     trig_norm       ; C=0
+@rts:   rts
+
+; |c|, P's coefficients, 8.32, the highest power first: SIN(2*PI*F)/F =
+; P(F^2), F from 0 to 1/4, minimax (relative), the error under 2^-35.
+trig_k:
+        .byte   $0E,$61,$A2,$D2,$DB     ; -14.381390741854
+        .byte   $2A,$01,$FE,$FE,$3D     ; 42.007797136302
+        .byte   $4C,$B4,$44,$80,$6C     ; -76.704170252247
+        .byte   $51,$9A,$EF,$F0,$94     ; 81.605223690130
+        .byte   $29,$57,$79,$C9,$E3     ; -41.341702096926
+        .byte   $06,$48,$7E,$D5,$10     ; 6.283185307047
+.endif
+
+; trig_mul — trig_p (trig_lp bytes, trig_n + trig_lc) = trig_m (trig_n
+; bytes, kept) * trig_cc (trig_lc bytes).
+trig_mul:
+        ldx     #TRIG_P-1
+:       stz     trig_p,x
+        dex
+        bpl     :-
+        lda     trig_n
+        asl     a
+        asl     a
+        asl     a
+        sta     trig_t
+@mbit:  jsr     trig_shl
+        lda     trig_m          ; the multiplier's next bit, the
+        asl     a               ; multiplier turned round one bit
+        ldx     trig_n
+:       rol     trig_m-1,x
+        dex
+        bne     :-
+        bcc     @next
+        ldy     trig_lc         ; trig_cc added at the product's end
+        dey
+        ldx     trig_lp
+        dex
+        clc
+:       lda     trig_p,x
+        adc     trig_cc,y
+        sta     trig_p,x
+        dex
+        dey
+        bpl     :-
+        bcc     @next
+:       inc     trig_p,x        ; carried on up
+        bne     @next
+        dex
+        bpl     :-
+@next:  dec     trig_t
+        bne     @mbit
+        rts
+
+; trig_norm — trig_p (trig_lp bytes) moved up until its top bit is set,
+; FAC one less for each place. C=1: it is 0.
+trig_norm:
         lda     trig_lp
         asl     a
         asl     a
         asl     a
         tay
 @norm:  bit     trig_p
-        bmi     @round
+        bmi     @rts            ; C=0 (asl of a length under 32)
         jsr     trig_shl
         dec     FAC
         dey
         bne     @norm
-        jmp     ZERO_FAC        ; 0: SIN 0
-@round: ldx     trig_n          ; the mantissa, FACEXTENSION, and
-:       lda     trig_p-1,x      ; anything below: fp_sticky
+        sec
+@rts:   rts
+
+; trig_fac — FAC's mantissa the top of trig_p, FACEXTENSION the next
+; byte, fp_sticky the rest (to trig_lp); rounded; FACSIGN positive.
+trig_fac:
+        ldx     #TRIG_N
+:       lda     trig_p-1,x
         sta     FAC,x
         dex
         bne     :-
-        ldx     trig_n
-        lda     trig_p,x
+        lda     trig_p+TRIG_N
         sta     FACEXTENSION
+        ldx     #TRIG_N
         lda     #$00
 :       inx
         cpx     trig_lp
@@ -236,29 +474,9 @@ trig_reduce:
         bra     :-
 :       sta     fp_sticky
         stz     FACSIGN
-        jsr     g_round
-        lda     #$71            ; below 2^-16: times 2*PI
-.if DOUBLES
-        bit     VALTYP
-        bvc     :+
-        lda     #$63
-:
-.endif
-        cmp     FAC
-        beq     @poly
-        bcc     @poly
-        ldk     KS_PI_DOUB
-        jsr     g_mulk
-        jsr     g_round
-        bra     @sign
-@poly:  ldpoly  POLY_SIN, POLY_SIN_D
-        jsr     g_polyodd
-@sign:  bit     trig_q          ; quarters 2 and 3: negative
-        bpl     :+
-        jmp     NEGOP
-:       rts
+        jmp     g_round
 
-; trig_shl — P one bit left.
+; trig_shl — trig_p (trig_lp bytes) one bit left.
 trig_shl:
         ldx     trig_lp
         dex
@@ -269,23 +487,17 @@ trig_shl:
         bra     :-
 @rts:   rts
 
-; 1/(2*PI) to 80 bits, top first, for singles (GW-BASIC's $IN2PI is its
+; 1/(2*PI) to 96 bits, top first, for singles (GW-BASIC's $IN2PI is its
 ; first 56, with a wrong last byte, $0B for $15); and to 192 bits for
 ; doubles, the last byte rounded.
 trig_c:
         .byte   $A2,$F9,$83,$6E,$4E,$44,$15,$29
-        .byte   $FC,$27
+        .byte   $FC,$27,$57,$D1
 .if DOUBLES
-        .byte   $57,$D1,$F5,$34,$DD,$C0,$DB,$62
+        .byte   $F5,$34,$DD,$C0,$DB,$62
         .byte   $95,$99,$3C,$43,$90,$42
-.endif
 
 ; ----------------------------------------------------------------------------
-POLY_SIN:
-        .byte   $04,$86,$1E,$D7,$FB,$87,$99,$26
-        .byte   $65,$87,$23,$34,$58,$86,$A5,$5D
-        .byte   $E1,$83,$49,$0F,$DB
-.if DOUBLES
 ; SIN(2*PI*F)/F = P(F^2), F from 0 to 1/4: minimax, the error with the
 ; coefficients rounded under 2^-57.
 POLY_SIN_D:
@@ -300,7 +512,6 @@ POLY_SIN_D:
         .byte   $86,$A5,$5D,$E7,$31,$2D,$F2,$91
         .byte   $83,$49,$0F,$DA,$A2,$21,$68,$C2
 .endif
-
 ; ----------------------------------------------------------------------------
 ; "ATN" FUNCTION, as GW-BASIC's $ATAN (MATH1.ASM): ATN(-X) = -ATN(X);
 ; above 1, ATN(X) = PI/2 - ATN(1/X); above TAN(PI/12), ATN(X) = PI/6 +

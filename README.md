@@ -243,13 +243,15 @@ grow with `X`, down to the smallest number (`EXP(-88.5)` is
 3.672302E-39); both use a split LN 2. `EXP` uses GW-BASIC's coefficients
 (Hart 1302) for singles and `ATN` GW-BASIC's method (a `SQR(3)` step
 above `TAN(PI/12)`, then Hart 4940). `SIN`, `COS` and `TAN`
-reduce their argument with 80 bits of 1/(2*PI), so `SIN(1E5)` is the
-sine of 100000 itself, `COS` of the single nearest PI/2 is about
--4.37E-08, not 0, and every single below 2^48 (about 2.8E14) is within
-about one step, which is better than GW-BASIC (`SIN(1E10)` is -.487506,
-where GW-BASIC 3.23 gives -.487508). From 2^56 (about 7.2E16) up a
-single keeps no fraction of a circle, so `SIN` is 0, `COS` 1 and `TAN`
-0.
+reduce their argument with 96 bits of 1/(2*PI), so `SIN(1E5)` is the
+sine of 100000 itself and `COS` of the single nearest PI/2 is about
+-4.37E-08, not 0. They work the series out without rounding on the
+way (a single in the D builds is worked out as a double) and round
+once, so every single below 2^56 (about 7.2E16) gives the nearest
+single to within about half a step (`SIN(2)` is .9092974), which is
+better than GW-BASIC (`SIN(1E10)` is -.487506, where GW-BASIC 3.23
+gives -.487508). From 2^56 up a single keeps no fraction of a circle,
+so `SIN` is 0, `COS` 1 and `TAN` 0.
 
 A number read anywhere (a program line, `DATA`, `VAL`, `INPUT`, `INPUT
 #`) is the nearest value it can hold, rounded once from all its digits,
