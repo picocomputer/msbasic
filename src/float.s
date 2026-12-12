@@ -1524,13 +1524,8 @@ fin_typ:                        ; VALTYP: what it was made
 .if DOUBLES
         lda     fin_dbl
         sta     VALTYP
-        bne     :+
-        stz     FAC+4           ; a single: no double's bytes
-        stz     FAC+5
-        stz     FAC+6
-        stz     FAC+7
-:
-.endif
+        jeq     o1_zlo          ; a single: no double's bytes (double.s;
+.endif                          ; A and the flags kept)
         rts
 
 ; ----------------------------------------------------------------------------
