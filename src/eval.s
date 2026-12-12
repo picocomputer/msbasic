@@ -816,19 +816,15 @@ UNARY:
         jsr     FRMEVL
         jsr     CHKCOM
         jsr     CHKSTR
-        pla
-        tax
+        plx
         lda     FAC_LAST
         pha
         lda     FAC_LAST-1
         pha
-        txa
-        pha
+        phx
         jsr     GETBYT
-        pla
-        tay
-        txa
-        pha
+        ply
+        phx
         jmp     L2DF4
 L2DEF:
         jsr     PARCHK
@@ -895,19 +891,22 @@ L2DF4:
                                 ; FRMEVL clears it after (string functions
                                 ; return straight there)
 .endif
-        lda     UNFNC-TOKEN_FN1-TOKEN_FN1+$100,y
-        sta     JMPADRS+1
-        lda     UNFNC-TOKEN_FN1-TOKEN_FN1+$101,y
-        sta     JMPADRS+2
-        jsr     JMPADRS
-        jmp     CHKNUM
-unary_self:             ; A: the character after the name
-        ply
-        ldx     UNFNC-TOKEN_FN1-TOKEN_FN1+$100,y
-        stx     JMPADRS+1
-        ldx     UNFNC-TOKEN_FN1-TOKEN_FN1+$101,y
-        stx     JMPADRS+2
-        jmp     JMPADRS
+        ; The function is called, and returns here. Its argument's type
+        ; was checked above and a number function gives a number, so its
+        ; result is not checked again (it was a jmp CHKNUM, batch F). A
+        ; string function may still drop this return (pla, pla: file.s's
+        ; MKI$ and MKS$, double.s's MKD$, SUBSTRING_SETUP) and go straight
+        ; back to UNARY's caller; nothing there reads the flags or the
+        ; registers this rts leaves (FRMEVL1 and CAT set them first).
+        ; It is entered with X = Y = the function's offset, A and the
+        ; flags as plx leaves them: no function reads them.
+        jsr     o3_unfn
+        rts
+o3_unfn:
+        phy
+unary_self:             ; A: the character after the name, kept; the
+        plx             ; stack: the function's offset
+        jmp     (UNFNC-TOKEN_FN1-TOKEN_FN1+$100,x)
 
 ;
 ; ----------------------------------------------------------------------------

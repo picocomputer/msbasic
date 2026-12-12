@@ -3,12 +3,10 @@
 ; ----------------------------------------------------------------------------
 ; "STR$" FUNCTION
 ; ----------------------------------------------------------------------------
+; (UNARY has checked the argument is a number.)
 STR:
-        jsr     CHKNUM
         ldy     #$00
         jsr     FOUT1V
-        pla
-        pla
 LD353:
         lda     #<FOUTBUF
         ldy     #>FOUTBUF
@@ -586,17 +584,9 @@ L34E2:
 ; "CHR$" FUNCTION
 ; ----------------------------------------------------------------------------
 CHRSTR:
-        jsr     CONINT
-        txa
-        pha
-        lda     #$01
-        jsr     STRSPA
-        pla
-        ldy     #$00
-        sta     (FAC+1),y
-        pla
-        pla
-        jmp     PUTNEW
+        jsr     CONINT          ; X: the code
+        lda     #$01            ; one of it
+        jmp     str_fill
 
 ; ----------------------------------------------------------------------------
 ; "LEFT$" FUNCTION
@@ -809,10 +799,7 @@ SPACE_FN:
         jsr     CONINT
         txa
         ldx     #' '
-        jsr     str_fill
-        pla                     ; past UNARY's CHKNUM
-        pla
-        jmp     PUTNEW
+        bra     str_fill
 
 ; ----------------------------------------------------------------------------
 ; "STRING$" FUNCTION: STRING$(I,J) is I characters of code J; STRING$(I,
@@ -838,10 +825,9 @@ STRING_FN:
         lda     (INDEX)
         tax
 @make:  pla
-        jsr     str_fill
-        jmp     PUTNEW
 
-; str_fill — a new string of A copies of X, its descriptor in FAC.
+; str_fill — a new string of A copies of X, made a temporary (PUTNEW):
+; CHR$, SPACE$ and STRING$ end here.
 str_fill:
         phx
         jsr     STRSPA
@@ -851,7 +837,7 @@ str_fill:
 :       dey
         sta     (FAC+1),y
         bne     :-
-@done:  rts
+@done:  jmp     PUTNEW
 
 ; ----------------------------------------------------------------------------
 ; "HEX$" AND "OCT$" FUNCTIONS: the number in hexadecimal or octal, as an
@@ -865,8 +851,7 @@ HEX_FN:
         .byte   $2C             ; BIT abs: skip the next ldy
 OCT_FN:
         ldy     #3
-        phy
-        jsr     CHKNUM
+        phy                     ; (UNARY has checked it is a number)
 .if DIALECT = 4
         lda     VALTYP
         cmp     #VT_INT
@@ -887,8 +872,6 @@ OCT_FN:
 .endif
         ply
         jsr     fout_base
-        pla                     ; past UNARY's CHKNUM
-        pla
         jmp     LD353
 
 ; fout_base — the 16 bits in FAC_LAST-1 (high) and FAC_LAST (low) as
