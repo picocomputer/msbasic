@@ -245,7 +245,7 @@ L302B:
         bne     L303A
         lda     VARNAM+1
         cmp     (LOWTR),y
-        beq     L3049           ; C=1
+        beq     L3049           ; C=1 (FLAG: ERASE's adc counts on it)
 L303A:
         iny
         lda     (LOWTR),y
@@ -342,7 +342,7 @@ L309A:
         ldy     INDEX
         dec     EOLPNTR
         bne     L308A
-        adc     HIGHDS+1
+        adc     HIGHDS+1        ; (FLAG: C=0 from MULTIPLY_SUBSCRIPT)
         bcs     GME
         sta     HIGHDS+1
         tay
@@ -421,7 +421,7 @@ FAE3:
         beq     L3124
         jsr     MULTIPLY_SUBSCRIPT
         txa
-        adc     FAC_LAST-1
+        adc     FAC_LAST-1      ; (FLAG: C=0 from MULTIPLY_SUBSCRIPT)
         tax
         tya
         ldy     INDEX
@@ -444,7 +444,7 @@ L313B:
         lda     #$00
         jsr     MULTIPLY_SUBS1
         txa
-        adc     HIGHDS
+        adc     HIGHDS          ; (FLAG: C=0 from MULTIPLY_SUBS1)
         sta     VARPNT
         tya
         adc     HIGHDS+1
@@ -473,6 +473,8 @@ ary_size:
 ; MULTIPLY (STRNG2) BY ((LOWTR),Y)
 ; LEAVING PRODUCT IN A,X.  (HI-BYTE ALSO IN Y.)
 ; USED ONLY BY ARRAY SUBSCRIPT ROUTINES
+; FLAG: returns C=0 (every carry out goes to GME): MAKE_NEW_ARRAY's
+; adc HIGHDS+1 and FIND_ARRAY_ELEMENT's two adc count on it.
 ; ----------------------------------------------------------------------------
 MULTIPLY_SUBSCRIPT:
         sty     INDEX

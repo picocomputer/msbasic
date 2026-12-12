@@ -122,7 +122,7 @@ DEFSEG:
         jsr     SYNCHR
         lda     #'G'
         jsr     SYNCHR
-        beq     @ram            ; DEF SEG alone
+        beq     @ram            ; DEF SEG alone (FLAG: Z from CHRGET)
         lda     #TOKEN_EQUAL
         jsr     SYNCHR
         jsr     FRMNUM

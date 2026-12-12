@@ -66,8 +66,8 @@ L3298:
         cmp     ENDCHR
         bne     L3298
 L32A5:
-        cmp     #$22
-        beq     L32AA
+        cmp     #$22            ; FLAG: a quote leaves C=1, so STRNG2 is
+        beq     L32AA           ; past it
 L32A9:
         clc
 L32AA:
@@ -225,7 +225,7 @@ L333D:
         cmp     TEMPPT
         beq     L3346
         jsr     CHECK_VARIABLE
-        beq     L333D
+        beq     L333D           ; (always: CHECK_BUMP's Z=1)
 L3346:
         ldx     FNSTK           ; FN calls' string arguments and
         beq     @fndone         ; parameters, on the stack (misc2.s)
@@ -374,6 +374,8 @@ L33DF:
 ; ----------------------------------------------------------------------------
 ; ADD (DSCLEN) TO PNTR IN INDEX
 ; RETURN WITH Y=0, PNTR ALSO IN X,A
+; FLAG: and Z=1 (the ldy), so every "jsr CHECK_...; beq loop" in GARBAG
+; is a jump.
 ; ----------------------------------------------------------------------------
 CHECK_BUMP:
         lda     DSCLEN
@@ -541,7 +543,7 @@ FREFAC:
 FRETMP:
         sta     INDEX
         sty     INDEX+1
-        jsr     FRETMS
+        jsr     FRETMS          ; FLAG: Z=1 when it freed the descriptor
         php
         lda     (INDEX)
         pha
@@ -573,6 +575,8 @@ L34CD:
 
 ; ----------------------------------------------------------------------------
 ; RELEASE TEMPORARY DESCRIPTOR IF Y,A = LASTPT
+; FLAG: returns Z=1 when it did (the ldy #0), Z=0 when not: FRETMP frees
+; the text too only then.
 ; ----------------------------------------------------------------------------
 FRETMS:
         cpy     LASTPT+1
@@ -601,8 +605,8 @@ LEFTSTR:
         jsr     SUBSTRING_SETUP
         cmp     (DSCPTR),y
         tya
-SUBSTRING1:
-        bcc     L3503
+SUBSTRING1:                     ; FLAG: C=0 when the count is less than
+        bcc     L3503           ; the length (LEFTSTR's cmp, RIGHTSTR's sbc)
         lda     (DSCPTR),y
         tax
         tya
@@ -650,7 +654,7 @@ MIDSTR:
         jsr     COMBYTE
 L353F:
         jsr     SUBSTRING_SETUP
-        beq     GOIQ
+        beq     GOIQ            ; FLAG: Z from SUBSTRING_SETUP's txa: I = 0
         dex
         txa
         pha
@@ -685,7 +689,7 @@ SUBSTRING_SETUP:
         pha
         phy
         ldy     #$00
-        txa
+        txa                     ; FLAG: Z for 0 (MID$'s beq GOIQ)
         rts
 
 ; ----------------------------------------------------------------------------

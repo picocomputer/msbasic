@@ -466,7 +466,7 @@ ERASE:
         bcc     @fc
         ldy     #$02            ; INDEX: the next array
         lda     (LOWTR),y
-        adc     LOWTR           ; C=1: one too many
+        adc     LOWTR           ; FLAG: C=1 from find_array: one too many
         sta     INDEX
         iny
         lda     (LOWTR),y

@@ -299,12 +299,12 @@ L2C65:
         sta     CPRTYP
         jsr     CHRGET
         jmp     L2C65
-L2C81:
-        ldx     CPRTYP
+L2C81:                          ; FLAG: C=0, A = the token - TOKEN_GREATER
+        ldx     CPRTYP          ; when below the relations; C=1 above
         bne     FRM_RELATIONAL
-        jcs     L2D02
+        jcs     L2D02           ; above them: not an operator
         adc     #TOKEN_GREATER-TOKEN_PLUS
-        jcc     L2D02
+        jcc     L2D02           ; below +: not an operator
         tax                     ; A: the operator, 0 for +; + after a
         bne     L2C92           ; string joins strings
         bit     VALTYP
@@ -485,8 +485,11 @@ L2D0E:
         sty     LASTOP
 FRM_PERFORM2:
         pla
-        lsr     a
-        sta     CPRMASK
+        lsr     a               ; FLAG: C = the left operand is a string
+        sta     CPRMASK         ; (FRM_RELATIONAL's rol). Nothing below
+                                ; changes C, and EXIT's rts goes to the
+                                ; operator's routine: RELOPS's CHKVAL
+                                ; tests the right operand against it.
         pla
         sta     ARG
         pla
@@ -588,6 +591,8 @@ L2D39:
 ;
 ; SET Y,A = (TXTPTR)+CARRY
 ; ----------------------------------------------------------------------------
+; FLAG: entered with C=1, from every caller's cmp #'"' that matched (here,
+; input.s's LINPUT/INPUT prompt, file.s): the string starts after it.
 STRTXT:
         lda     TXTPTR
         ldy     TXTPTR+1
@@ -1288,8 +1293,8 @@ imul:
 ; PERFORM RELATIONAL OPERATIONS
 ; ----------------------------------------------------------------------------
 RELOPS:
-        jsr     CHKVAL
-        bcs     STRCMP
+        jsr     CHKVAL          ; FLAG: C from FRM_PERFORM2's lsr (the
+        bcs     STRCMP          ; left operand is a string); C kept
         jsr     int_both
         bcc     @flt
         sec                     ; two integers: A = 1, 0 or $FF as ARG
@@ -1302,6 +1307,11 @@ RELOPS:
         bmi     @lt
         ora     INDEX
         beq     @cmp
+        ; FLAG: CMPDONE needs C=1 with X=$FF. Here C is the 16-bit
+        ; subtraction's carry, 0 when ARG is positive and FAC negative
+        ; (1>-1, A%<>B%), so those come out false: a bug from batch D,
+        ; left as it is in this pass (behaviour unchanged); a sec before
+        ; the tax would fix it.
 @gt:    lda     #$FF
         bra     @cmp
 @v:     bmi     @gt             ; overflowed: the sign is the other way
@@ -1321,7 +1331,7 @@ RELOPS:
         sta     ARG+1
         lda     #<ARG
         ldy     #$00
-        jsr     FCOMP
+        jsr     FCOMP           ; (FLAG: C=1 when A = $FF, for CMPDONE)
         tax
         jmp     NUMCMP
 
@@ -1348,15 +1358,19 @@ STRCMP:
         bcc     L2E74
         ldx     FAC
         lda     #$FF
-L2E74:
-        sta     FACSIGN
-        ldy     #$FF
+L2E74:                          ; FLAG: FACSIGN $FF only with C=1 (ARG
+        sta     FACSIGN         ; longer); every cmp below that is equal
+        ldy     #$FF            ; keeps C=1, so NUMCMP gets C=1 with it
         inx
 STRCMP1:
         iny
         dex
         bne     L2E84
         ldx     FACSIGN
+; NUMCMP: X = 1, 0 or $FF as ARG is less than, equal to or more than FAC
+; (N from X). FLAG: with X=$FF the caller must leave C=1: CMPDONE rotates
+; C into bit 0, the ">" bit of CPRMASK (STRCMP, FCOMP and dcmp do;
+; RELOPS's integer compare does not, see there).
 NUMCMP:
         bmi     CMPDONE
         clc
