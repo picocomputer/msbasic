@@ -459,6 +459,10 @@ SHIFT_RIGHT5:
 
 ; ----------------------------------------------------------------------------
 ; FAC = ARG * FAC
+; FLAG: FMULTT and FMULX are entered with Z set from FAC: eval.s op_mul
+; (op_flt's lda FAC, kept by its clc and the jcc), mathfn.s's g_mul and
+; o2_lmul (their lda FAC), rnd.s's dialect 4 RND (LOAD_ARG_FROM_YA's last
+; lda FAC).
 ; ----------------------------------------------------------------------------
 FMULTT:
         jsr     FMULX
@@ -626,6 +630,9 @@ JOV:
 
 ; ----------------------------------------------------------------------------
 ; FAC = ARG / FAC
+; FLAG: FDIVT and FDIVX are entered with Z set from FAC (FDIVX's first
+; jeq tests it): eval.s op_div (op_flt's lda FAC), mathfn.s's g_div and
+; o2_ldiv (their lda FAC).
 ; ----------------------------------------------------------------------------
 FDIVT:
         jsr     FDIVX
@@ -887,8 +894,9 @@ SIGN2:
         lda     #$FF
         bcs     RTS15
         lda     #$01
-RTS15:
-        rts
+RTS15:                          ; FLAG: for FAC > 0, C=0 here (the rol of
+        rts                     ; a clear sign bit): mathfn.s's LOGX
+                                ; reads it in its sbc #$7F
 
 ; ----------------------------------------------------------------------------
 ; CONVERT (A) INTO FAC, AS SIGNED VALUE -128 TO +127
@@ -1811,8 +1819,7 @@ fin_amp:
 @ovf:
         lda     input_fin_sp    ; INPUT: Overflow, ?Redo from start,
         jne     inp_overflow    ; never trapped (GW-BASIC 3.23)
-        ldx     #ERR_OVERFLOW
-        jmp     ERROR
+        jmp     o3_iovf         ; eval.s: Overflow
 @bad:
         ldx     input_fin_sp    ; INPUT: ?Redo from start (CONERR)
         beq     :+

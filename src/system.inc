@@ -13,7 +13,7 @@
 ; changes. loader.s checks that the loader ends exactly at SYS_LOAD.
 
 SYS_LOAD        = $FEFD
-SYS_LOADER      = $FDE4
+SYS_LOADER      = $FDF1
 
 ; Calling SYS_LOAD: push the mode, why the dialect is started (SYS_MODE_*),
 ; then the open program file's fd for SYS_MODE_LOAD and SYS_MODE_RUN (any

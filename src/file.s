@@ -160,9 +160,7 @@ open_keyword:
         dey
         bpl     :-
         jmp     SYNERR
-@as:    ldx     #mw_as - mw_words
-        jsr     match_word
-        jcs     SYNERR
+@as:    jsr     o5x_as
         jsr     open_fnum
         jsr     CHRGOT
         cmp     #$FF                    ; LEN is a function: $FF, its token
@@ -353,6 +351,13 @@ o5_fmode:
 ; token's name ends. C=0: matched, TXTPTR past it, A and flags as
 ; CHRGOT. C=1: no match, TXTPTR as it was.
 ; ------------------------------------------------------------
+; o5x_as — AS must come next (OPEN, FIELD, NAME), else Syntax error; it
+; is passed over, C=0, A and flags as CHRGOT.
+o5x_as:
+        ldx     #mw_as - mw_words
+        jsr     match_word
+        jcs     SYNERR
+        rts
 match_word:
         jsr     CHRGOT
         lda     TXTPTR
@@ -693,7 +698,8 @@ LINE:
 .endif
         cmp     #'"'
         bne     @var
-        jsr     STRTXT
+        jsr     STRTXT                  ; FLAG: C=1 from the cmp (eval.s's
+                                        ; STRTXT skips the quote with it)
 .if DIALECT = 5
         jsr     CHRGOT
         cmp     #','                    ; GW-BASIC's QTINP takes either
@@ -1659,9 +1665,7 @@ FIELD:
         bne     @done
         jsr     GTBYTC                  ; the width
         phx
-        ldx     #mw_as - mw_words
-        jsr     match_word
-        jcs     SYNERR
+        jsr     o5x_as
         jsr     line_var                ; FORPNT = the string variable
         pla
         sta     lset_len
@@ -2293,9 +2297,7 @@ NAME:
         pha
         lda     fs_desc+1
         pha
-        ldx     #mw_as - mw_words
-        jsr     match_word
-        jcs     SYNERR
+        jsr     o5x_as
         jsr     fs_eval_end
         jsr     fs_take                 ; the new name (the later temporary
         jsr     fs_swap                 ; goes first)

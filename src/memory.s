@@ -17,6 +17,8 @@
 ;
 ;    .EQ. IF FOUND
 ;    (X) = STACK PNTR OF FRAME FOUND
+; FLAG: found (Z=1) always comes with C=1, from the CMP that matched;
+; flow1.s's dialect 4 FOR adds that 1 in its ADC #(BYTES_PER_FRAME-3).
 ; ----------------------------------------------------------------------------
 GTFORPNT:
         tsx

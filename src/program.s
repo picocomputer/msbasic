@@ -245,8 +245,7 @@ NUMBERED_LINE:
         jne     PUT_NEW_LINE            ; does not exist: GW-BASIC's
         lda     auto_on                 ; USERR, except in AUTO (GWMAIN.ASM
         jne     FIX_LINKS               ; 700-712)
-        ldx     #ERR_UNDEFSTAT
-        jmp     ERROR
+        jmp     UNDERR                  ; flow2.s: Undefined line number
 @found:
         jsr     kbuf_blank              ; in AUTO, a bare number keeps
         bne     :+                      ; its line (GW-BASIC: "Don't erase
@@ -1241,8 +1240,7 @@ LIST:
         beq     @list                   ; no file
         jsr     CHRGET                  ; past the ","
         bne     :+
-        ldx     #ERR_MISSOP
-        jmp     ERROR
+        jmp     MOERR                   ; eval.s: Missing operand
 :       lda     LOWTR                   ; the first line and the last
         pha                             ; number outlive the name
         lda     LOWTR+1
@@ -1626,7 +1624,8 @@ kbuf_fits:
 ; ----------------------------------------------------------------------------
 ; token_name — INDEX = the name of the token whose last byte is A: a
 ; function's (the byte after $FF) when C=1, else a one-byte token's.
-; X kept.
+; X kept. FLAG: file.s's match_word passes that C from its CMP #$FF,
+; through an LDA and INC that keep it.
 ; ----------------------------------------------------------------------------
 token_name:
         phx

@@ -102,8 +102,7 @@ FITINT          := FITRND
 RNDINT:
         jsr     FITRND
         bcc     :+
-        ldx     #ERR_OVERFLOW
-        jmp     ERROR
+        jmp     o3_iovf         ; eval.s: Overflow
 :       rts
 FITRND:
         lda     VALTYP

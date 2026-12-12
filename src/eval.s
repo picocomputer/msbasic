@@ -152,7 +152,8 @@ o3_icmp:                        ; (dialect 5's first pass comes here)
 @v:     bmi     @gt             ; overflowed: the sign is the other way
 @lt:    lda     #$FF
         bra     @to
-o3_iovf:ldx     #ERR_OVERFLOW
+o3_iovf:                        ; Overflow (also array.s, float.s, string.s)
+        ldx     #ERR_OVERFLOW
         jmp     ERROR
 
 .if DIALECT = 5
@@ -1173,8 +1174,8 @@ op_done:
 ; in double precision"), FPWRT working in VALTYP's precision.
 op_pwr:
         jsr     op_flt
-        lda     FAC
-        jmp     FPWRT
+        lda     FAC             ; FLAG: Z from FAC for FPWRT's jeq EXP
+        jmp     FPWRT           ; (mathfn.s)
 
 ; int_both — C=1 when both operands are integers (VT_INT).
 int_both:
@@ -1228,9 +1229,9 @@ op_flt:
         cmp     #VT_DBL
         beq     @dbl
 .endif
-        lda     FAC
-        clc
-        rts
+        lda     FAC             ; FLAG: Z from FAC, which FADDT, FSUBT,
+        clc                     ; FMULTT and FDIVT (float.s) need on
+        rts                     ; entry; clc keeps it (op_add's jcc)
 .if DOUBLES
 @dbl:   jsr     CDBLF
         jsr     arg_dbl

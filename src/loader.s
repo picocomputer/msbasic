@@ -31,11 +31,7 @@ load:
         rts
 :       sta     fd
         lda     #2                      ; count = 2, one byte: fits signed
-        sta     RIA_XSTACK
-        lda     fd
-        sta     RIA_A
-        lda     #RIA_OP_READ_XSTACK
-        jsr     call
+        jsr     read
         cmp     #2
         bne     @bad                    ; short or failed (A=$FF) read
         lda     RIA_XSTACK
@@ -64,15 +60,10 @@ load:
         txs
         pha
         phy
-@chunk: lda     #$00                    ; count = 255, high byte first
-        sta     RIA_XSTACK
+@chunk: stz     RIA_XSTACK              ; count = 255, high byte first
         lda     #$FF
-        sta     RIA_XSTACK
-        lda     fd
-        sta     RIA_A
-        lda     #RIA_OP_READ_XSTACK
-        jsr     call
-        bmi     fatal
+        jsr     read
+        bmi     fatal                   ; N: RIA_SPIN's (its LDX)
         tay
         beq     @eof
 @byte:  lda     @store+2                ; below SYS_LOADER?
@@ -153,9 +144,17 @@ open_asset:
 getc:   lda     $FFFF,y                 ; operand set by load
         rts
 
+; read: read from fd onto the XSTACK; A = the count's low byte, pushed
+; last. Returns as RIA_SPIN: A = the bytes read, N from its LDX.
+read:   sta     RIA_XSTACK
+        lda     fd
+        ldx     #RIA_OP_READ_XSTACK
+        bra     callx
+
 close_a:
-        sta     RIA_A
-        lda     #RIA_OP_CLOSE
+        ldx     #RIA_OP_CLOSE
+callx:  sta     RIA_A
+        txa
 call:   sta     RIA_OP                  ; start an API call and wait for it
         jmp     RIA_SPIN
 

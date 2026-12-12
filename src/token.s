@@ -3,6 +3,9 @@
 ; build numbers its own. The tokenizer takes the first name that
 ; matches, so a keyword comes before any shorter keyword that begins it
 ; (kw_order checks).
+; Size: compressing the keyword names (and error.s's texts) is a
+; candidate for a few hundred bytes in a future pass; not done (owner,
+; 2026-12-12: it makes the code much harder to keep).
 
         init_token_tables
 

@@ -867,8 +867,7 @@ OCT_FN:
 @pos:   lda     FAC
         cmp     #$91
         bcc     :+
-        ldx     #ERR_OVERFLOW
-        jmp     ERROR
+        jmp     o3_iovf         ; eval.s: Overflow
 :       jsr     QINT
 @int:
 .else

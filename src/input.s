@@ -115,7 +115,8 @@ INPUT:
 :       ldx     #$FF                    ; "? " after the prompt
         cmp     #$22
         bne     L2A9E
-        jsr     STRTXT
+        jsr     STRTXT              ; FLAG: C=1 from the cmp (eval.s's
+                                    ; STRTXT skips the quote with it)
         jsr     CHRGOT
         ldx     #0
         cmp     #','
