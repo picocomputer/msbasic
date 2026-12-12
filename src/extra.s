@@ -45,8 +45,8 @@ ria_close:
 ; ria_push_string
 ;   Evaluate the next BASIC expression as a string and push its
 ;   bytes onto RIA_XSTACK in reverse order. Trailing 0 comes
-;   from short-stacking past the bottom. Errors: "Bad file name"
-;   on an empty string, type mismatch on a number.
+;   from short-stacking past the bottom. An empty string pushes
+;   nothing: the OS judges the name. Type mismatch on a number.
 ;   Trashes A/X/Y.
 ; ------------------------------------------------------------
 ria_push_string:
@@ -57,16 +57,14 @@ ria_push_string:
 ; INDEX = its bytes.
 ria_push_name:
         tay
-        bne     @push_loop
-        ldx     #ERR_BADNAME           ; empty name: GW-BASIC's "Bad file name"
-        jmp     ERROR
+        beq     @rts
 @push_loop:
         dey
         lda     (INDEX),y
         sta     RIA_XSTACK
         tya
         bne     @push_loop
-        rts
+@rts:   rts
 
 ; ------------------------------------------------------------
 ; LINPRTNS — like upstream LINPRT but skips the leading

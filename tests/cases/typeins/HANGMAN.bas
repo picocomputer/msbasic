@@ -1,4 +1,5 @@
 X=RND(-1)
+#! only 5 POKE {{rnd_start}},&HC7:POKE {{rnd_start+1}},&H4F
 10 PRINT TAB(32);"HANGMAN"
 20 PRINT TAB(15);"CREATIVE COMPUTING  MORRISTOWN, NEW JERSEY"
 25 PRINT:PRINT:PRINT
@@ -81,10 +82,14 @@ X=RND(-1)
 990 PRINT "BYE NOW"
 999 END
 RUN
-E
+#! only 4 E
+#! only 5 F
 SEQUENCE
 Z
-E
-A
-EACH
+#! only 4 E
+#! only 5 F
+#! only 4 A
+#! only 5 L
+#! only 4 EACH
+#! only 5 FLY
 NO

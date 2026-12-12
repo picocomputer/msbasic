@@ -1,0 +1,110 @@
+NEXT without FOR
+Ok
+Syntax error
+Ok
+RETURN without GOSUB
+Ok
+Out of DATA
+Ok
+Illegal function call
+Ok
+Overflow
+Ok
+Out of memory
+Ok
+Undefined line number
+Ok
+Subscript out of range
+Ok
+Duplicate Definition
+Ok
+Division by zero
+Ok
+Illegal direct
+Ok
+Type mismatch
+Ok
+Out of string space
+Ok
+String too long
+Ok
+String formula too complex
+Ok
+Can't continue
+Ok
+Undefined user function
+Ok
+No RESUME
+Ok
+RESUME without error
+Ok
+Unprintable error
+Ok
+Missing operand
+Ok
+Line buffer overflow
+Ok
+FOR Without NEXT
+Ok
+FIELD overflow
+Ok
+Bad file number
+Ok
+File not found
+Ok
+Bad file mode
+Ok
+File already open
+Ok
+Device I/O Error
+Ok
+File already exists
+Ok
+Disk full
+Ok
+Input past end
+Ok
+Bad record number
+Ok
+Bad file name
+Ok
+Direct statement in file
+Ok
+Too many files
+Ok
+Device Unavailable
+Ok
+Path/File Access Error
+Ok
+Path not found
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok
+Unprintable error
+Ok

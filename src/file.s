@@ -186,18 +186,12 @@ open_keyword:
         jsr     open_reclen
 
 ; Every argument is read; open the file. The checks come in GW-BASIC
-; 3.23's order: the file number 0 (open_fnum); an empty name; a record
-; length below 1; a file number above 15; a record length above 255;
-; the file open already.
+; 3.23's order: the file number 0 (open_fnum); a record length below 1;
+; a file number above 15; a record length above 255; the file open
+; already. The name, even an empty one, is the OS's to judge.
 open_go:
         jsr     CHRGOT
         jne     SYNERR                  ; as GW-BASIC: checked before opening
-        lda     f_name
-        sta     INDEX
-        lda     f_name+1
-        sta     INDEX+1
-        lda     (INDEX)
-        jeq     fnum_bad                ; no name: "Bad file number"
         lda     f_new_len+1
         jmi     IQERR
         ora     f_new_len
@@ -2156,14 +2150,12 @@ fs_peek:
 
 ; fs_take — free fs_desc's temporary: fs_len and fs_ptr are its text,
 ; which stays where it is until a new string is made. An empty name is
-; "Bad file name".
+; the OS's to judge, as any other.
 fs_take:
         lda     fs_desc
         ldy     fs_desc+1
         jsr     FRETMP                  ; A = length, INDEX = the text
         sta     fs_len
-        tax
-        jeq     fs_badname
         lda     INDEX
         sta     fs_ptr
         lda     INDEX+1
@@ -3010,7 +3002,7 @@ dir_close:
 ; ============================================================
 ; os_error — raise the BASIC error for the OS call that just failed:
 ; RIA_ERRNO, in cc65's numbering (set at start-up, ria_init_io), through
-; one table, as GW-BASIC words them. Anything else is "Device I/O error".
+; one table, as GW-BASIC words them. Anything else is "Device I/O Error".
 ; ============================================================
 os_error:
         lda     RIA_ERRNO

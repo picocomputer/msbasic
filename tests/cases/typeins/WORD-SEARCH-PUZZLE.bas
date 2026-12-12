@@ -134,6 +134,7 @@
 #! endfile
 LOAD "WSP.BAS"
 X=RND(-1)
+#! only 5 POKE {{rnd_start}},&HC7:POKE {{rnd_start+1}},&H4F
 RUN
 41
 YES

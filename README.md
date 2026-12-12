@@ -214,6 +214,21 @@ or an `ON ... GOTO`/`GOSUB` whose chosen place has none (`ON 2 GOTO
 `IF c GOTO` followed by anything but a line number (`IF A GOTO PRINT
 "YES"`; GW-BASIC 3.23 takes that `GOTO` as `THEN`, which nobody means).
 
+Dialect 5's `RND` and `RANDOMIZE` are GW-BASIC 3.23's and give its
+numbers bit for bit: `RND(n)` for `n` above 0, and `RND` alone, is the
+next number; `RND(0)` is the last one again; `RND(-n)` starts the
+sequence that `n` picks. `RANDOMIZE n` starts a new sequence (a string
+is "Illegal function call"). `RANDOMIZE` alone prints `Random number
+seed (-32768 to 32767)` and reads a number, rounded to a whole number:
+a reply that is not one number is asked again, an empty one is 0, one
+out of range is "Overflow", and Ctrl-C is a Break that `CONT` asks
+again after. `RUN`, `CLEAR`, `NEW`, `LOAD` and entering a program line
+set the sequence back to where it started, as GW-BASIC does, so
+`RANDOMIZE n` then gives GW-BASIC's numbers for `n`; where it starts is
+taken from the hardware at every start-up, so a program that never
+seeds differs from one start-up to the next. Dialect 4 keeps the Altair
+`RND` and has no `RANDOMIZE`.
+
 The functions `FIX`, `CSNG`, `INSTR([I,]X$,Y$)`, `STRING$(I,J)` and
 `STRING$(I,X$)`, `SPACE$`, `HEX$` and `OCT$` are as the Altair manual
 describes them, and `RND` alone is `RND(1)` in both dialects. `INSTR`'s
@@ -375,19 +390,21 @@ dialect switch close every file; `STOP` and errors leave them open. A
 close the OS fails is reported as `CLOSE` reports it, after the rest
 are closed. OS
 errors are reported with GW-BASIC's numbers (53 File not found, 75
-Path/File access error, 76 Path not found and so on), and `ON ERROR`
+Path/File Access Error, 76 Path not found and so on), and `ON ERROR`
 traps them. `OPEN` checks, in GW-BASIC 3.23's order: file number 0
-("Bad file number"), an empty name ("Bad file number"), a record length
-below 1 ("Illegal function call"), a file number above 15 ("Bad file
-number"), a record length above 255 ("Illegal function call"), then the
-file open already. What the OS refuses after that is reported as the OS
+("Bad file number"), a record length below 1 ("Illegal function call"),
+a file number above 15 ("Bad file number"), a record length above 255
+("Illegal function call"), then the file open already. BASIC never
+checks a name itself: every name, an empty one too, goes to the OS
+(which answers 53 "File not found" for an empty one). What the OS
+refuses is reported as the OS
 reports it, through one table of OS errors used by every command with
 no exceptions: not found is 53 "File not found", no such device 68
-"Device Unavailable", access denied 75 "Path/File access error",
+"Device Unavailable", access denied 75 "Path/File Access Error",
 already exists 58 "File already exists", busy 55 "File already open",
 a bad name 64 "Bad file name", no space 61 "Disk full", too many open
 67 "Too many files", out of memory 7, a bad file handle 52, and any
-other 57 "Device I/O error".
+other 57 "Device I/O Error".
 
 Random files work as in GW-BASIC. Each one open has a record buffer of
 its record length (default 128, 1 to 255), taken from the top of string
@@ -440,7 +457,9 @@ A spec is a directory part, up to the last `/`, `\` or `:`, then a
 pattern: `*` matches any run of characters and `?` any one, ignoring
 case. A `.` is a character like any other, as in a Linux shell: `*`
 matches every name, `*.*` the names with a dot and `*.` the names that
-end in one. `KILL` with a pattern removes every file that matches.
+end in one. A spec with no pattern (`FILES ""`, `FILES "data/"`)
+lists every entry, as `FILES` alone does. `KILL` with a pattern removes
+every file that matches.
 `FILES` prints as the monitor's `DIR` does: the directory's absolute
 path, then one entry to a line, `<DIR>` or the size (in bytes up to
 999999, else in K, M or G to a tenth) before the name. A name too long
@@ -585,5 +604,5 @@ leaves no program at all, never half of one.
  - `'` starts a remark at the end of a statement (`10 PRINT A 'TOTAL`), as `REM` does.
  - `GO TO` and `GO SUB` may be written with any number of spaces between
    the words (GW-BASIC 3.23 takes only one in `GO SUB`).
- - `RND` is seeded with hardware entropy at cold start, so it produces a different sequence on each boot without needing a manual seed; `RND(-n)` starts a repeatable one.
+ - `RND` is seeded with hardware entropy at cold start, so it produces a different sequence on each boot without needing a manual seed; `RND(-n)` (and in dialect 5 `RANDOMIZE n`) starts a repeatable one.
  - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Type `RESET` at the monitor prompt to warm-start the interpreter while preserving program memory.

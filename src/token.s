@@ -74,6 +74,9 @@
         keyword_rts "DELETE", DELETE, TOKEN_DELETE
         keyword_rts "CONT", CONT
         keyword_rts "MERGE", MERGE
+.if DIALECT = 5
+        keyword_rts "RANDOMIZE", RANDOMIZE      ; came with BASIC-80 5.0
+.endif
 
 ; Syntax words and operators: one-byte tokens with no address. The run
 ; from + to < is FRMEVL's: + - * / ^ AND OR XOR EQV IMP MOD \ take

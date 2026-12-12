@@ -1,4 +1,5 @@
 X=RND(-1)
+#! only 5 POKE {{rnd_start}},&HC7:POKE {{rnd_start+1}},&H4F
 50 DIM B(9,9)
 100 PRINT TAB(25);"BLACKBOX"
 110 PRINT TAB(20);"CREATIVE COMPUTING"

@@ -55,13 +55,6 @@ COLD_START:
         ldx #TEMPST
         stx TEMPPT
 
-        ; Seed RNDSEED with 23 bits of OS entropy. RNDSEED is 4 bytes
-        ; of FP: exponent + 3-byte mantissa. Set exponent $80 for a
-        ; well-formed value; the RND step below normalizes. Bit 7
-        ; of mantissa byte 1 is the sign bit in storage, so use
-        ; RIA_SREG+1 there — lrand masks 0x7FFFFFFF, so that byte's
-        ; high bit is guaranteed zero (positive). The other two
-        ; bytes carry random bits with no sign-position constraint.
         ; The line editor holds 255 characters. The OS default is 254,
         ; room for a C program's newline; BASIC never stores the
         ; newline, so INBUF takes 255 and its zero.
@@ -69,17 +62,31 @@ COLD_START:
         lda #RIA_ATTR_RLN_LENGTH
         jsr ria_attr_set
 
-        lda #$80
-        sta RNDSEED
+        ; Seed RND from the OS (RIA_ATTR_LRAND, 31 random bits), so a
+        ; program that never seeds does not repeat (rnd.s).
         lda #RIA_ATTR_LRAND
         sta RIA_A
         lda #RIA_OP_ATTR_GET
         sta RIA_OP
         jsr RIA_SPIN
+.if DIALECT = 5
+        ; The top two bytes of RND's start value, which CLEARC (from
+        ; SCRTCH) puts in RNDSEED.
+        sta rnd_start
+        stx rnd_start+1
+.else
+        ; RNDSEED is 4 bytes of FP: exponent + 3-byte mantissa. Set
+        ; exponent $80 for a well-formed value; the RND step below
+        ; normalizes. Bit 7 of mantissa byte 1 is the sign bit in
+        ; storage, so use RIA_SREG+1 there: lrand masks 0x7FFFFFFF, so
+        ; that byte's high bit is zero (positive). The other two bytes
+        ; carry random bits with no sign-position constraint.
         sta RNDSEED+2
         stx RNDSEED+3
         lda RIA_SREG+1
         sta RNDSEED+1
+        lda #$80
+        sta RNDSEED
 
         ; Step the generator once (RND with a positive argument) so
         ; RNDSEED holds normalized algorithm output rather than raw
@@ -89,6 +96,7 @@ COLD_START:
         sta FAC
         stz FACSIGN
         jsr RND
+.endif
 
         stz __TXTTAB_START__  ;synthetic "previous-line terminator"
         jsr SCRTCH            ; falls through to CLEARC, which sets FRETOP

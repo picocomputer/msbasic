@@ -22,9 +22,9 @@ FOR Without NEXT
 Ok
 Unprintable error
 Ok
-WHILE without WEND
+Unprintable error
 Ok
-WEND without WHILE
+Unprintable error
 Ok
 Unprintable error
 Ok
@@ -42,7 +42,7 @@ File not found
 Ok
 Unprintable error
 Ok
-Device I/O error
+Device I/O Error
 Ok
 Device Unavailable
 Ok
@@ -58,7 +58,7 @@ Unprintable error
 Ok
 Unprintable error
 Ok
-Path/File access error
+Path/File Access Error
 Ok
 Path not found
 Ok
