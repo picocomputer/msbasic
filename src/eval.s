@@ -244,22 +244,23 @@ L2C65:
 L2C81:
         ldx     CPRTYP
         bne     FRM_RELATIONAL
-        bcs     L2D02
+        jcs     L2D02
         adc     #TOKEN_GREATER-TOKEN_PLUS
-        bcc     L2D02
-        adc     VALTYP
-        bne     L2C92
+        jcc     L2D02
+        tax                     ; A: the operator, 0 for +; + after a
+        bne     L2C92           ; string joins strings
+        bit     VALTYP
+        bpl     L2C92
         jmp     CAT
 L2C92:
-        adc     #$FF
-        sta     INDEX
+        sta     INDEX           ; MATHTBL's entry: 3 bytes each
         asl     a
-        adc     INDEX
+        adc     INDEX           ; (C=0 from the asl)
         tay
 FRM_PRECEDENCE_TEST:
         pla
         cmp     MATHTBL,y
-        bcs     FRM_PERFORM1
+        jcs     FRM_PERFORM1
 chknum_left:
         jsr     chk_left
 L2CA2:
@@ -276,7 +277,7 @@ L2CA4:
 .if DIALECT = 5
         jmp     perform_stacked
 .else
-        bne     FRM_PERFORM2
+        jne     FRM_PERFORM2
 .endif
 
 ; ----------------------------------------------------------------------------
@@ -297,7 +298,7 @@ PREFNC:
         cmp     MATHTBL,y
 .if DIALECT = 5
         bcc     chknum_left     ; the left operand of the next operator
-        bcs     perform_stacked ; the right operand of the stacked one
+        jcs     perform_stacked ; the right operand of the stacked one
 .else
         bcs     FRM_PERFORM2
         bcc     L2CA2
@@ -324,7 +325,40 @@ FRM_RECURSE:
 ;     3, FROM "FOR"
 ; ----------------------------------------------------------------------------
 FRM_STACK1:
+.if DOUBLES
+        ; A double's low bytes go first, under the sign and the single's
+        ; bytes FRM_STACK2 and FRM_STACK3 push (FOR pushes only singles),
+        ; and the sign byte has bit 6 set for it: a single takes no more
+        ; room than in the S builds. FRM_PERFORM2 takes them back to ARG
+        ; and ARGTYP.
+        lda     VALTYP
+        cmp     #VT_DBL
+        bne     @sng
+        pla
+        sta     INDEX
+        pla
+        sta     INDEX+1
+        lda     FAC+7
+        pha
+        lda     FAC+6
+        pha
+        lda     FAC+5
+        pha
+        lda     FAC+4
+        pha
+        lda     INDEX+1
+        pha
+        lda     INDEX
+        pha
         lda     FACSIGN
+        ora     #$40
+        bra     @sign
+@sng:   lda     FACSIGN
+        and     #$BF
+@sign:
+.else
+        lda     FACSIGN
+.endif
         ldx     MATHTBL,y
 
 ; ----------------------------------------------------------------------------
@@ -392,6 +426,24 @@ FRM_PERFORM2:
         sta     ARG+3
         pla
         sta     ARGSIGN
+.if DOUBLES
+        stz     ARGTYP
+        and     #$40            ; a double (FRM_STACK1): its low bytes
+        beq     :+
+        pla
+        sta     ARG+4
+        pla
+        sta     ARG+5
+        pla
+        sta     ARG+6
+        pla
+        sta     ARG+7
+        lda     #VT_DBL
+        sta     ARGTYP
+        lda     #$40
+        trb     ARGSIGN
+:       lda     ARGSIGN
+.endif
         eor     FACSIGN
         sta     SGNCPR
 EXIT:
@@ -426,10 +478,12 @@ FRM_ELEMENT_GOT:                ; entry with the first character got and
 L2D36:                          ; a number the cruncher kept as typed: the
         ldx     #FM_PROG        ; number reader gives its error (1E39,
         jsr     FIN             ; &H10000 Overflow; &O8 Syntax error)
+.if !DOUBLES
         jsr     CHRGOT          ; no D exponents without doubles: 1D2
         cmp     #'D'            ; is a Syntax error, not 1 and D2
-        beq     SYNERR          ; (decision "Four dialects; number types").
-        rts                     ; The D builds read them in step 7.
+        beq     SYNERR          ; (decision "D exponents")
+.endif
+        rts
 L2D39:
         beq     MOERR           ; the statement ends where an operand
         jsr     ISLETC          ; should be (GW-BASIC's MOERR)
@@ -560,6 +614,10 @@ L2DB1:
         txa
         jmp     GIVAYF
 L2DC2:
+.if DOUBLES
+        cpx     #VN_DBL
+        jeq     dload_fac       ; a double variable
+.endif
         jmp     LOAD_FAC_FROM_YA
 
 ; ----------------------------------------------------------------------------
@@ -572,11 +630,25 @@ ERR_FN:
 L2D7C:
         cmp     #OCTCON         ; a number in binary (defines.s), or a
         jcc     PARCHK          ; line number (IF ERL=100)
-        cmp     #SNGCON+1
+        cmp     #CON_LAST+1
         jcs     PARCHK
 ; CONST_EL — the number whose code is A, at TXTPTR: into FAC, then
 ; CHRGET after its bytes.
 CONST_EL:
+.if DOUBLES
+        cmp     #DBLCON
+        bne     :+
+        lda     TXTPTR          ; a double: its 8 bytes, packed
+        ldy     TXTPTR+1
+        inc     a
+        bne     @dbl
+        iny
+@dbl:   jsr     dload_fac
+        ldy     #BYTES_DBL
+        jsr     ADDON
+        jmp     CHRGET
+:
+.endif
         cmp     #SNGCON
         beq     @sng
         ldx     #0              ; X: the high byte
@@ -667,23 +739,37 @@ L2DEF:
         pla
         tay
 L2DF4:
+.if DOUBLES
+        ; A double argument: INT, ABS, FIX, CDBL, STR$ and MKD$ take it
+        ; as it is; SQR to ATN, CSNG and MKS$ the nearest single; the
+        ; rest, which want a whole number, a single rounded to odd, so
+        ; theirs is the double's (FRCSNG, FRCSNGI).
+        cpy     #<(TOKEN_SQR*2)
+        bcc     @keep
+        cpy     #<(TOKEN_SGN*2)
+        bcs     @odd
+        jsr     FRCSNG
+        bra     @keep
+@odd:   jsr     FRCSNGI
+@keep:
+.endif
 .if DIALECT = 5
         lda     #$01            ; a function prints one overflow message
         sta     ovf_mode        ; at most, as GW-BASIC's dispatch has it;
                                 ; FRMEVL clears it after (string functions
                                 ; return straight there)
 .endif
-        lda     UNFNC-TOKEN_SGN-TOKEN_SGN+$100,y
+        lda     UNFNC-TOKEN_FN1-TOKEN_FN1+$100,y
         sta     JMPADRS+1
-        lda     UNFNC-TOKEN_SGN-TOKEN_SGN+$101,y
+        lda     UNFNC-TOKEN_FN1-TOKEN_FN1+$101,y
         sta     JMPADRS+2
         jsr     JMPADRS
         jmp     CHKNUM
 unary_self:             ; A: the character after the name
         ply
-        ldx     UNFNC-TOKEN_SGN-TOKEN_SGN+$100,y
+        ldx     UNFNC-TOKEN_FN1-TOKEN_FN1+$100,y
         stx     JMPADRS+1
-        ldx     UNFNC-TOKEN_SGN-TOKEN_SGN+$101,y
+        ldx     UNFNC-TOKEN_FN1-TOKEN_FN1+$101,y
         stx     JMPADRS+2
         jmp     JMPADRS
 
@@ -893,6 +979,13 @@ MOD_OP:
 RELOPS:
         jsr     CHKVAL
         bcs     STRCMP
+.if DOUBLES
+        jsr     dbl_relop       ; either a double: compared as doubles
+        bcc     :+
+        tax
+        jmp     NUMCMP
+:
+.endif
         lda     ARGSIGN
         ora     #$7F
         and     ARG+1

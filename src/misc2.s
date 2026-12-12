@@ -155,7 +155,8 @@ FNC:
 ; ----------------------------------------------------------------------------
 ; A CALL OF A USER FUNCTION (FRM_ELEMENT). The arguments are worked out
 ; first, each in the caller's place and made its parameter's type, and
-; put on the stack, 7 bytes each: a link, the parameter's name (typed by
+; put on the stack, FN_ENTRY bytes each (7; 11 in the D builds, for a
+; double): a link, the parameter's name (typed by
 ; the DEF table now, as GW-BASIC's call does) and its value, laid out as
 ; a variable's. Then the formula runs with those entries as the
 ; parameters: PTRGET looks there first (var.s), as GW-BASIC's looks in
@@ -192,7 +193,7 @@ L31F3:
         cmp     #'('
         jne     @bind           ; no parameters
         jsr     SYNCHR          ; the caller's "("
-@arg:   lda     #$07
+@arg:   lda     #FN_ENTRY
         jsr     CHKMEM
         lda     TXTPTR          ; the parameter
         sta     fn_c
@@ -218,7 +219,7 @@ L31F3:
         lda     VARNAM+1
         pha
         lda     VALTYP          ; its kind: $FF string, $80 integer,
-        ora     VALTYP+1        ; 0 single
+        ora     VALTYP+1        ; VN_DBL double, 0 single
         pha
         lda     fn_c            ; the argument
         sta     TXTPTR
@@ -239,8 +240,25 @@ L31F3:
         sta     fn_n
         txa
         bmi     @notsng
-        jsr     CHKNUM          ; single: packed, as in a variable
-        jsr     ROUND_FAC
+        jsr     CHKNUM
+.if DOUBLES
+        cpx     #VN_DBL
+        bne     @sng
+        jsr     CDBLF           ; double: its last 4 bytes, then as a
+        lda     FAC+7           ; single's
+        pha
+        lda     FAC+6
+        pha
+        lda     FAC+5
+        pha
+        lda     FAC+4
+        pha
+        bra     @pack
+@sng:   jsr     FRCSNG
+        jsr     fn_pad
+@pack:
+.endif
+        jsr     ROUND_FAC       ; single: packed, as in a variable
         lda     FAC+3
         pha
         lda     FAC+2
@@ -256,6 +274,9 @@ L31F3:
         beq     @str
         jsr     CHKNUM          ; integer: Overflow out of range
         jsr     FRCINT
+.if DOUBLES
+        jsr     fn_pad
+.endif
         lda     #$00
         pha
         pha
@@ -276,6 +297,9 @@ L31F3:
         sta     FORPNT
         pla
         sta     FORPNT+1
+.if DOUBLES
+        jsr     fn_pad
+.endif
         lda     #$00
         pha
         lda     fn_sdsc+2
@@ -329,7 +353,7 @@ L31F3:
         beq     @temps
 :       txa
         clc
-        adc     #$07
+        adc     #FN_ENTRY
         tax
         dey
         bne     :-
@@ -381,7 +405,7 @@ L31F3:
         sta     FNSTK
         txa
         clc
-        adc     #$07
+        adc     #FN_ENTRY
         tax
         dey
         bne     :-
@@ -393,11 +417,37 @@ L31F3:
         pla
         jsr     CHKNUM
         tax
-        bpl     @rts
-        jsr     FRCINT          ; an integer function
+        bmi     @ires
+.if DOUBLES
+        cpx     #VN_DBL
+        jeq     CDBLF           ; a double function
+        jmp     FRCSNG          ; a single one
+.else
+        rts
+.endif
+@ires:  jsr     FRCINT          ; an integer function
         lda     FAC_LAST-1
         ldy     FAC_LAST
         jmp     GIVAYF
 @sres:  pla
         jmp     CHKSTR
-@rts:   rts
+
+.if DOUBLES
+; fn_pad — 4 bytes of 0 on the stack under the caller's return: an FN
+; entry's value is a double's 8 bytes, and a single's, integer's or
+; string's takes 4. A kept.
+fn_pad:
+        sta     fn_t
+        ply                     ; the return
+        plx
+        lda     #0
+        pha
+        pha
+        pha
+        pha
+        phx
+        phy
+        lda     fn_t
+        rts
+fn_t:   .res    1
+.endif

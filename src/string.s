@@ -6,7 +6,7 @@
 STR:
         jsr     CHKNUM
         ldy     #$00
-        jsr     FOUT1
+        jsr     FOUT1V
         pla
         pla
 LD353:
@@ -263,6 +263,16 @@ L3352:
         cmp     ARYTAB
         beq     L335F
 L335A:
+.if DOUBLES
+        lda     (INDEX)         ; this one's size: a double's is 4 bytes
+        and     #$A0            ; more
+        eor     #VN_DBL
+        beq     :+
+        lda     #BYTES_PER_VARIABLE
+        .byte   $2C             ; BIT abs: skip the next lda
+:       lda     #BYTES_PER_VARIABLE+BYTES_DBL-BYTES_FP
+        sta     DSCLEN
+.endif
         jsr     CHECK_SIMPLE_VARIABLE
         beq     L3352
 L335F:
@@ -775,12 +785,8 @@ L35C4:
         lda     DEST+1
         sta     val_end+1
         jsr     CHRGOT
-.if DIALECT = 5 && DOUBLES
-        ldx     #FM_VAL|FM_D
-.else
-        ldx     #FM_VAL
-.endif
-        jsr     FIN
+        ldx     #FM_VAL|FM_DBL  ; a double in the D builds, unless it has
+        jsr     FIN             ; a "!" (GW-BASIC 3.23's VAL)
         lda     val_byte
         sta     (val_end)
         stz     val_end+1

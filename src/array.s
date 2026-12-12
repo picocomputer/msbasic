@@ -44,6 +44,9 @@ MAKINT:
 ; and FRCINT are the same: RNDINT.
 ; RNDINT: the rounding conversion in both dialects; MKI$ uses it, as file
 ; I/O is one implementation in both (GW-BASIC 3.23).
+; In the D builds a double in FAC (VALTYP VT_DBL) is first made a single
+; rounded to odd (FRCSNGI), which gives the same whole number as the
+; double itself: 2.4999999999# is 2, not the single 2.5's 3.
 ; MKINT: the same, then "Illegal function call" if negative.
 ; FITINT, FITRND: the conversion without the error: C=1 when out of range
 ; (FAC is then lost), else C=0. Keyboard INPUT uses it to ask again.
@@ -65,6 +68,9 @@ FRCINT:
         jmp     ERROR
 :       rts
 FITINT:
+.if DOUBLES
+        jsr     FRCSNGI         ; a double: as its single rounded to odd
+.endif
         lda     FAC
         cmp     #$90
         bcc     @fit            ; under 32768 in size
@@ -97,6 +103,9 @@ RNDINT:
         jmp     ERROR
 :       rts
 FITRND:
+.if DOUBLES
+        jsr     FRCSNGI         ; a double: as its single rounded to odd
+.endif
         lda     FAC
         cmp     #$80
         bcs     @half           ; 0.5 or more in size
@@ -202,7 +211,7 @@ L2FDE:
         sta     VALTYP
         pla
         sta     VALTYP+1
-        and     #$7F
+        and     #$5F            ; (the type's bits: $80, VN_DBL)
         sta     DIMFLG
         jsr     find_array
         bcs     USE_OLD_ARRAY
@@ -287,9 +296,9 @@ MAKE_NEW_ARRAY:
         sta     STRNG2+1
         ; Element size: BYTES_FP for a number, one less for a
         ; string (VARNAM+1 bit 7) = 3, one less again for an integer
-        ; (VARNAM bit 7 too) = 2.
+        ; (VARNAM bit 7 too) = 2; a double's 8 (VN_DBL in VARNAM).
         .assert BYTES_FP = 4, error, "array element sizes assume 4-byte numbers"
-        ldx     #BYTES_FP
+        jsr     ary_size
         lda     VARNAM
         sta     (LOWTR),y
         bpl     L3078
@@ -420,7 +429,7 @@ L3124:
         dec     EOLPNTR
         bne     L30F6
         sta     STRNG2+1
-        ldx     #BYTES_FP
+        jsr     ary_size
         lda     VARNAM
         bpl     L3135
         dex
@@ -441,6 +450,21 @@ L313B:
         tay
         lda     VARPNT
 RTS9:
+        rts
+
+; ary_size — X = BYTES_FP, or a double's 8 (VN_DBL in VARNAM, not bit 7).
+; A, Y kept.
+ary_size:
+        ldx     #BYTES_FP
+.if DOUBLES
+        pha
+        lda     VARNAM
+        and     #$A0
+        cmp     #VN_DBL
+        bne     :+
+        ldx     #BYTES_DBL
+:       pla
+.endif
         rts
 
 ; ----------------------------------------------------------------------------

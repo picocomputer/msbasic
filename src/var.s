@@ -58,14 +58,16 @@ L2ECE:
         jsr     ISLETC
         bcs     L2ECE
 L2ED8:
-        ; The type: the suffix (! $ %), else the default the DEF table
-        ; holds for the first letter (DEFINT, DEFSNG, DEFSTR; the Altair
-        ; 4.0 manual and GW-BASIC). An explicit suffix always wins.
+        ; The type: the suffix (! $ %, and # in the D builds), else the
+        ; default the DEF table holds for the first letter (DEFINT,
+        ; DEFSNG, DEFSTR, DEFDBL; the Altair 4.0 manual and GW-BASIC). An
+        ; explicit suffix always wins.
         ; Names are kept as before: an integer has bit 7 set in both
-        ; bytes, a string in the second. A function's name (SUBFLG bit
-        ; 6, from FNC) has bit 7 set in the first byte, and bit 5 there
-        ; for a string or integer function, so it is never taken for a
-        ; variable, and GARBAG passes it by.
+        ; bytes, a string in the second, a double VN_DBL in the first. A
+        ; function's name (SUBFLG bit 6, from FNC) has bit 7 set in the
+        ; first byte, and bit 5 there for a string or integer function,
+        ; bit 7 in the second for a string or double one, so it is never
+        ; taken for a variable, and GARBAG passes it by.
         ldy     #$00            ; Y=0: a suffix to step over
         cmp     #'!'
         beq     @single
@@ -73,13 +75,28 @@ L2ED8:
         beq     @typed
         cmp     #'%'
         beq     @typed
+.if DOUBLES
+        cmp     #'#'
+        beq     @typed
+.endif
         lda     VARNAM
         and     #$1F
         tay
-        lda     DEFTBL-1,y      ; '$', '%' or 0
+        lda     DEFTBL-1,y      ; '$', '%', '#' or 0
         ldy     #$FF            ; no suffix in the text
 @typed: cmp     #'$'
         beq     @str
+.if DOUBLES
+        cmp     #'#'
+        bne     @notdbl
+        lda     #VN_DBL
+        sta     VALTYP+1
+        bit     SUBFLG
+        bvs     @second         ; a double function
+        tsb     VARNAM          ; a double variable
+        bra     @single
+@notdbl:
+.endif
         cmp     #'%'
         bne     @single
         lda     #$80
@@ -138,7 +155,7 @@ L2F05:
         jeq     fn_param
 :       txa
         clc
-        adc     #$07
+        adc     #FN_ENTRY
         tax
         dey
         bne     :--
@@ -164,9 +181,20 @@ L2F1B:
         beq     SET_VARPNT_AND_YA
         dey
 L2F29:
+.if DOUBLES
+        lda     (LOWTR),y       ; this one's size (Y=0): a double's is
+        and     #$A0            ; 4 bytes more
+        eor     #VN_DBL
+        beq     :+
+        lda     #BYTES_PER_VARIABLE
+        .byte   $2C             ; BIT abs: skip the next lda
+:       lda     #BYTES_PER_VARIABLE+BYTES_DBL-BYTES_FP
         clc
-        lda     LOWTR
-        adc     #BYTES_PER_VARIABLE
+.else
+        clc
+        lda     #BYTES_PER_VARIABLE
+.endif
+        adc     LOWTR
         bcc     L2F11
         inx
         bne     L2F0F
@@ -210,6 +238,15 @@ LD015:
 ; ENTER 6-BYTE VARIABLE DATA IN THE HOLE
 ; ----------------------------------------------------------------------------
 MAKENEWVARIABLE:
+.if DOUBLES
+        ldx     #BYTES_PER_VARIABLE     ; its size: a double's is 4
+        lda     VARNAM                  ; bytes more
+        and     #$A0
+        cmp     #VN_DBL
+        bne     :+
+        ldx     #BYTES_PER_VARIABLE+BYTES_DBL-BYTES_FP
+:       stx     var_new
+.endif
         lda     ARYTAB
         ldy     ARYTAB+1
         sta     LOWTR
@@ -219,7 +256,11 @@ MAKENEWVARIABLE:
         sta     HIGHTR
         sty     HIGHTR+1
         clc
+.if DOUBLES
+        adc     var_new
+.else
         adc     #BYTES_PER_VARIABLE
+.endif
         bcc     L2F68
         iny
 L2F68:
@@ -237,7 +278,14 @@ L2F68:
         iny
         lda     VARNAM+1
         sta     (LOWTR),y
-        lda     #$00
+        lda     #$00            ; its value 0
+.if DOUBLES
+        iny
+:       sta     (LOWTR),y
+        iny
+        cpy     var_new
+        bne     :-
+.else
         iny
         sta     (LOWTR),y
         iny
@@ -246,6 +294,7 @@ L2F68:
         sta     (LOWTR),y
         iny
         sta     (LOWTR),y
+.endif
 
 ; ----------------------------------------------------------------------------
 ; PUT ADDRESS OF VALUE OF VARIABLE IN VARPNT AND Y,A
@@ -269,7 +318,8 @@ fn_param:
         bra     L2F9E
 
 ; ----------------------------------------------------------------------------
-; "DEFINT", "DEFSNG", "DEFSTR" STATEMENTS: DEFxxx r[,r...], r a letter
+; "DEFINT", "DEFSNG", "DEFSTR", "DEFDBL" (THE D BUILDS) STATEMENTS:
+; DEFxxx r[,r...], r a letter
 ; or a range of letters A-Z. They set the type a name with no suffix
 ; has, by its first letter (Altair 4.0 manual, "The table of types";
 ; GW-BASIC's DEFCON, GWMAIN.ASM 1872-1920: a range that runs backward,
@@ -277,6 +327,11 @@ fn_param:
 ; program set every letter back to single precision (CLEARC, as
 ; GW-BASIC's, BIMISC.ASM 205-228).
 ; ----------------------------------------------------------------------------
+.if DOUBLES
+DEFDBL:
+        lda     #'#'
+        .byte   $2C
+.endif
 DEFSTR:
         lda     #'$'
         .byte   $2C
@@ -372,7 +427,15 @@ SWAP:
         bit     VALTYP+1
         bpl     :+
         ldy     #1              ; an integer: 2
-:       bit     VALTYP
+:
+.if DOUBLES
+        lda     VALTYP+1
+        cmp     #VN_DBL
+        bne     :+
+        ldy     #BYTES_DBL-1    ; a double: 8
+:
+.endif
+        bit     VALTYP
         bpl     @swap
         ldy     #2              ; a string's descriptor: 3
 @swap:  lda     (INDEX),y
@@ -466,5 +529,9 @@ trace_line:
         lda     #']'
         jmp     OUTDO
 
-; The default type of each letter: 0 single, '%' integer, '$' string.
+; The default type of each letter: 0 single, '%' integer, '$' string,
+; '#' double.
 DEFTBL: .res    26
+.if DOUBLES
+var_new:        .res    1       ; a new simple variable's size
+.endif

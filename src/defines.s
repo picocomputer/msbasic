@@ -52,14 +52,21 @@ RB_FD               := $FF
 ; is read decides the few things that differ.
 FM_VAL              := $80  ; VAL: tab and line feed are blanks too, and
                             ; a number ended by byte 28, 29 or 31 is 0
-.if DOUBLES
-FM_D                := $40  ; D or d is an exponent letter, as E or e
-.else
-FM_D                := 0    ; a build without doubles reads a D exponent
-                            ; nowhere (decision "D exponents")
-.endif
+FM_ODD              := $40  ; for an integer variable: a single is rounded
+                            ; to odd, so the variable's own rounding then
+                            ; works on what was typed (rounding once)
 FM_PROG             := $20  ; program text: a space ends the number
                             ; (decision "Spaces end names and numbers")
+.if DOUBLES
+FM_DBL              := $10  ; a number with no "!" is a double (VAL, and
+                            ; a double variable's READ and INPUT), as
+                            ; GW-BASIC's FIN reads them
+FM_SNG              := $08  ; for a single variable: a single, whatever
+                            ; was typed, so it is rounded once
+.else
+FM_DBL              := 0
+FM_SNG              := 0
+.endif
 
 ; CR/LF are universal ASCII
 CR                  := 13
@@ -84,12 +91,38 @@ INT1CON             := $0F
 DIGCON              := $11      ; $11 to $1A: 0 to 9
 INTCON              := $1C
 SNGCON              := $1D
+DBLCON              := $1F      ; the D builds: a double, its 8 bytes
+.if DOUBLES
+CON_LAST            := DBLCON   ; the last code
+.else
+CON_LAST            := SNGCON
+.endif
 
 ; Floating point and var size in bytes. A number is 4 bytes: an
 ; exponent byte and a 24-bit mantissa whose top bit holds the sign
 ; when stored (Microsoft's 6-digit format, upstream CONFIG_SMALL).
+; The D builds add doubles, 8 bytes: the same exponent byte and a 56-bit
+; mantissa (GW-BASIC's double, 16 digits), laid out the same way, so a
+; double's first 4 bytes are the single it starts with. Unpacked in FAC
+; and ARG, the 4 bytes more follow FAC+3 and ARG+3 (zeropage.s).
 BYTES_FP            := 4
-BYTES_PER_VARIABLE  := BYTES_FP + 2
+BYTES_DBL           := 8
+.if DOUBLES
+BYTES_VAL           := BYTES_DBL    ; the most a value takes
+.else
+BYTES_VAL           := BYTES_FP
+.endif
+BYTES_PER_VARIABLE  := BYTES_FP + 2 ; a simple variable: its name and
+                                    ; value (a double's: 4 bytes more)
+FN_ENTRY            := BYTES_VAL + 3 ; an FN parameter on the stack (misc2.s)
+
+; The types. VALTYP holds an expression's: $FF a string, 0 a single,
+; VT_DBL a double (the D builds). PTRGET leaves a variable's in VALTYP
+; ($FF a string) and VALTYP+1: $80 an integer, VN_DBL a double, 0 a
+; single. A name's bytes show its type (var.s): an integer has bit 7 set
+; in both, a string in the second, a double VN_DBL in the first.
+VT_DBL              := $40
+VN_DBL              := $20
 
 ; String temporaries: the descriptors a formula holds while it runs.
 ; A function that ignores its string argument, such as POS("A"), never

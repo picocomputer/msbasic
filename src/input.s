@@ -173,23 +173,35 @@ inp_check:
         bcc     :-                      ; PTRGET
         jsr     ISLETC
         bcs     :-
-        ldx     #$FF                    ; X: $FF a string, $40 an
-        cmp     #'$'                    ; integer, 0 another number
-        beq     @suffix
-        ldx     #$40
+        ldx     #$FF                    ; X: $FF a string, else FIN's mode:
+        cmp     #'$'                    ; FM_ODD an integer, FM_DBL a
+        beq     @suffix                 ; double, FM_SNG a single
+        ldx     #FM_ODD
         cmp     #'%'
         beq     @suffix
-        ldx     #0
+.if DOUBLES
+        ldx     #FM_DBL
+        cmp     #'#'
+        beq     @suffix
+.endif
+        ldx     #FM_SNG
         cmp     #'!'
         beq     @suffix
         lda     DEFTBL-1,y              ; no suffix after all
         cmp     #'$'
         bne     :+
-        dex
+        ldx     #$FF
 :       cmp     #'%'
         bne     :+
-        ldx     #$40
-:       jsr     CHRGOT
+        ldx     #FM_ODD
+:
+.if DOUBLES
+        cmp     #'#'
+        bne     :+
+        ldx     #FM_DBL
+:
+.endif
+        jsr     CHRGOT
         bra     @paren
 @suffix:
         jsr     CHRGET
@@ -264,7 +276,7 @@ inp_check:
         inx                             ; &H or &O unwind to RESPERR (A
         inx                             ; and C are kept for FIN). SP is
         stx     input_fin_sp            ; never 0: the GOSUB and FOR
-        ldx     #FM_D                   ; checks keep stack headroom
+        ldx     @kind                   ; checks keep stack headroom
         jsr     FIN
         jsr     CHRGOT                  ; a bad number (12%, 40000X) asks
         beq     :+                      ; again before the range check,
@@ -272,6 +284,7 @@ inp_check:
         bne     @redo                   ; PC-BASIC's INPUT
 :       bit     @kind                   ; an integer out of range: the
         bvc     @ok                     ; same, before anything is assigned
+        .assert FM_ODD = $40, error, "inp_check: bit tests FM_ODD as V"
         jsr     ROUND_FAC
         jsr     FITINT
         jcs     OVERFLOW
@@ -379,15 +392,14 @@ L2B34:
         ; CHRGET's char and C its "C=0 iff digit" signal, which FIN
         ; needs. For INPUT, inp_check has read this item already, with
         ; a too-big number and an integer out of range asking again, so
-        ; neither happens here. READ keeps the errors. In the D builds
-        ; D is an exponent in INPUT, and in dialect 5's READ.
-        ldx     #FM_D
-.if DIALECT = 4 && DOUBLES
-        bit     INPUTFLG                ; $98: READ
-        bpl     :+
-        ldx     #0
-:
-.endif
+        ; neither happens here. READ keeps the errors. The number is read
+        ; as the variable takes it (var_fin_mode).
+        php
+        pha
+        lda     VALTYP+1
+        jsr     var_fin_mode
+        pla
+        plp
         jsr     FIN
         lda     VALTYP+1
         jsr     LET2

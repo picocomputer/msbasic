@@ -32,9 +32,16 @@
 ; In dialect 5, _ prints the next character as it is (BASIC-80 5.0). In
 ; dialect 4, & and _ are ordinary characters (decision "USING ! \ \ &").
 ;
-; Numbers have 6 digits (singles); more places are printed as 0.
+; Numbers have 6 digits (singles), 16 in the D builds' doubles (GW-
+; BASIC's, with D in place of E); more places are printed as 0.
 ; ----------------------------------------------------------------------------
 
+PU_DIGITS = 6                   ; a single's digits
+.if DOUBLES
+PU_SMAX = 17                    ; a double's 16, and one a rounding adds
+.else
+PU_SMAX = PU_DIGITS
+.endif
 pu_desc:        .word   0       ; f$'s descriptor
 pu_len:         .byte   0       ; LEN(f$)
 pu_cnt:         .byte   0       ; characters of f$ still to scan
@@ -55,7 +62,7 @@ pu_d:           .byte   0       ; digits after the point
 pu_al:          .byte   0       ; its scale: the number is FAC*10^pu_al
 pu_sh:          .byte   0       ; digits divided off before rounding
 pu_m:           .res    3       ; the digits as an integer, high first
-pu_s:           .res    6       ; and as characters,
+pu_s:           .res    PU_SMAX ; and as characters,
 pu_l:           .byte   0       ;   this many
 pu_lz:          .byte   0       ; zeros before them
 pu_ni:          .byte   0       ; digits before the point
@@ -63,7 +70,10 @@ pu_np:          .byte   0       ; E form: the field's places for them
 pu_x:           .byte   0       ; E form: the exponent
 pu_neg:         .byte   0       ; bit 7: the number is negative
 pu_k:           .res    2
-PU_DIGITS = 6                   ; a number's digits (a single's)
+pu_nd:          .byte   0       ; the number's digits: 6, or 16
+.if DOUBLES
+pu_dbl:         .byte   0       ; bit 7: the number is a double
+.endif
 PU_BUF = 32
 pu_buf:         .res    PU_BUF  ; the part before the point, built back
                                 ; from its end
@@ -398,6 +408,17 @@ pu_lit:
 ; not fit, a % goes before it ($PUFXE).
 ; ----------------------------------------------------------------------------
 pu_number:
+        lda     #PU_DIGITS
+.if DOUBLES
+        stz     pu_dbl
+        ldx     VALTYP
+        cpx     #VT_DBL
+        bne     :+
+        dec     pu_dbl
+        lda     #16
+:
+.endif
+        sta     pu_nd
         ldx     #' '
         lda     pu_flags
         and     #$08
@@ -429,15 +450,25 @@ pu_number:
         lda     pu_flags
         lsr     a
         bcs     @scale          ; E form
+.if DOUBLES
+        bit     pu_dbl
+        bpl     :+
+        lda     #<DCON_1E16     ; (a double against a double's 10^16)
+        ldy     #>DCON_1E16
+        jsr     dload_arg
+        jsr     dcmp
+        bra     @c16
+:
+.endif
         lda     #<CON_1E16      ; 10^16 or more: % and the number as
         ldy     #>CON_1E16      ; PRINT has it ($PUF)
         jsr     FCOMP
-        bmi     @scale
+@c16:   bmi     @scale
         lda     #'%'
         jsr     OUTDO
         lda     pu_neg
         sta     FACSIGN
-        jsr     FOUT
+        jsr     FOUTV
         sta     INDEX
         sty     INDEX+1
         ldy     #0
@@ -450,9 +481,19 @@ pu_number:
 
 @scale: lda     FAC
         jeq     @zero
+.if DOUBLES
+        bit     pu_dbl          ; a double: its digits as PRINT has them
+        bpl     :+              ; (dfo_digits16): FAC is
+        jsr     dfo_digits16    ; d1...d16*10^(K-16)
+        lda     dfo_k
+        sec
+        sbc     #16
+        bra     @al
+:
+.endif
         jsr     FOUT_SCALE      ; as FOUT scales, so the digits are PRINT's
         lda     INDX
-        sta     pu_al
+@al:    sta     pu_al
         lda     pu_flags
         lsr     a
         bcs     @sci
@@ -469,14 +510,19 @@ pu_number:
         clc
         adc     pu_d
         sec
-        sbc     #PU_DIGITS
-        bcs     @round          ; 6 or more: all of them
+        sbc     pu_nd
+        bcs     @round          ; 6 (16) or more: all of them
         eor     #$FF
         inc     a
         sta     pu_sh
-@round: lda     pu_sh
-        cmp     #7
-        bcs     @digits         ; all divided off: 0
+@round:
+.if DOUBLES
+        bit     pu_dbl
+        jmi     @dround
+.endif
+        lda     pu_sh
+        cmp     #PU_DIGITS+1
+        bcs     @sdig           ; all divided off: 0
         sta     pu_k
         tax
         beq     :++
@@ -491,54 +537,36 @@ pu_number:
         sta     pu_m+1
         lda     FAC+3
         sta     pu_m+2
-        lda     pu_flags
-        lsr     a
+@sdig:  jsr     pu_dig
+@got:   lda     pu_flags        ; E form: the exponent, for the digits
+        lsr     a               ; all after the point,
         bcc     @digits
-        lda     pu_al           ; E form: the exponent, for the digits
-        clc                     ; all after the point,
-        adc     #PU_DIGITS
+        lda     pu_al
+        clc
+        adc     pu_nd
         sta     pu_x
-        lda     pu_sh           ; then one more when rounding made a digit
-        beq     @expo           ; more ($PUFE): 10^(6-pu_sh)
-        asl     a
-        adc     pu_sh
-        tax                     ; 3*pu_sh
-        sec
-        lda     pu_m+2
-        sbc     pu_pow-3+2,x
-        lda     pu_m+1
-        sbc     pu_pow-3+1,x
-        lda     pu_m
-        sbc     pu_pow-3,x
-        bcc     @expo
+        lda     pu_nd           ; then one more when rounding made a
+        sec                     ; digit more ($PUFE): 10^(6-pu_sh) or
+        sbc     pu_sh           ; more, one digit dropped
+        cmp     pu_l
+        bcs     @expo
         inc     pu_x
-        stz     pu_m            ; 10^(5-pu_sh)
-        stz     pu_m+1
-        stz     pu_m+2
-        cpx     #PU_DIGITS*3
-        beq     @expo
-        lda     pu_pow,x
-        sta     pu_m
-        lda     pu_pow+1,x
-        sta     pu_m+1
-        lda     pu_pow+2,x
-        sta     pu_m+2
+        dec     pu_l
 @expo:  lda     pu_x            ; the exponent: for pu_ni digits before
         sec                     ; the point
         sbc     pu_ni
         sta     pu_x
 @digits:
-        jsr     pu_dig
         stz     pu_lz
         lda     pu_flags
         lsr     a
-        bcs     @place          ; E form: pu_ni as worked out
+        jcs     @place          ; E form: pu_ni as worked out
         lda     pu_al           ; fixed, all before the point: the
         bmi     :+              ; digits, then pu_al zeros
         clc
         adc     pu_l
         sta     pu_ni
-        bra     @place
+        jmp     @place
 :       eor     #$FF            ; else F = -pu_al-pu_sh of them after it:
         sec                     ; zeros before them if not that many,
         sbc     pu_sh           ; and the rest before it
@@ -554,6 +582,50 @@ pu_number:
         inc     a
 :       sta     pu_ni
         bra     @place
+.if DOUBLES
+        ; A double's digits, rounded at the place the field ends (half
+        ; up, as $PUF adds a half): 16-pu_sh of them, from PRINT's 16
+        ; (dfo_digits16); a carry is a 1 and zeros.
+@dround:
+        lda     #16
+        sec
+        sbc     pu_sh
+        bcc     @dz             ; all divided off: 0
+        sta     pu_k            ; the digits kept
+        ldy     #0
+:       cpy     pu_k
+        beq     :+
+        lda     dfo_d,y
+        ora     #'0'
+        sta     pu_s,y
+        iny
+        bra     :-
+:       sty     pu_l
+        lda     dfo_d,y         ; the next one rounds
+        cmp     #5
+        jcc     @got
+:       dey                     ; up: from the last
+        bmi     @all9
+        lda     pu_s,y
+        inc     a
+        cmp     #'9'+1
+        bcc     :+
+        lda     #'0'
+        sta     pu_s,y
+        bra     :-
+:       sta     pu_s,y
+        jmp     @got
+@all9:  ldy     pu_l            ; all 9: a 1, then pu_l zeros
+        beq     :+
+        lda     #'0'
+        sta     pu_s,y
+:       lda     #'1'
+        sta     pu_s
+        inc     pu_l
+        jmp     @got
+@dz:    stz     pu_l
+        jmp     @got
+.endif
 @zero:  stz     pu_x            ; 0: no digits ("0" before the point);
         stz     pu_l            ; E form: E+00
         stz     pu_lz
@@ -621,8 +693,9 @@ pu_number:
         lda     pu_ni
         cmp     pu_e
         bcc     @sign
-        adc     pu_d            ; C=1
-        cmp     #PU_DIGITS+1
+        clc
+        adc     pu_d
+        cmp     pu_nd
         bcs     @fill
 @sign:  lda     pu_flags        ; ** and no sign: * there
         and     #$20
@@ -648,7 +721,7 @@ pu_number:
 @fit:   lda     pu_flags
         lsr     a
         bcc     @fill
-        lda     #PU_DIGITS
+        lda     pu_nd
         sec
         sbc     pu_d
         bcc     :+              ; pu_d > PU_DIGITS
@@ -745,10 +818,16 @@ pu_number:
         iny
         dex
         bne     :-
-@ex:    lda     pu_flags        ; E+nn
+@ex:    lda     pu_flags        ; E+nn (a double's D+nn)
         lsr     a
         bcc     @tr
         lda     #'E'
+.if DOUBLES
+        bit     pu_dbl
+        bpl     :+
+        lda     #'D'
+:
+.endif
         jsr     OUTDO
         ldx     #'+'
         lda     pu_x
@@ -857,3 +936,7 @@ pu_pow: .byte   $01,$86,$A0     ; 100000
 
 CON_1E16:
         .byte   $B6,$0E,$1B,$CA
+.if DOUBLES
+DCON_1E16:
+        .byte   $B6,$0E,$1B,$C9,$BF,$04,$00,$00
+.endif

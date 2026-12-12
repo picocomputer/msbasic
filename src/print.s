@@ -30,7 +30,7 @@ print_dispatch:
         ldy #0                    ; a string: no columns after it
         bit VALTYP
         bmi @item                 ; type bit 7 set → string
-        jsr FOUT                  ; format number into string buffer
+        jsr FOUTV                 ; format number into string buffer
         jsr STRLIT                ; load descriptor for FOUT result
         ; A number always gets a space after it, even when a comma
         ; follows (GW-BASIC 3.23: "ABCDEFGHI";123,"X" puts X at column

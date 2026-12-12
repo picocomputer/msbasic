@@ -48,6 +48,9 @@ f_reclo:        .res F_MAX+1            ; random: record last read/written,
 f_rechi:        .res F_MAX+1            ;  low byte first (LOC). Sequential
 f_recbk:        .res F_MAX+1            ;  output: the OPEN's position, its
                                         ;  low 24 bits (LOC)
+.if DOUBLES
+f_rec4:         .res F_MAX+1            ; random: the record's top byte
+.endif
 f_buflo:        .res F_MAX+1            ; random: the record buffer
 f_bufhi:        .res F_MAX+1
 f_bpos:         .res F_MAX+1            ; random: where PRINT # and INPUT #
@@ -89,14 +92,19 @@ rl_hi:          .word 0                 ;  [rl_mid, rl_hi) are emptied
 rl_d:           .word 0
 rl_p:           .word 0
 rnd_put:        .byte 0                 ; bit 7: PUT, else GET
-rnd_rec:        .res 3                  ; the record number
+.if DOUBLES
+REC_BYTES       = 4                     ; a record number's bytes
+.else
+REC_BYTES       = 3
+.endif
+rnd_rec:        .res REC_BYTES          ; the record number
 rnd_cnt:        .byte 0                 ; bytes moved so far
 rnd_eof:        .byte 0                 ; GET: bit 7 when EOF is to be true
 fld_used:       .byte 0                 ; FIELD: bytes given out so far
 lset_flag:      .byte 0                 ; bit 7: LSET, else RSET
 lset_len:       .byte 0                 ; the variable's length
 lset_pad:       .byte 0                 ; spaces to add
-cv_num:         .res 4                  ; MKS$ and CVS: a packed number
+cv_num:         .res BYTES_VAL          ; MKS$, CVS, MKD$, CVD: a packed number
 
 ; ============================================================
 ; OPEN
@@ -232,6 +240,9 @@ open_go:
         stz     f_reclo,x
         stz     f_rechi,x
         stz     f_recbk,x
+.if DOUBLES
+        stz     f_rec4,x
+.endif
         jsr     f_tell                  ; a file can tell where it is;
         ldx     f_cur                   ; a device can't
         lda     #FM_DEVICE
@@ -593,7 +604,7 @@ write_item:
         jsr     FRMEVL
         bit     VALTYP
         bmi     @str
-        jsr     FOUT                    ; Y,A = the number's text
+        jsr     FOUTV                   ; Y,A = the number's text
         sta     INDEX
         sty     INDEX+1
         lda     (INDEX)
@@ -918,7 +929,12 @@ in_assign:
         lda     DEST+1
         sta     TXTPTR+1
         jsr     CHRGET
-        ldx     #FM_D                   ; 3d2 is 300 in the D builds
+        php                             ; read as the variable takes it
+        pha                             ; (3d2 is 300 in the D builds);
+        lda     VALTYP+1                ; A and C as CHRGET left them
+        jsr     var_fin_mode
+        pla
+        plp
         jsr     FIN
         jsr     POINT
         lda     VALTYP+1
@@ -1232,8 +1248,9 @@ LOC_FN:
         jmp     GIVAYF
 
 ; LOF(n): the length of a file in bytes; 0 for a device. GW-BASIC gives
-; it as a double (DSKLOF, GIODSK.ASM 116-127, sets VALTYP 8); this
-; BASIC's numbers are all singles, so lengths past 2^24 round.
+; it as a double (DSKLOF, GIODSK.ASM 116-127, sets VALTYP 8); here it is
+; a single in every build (decided with the D builds' record numbers),
+; so lengths past 2^24 round.
 LOF_FN:
         jsr     fn_file
         lda     f_mode,x
@@ -1735,8 +1752,10 @@ RSET:   clc
 ; ============================================================
 ; GET [#]n[,record] and PUT [#]n[,record] — read or write record n of
 ; a random file, from 1; with no record, the one after the last.
-; Records run to 16,777,215, as the GW-BASIC 3.2 manual has them;
-; others are "Bad record number". GET past the end of the file reads
+; Records run to 16,777,215 in the S builds, as the GW-BASIC 3.2 manual
+; has them (the largest a single holds exactly), and to 4,294,967,295
+; in the D builds, as GW-BASIC 3.23 takes them as doubles (owner review
+; of the GW 3.23 "keep" items, item 1); others are "Bad record number". GET past the end of the file reads
 ; zeros where there is nothing, as GW-BASIC (and Altair BASIC) did,
 ; and EOF is true when the record does not lie wholly inside the file,
 ; as GW-BASIC 3.23 has it; PUT leaves EOF alone. On a device the record number is not used: GET
@@ -1770,6 +1789,11 @@ PUT:    sec
         lda     f_recbk,x
         adc     #0
         sta     rnd_rec+2
+.if DOUBLES
+        lda     f_rec4,x
+        adc     #0
+        sta     rnd_rec+3
+.endif
         jcs     bad_rec
 @have:  ldx     f_cur
         stz     f_bpos,x                ; PRINT # and INPUT # start again
@@ -1783,6 +1807,10 @@ PUT:    sec
         sta     f_rechi,x
         lda     rnd_rec+2
         sta     f_recbk,x
+.if DOUBLES
+        lda     rnd_rec+3
+        sta     f_rec4,x
+.endif
         lda     f_buflo,x
         sta     DEST
         lda     f_bufhi,x
@@ -1919,9 +1947,39 @@ rnd_write:
 @done:  rts
 
 ; rec_get — rnd_rec = the record number in FAC, its fraction dropped, as
-; GW-BASIC 3.23 does (GET 1,2.9 is record 2; .9 is 0); 1 to 16,777,215,
-; else "Bad record number".
+; GW-BASIC 3.23 does (GET 1,2.9 is record 2; .9 is 0); 1 to 16,777,215
+; (the D builds: 4,294,967,295, from a double too), else "Bad record
+; number".
 rec_get:
+.if DOUBLES
+        jsr     CDBLF                   ; a single as the same double
+        lda     FACSIGN
+        jmi     bad_rec
+        lda     FAC
+        cmp     #$A1
+        jcs     bad_rec                 ; 2^32 or more
+        cmp     #$81
+        jcc     bad_rec                 ; under 1
+        ldx     #REC_BYTES-1            ; the top 32 bits of the mantissa,
+        ldy     #1                      ; shifted right till only the
+:       lda     FAC,y                   ; whole part is left
+        sta     rnd_rec,x
+        iny
+        dex
+        bpl     :-
+        lda     #$A0
+        sec
+        sbc     FAC
+        beq     @rts
+        tax
+:       lsr     rnd_rec+3
+        ror     rnd_rec+2
+        ror     rnd_rec+1
+        ror     rnd_rec
+        dex
+        bne     :-
+@rts:   rts
+.else
         lda     FACSIGN
         jmi     bad_rec
         lda     FAC
@@ -1939,6 +1997,7 @@ rec_get:
         ora     rnd_rec
         jeq     bad_rec
         rts
+.endif
 
 ; rec_offset — f_pos = (rnd_rec - 1) * file f_cur's record length; a
 ; record that ends past 2 GB (2^31 - 1, the OS's limit) is "Bad record
@@ -1954,7 +2013,14 @@ rec_offset:
         lda     rnd_rec+2
         sbc     #0
         sta     f_save+2
+.if DOUBLES
+        lda     rnd_rec+3
+        sbc     #0
+        sta     f_save+3
+        jmi     bad_rec                 ; 2^31 records before it
+.else
         stz     f_save+3
+.endif
         ldx     #3
 :       stz     f_pos,x
         dex
@@ -1973,12 +2039,19 @@ rec_offset:
         inx
         dey
         bne     :-
+        lda     f_pos+3                 ; 2^31 bytes or more
+        jmi     bad_rec
 @shift: asl     f_save
         rol     f_save+1
         rol     f_save+2
         rol     f_save+3
         lda     rnd_cnt
-        bne     @bit
+        beq     @end
+        jcs     bad_rec                 ; more to add, and it is 2^31 or
+        bit     f_save+3                ; more
+        jmi     bad_rec
+        bra     @bit
+@end:
         ldx     f_cur                   ; the record's last byte past
         lda     f_reclen,x              ; 2^31 - 1, where the OS can't
         dec     a                       ; go: "Bad record number"

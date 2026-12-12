@@ -1,0 +1,18 @@
+E FORMS 1000  1000  .001  100  5  1 
+Ok
+DOTS 5  .5  .5  12  0 
+Ok
+SPACES 1  0  1.5  0  2 
+Ok
+BARE E 1  1  2 
+Ok
+ZERO EXP 0  0 
+Ok
+Overflow
+ 1.70141E+38 
+Ok
+Overflow
+ 1.701411834604692D+38 
+Ok
+Overflow
+Ok

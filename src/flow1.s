@@ -30,10 +30,15 @@
 FOR:
         lda     #$80
         sta     SUBFLG
-.if DIALECT = 5
         jsr     PTRGET
         sta     FORPNT
         sty     FORPNT+1
+.if DOUBLES
+        lda     VALTYP+1        ; a double variable: Type mismatch, as
+        cmp     #VN_DBL         ; GW-BASIC 3.23 has it
+        jeq     L2C43
+.endif
+.if DIALECT = 5
         lda     #TOKEN_EQUAL
         jsr     SYNCHR
         lda     VALTYP          ; the start value must have the
@@ -101,7 +106,7 @@ FOR:
         lda     for_end+1
         pha
 .else
-        jsr     LET
+        jsr     LET_EQ
         jsr     GTFORPNT
         bne     L2619
         txa
@@ -413,14 +418,22 @@ go_peek:
 ; ----------------------------------------------------------------------------
 ; AN INTEGER FOR VARIABLE (Altair 3.2 supplement, "FOR LOOPS (Integer)";
 ; GW-BASIC): the limit and the step are made integers as CINT does,
-; Overflow out of range (dialect 4 floors, dialect 5 rounds).
+; Overflow out of range (dialect 4 floors, dialect 5 rounds). In the D
+; builds a single variable's are made the nearest single; a double
+; variable is Type mismatch at FOR, as GW-BASIC 3.23 has it.
 ; for_int: FAC so, when the variable at FORPNT is an integer.
 ; for_isint: N=1 when it is (bit 7 of its name's first byte). X, Y and
 ; INDEX are changed.
 ; ----------------------------------------------------------------------------
 for_int:
         jsr     for_isint
+.if DOUBLES
+        bmi     :+
+        jmp     FRCSNG          ; a single variable: the nearest single
+:
+.else
         bpl     RTS_FI
+.endif
         jsr     FRCINT
         lda     FAC_LAST-1
         ldy     FAC_LAST

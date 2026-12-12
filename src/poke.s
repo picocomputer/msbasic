@@ -27,6 +27,9 @@ COMBYTE:
 ; 65536, then FRCINT: rounded; Overflow outside -32768 to 65535.
 ; ----------------------------------------------------------------------------
 GETADR:
+.if DOUBLES
+        jsr     FRCSNGI         ; a double: as its single rounded to odd
+.endif
 .if DIALECT = 4
         lda     FACSIGN
         bpl     @pos

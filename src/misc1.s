@@ -79,6 +79,7 @@ LET:
         jsr     PTRGET
         sta     FORPNT
         sty     FORPNT+1
+LET_EQ:                         ; FOR: the variable found already
         lda     #TOKEN_EQUAL
         jsr     SYNCHR
         lda     VALTYP+1
@@ -91,6 +92,9 @@ LET:
         jsr     CHKVAL
         bne     LETSTRING
         pla
+; LET2 — FAC to the variable at FORPNT, of type A (VALTYP+1): an
+; integer by FRCINT, a single the nearest, a double (the D builds) made
+; one.
 LET2:
         bpl     L2923
         jsr     ROUND_FAC
@@ -109,7 +113,18 @@ L2923:
 ; ----------------------------------------------------------------------------
 ; REAL VARIABLE = EXPRESSION
 ; ----------------------------------------------------------------------------
+.if DOUBLES
+        cmp     #VN_DBL
+        beq     @dbl
+        jsr     FRCSNG
+.endif
         jmp     SETFOR
+.if DOUBLES
+@dbl:   jsr     CDBLF
+        ldx     FORPNT
+        ldy     FORPNT+1
+        jmp     dstore
+.endif
 LETSTRING:
         pla
 

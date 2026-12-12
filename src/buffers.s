@@ -8,7 +8,11 @@
 
 LFTAB:  .res    16                      ; per file number, its OS fd (file.s)
 FOUTBUF:
-        .res    17                      ; FOUT's text, and STR$'s
+.if DOUBLES
+        .res    25                      ; FOUT's text, and STR$'s (a
+.else                                   ; double's: DFOUT)
+        .res    17
+.endif
 INBUF1: .res    1                       ; the "," INPUT puts before a reply
 INBUF:  .res    256                     ; a line from the console or a file
 

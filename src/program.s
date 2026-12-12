@@ -847,14 +847,16 @@ kbuf_blank:
 ; in binary, in GW-BASIC's forms (GWMAIN.ASM 1292-1350): read by FIN as
 ; program text, so a space ends it; an integer 0 to 32767 with no ".",
 ; exponent or "!" (DIGCON+n, INT1CON, INTCON); &H and &O as HEXCON and
-; OCTCON; anything else a single (SNGCON). Returns X past it and Y past
-; what went in. It stays as typed (crunch_typed) when FIN can't read it
-; (1E39 and &H10000 Overflow, &O8 Syntax error: FIN's error, through
-; ERROR or OVERFLOW, comes back here by crunch_unwind, with nothing
-; printed and ERR as it was); when a D follows it (1D3: no D exponents in
-; this build, so it runs as the Syntax error it is); and when a single
-; would not list back as itself: LIST prints 6 digits, so 3.141593 stays
-; as typed, and SAVE and LOAD never change a number.
+; OCTCON; in the D builds a double as GW-BASIC 3.23 has one (more than 7
+; digits, a D exponent or a "#": DBLCON); anything else a single
+; (SNGCON). Returns X past it and Y past what went in. It stays as typed
+; (crunch_typed) when FIN can't read it (1E39 and &H10000 Overflow, &O8
+; Syntax error: FIN's error, through ERROR or OVERFLOW, comes back here
+; by crunch_unwind, with nothing printed and ERR as it was); in the S
+; builds when a D follows it (1D3: no D exponents there, so it runs as
+; the Syntax error it is); and when a single or double would not list
+; back as itself: LIST prints 6 digits of a single and 16 of a double, so
+; 3.141593 stays as typed, and SAVE and LOAD never change a number.
 ; ----------------------------------------------------------------------------
 crunch_num:
         phy
@@ -866,15 +868,21 @@ crunch_num:
         ldx     #FM_PROG
         jsr     FIN
         stz     crunch_sp
+.if !DOUBLES
         lda     (TXTPTR)                ; after it, a D or d
         ora     #$20
         cmp     #'d'
         jeq     cn_fail
+.endif
         jsr     inbuf_x
         stx     cn_end
         lda     fin_type
         bmi     @sng
         beq     @dec
+.if DOUBLES
+        cmp     #VT_DBL
+        jeq     @dbl
+.endif
         clc                             ; &H 4, &O 3: HEXCON, OCTCON
         adc     #OCTCON-3
         sta     cn_code
@@ -883,7 +891,7 @@ crunch_num:
         lda     INDEX+1
         sta     cn_val+1
         lda     #3
-        bra     @emit
+        jmp     @emit
 @dec:   lda     FAC                     ; 32768 or more: a single
         cmp     #$90
         bcs     @sng
@@ -898,15 +906,15 @@ crunch_num:
         adc     #DIGCON                 ; 0 to 9: the code alone
         sta     cn_code
         lda     #1
-        bra     @emit
+        jmp     @emit
 @int1:  lda     #INT1CON
         sta     cn_code
         lda     #2
-        bra     @emit
+        jmp     @emit
 @int2:  lda     #INTCON
         sta     cn_code
         lda     #3
-        bra     @emit
+        jmp     @emit
 @sng:   ldx     #<cn_val                ; would it list back as itself?
         ldy     #>cn_val
         jsr     STORE_FAC_AT_YX_ROUNDED
@@ -937,6 +945,33 @@ crunch_num:
 @same:  lda     #SNGCON
         sta     cn_code
         lda     #BYTES_FP+1
+.if DOUBLES
+        bra     @emit
+@dbl:   ldx     #<cn_val                ; would it list back as itself?
+        ldy     #>cn_val
+        jsr     dstore
+        ldy     #0                      ; LIST's digits, at FOUTBUF+1
+        jsr     DFOUT1
+        lda     #<FOUTBUF
+        sta     TXTPTR
+        lda     #>FOUTBUF
+        sta     TXTPTR+1
+        jsr     CHRGET
+        ldx     #FM_DBL
+        jsr     FIN
+        ldx     #<cn_t
+        ldy     #>cn_t
+        jsr     dstore
+        ldx     #BYTES_DBL-1            ; (0 is 8 zeros either way)
+:       lda     cn_val,x
+        cmp     cn_t,x
+        jne     cn_fail
+        dex
+        bpl     :-
+        lda     #DBLCON
+        sta     cn_code
+        lda     #BYTES_DBL+1
+.endif
 @emit:  sta     cn_tmp                  ; the bytes: the code, then cn_val
         plx
         ply
@@ -967,8 +1002,9 @@ cn_fail:
         ply
 ; crunch_typed — the number at INBUF+X into KBUF at Y as typed, upper
 ; case, as FIN would read it: & then H and hex digits, or O and digits,
-; or digits; else digits and points, then E, a sign and digits. Returns
-; X and Y past it.
+; or digits; else digits and points, then E (or D in the D builds), a
+; sign and digits, or a "#" after the digits in the D builds. Returns X
+; and Y past it.
 crunch_typed:
         lda     INBUF,x
         cmp     #'&'
@@ -1005,9 +1041,15 @@ crunch_typed:
 :       jsr     @cp
         bra     @dec
 @exp:   jsr     dialect_upper
+.if DOUBLES
+        cmp     #'#'
+        beq     @cp
+        cmp     #'D'
+        beq     @ecp
+.endif
         cmp     #'E'
         bne     @rts
-        jsr     @cp
+@ecp:   jsr     @cp
         lda     INBUF,x
         cmp     #'+'
         beq     :+
@@ -1032,8 +1074,8 @@ crunch_sp:      .byte   0       ; crunch_num's stack while FIN reads; 0 not
 cn_end:         .byte   0       ; past the number, in INBUF
 cn_code:        .byte   0       ; its code
 cn_tmp:         .byte   0
-cn_val:         .res    BYTES_FP ; its bytes
-cn_t:           .res    BYTES_FP ; a single read back from its listing
+cn_val:         .res    BYTES_VAL ; its bytes
+cn_t:           .res    BYTES_VAL ; a number read back from its listing
 
 ; ----------------------------------------------------------------------------
 ; cn_skip — Y past the bytes of the number whose code is A, the byte
@@ -1043,7 +1085,7 @@ cn_t:           .res    BYTES_FP ; a single read back from its listing
 cn_skip:
         cmp     #OCTCON
         bcc     @rts
-        cmp     #SNGCON+1
+        cmp     #CON_LAST+1
         bcs     @rts
         phx
         tax
@@ -1054,11 +1096,14 @@ cn_skip:
         txa
         plx
 @rts:   rts
-cn_size:        ; the bytes after each code, OCTCON to SNGCON
+cn_size:        ; the bytes after each code, OCTCON to CON_LAST
         .byte   2, 2, 0, 2, 1, 0                ; OCTCON to $10
         .byte   0, 0, 0, 0, 0, 0, 0, 0, 0, 0    ; DIGCON: 0 to 9
         .byte   0, 2, 4                         ; $1B, INTCON, SNGCON
-        .assert * - cn_size = SNGCON + 1 - OCTCON, error, "cn_size: one per code"
+.if DOUBLES
+        .byte   0, 8                            ; $1E, DBLCON
+.endif
+        .assert * - cn_size = CON_LAST + 1 - OCTCON, error, "cn_size: one per code"
 
 ; NUMGET — CHRGET that does not skip a space: the rest of a name, and a
 ; number in program text, end at one (decision "Spaces end names and
@@ -1524,7 +1569,7 @@ L25E8:
         bcs     L25CE                   ; in a string
         cmp     #OCTCON
         bcc     :+
-        cmp     #SNGCON+1
+        cmp     #CON_LAST+1
         jcc     list_num                ; a number in binary
 :       cmp     #':'
         bne     @nc
@@ -1569,8 +1614,48 @@ L25E8:
 ; GW-BASIC's LIST shows it (GWLIST.ASM, NUMLIN): a line number or an
 ; integer in decimal with no leading zeros; &H and &O with their digits
 ; in that base (&HFF, &O17); a single as PRINT shows it, with "!" after
-; it when it has no "." and no E, so it reads back as a single (100!).
+; it when it has no "." and no E, so it reads back as a single (100!); a
+; double as PRINT shows it, with "#" after it when it has no D (1.5#,
+; 100#, 1D+16), so it reads back as a double.
 list_num:
+.if DOUBLES
+        cmp     #DBLCON
+        bne     :+
+        sty     FORPNT
+        tya                             ; its 8 bytes, from (LOWTRX),Y+1
+        sec
+        adc     LOWTRX
+        pha
+        lda     LOWTRX+1
+        adc     #0
+        tay
+        pla
+        jsr     dload_fac
+        lda     FORPNT
+        clc
+        adc     #BYTES_DBL
+        sta     FORPNT
+        ldy     #0
+        jsr     DFOUT1                  ; at FOUTBUF+1, no sign
+        lda     #'#'
+        sta     list_bang
+        ldx     #0
+@dd:    lda     FOUTBUF+1,x
+        beq     @dout
+        cmp     #'D'
+        bne     @dn
+        stz     list_bang               ; a D: no "#"
+@dn:    inx
+        bra     @dd
+@dout:  lda     #<(FOUTBUF+1)
+        ldy     #>(FOUTBUF+1)
+        jsr     STROUT
+        lda     list_bang
+        jeq     @done
+        jsr     OUTDO
+        jmp     @done
+:
+.endif
         cmp     #SNGCON
         beq     @sng
         ldx     #0                      ; X: the high byte

@@ -86,11 +86,18 @@ LOWTRX:        .res 1
 EXPSGN:        .res 1
 FAC:           .res BYTES_FP
 FAC_LAST     = FAC + BYTES_FP-1
+.if DOUBLES
+FACLO:         .res BYTES_DBL-BYTES_FP  ; a double's low mantissa bytes:
+                                        ; FAC+1 to FAC+7 is its mantissa
+.endif
 FACSIGN:       .res 1
 SERLEN:        .res 1
 SHIFTSIGNEXT:  .res 1
 ARG:           .res BYTES_FP
 ARG_LAST     = ARG + BYTES_FP-1
+.if DOUBLES
+ARGLO:         .res BYTES_DBL-BYTES_FP
+.endif
 ARGSIGN:       .res 1
 STRNG1:        .res 2
 SGNCPR       = STRNG1
@@ -100,6 +107,11 @@ fp_sticky:     .res 1   ; not 0: bits fell off below FACEXTENSION in the
                         ; arithmetic now under way (float.s, ROUND_FAC)
 pw_sp:         .res 1   ; X^Y with Y < 0: the SP OVERFLOW unwinds to, so
                         ; X^|Y| overflowing makes X^Y 0; 0 = not armed
+
+.if DOUBLES
+ARGTYP:        .res 1   ; the left operand's VALTYP, with ARG (eval.s)
+DRES:          .res BYTES_DBL ; a double product or quotient (double.s)
+.endif
 
 tty_fd:        .res 1   ; fd for RP6502 tty: device
 con_fd:        .res 1   ; fd for RP6502 con: device

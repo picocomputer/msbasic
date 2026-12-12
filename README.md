@@ -130,37 +130,40 @@ type, `RESTORE <line>`, and `CLEAR` with arguments, which are ignored
 (dialect 5 checks them as GW-BASIC 3.23 does: `CLEAR [n][,[m][,k]]`, `n`
 0 to 32767, `m` and `k` 1 to 65535, else "Illegal function call" or
 "Overflow"; a comma with nothing after it is a Syntax error; the files
-are closed first, even when an argument is wrong). `DEFDBL`, `#` and a
-`D` exponent in the program wait for double precision (a Syntax error
-until then). `E` or `e` is an exponent wherever a number is read. The
-builds without doubles (4S, 5S) read a `D` exponent nowhere: `VAL("2d2")`
-is 2, and `2d2` is not a number in `DATA`, `INPUT` or `INPUT #`. The D
-builds (4D, 5D) take `D` or `d` in dialect 5's `VAL` and `READ`, and in
-`INPUT #` and keyboard `INPUT` in both dialects (`VAL("2d2")` is 200),
-as GW-BASIC 3.23 does. A `%` or `!` after a number with no exponent is stepped over
-and changes nothing, as GW-BASIC does: `12%` is 12, `12.5%` is the
-single 12.5, and `40000%` is 40000, not an Overflow. After an exponent
-it ends the number: `1E2%` is 100 and then a Syntax error in the program
-and in `DATA`, where `VAL` and `INPUT #` read 100.
+are closed first, even when an argument is wrong). `E` or `e` is an
+exponent wherever a number is read. The builds without doubles (4S, 5S)
+read a `D` exponent nowhere: `VAL("2d2")` is 2, and `2d2` is not a
+number in `DATA`, `INPUT` or `INPUT #`; `DEFDBL`, `#`, `CDBL`, `MKD$`
+and `CVD` are a Syntax error there. The D builds (4D, 5D) have doubles
+(see Doubles) and take `D` or `d` as an exponent everywhere, as a
+double (`VAL("2d2")` is 200). A `%` or `!` after a number with no
+exponent is stepped over and changes nothing but making a `!` number a
+single, as GW-BASIC does: `12%` is 12, `12.5%` is the single 12.5, and
+`40000%` is 40000, not an Overflow; in the D builds a `#` there makes it
+a double. After an exponent it ends the number: `1E2%` is 100 and then
+a Syntax error in the program and in `DATA`, where `VAL` and `INPUT #`
+read 100.
 
 Numbers in a program line are kept in binary from the moment the line
-goes in (typed or loaded), in GW-BASIC's forms: integers 0 to 32767, `&H`
-and `&O` constants (16 bits), and singles, so a program runs without
-reading its digits again. `LIST` and `SAVE` show them in GW-BASIC's tidy
-form, in the base they were typed in: `&h0ff` lists as `&HFF`, `&17` as
-`&O17`, `1.50` as `1.5`, `007` as `7`, `12%` as `12`, and a single that
-looks like a whole number gets a `!` so it reads back as a single:
-`1E2` lists as `100!`, `32768` as `32768!`, `1.0` as `1!`. Entering a
-line never fails because of a number in it: one that can't be kept in
-binary stays as it was typed and lists as typed. That is a number the
-number reader would refuse (`1E39` and `&H10000`, "Overflow"; `&O8`,
-"Syntax error"), which gives its error when the line runs, as reading
-it does anywhere; one with a `D` after it (`1D3`, see above); and a
-single that `LIST` could not show exactly (`3.141593` lists in 6
-digits as `3.14159`, a different number), so `SAVE` and `LOAD` never
-change a number. `DATA`'s items, strings and remarks are kept as typed;
-dialect 5 keeps the case of `DATA`'s items too, as GW-BASIC does (`DATA
-abc` reads `abc`).
+goes in (typed or loaded), in GW-BASIC's forms: integers 0 to 32767,
+`&H` and `&O` constants (16 bits), singles, and in the D builds doubles,
+so a program runs without reading its digits again. `LIST` and `SAVE`
+show them in GW-BASIC's tidy form, in the base they were typed in:
+`&h0ff` lists as `&HFF`, `&17` as `&O17`, `1.50` as `1.5`, `007` as `7`,
+`12%` as `12`, and a single that looks like a whole number gets a `!` so
+it reads back as a single: `1E2` lists as `100!`, `32768` as `32768!`,
+`1.0` as `1!`; a double gets a `#` unless it shows a `D` (`1.5#`,
+`12345678#`, `1D+16`). Entering a line never fails because of a number
+in it: one that can't be kept in binary stays as it was typed and lists
+as typed. That is a number the number reader would refuse (`1E39` and
+`&H10000`, "Overflow"; `&O8`, "Syntax error"), which gives its error
+when the line runs, as reading it does anywhere; in the S builds one
+with a `D` after it (`1D3`, see above); and a single or double that
+`LIST` could not show exactly (`3.141593` lists in 6 digits as
+`3.14159`, and a double of 17 digits in 16, a different number), so
+`SAVE` and `LOAD` never change a number. `DATA`'s items, strings and
+remarks are kept as typed; dialect 5 keeps the case of `DATA`'s items
+too, as GW-BASIC does (`DATA abc` reads `abc`).
 
 In a program line a space ends a name or a number (GW-BASIC's name
 reader takes its letters straight from the text): `NEXT T U` is `NEXT
@@ -188,12 +191,17 @@ GW-BASIC's coefficients (Hart 1302) and `ATN` GW-BASIC's method (a
 `SQR(3)` step above `TAN(PI/12)`, then Hart 4940). `SIN`, `COS` and `TAN`
 reduce their argument with a 56-bit 2*PI, so `SIN(1E5)` is the sine of
 100000 itself and `COS` of the single nearest PI/2 is about -4.37E-08,
-not 0. A number of up to seven digits with a fraction, down to an
-exponent of about E-10, is read to the single nearest it (`3.141593` is
-3141593/1E6, rounded once). Numbers below that, numbers of more digits
-and numbers with a large positive exponent may still be one or two units
-off in the last bit;
-GW-BASIC 3.23 reads them all to the nearest single.
+not 0.
+
+A number read anywhere (a program line, `DATA`, `VAL`, `INPUT`, `INPUT
+#`) is the nearest value it can hold, rounded once from all its digits,
+however many are typed, as GW-BASIC 3.23 reads them: `16777217` is
+16777216 and `16777219` is 16777220 (halfway goes to the even one),
+`3.141593` is the single nearest 3141593/1E6. A number below the
+smallest (about 2.9E-39) is 0, as a result too close to zero is. A
+number read for an integer variable is rounded once, by the variable's
+own rule: `INPUT A%` with 2.4999999999 is 2 in dialect 5 (not the
+single 2.5's 3), and 1.9999999999 is 1 in dialect 4.
 
 `FOR` and `NEXT` follow the dialect. Dialect 4 works as the Microsoft
 releases before 5.0 did: the variable takes its start value, the body
@@ -263,6 +271,36 @@ The choice goes back to RAM whenever the variables are cleared: `RUN`,
 switch. Dialect 4 maps nothing into XRAM, so all 64K is the program's;
 dialect 5's graphics and sound will have areas of their own there.
 Ctrl-C breaks a `WAIT`.
+
+### Doubles
+
+The D builds (4D, 5D) add GW-BASIC's double precision: 8-byte numbers
+with the single's exponent range (about 2.9D-39 to 1.7D+38) and 16
+digits. A double is a variable with `#` (`A#`) or a letter of `DEFDBL`,
+a constant of more than 7 digits, with a `D` exponent or a `#` after it
+(`12345678`, `1.5D3`, `2#`), and what `CDBL`, `CVD` and `VAL` give
+(`VAL` makes a double of anything with no `!`, as GW-BASIC's does).
+`+`, `-`, `*`, `/` and the relations work in doubles when either side
+is one, with the singles' rules: the nearest double, halfway to the
+even one, too close to zero is 0, too big is Overflow. A single used
+with a double is exactly the same number (`.1!+0#` is
+.1000000014901161). `^` and `SQR`, `LOG`, `EXP`, `SIN`, `COS`, `TAN`,
+`ATN` take singles and give singles, as GW-BASIC's do without its `/D`
+switch; `INT`, `FIX` and `ABS` keep a double, `CSNG` makes the nearest
+single, and anything that wants a whole number (`CINT`, a subscript,
+`AND`, `MOD`, `CHR$`, an integer variable, ...) takes the double's own
+value (`CINT(2.4999999999#)` is 2). `MKD$` and `CVD` are 8 bytes of
+Microsoft Binary Format, as GW-BASIC's. A double prints as GW-BASIC
+3.23 prints it: up to 16 digits, the 17th rounding the 16th, and a `D`
+in place of `E` (`1#/3` is .3333333333333333, `1D16` is 1D+16). Dialect
+5 prints it plain when the point comes after at most 16 digits, or
+before them with at most 16 places after it (.0000000000000001, then
+1D-17), as it does singles; dialect 4 prints it plain from .01 up to 16
+digits before the point, as it does singles from .01 to 6 digits.
+`PRINT USING` has 16 digits for a double and a `D` in its E form, and
+rounds the digits `PRINT` shows, as GW-BASIC does (`"#.###";.0005#` is
+0.001). A `FOR` variable can't be a double ("Type mismatch", as in
+GW-BASIC 3.23); a double limit or step is made a single.
 
 ## Printing
 
@@ -380,8 +418,8 @@ Files are written with LF line ends; LF, CR or CR LF end a line when
 reading. Reading past the end is "Input past end". As in GW-BASIC,
 `INPUT #` reads a blank line, or a line end straight after a comma, as
 an empty item (0 or "").
-`MKD$` and `CVD` are reserved for double precision and are a Syntax
-error until it comes. `EOF` on a device is
+`MKD$` and `CVD` are a Syntax error in the S builds, which have no
+doubles. `EOF` on a device is
 true when nothing is waiting, and `EOF(0)` is 0. `LOC` works as in
 GW-BASIC: an integer (past 32767 it wraps to negative numbers) counting
 128-byte blocks since the open. Opening for input reads the first
@@ -389,8 +427,8 @@ block, so `LOC` is 1 at once, even for an empty file, and a block is
 read when BASIC first looks at a byte in it (`EOF` looks at the next
 byte). For output and append `LOC` is the bytes written since the open
 divided by 128 (1 at the 128th byte), whatever the file's length was.
-`LOF` is the length in bytes
-(a double in GW-BASIC; here a single, as there is no double type yet).
+`LOF` is the length in bytes, a single in every build (a double in
+GW-BASIC), so a length past 16,777,216 is rounded.
 On a device `LOC` is 1 when a byte is waiting and `LOF` is 0. A read
 from a device waits for data, and Ctrl-C there is a Break.
 A write the OS takes nothing of, to a file or a device, is tried
@@ -421,7 +459,10 @@ its record length (default 128, 1 to 255), taken from the top of string
 space when it opens and given back when it closes, so `FRE` drops by
 that much while it is open. `FIELD` points string variables into the buffer, `LSET` and
 `RSET` fill them in place, and `GET` and `PUT` move a record between the
-buffer and the file. Records are numbered from 1 to 16,777,215; a
+buffer and the file. Records are numbered from 1 to 16,777,215 in the
+S builds and to 4,294,967,295 in the D builds, as GW-BASIC 3.23 takes
+them (a record that ends past 2 GB, the OS's limit, is "Bad record
+number"); a
 record number's fraction is dropped, as GW-BASIC does (`GET 1,.9` is
 "Bad record number"). `GET` or `PUT` with a file number that is not an
 open random file is "Bad file mode" (0 is "Bad file number"). A `GET`

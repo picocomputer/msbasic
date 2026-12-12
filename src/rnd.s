@@ -25,6 +25,9 @@ RND_FN:
         bra     RND
 :       jsr     PARCHK
         jsr     CHKNUM
+.if DOUBLES
+        jsr     FRCSNG          ; RND(X#): the nearest single
+.endif
 RND:
         jsr     SIGN
         tax
@@ -108,6 +111,9 @@ RND_FN:
         bne     @next                   ; RND alone: the next number
         jsr     PARCHK
         jsr     CHKNUM
+.if DOUBLES
+        jsr     FRCSNG                  ; RND(X#): the nearest single, as
+.endif                                  ; GW-BASIC 3.23 has it
         lda     FAC
         beq     @value                  ; RND(0): the last number again
         bit     FACSIGN
@@ -141,7 +147,8 @@ RND_FN:
 ;                 so a whole number of -32767 to 32767 counts as an
 ;                 integer, which is what such a constant is in GW-BASIC
 ;                 (-32768 written in a program is a single there).
-;                 A string is Illegal function call.
+;                 A string is Illegal function call. A double (5D)
+;                 gives N from its first 4 bytes as a single's.
 ;   RANDOMIZE     prints "Random number seed (-32768 to 32767)", with no
 ;                 "?", and reads a line. A reply that is not one number
 ;                 (abc, 5,6, 12abc) asks again with no message; an empty
@@ -154,6 +161,17 @@ RANDOMIZE:
         jsr     FRMEVL
         bit     VALTYP
         jmi     IQERR
+.if DOUBLES
+        lda     VALTYP          ; a double: N from its first 4 bytes as
+        cmp     #VT_DBL         ; they are, a single's bytes cut off, not
+        bne     :+              ; rounded (GW-BASIC 3.23); 0 is 0
+        stz     VALTYP
+        lda     FAC
+        beq     :+
+        jsr     rnd_bytes
+        bra     @seed
+:
+.endif
         jsr     rnd_n
         bra     @seed
 @ask:   lda     #<QT_RND_SEED
@@ -171,7 +189,7 @@ RANDOMIZE:
         stx     TXTPTR
         sty     TXTPTR+1
         jsr     CHRGET
-        ldx     #FM_D
+        ldx     #FM_ODD                 ; to be rounded to an integer
         jsr     FIN
         jsr     CHRGOT
         tax                             ; 0: the reply ended there
@@ -254,6 +272,7 @@ rnd_n:
 @zero:  tay
         rts
 @single:
+rnd_bytes:
         lda     FAC+1                   ; m1 with the sign in bit 7
         asl     a
         asl     FACSIGN

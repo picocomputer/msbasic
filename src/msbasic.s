@@ -38,6 +38,9 @@
 .include "string.s"
 .include "poke.s"
 .include "float.s"
+.if DOUBLES
+.include "double.s"
+.endif
 .include "rnd.s"
 .include "trig.s"
 .include "init.s"

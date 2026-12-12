@@ -27,11 +27,15 @@
         keyword_rts "WAIT", WAIT
         keyword_rts "LOAD", LOAD
         keyword_rts "SAVE", SAVE
-        ; DEFDBL is reserved until doubles (step 7): a Syntax error.
+        ; DEFDBL is a Syntax error in the S builds, which have no doubles.
         keyword_rts "DEFINT", DEFINT
         keyword_rts "DEFSNG", DEFSNG
         keyword_rts "DEFSTR", DEFSTR
+.if DOUBLES
+        keyword_rts "DEFDBL", DEFDBL
+.else
         keyword_rts "DEFDBL", SYNERR
+.endif
         keyword_rts "DEF", DEF
         keyword_rts "POKE", POKE
         keyword_rts "PRINT", PRINT, TOKEN_PRINT
@@ -110,21 +114,43 @@
 
 ; Functions: $FF, then a token byte from $80. UNARY reads one argument
 ; in parentheses up to LEFT$, a string and a number from LEFT$ to MID$.
-        keyword_fn "SGN", SGN, TOKEN_SGN
-        keyword_fn "INT", INT, TOKEN_INT
-        keyword_fn "ABS", ABS, TOKEN_ABS
-        keyword_fn "FRE", FRE
-        keyword_fn "POS", POS
-        keyword_fn "SQR", SQR
+; In the D builds UNARY gives a double argument as it is to INT up to
+; MKD$, the nearest single to SQR up to MKS$, and to the rest from SGN
+; a single rounded to odd (FRCSNGI): keep the groups together. CDBL,
+; MKD$ and CVD are a Syntax error in the S builds, which have no
+; doubles, so a type-in that uses them stops.
+.if DOUBLES
+        keyword_fn "INT", INT_FN, TOKEN_FN1
+.else
+        keyword_fn "INT", INT, TOKEN_FN1
+.endif
+        keyword_fn "ABS", ABS
+        keyword_fn "FIX", FIX_FN
+.if DOUBLES
+        keyword_fn "CDBL", CDBL_FN
+.else
+        keyword_fn "CDBL", SYNERR
+.endif
+        keyword_fn "STR$", STR
+.if DOUBLES
+        keyword_fn "MKD$", MKD_FN
+.else
+        keyword_fn "MKD$", SYNERR
+.endif
+        keyword_fn "SQR", SQR, TOKEN_SQR
         keyword_fn "LOG", LOG
         keyword_fn "EXP", EXP
         keyword_fn "COS", COS
         keyword_fn "SIN", SIN
         keyword_fn "TAN", TAN
         keyword_fn "ATN", ATN
+        keyword_fn "CSNG", CSNG_FN
+        keyword_fn "MKS$", MKS_FN
+        keyword_fn "SGN", SGN, TOKEN_SGN
+        keyword_fn "FRE", FRE
+        keyword_fn "POS", POS
         keyword_fn "PEEK", PEEK
         keyword_fn "LEN", LEN, TOKEN_LEN
-        keyword_fn "STR$", STR
         keyword_fn "VAL", VAL
         keyword_fn "ASC", ASC
         keyword_fn "CHR$", CHRSTR
@@ -132,21 +158,17 @@
         keyword_fn "LOC", LOC_FN
         keyword_fn "LOF", LOF_FN
         keyword_fn "MKI$", MKI_FN
-        keyword_fn "MKS$", MKS_FN
         keyword_fn "CVI", CVI_FN
         keyword_fn "CVS", CVS_FN
+.if DOUBLES
+        keyword_fn "CVD", CVD_FN
+.else
+        keyword_fn "CVD", SYNERR
+.endif
         keyword_fn "CINT", CINT_FN
-        keyword_fn "FIX", FIX_FN
-        keyword_fn "CSNG", CSNG_FN
         keyword_fn "HEX$", HEX_FN
         keyword_fn "OCT$", OCT_FN
         keyword_fn "SPACE$", SPACE_FN
-        ; CDBL, MKD$ and CVD come with double precision; until then they
-        ; are reserved, and a Syntax error, so a type-in that uses them
-        ; stops.
-        keyword_fn "CDBL", SYNERR
-        keyword_fn "MKD$", SYNERR
-        keyword_fn "CVD", SYNERR
         keyword_fn "LEFT$", LEFTSTR, TOKEN_LEFTSTR
         keyword_fn "RIGHT$", RIGHTSTR
         keyword_fn "MID$", MIDSTR, TOKEN_MIDSTR
@@ -162,7 +184,7 @@
         keyword_var "ERL", TOKEN_ERL
 
         end_token_tables
-        .assert TOKEN_SGN = $80, error, "UNARY: SGN is the first function"
+        .assert TOKEN_FN1 = $80, error, "UNARY: INT is the first function"
 
 ; ============================================================
 ; Math operator dispatch table (used by FRMEVL).
@@ -176,6 +198,20 @@ MATHTBL:
         ; of the Altair 4.0 manual's table: ^ 127, unary - 125, * / 124,
         ; \ 123, MOD 122, + - 121, relations 100, NOT 90, AND 80, OR 70,
         ; XOR 60, EQV 50, IMP 40.
+.if DOUBLES
+        ; In the D builds + - * / ^ see first whether a side is a double
+        ; (double.s).
+        .byte $79
+        .word op_add-1
+        .byte $79
+        .word op_sub-1
+        .byte $7C
+        .word op_mul-1
+        .byte $7C
+        .word op_div-1
+        .byte $7F
+        .word op_pwr-1
+.else
         .byte $79
         .word FADDT-1
         .byte $79
@@ -186,6 +222,7 @@ MATHTBL:
         .word FDIVT-1
         .byte $7F
         .word FPWRT-1
+.endif
         .byte $50
         .word TAND-1
         .byte $46

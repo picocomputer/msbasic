@@ -379,6 +379,12 @@ fp_saturate:
         sta     FAC+1
         sta     FAC+2
         sta     FAC+3
+.if DOUBLES
+        sta     FAC+4           ; a double's too (GW-BASIC's largest
+        sta     FAC+5           ; double, 1.701411834604692D+38)
+        sta     FAC+6
+        sta     FAC+7
+.endif
         stz     FACEXTENSION
         rts
 .endif
@@ -887,8 +893,8 @@ MFA:
         sta     FACSIGN
         ldx     #BYTES_FP
 L3A7A:
-        lda     SHIFTSIGNEXT,x
-        sta     EXPSGN,x
+        lda     ARG-1,x
+        sta     FAC-1,x
         dex
         bne     L3A7A
         stx     FACEXTENSION
@@ -900,10 +906,12 @@ L3A7A:
 COPY_FAC_TO_ARG_ROUNDED:
         jsr     ROUND_FAC
 MAF:
-        ldx     #BYTES_FP+1
+        lda     FACSIGN
+        sta     ARGSIGN
+        ldx     #BYTES_FP
 L3A89:
-        lda     EXPSGN,x
-        sta     SHIFTSIGNEXT,x
+        lda     FAC-1,x
+        sta     ARG-1,x
         dex
         bne     L3A89
         stx     FACEXTENSION
@@ -1001,11 +1009,17 @@ LDB21:
 
 ; ----------------------------------------------------------------------------
 ; "FIX" FUNCTION: SGN(X)*INT(ABS(X)), the whole part (Altair 4.0 manual,
-; FIX). "CSNG" FUNCTION: X, a number; every number is single here
-; (Altair 4.0 manual, CSNG). UNARY checks the argument is a number after.
+; FIX); a double's by dfix. "CSNG" FUNCTION: X as a single (Altair 4.0
+; manual, CSNG): UNARY has made a double the nearest single already.
+; UNARY checks the argument is a number after.
 ; ----------------------------------------------------------------------------
 FIX_FN:
         jsr     CHKNUM
+.if DOUBLES
+        lda     VALTYP          ; a double: dfix (double.s)
+        cmp     #VT_DBL
+        jeq     dfix
+.endif
         lda     FACSIGN
         pha
         stz     FACSIGN
@@ -1145,24 +1159,38 @@ RTS17:
 ; (A) = FIRST CHAR, C=0 IF DIGIT.
 ; ----------------------------------------------------------------------------
 ; (X) = THE MODE, FM_* (defines.s): FM_PROG for program text (the
-; cruncher, and a number kept there as typed), FM_VAL for VAL, FM_D where
-; a D exponent is read (the D builds only: VAL, READ and INPUT # in
-; dialect 5; keyboard INPUT and INPUT # in both). E and e are exponents
-; everywhere: VAL, files and DATA (dialect 5 keeps its case) may hold e.
+; cruncher, and a number kept there as typed), FM_VAL for VAL, FM_ODD for
+; an integer variable, and in the D builds FM_DBL for a double variable
+; and VAL, FM_SNG for a single variable. E and e are exponents
+; everywhere; D and d too in the D builds (decision "D exponents"): VAL,
+; files and DATA may hold e or d.
 ; In program text a space ends the number (fin_next); elsewhere spaces
 ; inside it are skipped, as GW-BASIC skips them. The number ends with
 ; TXTPTR on the byte after it (fin_got: in program text, not past any
-; spaces). FIN returns what it read in fin_type, for the cruncher: bit 7
-; set for a single (a "." or an exponent, or a "!" after it); 0 for
-; digits alone, or a "%" after them; 4 for &H, 3 for &O or &, with the
-; 16 bits in INDEX.
+; spaces).
+; The number is read whole first: all its digits as one integer N
+; (fin_b), and its power of ten E. Then N*10^E is made the nearest
+; number it can be, rounding once, at the end (decision "Reading
+; numbers: always the nearest"), as GW-BASIC's FIN gets it from all the
+; digits: worked out exactly as big integers (big_*), a halfway case
+; going to the even one, however many digits are typed. Too big is
+; OVERFLOW; too close to zero is 0.
+; What it is (fin_type, for the cruncher): bit 7 set for a single (a "."
+; or an exponent, or a "!" after it); 0 for digits alone, or a "%" after
+; them; 4 for &H, 3 for &O or &, with the 16 bits in INDEX; and in the D
+; builds VT_DBL for a double: more than 7 digits, a D exponent, or a "#"
+; after it, as GW-BASIC 3.23 has them. In the D builds a double is made
+; (VALTYP VT_DBL) for VT_DBL, and in FM_DBL for anything with no "!";
+; else a single (VALTYP 0), and always a single in FM_ODD and FM_SNG.
 ; ----------------------------------------------------------------------------
+MAXDIG          := 255          ; digits kept: all a line can hold
+BIGLEN          := 136          ; fin_b's bytes (see fin_cvt)
 FIN:
         stx     fin_mode
 .if DIALECT = 5
         ; As GW-BASIC's FIN: a number too big prints "Overflow" once
-        ; however many times it overflows (ovf_mode 1), or with ON ERROR
-        ; set is error 6. php/pha keep A and C.
+        ; (ovf_mode 1), or with ON ERROR set is error 6. php/pha keep A
+        ; and C.
         php
         pha
         lda     #$01
@@ -1174,69 +1202,68 @@ FIN:
         rts
 FIN0:
 .endif
-        stz     fin_type
         ldy     #$00
-        ldx     #SERLEN-TMPEXP
-L3B6F:
-        sty     TMPEXP,x
-        dex
-        bpl     L3B6F
+        sty     fin_type
+        sty     fin_dbl
+        sty     fin_bl          ; N = 0
+        sty     fin_nd          ; its digits, from the first that is not 0
+        sty     fin_drop        ; digits past MAXDIG before the point
+        sty     fin_stk         ; not 0: one of them was not 0
+        sty     INDX            ; digits after the point
+        sty     EXPON
+        sty     fin_exh
+        sty     LOWTR           ; bit 7 a point (bit 6 a second one),
+        sty     EXPSGN          ; bit 1 a D, bit 0 an exponent
+        sty     SERLEN          ; $FF: a minus
         jsr     fin_skip        ; VAL: a tab or line feed before it
-        bcc     FIN2
+        jcc     FIN9
         cmp     #'&'
         jeq     fin_amp
-        cmp     #$2D
-        bne     L3B7E
-        stx     SERLEN
-        beq     FIN1
-L3B7E:
-        cmp     #$2B
+        cmp     #'-'
+        bne     :+
+        dec     SERLEN
+        bra     FIN1
+:       cmp     #'+'
         bne     FIN3
 FIN1:
         jsr     fin_next
 FIN2:
         jcc     FIN9
 FIN3:
-        cmp     #$2E
+        cmp     #'.'
         beq     FIN10
-        ora     #$20            ; E or e; D or d in FM_D
+        ora     #$20            ; E or e; D or d in the D builds
         cmp     #'e'
 .if DOUBLES
-        beq     :+
+        beq     @exp
         cmp     #'d'
         bne     FIN7
-        bit     fin_mode
-        bvc     FIN7
-:
+        lda     #$02            ; a D: a double
+        tsb     LOWTR
+@exp:
 .else
         bne     FIN7
 .endif
         lda     #$01            ; an exponent: no suffix after it
-        tsb     LOWTR           ; (L3BEE)
+        tsb     LOWTR
         jsr     fin_next
         bcc     FIN5
         cmp     #TOKEN_MINUS
         beq     L3BA6
-        cmp     #$2D
+        cmp     #'-'
         beq     L3BA6
         cmp     #TOKEN_PLUS
         beq     FIN4
-        cmp     #$2B
+        cmp     #'+'
         beq     FIN4
-        bne     FIN6
+        bra     FIN7
 L3BA6:
-        ror     EXPSGN
+        ror     EXPSGN          ; C=1: a minus
 FIN4:
         jsr     fin_next
 FIN5:
         jcc     GETEXP
-FIN6:
-        bit     EXPSGN
-        bpl     FIN7
-        lda     #$00
-        sec
-        sbc     EXPON
-        jmp     FIN8
+        bra     FIN7
 
 ; ----------------------------------------------------------------------------
 ; FOUND A DECIMAL POINT
@@ -1244,71 +1271,38 @@ FIN6:
 FIN10:
         ror     LOWTR
         bit     LOWTR
-        bvc     FIN1
+        bvc     FIN1            ; a second point ends the number
 
 ; ----------------------------------------------------------------------------
-; NUMBER TERMINATED, ADJUST EXPONENT NOW
+; NUMBER TERMINATED: WHAT IT IS, AND WHAT FOLLOWS IT
 ; ----------------------------------------------------------------------------
 FIN7:
-        lda     EXPON
-FIN8:
-        sec
-        sbc     INDX
-        sta     EXPON
-        beq     L3BEE
-        bpl     L3BE7
-        ; Divided by 10^-EXPON, 10^10 or less at a time: those are exact,
-        ; so the digits are rounded once, as GW-BASIC's FIN has it
-        ; (3.141593 is 3141593/1E6, the single nearest it), where six
-        ; steps of DIV10 would round six times.
-L3BDE:
-        ldx     #<fin_t
-        ldy     #>fin_t
-        jsr     STORE_FAC_AT_YX_ROUNDED
-        lda     EXPON
-        eor     #$FF
-        inc     a
-        cmp     #10             ; k = -EXPON, 10 at most
-        bcc     :+
-        lda     #10
-:       pha
-        dec     a               ; FAC = 10^k
-        asl     a
-        asl     a
-        clc
-        adc     #<FIN_TENS
-        ldy     #>FIN_TENS
-        bcc     :+
-        iny
-:       jsr     LOAD_FAC_FROM_YA
-        pla
-        clc                     ; EXPON + k
-        adc     EXPON
-        sta     EXPON
-        lda     #<fin_t
-        ldy     #>fin_t
-        jsr     FDIV
-        lda     EXPON
-        bne     L3BDE
-        beq     L3BEE
-L3BE7:
-        jsr     MUL10
-        dec     EXPON
-        bne     L3BE7
-L3BEE:
-        ; VAL: a number ended by byte 28, 29 or 31 is 0 (GW-BASIC 3.23,
-        ; whose CHRGTR takes those as constants), VAL("12"+CHR$(28)) too.
-        ; A % or ! after a number with no exponent is stepped over and
-        ; changes nothing (12% is 12, 12.5% is 12.5), everywhere, keyboard
-        ; INPUT too, in both dialects, as GW-BASIC 3.23. After an
-        ; exponent it is not: the number ends before it, so 1E2% is 100
-        ; and then a Syntax error in program text and DATA, and ?Redo
-        ; from start in keyboard INPUT; VAL and INPUT # read 100.
         lda     LOWTR           ; a "." or an exponent: a single
         and     #$81
         beq     :+
         dec     fin_type
-:       jsr     fin_got
+:
+.if DOUBLES
+        lda     fin_nd          ; more than 7 digits, or a D: a double
+        cmp     #8
+        bcs     @dbl
+        lda     LOWTR
+        and     #$02
+        beq     @got
+@dbl:   lda     #VT_DBL
+        sta     fin_type
+@got:
+.endif
+        ; VAL: a number ended by byte 28, 29 or 31 is 0 (GW-BASIC 3.23,
+        ; whose CHRGTR takes those as constants), VAL("12"+CHR$(28)) too.
+        ; A % or ! after a number with no exponent is stepped over and
+        ; changes nothing (12% is 12, 12.5% is 12.5), everywhere, keyboard
+        ; INPUT too, in both dialects, as GW-BASIC 3.23; a ! makes it a
+        ; single, and in the D builds a # a double. After an exponent
+        ; they are not: the number ends before them, so 1E2% is 100 and
+        ; then a Syntax error in program text and DATA, and ?Redo from
+        ; start in keyboard INPUT; VAL and INPUT # read 100.
+        jsr     fin_got
         bit     fin_mode
         bpl     @suffix
         cmp     #28
@@ -1323,40 +1317,312 @@ L3BEE:
         cmp     #'%'
         beq     @eat
         cmp     #'!'
-        bne     @done
+        bne     @hash
         lda     #$FF            ; "!": a single
         sta     fin_type
+        sta     fin_dbl         ; (bit 7: not a double, even in FM_DBL)
+        bra     @eat
+@hash:
+.if DOUBLES
+        cmp     #'#'
+        bne     @done
+        lda     #VT_DBL         ; "#": a double
+        sta     fin_type
+.else
+        bra     @done
+.endif
 @eat:   jsr     fin_get
-@done:  lda     SERLEN
-        bmi     L3BF3
-        rts
+@done:
+.if DOUBLES
+        ldx     #0              ; fin_dbl: VT_DBL to make a double; for
+        lda     #FM_ODD|FM_SNG  ; an integer or single variable a single
+        bit     fin_mode        ; whatever was typed, so the number is
+        bne     @prec           ; rounded once
+        ldx     #VT_DBL
+        lda     fin_type
+        cmp     #VT_DBL
+        beq     @prec
+        bit     fin_dbl
+        bmi     @sng            ; a "!"
+        lda     #FM_DBL
+        bit     fin_mode
+        bne     @prec
+@sng:   ldx     #0
+@prec:  stx     fin_dbl
+.endif
+        jmp     fin_cvt
 @zero:  jmp     ZERO_FAC
-L3BF3:
-        jmp     NEGOP
-
 
 ; ----------------------------------------------------------------------------
-; ACCUMULATE A DIGIT INTO FAC
+; A DIGIT: INTO N, AFTER ANY BEFORE IT
 ; ----------------------------------------------------------------------------
 FIN9:
-        pha
+        sbc     #'0'-1          ; C=0 for a digit: A = its value
         bit     LOWTR
-        bpl     L3BFD
-        inc     INDX
-L3BFD:
-        jsr     MUL10
-        pla
-        sec
-        sbc     #$30
-        jsr     ADDACC
-        jmp     FIN1
+        bpl     :+
+        inc     INDX            ; one more after the point
+:       ldx     fin_nd
+        bne     @sig
+        cmp     #0
+        beq     @next           ; a 0 before the first digit: nothing
+@sig:   cpx     #MAXDIG         ; (a line holds no more)
+        bcs     @drop
+        inc     fin_nd
+        jsr     big_madd
+@next:  jmp     FIN1
+@drop:  ora     fin_stk         ; past MAXDIG: only whether it is 0,
+        sta     fin_stk
+        bit     LOWTR
+        bmi     :+
+        inc     fin_drop        ; and before the point, the scale
+        bra     @next
+:       dec     INDX            ; (after it, no scale)
+        bra     @next
 
 ; ----------------------------------------------------------------------------
-; ADD (A) TO FAC. ADDACCX: the sum not rounded (LOG).
+; ACCUMULATE DIGIT OF EXPONENT: EXPON (fin_exh its high byte) = EXPON*10
+; + the digit, held once it is 1000 or more: with 255 digits at most, the
+; number is then 0 or too big however much more it is.
 ; ----------------------------------------------------------------------------
-ADDACC:
-        jsr     ADDACCX
-        jmp     ROUND_FAC
+GETEXP:
+        sbc     #'0'-1          ; C=0 for a digit: A = its value
+        sta     fin_t
+        lda     fin_exh
+        cmp     #>1000
+        bcs     @held
+        lda     EXPON
+        asl     a               ; *2, kept in big_t and big_h
+        rol     fin_exh
+        sta     big_t
+        ldx     fin_exh
+        stx     big_h
+        asl     a               ; *8
+        rol     fin_exh
+        asl     a
+        rol     fin_exh
+        clc                     ; *10
+        adc     big_t
+        tax
+        lda     fin_exh
+        adc     big_h
+        sta     fin_exh
+        txa
+        clc                     ; and the digit
+        adc     fin_t
+        sta     EXPON
+        bcc     @held
+        inc     fin_exh
+@held:  jmp     FIN4
+
+; ----------------------------------------------------------------------------
+; fin_cvt — FAC = N*10^E, N in fin_b (fin_stk: a little more), E =
+; +-EXPON - INDX + fin_drop, as fin_dbl: a double (VT_DBL) or a single;
+; FM_ODD rounds a single to odd. The sign is SERLEN's. With t = E plus
+; N's digits, N*10^E lies from 10^(t-1) to 10^t: under -39 it is 0, over
+; 40 too big, whatever N is (a number lies from about 2.9E-39 to 1.7E38).
+;   E >= 0: N*10^E exactly; past 17 bytes it is too big.
+;   E < 0, k = -E: Q = N*2^s/10^k, by s shifts and k divisions by 10,
+;   each remainder kept as "a little more". s is worked out so that Q
+;   has at least the bits a number has and three more: 27k/8 is more
+;   than k*LOG2(10), the bits 10^k takes. k is 294 at most (255 digits,
+;   t >= -39), so 1052 bits at most: BIGLEN.
+; The exponent is then from Q's length less s, and the top bits of Q
+; are the mantissa, the next byte the rounding byte, and the rest a
+; little more (big_fac): rounded once.
+; ----------------------------------------------------------------------------
+fin_cvt:
+        lda     fin_bl
+        jeq     @zero           ; no digit that is not 0
+        lda     EXPON           ; E, 16 bits, in fin_e
+        ldx     fin_exh
+        bit     EXPSGN
+        bpl     :+
+        eor     #$FF            ; (a minus)
+        clc
+        adc     #1
+        pha
+        txa
+        eor     #$FF
+        adc     #0
+        tax
+        pla
+:       sec
+        sbc     INDX
+        bcs     :+
+        dex
+:       clc
+        adc     fin_drop
+        bcc     :+
+        inx
+:       sta     fin_e
+        stx     fin_e+1
+        stz     fin_s
+        stz     fin_s+1
+        clc                     ; N*10^E lies from 10^(t-1) to 10^t,
+        adc     fin_nd          ; t = E + N's digits: under 10^-39
+        tay                     ; when t < -39 (0), 10^39 or more when
+        txa                     ; t > 40 (too big)
+        adc     #0
+        bmi     @tneg
+        jne     @ovf
+        cpy     #41
+        jcs     @ovf
+        bra     @tok
+@tneg:  inc     a
+        jne     @zero
+        cpy     #<-39
+        jcc     @zero
+@tok:   lda     fin_e+1
+        bmi     @neg
+        lda     fin_e           ; E >= 0: N*10^E (E is 39 at most)
+        jeq     @exp
+        sta     fin_k
+:       lda     #0
+        jsr     big_madd
+        lda     fin_bl
+        cmp     #18
+        jcs     @ovf            ; 2^136 or more
+        dec     fin_k
+        bne     :-
+        jmp     @exp
+@neg:   lda     #0              ; k = -E, 16 bits (294 at most)
+        sec
+        sbc     fin_e
+        sta     fin_k
+        lda     #0
+        sbc     fin_e+1
+        sta     fin_k+1
+        lda     fin_k           ; s = 3k + 3k/8 (27k/8) + the bits
+        sta     fin_s           ; wanted, less N's bits
+        lda     fin_k+1
+        sta     fin_s+1
+        asl     fin_s
+        rol     fin_s+1
+        clc
+        lda     fin_s
+        adc     fin_k
+        sta     fin_s
+        sta     fin_t
+        lda     fin_s+1
+        adc     fin_k+1
+        sta     fin_s+1
+        lsr     a               ; 3k/8
+        ror     fin_t
+        lsr     a
+        ror     fin_t
+        lsr     a
+        ror     fin_t
+        tax
+        lda     fin_t
+        clc
+        adc     fin_s
+        sta     fin_s
+        txa
+        adc     fin_s+1
+        sta     fin_s+1
+        lda     #3*8+4
+.if DOUBLES
+        bit     fin_dbl
+        bvc     :+
+        lda     #7*8+4
+:
+.endif
+        clc
+        adc     fin_s
+        sta     fin_s
+        bcc     :+
+        inc     fin_s+1
+:       jsr     big_bits        ; less N's bits
+        stx     fin_t
+        eor     #$FF
+        sec
+        adc     fin_s
+        sta     fin_s
+        lda     fin_s+1
+        sbc     fin_t
+        sta     fin_s+1
+        bcs     :+
+        stz     fin_s           ; (no shift)
+        stz     fin_s+1
+:       jsr     big_shl
+:       jsr     big_div10
+        ora     fin_stk
+        sta     fin_stk
+        lda     fin_k
+        bne     @dk
+        dec     fin_k+1
+@dk:    dec     fin_k
+        lda     fin_k
+        ora     fin_k+1
+        bne     :-
+@exp:   jsr     big_bits        ; the exponent: $80 + Q's bits - s
+        clc
+        adc     #$80
+        bcc     :+
+        inx
+:       sec
+        sbc     fin_s
+        sta     FAC
+        txa
+        sbc     fin_s+1
+        bmi     @zero           ; too close to zero
+        bne     @ovf            ; too big
+        ldx     #3              ; the mantissa: 3 bytes, or a double's 7
+.if DOUBLES
+        bit     fin_dbl
+        bvc     :+
+        ldx     #7
+:
+.endif
+        jsr     big_fac
+        lda     SERLEN
+        sta     FACSIGN
+        lda     FAC             ; under the smallest number: 0 (see
+        jeq     @zero           ; above)
+.if DOUBLES
+        bit     fin_dbl
+        bvc     :+
+        jsr     dround
+        bra     fin_typ
+:
+.endif
+        lda     #FM_ODD
+        bit     fin_mode
+        bne     @odd
+        jsr     ROUND_FAC
+        bra     fin_typ
+@odd:   lda     FACEXTENSION    ; rounded to odd: anything below sets
+        ora     fp_sticky       ; the last bit
+        beq     :+
+        lda     #$01
+        tsb     FAC_LAST
+:       stz     FACEXTENSION
+        stz     fp_sticky
+        bra     fin_typ
+@zero:  jsr     ZERO_FAC        ; (its mantissa 0 too, for MKS$)
+        stz     FAC+1
+        stz     FAC+2
+        stz     FAC+3
+        bra     fin_typ
+@ovf:   lda     SERLEN
+        sta     FACSIGN
+        jsr     OVERFLOW        ; dialect 5: the largest number, on
+fin_typ:                        ; VALTYP: what it was made
+.if DOUBLES
+        lda     fin_dbl
+        sta     VALTYP
+        bne     :+
+        stz     FAC+4           ; a single: no double's bytes
+        stz     FAC+5
+        stz     FAC+6
+        stz     FAC+7
+:
+.endif
+        rts
+
+; ----------------------------------------------------------------------------
+; ADD (A) TO FAC, NOT ROUNDED (LOG).
+; ----------------------------------------------------------------------------
 ADDACCX:
         pha
         jsr     COPY_FAC_TO_ARG_ROUNDED
@@ -1369,34 +1635,20 @@ ADDACCX:
         jmp     FADDX
 
 ; ----------------------------------------------------------------------------
-; ACCUMULATE DIGIT OF EXPONENT
+; var_fin_mode — X = FIN's mode for a variable of type A (VALTYP+1):
+; FM_ODD for an integer, FM_DBL for a double, else FM_SNG. A, Y kept.
 ; ----------------------------------------------------------------------------
-GETEXP:
-        lda     EXPON
-        cmp     #10 ; MAX_EXPON
-        bcc     L3C2C
-        lda     #$64
-.if DIALECT = 5
-        bra     L3C3A           ; 1E100: overflows, so 100 is plenty
-.else
-        bit     EXPSGN
-        bmi     L3C3A
-        jmp     OVERFLOW
+var_fin_mode:
+        ldx     #FM_ODD
+        cmp     #$80
+        bcs     @rts
+        ldx     #FM_SNG
+.if DOUBLES
+        cmp     #VN_DBL
+        bne     @rts
+        ldx     #FM_DBL
 .endif
-L3C2C:
-        asl     a
-        asl     a
-        clc
-        adc     EXPON
-        asl     a
-        clc
-        ldy     #$00
-        adc     (TXTPTR),y
-        sec
-        sbc     #$30
-L3C3A:
-        sta     EXPON
-        jmp     FIN4
+@rts:   rts
 
 ; ----------------------------------------------------------------------------
 ; fin_get — CHRGET for FIN; in program text (FM_PROG) NUMGET, so a space
@@ -1428,22 +1680,214 @@ fin_got:
         jne     NUMGOT
         jmp     CHRGOT
 
+; ----------------------------------------------------------------------------
+; Big integers, for FIN and the D builds' DFOUT: fin_b, low byte first,
+; fin_bl bytes long (0 is 0 bytes; the top byte is never 0).
+; ----------------------------------------------------------------------------
+; big_madd — fin_b = fin_b*10 + A (A < 10). Y kept.
+big_madd:
+        sta     big_c
+        ldx     #0
+@byte:  cpx     fin_bl
+        beq     @top
+        lda     fin_b,x         ; b*10 + c: b*2 into big_h:big_t,
+        stz     big_h           ; b*8 into big_h:A, then the sum
+        asl     a
+        rol     big_h
+        sta     big_t
+        lda     big_h
+        sta     big_u
+        lda     big_t
+        asl     a
+        rol     big_h
+        asl     a
+        rol     big_h
+        clc
+        adc     big_t
+        sta     big_t
+        lda     big_h
+        adc     big_u
+        sta     big_h
+        lda     big_t
+        clc
+        adc     big_c
+        sta     fin_b,x
+        lda     big_h
+        adc     #0
+        sta     big_c
+        inx
+        bra     @byte
+@top:   lda     big_c           ; a new top byte
+        beq     @rts
+        sta     fin_b,x
+        inc     fin_bl
+@rts:   rts
+
+; big_div10 — fin_b = fin_b/10, A = the remainder; the top byte goes when
+; it comes to 0.
+big_div10:
+        lda     #0
+        ldx     fin_bl
+        beq     @rts
+@byte:  dex
+        ldy     #8
+@bit:   asl     fin_b,x         ; a bit of the dividend in, a bit of
+        rol     a               ; the quotient back in its place
+        cmp     #10
+        bcc     :+
+        sbc     #10
+        inc     fin_b,x
+:       dey
+        bne     @bit
+        cpx     #0
+        bne     @byte
+        ldx     fin_bl
+        ldy     fin_b-1,x
+        bne     @rts
+        dec     fin_bl
+@rts:   rts
+
+; big_bits — A (low), X (high) = the bits fin_b takes (it is not 0).
+big_bits:
+        ldx     fin_bl
+        lda     fin_b-1,x
+        ldy     #8
+:       asl     a
+        bcs     :+
+        dey
+        bra     :-
+:       dex                     ; 8*(fin_bl-1) + Y
+        stx     big_t
+        stz     big_h
+        asl     big_t
+        rol     big_h
+        asl     big_t
+        rol     big_h
+        asl     big_t
+        rol     big_h
+        tya
+        clc
+        adc     big_t
+        ldx     big_h
+        bcc     :+
+        inx
+:       rts
+
+; big_shl1 — fin_b = fin_b*2 within its bytes: C = the bit out of the
+; top. Y kept.
+big_shl1:
+        ldx     #0
+        clc
+@byte:  php
+        cpx     fin_bl
+        beq     @end
+        plp
+        rol     fin_b,x
+        inx
+        bra     @byte
+@end:   plp
+        rts
+
+; big_shl — fin_b = fin_b * 2^fin_s: the whole bytes moved up, then the
+; bits one at a time.
+big_shl:
+        lda     fin_s+1         ; the bytes: fin_s/8
+        sta     big_h
+        lda     fin_s
+        lsr     big_h
+        ror     a
+        lsr     big_h
+        ror     a
+        lsr     big_h
+        ror     a
+        beq     @bits
+        clc
+        adc     fin_bl
+        tay                     ; the new length
+        ldx     fin_bl
+        phy
+@mv:    dex
+        dey
+        lda     fin_b,x
+        sta     fin_b,y
+        cpx     #0
+        bne     @mv
+@zero:  dey
+        lda     #0
+        sta     fin_b,y
+        cpy     #0
+        bne     @zero
+        pla
+        sta     fin_bl
+@bits:  lda     fin_s
+        and     #7
+        beq     @rts
+        sta     big_t
+@bit:   jsr     big_shl1
+        bcc     :+
+        ldx     fin_bl          ; the bit out: a new top byte
+        lda     #1
+        sta     fin_b,x
+        inc     fin_bl
+:       dec     big_t
+        bne     @bit
+@rts:   rts
+
+; big_fac — FAC+1 on: X bytes of fin_b, from its top bit, then the next
+; byte to FACEXTENSION and whether anything below it, or fin_stk, is not
+; 0 to fp_sticky.
+big_fac:
+        stx     big_t
+        ldy     fin_bl
+@top:   lda     fin_b-1,y       ; the top bit to bit 7
+        bmi     :+
+        jsr     big_shl1
+        bra     @top
+:       ldx     #0
+@m:     jsr     @next
+        sta     FAC+1,x
+        inx
+        cpx     big_t
+        bne     @m
+        jsr     @next
+        sta     FACEXTENSION
+        lda     fin_stk
+:       cpy     #0
+        beq     :+
+        dey
+        ora     fin_b,y
+        bra     :-
+:       sta     fp_sticky
+        rts
+@next:  lda     #0              ; the next byte down: Y of them are left
+        cpy     #0
+        beq     :+
+        dey
+        lda     fin_b,y
+:       rts
+
 fin_mode:
         .byte   0
 fin_type:
         .byte   0
-fin_t:  .res    BYTES_FP
-FIN_TENS:                       ; 1E1 to 1E10, exact
-        .byte   $84,$20,$00,$00
-        .byte   $87,$48,$00,$00
-        .byte   $8A,$7A,$00,$00
-        .byte   $8E,$1C,$40,$00
-        .byte   $91,$43,$50,$00
-        .byte   $94,$74,$24,$00
-        .byte   $98,$18,$96,$80
-        .byte   $9B,$3E,$BC,$20
-        .byte   $9E,$6E,$6B,$28
-        .byte   $A2,$15,$02,$F9
+
+.segment "BUFFERS"
+fin_dbl:        .res    1       ; VT_DBL: make a double
+fin_nd:         .res    1
+fin_drop:       .res    1
+fin_stk:        .res    1
+fin_exh:        .res    1       ; the exponent's high byte (EXPON low)
+fin_e:          .res    2       ; E (fin_cvt)
+fin_k:          .res    2
+fin_t:          .res    1
+fin_s:          .res    2       ; the shift
+big_c:          .res    1
+big_h:          .res    1
+big_t:          .res    1
+big_u:          .res    1
+fin_bl:         .res    1
+fin_b:          .res    BIGLEN
+.segment "CODE"
 
 ; ----------------------------------------------------------------------------
 ; ----------------------------------------------------------------------------
@@ -1601,6 +2045,21 @@ FOUT_SCALE:
         inc     INDX
         bra     @hi
 @rts:   rts
+
+; ----------------------------------------------------------------------------
+; FOUTV, FOUT1V — FOUT and FOUT1 for an expression's value: a double
+; (VALTYP VT_DBL, the D builds) by DFOUT. FOUT itself takes FAC as a
+; single, whatever VALTYP holds.
+; ----------------------------------------------------------------------------
+FOUTV:
+        ldy     #$01
+FOUT1V:
+.if DOUBLES
+        lda     VALTYP
+        cmp     #VT_DBL
+        jeq     DFOUT1
+.endif
+        bra     FOUT1
 
 ; ----------------------------------------------------------------------------
 ; CONVERT (FAC) TO STRING STARTING AT FOUTBUF+1
@@ -2101,7 +2560,7 @@ L3E5C:
         sec
         sbc     #$01
         pha
-        ldx     #BYTES_FP
+        ldx     #BYTES_FP-1
 L3E6C:
         lda     ARG,x
         ldy     FAC,x
@@ -2109,6 +2568,10 @@ L3E6C:
         sty     ARG,x
         dex
         bpl     L3E6C
+        lda     ARGSIGN
+        ldy     FACSIGN
+        sta     FACSIGN
+        sty     ARGSIGN
         lda     ARGEXTENSION
         sta     FACEXTENSION
         jsr     FSUBT
