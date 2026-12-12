@@ -29,22 +29,19 @@
 ; number (pu_sign to pu_buf, using.s) lies over M_A and M_B too: it runs
 ; no maths function while it lays out a number.
 ; ----------------------------------------------------------------------------
+; trig_reduce's mantissa and constant at their longest: a single's are
+; 3 bytes by 12; in the D builds a double's 7 by 24 (trig_n, trig_lc).
 .if DOUBLES
-TRIG_N  = DMB                   ; trig_reduce's mantissa (a double's)
-TRIG_C  = 24                    ; and constant: 7 bytes by 24
-TRIG_M  = DMB                   ; the multiplier
-TRIG_F  = 0
-TT_LEN  = 2*BYTES_VAL
+TRIG_N  = DMB
+TRIG_C  = 24
 .else
-TRIG_N  = MANTISSA_BYTES        ; 3 bytes by 12
+TRIG_N  = MANTISSA_BYTES
 TRIG_C  = 12
-TRIG_M  = 5                     ; the series' 40 bits
-TRIG_F  = 5
-TT_LEN  = BYTES_VAL+7           ; TAN's X, then N, its exponent, quarter
 .endif
 TRIG_P  = TRIG_N+TRIG_C         ; the product
-SQ_LEN  = 2*BYTES_VAL+1        ; sq_x, sq_y, sq_c
-TRIG_LEN = TRIG_P+TRIG_C+TRIG_M+TRIG_F+6
+TT_LEN  = 2*BYTES_VAL           ; TAN's X and SIN(X)
+SQ_LEN  = 2*BYTES_VAL+1         ; sq_x, sq_y, sq_c
+TRIG_LEN = TRIG_P+TRIG_C+TRIG_N+6
 M_LEN   = 5*BYTES_VAL+1
 PW_LEN  = ARGSIGN-ARG+1+3*BYTES_VAL+6+XM_LEN
 .if DOUBLES
@@ -69,13 +66,13 @@ sq_c    = sq_y+BYTES_VAL                ; rounds to go
 trig_p  = M_A                           ; the product
 trig_cc = trig_p+TRIG_P                 ; the multiplicand (the constant)
 trig_m  = trig_cc+TRIG_C                ; the multiplier (the mantissa)
-trig_f  = trig_m+TRIG_M                 ; S builds: F, 40 bits
-trig_add = trig_f+TRIG_F                ; A
+trig_add = trig_m+TRIG_N                ; A
 trig_q  = trig_add+1                    ; the quarter
 trig_n  = trig_add+2                    ; the multiplier's bytes,
 trig_lc = trig_add+3                    ; the multiplicand's,
 trig_lp = trig_add+4                    ; and the product's
 trig_t  = trig_add+5
+trig_t4 = trig_p                        ; trig_sc's number, after trig_fac
 ; LOG's and EXP's
 m_t1    = M_A
 m_t2    = m_t1+BYTES_VAL

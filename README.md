@@ -245,9 +245,10 @@ big is "Overflow" (`.7375644^-287`, about 8.7381E+37, fits).
 
 `SQR`, `LOG` and `EXP` give the true value to within about one step in
 the last bit, singles and doubles alike, which is better than GW-BASIC.
-`SQR` works the root out bit by bit, exactly, and rounds it to the
-nearest, so a perfect square gives its root exactly (`SQR(26569)` is
-163). `LOG` works out `(m-1)/(m+1)` directly, so nothing is lost near 1
+`SQR` uses Newton's method, `y=(y+X/y)/2` from a first guess within a
+factor of `SQR(2)` (4 rounds for a single, 5 for a double): within
+about half a step,
+and a perfect square gives its root exactly (`SQR(26569)` is 163). `LOG` works out `(m-1)/(m+1)` directly, so nothing is lost near 1
 (`LOG(1.001)` is 9.99547E-04, and `LOG(1)` is exactly 0), and `EXP`
 takes the whole multiples of LN 2 off exactly, so its error does not
 grow with `X`, down to the smallest number (`EXP(-88.5)` is
@@ -257,13 +258,14 @@ work unrounded and round once at the end, doubles too. `EXP` uses GW-BASIC's coe
 above `TAN(PI/12)`, then Hart 4940). `SIN`, `COS` and `TAN`
 reduce their argument with 96 bits of 1/(2*PI), so `SIN(1E5)` is the
 sine of 100000 itself and `COS` of the single nearest PI/2 is about
--4.37E-08, not 0. They work the series out without rounding on the
-way (a single in the D builds is worked out as a double) and round
-once, so every single below 2^56 (about 7.2E16) gives the nearest
-single to within about half a step (`SIN(2)` is .9092974), which is
+-4.37E-08, not 0. A single then works a short series out at single
+size, with 8 bits more on the way, and rounds once: `SIN` and `COS`
+are within about one step in the last bit (`SIN(2)` is .9092974), `TAN`
+within about two, every single below 2^56 (about 7.2E16), which is
 better than GW-BASIC (`SIN(1E10)` is -.487506, where GW-BASIC 3.23
-gives -.487508). From 2^56 up a single keeps no fraction of a circle,
-so `SIN` is 0, `COS` 1 and `TAN` 0.
+gives -.487508). A double works its series out in doubles, to within
+about one step and a half. From 2^56 up a single keeps no fraction of
+a circle, so `SIN` is 0, `COS` 1 and `TAN` 0.
 
 A number read anywhere (a program line, `DATA`, `VAL`, `INPUT`, `INPUT
 #`) is the nearest value it can hold, rounded once from all its digits,
