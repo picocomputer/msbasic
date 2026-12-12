@@ -175,7 +175,7 @@ NORMALIZE_FAC4:
         bpl     NORMALIZE_FAC3
         sec
         sbc     FAC
-        bcs     ZERO_FAC
+        bcs     norm_low
         eor     #$FF
         adc     #$01
         sta     FAC
@@ -191,6 +191,19 @@ NORMALIZE_FAC6:
         bcc     L3764
         rol     fp_sticky       ; C=1: a bit fell off the end
 L3764:
+        rts
+
+; norm_low — the exponent came to 0 or less (A = how much less, Z set
+; for 0): too close to zero, 0; but at exactly 0 the mantissa is rounded
+; as at 1 first, and a result that rounds up to the smallest number is
+; that number.
+norm_low:
+        bne     ZERO_FAC
+        inc     a
+        sta     FAC
+        jsr     ROUND_FAC
+        dec     FAC
+        beq     ZERO_FAC
         rts
 
 ; ----------------------------------------------------------------------------

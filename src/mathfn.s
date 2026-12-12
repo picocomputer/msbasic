@@ -14,9 +14,9 @@
 ; the S builds these are the single routines themselves; in the D builds
 ; each picks the single or the double one by VALTYP (bit 6, VT_DBL), so
 ; VALTYP says which precision a function is working in. For singles the
-; arithmetic is the unrounded kind (FADDX, FMULX, FDIVX), which keeps
-; FACEXTENSION's 8 bits more in FAC between steps; g_round rounds. Doubles
-; are rounded after every step (dadd, dmul, ddiv). Numbers in memory are
+; arithmetic is the unrounded kind (FADDX, FMULX, FDIVX; for doubles
+; daddx, dmulx, ddivx), which keeps FACEXTENSION's 8 bits more in FAC
+; between steps; g_round rounds. Numbers in memory are
 ; packed, 4 bytes or 8: the temporaries here are BYTES_VAL long, and a
 ; constant is named by its single, which g_k turns into its double.
 ; ----------------------------------------------------------------------------
@@ -38,7 +38,12 @@ SQ_ALL  = 3*SQ_N+4 + 2*(SQ_N+2) ; sq_b, sq_t and sq_u
 SQ_LEN  = SQ_ALL+5
 TRIG_LEN = 2*TRIG_P-MANTISSA_BYTES+7
 M_LEN   = 5*BYTES_VAL+1
-PW_LEN  = ARGSIGN-ARG+1+3*BYTES_VAL+6
+PW_LEN  = ARGSIGN-ARG+1+3*BYTES_VAL+6+XM_LEN
+.if DOUBLES
+XM_LEN  = 0
+.else
+XM_LEN  = 30                    ; the S builds' xm_ (X^N in 48 bits)
+.endif
 TT_LEN  = 2*BYTES_VAL
 
 .segment "BUFFERS"
@@ -85,13 +90,22 @@ pw_ysign = pw_xsign+1
 pw_odd  = pw_xsign+2
 pw_lim  = pw_xsign+3
 pw_n    = pw_xsign+4                    ; 2 bytes
+; The S builds' whole powers (xm_mul): R and Z, each a 16-bit exponent e
+; (low byte first) then a 6-byte mantissa m, its top bit set: m*2^e, m
+; from .5 to 1.
+xm_r    = pw_n+2                        ; R, 8
+xm_z    = xm_r+8                        ; Z, 8
+xm_q    = xm_z+8                        ; the multiplier, 6
+xm_p    = xm_q+6                        ; the product or the remainder, 6
+xm_t    = xm_p+6
+xm_d    = xm_t+1
 ; TAN's and ATN's (trig.s)
 trig_x  = M_B
 trig_s  = trig_x+BYTES_VAL
 
 ; g_ldf: FAC = (Y,A). g_lda: ARG = (Y,A), SGNCPR set, A = FAC.
 ; g_st: FAC rounded, packed at (Y,X). g_add: FAC = ARG + FAC; g_sub:
-; ARG - FAC; g_mul: ARG * FAC; g_div: ARG / FAC; not rounded (singles).
+; ARG - FAC; g_mul: ARG * FAC; g_div: ARG / FAC; not rounded.
 ; g_round: FAC rounded. g_cmp: compare (Y,A) with FAC, as FCOMP. g_int:
 ; INT. The k entries take a constant (g_k) and load it first: g_ldfk,
 ; g_ldak, g_cmpk, and g_addk and g_mulk (FAC = K + FAC, K * FAC).
@@ -106,24 +120,24 @@ g_lda:  bit     VALTYP
         jmp     dload_arg
 g_st:   bit     VALTYP
         jvc     STORE_FAC_AT_YX_ROUNDED
+        phx
+        jsr     dround
+        plx
         jmp     dstore
+g_sub:  jsr     g_neg_s
+        bra     g_add
 g_addk: jsr     g_ldak
 g_add:  bit     VALTYP
-        jvs     dadd
-        lda     FAC
-        jmp     FADDX
-g_sub:  bit     VALTYP
-        jvs     dsub
-        jsr     g_neg_s
+        jvs     daddx
         lda     FAC
         jmp     FADDX
 g_mulk: jsr     g_ldak
 g_mul:  bit     VALTYP
-        jvs     dmul
+        jvs     dmulx
         lda     FAC
         jmp     FMULX
 g_div:  bit     VALTYP
-        jvs     ddiv
+        jvs     ddivx
         lda     FAC
         jmp     FDIVX
 g_round:
@@ -569,8 +583,10 @@ ld_d:   jsr     g_st
 ; ----------------------------------------------------------------------------
 ; "EXP" FUNCTION. E^X = 2^N * 2^Z: N = INT(X*LOG2(E)), Z = (X - N*LN 2) *
 ; LOG2(E), from 0 to 1, and 2^Z by POLY_EXP. LN 2 is split in two as for
-; LOG: X - N*LN2HI is exact, so the error does not grow with X. X may come
-; with a single's 8 bits more (from X^Y), which are kept.
+; LOG: X - N*LN2HI is exact, so the error does not grow with X. LOG2(E)
+; is split in two too (the number in use, and what it leaves), so Z is
+; good to the 8 bits more. X may come with those 8 bits more (from X^Y),
+; which are kept; only 2^Z is rounded.
 ; ----------------------------------------------------------------------------
 EXP:    jsr     g_save
         ldk     KS_LOG2E
@@ -623,8 +639,19 @@ EXP:    jsr     g_save
         jsr     g_lda
         jsr     g_add
         jsr     NEGOP
-        ldk     KS_LOG2E        ; Z
+        jsr     g_save          ; Z = that times LOG2E, its two parts:
+        ldk     KS_LOG2ELO      ; the low part's product first
         jsr     g_mulk
+        ldx     #<m_t2
+        ldy     #>m_t2
+        jsr     g_st
+        jsr     g_restore
+        ldk     KS_LOG2E
+        jsr     g_mulk
+        lda     #<m_t2
+        ldy     #>m_t2
+        jsr     g_lda
+        jsr     g_add
         ldpoly  POLY_EXP, POLY_EXP_D
         jsr     g_poly          ; 2^Z, 1 to 2
         dec     FAC             ; times 2^N: halved, and N+$81 added, so
@@ -677,12 +704,13 @@ pw_go:
 .endif
         ; As GW-BASIC's $FPWR (MATH1.ASM 2238-2398), ARG = X and FAC = Y,
         ; neither 0. A whole |Y| under 32768 is worked out by multiplying
-        ; (XTON: Knuth's binary method) while every product is exact, so
-        ; 2^N, N^2 and 10^N are exact; then 1/X^|Y| for Y < 0, rounded
-        ; once. Any other Y, or a product that is not exact (or too big or
-        ; too small), goes to EXP(LOG(|X|)*Y), Y with its sign, negated for
-        ; X < 0 and Y odd: a result too close to zero is 0, one too big an
-        ; overflow, as for any arithmetic. X < 0 and Y not whole, or |Y|
+        ; (XTON: Knuth's binary method): in the D builds while every
+        ; product is exact, so 2^N, N^2 and 10^N are exact, then 1/X^|Y|
+        ; for Y < 0, rounded once; in the S builds in 48 bits (below). Any
+        ; other Y, or (D builds) a product that is not exact, or one too
+        ; big or too small, goes to EXP(LOG(|X|)*Y), Y with its sign,
+        ; negated for X < 0 and Y odd: a result too close to zero is 0,
+        ; one too big an overflow, as for any arithmetic. X < 0 and Y not whole, or |Y|
         ; too big to tell odd from even (2^24, a double's 2^56), is Illegal
         ; function call.
         ldx     #ARGSIGN-ARG    ; X, as it is
@@ -734,7 +762,7 @@ pw_go:
         bcs     @big
         jsr     EXP
         jsr     pw_sign
-        bcc     @rts
+        jcc     @rts
         jmp     NEGOP
 @big:   lda     FACSIGN         ; LOG(|X|)*Y too big for a number: X^Y
         eor     pw_ysign        ; too big, or too close to zero (FACSIGN
@@ -746,6 +774,7 @@ pw_go:
         sta     pw_odd
         lda     FAC_LAST-1
         sta     pw_n+1
+.if DOUBLES
         bit     pw_ysign        ; Y < 0 and X a power of 2: X^Y is
         bpl     @mul            ; (1/X)^N, exactly (2^-128 is the
         ldx     #ARGSIGN-ARG-1  ; smallest number, not 0)
@@ -774,12 +803,197 @@ pw_go:
         jsr     g_ldak
         jsr     g_div
         jmp     g_round
+.else
+        ; The S builds: X^N by Knuth's binary method in 48 bits (xm_mul),
+        ; then for Y < 0 1/X^N by long division, rounded once: within a
+        ; tiny part of a step of the true value, so a power that is a
+        ; single (2^N, N^2, 10^N to 10^10) is exact and any other the
+        ; nearest single but for a near tie (every 10^N is). Out of range
+        ; on the way (an exponent past 255), or at the end: the EXP(LOG)
+        ; path, which gives the overflow or the 0.
+        ldx     #15             ; R = 1, Z = |X|
+:       stz     xm_r,x
+        dex
+        bpl     :-
+        lda     #$80
+        sta     xm_r+2
+        inc     xm_r
+        lda     pw_x
+        sec
+        sbc     #$80
+        sta     xm_z
+        bcs     :+
+        dec     xm_z+1
+:       ldx     #2
+:       lda     pw_x+1,x
+        sta     xm_z+2,x
+        dex
+        bpl     :-
+@xloop: lsr     pw_n+1          ; N = N/2; was it odd: R = R*Z
+        ror     pw_n
+        bcc     :+
+        ldx     #xm_r-xm_r
+        jsr     xm_mul
+        jcs     @log
+:       lda     pw_n
+        ora     pw_n+1
+        beq     @xdone
+        ldx     #xm_z-xm_r      ; Z = Z*Z
+        jsr     xm_mul
+        bcc     @xloop
+        jmp     @log
+@xdone: bit     pw_ysign
+        bmi     @xinv
+        ldx     #2              ; X^N: the top 3 bytes, the next to
+:       lda     xm_r+2,x        ; FACEXTENSION, the rest to fp_sticky
+        sta     FAC+1,x
+        dex
+        bpl     :-
+        lda     xm_r+5
+        sta     FACEXTENSION
+        lda     xm_r+6
+        ora     xm_r+7
+        sta     fp_sticky
+        ldx     xm_r
+        lda     xm_r+1
+        bra     @xfin
+@xinv:  ldx     #5              ; 1/X^N = (.5/m)*2^(1-e), .5/m from .5
+:       stz     xm_p,x          ; to 1 (1 itself, when m is .5, comes as
+        dex                     ; 1 less a little, which rounds to it):
+        bpl     :-              ; 32 bits of it, a bit at a time
+        lda     #$80
+        sta     xm_p
+        ldy     #32
+@xdbit: asl     xm_p+5          ; the remainder twice; at least m: take
+        rol     xm_p+4          ; m from it, and the bit is 1
+        rol     xm_p+3
+        rol     xm_p+2
+        rol     xm_p+1
+        rol     xm_p
+        bcs     @xsub
+        ldx     #0
+@xcmp:  lda     xm_p,x
+        cmp     xm_r+2,x
+        bne     @xless
+        inx
+        cpx     #6
+        bne     @xcmp
+@xless: bcc     @xbit
+@xsub:  ldx     #5
+        sec
+:       lda     xm_p,x
+        sbc     xm_r+2,x
+        sta     xm_p,x
+        dex
+        bpl     :-
+        sec
+@xbit:  rol     FACEXTENSION
+        rol     FAC+3
+        rol     FAC+2
+        rol     FAC+1
+        dey
+        bne     @xdbit
+        tya                     ; what is left: fp_sticky
+        ldx     #5
+:       ora     xm_p,x
+        dex
+        bpl     :-
+        sta     fp_sticky
+        sec                     ; the exponent, 1 - e
+        lda     #1
+        sbc     xm_r
+        tax
+        lda     #0
+        sbc     xm_r+1
+@xfin:  cpx     #$80            ; (A,X) the exponent: -128 to 127 (-128
+        adc     #0              ; is 0 unless it rounds up to the
+        jne     @log            ; smallest number, norm_low)
+        jsr     pw_fsign
+        txa
+        eor     #$80
+        sta     FAC
+        jne     ROUND_FAC
+        jmp     norm_low
+.endif
 @rts:   rts
 
-; pw_mul — FAC = X^N, N in pw_n, by multiplying (Knuth's binary method)
-; while every product is exact; FAC = 0 at once when one is not exact, is
-; too close to zero, or too big (pw_arm). The doubles' products are each
-; rounded (dmul): for them only too big or too close to zero stops it.
+.if !DOUBLES
+; xm_mul — the S builds' X^N: R (X = 0) or Z (X = 8) times Z, kept to 48
+; bits (what falls off is dropped); C=1 when its exponent is now past
+; -256 to 255 (the result is then out of range).
+xm_mul:
+        clc                     ; the exponents added
+        lda     xm_r,x
+        adc     xm_z
+        sta     xm_r,x
+        lda     xm_r+1,x
+        adc     xm_z+1
+        sta     xm_r+1,x
+        stx     xm_d
+        ldy     #0              ; the multiplier to xm_q, the product 0
+@cp:    lda     xm_r+2,x
+        sta     xm_q,y
+        lda     #0
+        sta     xm_p,y
+        inx
+        iny
+        cpy     #6
+        bne     @cp
+        ldy     #5              ; the multiplier's bytes, the lowest
+@byte:  lda     xm_q,y          ; first, and their bits; a 1 above them
+        sec                     ; marks the end
+        ror     a
+@bit:   sta     xm_t
+        bcc     @shift
+        clc                     ; the bit is 1: + Z
+        ldx     #5
+:       lda     xm_p,x
+        adc     xm_z+2,x
+        sta     xm_p,x
+        dex
+        bpl     :-
+@shift: ror     xm_p
+        ror     xm_p+1
+        ror     xm_p+2
+        ror     xm_p+3
+        ror     xm_p+4
+        ror     xm_p+5
+        lda     xm_t
+        lsr     a
+        bne     @bit
+        dey
+        bpl     @byte
+        ldx     xm_d
+        lda     xm_p            ; under a half: a bit up, the exponent
+        bmi     @put            ; one less
+        asl     xm_p+5
+        rol     xm_p+4
+        rol     xm_p+3
+        rol     xm_p+2
+        rol     xm_p+1
+        rol     xm_p
+        lda     xm_r,x
+        bne     :+
+        dec     xm_r+1,x
+:       dec     xm_r,x
+@put:   ldy     #0
+:       lda     xm_p,y
+        sta     xm_r+2,x
+        inx
+        iny
+        cpy     #6
+        bne     :-
+        ldx     xm_d
+        lda     xm_r+1,x        ; the high byte 0 or $FF: in range
+        inc     a
+        cmp     #2
+        rts
+.endif
+
+.if DOUBLES
+; pw_mul — (D builds) FAC = X^N, N in pw_n, by multiplying (Knuth's
+; binary method) while every product is exact; FAC = 0 at once when one
+; is not exact, is too close to zero, or too big (pw_arm).
 pw_mul: jsr     pw_arm
         jsr     pw_getx         ; Z = X
         ldx     #<pw_z
@@ -830,6 +1044,7 @@ pw_exact:
         rts
 :       lda     #$01
         rts
+.endif
 
 ; pw_ly — FAC = LOG(|X|) (in FAC) times Y, with Y's sign, not rounded;
 ; C=1 when it is too big for a number (pw_arm), FACSIGN then the sign of
@@ -847,12 +1062,16 @@ pw_ly:  jsr     pw_arm
         rts
 
 ; pw_ovf — X^Y too big: OVERFLOW, signed as X^Y would be.
-pw_ovf: lda     #$00
+pw_ovf: jsr     pw_fsign
+        jmp     OVERFLOW
+; pw_fsign — FACSIGN X^Y's sign.
+pw_fsign:
+        lda     #$00
         jsr     pw_sign
         bcc     :+
         lda     #$FF
 :       sta     FACSIGN
-        jmp     OVERFLOW
+        rts
 
 ; pw_par — pw_odd bit 0 = the units bit of FAC, a whole number of 1 or
 ; more; past the mantissa (FAC above pw_lim) it is 0, even.
@@ -933,6 +1152,7 @@ KS_SQR_HALF:    .byte   $80,$35,$04,$F3         ; SQR(.5)
 KS_LN2HI:       .byte   $80,$31,$72,$00         ; LN 2, 16 bits
 KS_LN2LO:       .byte   $6D,$3F,$BE,$8E         ; LN 2 - LN2HI
 KS_LOG2E:       .byte   $81,$38,$AA,$3B         ; LOG2(E), 1/LN 2
+KS_LOG2ELO:     .byte   $67,$25,$70,$60         ; LOG2(E) - KS_LOG2E
 KS_PI_HALF:     .byte   $81,$49,$0F,$DB         ; PI/2
 KS_PI_DOUB:     .byte   $83,$49,$0F,$DB         ; 2*PI
 KS_TAN_PI12:    .byte   $7F,$09,$30,$A2         ; TAN(PI/12)
@@ -967,6 +1187,7 @@ KD:             .byte   $81,$00,$00,$00,$00,$00,$00,$00
                 .byte   $80,$31,$72,$17,$F7,$D1,$CF,$00 ; 48 bits
                 .byte   $4F,$73,$57,$93,$C7,$67,$30,$08
                 .byte   $81,$38,$AA,$3B,$29,$5C,$17,$F1
+                .byte   $48,$88,$82,$F0,$02,$5F,$2D,$C6
                 .byte   $81,$49,$0F,$DA,$A2,$21,$68,$C2
                 .byte   $83,$49,$0F,$DA,$A2,$21,$68,$C2
                 .byte   $7F,$09,$30,$A2,$F4,$F6,$6A,$B2
@@ -977,16 +1198,18 @@ KD_END:
 .assert KD_END - KD = 2 * (KS_END - KS), error, "KD: a double for each single in KS"
 
 ; The doubles' polynomials, minimax for the same functions; the error,
-; with the coefficients rounded, under 2^-57.
-POLY_LOG_D:                     ; ATANH(t)/t - 1, error 2^-59
-        .byte   $07
-        .byte   $7D,$17,$83,$1A,$8B,$18,$C1,$00
-        .byte   $7D,$1C,$D0,$D3,$77,$91,$65,$43
-        .byte   $7D,$3A,$33,$1F,$D1,$18,$F4,$1A
-        .byte   $7D,$63,$8E,$29,$03,$04,$AA,$09
-        .byte   $7E,$12,$49,$24,$A0,$FA,$7B,$59
-        .byte   $7E,$4C,$CC,$CC,$CC,$BF,$EB,$BF
-        .byte   $7F,$2A,$AA,$AA,$AA,$AA,$AC,$93
+; with the coefficients rounded, under 2^-57 (LOG's under 2^-66, so the
+; error in LOG(X) is not multiplied up in X^Y).
+POLY_LOG_D:                     ; ATANH(t)/t - 1, error 2^-66 (for X^Y)
+        .byte   $08
+        .byte   $7D,$07,$A5,$B2,$94,$2B,$EA,$C1
+        .byte   $7D,$07,$AF,$DD,$93,$2F,$FB,$D7
+        .byte   $7D,$1D,$90,$42,$92,$12,$C6,$B0
+        .byte   $7D,$3A,$2E,$6F,$9E,$94,$3A,$46
+        .byte   $7D,$63,$8E,$39,$2A,$83,$A9,$08
+        .byte   $7E,$12,$49,$24,$92,$17,$BB,$0B
+        .byte   $7E,$4C,$CC,$CC,$CC,$CC,$ED,$BE
+        .byte   $7F,$2A,$AA,$AA,$AA,$AA,$AA,$A7
         .byte   $00,$00,$00,$00,$00,$00,$00,$00
 POLY_EXP_D:                     ; 2^Z, Z from 0 to 1, error 2^-58
         .byte   $0C
