@@ -486,10 +486,9 @@ FMULX:
         dec     FAC
         dec     mul_top
 :       jsr     ADD_EXPONENTS
-        lda     #$00
-        sta     RESULT
-        sta     RESULT+1
-        sta     RESULT+2
+        stz     RESULT
+        stz     RESULT+1
+        stz     RESULT+2
         lda     FACEXTENSION
         jsr     MULTIPLY1
         lda     FAC+3
@@ -498,15 +497,9 @@ FMULX:
         jsr     MULTIPLY1
         lda     FAC+1
         jsr     MULTIPLY2
-        bit     mul_top
-        bpl     :+
-        lda     RESULT          ; a half or more: too big after all
-        jmi     JOV
-        asl     FACEXTENSION    ; else up one bit, normal at FAC's
-        rol     RESULT+2        ; exponent
-        rol     RESULT+1
-        rol     RESULT
-:       jmp     COPY_RESULT_INTO_FAC
+        jmp     o1_mtop         ; (FDIVX's end: a half or more is too big
+                                ; after all; div_ovf's FACSIGN = SGNCPR is
+                                ; what ADD_EXPONENTS left in it already)
 mul_top:        .byte   0       ; bit 7: FMULX took FAC's exponent one less
 
 ; ----------------------------------------------------------------------------
@@ -602,7 +595,8 @@ OUTOFRNG:
         bmi     JOVP
 
 ; ----------------------------------------------------------------------------
-; POP RETURN ADDRESS AND SET FAC=0
+; POP RETURN ADDRESS AND SET FAC=0 (also double.s o1_dsgn, for dmulx and
+; ddivx)
 ; ----------------------------------------------------------------------------
 ZERO:
         pla
@@ -714,9 +708,13 @@ L39F6:                          ; needs them)
 :       bne     :+
         dex
         bne     :--
-        bra     @end
+        bra     o1_mtop
 :       sta     fp_sticky
-@end:   bit     mul_top
+; o1_mtop — the end of FDIVX and FMULX: when mul_top says the exponent
+; was taken one less, a result with its first bit 1 is too big after all
+; (div_ovf), else it moves up one bit, normal at that exponent.
+o1_mtop:
+        bit     mul_top
         bpl     COPY_RESULT_INTO_FAC
         lda     RESULT          ; exponent 256: too big after all when
         bmi     div_ovf         ; the first bit is 1
@@ -981,8 +979,8 @@ FCOMP2:
         sec
         sbc     FAC_LAST
         beq     L3B32           ; A=0: equal
-L3B0A:
-        lda     FACSIGN
+L3B0A:                          ; (FLAGS: double.s dcmp comes here too, C
+        lda     FACSIGN         ; from its cmp: 1, ARG bigger in size)
         bcc     L3B10
         eor     #$FF
 L3B10:

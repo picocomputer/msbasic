@@ -184,51 +184,6 @@ dround:
 @rts:   rts
 
 ; ----------------------------------------------------------------------------
-; dnorm — FAC normalized: shifted left, with FACEXTENSION, until FAC+1's
-; top bit is set, the exponent one less a bit; a mantissa of 0, or an
-; exponent that runs out, is 0 (too close to zero); exponent 0 is 2^-128
-; (fac_min). Not rounded.
-; ----------------------------------------------------------------------------
-dnorm:
-        ldy     #DMB+1          ; whole bytes first, 8 at most
-@byte:  lda     FAC+1
-        bne     @bits
-        dey
-        beq     @zero           ; all of it 0
-        ldx     #1
-:       lda     FAC+1,x
-        sta     FAC,x
-        inx
-        cpx     #DMB
-        bne     :-
-        lda     FACEXTENSION
-        sta     FAC+DMB
-        stz     FACEXTENSION
-        lda     FAC
-        sec
-        sbc     #8
-        bcc     @zero
-        sta     FAC
-        bra     @byte
-@bits:  bmi     @done
-@bit:   lda     FAC
-        beq     @zero           ; no exponent left for the shift
-        asl     FACEXTENSION
-        ldx     #DMB
-:       rol     FAC,x
-        dex
-        bne     :-
-        dec     FAC
-        bit     FAC+1
-        bpl     @bit
-@done:  lda     FAC             ; exponent 0: 2^-129 up to 2^-128, the
-        bne     @rts            ; nearest is 2^-128 (fac_min)
-        ldx     #DMB
-        jmp     fac_min
-@rts:   rts
-@zero:  jmp     ZERO_FAC
-
-; ----------------------------------------------------------------------------
 ; dadd — FAC = ARG + FAC; dsub — FAC = ARG - FAC; both doubles, rounded.
 ; daddx — FAC = ARG + FAC, not rounded (mathfn.s): FAC's FACEXTENSION is
 ; part of it, and the sum keeps FACEXTENSION and fp_sticky. The one with
@@ -395,11 +350,7 @@ dmul:
 dmulx:
         lda     FAC
         jeq     @rts            ; 0 * ARG
-        lda     ARG
-        jeq     ZERO_FAC        ; ARG = 0
-        lda     ARGSIGN
-        eor     FACSIGN
-        sta     FACSIGN
+        jsr     o1_dsgn         ; ARG = 0: 0
         ldx     #0              ; the exponent, ARG + FAC - $80, 16 bits
         lda     FAC             ; in dd_e: ARG plus FAC - $80 as a
         eor     #$80            ; signed byte (X its high byte); it is
@@ -415,10 +366,6 @@ dmulx:
         sta     dd_n
         stz     FACEXTENSION
         stz     fp_sticky
-        ldx     #DMB-1
-:       stz     DRES,x
-        dex
-        bpl     :-
         ldx     #DMB+1          ; the extension first, then FAC+7 on
 @mbyte: cpx     #DMB+1
         lda     FAC,x
@@ -472,12 +419,32 @@ dmulx:
 :       rol     DRES,x
         dex
         bpl     :-
+        jsr     o1_dde
+@norm:  jmp     o1_dres
+@rts:   rts
+
+; o1_dsgn — the start of dmulx and ddivx: ARG = 0, FAC = 0 and back from
+; the caller (ZERO drops its return); else FACSIGN = the result's sign,
+; DRES 0. X comes back $FF.
+o1_dsgn:
+        lda     ARG
+        jeq     ZERO
+        lda     ARGSIGN
+        eor     FACSIGN
+        sta     FACSIGN
+        ldx     #DMB-1
+:       stz     DRES,x
+        dex
+        bpl     :-
+        rts
+
+; o1_dde — dd_e, 16 bits, one less.
+o1_dde:
         lda     dd_e
         bne     :+
         dec     dd_e+1
 :       dec     dd_e
-@norm:  jmp     o1_dres
-@rts:   rts
+        rts
 
 ; ----------------------------------------------------------------------------
 ; ddiv — FAC = ARG / FAC, rounded; ddivx — the same, not rounded
@@ -493,11 +460,7 @@ ddivx:
         lda     FAC
         bne     :+
         jmp     L3A02           ; division by zero
-:       lda     ARG
-        jeq     ZERO_FAC        ; 0 / FAC
-        lda     ARGSIGN
-        eor     FACSIGN
-        sta     FACSIGN
+:       jsr     o1_dsgn         ; 0 / FAC: 0
         ldx     #0              ; the exponent: ARG - FAC + $81, 16 bits
         lda     ARG             ; in dd_e (X its high byte)
         sec
@@ -512,10 +475,6 @@ ddivx:
 :       stx     dd_e+1
         stz     dd_top          ; ARG's bit above its mantissa
         stz     FACEXTENSION
-        ldx     #DMB-1
-:       stz     DRES,x
-        dex
-        bpl     :-
         lda     #64
         sta     dd_n
 @loop:  jsr     o1_dstep
@@ -524,10 +483,7 @@ ddivx:
         bit     DRES            ; the first bit 0: one more, the
         bmi     :+              ; exponent one less
         jsr     o1_dstep
-        lda     dd_e
-        bne     @dec
-        dec     dd_e+1
-@dec:   dec     dd_e
+        jsr     o1_dde
 :       lda     dd_top          ; what is left: fp_sticky
         ldx     #DMB
 :       ora     ARG,x
@@ -545,16 +501,61 @@ o1_dres:
         dex
         bpl     :-
         lda     dd_e+1
-        bmi     @zero
-        bne     @ovf
+        bmi     o1_dzero
+        bne     o1_dovf
         lda     dd_e
         sta     FAC
+o1_dfmin:                       ; (dnorm comes here, Z from FAC)
         bne     :+
         ldx     #DMB            ; exponent 0: 2^-128 (fac_min)
         jmp     fac_min
 :       rts
-@zero:  jmp     ZERO_FAC
-@ovf:   jmp     OVERFLOW
+o1_dzero:
+        jmp     ZERO_FAC
+o1_dovf:
+        jmp     OVERFLOW
+
+; ----------------------------------------------------------------------------
+; dnorm — FAC normalized: shifted left, with FACEXTENSION, until FAC+1's
+; top bit is set, the exponent one less a bit; a mantissa of 0, or an
+; exponent that runs out, is 0 (too close to zero); exponent 0 is 2^-128
+; (fac_min). Not rounded. (Placed after o1_dres, whose end it shares.)
+; ----------------------------------------------------------------------------
+dnorm:
+        ldy     #DMB+1          ; whole bytes first, 8 at most
+@byte:  lda     FAC+1
+        bne     @bits
+        dey
+        beq     o1_dzero        ; all of it 0
+        ldx     #1
+:       lda     FAC+1,x
+        sta     FAC,x
+        inx
+        cpx     #DMB
+        bne     :-
+        lda     FACEXTENSION
+        sta     FAC+DMB
+        stz     FACEXTENSION
+        lda     FAC
+        sec
+        sbc     #8
+        bcc     o1_dzero
+        sta     FAC
+        bra     @byte
+@bits:  bmi     @done
+@bit:   lda     FAC
+        beq     o1_dzero        ; no exponent left for the shift
+        asl     FACEXTENSION
+        ldx     #DMB
+:       rol     FAC,x
+        dex
+        bne     :-
+        dec     FAC
+        bit     FAC+1
+        bpl     @bit
+@done:  lda     FAC             ; exponent 0: 2^-129 up to 2^-128, the
+        bra     o1_dfmin        ; nearest is 2^-128 (fac_min); Z from FAC
+
 ; o1_dstep — one bit of the quotient: is ARG (and dd_top) at least FAC? If
 ; so, take FAC from it; the bit into DRES, ARG shifted left.
 o1_dstep:
@@ -614,16 +615,12 @@ dcmp:
 :       ldx     #0
 :       lda     ARG,x
         cmp     FAC,x
-        bne     :+
-        inx
+        jne     L3B0A           ; FCOMP's end: C=1, ARG is the bigger in
+        inx                     ; size; FAC's sign says which is more
         cpx     #BYTES_DBL
         bne     :-
         lda     #0
         rts
-:       lda     FACSIGN         ; C=1: ARG is the bigger in size
-        bcc     :+
-        eor     #$FF
-:       jmp     SIGN2
 
 ; ----------------------------------------------------------------------------
 ; dint — FAC's whole part, rounded down (INT); dfix — toward 0 (FIX). A
