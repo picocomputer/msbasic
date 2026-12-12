@@ -107,10 +107,10 @@ FOR:
         pha
 .else
         jsr     LET_EQ
-        jsr     GTFORPNT
-        bne     L2619
-        txa
-        adc     #(BYTES_PER_FRAME - 3)
+        jsr     GTFORPNT        ; Flags: Z=1, a frame of this variable,
+        bne     L2619           ; and then C=1 (GTFORPNT's CMP found it,
+        txa                     ; memory.s): the ADC adds one more, so
+        adc     #(BYTES_PER_FRAME - 3) ; X goes up BYTES_PER_FRAME - 2
         tax
         txs
 L2619:
@@ -199,8 +199,9 @@ L2683:
         bne     COLON; new: 1 cycle more on ":" case
         ldy     #$02
         lda     (TXTPTR),y
-        clc
-        jeq     PRGEND
+        clc                     ; Flags: C=0 for PRGEND, and for the
+        jeq     PRGEND          ; ADC TXTPTR below (nothing between
+                                ; changes C)
         iny
         lda     (TXTPTR),y
         sta     CURLIN
@@ -224,7 +225,10 @@ NEWSTT2:
 ; EXECUTE A STATEMENT
 ;
 ; (A) IS FIRST CHAR OF STATEMENT
-; CARRY IS SET
+; CARRY IS SET (Flags: the SBC #$80 needs it). Callers: NEWSTT2 and
+; typed lines (CHRGET: C=1 for a token); go_word's SEC (GO TO, GO SUB);
+; ON (C=1 from its CMP that matched GOTO, GOSUB or ","); IF's clause
+; (C=1: not a digit, and the CMP #LINCON had A >= $3A > LINCON).
 ; ----------------------------------------------------------------------------
 EXECUTE_STATEMENT:
         beq     RET2

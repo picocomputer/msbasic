@@ -365,8 +365,8 @@ INSTART:
         bit     VALTYP
         bpl     L2B34
         sta     CHARAC
-        cmp     #$22
-        beq     L2B1D
+        cmp     #$22                ; Flags: a quote leaves C=1 (CMP
+        beq     L2B1D               ; equal): the ADC below steps past it
         lda     #$3A                ; ':' as terminator
         ldx     INPUTFLG            ; INPUT: a ":" is part of the string,
         bne     :+                  ; as GW-BASIC's FLGINP has it
@@ -378,8 +378,8 @@ L2B1D:
         sta     ENDCHR
         lda     TXTPTR
         ldy     TXTPTR+1
-        adc     #$00
-        bcc     L2B28
+        adc     #$00                ; C=1 from INSTART's CMP #$22: past
+        bcc     L2B28               ; the quote; C=0 (CLC): not
         iny
 L2B28:
         jsr     STRLT2
@@ -420,7 +420,7 @@ L2B48:
 
 ; ----------------------------------------------------------------------------
 FINDATA:
-        jsr     DATAN
+        jsr     DATAN               ; A: the byte it stopped at (0 or ":")
         iny
         tax
         bne     L2B7C

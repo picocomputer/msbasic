@@ -107,7 +107,7 @@ JSYNERR:
 ; FUNCTION CALL").
 ; ----------------------------------------------------------------------------
 ERRSTMT:
-        jsr     GETBYT
+        jsr     GETBYT          ; Flags: Z from GETBYT's closing CHRGOT
         bne     @rts            ; not the end: NEWSTT finds the junk
 .if DIALECT = 5
         txa
@@ -429,7 +429,8 @@ L2890:
         beq     L2896                   ; ":" or the end
         bcc     L2894                   ; digits kept as typed (GOTO's
         cmp     #LINCON                 ; Syntax error), or a line number
-        bne     L2895
+        bne     L2895                   ; (C=1 here: A >= $3A > LINCON,
+                                        ; as EXECUTE_STATEMENT needs)
 L2894:  jmp     GOTO
 L2895:
         jmp     EXECUTE_STATEMENT
@@ -445,8 +446,8 @@ L2896:
 ON:
         cmp     #TOKEN_ERROR
         jeq     ON_ERROR
-        jsr     GETBYT
-        cmp     #TOKEN_GO               ; ON n GO TO, ON n GO SUB
+        jsr     GETBYT                  ; A: the next character; the count
+        cmp     #TOKEN_GO               ; is left in FAC_LAST (CONINT)
         bne     :+
         jsr     go_word
 :       pha
@@ -458,8 +459,8 @@ L28A0:
 L28A4:
         dec     FAC_LAST
         bne     L28AC
-        pla
-        jmp     EXECUTE_STATEMENT1
+        pla                             ; Flags: C=1 from the CMP that
+        jmp     EXECUTE_STATEMENT1      ; matched (GOTO, GOSUB or ",")
 L28AC:
         jsr     CHRGET
         jsr     LINGET
