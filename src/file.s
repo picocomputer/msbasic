@@ -78,7 +78,6 @@ tty_posx:       .byte 0                 ; terminal column during PRINT #
 f_new_num:      .byte 0
 f_new_mode:     .byte 0
 f_new_len:      .word 0                 ; the record length, as given
-f_name:         .word 0                 ; the name's string descriptor
 lin_semi:       .byte 0                 ; LINE INPUT; keeps the cursor
 mw_tok:         .byte 0                 ; match_word: inside a token's name
 mw_want:        .byte 0
@@ -161,21 +160,17 @@ open_keyword:
         sta     f_new_mode
         jsr     CHRGET
         bra     @as
-@words: lda     #FM_OUTPUT
-        sta     f_new_mode
-        ldx     #mw_output - mw_words
+@words: ldy     #o5_mw_modes_end - o5_mw_modes - 1
+:       lda     o5_mw_modes,y           ; RANDOM, APPEND, OUTPUT: no word
+        sta     f_new_mode              ; is the start of another, so the
+        ldx     o5_mw_offs,y            ; order does not matter
+        phy
         jsr     match_word
+        ply                             ; (C kept)
         bcc     @as
-        lda     #FM_APPEND
-        sta     f_new_mode
-        ldx     #mw_append - mw_words
-        jsr     match_word
-        bcc     @as
-        lda     #FM_RANDOM
-        sta     f_new_mode
-        ldx     #mw_random - mw_words
-        jsr     match_word
-        jcs     SYNERR
+        dey
+        bpl     :-
+        jmp     SYNERR
 @as:    ldx     #mw_as - mw_words
         jsr     match_word
         jcs     SYNERR
@@ -216,15 +211,9 @@ open_go:
         cmp     #FM_RANDOM              ; record: found before the open,
         bne     :+                      ; taken after it
         jsr     rb_room
-:       lda     f_name                  ; the name's temporary goes now:
-        ldy     f_name+1                ; nothing can make strings before
-        jsr     FRETMP                  ; its bytes are pushed
-        sta     fs_len
-        lda     INDEX
-        sta     fs_ptr
-        lda     INDEX+1
-        sta     fs_ptr+1
-        jsr     fs_push
+:       jsr     fs_take                 ; the name's temporary goes now:
+        jsr     fs_push                 ; nothing can make strings before
+                                        ; its bytes are pushed
         ldx     f_new_mode
         lda     open_flags-1,x
         jsr     ria_open
@@ -275,15 +264,13 @@ open_flags:
         .byte   O_RDWR | O_CREAT                ; FM_RANDOM
         .byte   O_WRONLY | O_CREAT | O_APPEND   ; FM_APPEND
 
-; The name: a string, kept as a temporary until open_go.
+; The name: a string, kept as a temporary (fs_desc) until open_go.
+; Nothing between can change fs_desc: the arguments after it are
+; expressions, and no function touches it.
 open_name:
         jsr     FRMEVL
 open_name1:
-        jsr     CHKSTR
-        lda     FAC_LAST-1
-        sta     f_name
-        lda     FAC_LAST
-        sta     f_name+1
+        jsr     o5_fs_eval1
         lda     #128                    ; the default record length
         sta     f_new_len
         stz     f_new_len+1
@@ -303,9 +290,7 @@ open_reclen:
 ; The file number: 0 is "Bad file number" at once, as GW-BASIC 3.23 has
 ; it; one above 15 is found later (open_go).
 open_fnum:
-        jsr     fnum_get
-        txa
-        jeq     fnum_bad
+        jsr     o5_fnum_nz
         stx     f_new_num
         rts
 
@@ -332,6 +317,13 @@ fnum_bad:
         ldx     #ERR_BADFILENUM
         jmp     ERROR
 
+; o5_fnum_nz — fnum_get, and 0 is "Bad file number" (OPEN, GET, PUT).
+o5_fnum_nz:
+        jsr     fnum_get
+        txa
+        beq     fnum_bad
+        rts
+
 ; fnum_get — [#]n at TXTPTR: X = n, 0 to 255, else "Illegal function
 ; call".
 fnum_get:
@@ -346,21 +338,24 @@ fnum_get:
 ; FM_OUTPUT), else "Bad file mode". X kept.
 ; ------------------------------------------------------------
 fmode_check:
-        sta     mw_want
-        lda     f_mode,x
-        and     #$7F
-        cmp     mw_want
+        jsr     o5_fmode
         jne     open_badmode
         rts
 
 ; fmode_not — file X must not have been opened in mode A (FM_INPUT or
-; FM_OUTPUT), else "Bad file mode". X kept.
+; FM_OUTPUT), else "Bad file mode". X kept; A = the mode without
+; FM_DEVICE, as EOF_FN uses it.
 fmode_not:
+        jsr     o5_fmode
+        jeq     open_badmode
+        rts
+
+; o5_fmode — A = file X's mode without FM_DEVICE, compared with A.
+o5_fmode:
         sta     mw_want
         lda     f_mode,x
         and     #$7F
         cmp     mw_want
-        jeq     open_badmode
         rts
 
 ; ------------------------------------------------------------
@@ -430,6 +425,10 @@ mw_as:          .byte   "AS", 0
 mw_output:      .byte   "OUTPUT", 0
 mw_append:      .byte   "APPEND", 0
 mw_random:      .byte   "RANDOM", 0
+o5_mw_offs:     .byte   mw_output - mw_words, mw_append - mw_words
+                .byte   mw_random - mw_words
+o5_mw_modes:    .byte   FM_OUTPUT, FM_APPEND, FM_RANDOM
+o5_mw_modes_end:
 
 
 ; ============================================================
@@ -438,11 +437,8 @@ mw_random:      .byte   "RANDOM", 0
 ; RESET — close every file.
 ; ============================================================
 CLOSE:
-        beq     RESET
-@list:  cmp     #'#'
-        bne     :+
-        jsr     CHRGET
-:       jsr     GETBYT
+        beq     RESET                   ; Z: the statement's CHRGET (end)
+@list:  jsr     fnum_get                ; [#]n
         jsr     close_file
         bcs     @err
         jsr     CHRGOT
@@ -1156,10 +1152,8 @@ EOF_FN:
         txa
         beq     fn_false
         jsr     fn_filex
-        lda     f_mode,x
-        and     #$7F
-        cmp     #FM_OUTPUT
-        jeq     open_badmode
+        lda     #FM_OUTPUT
+        jsr     fmode_not               ; A = the mode (fmode_not)
         cmp     #FM_RANDOM
         bne     @in
         lda     f_mode,x
@@ -1769,9 +1763,9 @@ GET:    clc
         .byte   $24                     ; BIT zp: skips the SEC
 PUT:    sec
         ror     rnd_put
-        jsr     fnum_get                ; as GW-BASIC 3.23: 0 is "Bad file
-        txa                             ; number"; any other number that
-        jeq     fnum_bad                ; is not an open random file, up to
+        jsr     o5_fnum_nz              ; as GW-BASIC 3.23: 0 is "Bad file
+                                        ; number"; any other number that
+                                        ; is not an open random file, up to
         cpx     #F_MAX+1                ; 255, "Bad file mode"
         jcs     open_badmode
         jsr     rnd_file1
@@ -2184,6 +2178,7 @@ fs_cnt:         .byte 0
 ; still a temporary.
 fs_eval:
         jsr     FRMEVL
+o5_fs_eval1:                            ; the same, evaluated already
         jsr     CHKSTR
         lda     FAC_LAST-1
         sta     fs_desc
