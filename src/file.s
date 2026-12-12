@@ -924,7 +924,7 @@ in_assign:
         lda     DEST+1
         sta     TXTPTR+1
         jsr     CHRGET
-        ldx     #FM_D                   ; 3d2 is 300 (GW-BASIC 3.23)
+        ldx     #FM_D                   ; 3d2 is 300 in the D builds
         jsr     FIN
         jsr     POINT
         lda     VALTYP+1
@@ -1283,9 +1283,11 @@ float_pos:
         lda     f_pos
         sta     FACEXTENSION
         stz     FACSIGN
+        stz     fp_sticky       ; all 32 bits are there: nothing below
         lda     #$A0
         sta     FAC
-        jmp     NORMALIZE_FAC2
+        jsr     NORMALIZE_FAC2
+        jmp     ROUND_FAC       ; to the nearest single
 
 ; pos_blocks — f_pos = f_pos / 128.
 pos_blocks:

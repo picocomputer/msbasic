@@ -43,8 +43,20 @@ FADD:
 
 ; ----------------------------------------------------------------------------
 ; FAC = ARG + FAC
+;
+; ROUNDING (add, subtract, multiply and divide, both dialects): the body
+; (FADDX, FMULX, FDIVX) works out the result with the 8 bits of
+; FACEXTENSION below the mantissa and notes in fp_sticky whether any bit
+; fell off below those; the result is then rounded to the nearest single
+; (ROUND_FAC), and one exactly halfway to the even one, as IEEE 754. So
+; FAC always holds a rounded number after arithmetic, as GW-BASIC's
+; $NORMS leaves it. Entered with Z set from FAC (FAC = 0), which the
+; jsr keeps.
 ; ----------------------------------------------------------------------------
 FADDT:
+        jsr     FADDX
+        jmp     ROUND_FAC
+FADDX:
         bne     L365B
         jmp     COPY_ARG_TO_FAC
 L365B:
@@ -53,6 +65,7 @@ L365B:
         ldx     #ARG
         lda     ARG
 FADD2:
+        stz     fp_sticky       ; nothing has fallen off yet
         tay
         beq     RTS3
         sec
@@ -86,7 +99,10 @@ FADD3:
         beq     L369B
         ldy     #ARG
 L369B:
-        sec
+        pha                     ; bits that fell off the smaller number
+        lda     #$00            ; (fp_sticky) make it a little more:
+        cmp     fp_sticky       ; borrow one at the bottom, and the
+        pla                     ; difference is then a little less
         eor     #$FF
         adc     ARGEXTENSION
         sta     FACEXTENSION
@@ -140,6 +156,7 @@ STA_IN_FAC_SIGN:
 ; ADD MANTISSAS OF FAC AND ARG INTO FAC
 ; ----------------------------------------------------------------------------
 FADD4:
+        clc                     ; (C=1 when the exponents were the same)
         adc     ARGEXTENSION
         sta     FACEXTENSION
         lda     FAC+3
@@ -179,6 +196,8 @@ NORMALIZE_FAC6:
         ror     FAC+2
         ror     FAC+3
         ror     FACEXTENSION
+        bcc     L3764
+        rol     fp_sticky       ; C=1: a bit fell off the end
 L3764:
         rts
 
@@ -223,6 +242,8 @@ RTS12:
 ; ----------------------------------------------------------------------------
 ; OVERFLOW: reached where an rts goes back to whoever asked for the
 ; arithmetic (JOVP has dropped a level where there is one).
+; Armed by X^Y with Y < 0 (pw_arm): 0, back to the power routine's
+; caller.
 ; Armed by keyboard INPUT's first pass around FIN (input.s inp_check):
 ; unless ON ERROR is set, print "Overflow" (dialect 4:
 ; OVERFLOW) on a line of its own, drop FIN's frames and go to RESPERR,
@@ -234,6 +255,13 @@ RTS12:
 ; X, Y and INDEX are kept: ROUND_FAC's callers need them.
 ; ----------------------------------------------------------------------------
 OVERFLOW:
+        lda     pw_sp           ; X^Y with Y < 0 (pw_arm): 0
+        beq     :+
+        tax
+        txs
+        stz     pw_sp
+        jmp     ZERO_FAC
+:
 .if DIALECT = 5
         phx
         phy
@@ -365,11 +393,15 @@ fp_saturate:
 ; (X) = POINTER TO BYTES TO BE SHIFTED
 ;
 ; RETURN WITH (Y)=0, CARRY=0, EXTENSION BITS IN A-REG
+; BITS SHIFTED OUT BELOW THE EXTENSION SET fp_sticky.
 ; ----------------------------------------------------------------------------
 SHIFT_RIGHT1:
         ldx     #RESULT-1
 SHIFT_RIGHT2:
-        ldy     3,x
+        ldy     FACEXTENSION    ; the byte that falls off the end
+        beq     :+
+        sty     fp_sticky
+:       ldy     3,x
         sty     FACEXTENSION
         ldy     2,x
         sty     3,x
@@ -404,7 +436,9 @@ SHIFT_RIGHT4:
         ror     2,x
         ror     3,x
         ror     a
-        iny
+        bcc     :+
+        rol     fp_sticky       ; C=1: a bit fell off the end
+:       iny
         bne     LB588
 SHIFT_RIGHT5:
         clc
@@ -426,9 +460,13 @@ CON_LOG_TWO:
         .byte   $80,$31,$72,$18
 
 ; ----------------------------------------------------------------------------
-; "LOG" FUNCTION
+; "LOG" FUNCTION. LOGX: the same, the last product not rounded (X^Y keeps
+; its 8 bits more for EXP).
 ; ----------------------------------------------------------------------------
 LOG:
+        jsr     LOGX
+        jmp     ROUND_FAC
+LOGX:
         jsr     SIGN
         beq     GIQ
         bpl     LOG2
@@ -465,9 +503,11 @@ LOG2:
         ldy     #>POLY_LOG
         jsr     POLYNOMIAL_ODD
         pla
-        jsr     ADDACC
+        jsr     ADDACCX
         lda     #<CON_LOG_TWO
         ldy     #>CON_LOG_TWO
+        jsr     LOAD_ARG_FROM_YA
+        jmp     FMULX
 
 ; ----------------------------------------------------------------------------
 ; FAC = (Y,A) * FAC
@@ -479,6 +519,11 @@ FMULT:
 ; FAC = ARG * FAC
 ; ----------------------------------------------------------------------------
 FMULTT:
+        jsr     FMULX
+        jmp     ROUND_FAC
+; FMULX — the product, not rounded (EXP), Z set from FAC.
+FMULX:
+        stz     fp_sticky       ; nothing has fallen off yet
         jeq     L3903
         jsr     ADD_EXPONENTS
         lda     #$00
@@ -522,7 +567,9 @@ L38C3:
         ror     RESULT+1
         ror     RESULT+2
         ror     FACEXTENSION
-        tya
+        bcc     :+
+        rol     fp_sticky       ; C=1: a bit fell off the end
+:       tya
         lsr     a
         bne     L38A7
 L3903:
@@ -626,6 +673,7 @@ LD9BF:
         jsr     FADD2
         inc     FAC
         beq     JOV
+        jmp     ROUND_FAC
 L3970:
         rts
 
@@ -660,8 +708,11 @@ FDIV:
 ; FAC = ARG / FAC
 ; ----------------------------------------------------------------------------
 FDIVT:
+        jsr     FDIVX
+        jmp     ROUND_FAC
+FDIVX:
         beq     L3A02
-        jsr     ROUND_FAC
+        stz     fp_sticky       ; nothing has fallen off yet
         lda     #$00
         sec
         sbc     FAC
@@ -723,7 +774,19 @@ L39F6:
         asl     a
         asl     a
         sta     FACEXTENSION
+        ; Anything left over is fp_sticky. C is the last bit: 1, what is
+        ; left is ARG - FAC (ARG is never FAC when it had a bit beyond
+        ; its top, so a difference from FAC is something left); 0, ARG.
         plp
+        ldx     #MANTISSA_BYTES
+:       lda     ARG,x
+        bcc     :+
+        eor     FAC,x
+:       bne     :+
+        dex
+        bne     :--
+        jmp     COPY_RESULT_INTO_FAC
+:       sta     fp_sticky
         jmp     COPY_RESULT_INTO_FAC
 ; Division by zero. Dialect 5, as GW-BASIC's DIV0S: an error if ON ERROR
 ; is set, else print "Division by zero" and go on with the largest
@@ -817,7 +880,6 @@ STORE_FAC_AT_YX_ROUNDED:
         dey
         lda     FAC
         sta     (INDEX),y
-        sty     FACEXTENSION
         rts
 
 ; ----------------------------------------------------------------------------
@@ -849,25 +911,38 @@ L3A89:
         dex
         bne     L3A89
         stx     FACEXTENSION
-RTS14:
         rts
 
 ; ----------------------------------------------------------------------------
-; ROUND FAC USING EXTENSION BYTE
+; ROUND FAC TO THE NEAREST SINGLE, USING THE EXTENSION BYTE AND fp_sticky
+; (SEE FADDT): ABOVE HALFWAY UP, EXACTLY HALFWAY TO THE EVEN ONE. LEAVES
+; FACEXTENSION AND fp_sticky 0. X AND Y KEPT.
 ; ----------------------------------------------------------------------------
 ROUND_FAC:
         lda     FAC
-        beq     RTS14
-        asl     FACEXTENSION
-        bcc     RTS14
+        beq     ROUND_KEEP
+        asl     FACEXTENSION    ; C: the half bit
+        bcc     ROUND_KEEP
+        bne     @up             ; more below it
+        lda     fp_sticky
+        bne     @up             ; more below the extension
+        lda     FAC_LAST        ; exactly halfway: up only if odd
+        lsr     a
+        bcc     ROUND_KEEP
+@up:    stz     FACEXTENSION    ; C=1 for NORMALIZE_FAC6
+        stz     fp_sticky
 
 ; ----------------------------------------------------------------------------
-; INCREMENT MANTISSA AND RE-NORMALIZE IF CARRY
+; INCREMENT MANTISSA AND RE-NORMALIZE IF CARRY (C=1)
 ; ----------------------------------------------------------------------------
 INCREMENT_MANTISSA:
         jsr     INCREMENT_FAC_MANTISSA
-        bne     RTS14
+        bne     RTS16
         jmp     NORMALIZE_FAC6
+ROUND_KEEP:
+        stz     FACEXTENSION
+        stz     fp_sticky
+RTS16:  rts
 
 ; ----------------------------------------------------------------------------
 ; TEST FAC FOR ZERO AND SIGN
@@ -956,6 +1031,7 @@ ABS:
 ; ----------------------------------------------------------------------------
 ; COMPARE FAC WITH PACKED # AT (Y,A)
 ; RETURN A=1,0,-1 AS (Y,A) IS <,=,> FAC
+; (FAC IS A ROUNDED SINGLE: ARITHMETIC LEAVES IT SO, SEE FADDT)
 ; ----------------------------------------------------------------------------
 FCOMP:
         sta     DEST
@@ -985,11 +1061,10 @@ FCOMP2:
         cmp     FAC+2
         bne     L3B0A
         iny
-        lda     #$7F
-        cmp     FACEXTENSION
         lda     (DEST),y
+        sec
         sbc     FAC_LAST
-        beq     L3B32
+        beq     L3B32           ; A=0: equal
 L3B0A:
         lda     FACSIGN
         bcc     L3B10
@@ -1075,8 +1150,8 @@ RTS17:
 ; ----------------------------------------------------------------------------
 ; (X) = THE MODE, FM_* (defines.s): FM_PROG for program text, FM_ENTRY
 ; for the check when a line goes in, FM_VAL for VAL, FM_D where a D
-; exponent is read (VAL, READ and INPUT # in dialect 5; keyboard INPUT
-; and INPUT # in both, as GW-BASIC 3.23). E and e are exponents
+; exponent is read (the D builds only: VAL, READ and INPUT # in dialect
+; 5; keyboard INPUT and INPUT # in both). E and e are exponents
 ; everywhere: VAL, files and DATA (dialect 5 keeps its case) may hold e.
 ; ----------------------------------------------------------------------------
 FIN:
@@ -1137,12 +1212,17 @@ FIN3:
         beq     FIN10
         ora     #$20            ; E or e; D or d in FM_D
         cmp     #'e'
+.if DOUBLES
         beq     :+
         cmp     #'d'
         bne     FIN7
         bit     fin_mode
         bvc     FIN7
-:       lda     #$01            ; an exponent: no suffix after it
+:
+.else
+        bne     FIN7
+.endif
+        lda     #$01            ; an exponent: no suffix after it
         tsb     LOWTR           ; (L3BEE)
         jsr     fin_next
         bcc     FIN5
@@ -1277,9 +1357,12 @@ L3BFD:
         jmp     FIN1
 
 ; ----------------------------------------------------------------------------
-; ADD (A) TO FAC
+; ADD (A) TO FAC. ADDACCX: the sum not rounded (LOG).
 ; ----------------------------------------------------------------------------
 ADDACC:
+        jsr     ADDACCX
+        jmp     ROUND_FAC
+ADDACCX:
         pha
         jsr     COPY_FAC_TO_ARG_ROUNDED
         pla
@@ -1288,7 +1371,7 @@ ADDACC:
         eor     FACSIGN
         sta     SGNCPR
         ldx     FAC
-        jmp     FADDT
+        jmp     FADDX
 
 ; ----------------------------------------------------------------------------
 ; ACCUMULATE DIGIT OF EXPONENT
@@ -1822,8 +1905,10 @@ L3DD6:
         ; (XTON: Knuth's binary method), so 2^N and N^2 are exact; any
         ; other by EXP(LOG(|X|)*|Y|), negated for X < 0 and Y odd. X < 0
         ; and Y not whole, or |Y| 2^24 or more (too big to tell odd from
-        ; even), is Illegal function call. Y < 0 is 1/X^|Y|; an X^|Y| that
-        ; comes to 0 is an overflow.
+        ; even), is Illegal function call. Y < 0 is 1/X^|Y|: an X^|Y| that
+        ; overflows on the way makes it 0 (2^-200, 10^-39: too close to
+        ; zero, where GW-BASIC 3.23's Overflow is its power routine failing
+        ; part-way), and one that comes to 0 is an overflow.
         lda     ARGSIGN
         sta     pw_xsign
         lda     FACSIGN
@@ -1856,18 +1941,21 @@ L3DD6:
 @frac:  bit     pw_xsign
         jmi     IQERR           ; X < 0, Y not whole
         stz     pw_odd
-@log:   lda     #$00
+@log:   jsr     pw_arm
+        lda     #$00
         jsr     MFA             ; |X|
-        jsr     LOG
-        lda     #TEMP3
+        jsr     LOGX            ; LOG(|X|)*|Y|, not rounded on the way,
+        lda     #TEMP3          ; as EXP keeps Y's 8 bits more
         ldy     #$00
-        jsr     FMULT
+        jsr     LOAD_ARG_FROM_YA
+        jsr     FMULX
         jsr     EXP
         jsr     pw_sign
         bcc     @inv
         jsr     NEGOP
         bra     @inv
-@xton:  jsr     QINT            ; N = |Y|
+@xton:  jsr     pw_arm
+        jsr     QINT            ; N = |Y|
         lda     FAC_LAST
         sta     pw_n
         sta     pw_odd
@@ -1886,9 +1974,7 @@ L3DD6:
         bcc     :+
         lda     #<pw_z
         ldy     #>pw_z
-        jsr     FMULT
-        jsr     ROUND_FAC       ; to single, each time, as GW-BASIC's
-        stz     FACEXTENSION    ; $FMULS
+        jsr     FMULT           ; to single, each time, as GW-BASIC's
 :       lda     pw_n
         ora     pw_n+1
         beq     @inv
@@ -1908,7 +1994,8 @@ L3DD6:
         ldy     #>pw_r
         jsr     LOAD_FAC_FROM_YA
         bra     @mul
-@inv:   bit     pw_ysign
+@inv:   stz     pw_sp
+        bit     pw_ysign
         bpl     @rts
         lda     FAC
         beq     @under
@@ -1922,6 +2009,17 @@ L3DD6:
 :       sta     FACSIGN
         jmp     OVERFLOW
 @rts:   rts
+
+; pw_arm — for Y < 0, an overflow from here on (OVERFLOW) returns 0 from
+; the routine that called pw_arm, at once, with no message or error.
+pw_arm:
+        bit     pw_ysign
+        bpl     :+
+        tsx
+        inx
+        inx
+        stx     pw_sp
+:       rts
 
 ; pw_sign — C=1 when X^Y is negative: X < 0 and Y odd. A kept.
 pw_sign:
@@ -1956,25 +2054,29 @@ L3E0F:
 ; ----------------------------------------------------------------------------
 CON_LOG_E:
         .byte   $81,$38,$AA,$3B
+; 2^Z for Z from 0 to 1: Hart #1302, GW-BASIC's $EXPCN (MATH1.ASM).
 POLY_EXP:
         .byte   $06
-        .byte   $74,$63,$90,$8C
-        .byte   $77,$23,$0C,$AB
-        .byte   $7A,$1E,$94,$00
-        .byte   $7C,$63,$42,$80
-        .byte   $7E,$75,$FE,$D0
-        .byte   $80,$31,$72,$15
-        .byte   $81,$00,$00,$00
+        .byte   $74,$59,$88,$7C         ; .00020745577403
+        .byte   $77,$26,$97,$E0         ; .00127100574569
+        .byte   $7A,$1E,$1D,$C4         ; .00965065093202
+        .byte   $7C,$63,$50,$5E         ; .05549656508324
+        .byte   $7E,$75,$FE,$1A         ; .24022713817633
+        .byte   $80,$31,$72,$18         ; .69314717213716
+        .byte   $81,$00,$00,$00         ; 1
 
 ; ----------------------------------------------------------------------------
 ; "EXP" FUNCTION
 ;
-; FAC = E ^ FAC
+; FAC = E ^ FAC = 2^Y, Y = FAC * LOG2(E): 2^INT(Y) times 2^(Y-INT(Y)) by
+; POLY_EXP. Y is kept with its extension byte, not rounded, so the
+; fraction has those 8 bits more.
 ; ----------------------------------------------------------------------------
 EXP:
         lda     #<CON_LOG_E
         ldy     #>CON_LOG_E
-        jsr     FMULT
+        jsr     LOAD_ARG_FROM_YA
+        jsr     FMULX
         lda     FACEXTENSION
         adc     #$50
         bcc     L3E4E
@@ -2053,6 +2155,11 @@ POLYNOMIAL_ODD:
 POLYNOMIAL:
         sta     STRNG2
         sty     STRNG2+1
+        jsr     SERMAIN
+        jmp     ROUND_FAC
+; SERMAIN — P(FAC), STRNG2 at the table, not rounded at the end: the sums
+; and products keep their 8 bits more all the way (POLYNOMIAL_ODD's
+; last product too).
 SERMAIN:
         jsr     STORE_FAC_IN_TEMP2_ROUNDED
         lda     (STRNG2),y
@@ -2066,7 +2173,8 @@ L3EBA:
         sta     STRNG2
         ldy     STRNG2+1
 L3EBE:
-        jsr     FMULT
+        jsr     LOAD_ARG_FROM_YA
+        jsr     FMULX
         lda     STRNG2
         ldy     STRNG2+1
         clc
@@ -2076,10 +2184,10 @@ L3EBE:
 L3ECB:
         sta     STRNG2
         sty     STRNG2+1
-        jsr     FADD
+        jsr     LOAD_ARG_FROM_YA
+        jsr     FADDX
         lda     #TEMP2
         ldy     #$00
         dec     SERLEN
         bne     L3EBE
-RTS19:
         rts

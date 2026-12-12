@@ -132,10 +132,12 @@ type, `RESTORE <line>`, and `CLEAR` with arguments, which are ignored
 "Overflow"; a comma with nothing after it is a Syntax error; the files
 are closed first, even when an argument is wrong). `DEFDBL`, `#` and a
 `D` exponent in the program wait for double precision (a Syntax error
-until then). `E` or `e` is an exponent wherever a number is read, and
-`D` or `d` too in dialect 5's `VAL` and `READ`, and in `INPUT #` and
-keyboard `INPUT` in both dialects (`VAL("2d2")` is 200), as GW-BASIC
-3.23 does. A `%` or `!` after a number with no exponent is stepped over
+until then). `E` or `e` is an exponent wherever a number is read. The
+builds without doubles (4S, 5S) read a `D` exponent nowhere: `VAL("2d2")`
+is 2, and `2d2` is not a number in `DATA`, `INPUT` or `INPUT #`. The D
+builds (4D, 5D) take `D` or `d` in dialect 5's `VAL` and `READ`, and in
+`INPUT #` and keyboard `INPUT` in both dialects (`VAL("2d2")` is 200),
+as GW-BASIC 3.23 does. A `%` or `!` after a number with no exponent is stepped over
 and changes nothing, as GW-BASIC does: `12%` is 12, `12.5%` is the
 single 12.5, and `40000%` is 40000, not an Overflow. After an exponent
 it ends the number: `1E2%` is 100 and then a Syntax error in the program
@@ -159,11 +161,19 @@ Integer `\` and `MOD` by zero are like `/`: an error
 in dialect 4; in dialect 5, "Division by zero" and the largest number,
 as GW-BASIC's.
 
-Arithmetic follows GW-BASIC 3.23 in both dialects. `X^Y` with a whole
+Arithmetic follows GW-BASIC 3.23 in both dialects. Each `+`, `-`, `*`
+and `/` gives the single nearest the exact result, and a result exactly
+halfway between two singles the even one, as IEEE 754 has it (so
+`1/.1` is 10 and `INT(3/.1)` is 30). A result too close to zero for a
+single is 0, with no message or error. `X^Y` with a whole
 `Y` of -32767 to 32767 is worked out by multiplying, so `N^2` is `N*N`
 and `2^23` is 8388608 exactly; other powers are `EXP(LOG(X)*Y)`. A
 negative `X` with a `Y` that is not whole, or of 2^24 or more, is
-"Illegal function call". `LOG(1)` is exactly 0. `SIN`, `COS` and `TAN`
+"Illegal function call". A negative `Y` is `1/X^-Y`, and when `X^-Y` is
+too big for a number the answer is 0 (`2^-200`, `10^-39`), where
+GW-BASIC 3.23 says "Overflow". `LOG(1)` is exactly 0. `EXP` uses
+GW-BASIC's coefficients (Hart 1302) and `ATN` GW-BASIC's method (a
+`SQR(3)` step above `TAN(PI/12)`, then Hart 4940). `SIN`, `COS` and `TAN`
 reduce their argument with a 56-bit 2*PI, so `SIN(1E5)` is the sine of
 100000 itself and `COS` of the single nearest PI/2 is about -4.37E-08,
 not 0. A number of up to seven digits with a fraction, down to an

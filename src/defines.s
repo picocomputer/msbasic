@@ -52,7 +52,12 @@ RB_FD               := $FF
 ; is read decides the few things that differ.
 FM_VAL              := $80  ; VAL: tab and line feed are blanks too, and
                             ; a number ended by byte 28, 29 or 31 is 0
+.if DOUBLES
 FM_D                := $40  ; D or d is an exponent letter, as E or e
+.else
+FM_D                := 0    ; a build without doubles reads a D exponent
+                            ; nowhere (decision "D exponents")
+.endif
 FM_PROG             := $20  ; program text: dialect 5 checked the
                             ; constant when the line went in (entry_nums),
                             ; so an overflow is never an error or a message

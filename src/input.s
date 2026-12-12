@@ -379,10 +379,10 @@ L2B34:
         ; CHRGET's char and C its "C=0 iff digit" signal, which FIN
         ; needs. For INPUT, inp_check has read this item already, with
         ; a too-big number and an integer out of range asking again, so
-        ; neither happens here. READ keeps the errors. D is an
-        ; exponent in INPUT, and in dialect 5's READ (GW-BASIC 3.23).
+        ; neither happens here. READ keeps the errors. In the D builds
+        ; D is an exponent in INPUT, and in dialect 5's READ.
         ldx     #FM_D
-.if DIALECT = 4
+.if DIALECT = 4 && DOUBLES
         bit     INPUTFLG                ; $98: READ
         bpl     :+
         ldx     #0

@@ -198,9 +198,14 @@ trig_reduce:
         sta     FAC+3
         lda     trig_p+3
         sta     FACEXTENSION
+        lda     #$00            ; anything below: fp_sticky
+        ldx     #5
+:       ora     trig_p+4,x
+        dex
+        bpl     :-
+        sta     fp_sticky
         stz     FACSIGN
         jsr     ROUND_FAC
-        stz     FACEXTENSION
         lda     FAC
         cmp     #$74
         bcs     @poly
@@ -223,8 +228,8 @@ trig_p:         .res    10
 trig_e:         .byte   0
 trig_add:       .byte   0
 trig_q:         .byte   0
-trig_x:         .res    BYTES_FP
-trig_s:         .res    BYTES_FP
+trig_x:         .res    BYTES_FP        ; TAN's and ATN's numbers (they
+trig_s:         .res    BYTES_FP        ; never run at once)
 
 ; ----------------------------------------------------------------------------
 CON_PI_HALF:
@@ -237,51 +242,77 @@ POLY_SIN:
         .byte   $E1,$83,$49,$0F,$DB
 
 ; ----------------------------------------------------------------------------
-; "ATN" FUNCTION
+; "ATN" FUNCTION, as GW-BASIC's $ATAN (MATH1.ASM): ATN(-X) = -ATN(X);
+; above 1, ATN(X) = PI/2 - ATN(1/X); above TAN(PI/12), ATN(X) = PI/6 +
+; ATN((X*SQR(3)-1)/(X+SQR(3))); then, X up to TAN(PI/12), Hart #4940's
+; odd polynomial, X*P(X^2).
 ; ----------------------------------------------------------------------------
 ATN:
         lda     FACSIGN
         pha
-        bpl     L3FDB
-        jsr     NEGOP
-L3FDB:
+        stz     FACSIGN
         lda     FAC
         pha
         cmp     #$81
-        bcc     L3FE9
+        bcc     @le1            ; below 1
         lda     #<CON_ONE
         ldy     #>CON_ONE
+        jsr     FDIV            ; 1/X
+@le1:   lda     #<CON_TAN_PI12
+        ldy     #>CON_TAN_PI12
+        jsr     FCOMP
+        pha                     ; $FF: X below TAN(PI/12)
+        bmi     @poly
+        ldx     #<trig_x
+        ldy     #>trig_x
+        jsr     STORE_FAC_AT_YX_ROUNDED
+        lda     #<ATN_C1        ; X*SQR(3)-1
+        ldy     #>ATN_C1
+        jsr     POLYNOMIAL
+        ldx     #<trig_s
+        ldy     #>trig_s
+        jsr     STORE_FAC_AT_YX_ROUNDED
+        lda     #<trig_x        ; X+SQR(3)
+        ldy     #>trig_x
+        jsr     LOAD_FAC_FROM_YA
+        lda     #<CON_SQR3
+        ldy     #>CON_SQR3
+        jsr     FADD
+        lda     #<trig_s
+        ldy     #>trig_s
         jsr     FDIV
-; ----------------------------------------------------------------------------
-; 0 <= X <= 1
-; 0 <= ATN(X) <= PI/8
-; ----------------------------------------------------------------------------
-L3FE9:
-        lda     #<POLY_ATN
-        ldy     #>POLY_ATN
+@poly:  lda     #<ATN_C2
+        ldy     #>ATN_C2
         jsr     POLYNOMIAL_ODD
         pla
+        bmi     :+
+        lda     #<CON_PI_SIXTH  ; + PI/6
+        ldy     #>CON_PI_SIXTH
+        jsr     FADD
+:       pla
         cmp     #$81
-        bcc     L3FFC
-        lda     #<CON_PI_HALF
+        bcc     :+
+        lda     #<CON_PI_HALF   ; PI/2 - it
         ldy     #>CON_PI_HALF
         jsr     FSUB
-L3FFC:
-        pla
-        bpl     L4002
+:       pla
+        bpl     :+
         jmp     NEGOP
-L4002:
-        rts
+:       rts
 
-; ----------------------------------------------------------------------------
-POLY_ATN:
-        .byte   $08
-        .byte   $78,$3A,$C5,$37
-        .byte   $7B,$83,$A2,$5C
-        .byte   $7C,$2E,$DD,$4D
-        .byte   $7D,$99,$B0,$1E
-        .byte   $7D,$59,$ED,$24
-        .byte   $7E,$91,$72,$00
-        .byte   $7E,$4C,$B9,$73
-        .byte   $7F,$AA,$AA,$53
-        .byte   $81,$00,$00,$00
+; GW-BASIC's constants, MATH1.ASM: $ATNC1 (SQR(3), -1), $ATNC2 (Hart #4940).
+CON_TAN_PI12:
+        .byte   $7F,$09,$30,$A2         ; TAN(PI/12)
+CON_PI_SIXTH:
+        .byte   $80,$06,$0A,$92         ; PI/6
+ATN_C1:
+        .byte   $01
+CON_SQR3:
+        .byte   $81,$5D,$B3,$D7         ; SQR(3)
+        .byte   $81,$80,$00,$00         ; -1
+ATN_C2:
+        .byte   $03
+        .byte   $7E,$83,$35,$62         ; -.1281333
+        .byte   $7E,$4C,$24,$50         ; .1993573
+        .byte   $7F,$AA,$A9,$79         ; -.3333324
+        .byte   $81,$00,$00,$00         ; 1
