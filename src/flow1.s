@@ -574,10 +574,7 @@ for_scan:
         pha                     ; in the NEXT's line
         lda     CURLIN
         pha
-        lda     for_lin
-        sta     CURLIN
-        lda     for_lin+1
-        sta     CURLIN+1
+        jsr     o6_forlin
         jsr     PTRGET
         ldx     #$00
         jsr     CHRGOT
@@ -596,12 +593,17 @@ for_scan:
         sta     STACK+FR_NEXT,x
         lda     TXTPTR+1
         sta     STACK+FR_NEXT+1,x
-        lda     for_lin         ; the first pass runs in the NEXT's line
+        jsr     o6_forlin       ; the first pass runs in the NEXT's line
+        stz     for_first
+        jsr     next_at         ; it does not come back
+
+; o6_forlin — CURLIN = for_lin. X and Y kept.
+o6_forlin:
+        lda     for_lin
         sta     CURLIN
         lda     for_lin+1
         sta     CURLIN+1
-        stz     for_first
-        jsr     next_at         ; it does not come back
+        rts
 
 ; The start value, kept till the first pass; the FOR statement's end;
 ; the line the look is in; the FORs it has open; for_first: bit 7 clear
