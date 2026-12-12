@@ -585,10 +585,7 @@ RENUM:
         lda     LOWTR+1
         sbc     HIGHDS+1
         bcc     @fc
-        lda     ren_nn                  ; the last new number <= 65529
-        sta     ren_cur
-        lda     ren_nn+1
-        sta     ren_cur+1
+        jsr     o4_ren_top              ; the last new number <= 65529
 @count: ldy     #1
         lda     (HIGHDS),y
         beq     @chk                    ; no lines
@@ -658,8 +655,8 @@ RENUM:
         bcc     @nextl
         phy
         jsr     ren_find
+        bcc     @undef                  ; (@undef pulls Y too)
         ply
-        bcc     @undef
         lda     ren_new+1
         sta     (HIGHTR),y
         dey
@@ -667,8 +664,7 @@ RENUM:
         sta     (HIGHTR),y
         iny
         bra     @scan
-@undef: phy
-        jsr     ren_undef
+@undef: jsr     ren_undef
         ply
         bra     @scan
 @nextl: jsr     ren_nextl
@@ -882,7 +878,8 @@ ren_find:
 @no:    clc
         rts
 
-; o4_ren_top — ren_cur = the first new number, LOWTR = the first line.
+; o4_ren_top — ren_cur = the first new number, LOWTR = the first line
+; (RENUM's count uses only ren_cur).
 o4_ren_top:
         lda     ren_nn
         sta     ren_cur
