@@ -294,10 +294,9 @@ L23D6:
 ; placeholder just needs link-high ≠ 0 so FIX_LINKS doesn't treat
 ; the new line as end-of-program before patching.
 L23E6:
-        ldy     #$00
         lda     #$01
-        sta     (LOWTR),y                 ; link low (placeholder)
-        iny
+        sta     (LOWTR)                   ; link low (placeholder)
+        ldy     #$01
         sta     (LOWTR),y                 ; link high (placeholder, A=$01)
         iny
         lda     LINNUM
@@ -350,11 +349,10 @@ L2405:                                  ; number may be there)
         clc
         adc     INDEX
         tax
-        ldy     #$00
-        sta     (INDEX),y
+        sta     (INDEX)
         lda     INDEX+1
-        adc     #$00
-        iny
+        adc     #$00                    ; (C from the ADC above)
+        ldy     #$01
         sta     (INDEX),y
         stx     INDEX
         sta     INDEX+1
