@@ -105,9 +105,8 @@ TAN:
         jcs     @rts
 :       lda     FACSIGN
         pha
-        ldx     #<trig_x
-        ldy     #>trig_x
-        jsr     g_st
+        ldx     #trig_x-o2_base
+        jsr     o2_st
         lda     #$00            ; SIN: N, its exponent, its quarter
         jsr     trig_reduce
         jcs     @zero
@@ -120,9 +119,8 @@ TAN:
         sta     trig_s+5
         lda     trig_q
         sta     trig_s+6
-        lda     #<trig_x        ; COS: D (never 0)
-        ldy     #>trig_x
-        jsr     g_ldf
+        ldx     #trig_x-o2_base ; COS: D (never 0)
+        jsr     o2_ldf
         lda     #$40
         jsr     trig_reduce
         stz     trig_cc         ; R = N, 6 bytes; Q = N / D in trig_m,
@@ -189,21 +187,16 @@ TAN:
 ; ----------------------------------------------------------------------------
 TAN:
         jsr     trig_dbl
-        ldx     #<trig_x
-        ldy     #>trig_x
-        jsr     g_st
+        ldx     #trig_x-o2_base
+        jsr     o2_st
         jsr     SIN
-        ldx     #<trig_s
-        ldy     #>trig_s
-        jsr     g_st
-        lda     #<trig_x
-        ldy     #>trig_x
-        jsr     g_ldf
+        ldx     #trig_s-o2_base
+        jsr     o2_st
+        ldx     #trig_x-o2_base
+        jsr     o2_ldf
         jsr     COS
-        lda     #<trig_s
-        ldy     #>trig_s
-        jsr     g_lda
-        jsr     g_div
+        ldx     #trig_s-o2_base
+        jsr     o2_ldiv
         jmp     g_round
 
 ; trig_sc — FAC = SIN(2*PI*(F + A/256)), F the fraction of |FAC| / (2*PI):
@@ -219,8 +212,10 @@ trig_sc:
         cmp     FAC
         beq     @poly
         bcc     @poly
-        ldk     KS_PI_DOUB
-        jsr     g_mulk
+        lda     #<o2_2pi        ; (a double here: trig_dbl)
+        ldy     #>o2_2pi
+        jsr     g_lda
+        jsr     g_mul
         jsr     g_round
         bra     @sign
 @poly:  lda     #<POLY_SIN_D
@@ -510,7 +505,7 @@ POLY_SIN_D:
         .byte   $87,$99,$69,$66,$73,$13,$AA,$18
         .byte   $87,$23,$35,$E3,$3B,$AD,$53,$6F
         .byte   $86,$A5,$5D,$E7,$31,$2D,$F2,$91
-        .byte   $83,$49,$0F,$DA,$A2,$21,$68,$C2
+o2_2pi: .byte   $83,$49,$0F,$DA,$A2,$21,$68,$C2 ; 2*PI (trig_sc)
 .endif
 ; ----------------------------------------------------------------------------
 ; "ATN" FUNCTION, as GW-BASIC's $ATAN (MATH1.ASM): ATN(-X) = -ATN(X);
@@ -534,27 +529,22 @@ ATN:
         jsr     g_cmpk
         pha                     ; $FF: X below TAN(PI/12)
         bmi     @poly
-        ldx     #<trig_x
-        ldy     #>trig_x
-        jsr     g_st
+        ldx     #trig_x-o2_base
+        jsr     o2_st
         ldk     KS_SQR3         ; X*SQR(3)-1
         jsr     g_mulk
         ldk     KS_MONE
         jsr     g_addk
         jsr     g_round
-        ldx     #<trig_s
-        ldy     #>trig_s
-        jsr     g_st
-        lda     #<trig_x        ; X+SQR(3)
-        ldy     #>trig_x
-        jsr     g_ldf
+        ldx     #trig_s-o2_base
+        jsr     o2_st
+        ldx     #trig_x-o2_base ; X+SQR(3)
+        jsr     o2_ldf
         ldk     KS_SQR3
         jsr     g_addk
         jsr     g_round
-        lda     #<trig_s
-        ldy     #>trig_s
-        jsr     g_lda
-        jsr     g_div
+        ldx     #trig_s-o2_base
+        jsr     o2_ldiv
         jsr     g_round
 @poly:  ldpoly  ATN_C2, ATN_D2
         jsr     g_polyodd
