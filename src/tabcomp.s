@@ -118,18 +118,23 @@ ria_tab_completion:
         tya
         bne @push_list
         ldx #(esc_clear_line_end - esc_clear_line - 1)
-@push_esc:
+        jmp o4_poke               ; Phase E in o4_poke
+@done:
+        rts
+
+; ------------------------------------------------------------
+; o4_poke — push esc_clear_line's first X+1 bytes, last first, then
+; replace the readline buffer with what is on xstack (RLN_POKE).
+; Returns as RIA_SPIN does. Tab completion and offer_poke (typed.s).
+; ------------------------------------------------------------
+o4_poke:
         lda esc_clear_line,x
         sta RIA_XSTACK
         dex
-        bpl @push_esc
-
-        ; --- Phase E: replace the readline buffer with our poke. ---
+        bpl o4_poke
         lda #RIA_OP_RLN_POKE
         sta RIA_OP
-        jsr RIA_SPIN
-@done:
-        rts
+        jmp RIA_SPIN
 
 ; Its first 5 bytes, ESC [ H ESC [, are also offer_poke's (typed.s).
 esc_clear_line: .byte $1B, '[', 'H', $1B, '[', '2', '5', '6', 'P'

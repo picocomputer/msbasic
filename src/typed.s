@@ -90,6 +90,14 @@ o4_linx:
         sta     o4_words+1,x
         jmp     CHRGOT
 
+; o4_fndx — FNDLIN for the line number in the word at o4_words+X.
+o4_fndx:
+        lda     o4_words,x
+        sta     LINNUM
+        lda     o4_words+1,x
+        sta     LINNUM+1
+        jmp     FNDLIN
+
 ; o4_incarg — AUTO's and RENUM's increment, after the ",": a line number,
 ; then the end of the statement, and not 0 (Illegal function call).
 ; Entered with A and C from CHRGET, as LINGET is: the caller's CHKCOM
@@ -272,15 +280,9 @@ offer_poke:
         sta     RIA_XSTACK
         tya
         bne     :-
-        ldx     #4                      ; ESC [ H ESC [: the first 5 bytes
-:       lda     esc_clear_line,x        ; of tab completion's (tabcomp.s)
-        sta     RIA_XSTACK
-        dex
-        bpl     :-
         stz     offer_len
-        lda     #RIA_OP_RLN_POKE
-        sta     RIA_OP
-        jmp     RIA_SPIN
+        ldx     #4                      ; ESC [ H ESC [: the first 5 bytes
+        jmp     o4_poke                 ; of tab completion's (tabcomp.s)
 
 ; ------------------------------------------------------------
 ; auto_typed — the main loop calls this after INLIN, A = its signal (3
@@ -571,20 +573,14 @@ RENUM:
         lda     LINNUM+1
         sta     ren_inc+1
 
-@check: lda     ren_mm                  ; no line below old may be at or
-        sta     LINNUM                  ; above new
-        lda     ren_mm+1
-        sta     LINNUM+1
-        jsr     FNDLIN
+@check: ldx     #ren_mm-o4_words        ; no line below old may be at or
+        jsr     o4_fndx                 ; above new
         lda     LOWTR
         sta     HIGHDS
         lda     LOWTR+1
         sta     HIGHDS+1
-        lda     ren_nn
-        sta     LINNUM
-        lda     ren_nn+1
-        sta     LINNUM+1
-        jsr     FNDLIN
+        ldx     #ren_nn-o4_words
+        jsr     o4_fndx
         lda     LOWTR
         cmp     HIGHDS
         lda     LOWTR+1
@@ -623,19 +619,16 @@ RENUM:
         sta     LOWTRX
         lda     HIGHTR+1
         sta     LOWTRX+1
-        ldy     #2
+        ldy     #2                      ; ren_val = the line's own number
         lda     (HIGHTR),y
+        sta     ren_val
         tax
         iny
         lda     (HIGHTR),y
-        jsr     list_len
-        ldy     #2                      ; the line's own number
-        lda     (HIGHTR),y
-        sta     ren_val
-        iny
-        lda     (HIGHTR),y
         sta     ren_val+1
-        jsr     ren_lc_line
+        jsr     list_len                ; (keeps ren_val)
+        ldy     #3                      ; ren_next_lc reads from Y+1: the
+        jsr     ren_lc_line             ; text (ren_lc_line keeps Y)
 @cs:    phy
         jsr     ren_grow
         ply
