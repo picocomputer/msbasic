@@ -74,7 +74,7 @@ m_t2    = m_t1+BYTES_VAL
 m_t3    = m_t2+BYTES_VAL
 m_t4    = m_t3+BYTES_VAL
 m_t5    = m_t4+BYTES_VAL
-m_e     = m_t5+BYTES_VAL                ; LOG's e, EXP's N+$80
+m_e     = m_t5+BYTES_VAL                ; LOG's e, EXP's N+$81
 ; X^Y's
 pw_x    = M_B                           ; X, unpacked
 pw_y    = pw_x+ARGSIGN-ARG+1            ; |Y|
@@ -596,9 +596,7 @@ EXP:    jsr     g_save
         adc     #$81
         bne     :+
         jsr     OUTOFRNG        ; N = 127: overflow
-:       sec
-        sbc     #$01
-        sta     m_e             ; N+$80
+:       sta     m_e             ; N+$81, 1 to 255
         ldx     #<m_t1
         ldy     #>m_t1
         jsr     g_st
@@ -628,9 +626,10 @@ EXP:    jsr     g_save
         ldk     KS_LOG2E        ; Z
         jsr     g_mulk
         ldpoly  POLY_EXP, POLY_EXP_D
-        jsr     g_poly          ; 2^Z
-        stz     SGNCPR          ; times 2^N
-        lda     m_e
+        jsr     g_poly          ; 2^Z, 1 to 2
+        dec     FAC             ; times 2^N: halved, and N+$81 added, so
+        stz     SGNCPR          ; N = -128 (m_e 1) is not taken for a 0
+        lda     m_e             ; (EXP(-88.5) is 3.672E-39)
         jsr     ADD_EXPONENTS1
         rts
 
@@ -638,7 +637,9 @@ EXP:    jsr     g_save
 ; EXPONENTIATION OPERATION
 ;
 ; ARG ^ FAC (Y = 0: 1), in the precision of VALTYP (op_pwr: a double
-; when either is one).
+; when either is one). In the D builds a single X^Y is worked out in
+; doubles and rounded to a single once at the end, with the single's
+; rules (X < 0 and |Y| 2^24 or more is Illegal function call).
 ; ----------------------------------------------------------------------------
 FPWRT:
         jeq     EXP
@@ -660,16 +661,30 @@ L3DD5:
         rts
 L3DD6:
 .endif
+.if DOUBLES
+        bit     VALTYP
+        bvs     pw_go           ; a double
+        bit     ARGSIGN         ; a single: X < 0 and |Y| 2^24 or more
+        bpl     :+
+        lda     FAC
+        cmp     #$99
+        jcs     IQERR
+:       jsr     CDBLF           ; both made doubles (exactly the same
+        jsr     arg_dbl         ; numbers), then the result a single
+        jsr     pw_go
+        jmp     FRCSNG
+pw_go:
+.endif
         ; As GW-BASIC's $FPWR (MATH1.ASM 2238-2398), ARG = X and FAC = Y,
         ; neither 0. A whole |Y| under 32768 is worked out by multiplying
-        ; (XTON: Knuth's binary method), so 2^N and N^2 are exact; any
-        ; other by EXP(LOG(|X|)*|Y|), negated for X < 0 and Y odd. X < 0
-        ; and Y not whole, or |Y| too big to tell odd from even (2^24, a
-        ; double's 2^56), is Illegal function call. Y < 0 is 1/X^|Y|: an
-        ; X^|Y| that overflows on the way makes it 0 (2^-200, 10^-39: too
-        ; close to zero, where GW-BASIC 3.23's Overflow is its power
-        ; routine failing part-way), and one that comes to 0 is an
-        ; overflow.
+        ; (XTON: Knuth's binary method) while every product is exact, so
+        ; 2^N, N^2 and 10^N are exact; then 1/X^|Y| for Y < 0, rounded
+        ; once. Any other Y, or a product that is not exact (or too big or
+        ; too small), goes to EXP(LOG(|X|)*Y), Y with its sign, negated for
+        ; X < 0 and Y odd: a result too close to zero is 0, one too big an
+        ; overflow, as for any arithmetic. X < 0 and Y not whole, or |Y|
+        ; too big to tell odd from even (2^24, a double's 2^56), is Illegal
+        ; function call.
         ldx     #ARGSIGN-ARG    ; X, as it is
 :       lda     ARG,x
         sta     pw_x,x
@@ -712,26 +727,60 @@ L3DD6:
 @frac:  bit     pw_xsign
         jmi     IQERR           ; X < 0, Y not whole
         stz     pw_odd
-@log:   jsr     pw_arm
-        jsr     pw_getx         ; |X|
+@log:   jsr     pw_getx         ; |X|
         stz     FACSIGN
-        jsr     LOGX            ; LOG(|X|)*|Y|, not rounded on the way,
-        lda     #<pw_y          ; as EXP keeps a single's 8 bits more
-        ldy     #>pw_y
-        jsr     g_lda
-        jsr     g_mul
+        jsr     LOGX            ; LOG(|X|)*Y, not rounded on the way,
+        jsr     pw_ly           ; as EXP keeps a single's 8 bits more
+        bcs     @big
         jsr     EXP
         jsr     pw_sign
-        bcc     @inv
-        jsr     NEGOP
-        bra     @inv
-@xton:  jsr     pw_arm
-        jsr     QINT            ; N = |Y| (a double's is in its first 4
+        bcc     @rts
+        jmp     NEGOP
+@big:   lda     FACSIGN         ; LOG(|X|)*Y too big for a number: X^Y
+        eor     pw_ysign        ; too big, or too close to zero (FACSIGN
+        jpl     pw_ovf          ; is LOG(|X|)*|Y|'s)
+        jmp     ZERO_FAC
+@xton:  jsr     QINT            ; N = |Y| (a double's is in its first 4
         lda     FAC_LAST        ; bytes)
         sta     pw_n
         sta     pw_odd
         lda     FAC_LAST-1
         sta     pw_n+1
+        bit     pw_ysign        ; Y < 0 and X a power of 2: X^Y is
+        bpl     @mul            ; (1/X)^N, exactly (2^-128 is the
+        ldx     #ARGSIGN-ARG-1  ; smallest number, not 0)
+:       lda     pw_x,x
+        cpx     #1
+        beq     :+
+        cmp     #0
+        bne     @mul
+        dex
+        bra     :-
+:       cmp     #$80
+        bne     @mul
+        lda     pw_x            ; 1/X fits unless X is 2^-127 or less
+        cmp     #$03
+        bcc     @mul
+        lda     #$02            ; its exponent: 258 less X's
+        sbc     pw_x
+        sta     pw_x
+        stz     pw_ysign
+@mul:   jsr     pw_mul          ; X^N, or 0 when it is not exact
+        lda     FAC
+        beq     @log
+        bit     pw_ysign
+        bpl     @rts
+        ldk     KS_ONE          ; 1/X^N
+        jsr     g_ldak
+        jsr     g_div
+        jmp     g_round
+@rts:   rts
+
+; pw_mul — FAC = X^N, N in pw_n, by multiplying (Knuth's binary method)
+; while every product is exact; FAC = 0 at once when one is not exact, is
+; too close to zero, or too big (pw_arm). The doubles' products are each
+; rounded (dmul): for them only too big or too close to zero stops it.
+pw_mul: jsr     pw_arm
         jsr     pw_getx         ; Z = X
         ldx     #<pw_z
         ldy     #>pw_z
@@ -744,11 +793,12 @@ L3DD6:
         lda     #<pw_z
         ldy     #>pw_z
         jsr     g_lda
-        jsr     g_mul           ; rounded, each time, as GW-BASIC's
-        jsr     g_round
+        jsr     g_mul
+        jsr     pw_exact
+        bne     @no
 :       lda     pw_n
         ora     pw_n+1
-        beq     @inv
+        beq     @yes
         ldx     #<pw_r          ; Z = Z*Z
         ldy     #>pw_r
         jsr     g_st
@@ -759,6 +809,8 @@ L3DD6:
         ldy     #>pw_z
         jsr     g_lda
         jsr     g_mul
+        jsr     pw_exact
+        bne     @no
         ldx     #<pw_z
         ldy     #>pw_z
         jsr     g_st
@@ -766,22 +818,41 @@ L3DD6:
         ldy     #>pw_r
         jsr     g_ldf
         bra     @mul
-@inv:   stz     pw_sp
-        bit     pw_ysign
-        bpl     @rts
+@no:    stz     FAC
+@yes:   stz     pw_sp
+        rts
+; pw_exact — Z set when FAC is not 0 and nothing fell off the product.
+pw_exact:
         lda     FAC
-        beq     @under
-        ldk     KS_ONE          ; 1/X^|Y|
-        jsr     g_ldak
-        jsr     g_div
-        jmp     g_round
-@under: lda     #$00            ; X^|Y| came to 0: overflow, signed as
-        jsr     pw_sign         ; X^Y would be
+        beq     :+
+        lda     FACEXTENSION
+        ora     fp_sticky
+        rts
+:       lda     #$01
+        rts
+
+; pw_ly — FAC = LOG(|X|) (in FAC) times Y, with Y's sign, not rounded;
+; C=1 when it is too big for a number (pw_arm), FACSIGN then the sign of
+; LOG(|X|)*|Y|.
+pw_ly:  jsr     pw_arm
+        lda     #<pw_y
+        ldy     #>pw_y
+        jsr     g_lda
+        jsr     g_mul
+        lda     FACSIGN
+        eor     pw_ysign
+        sta     FACSIGN
+        stz     pw_sp
+        clc
+        rts
+
+; pw_ovf — X^Y too big: OVERFLOW, signed as X^Y would be.
+pw_ovf: lda     #$00
+        jsr     pw_sign
         bcc     :+
         lda     #$FF
 :       sta     FACSIGN
         jmp     OVERFLOW
-@rts:   rts
 
 ; pw_par — pw_odd bit 0 = the units bit of FAC, a whole number of 1 or
 ; more; past the mantissa (FAC above pw_lim) it is 0, even.
@@ -829,16 +900,16 @@ pw_getx:
 .endif
         rts
 
-; pw_arm — for Y < 0, an overflow from here on (OVERFLOW) returns 0 from
-; the routine that called pw_arm, at once, with no message or error.
+; pw_arm — an overflow from here on (OVERFLOW) returns from the routine
+; that called pw_arm, at once, with FAC 0 (FACSIGN the sign the result
+; would have had) and C=1, no message or error. That routine disarms it
+; (pw_sp 0) before it returns.
 pw_arm:
-        bit     pw_ysign
-        bpl     :+
         tsx
         inx
         inx
         stx     pw_sp
-:       rts
+        rts
 
 ; pw_sign — C=1 when X^Y is negative: X < 0 and Y odd. A kept.
 pw_sign:

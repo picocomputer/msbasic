@@ -216,14 +216,21 @@ and a step that would take it past 32767 or -32768 is "Overflow" in the
 Arithmetic follows GW-BASIC 3.23 in both dialects. Each `+`, `-`, `*`
 and `/` gives the single nearest the exact result, and a result exactly
 halfway between two singles the even one, as IEEE 754 has it (so
-`1/.1` is 10 and `INT(3/.1)` is 30). A result too close to zero for a
-single is 0, with no message or error. `X^Y` with a whole
-`Y` of -32767 to 32767 is worked out by multiplying, so `N^2` is `N*N`
-and `2^23` is 8388608 exactly; other powers are `EXP(LOG(X)*Y)`. A
-negative `X` with a `Y` that is not whole, or of 2^24 or more (a
-double's 2^56), is "Illegal function call". A negative `Y` is `1/X^-Y`,
-and when `X^-Y` is too big for a number the answer is 0 (`2^-200`,
-`10^-39`), where GW-BASIC 3.23 says "Overflow".
+`1/.1` is 10 and `INT(3/.1)` is 30), right to the ends of the range
+(`1E38/.75` is 1.333333E+38 and `-4E-39/1` is -4E-39). A result too
+close to zero for a single is 0, with no message or error. `X^Y` with a
+whole `Y` of -32767 to 32767 is worked out by multiplying while every
+product is exact, so `N^2` is `N*N`, `2^23` is 8388608 and `10^10` is
+1E+10 exactly, and a negative `Y` gives `1/X^-Y` rounded once (`2^-127`
+is 5.877472E-39 and `2^-128` 2.938736E-39). Other powers, and whole ones
+whose products are not exact, are `EXP(LOG(X)*Y)` worked out with 8
+bits more than a single all the way, to within about two steps in the
+last bit (`1.0001^10000` is 2.718597); in the D builds a single `X^Y`
+is worked out in doubles and rounded once. A negative `X` with a `Y`
+that is not whole, or of 2^24 or more (a double's 2^56), is "Illegal
+function call". As for any arithmetic, a result too close to zero is 0
+(`2^-200`, `10^-39`, where GW-BASIC 3.23 says "Overflow") and one too
+big is "Overflow" (`.7375644^-287`, about 8.7381E+37, fits).
 
 `SQR`, `LOG` and `EXP` give the true value to within about one step in
 the last bit, singles and doubles alike, which is better than GW-BASIC.
@@ -232,7 +239,8 @@ nearest, so a perfect square gives its root exactly (`SQR(26569)` is
 163). `LOG` works out `(m-1)/(m+1)` directly, so nothing is lost near 1
 (`LOG(1.001)` is 9.99547E-04, and `LOG(1)` is exactly 0), and `EXP`
 takes the whole multiples of LN 2 off exactly, so its error does not
-grow with `X`; both use a split LN 2. `EXP` uses GW-BASIC's coefficients
+grow with `X`, down to the smallest number (`EXP(-88.5)` is
+3.672302E-39); both use a split LN 2. `EXP` uses GW-BASIC's coefficients
 (Hart 1302) for singles and `ATN` GW-BASIC's method (a `SQR(3)` step
 above `TAN(PI/12)`, then Hart 4940). `SIN`, `COS` and `TAN`
 reduce their argument with 80 bits of 1/(2*PI), so `SIN(1E5)` is the

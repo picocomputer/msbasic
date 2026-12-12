@@ -98,8 +98,8 @@ FACEXTENSION = STRNG1+1
 STRNG2:        .res 2
 fp_sticky:     .res 1   ; not 0: bits fell off below FACEXTENSION in the
                         ; arithmetic now under way (float.s, ROUND_FAC)
-pw_sp:         .res 1   ; X^Y with Y < 0: the SP OVERFLOW unwinds to, so
-                        ; X^|Y| overflowing makes X^Y 0; 0 = not armed
+pw_sp:         .res 1   ; X^Y: the SP OVERFLOW unwinds to (pw_arm, an
+                        ; overflow part-way is not the answer); 0 = not armed
 
 ARGTYP:        .res 1   ; the left operand's VALTYP, with ARG (eval.s)
 .if DOUBLES
