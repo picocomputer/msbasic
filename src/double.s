@@ -191,9 +191,7 @@ dround:
 ; bits that fall below FACEXTENSION kept in fp_sticky, as FADDX does.
 ; ----------------------------------------------------------------------------
 dsub:
-        lda     FACSIGN
-        eor     #$FF
-        sta     FACSIGN
+        jsr     o1_negsgn
 dadd:
         stz     FACEXTENSION
         jsr     daddx

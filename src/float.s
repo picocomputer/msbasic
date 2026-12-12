@@ -6,9 +6,7 @@ MANTISSA_BYTES     := BYTES_FP - 1
 ; FAC = ARG - FAC
 ; ----------------------------------------------------------------------------
 FSUBT:
-        lda     FACSIGN
-        eor     #$FF
-        sta     FACSIGN
+        jsr     o1_negsgn       ; (A = the new FACSIGN)
         eor     ARGSIGN
         sta     SGNCPR
         lda     FAC             ; Z from FAC for FADDT (bra keeps it)
@@ -217,9 +215,7 @@ fac_min:
 ; 2'S COMPLEMENT OF FAC
 ; ----------------------------------------------------------------------------
 COMPLEMENT_FAC:
-        lda     FACSIGN
-        eor     #$FF
-        sta     FACSIGN
+        jsr     o1_negsgn
 
 ; ----------------------------------------------------------------------------
 ; 2'S COMPLEMENT OF FAC MANTISSA ONLY
@@ -590,8 +586,10 @@ ADD_EXPONENTS1:
         .byte   $2C
 L393C:
         bpl     ZERO
-        adc     #$80            ; (0: the product may still round up
-        sta     FAC             ; to the smallest number, norm_low)
+        adc     #$80            ; (0: the product may still round up to
+                                ; the smallest number, norm_low)
+o1_setexp:                      ; FAC = A, FACSIGN = SGNCPR (FDIVX too)
+        sta     FAC
         lda     SGNCPR
         sta     FACSIGN
         rts
@@ -658,9 +656,7 @@ FDIVX:
         jne     div_ovf         ; 257 or more
         dec     a               ; 256: 255, a bit up at the end
         dec     mul_top
-@fac:   sta     FAC
-        lda     SGNCPR
-        sta     FACSIGN
+@fac:   jsr     o1_setexp
         ldx     #<-MANTISSA_BYTES
         lda     #$01
 L39A1:
@@ -1906,6 +1902,8 @@ NEGOP:
         jsr     FRCFLT          ; -32768: as a single, then negated
 @flt:   lda     FAC
         beq     L3E0F
+; o1_negsgn — FACSIGN turned over; A = it, N and Z from it.
+o1_negsgn:
         lda     FACSIGN
         eor     #$FF
         sta     FACSIGN
