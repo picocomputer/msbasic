@@ -1,3 +1,4 @@
+#! extras 5
 #! until (IN METERS)? ?R
 X=RND(-1)
 #! only 5 POKE {{rnd_start}},&HC7:POKE {{rnd_start+1}},&H4F

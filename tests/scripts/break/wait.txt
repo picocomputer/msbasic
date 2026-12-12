@@ -1,13 +1,7 @@
-# WAIT polls Ctrl-C each time round its loop, on RAM and, under DEF SEG=1,
-# on XRAM (GW-BASIC's FNWAIT calls POLKEY).
+# WAIT polls Ctrl-C each time round its loop (GW-BASIC's FNWAIT calls
+# POLKEY). With J=0, (byte XOR K) AND J is always 0: it waits for ever.
 wait "Ok\r\n"
-type "10 DEF SEG:POKE 30000,0:WAIT 30000,1:PRINT \"NEVER\"\rRUN\r"
-run 10
-key c+ctrl
-wait "Break in 10\r\n"
-expect-not "NEVER"
-expect "Ok\r\n"
-type "10 DEF SEG=1:POKE 30000,0:WAIT 30000,1:PRINT \"NEVER\"\rRUN\r"
+type "10 WAIT 30000,0:PRINT \"NEVER\"\rRUN\r"
 run 10
 key c+ctrl
 wait "Break in 10\r\n"

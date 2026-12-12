@@ -10,15 +10,6 @@ Ok
 ON 256
 Illegal function call
 Ok
-POKE VALUE
-Illegal function call
-Ok
-POKE ADDRESS
-Overflow
-Ok
-PEEK ADDRESS
-Overflow
-Ok
 ARRAY -1
 Illegal function call
 Ok

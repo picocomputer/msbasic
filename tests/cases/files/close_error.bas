@@ -1,3 +1,4 @@
+#! extras
 10 PRINT "RAN"
 OPEN "O",1,"r1":OPEN "O",2,"r2":POKE {{LFTAB+1}},99:CLOSE
 OPEN "O",1,"x1":OPEN "O",2,"r2":PRINT "BOTH CLOSED"

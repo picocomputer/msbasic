@@ -50,16 +50,17 @@ ren_new:        .res    2       ; RENUM: what ren_val becomes
 
 ; RNDSEED: RND's state. Dialect 5: GW-BASIC's 24-bit X (rnd.s), 3 bytes.
 ; Dialect 4: a packed single (exponent, then 3 mantissa bytes; init.s
-; writes RNDSEED+1..+3 one by one). Kept at $00: PEEK(0) and POKE 0 reach
-; it (tests/cases/misc/peek_negative and def_seg read it).
+; writes RNDSEED+1..+3 one by one). Kept at $00: in the EXTRAS build
+; PEEK(0) and POKE 0 reach it (tests/cases/extras/peek_negative and
+; def_seg read it).
 .if DIALECT = 5
 RNDSEED:       .res 3
 .else
 RNDSEED:       .res BYTES_FP
 .endif
 ; LINNUM: a line number or a 16-bit argument (GETADR, LINGET), and a
-; pointer ((LINNUM),y: PEEK, POKE). Its address goes in X to the
-; line-number readers (misc1.s, tabcomp.s: ldx #LINNUM).
+; pointer ((LINNUM): WAIT, and PEEK and POKE in EXTRAS). Its address
+; goes in X to the line-number readers (misc1.s, tabcomp.s: ldx #LINNUM).
 LINNUM:        .res 2
 ; CHARAC, ENDCHR: the two characters that end a string being scanned
 ; (STRLIT, DATA and REM skipping, file.s INPUT #).
@@ -306,7 +307,9 @@ pu_flags:       .res    1       ; as PUFOUT's: $40 commas, $20 asterisks,
 pu_e:           .res    1       ; places before the point (a + included)
 pu_c:           .res    1       ; places after it, the point included
 ; typed.s's and program.s's
+.if EXTRAS
 auto_on:        .res    1       ; AUTO: 0 off, else the mark (typed.s)
+.endif
 cr_name:        .res    1       ; bit 7: the cruncher is in a name
 list_cnt:       .res    2       ; list_len's count (program.s)
 ren_cur:        .res    2       ; RENUM: ren_find's new number so far

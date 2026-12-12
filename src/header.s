@@ -26,8 +26,10 @@ WARM_START:
         stz crunch_sp             ; nor the cruncher's
         stz pw_sp                 ; nor a power
         stz ONEFLG                ; nor a handler running
-        stz auto_on               ; nor AUTO, MERGE or LOAD ,R
-        stz offer_len
+.if EXTRAS
+        stz auto_on               ; nor AUTO
+.endif
+        stz offer_len             ; nor an offer, MERGE or LOAD ,R
         stz lsav_merge
         stz lsav_keep
 .if DIALECT = 5

@@ -1,3 +1,4 @@
+#! extras
 #! args -d4S
 DEF SEG=0:POKE 30000,5:DEF SEG=1:POKE 30000,9
 NEW DIALECT 5S

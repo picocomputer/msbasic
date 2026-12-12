@@ -1,10 +1,10 @@
-; The program commands CONT, AUTO, RENUM, DELETE and MERGE: tokenized
-; statements, which a program may use too, as GW-BASIC 3.23 has them
-; (decision 151 item 12; they were typed-only before). Each one that
-; ends at the prompt does so as LIST does: from a program, the program
-; ends and CONT can't continue (prog_stop). Also here: the current line
-; "." (LINSPC), AUTO's part in the main loop, and the text offered in
-; the line editor at the prompt.
+; The program commands CONT, RENUM, DELETE and MERGE, and AUTO in the
+; EXTRAS build: tokenized statements, which a program may use too, as
+; GW-BASIC 3.23 has them (decision 151 item 12; they were typed-only
+; before). Each one that ends at the prompt does so as LIST does: from a
+; program, the program ends and CONT can't continue (prog_stop). Also
+; here: the current line "." (LINSPC), AUTO's part in the main loop, and
+; the text offered in the line editor at the prompt.
 
 .segment "CODE"
 
@@ -14,21 +14,24 @@
 ; GWLIST.ASM 331).
 ; dot is in zeropage.s.
 
+o4_words:                       ; o4_linx's words, from here
+; RENUM's (see RENUM)
+ren_nn:         .word   0       ; the first new number
+ren_mm:         .word   0       ; lines from this one are renumbered
+.if EXTRAS
 ; AUTO: 0 when off; else the character shown after the line number, " "
 ; or "*" when the line exists (GW-BASIC's AUTFLG). The next line and the
 ; increment, which starts at 10 (owner decision: AUTO 100, with no AUTO
 ; before it counts by 10; GW-BASIC's AUTINC is not set before, GWDATA.ASM
 ; 1224-1226).
 ; auto_on is in zero page (zeropage.s).
-o4_words:                       ; o4_linx's words, from here
 auto_line:      .word   0
 auto_inc:       .word   10
-; RENUM's (see RENUM)
-ren_nn:         .word   0       ; the first new number
-ren_mm:         .word   0       ; lines from this one are renumbered
+.endif
 ; The length of the text at INBUF to offer in the line editor at the
-; prompt (offer_poke): AUTO's number and mark, or a typed line refused
-; with Line buffer overflow. Not 0 while the offer waits for CHRIN.
+; prompt (offer_poke): a typed line refused with Line buffer overflow,
+; or AUTO's number and mark (EXTRAS). Not 0 while the offer waits for
+; CHRIN.
 ; offer_len is in zeropage.s.
 offer_nd:       .byte   0       ; its digits, in numbuf, for CSI n @
 
@@ -79,7 +82,7 @@ linspc_end:
         jmp     CHRGOT
 
 ; o4_linx — linspc_end, with LINNUM also put in the word at o4_words+X
-; (AUTO's and RENUM's line numbers). Returns A and the flags from CHRGOT.
+; (RENUM's line numbers, and AUTO's). Returns A and the flags from CHRGOT.
 o4_linx:
         phx
         jsr     LINSPC
@@ -98,7 +101,7 @@ o4_fndx:
         sta     LINNUM+1
         jmp     FNDLIN
 
-; o4_incarg — AUTO's and RENUM's increment, after the ",": a line number,
+; o4_incarg — RENUM's increment (and AUTO's), after the ",": a line number,
 ; then the end of the statement, and not 0 (Illegal function call).
 ; Entered with A and C from CHRGET, as LINGET is: the caller's CHKCOM
 ; leaves them, and the JSR here keeps them. Returns LINNUM.
@@ -149,6 +152,19 @@ num_digits:
 @lo:    .byte   <1, <10, <100, <1000, <10000
 @hi:    .byte   >1, >10, >100, >1000, >10000
 
+; offer_set_ — offer the first X bytes of INBUF in the line editor at
+; the next read of con:. Their count's digits are made now, so offer_poke
+; follows that read with as little delay as can be: keys typed ahead are
+; taken by the line editor while the 6502 runs. DEST is changed.
+.macro  offer_set_
+        stx     offer_len
+        stx     DEST
+        stz     DEST+1
+        jsr     num_digits
+        sty     offer_nd
+.endmacro
+
+.if EXTRAS
 ; ------------------------------------------------------------
 ; AUTO [line][,[increment]] (Altair 4.0 manual, 1-3a; GW-BASIC's AUTO,
 ; GWMAIN.ASM 2539-2575): line 10 and increment 10 when not given; a
@@ -225,17 +241,11 @@ auto_prompt:
         bra     offer_set
 @rts:   rts
 
-; offer_set — offer the first X bytes of INBUF in the line editor at the
-; next read of con:. Their count's digits are made now, so offer_poke
-; follows that read with as little delay as can be: keys typed ahead are
-; taken by the line editor while the 6502 runs. DEST is changed.
+; offer_set — line_lbo's offer_set, for auto_prompt.
 offer_set:
-        stx     offer_len
-        stx     DEST
-        stz     DEST+1
-        jsr     num_digits
-        sty     offer_nd
+        offer_set_
         rts
+.endif
 
 ; ------------------------------------------------------------
 ; line_lbo — Line buffer overflow for the line the main loop read. A line
@@ -251,7 +261,7 @@ line_lbo:
 :       inx
         lda     INBUF,x
         bne     :-
-        jsr     offer_set
+        offer_set_
 @err:   ldx     #ERR_LBO
         jmp     ERROR
 
@@ -282,6 +292,7 @@ offer_poke:
         ldx     #4                      ; ESC [ H ESC [: the first 5 bytes
         jmp     o4_poke                 ; of tab completion's (tabcomp.s)
 
+.if EXTRAS
 ; ------------------------------------------------------------
 ; auto_typed — the main loop calls this after INLIN, A = its signal (3
 ; for Ctrl-C). Any offer is made or moot by now. Ctrl-C ends AUTO:
@@ -370,6 +381,7 @@ auto_next:
         rts
 @stop:  stz     auto_on
 @rts:   rts
+.endif
 
 ; ------------------------------------------------------------
 ; DELETE n, DELETE -n, DELETE n-m, DELETE n- (Altair 4.0 manual, DELETE;
@@ -503,7 +515,9 @@ MERGE:
         lda     #$01
         sta     lsav_merge
         stz     auto_run
+.if EXTRAS
         stz     auto_on
+.endif
         jsr     prog_stop
         jmp     lsav_go                 ; the rest as LOAD
 

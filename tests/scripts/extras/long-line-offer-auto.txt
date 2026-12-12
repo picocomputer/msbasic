@@ -1,0 +1,21 @@
+# In AUTO a typed line refused with Line buffer overflow comes back in
+# the line editor with its number, and AUTO goes on.
+wait "Ok\r\n"
+# In AUTO: the line comes back with its number.
+type "AUTO 100\r"
+wait console "100 "
+type "?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:REM\r"
+wait "Line buffer overflow\r\nOk\r\n"
+wait console "Ok\r\n"
+wait console "?:REM"
+key backspace
+key backspace
+key backspace
+key backspace
+type "\r"
+wait console "110 "
+key c+ctrl
+wait console "^C\r\n"
+type "LIST 100\r"
+wait "100 PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:"
+wait "PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT\r\nOk\r\n"

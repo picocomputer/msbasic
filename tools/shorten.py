@@ -6,8 +6,8 @@ a 2-byte branch only when the target is behind them and in reach; a
 forward one is always an inverted branch over a JMP, 5 bytes. A plain
 JMP is 3 bytes; a BRA is 2 and, like JMP, sets no flags. This tool
 finds every jxx and JMP whose target is in reach (-128..+127 from the
-end of a 2-byte branch) in all four builds, since one source serves
-them all, and rewrites it as the matching bxx or BRA. Shortening one
+end of a 2-byte branch) in all eight builds (the four dialects, plain
+and EXTRAS), since one source serves them all, and rewrites it as the matching bxx or BRA. Shortening one
 can bring another in reach, so it repeats until nothing changes.
 
   tools/shorten.py [--build DIR]           rewrite src/*.s in place
@@ -143,11 +143,14 @@ def builds(build):
         argv = shlex.split(e["command"])
         if not e["file"].endswith("msbasic.s"):
             continue
-        m = re.search(r"dialect-(\w+)\.dir", e["command"])
-        result.append((m.group(1), argv, e.get("directory", build)))
-    if len(result) != 4:
-        raise SystemExit("shorten.py: expected 4 dialect builds in "
-                         "compile_commands.json, found %d" % len(result))
+        # basic-extras-dialect-<label>: the EXTRAS build (label X<label>)
+        m = re.search(r"(basic-extras-)?dialect-(\w+)\.dir", e["command"])
+        result.append((("X" if m.group(1) else "") + m.group(2), argv,
+                       e.get("directory", build)))
+    if len(result) != 8:
+        raise SystemExit("shorten.py: expected 8 dialect builds (4 plain, "
+                         "4 EXTRAS) in compile_commands.json, found %d"
+                         % len(result))
     ld65 = None
     with open(os.path.join(build, "CMakeCache.txt")) as f:
         for line in f:
@@ -158,7 +161,7 @@ def builds(build):
 
 def build_all(build, srcdir, tmp):
     """Assembles and links each dialect from srcdir. Returns everything
-    the tools printed, and whether all four built."""
+    the tools printed, and whether all of them built."""
     dialects, ld65 = builds(build)
     out = ""
     for label, argv, cwd in dialects:
