@@ -1,5 +1,6 @@
-#! until GUESS # 2 ? ?R
+#! until ? ?R
 X=RND(-1)
+#! only 5 POKE {{rnd_start}},&HC7:POKE {{rnd_start+1}},&H4F
 10 PRINT TAB(33);"HURKLE"
 20 PRINT TAB(15);"CREATIVE COMPUTING  MORRISTOWN, NEW JERSEY"
 30 PRINT:PRINT:PRINT

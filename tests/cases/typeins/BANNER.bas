@@ -1,4 +1,5 @@
 X=RND(-1)
+#! only 5 POKE {{rnd_start}},&HC7:POKE {{rnd_start+1}},&H4F
 10 INPUT "HORIZONTAL";X
 20 INPUT "VERTICAL";Y
 21 INPUT "CENTERED";L$

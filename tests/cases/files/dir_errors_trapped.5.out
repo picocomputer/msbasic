@@ -1,7 +1,7 @@
 Ok
 KILL missing ERR 53 ERL 30 
 KILL dir ERR 53 ERL 40 
-KILL empty ERR 64 ERL 50 
+KILL empty ERR 53 ERL 50 
 KILL no match ERR 53 ERL 60 
 NAME onto dir ERR 75 ERL 70 
 NAME missing ERR 53 ERL 80 

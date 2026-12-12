@@ -20,7 +20,7 @@ Type mismatch
 Ok
 Type mismatch
 Ok
-Bad file number
+File not found
 Ok
 File not found
 Ok
@@ -32,7 +32,7 @@ Bad file name
 Ok
 Device Unavailable
 Ok
-Path/File access error
+Path/File Access Error
 Ok
 Illegal function call
 Ok

@@ -1,6 +1,10 @@
 .zeropage
 
+.if DIALECT = 5
+RNDSEED:       .res 3          ; GW-BASIC's 24-bit X (rnd.s)
+.else
 RNDSEED:       .res BYTES_FP
+.endif
 LINNUM:        .res 2
 CHARAC:        .res 1
 ENDCHR:        .res 1

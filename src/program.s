@@ -1221,6 +1221,9 @@ CLEARC:
         sta     FRETOP
         sty     FRETOP+1
         jsr     RESTORE_ALL
+.if DIALECT = 5
+        jsr     rnd_clear               ; RND's start value (rnd.s)
+.endif
         ldx     #25             ; every letter single precision again
 :       stz     DEFTBL,x        ; (GW-BASIC's CLEARC)
         dex

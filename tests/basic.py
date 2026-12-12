@@ -38,10 +38,16 @@ runner, not typed:
                          make any number of files; lines between are not
                          typed, and no direction inside is read.
 
-One direction may also stand between typed lines, anywhere in the file:
+Two directions may also stand between typed lines, anywhere in the file:
 
   #! wait <text>         stop typing until BASIC prints <text> (searched from
                          where the last wait matched)
+  #! only <4|5> <line>   type <line> only when the case starts in that
+                         dialect (for the replies to a game, which depend on
+                         the dialect's RND). The type-ins use it to POKE
+                         dialect 5's RND start value ({{rnd_start}}, from
+                         the hardware) to GW-BASIC's, &H4FC7, so that a
+                         RUN starts GW-BASIC 3.23's sequence every time.
 
 Everything typed is queued at once unless a wait holds it back.
 
@@ -128,7 +134,7 @@ class Case:
         self.sentinel = True
         self.until = None
         self.default = False
-        self.steps = []   # ("type", bytes) or ("wait", bytes)
+        self.steps = []   # ("type", bytes, dialect or None), ("wait", bytes)
         self.files = []   # (name, bytes): made before BASIC starts
         with open(path, "rb") as f:
             raw = f.read()
@@ -158,10 +164,15 @@ class Case:
             directives = False
             if line.startswith(b"#! wait ") or line == b"#! wait":
                 self.steps.append(("wait", line[8:]))
+            elif line.startswith(b"#! only "):
+                m = re.match(rb"#! only ([45]) (.*)", line)
+                if not m:
+                    raise ValueError(f"{path}: #! only needs 4 or 5, then a line")
+                self.steps.append(("type", m.group(2) + b"\n", m.group(1).decode()))
             elif line.startswith(b"#!"):
                 raise ValueError(f"{path}: unknown direction {line.decode('latin-1')}")
             else:
-                self.steps.append(("type", line + b"\n"))
+                self.steps.append(("type", line + b"\n", None))
         if making is not None:
             raise ValueError(f"{path}: #! file {making[0]} has no #! endfile")
 
@@ -227,7 +238,9 @@ class Case:
 
     def plan(self):
         """The steps, with the sentinel line typed last when there is one."""
-        steps = list(self.steps)
+        dialect = start_label(self)[0]
+        steps = [step[:2] for step in self.steps
+                 if step[0] != "type" or step[2] in (None, dialect)]
         if self.sentinel:
             steps.append(("type", b'PRINT "' + SENTINEL + b'"\n'))
         return steps

@@ -1,0 +1,13 @@
+wait "Ok\r\n"
+type "10 RANDOMIZE:PRINT RND\r20 PRINT \"DONE\"\rRUN\r"
+run 10
+wait "Random number seed (-32768 to 32767)"
+key c+ctrl
+wait "Break in 10\r\n"
+expect "Ok\r\n"
+type "CONT\r"
+run 10
+wait "Random number seed (-32768 to 32767)"
+type "5\r"
+wait " 3.53754E-02 \r\n"
+expect "DONE\r\n"
