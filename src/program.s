@@ -75,14 +75,8 @@ ERRESM:
         ldx     #STACK_TOP              ; does, so the handler has room
 :       txs
         jsr     err_clean
-        ldx     #TEMPST
-        stx     TEMPPT
-        stz     SUBFLG
-        stz     input_fin_sp
-        stz     pw_sp
-.if DIALECT = 5
-        stz     ovf_mode
-.endif
+        jsr     stk_clean               ; (FNSTK, fn_cur and val_end+1
+                                        ; are 0 already, from above)
         stz     offer_len               ; a refused typed line is not
                                         ; offered again (line_lbo)
         dec     ONEFLG                  ; $FF: in the handler
@@ -511,9 +505,8 @@ PARSE_INPUT_LINE:
         bmi     @put
 @number:
         jsr     crunch_num
-        lda     DATAFLG                 ; a list of line numbers goes on
-        and     #$80                    ; (GOTO &H10 keeps it, as GW-BASIC)
-        sta     DATAFLG
+        lda     #$7F                    ; a list of line numbers goes on
+        trb     DATAFLG                 ; (GOTO &H10 keeps it, as GW-BASIC)
         stz     cr_name
         jmp     @loop
 
@@ -550,12 +543,8 @@ PARSE_INPUT_LINE:
         jsr     dialect_upper
         cmp     #'B'
         bne     @stname
-        lda     #'U'
-        inx
-        jsr     crunch_put
-        lda     #'B'
-        inx
-        jsr     crunch_put
+        jsr     o4_cpup                 ; U and B, upper case
+        jsr     o4_cpup
         lda     #$80                    ; a line number follows
         sta     DATAFLG
         jmp     @loop
@@ -574,9 +563,8 @@ PARSE_INPUT_LINE:
         cmp     #'9'+1
         bcc     @stdone
 @op:    stz     cr_name                 ; keeps bit 7 alone
-        lda     DATAFLG
-        and     #$80
-        sta     DATAFLG
+        lda     #$7F
+        trb     DATAFLG
 @stdone:
         jmp     @loop
 @sttok: stz     cr_name
@@ -964,11 +952,14 @@ crunch_typed:
         bcs     @rts
         jsr     @cp
         bra     @digits
-@cp:    lda     INBUF,x
+@rts:   rts
+@cp:
+; o4_cpup — INBUF+X, in upper case, into KBUF at Y; X and Y + 1.
+o4_cpup:
+        lda     INBUF,x
         jsr     dialect_upper
         inx
         jmp     crunch_put
-@rts:   rts
 
 crunch_sp:      .byte   0       ; the stack while FIN reads for crunch_num
                                 ; or num_list; 0: not
@@ -1703,12 +1694,7 @@ err_words:
         lda     (INDEX)
         and     #$7F
 .if DIALECT = 4
-        cmp     #'a'
-        bcc     :+
-        cmp     #'z'+1
-        bcs     :+
-        and     #$DF
-:
+        jsr     dialect_upper
 .endif
         jsr     OUTDO
         lda     (INDEX)
