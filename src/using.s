@@ -39,11 +39,6 @@
 ; ----------------------------------------------------------------------------
 
 PU_DIGITS = 7                   ; a single's digits
-.if DOUBLES
-PU_SMAX = 17                    ; a double's 16, and one a rounding adds
-.else
-PU_SMAX = PU_DIGITS+1
-.endif
 pu_desc:        .word   0       ; f$'s descriptor
 pu_len:         .byte   0       ; LEN(f$)
 pu_cnt:         .byte   0       ; characters of f$ still to scan
@@ -58,23 +53,27 @@ pu_flags:       .byte   0       ; as PUFOUT's: $40 commas, $20 asterisks,
 pu_e:           .byte   0       ; places before the point (a + included)
 pu_c:           .byte   0       ; places after it, the point included
 pu_w:           .byte   0       ; a string field's width (0: all)
-; The number
-pu_sign:        .byte   0       ; its sign: "-", "+" or " "
-pu_d:           .byte   0       ; digits after the point
-pu_al:          .byte   0       ; its scale: the number is FAC*10^pu_al
-pu_sh:          .byte   0       ; digits divided off before rounding
-pu_s:           .res    PU_SMAX ; and as characters,
-pu_l:           .byte   0       ;   this many
-pu_lz:          .byte   0       ; zeros before them
-pu_ni:          .byte   0       ; digits before the point
-pu_np:          .byte   0       ; E form: the field's places for them
-pu_x:           .byte   0       ; E form: the exponent
-pu_neg:         .byte   0       ; bit 7: the number is negative
-pu_k:           .res    2
-pu_nd:          .byte   0       ; the number's digits: 7, or 16
+; The number's, used by pu_number alone and as a scratch byte or two
+; (pu_k) between values, never across FRMEVL: they lie over the maths
+; functions' numbers (M_A on, mathfn.s), which nothing uses while PRINT
+; USING lays out a number (it runs no maths function; FOUTV, no_digits
+; and OUTDO touch no M_A).
+pu_sign = M_A                   ; its sign: "-", "+" or " "
+pu_d    = pu_sign+1             ; digits after the point
+pu_al   = pu_d+1                ; its scale: the number is FAC*10^pu_al
+pu_sh   = pu_al+1               ; digits divided off before rounding
+pu_l    = pu_sh+1               ; the digits rounded (no_r, num_round)
+pu_lz   = pu_l+1                ; zeros before them
+pu_ni   = pu_lz+1               ; digits before the point
+pu_np   = pu_ni+1               ; E form: the field's places for them
+pu_x    = pu_np+1               ; E form: the exponent
+pu_neg  = pu_x+1                ; bit 7: the number is negative
+pu_k    = pu_neg+1              ; 2
+pu_nd   = pu_k+2                ; the number's digits: 7, or 16
 PU_BUF = 32
-pu_buf:         .res    PU_BUF  ; the part before the point, built back
-                                ; from its end
+pu_buf  = pu_nd+1               ; the part before the point, built back
+                                ; from its end, PU_BUF
+.assert pu_buf+PU_BUF <= M_B+.max(PW_LEN, TT_LEN), error, "pu_ over M_A and M_B"
 
 ; TXTPTR at USING.
 prinus:
@@ -502,37 +501,16 @@ pu_number:
         sec
         sbc     pu_sh
         bcc     @dz             ; all divided off: 0
-        sta     pu_k            ; the digits kept
-        ldy     #0
-:       cpy     pu_k
-        beq     :+
-        lda     dfo_d,y
-        ora     #'0'
-        sta     pu_s,y
-        iny
-        bra     :-
-:       sty     pu_l
-        lda     dfo_d,y         ; the next one rounds
+        tay                     ; the digits kept, rounded by the next
+        lda     dfo_d,y         ; (no_r, num_round; Y kept)
         cmp     #5
-        bcc     @got
-:       dey                     ; up: from the last
-        bmi     @all9
-        lda     pu_s,y
-        inc     a
-        cmp     #'9'+1
-        bcc     :+
-        lda     #'0'
-        sta     pu_s,y
-        bra     :-
-:       sta     pu_s,y
-        bra     @got
-@all9:  ldy     pu_l            ; all 9: a 1, then pu_l zeros
-        beq     :+
-        lda     #'0'
-        sta     pu_s,y
-:       lda     #'1'
-        sta     pu_s
-        inc     pu_l
+        jsr     num_round
+        tya                     ; all 9s rounded up: a 1 and Y zeros,
+        clc                     ; one digit more (no_rk one more)
+        adc     no_rk
+        sec
+        sbc     dfo_k
+        sta     pu_l
         bra     @got
 @dz:    stz     pu_l
 @got:   lda     pu_flags        ; E form: the exponent, for the digits
@@ -809,7 +787,7 @@ pu_over:
 :       rts
 
 ; pu_getdig — A: digit Y of the number (from the first place before the
-; point): pu_lz zeros, then pu_s's pu_l digits, then zeros. X, Y kept.
+; point): pu_lz zeros, then no_r's pu_l digits, then zeros. X, Y kept.
 pu_getdig:
         tya
         sec
@@ -819,7 +797,8 @@ pu_getdig:
         bcs     @z
         phx
         tax
-        lda     pu_s,x
+        lda     no_r,x
+        ora     #'0'
         plx
         rts
 @z:     lda     #'0'

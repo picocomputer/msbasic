@@ -492,10 +492,10 @@ big_shr:
 @rts:   rts
 
 ; ----------------------------------------------------------------------------
-; num_round — no_r = the first Y digits of dfo_d (Y from 1 to no_want-1),
-; plus one in the last place when C=1; no_r+Y is 0. no_n = how many, less
-; the 0s at the end; no_rk = dfo_k, one more when it carries out (99.96
-; to 100.0).
+; num_round — no_r = the first Y digits of dfo_d (Y from 0, PRINT
+; USING's, to no_want-1), plus one in the last place when C=1; no_r+Y is
+; 0. no_n = how many, less the 0s at the end; no_rk = dfo_k, one more when
+; it carries out (99.96 to 100.0; with Y = 0, a 1). X = no_n; Y kept.
 ; ----------------------------------------------------------------------------
 num_round:
         php
@@ -503,12 +503,13 @@ num_round:
         lda     dfo_k
         sta     no_rk
         ldx     #0
-:       lda     dfo_d,x
+@cp:    cpx     no_n
+        beq     :+
+        lda     dfo_d,x
         sta     no_r,x
         inx
-        dey
-        bne     :-
-        stz     no_r,x
+        bra     @cp
+:       stz     no_r,x
         plp
         bcc     @trim
 @up:    dex
@@ -522,13 +523,15 @@ num_round:
         bra     @up
 @carry: inc     no_r            ; all 9s: a 1 and 0s, ten times as much
         inc     no_rk
+        inc     no_n            ; (for Y = 0: the 1)
 @trim:  ldx     no_n
+        beq     @rts            ; (Y = 0, not rounded up: none)
 :       dex
         lda     no_r,x
         beq     :-
         inx
         stx     no_n
-        rts
+@rts:   rts
 
 ; ----------------------------------------------------------------------------
 ; num_text — no_r's no_n digits, the number .ddd*10^no_rk, after the last
