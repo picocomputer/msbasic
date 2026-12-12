@@ -688,7 +688,7 @@ EXP:    jsr     g_save
 ; rules (X < 0 and |Y| 2^24 or more is Illegal function call).
 ; ----------------------------------------------------------------------------
 FPWRT:
-        jeq     EXP
+        jeq     EXP             ; (Z from op_pwr's lda FAC, eval.s: Y = 0)
         lda     ARG
         bne     L3DD5
         ; 0 ^ y: 0, but division by zero for y < 0, as Altair BASIC 4.0
