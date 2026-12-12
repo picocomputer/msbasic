@@ -809,7 +809,7 @@ UNARY:
         tax
         jsr     CHRGET
         cpx     #<(TOKEN_INSTR*2)
-        bcs     unary_self      ; INSTR on: they read their own arguments
+        jcs     unary_self      ; INSTR on: they read their own arguments
         cpx     #<(TOKEN_LEFTSTR*2-1)
         bcc     L2DEF
         jsr     CHKOPN
@@ -835,6 +835,26 @@ L2DEF:
         pla
         tay
 L2DF4:
+        ; The argument's type is checked before the function runs: a
+        ; string goes only to FRE and POS (any argument, as GW-BASIC
+        ; 3.23), LEN to ASC and CVI to CVD (which check it themselves),
+        ; else Type mismatch (SQR("X")).
+        bit     VALTYP
+        bpl     @argok
+        cpy     #<(TOKEN_FRE*2)
+        bcc     @argtm
+        cpy     #<(TOKEN_POS*2+1)
+        bcc     @argok
+        cpy     #<(TOKEN_LEN*2)
+        bcc     @argtm
+        cpy     #<(TOKEN_ASC*2+1)
+        bcc     @argok
+        cpy     #<(TOKEN_CVI*2)
+        bcc     @argtm
+        cpy     #<(TOKEN_CVD*2+1)
+        bcc     @argok
+@argtm: jmp     CHKNUM          ; (a string: Type mismatch)
+@argok:
         ; An integer argument: CDBL up to MKS$, which work on a float,
         ; get it as a single; INT, ABS, FIX and the rest from SGN take
         ; the integer (SGN, CINT, FRE, POS and those that want a whole

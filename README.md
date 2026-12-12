@@ -162,9 +162,10 @@ lists as `100!`, `32768` as `32768!`, `1.0` as `1!`; in the D builds so
 does a single of 8 or 9 digits, which would read back as a double
 without it, and since a `!` can't follow an exponent it lists as a
 plain decimal (`3.14159265!` lists as `3.1415927!`). A double gets a `#`
-unless it shows a `D` (`1.5#`, `12345678#`, `1D+16`). Entering a line
-never fails because of a number in it: one that can't be kept in binary
-stays as it was typed and lists as typed. That is a number the number
+unless it shows a `D` (`1.5#`, `12345678#`, `1D+16`). Since numbers
+can list longer than they were typed, a line whose listing would pass
+255 characters is refused (see Line length). A number that can't be
+kept in binary stays as it was typed and lists as typed. That is a number the number
 reader would refuse (`1E39` and `&H10000`, "Overflow"; `&O8`, "Syntax
 error"), which gives its error when the line runs, as reading it does
 anywhere; and in the S builds one with a `D` after it (`1D3`, see
@@ -299,8 +300,8 @@ takes it: an integer from its value, a single (or a double) from its
 bytes, so `RANDOMIZE 5` and `B%=5:RANDOMIZE B%` give one sequence, and
 `RANDOMIZE 5!`, `RANDOMIZE 2.5*2` and `A=5:RANDOMIZE A` another. `RANDOMIZE` alone prints `Random number
 seed (-32768 to 32767)` and reads a number, rounded to a whole number:
-a reply that is not one number is asked again, an empty one is 0, one
-out of range is "Overflow", and Ctrl-C is a Break that `CONT` asks
+a reply that is not one number or is out of range (`40000`) is asked
+again, an empty one is 0, and Ctrl-C is a Break that `CONT` asks
 again after. `RUN`, `CLEAR`, `NEW`, `LOAD` and entering a program line
 set the sequence back to where it started, as GW-BASIC does, so
 `RANDOMIZE n` then gives GW-BASIC's numbers for `n`; where it starts is
@@ -408,7 +409,8 @@ numbers; `%` before a number too wide for its field. Dialect 5 adds
 BASIC-80 5.0's `&` (the whole string) and `_` (the next character as it
 is); in dialect 4 those are ordinary characters. A field shows at most
 the digits `PRINT` shows, 7 for a single and 16 for a double, rounded
-again where the field ends; places past them are 0. Numbers are laid
+once from the number's exact value where the field ends (or at the 7th
+or 16th digit); places past them are 0. Numbers are laid
 out as GW-BASIC 3.23 lays them out: where the digits fill a `^^^^`
 field (or a `$` field) up to 7 digits, a leading `+` or `$` with no
 place left is not printed (`PRINT USING "+.#######^^^^";5` prints
@@ -709,6 +711,9 @@ too, is a Syntax error. `LOAD`, `RUN "file"` and the file named when
 BASIC starts then leave no program; `MERGE` stops there, with the lines
 before it in. The one exception is a tab, which becomes a space wherever
 it is, inside strings too. A carriage return or a line feed ends a line.
+A `CTRL-Z` (byte 26), as GW-BASIC's `SAVE ,A` writes at the end, is the
+end of the file: reading stops there and anything after it is ignored.
+`SAVE` never writes one.
 
 ## Editor and runtime conveniences
 

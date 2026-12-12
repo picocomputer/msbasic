@@ -163,8 +163,9 @@ RND_FN:
 ;   RANDOMIZE     prints "Random number seed (-32768 to 32767)", with no
 ;                 "?", and reads a line. A reply that is not one number
 ;                 (abc, 5,6, 12abc) asks again with no message; an empty
-;                 one is 0. The number is rounded to an integer, outside
-;                 the range "Overflow" (an error, not asked again).
+;                 one is 0. The number is rounded to an integer; one
+;                 outside the range (40000) asks again with no message,
+;                 as keyboard INPUT asks again (batch F).
 ;                 Ctrl-C is a Break, and CONT asks again.
 ; ----------------------------------------------------------------------------
 RANDOMIZE:
@@ -218,7 +219,8 @@ RANDOMIZE:
         sta     TXTPTR+1
         txa
         bne     @ask
-        jsr     RNDINT
+        jsr     FITRND                  ; out of range (40000): asked again
+        bcs     @ask
         lda     FAC_LAST
         ldy     FAC_LAST-1
 @seed:  pha                             ; N

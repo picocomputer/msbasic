@@ -937,7 +937,7 @@ LDB21:
 ; "FIX" FUNCTION: SGN(X)*INT(ABS(X)), the whole part (Altair 4.0 manual,
 ; FIX); a double's by dfix. "CSNG" FUNCTION: X as a single (Altair 4.0
 ; manual, CSNG): UNARY has made a double the nearest single already.
-; UNARY checks the argument is a number after. INT and FIX of an integer
+; UNARY checks the argument is a number first. INT and FIX of an integer
 ; are the integer (GW-BASIC's VINT).
 ; ----------------------------------------------------------------------------
 FIX_FN:
