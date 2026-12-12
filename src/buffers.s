@@ -7,10 +7,10 @@
 .segment "BUFFERS"
 
 LFTAB:  .res    16                      ; per file number, its OS fd (file.s)
-FOUTBUF:
-.if DOUBLES
-        .res    25                      ; FOUT's text, and STR$'s (a
-.else                                   ; double's: DFOUT)
+FOUTBUF:                                ; a number's text (numout.s): PRINT's,
+.if DOUBLES                             ; STR$'s and LIST's; in the D builds
+        .res    52                      ; LIST's single of 8 or 9 digits is
+.else                                   ; plain (.000...00123456789!)
         .res    17
 .endif
 INBUF1: .res    1                       ; the "," INPUT puts before a reply

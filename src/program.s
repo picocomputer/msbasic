@@ -843,22 +843,24 @@ kbuf_blank:
 ; exponent or "!" (DIGCON+n, INT1CON, INTCON); &H and &O as HEXCON and
 ; OCTCON; in the D builds a double as GW-BASIC 3.23 has one (more than 7
 ; digits, a D exponent or a "#": DBLCON); anything else a single
-; (SNGCON). Returns X past it and Y past what went in. It stays as typed
-; (crunch_typed) when FIN can't read it (1E39 and &H10000 Overflow, &O8
-; Syntax error: FIN's error, through ERROR or OVERFLOW, comes back here
-; by crunch_unwind, with nothing printed and ERR as it was); in the S
-; builds when a D follows it (1D3: no D exponents there, so it runs as
-; the Syntax error it is); and when a single would not list back as
-; itself: LIST prints 6 digits of a single, so 3.141593 stays as typed. A
-; double is always binary, as GW-BASIC 3.23 has it, however many digits
-; are typed (1.234567890123456789 lists 1.234567890123457#).
-; ----------------------------------------------------------------------------
+; (SNGCON). Returns X past it and Y past what went in. Every number FIN
+; reads goes in binary: LIST shows it with all the digits it needs
+; (decision "LIST shows all the digits"). It stays as typed
+; (crunch_typed) only when FIN can't read it (1E39 and &H10000 Overflow,
+; &O8 Syntax error: FIN's error, through ERROR or OVERFLOW, comes back
+; here by crunch_unwind, with nothing printed and ERR as it was), and in
+; the S builds when a D follows it (1D3: no D exponents there, so it runs
+; as the Syntax error it is).
 crunch_num:
         phy
         phx
         jsr     inbuf_set               ; TXTPTR at the number
+        lda     #<cn_fail
+        sta     crunch_to
+        lda     #>cn_fail
+        sta     crunch_to+1
         tsx
-        stx     crunch_sp               ; FIN's error comes back here
+        stx     crunch_sp               ; FIN's error comes back to cn_fail
         jsr     CHRGOT                  ; (not a space)
         ldx     #0
         jsr     FIN
@@ -910,40 +912,16 @@ crunch_num:
         sta     cn_code
         lda     #3
         jmp     @emit
-@sng:   ldx     #<cn_val                ; would it list back as itself?
+@sng:   ldx     #<cn_val
         ldy     #>cn_val
         jsr     STORE_FAC_AT_YX_ROUNDED
-        ldy     #0                      ; LIST's digits, at FOUTBUF+1
-        jsr     FOUT1
-        lda     #<FOUTBUF
-        sta     TXTPTR
-        lda     #>FOUTBUF
-        sta     TXTPTR+1
-        jsr     CHRGET
-        ldx     #0
-        jsr     FIN
-        ldx     #<cn_t
-        ldy     #>cn_t
-        jsr     STORE_FAC_AT_YX_ROUNDED
-        ldx     #BYTES_FP-1
-        lda     cn_val                  ; 0 (an exponent byte of 0): all
-        bne     @cmp                    ; its bytes 0 (and so read back)
-@zero:  stz     cn_val,x
-        dex
-        bne     @zero
-        bra     @same
-@cmp:   lda     cn_val,x
-        cmp     cn_t,x
-        jne     cn_fail
-        dex
-        bpl     @cmp
-@same:  lda     #SNGCON
+        lda     #SNGCON
         sta     cn_code
         lda     #BYTES_FP+1
 .if DOUBLES
         bra     @emit
-@dbl:   ldx     #<cn_val                ; always binary, as GW-BASIC 3.23
-        ldy     #>cn_val                ; (LIST shows 16 digits of it)
+@dbl:   ldx     #<cn_val
+        ldy     #>cn_val
         jsr     dstore
         lda     #DBLCON
         sta     cn_code
@@ -965,8 +943,10 @@ crunch_num:
 :       ldx     cn_end
         rts
 
-; crunch_unwind — ERROR or OVERFLOW while crunch_num's FIN reads: back to
-; crunch_num's stack, and the number stays as typed.
+; crunch_unwind — ERROR or OVERFLOW while FIN reads for the cruncher or
+; for LIST's numbers (num_list): back to the stack crunch_sp holds, and
+; on at crunch_to; nothing is printed. For crunch_num, cn_fail: the
+; number stays as typed.
 crunch_unwind:
         ldx     crunch_sp
         txs
@@ -974,6 +954,7 @@ crunch_unwind:
 .if DIALECT = 5
         stz     ovf_mode
 .endif
+        jmp     (crunch_to)
 cn_fail:
         plx
         ply
@@ -1047,12 +1028,13 @@ crunch_typed:
         jmp     crunch_put
 @rts:   rts
 
-crunch_sp:      .byte   0       ; crunch_num's stack while FIN reads; 0 not
+crunch_to:      .word   0       ; where crunch_unwind goes on
+crunch_sp:      .byte   0       ; the stack while FIN reads for crunch_num
+                                ; or num_list; 0: not
 cn_end:         .byte   0       ; past the number, in INBUF
 cn_code:        .byte   0       ; its code
 cn_tmp:         .byte   0
 cn_val:         .res    BYTES_VAL ; its bytes
-cn_t:           .res    BYTES_FP  ; a single read back from its listing
 
 ; ----------------------------------------------------------------------------
 ; cn_skip — Y past the bytes of the number whose code is A, the byte
@@ -1585,51 +1567,18 @@ L25E8:
 ; list_num — list_line's number in binary, code A at (LOWTRX),Y, as
 ; GW-BASIC's LIST shows it (GWLIST.ASM, NUMLIN): a line number or an
 ; integer in decimal with no leading zeros; &H and &O with their digits
-; in that base (&HFF, &O17); a single as PRINT shows it, with "!" after
-; it when it has no "." and no E, so it reads back as a single (100!); a
-; double as PRINT shows it, with "#" after it when it has no D (1.5#,
-; 100#, 1D+16), so it reads back as a double.
+; in that base (&HFF, &O17); a single or a double with the fewest digits
+; that read back as exactly the same number and type, and the "!" or "#"
+; it needs for that (num_list: 100!, 3.141593, 1.5#, 1D+16).
 list_num:
 .if DOUBLES
+        ldx     #VT_DBL
         cmp     #DBLCON
-        bne     :+
-        sty     FORPNT
-        tya                             ; its 8 bytes, from (LOWTRX),Y+1
-        sec
-        adc     LOWTRX
-        pha
-        lda     LOWTRX+1
-        adc     #0
-        tay
-        pla
-        jsr     dload_fac
-        lda     FORPNT
-        clc
-        adc     #BYTES_DBL
-        sta     FORPNT
-        ldy     #0
-        jsr     DFOUT1                  ; at FOUTBUF+1, no sign
-        lda     #'#'
-        sta     list_bang
-        ldx     #0
-@dd:    lda     FOUTBUF+1,x
-        beq     @dout
-        cmp     #'D'
-        bne     @dn
-        stz     list_bang               ; a D: no "#"
-@dn:    inx
-        bra     @dd
-@dout:  lda     #<(FOUTBUF+1)
-        ldy     #>(FOUTBUF+1)
-        jsr     STROUT
-        lda     list_bang
-        jeq     @done
-        jsr     OUTDO
-        jmp     @done
-:
+        beq     @flt
 .endif
+        ldx     #0
         cmp     #SNGCON
-        beq     @sng
+        beq     @flt
         ldx     #0                      ; X: the high byte
         cmp     #INTCON
         beq     @two
@@ -1685,8 +1634,9 @@ list_num:
         jsr     LINPRTNS
         ldy     FORPNT
         jmp     L25D1
-@sng:   sty     FORPNT
-        tya                             ; its 4 bytes, from (LOWTRX),Y+1
+@flt:   stx     no_type                 ; its bytes, from (LOWTRX),Y+1
+        sty     FORPNT
+        tya
         sec
         adc     LOWTRX
         pha
@@ -1694,37 +1644,23 @@ list_num:
         adc     #0
         tay
         pla
-        jsr     LOAD_FAC_FROM_YA
-        lda     FORPNT
-        clc
-        adc     #BYTES_FP
-        sta     FORPNT
-        ldy     #0
-        jsr     FOUT1                   ; at FOUTBUF+1, no sign
-        ldx     #0
-        stx     list_bang
-:       lda     FOUTBUF+1,x
-        beq     :++
-        cmp     #'.'
+.if DOUBLES
+        cpx     #0
         beq     :+
-        cmp     #'E'
-        bne     @nx
-:       dec     list_bang               ; not 0: no "!"
-@nx:    inx
-        bra     :--
-:       lda     #<(FOUTBUF+1)
-        ldy     #>(FOUTBUF+1)
-        jsr     STROUT
-        lda     list_bang
-        bne     @done
-        lda     #'!'
-        jsr     OUTDO
-@done:  ldy     FORPNT
-        jmp     L25D1
+        jsr     dload_fac
+        lda     #BYTES_DBL
+        bra     @len
+:
+.endif
+        jsr     LOAD_FAC_FROM_YA
+        lda     #BYTES_FP
+@len:   clc
+        adc     FORPNT
+        sta     FORPNT
+        jsr     num_list
 @str:   jsr     STROUT
         ldy     FORPNT
         jmp     L25D1
-list_bang:      .byte   0
 
 ; ----------------------------------------------------------------------------
 ; list_len — list_cnt = how many characters list_line prints for line X

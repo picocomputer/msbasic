@@ -150,21 +150,25 @@ goes in (typed or loaded), in GW-BASIC's forms: integers 0 to 32767,
 so a program runs without reading its digits again. `LIST` and `SAVE`
 show them in GW-BASIC's tidy form, in the base they were typed in:
 `&h0ff` lists as `&HFF`, `&17` as `&O17`, `1.50` as `1.5`, `007` as `7`,
-`12%` as `12`, and a single that looks like a whole number gets a `!` so
-it reads back as a single: `1E2` lists as `100!`, `32768` as `32768!`,
-`1.0` as `1!`; a double gets a `#` unless it shows a `D` (`1.5#`,
-`12345678#`, `1D+16`). Entering a line never fails because of a number
-in it: one that can't be kept in binary stays as it was typed and lists
-as typed. That is a number the number reader would refuse (`1E39` and
-`&H10000`, "Overflow"; `&O8`, "Syntax error"), which gives its error
-when the line runs, as reading it does anywhere; in the S builds one
-with a `D` after it (`1D3`, see above); and a single that `LIST` could
-not show exactly (`3.141593` lists in 6 digits as `3.14159`), so `SAVE`
-and `LOAD` never change a single. A double is always kept in binary, as
-GW-BASIC 3.23 keeps it, however many digits it has:
-`1.234567890123456789` lists as `1.234567890123457#` and
-`12345678901234567890` as `1.234567890123457D+19`. `DATA`'s items, strings and
-remarks are kept as typed; dialect 5 keeps the case of `DATA`'s items
+`12%` as `12`. A single or a double lists with the fewest digits that
+read back as exactly the same number (up to 9 for a single, 18 for a
+double), laid out as `PRINT` lays it out, so `SAVE` then `LOAD` never
+changes a program: `3.141593` lists as `3.141593`, `3.1415926` (in the
+S builds a single) as `3.1415925`, the single nearest to it, and in the
+D builds `1.234567890123456789` lists as `1.2345678901234568#` and
+`12345678901234567890` as `1.2345678901234568D+19`. A single that looks
+like a whole number gets a `!` so it reads back as a single: `1E2`
+lists as `100!`, `32768` as `32768!`, `1.0` as `1!`; in the D builds so
+does a single of 8 or 9 digits, which would read back as a double
+without it, and since a `!` can't follow an exponent it lists as a
+plain decimal (`3.14159265!` lists as `3.1415927!`). A double gets a `#`
+unless it shows a `D` (`1.5#`, `12345678#`, `1D+16`). Entering a line
+never fails because of a number in it: one that can't be kept in binary
+stays as it was typed and lists as typed. That is a number the number
+reader would refuse (`1E39` and `&H10000`, "Overflow"; `&O8`, "Syntax
+error"), which gives its error when the line runs, as reading it does
+anywhere; and in the S builds one with a `D` after it (`1D3`, see
+above). `DATA`'s items, strings and remarks are kept as typed; dialect 5 keeps the case of `DATA`'s items
 too, as GW-BASIC does (`DATA abc` reads `abc`).
 
 In a program line a space ends a name or a number (GW-BASIC's name
@@ -303,26 +307,25 @@ switch; `INT`, `FIX` and `ABS` keep a double, `CSNG` makes the nearest
 single, and anything that wants a whole number (`CINT`, a subscript,
 `AND`, `MOD`, `CHR$`, an integer variable, ...) takes the double's own
 value (`CINT(2.4999999999#)` is 2). `MKD$` and `CVD` are 8 bytes of
-Microsoft Binary Format, as GW-BASIC's. A double prints as GW-BASIC
-3.23 prints it: up to 16 digits, the 17th rounding the 16th, and a `D`
-in place of `E` (`1#/3` is .3333333333333333, `1D16` is 1D+16). Dialect
-5 prints it plain when the point comes after at most 16 digits, or
-before them with at most 16 places after it (.0000000000000001, then
-1D-17), as it does singles; dialect 4 prints it plain from .01 up to 16
-digits before the point, as it does singles from .01 to 6 digits.
-`PRINT USING` has 16 digits for a double and a `D` in its E form, and
-rounds the digits `PRINT` shows, as GW-BASIC does (`"#.###";.0005#` is
-0.001). A `FOR` variable can't be a double ("Type mismatch", as in
+Microsoft Binary Format, as GW-BASIC's. A double prints as a single
+does (see Printing), with 16 digits and a `D` in place of `E` (`1#/3` is
+.3333333333333333, `1D16` is 1D+16, `1D-16` is .0000000000000001,
+`1D-17` is 1D-17). `PRINT USING` has 16 digits for a double and a `D`
+in its E form. A `FOR` variable can't be a double ("Type mismatch", as in
 GW-BASIC 3.23); a double limit or step is made a single.
 
 ## Printing
 
 `PRINT` follows the release in each dialect. A number is printed with a
 space after it (a sign or space before it), also when a comma follows.
-Dialect 5 prints a number below .1 as a plain decimal when the places
-after the point are no more than the 6 digits a number has (`.000001`,
-`.000123`) and in E form past that (`1E-07`, `1.234E-04`), as GW-BASIC
-does with its 7; dialect 4 uses E form below .01 (`1E-03`). Commas move
+Both dialects print numbers the same way, as GW-BASIC lays them out: a
+single with 7 digits (a double with 16), the next digit rounding the
+last, half up, worked out exactly from the number's binary value (`1/3`
+is .3333333 and `1/7` is .1428571, where GW-BASIC 3.23 prints .3333334
+and .1428572). It is a plain decimal when the point comes after at most
+7 digits (`1234567`, then `1.234568E+07`), or before them with at most
+7 places after it in all (`.0000001` and `.0000123`, then `1E-08` and
+`1.234567E-04`); else E form. `STR$` gives the same text. Commas move
 to zones 14 columns wide; past the last zone that fits the line, a comma
 starts a new line.
 
@@ -352,12 +355,12 @@ fields in both dialects: `!` and `\ \` for strings; `#`, `.`, a leading
 numbers; `%` before a number too wide for its field. Dialect 5 adds
 BASIC-80 5.0's `&` (the whole string) and `_` (the next character as it
 is); in dialect 4 those are ordinary characters. A field shows at most
-the 6 digits a number has; places past them are 0. Numbers are laid out
-as GW-BASIC 3.23 lays them out, its 7-digit limits being 6 here: where
-the digits fill a `^^^^` field (or a `$` field) up to that limit, a
-leading `+` or `$` with no place left is not printed (`PRINT USING
-"+.######^^^^";5` prints `0.500000E+01`, `"+$$#.#";12345` prints
-`%$12345.0`). A minus sign is never dropped, where GW-BASIC drops it: the
+the digits `PRINT` shows, 7 for a single and 16 for a double, rounded
+again where the field ends; places past them are 0. Numbers are laid
+out as GW-BASIC 3.23 lays them out: where the digits fill a `^^^^`
+field (or a `$` field) up to 7 digits, a leading `+` or `$` with no
+place left is not printed (`PRINT USING "+.#######^^^^";5` prints
+`0.5000000E+01`, `"+$$#.##";12345.` prints `%$12345.00`). A minus sign is never dropped, where GW-BASIC drops it: the
 number keeps it and, too wide, gets the `%` (`".######^^^^";-5` prints
 `%-.500000E+01`, `"$$#.##";-12345` prints `%-$12345.00`, and
 `"#";-1E16` prints `%-1E+16`). A number that does not fit gets the `%`.

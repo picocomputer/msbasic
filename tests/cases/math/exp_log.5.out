@@ -1,23 +1,23 @@
-EXP 1  2.71828  .367879  7.38906 
+EXP 1  2.718282  .3678794  7.389056 
 Ok
-LOG 0  1  2.30259 -.693147 
+LOG 0  1  2.302585 -.6931472 
 Ok
-ROUNDTRIP 3  7 
+ROUNDTRIP 3  6.999999 
 Ok
 LOG10 3 
 Ok
-EXP EDGE 8.5067E+37  6.0546E-39  0 
+EXP EDGE 8.5067E+37  6.054599E-39  0 
 Ok
 Overflow
- 1.70141E+38 
+ 1.701412E+38 
 Ok
 Overflow
- 1.70141E+38 
+ 1.701412E+38 
 Ok
 Illegal function call
 Ok
 Illegal function call
 Ok
-LOG-87.4982 
+LOG-87.49824 
 Illegal function call in 20
 Ok

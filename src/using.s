@@ -10,7 +10,7 @@
 ; USING": the full GW set), except that a minus is never dropped: where
 ; GW-BASIC leaves it out (no free place before the digits for it, in an
 ; E field or a fixed field with a $), the number keeps it, with a % when
-; it then does not fit. GW-BASIC's 7-digit limits are 6 here.
+; it then does not fit.
 ;
 ; f$ is scanned, its characters printed, until a field comes; a field
 ; takes the next value of the list. The values are separated by ";" or
@@ -32,15 +32,16 @@
 ; In dialect 5, _ prints the next character as it is (BASIC-80 5.0). In
 ; dialect 4, & and _ are ordinary characters (decision "USING ! \ \ &").
 ;
-; Numbers have 6 digits (singles), 16 in the D builds' doubles (GW-
-; BASIC's, with D in place of E); more places are printed as 0.
+; Numbers have PRINT's digits, 7 for a single and 16 for a double (the
+; D builds; D in place of E), as GW-BASIC has them (decision "Printing
+; numbers: one way in every build"); more places are printed as 0.
 ; ----------------------------------------------------------------------------
 
-PU_DIGITS = 6                   ; a single's digits
+PU_DIGITS = 7                   ; a single's digits
 .if DOUBLES
 PU_SMAX = 17                    ; a double's 16, and one a rounding adds
 .else
-PU_SMAX = PU_DIGITS
+PU_SMAX = PU_DIGITS+1
 .endif
 pu_desc:        .word   0       ; f$'s descriptor
 pu_len:         .byte   0       ; LEN(f$)
@@ -61,7 +62,6 @@ pu_sign:        .byte   0       ; its sign: "-", "+" or " "
 pu_d:           .byte   0       ; digits after the point
 pu_al:          .byte   0       ; its scale: the number is FAC*10^pu_al
 pu_sh:          .byte   0       ; digits divided off before rounding
-pu_m:           .res    3       ; the digits as an integer, high first
 pu_s:           .res    PU_SMAX ; and as characters,
 pu_l:           .byte   0       ;   this many
 pu_lz:          .byte   0       ; zeros before them
@@ -70,7 +70,7 @@ pu_np:          .byte   0       ; E form: the field's places for them
 pu_x:           .byte   0       ; E form: the exponent
 pu_neg:         .byte   0       ; bit 7: the number is negative
 pu_k:           .res    2
-pu_nd:          .byte   0       ; the number's digits: 6, or 16
+pu_nd:          .byte   0       ; the number's digits: 7, or 16
 .if DOUBLES
 pu_dbl:         .byte   0       ; bit 7: the number is a double
 .endif
@@ -399,21 +399,25 @@ pu_lit:
 
 ; ----------------------------------------------------------------------------
 ; pu_number — print FAC in the field pu_flags, pu_e, pu_c, as GW-BASIC's
-; PUFOUT does. The digits: FAC is scaled to 6 digits before its point
-; by FOUT_SCALE, as PRINT scales it (so the digits are PRINT's), divided
-; by 10 for each digit the field has no place for, then rounded once, as
-; $PUF and $PUFE do; places past the 6 digits are 0. The part before
+; PUFOUT does. The digits are PRINT's (no_digits, rounded to 7, or a
+; double's 16), rounded again where the field ends (half up, as $PUF
+; and $PUFE add a half), as GW-BASIC's $PUF works on the digits its FOUT
+; makes (.0005# with "#.###" is 0.001, though the double is a little
+; less than .0005); places past them are 0. The part before
 ; the point is right-aligned in pu_e places, filled with spaces or *, a
 ; leading 0 dropped when a digit follows the point; when it still does
 ; not fit, a % goes before it ($PUFXE).
 ; ----------------------------------------------------------------------------
 pu_number:
         lda     #PU_DIGITS
+        stz     no_type
+        stz     no_lst          ; (not LIST's)
 .if DOUBLES
         stz     pu_dbl
         ldx     VALTYP
         cpx     #VT_DBL
         bne     :+
+        stx     no_type
         dec     pu_dbl
         lda     #16
 :
@@ -436,9 +440,6 @@ pu_number:
 :       sta     pu_d
         stz     pu_al
         stz     pu_sh
-        stz     pu_m
-        stz     pu_m+1
-        stz     pu_m+2
         ldx     pu_e            ; E form: the places before the point
         beq     :+              ; for digits, one less for a sign before
         lda     pu_flags        ; them
@@ -481,19 +482,15 @@ pu_number:
 
 @scale: lda     FAC
         jeq     @zero
-.if DOUBLES
-        bit     pu_dbl          ; a double: its digits as PRINT has them
-        bpl     :+              ; (dfo_digits16): FAC is
-        jsr     dfo_digits16    ; d1...d16*10^(K-16)
-        lda     dfo_k
+        jsr     no_digits       ; PRINT's digits: FAC is d1...dN*10^(K-N),
+        ldy     pu_nd           ; N = pu_nd
+        lda     dfo_d,y
+        cmp     #5
+        jsr     num_round
+        lda     no_rk
         sec
-        sbc     #16
-        bra     @al
-:
-.endif
-        jsr     FOUT_SCALE      ; as FOUT scales, so the digits are PRINT's
-        lda     INDX
-@al:    sta     pu_al
+        sbc     pu_nd
+        sta     pu_al
         lda     pu_flags
         lsr     a
         bcs     @sci
@@ -511,33 +508,50 @@ pu_number:
         adc     pu_d
         sec
         sbc     pu_nd
-        bcs     @round          ; 6 (16) or more: all of them
+        bcs     @round          ; 7 (16) or more: all of them
         eor     #$FF
         inc     a
         sta     pu_sh
-@round:
-.if DOUBLES
-        bit     pu_dbl
-        jmi     @dround
-.endif
-        lda     pu_sh
-        cmp     #PU_DIGITS+1
-        bcs     @sdig           ; all divided off: 0
-        sta     pu_k
-        tax
-        beq     :++
-:       jsr     DIV10           ; (X not kept)
-        dec     pu_k
-        bne     :-
-:       jsr     FADDH
-        jsr     QINT
-        lda     FAC+1
-        sta     pu_m
-        lda     FAC+2
-        sta     pu_m+1
-        lda     FAC+3
-        sta     pu_m+2
-@sdig:  jsr     pu_dig
+        ; The digits, rounded at the place the field ends (half up, as
+        ; $PUF adds a half): pu_nd-pu_sh of them; a carry is a 1 and
+        ; zeros.
+@round: lda     pu_nd
+        sec
+        sbc     pu_sh
+        bcc     @dz             ; all divided off: 0
+        sta     pu_k            ; the digits kept
+        ldy     #0
+:       cpy     pu_k
+        beq     :+
+        lda     no_r,y
+        ora     #'0'
+        sta     pu_s,y
+        iny
+        bra     :-
+:       sty     pu_l
+        lda     no_r,y          ; the next one rounds
+        cmp     #5
+        bcc     @got
+:       dey                     ; up: from the last
+        bmi     @all9
+        lda     pu_s,y
+        inc     a
+        cmp     #'9'+1
+        bcc     :+
+        lda     #'0'
+        sta     pu_s,y
+        bra     :-
+:       sta     pu_s,y
+        bra     @got
+@all9:  ldy     pu_l            ; all 9: a 1, then pu_l zeros
+        beq     :+
+        lda     #'0'
+        sta     pu_s,y
+:       lda     #'1'
+        sta     pu_s
+        inc     pu_l
+        bra     @got
+@dz:    stz     pu_l
 @got:   lda     pu_flags        ; E form: the exponent, for the digits
         lsr     a               ; all after the point,
         bcc     @digits
@@ -546,7 +560,7 @@ pu_number:
         adc     pu_nd
         sta     pu_x
         lda     pu_nd           ; then one more when rounding made a
-        sec                     ; digit more ($PUFE): 10^(6-pu_sh) or
+        sec                     ; digit more ($PUFE): 10^(N-pu_sh) or
         sbc     pu_sh           ; more, one digit dropped
         cmp     pu_l
         bcs     @expo
@@ -582,50 +596,6 @@ pu_number:
         inc     a
 :       sta     pu_ni
         bra     @place
-.if DOUBLES
-        ; A double's digits, rounded at the place the field ends (half
-        ; up, as $PUF adds a half): 16-pu_sh of them, from PRINT's 16
-        ; (dfo_digits16); a carry is a 1 and zeros.
-@dround:
-        lda     #16
-        sec
-        sbc     pu_sh
-        bcc     @dz             ; all divided off: 0
-        sta     pu_k            ; the digits kept
-        ldy     #0
-:       cpy     pu_k
-        beq     :+
-        lda     dfo_d,y
-        ora     #'0'
-        sta     pu_s,y
-        iny
-        bra     :-
-:       sty     pu_l
-        lda     dfo_d,y         ; the next one rounds
-        cmp     #5
-        jcc     @got
-:       dey                     ; up: from the last
-        bmi     @all9
-        lda     pu_s,y
-        inc     a
-        cmp     #'9'+1
-        bcc     :+
-        lda     #'0'
-        sta     pu_s,y
-        bra     :-
-:       sta     pu_s,y
-        jmp     @got
-@all9:  ldy     pu_l            ; all 9: a 1, then pu_l zeros
-        beq     :+
-        lda     #'0'
-        sta     pu_s,y
-:       lda     #'1'
-        sta     pu_s
-        inc     pu_l
-        jmp     @got
-@dz:    stz     pu_l
-        jmp     @got
-.endif
 @zero:  stz     pu_x            ; 0: no digits ("0" before the point);
         stz     pu_l            ; E form: E+00
         stz     pu_lz
@@ -675,7 +645,7 @@ pu_number:
 :       lda     pu_flags
         and     #$04
         bne     @fit            ; the sign goes after
-        ; Fixed form with a $: $PUF lays out 7 digits (6 here) from
+        ; Fixed form with a $: $PUF lays out 7 digits from
         ; $FBUFF+2, after the sign's place, with leading zeros to fill the
         ; field; $FOTZS puts the $ and the sign before the first digit
         ; that is not 0. With no zero there (the digits before the point
@@ -885,54 +855,6 @@ pu_getdig:
         rts
 @z:     lda     #'0'
         rts
-
-; pu_dig — pu_m as decimal characters in pu_s, without leading zeros
-; (none for 0); pu_l of them. pu_m is less than 10^6.
-pu_dig:
-        ldx     #0
-        ldy     #0
-@pow:   lda     #'0'
-        sta     pu_k
-@sub:   sec
-        lda     pu_m+2
-        sbc     pu_pow+2,x
-        pha
-        lda     pu_m+1
-        sbc     pu_pow+1,x
-        pha
-        lda     pu_m
-        sbc     pu_pow,x
-        bcc     @no
-        sta     pu_m
-        pla
-        sta     pu_m+1
-        pla
-        sta     pu_m+2
-        inc     pu_k
-        bra     @sub
-@no:    pla
-        pla
-        lda     pu_k
-        cmp     #'0'
-        bne     :+
-        cpy     #0
-        beq     @skip
-:       sta     pu_s,y
-        iny
-@skip:  inx
-        inx
-        inx
-        cpx     #PU_DIGITS*3
-        bne     @pow
-        sty     pu_l
-        rts
-
-pu_pow: .byte   $01,$86,$A0     ; 100000
-        .byte   $00,$27,$10     ; 10000
-        .byte   $00,$03,$E8     ; 1000
-        .byte   $00,$00,$64     ; 100
-        .byte   $00,$00,$0A     ; 10
-        .byte   $00,$00,$01     ; 1
 
 CON_1E16:
         .byte   $B6,$0E,$1B,$CA
