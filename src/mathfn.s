@@ -821,6 +821,7 @@ pw_go:
         jsr     g_ldak
         jsr     g_div
         jmp     g_round
+@rts:   rts
 .else
         ; The S builds: X^N by Knuth's binary method in 48 bits (xm_mul),
         ; then for Y < 0 1/X^N by long division, rounded once: within a
@@ -932,7 +933,6 @@ pw_go:
         jne     ROUND_FAC
         jmp     norm_low
 .endif
-@rts:   rts
 
 .if !DOUBLES
 ; xm_mul — the S builds' X^N: R (X = 0) or Z (X = 8) times Z, kept to 48

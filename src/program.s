@@ -257,11 +257,7 @@ NUMBERED_LINE:
         ldy     #$01                    ; moves down over it (mem_down,
         lda     (LOWTR),y               ; as DELETE does)
         sta     INDEX+1
-        lda     LOWTR
-        sta     DEST
-        lda     LOWTR+1
-        sta     DEST+1
-        jsr     mem_down
+        jsr     mem_down                ; to LOWTR
 ; ----------------------------------------------------------------------------
 PUT_NEW_LINE:
         jsr     setptrs_edit

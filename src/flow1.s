@@ -238,12 +238,13 @@ EXECUTE_STATEMENT1:
         cmp     #NUM_TOKENS
         bcs     LC721
         asl     a
-        tay
-        lda     TOKEN_ADDRESS_TABLE+1,y
-        pha
-        lda     TOKEN_ADDRESS_TABLE,y
-        pha
-        jmp     CHRGET
+        tax
+        jsr     CHRGET          ; keeps X; its A and flags reach the
+        jmp     (TOKEN_ADDRESS_TABLE,x) ; handler
+        ; A handler is entered with X = its token*2 and Y as it was (with
+        ; the old RTS dispatch, Y was the token*2). No handler reads X or
+        ; Y before it sets them: checked over every path, through calls,
+        ; in all four builds, when this changed.
 
 LET1:
         jmp     LET

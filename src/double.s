@@ -726,7 +726,7 @@ MKD_FN:
         inx
         dey
         bpl     :-
-        jmp     mk_done
+        jmp     PUTNEW          ; back to UNARY, which just returns
 CVD_FN:
         jsr     GETSTR
         cpy     #BYTES_DBL

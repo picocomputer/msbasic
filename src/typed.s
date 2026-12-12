@@ -437,11 +437,7 @@ DELETE:
         sbc     HIGHTR+1
         bcs     @fc
         jsr     CHKEND
-        lda     LOWTR                   ; move the rest down over them
-        sta     DEST
-        lda     LOWTR+1
-        sta     DEST+1
-        lda     HIGHTR
+        lda     HIGHTR                  ; move the rest down over them
         sta     INDEX
         lda     HIGHTR+1
         sta     INDEX+1
@@ -452,13 +448,21 @@ DELETE:
         jmp     RESTART
 @fc:    jmp     IQERR
 
-; mem_down — copy (INDEX) up to VARTAB down to (DEST); VARTAB = the end
-; of the copy.
+; mem_down — copy (INDEX) up to VARTAB down to (LOWTR); VARTAB = the
+; end of the copy. LOWTR is kept (DEST moves). X = VARTAB on return.
+; mem_move — the same up to the zero-page pointer at X (var.s's ERASE:
+; STREND), which becomes the end of the copy.
 mem_down:
-        lda     INDEX
-        cmp     VARTAB
+        ldx     #VARTAB
+mem_move:
+        lda     LOWTR
+        sta     DEST
+        lda     LOWTR+1
+        sta     DEST+1
+@loop:  lda     INDEX
+        cmp     0,x
         lda     INDEX+1
-        sbc     VARTAB+1
+        sbc     1,x
         bcs     @done
         lda     (INDEX)
         sta     (DEST)
@@ -466,13 +470,13 @@ mem_down:
         bne     :+
         inc     INDEX+1
 :       inc     DEST
-        bne     mem_down
+        bne     @loop
         inc     DEST+1
-        bra     mem_down
+        bra     @loop
 @done:  lda     DEST
-        sta     VARTAB
+        sta     0,x
         lda     DEST+1
-        sta     VARTAB+1
+        sta     1,x
         rts
 
 ; ------------------------------------------------------------

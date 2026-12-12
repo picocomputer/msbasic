@@ -40,9 +40,9 @@ FOUT1V:
 .else
 FOUTV           := FOUT         ; (a single, always)
 FOUT1V          := FOUT1
-.endif
-FOUT:
+FOUT:                           ; (the D builds call FOUTV or FOUT1)
         ldy     #$01
+.endif
 FOUT1:
         lda     #0
 fout_go:

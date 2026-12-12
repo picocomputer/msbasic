@@ -27,7 +27,9 @@
 ; before any shorter keyword that begins it (DEFINT before DEF, GOTO
 ; before GO); kw_order stops the build when one does not.
 ;
-;   keyword_rts  name, vec[, tok]   statement: one byte, RTS-style address
+;   keyword_rts  name, vec[, tok]   statement: one byte, its address (the
+;                                   name is old: EXECUTE_STATEMENT
+;                                   jumps through the table)
 ;   keyword      name[, tok]        syntax word: one byte, no address
 ;   keyword_fn   name, vec[, tok]   function: $FF + byte, address in UNFNC
 ;   keyword_var  name[, tok]        function with no address (ERR, ERL)
@@ -95,7 +97,7 @@ DUMMY_B_START:
 .macro keyword_rts key, vec, token
         .assert kw_stage = 0, error, "statements come before the syntax words and functions"
         .segment "VECTORS"
-        .word   vec-1
+        .word   vec
         kw_name key
         define_token_a token
 .endmacro

@@ -2117,10 +2117,8 @@ MKS_FN:
         inx
         dey
         bpl     :-
-mk_done:                                ; (double.s's MKD$ ends here too)
-        pla                             ; a string: not back to UNARY's
-        pla                             ; CHKNUM
-        jmp     PUTNEW
+mk_done:
+        jmp     PUTNEW                  ; back to UNARY, which just returns
 
 CVI_FN:
         jsr     GETSTR                  ; Y = the length, INDEX = the text

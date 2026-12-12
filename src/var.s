@@ -465,25 +465,8 @@ ERASE:
         bne     :+
         dec     INDEX+1
 :       dec     INDEX
-@move:  lda     INDEX
-        cmp     STREND
-        bne     @byte
-        lda     INDEX+1
-        cmp     STREND+1
-        beq     @done
-@byte:  lda     (INDEX)
-        sta     (LOWTR)
-        inc     INDEX
-        bne     :+
-        inc     INDEX+1
-:       inc     LOWTR
-        bne     @move
-        inc     LOWTR+1
-        bra     @move
-@done:  lda     LOWTR
-        sta     STREND
-        lda     LOWTR+1
-        sta     STREND+1
+        ldx     #STREND         ; the arrays after it move down over it
+        jsr     mem_move        ; (typed.s), STREND their new end
         jsr     CHKMORE         ; eval.s
         bcs     ERASE
         rts

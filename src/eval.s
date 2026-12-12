@@ -892,8 +892,8 @@ L2DF4:
         ; The function is called, and returns here. Its argument's type
         ; was checked above and a number function gives a number, so its
         ; result is not checked again (it was a jmp CHKNUM, batch F). A
-        ; string function may still drop this return (pla, pla: file.s's
-        ; MKI$ and MKS$, double.s's MKD$, SUBSTRING_SETUP) and go straight
+        ; string function may still drop this return (pla, pla:
+        ; SUBSTRING_SETUP for LEFT$, RIGHT$ and MID$) and go straight
         ; back to UNARY's caller; nothing there reads the flags or the
         ; registers this rts leaves (FRMEVL1 and CAT set them first).
         ; It is entered with X = Y = the function's offset, A and the
