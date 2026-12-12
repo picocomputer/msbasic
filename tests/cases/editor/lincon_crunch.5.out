@@ -10,7 +10,7 @@ Ok
 50 X=10:PRINT 10:A1=10:IF X THEN X=10:IF X GOTO 10
 60 ON X GOTO 10, 20 ,30:ON X GOSUB 10,20:DATA 10:REM 10
 70 IF X THEN10ELSE20:IF X THEN 10 ELSE 20 ' GOTO 10
-80 PRINT "AB":GOTO  10:X=1 2
+80 PRINT "A B":GOTO  10:X=1 2
 Ok
  10 :<T> <L 10 >:<T> 70000:<T> 10.5:<T> <L 1 > <L 0 > :<T> .5:<T> <L 65529 >
  20 :<T> <T> <T> <L 0 >:<T> <T> <T> <L 10 >:<T> <L 0 >:<T> <L 10 >:<T> <T>
@@ -25,5 +25,5 @@ Ok
  50 :X<T><B 10 >:<T> <B 10 >:A1<T><B 10 >:<T> X <T> X<T><B 10 >:<T> X <T> <L 10 >
  60 :<T> X <T> <L 10 >, <L 20 > ,<L 30 >:<T> X <T> <L 10 >,<L 20 >:<T> 10:<T> 10
  70 :<T> X <T><L 10 >:<T><L 20 >:<T> X <T> <L 10 > :<T> <L 20 > :<T> GOTO 10
- 80 :<T> "AB":<T>  <L 10 >:X<T><D 1 > <D 2 >
+ 80 :<T> "A B":<T>  <L 10 >:X<T><D 1 > <D 2 >
 Ok

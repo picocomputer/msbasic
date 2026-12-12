@@ -476,7 +476,7 @@ L2D31:
 FRM_ELEMENT_GOT:                ; entry with the first character got and
         bcs     L2D39           ; VALTYP clear (CAT)
 L2D36:                          ; a number the cruncher kept as typed: the
-        ldx     #FM_PROG        ; number reader gives its error (1E39,
+        ldx     #0              ; number reader gives its error (1E39,
         jsr     FIN             ; &H10000 Overflow; &O8 Syntax error)
 .if !DOUBLES
         jsr     CHRGOT          ; no D exponents without doubles: 1D2
@@ -492,7 +492,7 @@ L2D39:
         beq     L2D36
         cmp     #'&'            ; &H, &O, & constants
         bne     :+
-        ldx     #FM_PROG
+        ldx     #0
         jmp     FIN
 :
         cmp     #TOKEN_MINUS

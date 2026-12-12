@@ -241,7 +241,7 @@ lsav_load_chrin:
         ;         was emitted directly from the EOF path).
         lda     auto_run
         cmp     #$02
-        bcs     @emit_run
+        jcs     @emit_run
 
         lda     #$01
         sta     RIA_XSTACK             ; count = 1; hi byte short-stacks to 0
@@ -261,7 +261,19 @@ lsav_load_chrin:
 @check_cr:
         cmp     #$0D
         beq     @reset_count
-        ; Non-CR byte. Bump the per-line counter; wrap to 0 → line is
+        ; A control character can't be typed, so in a file it is corrupt
+        ; (decision "Control characters in loaded lines"): any byte 0-31
+        ; or 127, in a string or a remark too, is a Syntax error, and
+        ; ERROR's lsav_panic ends the LOAD (no program) or the MERGE (the
+        ; lines before it in). A tab is the one exception: a space.
+        cmp     #$09
+        bne     :+
+        lda     #' '
+:       cmp     #' '
+        bcc     @control
+        cmp     #$7F
+        beq     @control
+        ; Bump the per-line counter; wrap to 0 → line is
         ; too long (>=256 bytes without a terminator) → fail the LOAD.
         inc     TEMP1
         beq     @too_long
@@ -278,6 +290,9 @@ lsav_load_chrin:
         jmp     ERROR
 @read_err:
         ldx     #ERR_DEVIO
+        jmp     ERROR
+@control:
+        ldx     #ERR_SYNTAX
         jmp     ERROR
 
 @eof:

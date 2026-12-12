@@ -50,13 +50,12 @@ RB_FD               := $FF
 
 ; FIN's modes (X on entry, kept in fin_mode, float.s): where the number
 ; is read decides the few things that differ.
-FM_VAL              := $80  ; VAL: tab and line feed are blanks too, and
-                            ; a number ended by byte 28, 29 or 31 is 0
+FM_VAL              := $80  ; VAL: a tab or line feed before the number
+                            ; is a blank too, and a number ended by byte
+                            ; 28, 29 or 31 is 0
 FM_ODD              := $40  ; for an integer variable: a single is rounded
                             ; to odd, so the variable's own rounding then
                             ; works on what was typed (rounding once)
-FM_PROG             := $20  ; program text: a space ends the number
-                            ; (decision "Spaces end names and numbers")
 .if DOUBLES
 FM_DBL              := $10  ; a number with no "!" is a double (VAL, and
                             ; a double variable's READ and INPUT), as
@@ -81,8 +80,8 @@ LF                  := 10
 ; and its 4 bytes, packed as a variable holds it), or &H or &O (HEXCON
 ; or OCTCON and 2 bytes). The bytes after a code can be anything, 0, ":"
 ; and '"' too, so whatever walks the text steps over them (cn_skip,
-; program.s). The cruncher turns every other byte below 32 but a tab or
-; a line feed into a space, as GW-BASIC's does (NOTRS5), so a code byte
+; program.s). The cruncher turns every other byte below 32 into a space,
+; as GW-BASIC's does (NOTRS5), so a code byte
 ; is found nowhere else in a program, outside strings and remarks.
 OCTCON              := $0B
 HEXCON              := $0C

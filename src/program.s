@@ -443,8 +443,10 @@ inbuf_set:
 ; a line never fails because of what is in it (decision "Numbers in
 ; program lines"): only a line too long is refused.
 ; A byte with bit 7 set outside a string, DATA or a remark becomes $7F;
-; one below 32 there, but a tab or a line feed, a space (GW-BASIC's
-; NOTRS5), so a number's code byte is found nowhere else.
+; one below 32 there a space (GW-BASIC's NOTRS5), so a number's code
+; byte is found nowhere else. No control character reaches here: the
+; line editor takes none, and LOAD refuses a line with one (but a tab,
+; which it makes a space; loadsave.s), so this is only a guard.
 ;
 ; Returns Y = the crunched length + 5: 4 for a line's link and number,
 ; and its ending 0. Two more 0s follow it, so a typed line's end looks
@@ -463,11 +465,7 @@ PARSE_INPUT_LINE:
         bcs     @text
         cmp     #$00
         beq     @put                    ; the end
-        cmp     #9
-        beq     @put                    ; a tab or a line feed, as typed
-        cmp     #10
-        beq     @put
-        lda     #' '                    ; any other: a space
+        lda     #' '                    ; a control character: a space
 @text:  cmp     #' '
         beq     @put
         sta     ENDCHR
@@ -523,11 +521,7 @@ PARSE_INPUT_LINE:
         cmp     ENDCHR
         beq     @put
         inx
-        cmp     #$07                    ; control characters are dropped,
-        beq     :+                      ; but a bell is kept, as Microsoft's
-        cmp     #' '                    ; INLIN keeps it (6502 BASIC
-        bcc     @lit                    ; inline.s: "cmp #$07")
-:       jsr     crunch_put
+        jsr     crunch_put
         bra     @lit
 @quote: inx
         jsr     crunch_put
@@ -866,7 +860,7 @@ crunch_num:
         tsx
         stx     crunch_sp               ; FIN's error comes back here
         jsr     CHRGOT                  ; (not a space)
-        ldx     #FM_PROG
+        ldx     #0
         jsr     FIN
         stz     crunch_sp
 .if !DOUBLES
@@ -1510,7 +1504,7 @@ L25E5:
 
 ; ----------------------------------------------------------------------------
 ; list_line — print one line as LIST shows it: its number X (low) and A
-; (high), a space (none when the text starts with a tab), then its
+; (high), a space, then its
 ; crunched text from (LOWTRX),4 to the 0, with
 ; no line ending. The current line and Ctrl-C are left to the caller, so
 ; list_len can measure any line with it.
@@ -1520,11 +1514,6 @@ list_line:
         sty     FORPNT
         stz     LSTATE
         jsr     LINPRTNS
-        ldy     #4                      ; no space before a tab that
-        lda     (LOWTRX),y              ; starts the text, as GW-BASIC
-        ldy     FORPNT                  ; 3.23 lists and saves it
-        cmp     #9
-        beq     L25D1
         lda     #$20
 L25CA:
         ldy     FORPNT
