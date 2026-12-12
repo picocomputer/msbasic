@@ -1,6 +1,18 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
+; FLOAT THE SIGNED INTEGER IN A,Y
+; o3_uflt: the same for 0 to 65535 (FRE, ERL, a line number, 32768).
+; Both make VALTYP a single (0); X is lost.
+; ----------------------------------------------------------------------------
+GIVAYF:
+        pha
+        eor     #$FF            ; C = positive, as FLOAT1 works it out
+        asl     a
+        pla
+        bra     o3_flt2
+
+; ----------------------------------------------------------------------------
 ; "FRE" FUNCTION: the bytes free, 0 to 65535, as GW-BASIC's FRE
 ; (BISTRS.ASM): a string argument collects the garbage first, a number
 ; does not.
@@ -16,25 +28,15 @@ L3188:
         sbc     STREND
         tay
         lda     FRETOP+1
-        sbc     STREND+1
-        ldx     #$00            ; float it unsigned
-        stx     VALTYP
+        sbc     STREND+1        ; float it unsigned
+o3_uflt:
+        sec                     ; positive
+o3_flt2:
+        stz     VALTYP
         sta     FAC+1
         sty     FAC+2
         ldx     #$90
-        sec
         jmp     FLOAT2
-
-; ----------------------------------------------------------------------------
-; FLOAT THE SIGNED INTEGER IN A,Y
-; ----------------------------------------------------------------------------
-GIVAYF:
-        ldx     #$00
-        stx     VALTYP
-        sta     FAC+1
-        sty     FAC+2
-        ldx     #$90
-        jmp     FLOAT1
 ; POS(x): the column count, from 0 in dialect 4 (Altair BASIC 4.x:
 ; "Leftmost position =0"), from 1 in dialect 5 (GW-BASIC). It stops at 255.
 POS:
@@ -426,9 +428,7 @@ L31F3:
         rts
 .endif
 @ires:  jsr     FRCINT          ; an integer function: an integer, as
-        lda     FAC_LAST-1      ; GW-BASIC's
-        ldy     FAC_LAST
-        jmp     GIVINT
+        jmp     o3_setint       ; GW-BASIC's
 @sres:  pla
         jmp     CHKSTR
 

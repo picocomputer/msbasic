@@ -163,12 +163,10 @@ fit_int:
 ; ----------------------------------------------------------------------------
 ; "CINT" FUNCTION: as FRCINT, an integer.
 ; ----------------------------------------------------------------------------
+; (UNARY has checked the argument is a number.)
 CINT_FN:
-        jsr     CHKNUM
         jsr     FRCINT
-        lda     FAC_LAST-1
-        ldy     FAC_LAST
-        jmp     GIVINT
+        jmp     o3_setint
 
 ; ----------------------------------------------------------------------------
 ; LOCATE ARRAY ELEMENT OR CREATE AN ARRAY
