@@ -32,7 +32,7 @@ SQ_N    = DMB
 TRIG_P  = DMB+16                ; the product: 7 bytes by 16
 .else
 SQ_N    = MANTISSA_BYTES
-TRIG_P  = MANTISSA_BYTES+7      ; 3 bytes by GW-BASIC's 7
+TRIG_P  = MANTISSA_BYTES+10     ; 3 bytes by 10
 .endif
 SQ_ALL  = 3*SQ_N+4 + 2*(SQ_N+2) ; sq_b, sq_t and sq_u
 SQ_LEN  = SQ_ALL+5
