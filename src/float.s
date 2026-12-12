@@ -1182,16 +1182,18 @@ RTS17:
 ; FIRST CHAR ALREADY SCANNED BY CHRGET
 ; (A) = FIRST CHAR, C=0 IF DIGIT.
 ; ----------------------------------------------------------------------------
-; (X) = THE MODE, FM_* (defines.s): FM_PROG for program text (the
-; cruncher, and a number kept there as typed), FM_VAL for VAL, FM_ODD for
-; an integer variable, and in the D builds FM_DBL for a double variable
-; and VAL, FM_SNG for a single variable. E and e are exponents
-; everywhere; D and d too in the D builds (decision "D exponents"): VAL,
-; files and DATA may hold e or d.
-; In program text a space ends the number (fin_next); elsewhere spaces
-; inside it are skipped, as GW-BASIC skips them. The number ends with
-; TXTPTR on the byte after it (fin_got: in program text, not past any
-; spaces).
+; (X) = THE MODE, FM_* (defines.s): 0 for program text (the cruncher,
+; and a number kept there as typed), FM_VAL for VAL, FM_ODD for an
+; integer variable, and in the D builds FM_DBL for a double variable and
+; VAL, FM_SNG for a single variable. E and e are exponents everywhere; D
+; and d too in the D builds (decision "D exponents"): VAL, files and
+; DATA may hold e or d.
+; A space ends the number, wherever it is read (decisions "Spaces end
+; names and numbers" and "A space ends a number in data too"): the
+; number is read with NUMGET, which does not skip spaces, so 1 2 is 1
+; and then 2, never 12, and - 5 is a minus alone, 0, then 5. The number
+; ends with TXTPTR on the byte after it, not past any spaces; the caller
+; takes spaces after it as it takes them anywhere (CHRGOT).
 ; The number is read whole first: all its digits as one integer N
 ; (fin_b), and its power of ten E. Then N*10^E is made the nearest
 ; number it can be, rounding once, at the end (decision "Reading
@@ -1250,7 +1252,7 @@ FIN0:
 :       cmp     #'+'
         bne     FIN3
 FIN1:
-        jsr     fin_next
+        jsr     NUMGET
 FIN2:
         jcc     FIN9
 FIN3:
@@ -1278,7 +1280,7 @@ FIN3:
 @exp:
         lda     #$01            ; an exponent: no suffix after it
         tsb     LOWTR
-        jsr     fin_next
+        jsr     NUMGET
         bcc     FIN5
         cmp     #TOKEN_MINUS
         beq     L3BA6
@@ -1292,7 +1294,7 @@ FIN3:
 L3BA6:
         ror     EXPSGN          ; C=1: a minus
 FIN4:
-        jsr     fin_next
+        jsr     NUMGET
 FIN5:
         jcc     GETEXP
         bra     FIN7
@@ -1334,7 +1336,7 @@ FIN7:
         ; they are not: the number ends before them, so 1E2% is 100 and
         ; then a Syntax error in program text and DATA, and ?Redo from
         ; start in keyboard INPUT; VAL and INPUT # read 100.
-        jsr     fin_got
+        jsr     NUMGOT
         bit     fin_mode
         bpl     @suffix
         cmp     #28
@@ -1363,7 +1365,7 @@ FIN7:
 .else
         bra     @done
 .endif
-@eat:   jsr     fin_get
+@eat:   jsr     NUMGET
 @done:
 .if DOUBLES
         ldx     #0              ; fin_dbl: VT_DBL to make a double; for
@@ -1683,34 +1685,23 @@ var_fin_mode:
 @rts:   rts
 
 ; ----------------------------------------------------------------------------
-; fin_get — CHRGET for FIN; in program text (FM_PROG) NUMGET, so a space
-; ends the number. fin_got: CHRGOT, or NUMGOT in program text. fin_next:
-; fin_get, then fin_skip: past a tab or line feed at A, in VAL only
-; (FM_VAL), as past a space (GW-BASIC's CHRGTR skips them). Return as
-; CHRGET: C=0 for a digit. X and Y kept.
+; fin_skip — before the number, past a tab or line feed at A (and the
+; spaces after it), in VAL only (FM_VAL), as past a space (GW-BASIC's
+; CHRGTR skips them). Inside the number they end it, as a space does.
+; Return as CHRGET: C=0 for a digit. X and Y kept.
 ; ----------------------------------------------------------------------------
-fin_next:
-        jsr     fin_get
 fin_skip:
         bcc     @rts            ; a digit
         bit     fin_mode
         bpl     @rts
         cmp     #9
-        beq     fin_next
+        beq     :+
         cmp     #10
-        beq     fin_next
         sec
+        bne     @rts
+:       jsr     CHRGET
+        bra     fin_skip
 @rts:   rts
-fin_get:
-        lda     #FM_PROG
-        bit     fin_mode
-        jne     NUMGET
-        jmp     CHRGET
-fin_got:
-        lda     #FM_PROG
-        bit     fin_mode
-        jne     NUMGOT
-        jmp     CHRGOT
 
 ; ----------------------------------------------------------------------------
 ; Big integers, for FIN and the D builds' DFOUT: fin_b, low byte first,
@@ -1937,7 +1928,7 @@ fin_b:          .res    BIGLEN
 fin_amp:
         stz     INDEX
         stz     INDEX+1
-        jsr     fin_get
+        jsr     NUMGET
         jsr     dialect_upper   ; VAL and INPUT may hold &h or &o
         ldy     #4              ; bits a digit
         cmp     #'H'
@@ -1945,9 +1936,9 @@ fin_amp:
         dey
         cmp     #'O'
         beq     @oct
-        jsr     fin_got         ; "&" alone: this is the first digit
+        jsr     NUMGOT          ; "&" alone: this is the first digit
         bra     @oct1
-@oct:   jsr     fin_get
+@oct:   jsr     NUMGET
 @oct1:  bcs     @end
         cmp     #'8'
         bcs     @bad
@@ -1993,7 +1984,7 @@ fin_amp:
         bra     @oct
 @end:
         sty     fin_type        ; 4 hex, 3 octal; INDEX keeps the 16 bits
-        jsr     fin_got
+        jsr     NUMGOT
         lda     INDEX+1
         ldy     INDEX
         jmp     GIVAYF

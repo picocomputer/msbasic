@@ -170,10 +170,19 @@ too, as GW-BASIC does (`DATA abc` reads `abc`).
 In a program line a space ends a name or a number (GW-BASIC's name
 reader takes its letters straight from the text): `NEXT T U` is `NEXT
 T` and then a stray `U`, a Syntax error; `A=1 0` is a Syntax error;
-`PRINT 1 0` prints 1 and then 0, as `PRINT 1;0` does. A line's own
-number is not in a statement: `1 0 PRINT` is line 10, as GW-BASIC 3.23
-has it. Keywords still need no spaces around them (`FORI=1TO9`), and
-`VAL`, `INPUT` and `READ` read `1 2` as 12, as GW-BASIC does.
+`PRINT 1 0` prints 1 and then 0, as `PRINT 1;0` does; and `1 0 PRINT`
+is line 1, with the text `0 PRINT`, a Syntax error when it runs.
+Keywords still need no spaces around them (`FORI=1TO9`).
+
+A space ends a number in data too, so `1 2` is never 12: a keyboard
+`INPUT` reply of `1 2` for a number is "?Redo from start", `READ` of
+`DATA 1 2` is a Syntax error in the `DATA` line, `VAL("1 2")` is 1 (VAL
+stops where the number stops), and a reply of `5 6` to dialect 5's `RANDOMIZE` prompt
+is asked for again. `INPUT #` ends the number at the space and reads the
+next item after it, as GW-BASIC 3.23 does (`1 2` is two items). A sign
+is part of the number, so `- 5` is a minus alone, 0, and then a 5.
+Spaces before a number and after it, before the comma or the end, are
+allowed as before.
 
 Integer `\` and `MOD` by zero are like `/`: an error
 in dialect 4; in dialect 5, "Division by zero" and the largest number,
@@ -257,7 +266,8 @@ describes them, and `RND` alone is `RND(1)` in both dialects. `INSTR`'s
 strings count from 1. `HEX$` and `OCT$` take
 -32768 to 65535 and show a negative number as its 16-bit two's
 complement. `VAL` reads `&H`, `&O` and `&` constants; it skips tabs
-and line feeds as it skips spaces, and a number ended by `CHR$(28)`,
+and line feeds before the number as it skips spaces, and like a space
+they end it (`VAL("1"+CHR$(9)+"2")` is 1); a number ended by `CHR$(28)`,
 `CHR$(29)` or `CHR$(31)` is 0, as GW-BASIC 3.23's. `ABS`, `INT`
 and unary minus of a string are "Type mismatch" in both dialects
 (GW-BASIC 3.23 passes the string through: `-"A"+"B"` is `"AB"` there).
@@ -597,10 +607,7 @@ when nothing stopped since `RUN`). Their names are keywords, so
    number: it stays as it was typed, and is a Syntax error when the
    statement runs. A line that would list
    longer than 255 characters once its line numbers gain digits is "Line
-   buffer overflow", before anything changes (see Line length). A
-   control character typed or read from a file becomes a space, as in
-   GW-BASIC, but a tab or a line feed; in a string or a remark it is
-   dropped, but a bell.
+   buffer overflow", before anything changes (see Line length).
  - `DELETE n`, `DELETE n-m`, `DELETE -n` and `DELETE n-` remove lines. The
    last line named must exist, else Illegal function call. `DELETE`
    alone is Illegal function call, as the GW-BASIC manual says; `DELETE
@@ -619,8 +626,6 @@ when nothing stopped since `RUN`). Their names are keywords, so
    `LIST [range],file$` writes the listing to a file, as `SAVE` writes
    it (`LIST ,"all.txt"`); a comma with nothing after it is "Missing
    operand".
- - A line whose text starts with a tab lists and saves with no space
-   after its number (`10<TAB>PRINT`), as GW-BASIC 3.23 does.
 
 `DELETE` and `MERGE` clear the variables, as entering a line does.
 `RENUM` keeps them, and open files, `FOR` and `GOSUB`, the `READ` place
@@ -642,6 +647,13 @@ it. In `MERGE` the error ends the reading, with the lines before it in.
 long, a bad line number, a direct statement, out of memory, a bad read)
 leaves no program at all, never half of one.
 
+A control character (bytes 0 to 31 and 127) can't be typed, so in a
+program file it is corrupt: a line holding one, in a string or a remark
+too, is a Syntax error. `LOAD`, `RUN "file"` and the file named when
+BASIC starts then leave no program; `MERGE` stops there, with the lines
+before it in. The one exception is a tab, which becomes a space wherever
+it is, inside strings too. A carriage return or a line feed ends a line.
+
 ## Editor and runtime conveniences
 
  - `CTRL-C` interrupts a running program or `LIST`. Keys typed before it
@@ -656,7 +668,6 @@ leaves no program at all, never half of one.
    3.23 reads `GOTO 70000` as `GOTO 7000`, a mistake).
  - One space after a line number is dropped and any more are kept, as
    GW-BASIC does, so an indented listing lists back as it was typed.
-   A bell (`CHR$(7)`) inside a string or remark of a loaded line is kept.
  - `'` starts a remark at the end of a statement (`10 PRINT A 'TOTAL`), as `REM` does.
  - `GO TO` and `GO SUB` may be written with any number of spaces between
    the words (GW-BASIC 3.23 takes only one in `GO SUB`).
