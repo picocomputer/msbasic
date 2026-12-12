@@ -474,13 +474,11 @@ trig_fac:
 ; trig_shl — trig_p (trig_lp bytes) one bit left.
 trig_shl:
         ldx     trig_lp
-        dex
-        asl     trig_p,x
-:       dex
-        bmi     @rts
-        rol     trig_p,x
-        bra     :-
-@rts:   rts
+        clc
+:       rol     trig_p-1,x
+        dex                     ; (dex keeps C)
+        bne     :-
+        rts
 
 ; 1/(2*PI) to 96 bits, top first, for singles (GW-BASIC's $IN2PI is its
 ; first 56, with a wrong last byte, $0B for $15); and to 192 bits for

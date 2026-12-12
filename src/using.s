@@ -120,8 +120,7 @@ pu_scan:
         cmp     #'\'
         jeq     @bslash
         sta     pu_ch           ; $$ or ** (**$)?
-        ldy     #0
-        jsr     pu_peek
+        jsr     o2_peek         ; (there is one: pu_cnt not 0)
         cmp     pu_ch
         bne     @litch
         cmp     #'$'
@@ -129,10 +128,8 @@ pu_scan:
         cmp     #'*'
         bne     @litch
         jsr     pu_getc
-        lda     pu_cnt
-        beq     @star
-        ldy     #0
-        jsr     pu_peek
+        jsr     o2_peek
+        bcc     @star
         cmp     #'$'
         bne     @star
         jsr     pu_getc
@@ -153,8 +150,7 @@ pu_scan:
         sta     pu_e
         stz     pu_c
         jmp     pu_numl
-@dot:   ldy     #0              ; .# starts a field
-        jsr     pu_peek
+@dot:   jsr     o2_peek         ; .# starts a field (pu_cnt not 0)
         cmp     #'#'
         bne     @litdot
         jsr     pu_getc
@@ -273,17 +269,14 @@ pu_done:
 ; A numeric field's places: # and , before a point, # after it, then
 ; ^^^^, then a trailing sign (GW-BASIC's NUMNUM, AFTDOT, FINNUM, ENDNUS).
 pu_numl:
-        lda     pu_cnt
-        beq     pu_endn
-        ldy     #0
-        jsr     pu_peek
+        jsr     o2_peek
+        bcc     pu_endn
         cmp     #'#'
         beq     @more
         cmp     #','
         bne     :+
-        lda     pu_flags
-        ora     #$40
-        sta     pu_flags
+        lda     #$40
+        tsb     pu_flags
 @more:  jsr     pu_getc
         inc     pu_e
         bra     pu_numl
@@ -293,10 +286,8 @@ pu_numl:
         lda     #1
         sta     pu_c
 pu_aftl:
-        lda     pu_cnt
-        beq     pu_endn
-        ldy     #0
-        jsr     pu_peek
+        jsr     o2_peek
+        bcc     pu_endn
         cmp     #'#'
         bne     pu_fin
         jsr     pu_getc
@@ -321,10 +312,8 @@ pu_endn:
         inc     pu_e            ; a leading + is a place
         lda     #$08
         bra     @flag
-@trail: lda     pu_cnt
-        beq     @field
-        ldy     #0
-        jsr     pu_peek
+@trail: jsr     o2_peek
+        bcc     @field
         ldx     #$04
         cmp     #'-'
         beq     :+
@@ -333,8 +322,7 @@ pu_endn:
         bne     @field
 :       dec     pu_cnt
         txa
-@flag:  ora     pu_flags
-        sta     pu_flags
+@flag:  tsb     pu_flags
 @field: bit     pu_end
         jmi     pu_done
         jsr     FRMEVL
@@ -379,6 +367,16 @@ pu_peek:
         jsr     pu_ptr
         lda     (INDEX),y
         rts
+; o2_peek — C=1 and A the next character of f$, not taken; C=0 when f$
+; has no more. Y = 0.
+o2_peek:
+        lda     pu_cnt
+        cmp     #1
+        bcc     :+
+        ldy     #0
+        jsr     pu_peek
+        sec
+:       rts
 ; pu_flush — a waiting + is printed (GW-BASIC's PLSPRT). A kept.
 pu_flush:
         bit     pu_plus

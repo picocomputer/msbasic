@@ -25,7 +25,9 @@
 ; The functions' numbers. Only one function runs at a time, but X^Y runs
 ; LOG and EXP, TAN runs SIN and COS, and every function the polynomials:
 ; so M_A holds SQR's, trig_reduce's, or LOG's and EXP's; M_B X^Y's, or
-; TAN's and ATN's; g_sv, poly_x and poly_w are their own.
+; TAN's and ATN's; g_sv, poly_x and poly_w are their own. PRINT USING's
+; number (pu_sign to pu_buf, using.s) lies over M_A and M_B too: it runs
+; no maths function while it lays out a number.
 ; ----------------------------------------------------------------------------
 .if DOUBLES
 SQ_N    = DMB
@@ -455,13 +457,11 @@ SQR:    lda     FAC
         bpl     :-
 @zero:  php                     ; C: the bit
         ldx     sq_r            ; T = 2T, + 4 for the bit
-        dex
-        asl     sq_t,x
-:       dex
-        bmi     :+
-        rol     sq_t,x
-        bra     :-
-:       plp
+        clc
+:       rol     sq_t-1,x
+        dex                     ; (dex keeps C)
+        bne     :-
+        plp
         bcc     :+
         ldx     sq_r
         lda     #4
@@ -500,13 +500,11 @@ SQR:    lda     FAC
         jmp     g_round
 ; sq_shl — R and the radicand, L bytes, one bit left.
 sq_shl: ldx     sq_l
-        dex
-        asl     sq_b,x
-:       dex
-        bmi     @rts
-        rol     sq_b,x
-        bra     :-
-@rts:   rts
+        clc
+:       rol     sq_b-1,x
+        dex                     ; (dex keeps C)
+        bne     :-
+        rts
 
 ; ----------------------------------------------------------------------------
 ; "LOG" FUNCTION. LOGX: the same, not rounded (X^Y keeps a single's 8
@@ -880,12 +878,11 @@ pw_go:
         lda     #$80
         sta     xm_p
         ldy     #32
-@xdbit: asl     xm_p+5          ; the remainder twice; at least m: take
-        rol     xm_p+4          ; m from it, and the bit is 1
-        rol     xm_p+3
-        rol     xm_p+2
-        rol     xm_p+1
-        rol     xm_p
+@xdbit: ldx     #5              ; the remainder twice; at least m: take
+        clc                     ; m from it, and the bit is 1
+:       rol     xm_p,x
+        dex                     ; (dex keeps C)
+        bpl     :-
         bcs     @xsub
         ldx     #0
 @xcmp:  lda     xm_p,x
@@ -982,12 +979,12 @@ xm_mul:
         ldx     xm_d
         lda     xm_p            ; under a half: a bit up, the exponent
         bmi     @put            ; one less
-        asl     xm_p+5
-        rol     xm_p+4
-        rol     xm_p+3
-        rol     xm_p+2
-        rol     xm_p+1
-        rol     xm_p
+        ldx     #5
+        clc
+:       rol     xm_p,x
+        dex                     ; (dex keeps C)
+        bpl     :-
+        ldx     xm_d
         lda     xm_r,x
         bne     :+
         dec     xm_r+1,x
