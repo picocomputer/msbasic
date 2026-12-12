@@ -236,14 +236,27 @@ after the point are no more than the 6 digits a number has (`.000001`,
 `.000123`) and in E form past that (`1E-07`, `1.234E-04`), as GW-BASIC
 does with its 7; dialect 4 uses E form below .01 (`1E-03`). Commas move
 to zones 14 columns wide; past the last zone that fits the line, a comma
-starts a new line. An item that would run past the right edge starts a
-new line first. The width comes from the screen mode (80, or 40 in the
-320-wide modes); output to a file has no width. Dialect 4's `TAB`
-counts from 0 and does nothing once the line is past it, and `POS`
-counts from 0; dialect 5's `TAB` and `POS` count from 1 as GW-BASIC's do, a `TAB` to a
-column already passed goes there on the next line, and `TAB` and `SPC`
-take their argument modulo the width. `FRE` is never negative; `FRE` of a
-string collects the garbage first, `FRE(0)` does not.
+starts a new line.
+
+`PRINT` wraps between items, never inside one, in both dialects, as
+GW-BASIC does. Before it prints a string, or a number with the space
+after it, that will not fit on the rest of the line, it starts a new
+line, unless the line is still empty. Nothing is split: a string longer
+than the line is printed whole and the terminal wraps it. The spaces of
+`TAB` and `SPC` run on to the next line as the terminal wraps them, as
+GW-BASIC's do. When a line is filled exactly to the width, the column
+goes back to the start (`POS` is 1 in dialect 5, 0 in dialect 4), as the
+terminal goes on to the next line at the next character. The width is
+the terminal's, read when BASIC starts (80, or 40 in the 320-wide
+modes). `PRINT #` and `WRITE #` to a file never wrap: a file has no
+width.
+
+Dialect 4's `TAB` counts from 0 and does nothing once the line is past
+it, and `POS` counts from 0; dialect 5's `TAB` and `POS` count from 1 as
+GW-BASIC's do, a `TAB` to a column already passed goes there on the next
+line, and `TAB` and `SPC` take their argument modulo the width. `FRE` is
+never negative; `FRE` of a string collects the garbage first, `FRE(0)`
+does not.
 
 `PRINT USING f$;list` (and `PRINT #n, USING`) has the Altair 4.x
 fields in both dialects: `!` and `\ \` for strings; `#`, `.`, a leading
@@ -264,7 +277,13 @@ number keeps it and, too wide, gets the `%` (`".######^^^^";-5` prints
 The column that `POS`, `TAB` and the commas count goes back to 0 at a
 carriage return, on to the next multiple of 8 at a tab, `CHR$(9)`, and
 back one at a backspace, `CHR$(8)`, but not past 0. Other control
-characters do not move it, and escape sequences are not read.
+characters do not move it, and escape sequences are not read: the
+escape character does not move it, but the characters after it do, each
+by one. The check for whether an item fits counts the same way. So put
+an escape sequence and the text it goes with in one string (join them
+with `+` first), never in separate items, and `PRINT` will never move
+the text to a new line without its escape sequence. A string that ends
+in a carriage return, `CHR$(13)`, leaves the column at 0.
 
 `INPUT` and `LINE INPUT` work typed at the prompt as well as in a
 program. Keyboard `INPUT` reads a reply as GW-BASIC does, in both

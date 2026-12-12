@@ -2129,7 +2129,6 @@ fs_found:       .byte 0                 ; entries matched
 fs_spec:        .byte 0                 ; bit 7: there is a spec
 fs_pages:       .byte 0                 ; the free memory needed, pages
 fs_size:        .res 4                  ; the entry's size
-fs_width:       .byte 0                 ; FILES: the terminal's width
 fs_num:         .res 5                  ; FILES: a number to print
 fs_tmp:         .res 5
 fs_addend:      .byte 0
@@ -2538,12 +2537,6 @@ FILES:
         sta     fs_pages
         jsr     fs_setup
         jsr     fs_opendir              ; a bad path fails before the header
-        lda     #RIA_ATTR_RLN_WIDTH
-        sta     RIA_A
-        lda     #RIA_OP_ATTR_GET
-        sta     RIA_OP
-        jsr     RIA_SPIN
-        sta     fs_width
         jsr     pager_arm               ; --More--, as LIST has it
         jsr     fs_header
 @next:  jsr     fs_readdir
@@ -2616,7 +2609,7 @@ fs_header:
         jsr     fs_page
         lda     fs_c
 @print: sta     fs_c                    ; fs_c bytes at INDEX
-        lda     fs_width                ; in lines of at most 126
+        lda     tty_width               ; in lines of at most 126
         cmp     #126+1
         bcc     :+
         lda     #126
@@ -2799,7 +2792,7 @@ fs_entry:
 @sp:    lda     #' '
         sta     (STRNG1),y
         iny
-@name:  lda     fs_width                ; the name: at most the width less
+@name:  lda     tty_width               ; the name: at most the width less
         sec                             ; 7, and 119; all of it when the
         sbc     #7                      ; width is less than 7
         ror     fs_neg                  ; bit 7 clear: less than 7

@@ -23,26 +23,93 @@ print_dispatch:
         cmp #','
         jeq print_comma
         cmp #';'
-        beq print_advance
+        jeq print_advance
         cmp #TOKEN_USING          ; PRINT USING (using.s) ends the PRINT
         jeq prinus
         jsr FRMEVL                ; evaluate expression
+        ldy #0                    ; a string: no columns after it
         bit VALTYP
-        bmi PRSTRING              ; type bit 7 set → string
+        bmi @item                 ; type bit 7 set → string
         jsr FOUT                  ; format number into string buffer
         jsr STRLIT                ; load descriptor for FOUT result
         ; A number always gets a space after it, even when a comma
         ; follows (GW-BASIC 3.23: "ABCDEFGHI";123,"X" puts X at column
-        ; 29, not 15).
-        jsr STRPRT
-        jsr OUTSP
-        bra print_after_item
-
-PRSTRING:
-        jsr STRPRT
-print_after_item:
-        jsr CHRGOT
+        ; 29, not 15), and the space counts in the fit check.
+        ldy #1
+@item:  phy
+        jsr FREFAC                ; A = length, INDEX = the bytes
+        ply
+        jsr print_fit
+        jsr strprt_a
+        lda pf_more
+        beq :+
+        jsr OUTSP                 ; the number's space
+:       jsr CHRGOT
         jmp print_go
+
+; ----------------------------------------------------------
+; print_fit — before PRINT outputs an item, the A bytes at INDEX and
+; then Y more columns, start a new line if the item will not fit on
+; the rest of this one (GW-BASIC's check in PRINT, GIO86.ASM). Only
+; whole items move: nothing is split, and an item longer than the line
+; is printed whole for the terminal to wrap. No new line at column 0,
+; nor to a file. The columns are counted as OUTDO counts them, so an
+; escape sequence's bytes after the ESC count as columns, and a CR
+; inside the item goes back to column 0. Returns A = the length,
+; INDEX kept.
+; ----------------------------------------------------------
+print_fit:
+        sta pf_len
+        sty pf_more
+        jsr out_width
+        inc a
+        beq @done                 ; no limit: a file
+        ldx POSX
+        beq @done                 ; at column 0 already
+        ldy #0
+@byte:  cpy pf_len
+        beq @end
+        lda (INDEX),y
+        iny
+        cmp #CR
+        bne :+
+        ldx #0                    ; CR: back to column 0
+        bra @byte
+:       cmp #$09
+        bne :+
+        txa                       ; tab: to the next multiple of 8
+        ora #$07
+        tax
+        inx
+        beq @new                  ; past 255
+        bra @check
+:       cmp #$08
+        bne :+
+        txa                       ; backspace: back one, not past 0
+        beq @byte
+        dex
+        bra @byte
+:       cmp #$20
+        bcc @byte                 ; other control characters: none
+        inx
+        beq @new                  ; past 255
+@check: cpx pr_width
+        bcc @byte
+        beq @byte
+        bra @new                  ; past the width
+@end:   txa                       ; then the columns after it
+        clc
+        adc pf_more
+        bcs @new
+        cmp pr_width
+        bcc @done
+        beq @done
+@new:   jsr CRDO
+@done:  lda pf_len
+        rts
+
+pf_len:         .byte 0
+pf_more:        .byte 0
 
 print_advance:
         jsr CHRGET
@@ -95,8 +162,11 @@ out_width:
         lda pr_width
         rts
 
-; tty_width_get — the terminal's width, from the line editor (decision
-; "WIDTH": the screen mode sets it); 255, no limit, when it has none.
+; tty_width_get — read the terminal's width from the line editor into
+; tty_width (decision "WIDTH": the screen mode sets it); 255, no limit,
+; when it has none. Read once at start-up; a change of canvas changes
+; the width, so whatever changes the canvas calls this again. PRINT,
+; the column count, FILES and the LIST pager all use tty_width.
 tty_width_get:
         lda #RIA_ATTR_RLN_WIDTH
         sta RIA_A
@@ -249,6 +319,7 @@ STROUT:
 ; ----------------------------------------------------------
 STRPRT:
         jsr FREFAC                ; A = length, INDEX = pointer
+strprt_a:                         ; print the A bytes at INDEX
         tax
         ldy #$00
         inx
@@ -308,9 +379,20 @@ OUTDO:
         bra outdo_emit
 :       cmp #$20
         bcc outdo_emit            ; other control chars: emit, no inc
-        inc POSX                  ; a printable character: one column,
-        bne outdo_emit            ; counting up to 255 and staying there
-        dec POSX
+        pha                       ; a printable character: one column,
+        lda POSX                  ; counting up to 255 and staying there
+        inc a
+        beq @keep
+        sta POSX
+        cmp tty_width             ; A line of the terminal filled to its
+        bne @keep                 ; width: the terminal goes on to the
+        inc a                     ; next line at the next character, so
+        beq @keep                 ; the column is 0 (POS 1 in GW-BASIC).
+        lda out_fd                ; Not with no width (255), nor to a
+        cmp tty_fd                ; file.
+        bne @keep
+        stz POSX
+@keep:  pla
 outdo_emit:
         jmp (chrout_vec)          ; tail call
 outdo_done:
