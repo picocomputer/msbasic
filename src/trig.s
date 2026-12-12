@@ -123,10 +123,11 @@ TAN:
         jsr     o2_ldf
         lda     #$40
         jsr     trig_reduce
-        stz     trig_cc         ; R = N, 6 bytes; Q = N / D in trig_m,
-        ldx     #4              ; 40 bits, by long division
+        stz     trig_cc         ; R = N, 6 bytes; Q = N / D just after
+        ldx     #4              ; it (o2_q), 40 bits, by long division
 :       lda     trig_s,x
         sta     trig_cc+1,x
+        stz     o2_q,x
         dex
         bpl     :-
         lda     #40
@@ -140,26 +141,21 @@ TAN:
         bpl     :-
         lda     trig_cc
         sbc     #$00
-        bcc     :++             ; R < D: the bit is 0
-        sta     trig_cc         ; else R = R - D and it is 1
-        ldx     #4
+        bcc     :++             ; R < D: the bit is 0 (C)
+        sta     trig_cc         ; else R = R - D and it is 1 (C=1 from
+        ldx     #4              ; the sbc, kept by the copy)
 :       lda     trig_f,x
         sta     trig_cc+1,x
         dex
         bpl     :-
-:       ldx     #4              ; Q = 2Q + the bit
-:       rol     trig_m,x
-        dex
-        bpl     :-
-        ldx     #5              ; R = 2R
-        clc
-:       rol     trig_cc,x
-        dex
+:       ldx     #10             ; Q = 2Q + the bit (C), then R = 2R, in
+:       rol     trig_cc,x       ; one: Q's top bit, which goes into R, is
+        dex                     ; 0 for all 40 steps (Q started 0)
         bpl     :-
         dec     trig_t
         bne     @div
         ldx     #4              ; N/D = Q/2^40 * 2^(Es-Ec+1)
-:       lda     trig_m,x
+:       lda     o2_q,x
         sta     trig_p,x
         dex
         bpl     :-
@@ -181,6 +177,8 @@ TAN:
 @zero:  pla
         jmp     ZERO_FAC
 @rts:   rts
+o2_q    = trig_cc+6                 ; TAN's quotient, after R in trig_cc
+.assert TRIG_C >= 11, error, "o2_q: R and Q in trig_cc"
 .else
 ; ----------------------------------------------------------------------------
 ; "TAN" FUNCTION: SIN(X) / COS(X)
