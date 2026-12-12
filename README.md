@@ -218,15 +218,24 @@ and `/` gives the single nearest the exact result, and a result exactly
 halfway between two singles the even one, as IEEE 754 has it (so
 `1/.1` is 10 and `INT(3/.1)` is 30), right to the ends of the range
 (`1E38/.75` is 1.333333E+38 and `-4E-39/1` is -4E-39). A result too
-close to zero for a single is 0, with no message or error. `X^Y` with a
-whole `Y` of -32767 to 32767 is worked out by multiplying while every
-product is exact, so `N^2` is `N*N`, `2^23` is 8388608 and `10^10` is
-1E+10 exactly, and a negative `Y` gives `1/X^-Y` rounded once (`2^-127`
-is 5.877472E-39 and `2^-128` 2.938736E-39). Other powers, and whole ones
-whose products are not exact, are `EXP(LOG(X)*Y)` worked out with 8
-bits more than a single all the way, to within about two steps in the
-last bit (`1.0001^10000` is 2.718597); in the D builds a single `X^Y`
-is worked out in doubles and rounded once. A negative `X` with a `Y`
+close to zero for a single is 0, with no message or error; the test is
+made after rounding, so a product just under the smallest number that
+rounds up to it is that number. `X^Y` with a whole `Y` of -32767 to
+32767 is worked out by multiplying. In the S builds that is done with
+48 bits all the way, and a negative `Y` gives `1/X^-Y` from those 48
+bits, rounded once: a power that is a single comes out exactly (`N^2` is
+`N*N`, `2^23` is 8388608, `10^10` is 1E+10, `2^-127` is 5.877472E-39
+and `2^-128` 2.938736E-39) and any other as the nearest single but for
+a near tie, so every `10^N` is the single `1EN` (`10^16` is 1E+16;
+`10^28`, like `1E28`, prints as 9.999999E+27, that being the single
+nearest it). In the D builds a whole `Y` multiplies only while every
+product is exact, and a single `X^Y` is worked out in doubles and
+rounded once, with the same results. Other powers, and in the D builds
+whole ones whose products are not exact, are `EXP(LOG(X)*Y)` worked out
+with 8 bits more all the way, to within about two steps in the last bit
+for a single (`1.0001^10000` is 2.718597) and about one for a double
+(its `LOG` is good to 2^-66 there, so its error is not multiplied up).
+A negative `X` with a `Y`
 that is not whole, or of 2^24 or more (a double's 2^56), is "Illegal
 function call". As for any arithmetic, a result too close to zero is 0
 (`2^-200`, `10^-39`, where GW-BASIC 3.23 says "Overflow") and one too
@@ -240,7 +249,8 @@ nearest, so a perfect square gives its root exactly (`SQR(26569)` is
 (`LOG(1.001)` is 9.99547E-04, and `LOG(1)` is exactly 0), and `EXP`
 takes the whole multiples of LN 2 off exactly, so its error does not
 grow with `X`, down to the smallest number (`EXP(-88.5)` is
-3.672302E-39); both use a split LN 2. `EXP` uses GW-BASIC's coefficients
+3.672302E-39); both use a split LN 2, and `EXP` a split LOG2(E). Both
+work unrounded and round once at the end, doubles too. `EXP` uses GW-BASIC's coefficients
 (Hart 1302) for singles and `ATN` GW-BASIC's method (a `SQR(3)` step
 above `TAN(PI/12)`, then Hart 4940). `SIN`, `COS` and `TAN`
 reduce their argument with 96 bits of 1/(2*PI), so `SIN(1E5)` is the
