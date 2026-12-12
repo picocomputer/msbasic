@@ -17,9 +17,11 @@ L2FAF:
         sty     HIGHDS+1
         rts
 
+.if DIALECT = 4
 ; ----------------------------------------------------------------------------
-NEG32768:
+NEG32768:                       ; (FITINT's only)
         .byte   $90,$80,$00,$00
+.endif
 
 ; ----------------------------------------------------------------------------
 ; EVALUATE NUMERIC FORMULA AT TXTPTR
@@ -179,8 +181,7 @@ ARRAY:
         pha
         ldy     #$00
 L2FDE:
-        tya
-        pha
+        phy
         lda     VARNAM+1
         pha
         lda     VARNAM
@@ -190,8 +191,7 @@ L2FDE:
         sta     VARNAM
         pla
         sta     VARNAM+1
-        pla
-        tay
+        ply
         tsx
         lda     STACK+2,x
         pha
@@ -239,9 +239,8 @@ L301F:
         clc
         rts
 L302B:
-        ldy     #$00
-        lda     (LOWTR),y
-        iny
+        lda     (LOWTR)
+        ldy     #$01
         cmp     VARNAM
         bne     L303A
         lda     VARNAM+1
@@ -296,9 +295,8 @@ USE_OLD_ARRAY:
 MAKE_NEW_ARRAY:
         jsr     GETARY
         jsr     REASON
-        lda     #$00
-        tay
-        sta     STRNG2+1
+        ldy     #$00
+        stz     STRNG2+1
         ; Element size: BYTES_FP for a number, one less for a
         ; string (VARNAM+1 bit 7) = 3, one less again for an integer
         ; (VARNAM bit 7 too) = 2; a double's 8 (VN_DBL in VARNAM).
@@ -397,9 +395,8 @@ FIND_ARRAY_ELEMENT:
 L30F6:
         sta     STRNG2+1
         iny
-        pla
-        tax
-        sta     FAC_LAST-1
+        plx
+        stx     FAC_LAST-1
         pla
         sta     FAC_LAST
         cmp     (LOWTR),y

@@ -141,11 +141,10 @@ PUTEMP:
         sta     1,x
         lda     FAC+2
         sta     2,x
-        ldy     #$00
         stx     FAC_LAST-1
-        sty     FAC_LAST
-        sty     FACEXTENSION
-        dey
+        stz     FAC_LAST
+        stz     FACEXTENSION
+        ldy     #$FF
         sty     VALTYP
         stx     LASTPT
         inx
@@ -220,9 +219,8 @@ FINDHIGHESTSTRING:
         sta     LOWTR
         stx     LOWTR+1
         lda     #TEMPST
-        ldx     #$00
         sta     INDEX
-        stx     INDEX+1
+        stz     INDEX+1
 L333D:
         cmp     TEMPPT
         beq     L3346
@@ -447,13 +445,11 @@ CAT:
         sta     STRNG1
         pla
         sta     STRNG1+1
-        ldy     #$00
-        lda     (STRNG1),y
+        lda     (STRNG1)
         clc
-        adc     (FAC_LAST-1),y
-        bcc     L3454
+        adc     (FAC_LAST-1)
         ldx     #ERR_STRLONG
-        jmp     ERROR
+        bcs     o3_caterr
 L3454:
         jsr     STRINI
         jsr     MOVINS
@@ -468,6 +464,7 @@ L3454:
         jmp     FRMEVL2
 cat_mismatch:
         ldx     #ERR_BADTYPE
+o3_caterr:
         jmp     ERROR
 
 ; ----------------------------------------------------------------------------
@@ -475,10 +472,9 @@ cat_mismatch:
 ; AND MOVE DESCRIBED STRING TO (FRESPC)
 ; ----------------------------------------------------------------------------
 MOVINS:
-        ldy     #$00
-        lda     (STRNG1),y
+        lda     (STRNG1)
         pha
-        iny
+        ldy     #$01
         lda     (STRNG1),y
         tax
         iny
@@ -536,10 +532,9 @@ FRETMP:
         sty     INDEX+1
         jsr     FRETMS
         php
-        ldy     #$00
-        lda     (INDEX),y
+        lda     (INDEX)
         pha
-        iny
+        ldy     #$01
         lda     (INDEX),y
         tax
         iny
@@ -610,8 +605,7 @@ SUBSTRING3:
         lda     DSCPTR
         ldy     DSCPTR+1
         jsr     FRETMP
-        pla
-        tay
+        ply
         pla
         clc
         adc     INDEX
@@ -642,8 +636,7 @@ MIDSTR:
         jsr     CHRGOT
         cmp     #$29
         beq     L353F
-        jsr     CHKCOM
-        jsr     GETBYT
+        jsr     COMBYTE
 L353F:
         jsr     SUBSTRING_SETUP
         beq     GOIQ
@@ -667,22 +660,19 @@ L353F:
 ; ----------------------------------------------------------------------------
 SUBSTRING_SETUP:
         jsr     CHKCLS
-        pla
-        tay
+        ply
         pla
         sta     Z52
-        pla
-        pla
-        pla
-        tax
+        pla                     ; UNARY's return (to its rts): the
+        pla                     ; function goes straight back past it
+        plx
         pla
         sta     DSCPTR
         pla
         sta     DSCPTR+1
         lda     Z52
         pha
-        tya
-        pha
+        phy
         ldy     #$00
         txa
         rts
@@ -700,9 +690,8 @@ LEN:
 ; ----------------------------------------------------------------------------
 GETSTR:
         jsr     FRESTR
-        ldx     #$00
-        stx     VALTYP
-        tay
+        stz     VALTYP
+        tay                     ; (Z: a null string)
         rts
 
 ; ----------------------------------------------------------------------------
@@ -711,8 +700,7 @@ GETSTR:
 ASC:
         jsr     GETSTR
         beq     GOIQ
-        ldy     #$00
-        lda     (INDEX),y
+        lda     (INDEX)
         tay
         jmp     SNGFLT
 ; ----------------------------------------------------------------------------
@@ -1059,8 +1047,7 @@ MIDSTMT:
         sta     (DSCPTR),y
         dey
         bne     :-
-@in:    jsr     CHKCOM
-        jsr     GETBYT          ; I
+@in:    jsr     COMBYTE         ; I
         txa
         jeq     IQERR
         pha
@@ -1068,8 +1055,7 @@ MIDSTMT:
         jsr     CHRGOT
         cmp     #')'
         beq     :+
-        jsr     CHKCOM
-        jsr     GETBYT
+        jsr     COMBYTE
 :       phx
         jsr     CHKCLS
         lda     #TOKEN_EQUAL

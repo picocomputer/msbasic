@@ -124,11 +124,8 @@ L2ED8:
 @here:  jsr     CHRGOT
 L2EF9:
         stx     VARNAM+1
-        ldy     SUBFLG          ; ERASE wants the name only
-        cpy     #$01
-        beq     L2F3C
-        cpy     #$00            ; FOR and FN names have no arrays
-        bne     L2F05
+        ldy     SUBFLG          ; FOR and FN names have no arrays
+        bne     o3_sub
         ; A subscript opens with ( or [: "Brackets are interchangable
         ; with parentheses as delimiters for array subscripts" (Altair
         ; 4.0 manual, special characters); GW-BASIC's PTRGET takes
@@ -138,6 +135,8 @@ L2EF9:
         cmp     #'['
         bne     L2F05
 :       jmp     ARRAY
+o3_sub: dey                     ; ERASE (SUBFLG 1) wants the name only:
+        beq     L2F3C           ; A the character after it, as before
 L2F05:
         stz     SUBFLG
         ; The running FN call's parameters come first, and only its own:
@@ -287,13 +286,10 @@ L2F68:
         bne     :-
 .else
         iny
-        sta     (LOWTR),y
+:       sta     (LOWTR),y
         iny
-        sta     (LOWTR),y
-        iny
-        sta     (LOWTR),y
-        iny
-        sta     (LOWTR),y
+        cpy     #BYTES_PER_VARIABLE
+        bne     :-
 .endif
 
 ; ----------------------------------------------------------------------------

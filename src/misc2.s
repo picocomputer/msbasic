@@ -228,8 +228,7 @@ L31F3:
         lda     fn_c+1
         sta     TXTPTR+1
         jsr     FRMEVL
-        pla
-        tax
+        plx
         pla
         sta     fn_a+1
         pla
@@ -390,8 +389,7 @@ L31F3:
         jsr     MOVINS
         jsr     PUTNEW
 @unbind:
-        pla                     ; the count
-        tay
+        ply                     ; the count
         pla                     ; the outer call's parameters shown
         sta     fn_cur          ; again
         pla
@@ -435,9 +433,9 @@ L31F3:
 .if DOUBLES
 ; fn_pad — 4 bytes of 0 on the stack under the caller's return: an FN
 ; entry's value is a double's 8 bytes, and a single's, integer's or
-; string's takes 4. A kept.
+; string's takes 4. A = 0; X and Y lost. (It kept A once; no caller
+; reads it.)
 fn_pad:
-        sta     fn_t
         ply                     ; the return
         plx
         lda     #0
@@ -447,7 +445,5 @@ fn_pad:
         pha
         phx
         phy
-        lda     fn_t
         rts
-fn_t:   .res    1
 .endif

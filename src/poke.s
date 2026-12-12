@@ -30,16 +30,11 @@ COMBYTE:
 GETADR:
         lda     VALTYP
         cmp     #VT_INT
-        bne     @flt
 .if DIALECT = 4
-        lda     FAC_LAST-1
-        cmp     #$80
-        bne     @done
-        lda     FAC_LAST
-        jeq     IQERR           ; -32768 itself
+        beq     @chk            ; an integer: its 16 bits; -32768 FC
+.else
+        beq     @done           ; an integer: its 16 bits
 .endif
-        bra     @done
-@flt:
 .if DOUBLES
         jsr     FRCSNGI         ; a double: as its single rounded to odd
 .endif
@@ -47,7 +42,7 @@ GETADR:
         lda     FACSIGN
         bpl     @pos
         jsr     AYINT           ; floored; FC below -32768
-        lda     FAC_LAST-1
+@chk:   lda     FAC_LAST-1
         cmp     #$80
         bne     @done
         lda     FAC_LAST
@@ -93,8 +88,7 @@ PEEK:
         jsr     xram_addr
         ldy     RIA_RW0
         bra     @got
-:       ldy     #$00
-        lda     (LINNUM),y
+:       lda     (LINNUM)
         tay
 @got:
         pla
@@ -114,19 +108,17 @@ POKE:
         stx     RIA_RW0
         rts
 :       txa
-        ldy     #$00
-        sta     (LINNUM),y
+        sta     (LINNUM)
         rts
 
 ; xram_addr — portal 0 at LINNUM in XRAM, for DEF SEG=1 (RIA registers
-; ADDR0 and RW0: ria.rst, "XRAM Portals"). No OS call. A, X and Y kept.
+; ADDR0 and RW0: ria.rst, "XRAM Portals"). No OS call. X and Y kept; A
+; lost (PEEK, POKE and WAIT read none after; it was kept once).
 xram_addr:
-        pha
         lda     LINNUM
         sta     RIA_ADDR0
         lda     LINNUM+1
         sta     RIA_ADDR0+1
-        pla
         rts
 
 ; ----------------------------------------------------------------------------
@@ -143,7 +135,6 @@ WAIT:
         jsr     COMBYTE
 L3628:
         stx     FORPNT+1
-        ldy     #$00
 L362C:
         jsr     ISCNTC          ; Ctrl-C breaks (GW-BASIC's POLKEY)
         bit     def_seg
@@ -151,7 +142,7 @@ L362C:
         jsr     xram_addr       ; each time round, as PEEK reads it
         lda     RIA_RW0
         bra     @got
-:       lda     (LINNUM),y
+:       lda     (LINNUM)
 @got:   eor     FORPNT+1
         and     FORPNT
         beq     L362C
