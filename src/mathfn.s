@@ -537,9 +537,8 @@ LOGX:   jsr     SIGN
         bpl     :+              ; m >= SQR(.5)
         inc     FAC             ; m*2, e-1
         dec     m_e
-:       ldx     #<m_t1          ; m
-        ldy     #>m_t1
-        jsr     g_st
+:       ldx     #m_t1-o2_base   ; m
+        jsr     o2_st
         lda     m_e
         beq     @m
         jsr     g_float         ; e*LN2LO, e*LN2HI
@@ -570,12 +569,10 @@ LOGX:   jsr     SIGN
         jsr     g_sub
         ldx     #m_t1-o2_base
         jsr     o2_ladd
-        ldx     #m_t1-o2_base   ; r/d
-        jsr     ld_d
+        jsr     ld_d            ; r/d
         ldx     #m_t1-o2_base
         jsr     o2_ldiv
-        ldx     #m_t1-o2_base   ; q = (m-1)/d
-        jsr     ld_d
+        jsr     ld_d            ; q = (m-1)/d
         ldx     #m_t2-o2_base
         jsr     o2_ldiv
         jsr     g_save
@@ -605,9 +602,9 @@ LOGX:   jsr     SIGN
         ldx     #m_t4-o2_base
         jmp     o2_ladd
 @rts:   rts
-; ld_d — FAC stored at o2_base+X (o2_st), then FAC = LOG's d (m+1,
-; rounded).
-ld_d:   jsr     o2_st
+; ld_d — FAC stored at m_t1, then FAC = LOG's d (m+1, rounded).
+ld_d:   ldx     #m_t1-o2_base
+        jsr     o2_st
         ldx     #m_t5-o2_base
         jmp     o2_ldf
 
@@ -627,7 +624,9 @@ EXP:    jsr     g_save
         cmp     #$88
         bcc     :+
         jsr     OUTOFRNG        ; X*LOG2(E) 128 or more: overflow, or 0
-:
+:                               ; (OUTOFRNG drops its own return and
+                                ; returns from EXP: the stack holds
+                                ; nothing more of EXP's here)
 .if DOUBLES
         lda     VALTYP          ; N from the single (it only sets where
         pha                     ; Z starts)
@@ -677,8 +676,8 @@ EXP:    jsr     g_save
         dec     FAC             ; times 2^N: halved, and N+$81 added, so
         stz     SGNCPR          ; N = -128 (m_e 1) is not taken for a 0
         lda     m_e             ; (EXP(-88.5) is 3.672E-39)
-        jsr     ADD_EXPONENTS1
-        rts
+        jsr     ADD_EXPONENTS1  ; jsr, not jmp: its ZERO and JOVS drop
+        rts                     ; this return (float.s), so return from EXP
 
 ; ----------------------------------------------------------------------------
 ; EXPONENTIATION OPERATION

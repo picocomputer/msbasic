@@ -132,9 +132,7 @@ no_check:
         stz     dfo_y
         jsr     num_text
         jsr     no_suffix
-        ldy     dfo_y
-        lda     #0
-        sta     FOUTBUF+1,y
+        jsr     no_end          ; (its A and Y not needed)
         lda     TXTPTR
         pha
         lda     TXTPTR+1
