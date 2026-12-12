@@ -182,9 +182,9 @@ L2351:
         jsr     auto_typed              ; Ctrl-C ends AUTO
         stx     TXTPTR
         sty     TXTPTR+1
-        jsr     CHRGET
-        tax
-        bne     :+
+        jsr     CHRGET                  ; C=0: a digit, read below at
+        tax                             ; "bcc NUMBERED_LINE" (TAX, LDX
+        bne     :+                      ; and STX keep C)
         stz     lsav_first              ; a blank line: a file's dialect
         bra     L2351                   ; line can't come after it
 :       ldx     #$FF
@@ -194,7 +194,7 @@ L2351:
         stx     SAVTXT                  ; (a bad numbered line) resumes
         ldx     #>fake_end              ; at an end of program, as
         stx     SAVTXT+1                ; GW-BASIC's MAIN sets ENDPRG
-        bcc     NUMBERED_LINE
+        bcc     NUMBERED_LINE           ; (C from the CHRGET above)
         ; First non-space char isn't a digit. If LOAD is feeding lines,
         ; only the dialect line may lack a number, and only as the first
         ; line; anything else is bad data. Without this guard, a stray
@@ -1151,15 +1151,10 @@ CLEARC:
         sty     STREND+1
         ldx     #TEMPST
         stx     TEMPPT
-        lda     strtop
-        ldy     strtop+1
-        sta     FRETOP
-        sty     FRETOP+1
+        jsr     o4_fretop
         jsr     close_all_files
-        lda     strtop                  ; string space ends below any
-        ldy     strtop+1                ; record buffers still open (LOAD)
-        sta     FRETOP
-        sty     FRETOP+1
+        jsr     o4_fretop               ; string space ends below any
+                                        ; record buffers still open (LOAD)
         jsr     RESTORE_ALL
 .if DIALECT = 5
         jsr     rnd_clear               ; RND's start value (rnd.s)
@@ -1195,6 +1190,14 @@ stk_clean:
         stz     ovf_mode          ; every overflow message prints again
 .endif
 L256A:
+        rts
+
+; o4_fretop — FRETOP = strtop (CLEARC). A and Y = it.
+o4_fretop:
+        lda     strtop
+        ldy     strtop+1
+        sta     FRETOP
+        sty     FRETOP+1
         rts
 
 ; ----------------------------------------------------------------------------

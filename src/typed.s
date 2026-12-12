@@ -202,15 +202,14 @@ auto_prompt:
         bne     @rts
         lda     lsav_fd                 ; LOAD or MERGE is reading
         bne     @rts
-        lda     auto_line
-        sta     LINNUM
-        sta     DEST
-        lda     auto_line+1
-        sta     LINNUM+1
+        ldx     #auto_line-o4_words
+        jsr     o4_fndx                 ; C=1: the line exists
+        lda     LINNUM                  ; DEST = the number, for
+        sta     DEST                    ; num_digits (C kept)
+        lda     LINNUM+1
         sta     DEST+1
-        jsr     FNDLIN
         lda     #' '
-        bcc     :+
+        bcc     :+                      ; (C from FNDLIN)
         lda     #'*'
 :       sta     auto_on
         jsr     num_digits
