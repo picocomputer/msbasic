@@ -2162,7 +2162,6 @@ fs_found:       .byte 0                 ; entries matched
 fs_spec:        .byte 0                 ; bit 7: there is a spec
 fs_num:         .res 5                  ; FILES: a number to print
 fs_tmp:         .res 5
-fs_addend:      .byte 0
 fs_unit:        .byte 0                 ; 0 K, 1 M, 2 G
 fs_tenth:       .byte 0
 fs_olen:        .byte 0                 ; the current directory's length
@@ -2318,9 +2317,6 @@ MKDIR:
 
 fs_pathnf:
         ldx     #ERR_PATHNF
-        jmp     ERROR
-fs_badname:
-        ldx     #ERR_BADNAME
         jmp     ERROR
 
 ; ------------------------------------------------------------
@@ -2590,7 +2586,7 @@ fs_entry:
         bne     :-
 :       stx     fs_unit
         jsr     o5_num_shl              ; tenths: (size * 10 + div / 2)
-        ldx     #4                      ; / div
+        ldx     #4                      ; / div, div = 2^s
 :       lda     fs_num,x
         sta     fs_tmp,x
         dex
@@ -2606,29 +2602,22 @@ fs_entry:
         txa                             ; (C kept)
         eor     #5
         bne     :-
-        ldx     fs_unit                 ; + div / 2
-        lda     fs_halfval,x
-        sta     fs_addend
-        lda     fs_halfidx,x
-        tax
-        clc
-:       lda     fs_num,x
-        adc     fs_addend
-        sta     fs_num,x
-        stz     fs_addend
-        inx
-        txa                             ; (C kept)
-        eor     #5
-        bne     :-
-        ldx     fs_unit                 ; / div
-        lda     fs_shift,x
+        ldx     fs_unit                 ; (n + 2^(s-1)) >> s is n >> s plus
+        lda     fs_shift,x              ; the last bit shifted out
         tax
 :       lsr     fs_num+4
         ror     fs_num+3
         ror     fs_num+2
         ror     fs_num+1
-        ror     fs_num
+        ror     fs_num                  ; C = the bit out
         dex
+        bne     :-
+:       lda     fs_num,x                ; X = 0: add C
+        adc     #0
+        sta     fs_num,x
+        inx
+        txa                             ; (C kept)
+        eor     #5
         bne     :-
         phy
         jsr     fs_div10
@@ -2784,10 +2773,11 @@ fs_lims:        .dword  1000000         ; past 999999: K
                 .dword  1000 * 1024 * 1024 ; G
 fs_units:       .byte   "KMG"
 fs_shift:       .byte   10, 20, 30      ; div = 2^shift
-fs_halfidx:     .byte   1, 2, 3         ; div / 2: $200, $80000,
-fs_halfval:     .byte   $02, $08, $20   ; $20000000
 
-fs_notfound:
+fs_badname:
+        ldx     #ERR_BADNAME
+        .byte   $2C                     ; BIT abs: skips the next LDX (it
+fs_notfound:                            ; reads $35A2, RAM)
         ldx     #ERR_NOTFOUND
         jmp     ERROR
 

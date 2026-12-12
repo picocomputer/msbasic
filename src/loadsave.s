@@ -310,10 +310,10 @@ lsav_load_chrin:
 
 @too_long:                             ; GW-BASIC's LBOERR; ERROR's
         ldx     #ERR_LBO               ; lsav_panic ends the LOAD or MERGE
-        jmp     ERROR
-@read_err:
-        ldx     #ERR_DEVIO
-        jmp     ERROR
+        .byte   $2C                    ; BIT abs: skips the next LDX (it
+@read_err:                             ; reads $xxA2, xx an error number
+        ldx     #ERR_DEVIO             ; under $80: RAM)
+        .byte   $2C
 @control:
         ldx     #ERR_SYNTAX
         jmp     ERROR
