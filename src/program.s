@@ -663,36 +663,12 @@ PARSE_INPUT_LINE:
         sbc     #'0'
         cmp     #10
         bcs     @lend
-        pha
-        lda     INDEX                   ; 6553 or more: one digit more
-        cmp     #<6553                  ; is past 65529
-        lda     INDEX+1
-        sbc     #>6553
-        pla
+        phx                             ; INDEX = INDEX * 10 + the digit;
+        ldx     #INDEX                  ; 6553 or more: one digit more
+        jsr     o4_x10                  ; is past 65529
+        plx
         bcs     @lbig
-        pha
-        lda     INDEX+1                 ; INDEX = INDEX * 10 + the digit
-        sta     DEST+1
-        lda     INDEX
-        asl     a
-        rol     DEST+1
-        asl     a
-        rol     DEST+1
-        clc
-        adc     INDEX
-        sta     INDEX
-        lda     DEST+1
-        adc     INDEX+1
-        sta     INDEX+1
-        asl     INDEX
-        rol     INDEX+1
-        pla
-        clc
-        adc     INDEX
-        sta     INDEX
-        bcc     :+
-        inc     INDEX+1
-:       inx
+        inx
         bra     @ld
 @lend:  lda     INBUF,x
         cmp     #'.'
@@ -1204,9 +1180,7 @@ clr_comma:
 clr_size:
         jsr     FRMNUM
         jsr     GETADR
-        lda     LINNUM
-        ora     LINNUM+1
-        jeq     IQERR
+        jsr     o4_nzlin
         jmp     CHRGOT
 .else
         jsr     DATA            ; arguments are taken and ignored (decision
