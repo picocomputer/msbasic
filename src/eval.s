@@ -713,22 +713,12 @@ L2D7C:
 ; CONST_EL — the number whose code is A, at TXTPTR: into FAC, then
 ; CHRGET after its bytes.
 CONST_EL:
-.if DOUBLES
-        cmp     #DBLCON
-        bne     :+
-        lda     TXTPTR          ; a double: its 8 bytes, packed
-        ldy     TXTPTR+1
-        inc     a
-        bne     @dbl
-        iny
-@dbl:   jsr     dload_fac
-        ldy     #BYTES_DBL
-        jsr     ADDON
-        jmp     CHRGET
-:
-.endif
         cmp     #SNGCON
         beq     @sng
+.if DOUBLES
+        cmp     #DBLCON
+        beq     @sng
+.endif
         ldx     #0              ; X: the high byte
         cmp     #INTCON
         beq     @two
@@ -760,14 +750,27 @@ CONST_EL:
         tay
         txa
         bra     @give
-@sng:   lda     TXTPTR          ; its 4 bytes, packed
+@sng:
+.if DOUBLES
+        tax                     ; SNGCON or DBLCON
+.endif
+        lda     TXTPTR          ; its 4 bytes (a double's 8), packed
         ldy     TXTPTR+1
         inc     a
         bne     :+
         iny
-:       jsr     LOAD_FAC_FROM_YA
+:
+.if DOUBLES
+        cpx     #DBLCON
+        bne     :+
+        jsr     dload_fac
+        ldy     #BYTES_DBL
+        bra     @addon
+:
+.endif
+        jsr     LOAD_FAC_FROM_YA
         ldy     #4
-        jsr     ADDON
+@addon: jsr     ADDON
         jmp     CHRGET
 ERL_FN:
         lda     ERRLIN+1

@@ -127,12 +127,11 @@ DEFSEG:
         jsr     SYNCHR
         jsr     FRMNUM
         jsr     GETADR
-        lda     LINNUM+1
+        lda     LINNUM          ; 0 or 1 only
+        lsr     a
+        ora     LINNUM+1
         jne     IQERR
-        lda     LINNUM
-        beq     @set
-        cmp     #1
-        jne     IQERR
+        bcc     @set            ; 0 (A = 0)
         lda     #$FF
         .byte   $2C             ; BIT abs: skip the next lda
 @ram:   lda     #0
@@ -381,12 +380,7 @@ L31F3:
         lda     FAC_LAST        ; in a temporary, so nothing else shares
         beq     @unbind         ; it (GW-BASIC's NOCPRS and STRCPY)
         lda     (FAC_LAST-1)
-        jsr     STRINI
-        lda     DSCPTR
-        ldy     DSCPTR+1
-        sta     STRNG1
-        sty     STRNG1+1
-        jsr     MOVINS
+        jsr     o3_strcpy
         jsr     PUTNEW
 @unbind:
         ply                     ; the count

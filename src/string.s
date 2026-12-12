@@ -467,6 +467,17 @@ cat_mismatch:
 o3_caterr:
         jmp     ERROR
 
+; o3_strcpy — a copy of the string whose descriptor is at FAC_LAST-1 and
+; whose length is A, in new string space; its descriptor in FAC (STRINI),
+; DSCPTR = STRNG1 = the old descriptor's address. MID$= and FN results.
+o3_strcpy:
+        jsr     STRINI
+        lda     DSCPTR
+        ldy     DSCPTR+1
+        sta     STRNG1
+        sty     STRNG1+1
+        ; fall into MOVINS
+
 ; ----------------------------------------------------------------------------
 ; GET STRING DESCRIPTOR POINTED AT BY (STRNG1)
 ; AND MOVE DESCRIBED STRING TO (FRESPC)
@@ -867,8 +878,8 @@ OCT_FN:
 ; leading zeros (0 is "0"), at FOUTBUF, ending in a 0: HEX$, OCT$, and
 ; LIST's &H and &O constants. INDEX and DEST are changed.
 fout_base:
-        stz     INDEX           ; INDEX+1, INDEX, FAC_LAST-1, FAC_LAST:
-        stz     INDEX+1         ; the value, shifted so its top digit's
+        stz     INDEX           ; INDEX, FAC_LAST-1, FAC_LAST: the
+                                ; value, shifted so its top digit's
         ldx     #8              ; bits come out first: 16 bits as 4
         cpy     #4              ; digits of 4, or as 6 digits of 3
         beq     :+
@@ -1020,11 +1031,9 @@ MIDSTMT:
         jsr     PTRGET
         sta     FAC_LAST-1
         sty     FAC_LAST
-        jsr     CHKSTR
-        lda     FAC_LAST-1
+        jsr     CHKSTR          ; (A and Y kept)
         pha
-        lda     FAC_LAST
-        pha
+        phy
         ldy     #$02            ; its text below string space?
         lda     (FAC_LAST-1),y
         cmp     FRETOP+1
@@ -1036,12 +1045,7 @@ MIDSTMT:
         bcs     @in
 @copy:  lda     (FAC_LAST-1)
         beq     @in             ; a null string has no text
-        jsr     STRINI          ; FAC: a new string as long; DSCPTR: X$
-        lda     DSCPTR
-        sta     STRNG1
-        lda     DSCPTR+1
-        sta     STRNG1+1
-        jsr     MOVINS
+        jsr     o3_strcpy       ; FAC: a copy; DSCPTR: X$
         ldy     #$02
 :       lda     FAC,y
         sta     (DSCPTR),y
