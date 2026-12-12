@@ -37,9 +37,7 @@ RND:
         ldy     #>RNDSEED
         jsr     LOAD_FAC_FROM_YA
         txa
-        bne     :+
-        rts                     ; RND(0): the last number again
-:
+        beq     rnd_below1      ; RND(0): the last number again
         ; The sequence is Altair BASIC's: the product is not rounded
         ; before the add, nor the sum before the bytes are moved, and the
         ; seed is rounded half up (fp_sticky set: a half bit always counts
@@ -67,8 +65,20 @@ L3F01:
         sta     fp_sticky
         ldx     #<RNDSEED
         ldy     #>RNDSEED
-GOMOVMF:
-        jmp     STORE_FAC_AT_YX_ROUNDED
+        jsr     STORE_FAC_AT_YX_ROUNDED
+        ; The rounding can carry up to exactly 1 (decision "Maths audit
+        ; fixes"): RND then gives the largest single below 1, and the
+        ; seed stays 1, so the sequence is still Altair BASIC's.
+rnd_below1:
+        lda     FAC
+        cmp     #$81
+        bne     @rts            ; below 1 (a seed is never above)
+        dec     FAC
+        lda     #$FF
+        sta     FAC+1
+        sta     FAC+2
+        sta     FAC+3
+@rts:   rts
 
 .else
 

@@ -2,19 +2,20 @@
 
 SIN_COS_TAN_ATN:
 ; ----------------------------------------------------------------------------
-; SIN, COS AND TAN, AS GW-BASIC'S (MATH1.ASM, $SIN, $COS, $TAN AND RR):
-; the angle is reduced as a fraction of a circle, X * 1/(2*PI). A single
-; is multiplied by GW-BASIC's 56-bit constant $IN2PI, the product rounded
-; to 56 bits, as GW-BASIC's double product, so SIN(1E5) is the sine of
-; 100000 itself, COS of the single nearest PI/2 is not 0, and an X so big
-; that no fraction is left (1E18) gives SIN 0 and COS 1. A double (the D
-; builds, decision "Maths functions in double precision") is multiplied
-; by 128 bits of 1/(2*PI), the product kept whole. The fraction's quarter
-; of the circle sets the sign and folds it to 0 to 1/4, which is then
-; rounded to the precision in use for the series (Hart 3341, POLY_SIN;
-; a double's minimax POLY_SIN_D); below 2^-12 (a double's 2^-30) it is
-; just times 2*PI. SIN of X below 2^-10 (a double's 2^-27) is X. The
-; numbers are in mathfn.s's g_ primitives (see there).
+; SIN, COS AND TAN, by GW-BASIC's method (MATH1.ASM, $SIN, $COS, $TAN
+; AND RR), but correct (decision "Maths audit fixes"): the angle is
+; reduced as a fraction of a circle, X * 1/(2*PI), the product kept
+; whole. A single is multiplied by 80 bits of 1/(2*PI), so every single
+; below 2^48 is within about one step (SIN(1E5) is the sine of 100000
+; itself, COS of the single nearest PI/2 is not 0), about 1.5 steps below
+; 2^56; from 2^56 up no fraction is kept, so SIN is 0 and COS 1. A
+; double (the D builds, decision "Maths functions in double precision")
+; is multiplied by 128 bits. The fraction's quarter of the circle sets
+; the sign and folds it to 0 to 1/4, which is then rounded to the
+; precision in use for the series (Hart 3341, POLY_SIN; a double's
+; minimax POLY_SIN_D); below 2^-16 (a double's 2^-30) it is just times
+; 2*PI. SIN of X below 2^-12 (a double's 2^-27) is X. The numbers are in
+; mathfn.s's g_ primitives (see there).
 ; ----------------------------------------------------------------------------
 
 ; ----------------------------------------------------------------------------
@@ -28,7 +29,7 @@ COS:
 ; "SIN" FUNCTION
 ; ----------------------------------------------------------------------------
 SIN:
-        lda     #$77            ; X below 2^-10 (2^-27; or 0): X
+        lda     #$75            ; X below 2^-12 (2^-27; or 0): X
 .if DOUBLES
         bit     VALTYP
         bvc     :+
@@ -77,8 +78,8 @@ TAN:
 trig_reduce:
         sta     trig_add
         jsr     g_round
-        ldx     #MANTISSA_BYTES ; a single: 3 bytes by GW-BASIC's 7
-        ldy     #7
+        ldx     #MANTISSA_BYTES ; a single: 3 bytes by 10
+        ldy     #10
 .if DOUBLES
         bit     VALTYP
         bvc     :+
@@ -94,12 +95,6 @@ trig_reduce:
         sta     trig_lp
         dey                     ; the constant into trig_cc
 @const: lda     trig_c,y
-.if DOUBLES
-        cpx     #DMB
-        bne     :+
-        lda     trig_cd,y
-:
-.endif
         sta     trig_cc,y
         dey
         bpl     @const
@@ -141,35 +136,7 @@ trig_reduce:
         bpl     :-
 @next:  dec     trig_t
         bne     @mbit
-.if DOUBLES
-        bit     VALTYP
-        bvs     @shift          ; a double's product is kept whole
-.endif
-        ; A single's is rounded to 56 bits, as the double product: drop
-        ; the low 24 bits (the top bit set) or 23.
-        lda     #$80            ; the half to add, the bits to keep
-        ldx     #$00
-        bit     trig_p
-        bmi     :+
-        lsr     a
-        ldx     #$80
-:       clc
-        adc     trig_p+7
-        sta     trig_p+7
-        bcc     @mask
-        ldy     #6
-:       lda     trig_p,y
-        inc     a
-        sta     trig_p,y
-        bne     @mask
-        dey
-        bpl     :-
-@mask:  txa
-        and     trig_p+7
-        sta     trig_p+7
-        stz     trig_p+8
-        stz     trig_p+9
-@shift: ; X * 1/(2*PI) = P * 2^(e-$82-8P): the fraction is P moved
+        ; X * 1/(2*PI) = P * 2^(e-$82-8P): the fraction is P moved
         ; e-$82 places to the left (the whole part dropped), or right.
         lda     trig_lp
         asl     a
@@ -181,8 +148,16 @@ trig_reduce:
         sbc     #$82
         beq     @frac
         bcc     @right
-        cmp     trig_t
+.if DOUBLES
+        bit     VALTYP
+        bvs     :+
+.endif
+        cmp     #$B9-$82        ; a single from 2^56 up: no fraction
         bcs     @zero
+.if DOUBLES
+:       cmp     trig_t          ; a double: none past the product's end
+        bcs     @zero
+.endif
         tay
 @left:  jsr     trig_shl
         dey
@@ -261,7 +236,7 @@ trig_reduce:
 :       sta     fp_sticky
         stz     FACSIGN
         jsr     g_round
-        lda     #$74            ; small: times 2*PI
+        lda     #$71            ; below 2^-16: times 2*PI
 .if DOUBLES
         bit     VALTYP
         bvc     :+
@@ -293,14 +268,14 @@ trig_shl:
         bra     :-
 @rts:   rts
 
-; GW-BASIC's $IN2PI, 1/(2*PI), its 56 bits of mantissa, top first.
+; 1/(2*PI) to 80 bits, top first, for singles (GW-BASIC's $IN2PI is its
+; first 56, with a wrong last byte, $0B for $15); and to 128 bits for
+; doubles.
 trig_c:
-        .byte   $A2,$F9,$83,$6E,$4E,$44,$0B
-.if DOUBLES
-; 1/(2*PI) to 128 bits, top first, for doubles.
-trig_cd:
         .byte   $A2,$F9,$83,$6E,$4E,$44,$15,$29
-        .byte   $FC,$27,$57,$D1,$F5,$34,$DD,$C1
+        .byte   $FC,$27
+.if DOUBLES
+        .byte   $57,$D1,$F5,$34,$DD,$C1
 .endif
 
 ; ----------------------------------------------------------------------------
