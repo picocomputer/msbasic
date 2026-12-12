@@ -115,13 +115,14 @@ LET2:
         jsr     ROUND_FAC
         jsr     FRCINT          ; out of range: Overflow
 ; LETINT — the integer in FAC_LAST-1, FAC_LAST to the variable at FORPNT.
+; A, Y and the flags are changed (every caller goes on to CHRGOT, a
+; compare, or the next statement).
 LETINT:
-        ldy     #$00
-        lda     FAC_LAST-1
+        ldy     #$01
+:       lda     FAC_LAST-1,y
         sta     (FORPNT),y
-        iny
-        lda     FAC_LAST
-        sta     (FORPNT),y
+        dey
+        bpl     :-
         rts
 L2923:
 
@@ -187,13 +188,9 @@ L2963:
         sta     DSCPTR
         sty     DSCPTR+1
         jsr     FRETMS
-        ldy     #$00
-        lda     (DSCPTR),y
-        sta     (FORPNT),y
-        iny
-        lda     (DSCPTR),y
-        sta     (FORPNT),y
-        iny
-        lda     (DSCPTR),y
-        sta     (FORPNT),y
+        ldy     #$02                    ; the descriptor's 3 bytes (A, Y
+:       lda     (DSCPTR),y              ; and the flags changed: every
+        sta     (FORPNT),y              ; caller goes on to CHRGOT, pulls,
+        dey                             ; or the next statement)
+        bpl     :-
         rts
