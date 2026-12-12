@@ -217,7 +217,7 @@ open_go:
 :       lda     f_name                  ; the name's temporary goes now:
         ldy     f_name+1                ; nothing can make strings before
         jsr     FRETMP                  ; its bytes are pushed
-        sta     fs_len                  ; kept for open_oserr
+        sta     fs_len
         lda     INDEX
         sta     fs_ptr
         lda     INDEX+1
@@ -226,7 +226,7 @@ open_go:
         ldx     f_new_mode
         lda     open_flags-1,x
         jsr     ria_open
-        jcs     open_oserr
+        jcs     os_error
         ldx     f_new_num
         stx     f_cur
         sta     f_fd,x
@@ -303,32 +303,6 @@ open_fnum:
         jeq     fnum_bad
         stx     f_new_num
         rts
-
-; open_oserr — the OS refused the open. As GW-BASIC 3.23 words it: a
-; drive the OS doesn't have (ENODEV for a name drive_form calls a
-; drive's) is "Path not found", and any other device it doesn't have
-; "Bad file number"; a name to create in a directory that isn't there
-; (ENOENT) is "Path not found". The OS gives ENOENT for a missing file
-; and a missing directory alike, so for input both are "File not
-; found". The rest go through the errno table.
-open_oserr:
-        jsr     errno_low
-        cmp     #ERRNO_ENODEV
-        bne     @noent
-        jsr     drive_form              ; the name is still at fs_ptr
-        ldx     #ERR_PATHNF
-        bcs     os_raise
-        ldx     #ERR_BADFILENUM
-        bra     os_raise
-@noent: cmp     #ERRNO_ENOENT
-        jne     os_error
-        lda     f_new_mode
-        cmp     #FM_INPUT
-        jeq     os_error
-        ldx     #ERR_PATHNF
-os_raise:
-        ria_zxstack
-        jmp     ERROR
 
 ; ------------------------------------------------------------
 ; fnum_parse — [#]n at TXTPTR: X = n, 1 to 15, else "Bad file number"
@@ -2234,8 +2208,7 @@ fs_stat:
 
 ; ------------------------------------------------------------
 ; CHDIR path$, MKDIR path$ — the OS calls, nothing more: an OS error
-; goes through the errno table, as every command's does, but for
-; dir_oserr's.
+; goes through the errno table, as every command's does.
 ; ------------------------------------------------------------
 CHDIR:
         lda     #RIA_OP_CHDIR
@@ -2247,19 +2220,12 @@ MKDIR:
         jsr     fs_take
         pla
         jsr     fs_call
-        jcs     dir_oserr
+        jcs     os_error
         rts
 
-; dir_oserr — CHDIR, MKDIR or RMDIR failed: ENOENT, which here can only
-; be a directory that isn't there (CHDIR to a file is one too), is "Path
-; not found", as GW-BASIC 3.23 has it; else os_error.
-dir_oserr:
-        jsr     errno_low
-        cmp     #ERRNO_ENOENT
-        jne     os_error
 fs_pathnf:
         ldx     #ERR_PATHNF
-        jmp     os_raise
+        jmp     ERROR
 fs_badname:
         ldx     #ERR_BADNAME
         jmp     ERROR
@@ -2268,24 +2234,23 @@ fs_badname:
 ; RMDIR path$ — directories only: a file is "Path not found", as
 ; GW-BASIC 3.23 has it. The OS has one remove call for both, so the type
 ; is checked first; an OS error, the stat's or the remove's, goes through
-; dir_oserr.
+; the errno table.
 ; ------------------------------------------------------------
 RMDIR:
         jsr     fs_eval_end
         jsr     fs_take
         jsr     fs_stat
-        jcs     dir_oserr
+        jcs     os_error
         and     #FA_DIR
         beq     fs_pathnf
         lda     #RIA_OP_REMOVE
         jsr     fs_call
-        jcs     dir_oserr
+        jcs     os_error
         rts
 
 ; ------------------------------------------------------------
 ; NAME old$ AS new$ — the OS's rename, nothing more: an OS error goes
-; through the errno table, but for ENODEV (name_nodev). AS is matched
-; as letters.
+; through the errno table. AS is matched as letters.
 ; ------------------------------------------------------------
 NAME:
         jsr     fs_eval
@@ -2312,141 +2277,8 @@ NAME:
         jsr     fs_push
         lda     #RIA_OP_RENAME
         jsr     fs_op
-        bcc     :+
-        jsr     errno_low
-        cmp     #ERRNO_ENODEV
-        jne     os_error
-        bra     name_nodev
-:       rts
-
-; name_nodev — the rename failed with ENODEV, which the OS gives for a
-; name on a drive or device it doesn't have and for a new name on
-; another drive. A stat of each name, the old first, tells them apart,
-; as GW-BASIC 3.23 has it: the old name's drive not there is "Path not
-; found", the new name's "Path/File access error", a device either name
-; has that isn't a drive "Bad file name"; else the drives differ,
-; "Rename across disks". fs_len and fs_ptr are the new name, fs_len2
-; the old.
-name_nodev:
-        ria_zxstack
-        jsr     fs_swap
-        ldx     #ERR_PATHNF
-        jsr     name_drive
-        jsr     fs_swap
-        ldx     #ERR_ACCESS
-        jsr     name_drive
-        ldx     #ERR_RENAME
-        jmp     os_raise
-
-; name_drive — the error X when the name at fs_ptr is on a drive the OS
-; doesn't have, "Bad file name" when on another device it doesn't have;
-; else back.
-name_drive:
-        phx
-        jsr     fs_stat
-        plx
-        bcc     @rts                    ; fs_stat emptied the XSTACK
-        jsr     errno_low
-        cmp     #ERRNO_ENODEV
-        bne     @back
-        jsr     drive_form
-        bcs     @raise
-        ldx     #ERR_BADNAME
-@raise: jmp     os_raise
-@back:  ria_zxstack
-@rts:   rts
-
-; drive_form — C=1 when the name at fs_ptr (fs_len bytes) starts with a
-; drive's device name, before a ':' that comes before any '/' or '\':
-; one letter or digit (a Windows drive letter or a USB drive's short
-; name), MSC and a digit, FS or SAVE, in either case. Any other device
-; name isn't a drive. The OS says ENODEV for a drive and a device
-; alike; this tells them apart for the error number. X kept.
-drive_form:
-        phx
-        lda     fs_ptr
-        sta     INDEX
-        lda     fs_ptr+1
-        sta     INDEX+1
-        ldy     #0
-@scan:  cpy     fs_len
-        beq     @no
-        lda     (INDEX),y
-        cmp     #':'
-        beq     @colon
-        cmp     #'/'
-        beq     @no
-        cmp     #'\'
-        beq     @no
-        cpy     #4                      ; no drive's name is longer
-        bcs     @no
-        cmp     #'a'                    ; upper case
-        bcc     :+
-        cmp     #'z'+1
-        bcs     :+
-        and     #$DF
-:       sta     fs_tmp,y
-        iny
-        bra     @scan
-@colon: sty     fs_c                    ; the device name's length
-        cpy     #1
-        bne     @table
-        lda     fs_tmp                  ; one letter or digit
-        cmp     #'A'
-        bcc     @digit
-        cmp     #'Z'+1
-        bcs     @no
-        bra     @yes
-@digit: jsr     is_digit
-        bra     @done
-@table: ldx     #0
-@entry: ldy     #0
-@cmp:   lda     drive_names,x
-        cpy     fs_c
-        beq     @end
-        cmp     #'#'
-        beq     @dig
-        cmp     fs_tmp,y
-        bne     @next
-@ok:    inx
-        iny
-        bra     @cmp
-@dig:   lda     fs_tmp,y
-        jsr     is_digit
-        bcs     @ok
-        bra     @next
-@end:   cpy     #4                      ; the whole name matched: the
-        beq     @yes                    ; pattern must end here too
-        cmp     #0
-        beq     @yes
-@next:  txa                             ; the next 4-byte pattern
-        ora     #3
-        tax
-        inx
-        cpx     #drive_names_end - drive_names
-        bcc     @entry
-@no:    clc
-        bra     @done
-@yes:   sec
-@done:  plx
+        jcs     os_error
         rts
-
-; is_digit — C=1 when A is '0' to '9'.
-is_digit:
-        cmp     #'9'+1
-        bcs     :+
-        cmp     #'0'
-        rts
-:       clc
-        rts
-
-; Drive names longer than one character; '#' is a digit.
-drive_names:
-        .byte   "FS", 0, 0
-        .byte   "SAVE"
-        .byte   "MSC#"
-drive_names_end:
-        .byte   0                       ; @cmp reads one past at length 4
 
 ; fs_swap — swap the old and new names (C kept).
 fs_swap:
@@ -3202,17 +3034,6 @@ errno_error:
         ldx     errno_errors,y
 @raise: jmp     ERROR
 
-; errno_low — A = RIA_ERRNO when it is under 256, else $FF.
-errno_low:
-        lda     RIA_ERRNO
-        ldy     RIA_ERRNO+1
-        beq     :+
-        lda     #$FF
-:       rts
-
-ERRNO_ENOENT    = 1                     ; cc65's numbering
-ERRNO_ENODEV    = 4
-
 errno_errors:
         .byte   ERR_DEVIO               ; 0
         .byte   ERR_NOTFOUND            ; 1 ENOENT
@@ -3223,8 +3044,7 @@ errno_errors:
         .byte   ERR_FILEOPEN            ; 6 EBUSY
         .byte   ERR_BADNAME             ; 7 EINVAL
         .byte   ERR_DISKFULL            ; 8 ENOSPC
-        .byte   ERR_ACCESS              ; 9 EEXIST, and a directory not
-                                        ;  empty (GW-BASIC 3.23: 75)
+        .byte   ERR_FILEEXISTS          ; 9 EEXIST
         .byte   ERR_DEVIO               ; 10 EAGAIN
         .byte   ERR_DEVIO               ; 11 EIO
         .byte   ERR_DEVIO               ; 12 EINTR

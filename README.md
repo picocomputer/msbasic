@@ -349,12 +349,14 @@ traps them. `OPEN` checks, in GW-BASIC 3.23's order: file number 0
 ("Bad file number"), an empty name ("Bad file number"), a record length
 below 1 ("Illegal function call"), a file number above 15 ("Bad file
 number"), a record length above 255 ("Illegal function call"), then the
-file open already. A drive the OS doesn't have is "Path not found" and
-any other device it doesn't have "Bad file number"; a drive is a name
-of one letter or digit, `MSC0:` to `MSC9:`, `FS:` or `SAVE:`, as the
-Picocomputer's machines name them. A file to create in a directory that
-isn't there is "Path not found"; for input the OS can't tell a missing
-directory from a missing file, so both are "File not found".
+file open already. What the OS refuses after that is reported as the OS
+reports it, through one table of OS errors used by every command with
+no exceptions: not found is 53 "File not found", no such device 68
+"Device Unavailable", access denied 75 "Path/File access error",
+already exists 58 "File already exists", busy 55 "File already open",
+a bad name 64 "Bad file name", no space 61 "Disk full", too many open
+67 "Too many files", out of memory 7, a bad file handle 52, and any
+other 57 "Device I/O error".
 
 Random files work as in GW-BASIC. Each one open has a record buffer of
 its record length (default 128, 1 to 255), taken from the top of string
@@ -418,13 +420,9 @@ found". The OS has one call that removes files and directories, so
 `KILL` of a directory is "File not found" and `RMDIR` of a file "Path
 not found" before it is called, as in GW-BASIC 3.23. Otherwise `KILL`,
 `NAME`, `CHDIR`, `MKDIR` and `RMDIR` report what the OS reports, through
-the same table of OS errors as every other command, with GW-BASIC
-3.23's numbers: an existing name or a directory not empty is
-"Path/File access error"; a directory that isn't there, for `CHDIR`,
-`MKDIR` and `RMDIR`, is "Path not found"; `NAME` to another drive is
-"Rename across disks", but from a drive that isn't there "Path not
-found", to one "Path/File access error", and from or to another device
-that isn't there "Bad file name".
+the same table of OS errors as every other command, with no
+exceptions: a directory that isn't there is "File not found", as the OS
+says not found for both.
 
 `LOAD` and `SAVE` operate on plain ASCII — the same byte stream `LIST` emits — so program files are interchangeable with anything that produces text:
 

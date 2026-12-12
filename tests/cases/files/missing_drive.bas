@@ -1,8 +1,6 @@
-REM A drive that isn't there, as GW-BASIC 3.23: OPEN is Path not found
-REM (another device is Bad file number); NAME is Path not found for the
-REM old name, Path/File access error for the new; a device that isn't a
-REM drive is Bad file name; two drives that are there, Rename across disks.
-REM Q: is a drive name here and on GW; 9: and MSC9: are drive names here.
+REM A drive or device that isn't there: the OS says no such device,
+REM which is Device Unavailable through the one OS error table, for
+REM OPEN and NAME alike, whatever the name looks like.
 10 ON ERROR GOTO 900
 20 OPEN "O",3,"TTY:"
 30 OPEN "O",1,"F1":CLOSE 1

@@ -1,9 +1,9 @@
 Ok
 Ok
 Ok
-Path/File access error
+File already exists
 Ok
-Path not found
+File not found
 Ok
 Bad file name
 Ok
@@ -24,9 +24,9 @@ Ok
 SAVE:/one/two
      7 f.txt
 Ok
-Path not found
+File not found
 Ok
-Path not found
+File not found
 Ok
 Device Unavailable
 Ok
@@ -36,15 +36,15 @@ Ok
 in two
 Ok
 Ok
-Path/File access error
+File already exists
 Ok
-Path/File access error
-Ok
-Path not found
-Ok
-Ok
+File already exists
 Ok
 Path not found
+Ok
+Ok
+Ok
+File not found
 Ok
 Ok
 SAVE:/
