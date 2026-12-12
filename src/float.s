@@ -439,71 +439,6 @@ SHIFT_RIGHT5:
         rts
 
 ; ----------------------------------------------------------------------------
-CON_ONE:
-        .byte   $81,$00,$00,$00
-POLY_LOG:
-        .byte   $02
-        .byte   $80,$19,$56,$62
-        .byte   $80,$76,$22,$F3
-        .byte   $82,$38,$AA,$40
-CON_SQR_HALF:
-        .byte   $80,$35,$04,$F3
-CON_TWO:
-        .byte   $82,$00,$00,$00
-CON_LOG_TWO:
-        .byte   $80,$31,$72,$18
-
-; ----------------------------------------------------------------------------
-; "LOG" FUNCTION. LOGX: the same, the last product not rounded (X^Y keeps
-; its 8 bits more for EXP).
-; ----------------------------------------------------------------------------
-LOG:
-        jsr     LOGX
-        jmp     ROUND_FAC
-LOGX:
-        jsr     SIGN
-        beq     GIQ
-        bpl     LOG2
-GIQ:
-        jmp     IQERR
-LOG2:
-        ; LOG(X) = (e + LOG2(m)) * LN 2, for X = m * 2^e. As GW-BASIC's
-        ; LOG, m is taken from SQR(.5) up to SQR(2) and the series is in
-        ; t = (m-1)/(m+1), which is 0 for m = 1, so LOG(1) is exactly 0
-        ; (and 1^Y is 1). t is 1 - 2/(m+1).
-        lda     FAC
-        sbc     #$7F            ; C=0 from SIGN: e, for m from .5 to 1
-        pha
-        lda     #$80
-        sta     FAC
-        lda     #<CON_SQR_HALF
-        ldy     #>CON_SQR_HALF
-        jsr     FCOMP
-        bpl     :+              ; m >= SQR(.5)
-        inc     FAC             ; m*2, e-1
-        pla
-        dec     a
-        pha
-:       lda     #<CON_ONE
-        ldy     #>CON_ONE
-        jsr     FADD
-        lda     #<CON_TWO
-        ldy     #>CON_TWO
-        jsr     FDIV
-        lda     #<CON_ONE
-        ldy     #>CON_ONE
-        jsr     FSUB
-        lda     #<POLY_LOG
-        ldy     #>POLY_LOG
-        jsr     POLYNOMIAL_ODD
-        pla
-        jsr     ADDACCX
-        lda     #<CON_LOG_TWO
-        ldy     #>CON_LOG_TWO
-        jsr     LOAD_ARG_FROM_YA
-        jmp     FMULX
-
-; ----------------------------------------------------------------------------
 ; FAC = (Y,A) * FAC
 ; ----------------------------------------------------------------------------
 FMULT:
@@ -815,13 +750,6 @@ LOAD_FAC_FROM_YA:
         rts
 
 ; ----------------------------------------------------------------------------
-; ROUND FAC, STORE IN TEMP2
-; ----------------------------------------------------------------------------
-STORE_FAC_IN_TEMP2_ROUNDED:
-        ldx     #TEMP2
-        .byte   $2C
-
-; ----------------------------------------------------------------------------
 ; ROUND FAC, STORE IN TEMP1
 ; ----------------------------------------------------------------------------
 STORE_FAC_IN_TEMP1_ROUNDED:
@@ -837,14 +765,23 @@ SETFOR:
         ldy     FORPNT+1
 
 ; ----------------------------------------------------------------------------
-; ROUND FAC, AND STORE AT (Y,X)
+; ROUND FAC, AND STORE AT (Y,X). A 0 is four 0 bytes, whatever the
+; arithmetic left in FAC's mantissa (so MKS$ of any 0 is four zeros).
+; Returns A = FAC, Y = 0.
 ; ----------------------------------------------------------------------------
 STORE_FAC_AT_YX_ROUNDED:
         jsr     ROUND_FAC
         stx     INDEX
         sty     INDEX+1
         ldy     #MANTISSA_BYTES
-        lda     FAC+3
+        lda     FAC
+        bne     :+
+@zero:  sta     (INDEX),y
+        dey
+        bne     @zero
+        sta     (INDEX)
+        rts
+:       lda     FAC+3
         sta     (INDEX),y
         dey
         lda     FAC+2
@@ -1606,20 +1543,6 @@ fin_typ:                        ; VALTYP: what it was made
         rts
 
 ; ----------------------------------------------------------------------------
-; ADD (A) TO FAC, NOT ROUNDED (LOG).
-; ----------------------------------------------------------------------------
-ADDACCX:
-        pha
-        jsr     COPY_FAC_TO_ARG_ROUNDED
-        pla
-        jsr     FLOAT
-        lda     ARGSIGN
-        eor     FACSIGN
-        sta     SGNCPR
-        ldx     FAC
-        jmp     FADDX
-
-; ----------------------------------------------------------------------------
 ; var_fin_mode — X = FIN's mode for a variable of type A (VALTYP+1):
 ; FM_ODD for an integer, FM_DBL for a double, else FM_SNG. A, Y kept.
 ; ----------------------------------------------------------------------------
@@ -1982,179 +1905,6 @@ CON_HALF:
 C_ZERO = CON_HALF + 2
 
 ; ----------------------------------------------------------------------------
-; "SQR" FUNCTION
-; ----------------------------------------------------------------------------
-SQR:
-        jsr     COPY_FAC_TO_ARG_ROUNDED
-        lda     #<CON_HALF
-        ldy     #>CON_HALF
-        jsr     LOAD_FAC_FROM_YA
-
-; ----------------------------------------------------------------------------
-; EXPONENTIATION OPERATION
-;
-; ARG ^ FAC (Y = 0: 1)
-; ----------------------------------------------------------------------------
-FPWRT:
-        jeq     EXP
-        lda     ARG
-        bne     L3DD5
-        ; 0 ^ y: 0, but division by zero for y < 0, as Altair BASIC 4.0
-        ; and GW-BASIC both have it (GW-BASIC: positive "infinity").
-        bit     FACSIGN
-        bmi     :+
-        jmp     STA_IN_FAC_SIGN_AND_EXP
-:       stz     ARGSIGN
-        jmp     L3A02
-L3DD5:
-.if DIALECT = 5
-        lda     #$01            ; one overflow message at most, as
-        sta     ovf_mode        ; GW-BASIC's FPWR
-        jsr     L3DD6
-        stz     ovf_mode
-        rts
-L3DD6:
-.endif
-        ; As GW-BASIC's $FPWR (MATH1.ASM 2238-2398), ARG = X and FAC = Y,
-        ; neither 0. A whole |Y| under 32768 is worked out by multiplying
-        ; (XTON: Knuth's binary method), so 2^N and N^2 are exact; any
-        ; other by EXP(LOG(|X|)*|Y|), negated for X < 0 and Y odd. X < 0
-        ; and Y not whole, or |Y| 2^24 or more (too big to tell odd from
-        ; even), is Illegal function call. Y < 0 is 1/X^|Y|: an X^|Y| that
-        ; overflows on the way makes it 0 (2^-200, 10^-39: too close to
-        ; zero, where GW-BASIC 3.23's Overflow is its power routine failing
-        ; part-way), and one that comes to 0 is an overflow.
-        lda     ARGSIGN
-        sta     pw_xsign
-        lda     FACSIGN
-        sta     pw_ysign
-        stz     FACSIGN
-        ldx     #TEMP3          ; |Y|
-        ldy     #$00
-        jsr     STORE_FAC_AT_YX_ROUNDED
-        lda     FAC
-        cmp     #$98
-        bcc     @int
-        lda     FAC_LAST        ; 2^23 or more: whole, the units last
-        bra     @whole
-@int:   jsr     INT
-        lda     #TEMP3
-        ldy     #$00
-        jsr     FCOMP
-        bne     @frac
-        lda     FAC
-        cmp     #$90
-        bcc     @xton           ; whole and under 32768
-        lda     CHARAC
-@whole: sta     pw_odd          ; bit 0: Y is odd
-        bit     pw_xsign
-        bpl     @log
-        lda     TEMP3
-        cmp     #$99
-        bcc     @log
-        jmp     IQERR           ; X < 0, |Y| 2^24 or more
-@frac:  bit     pw_xsign
-        jmi     IQERR           ; X < 0, Y not whole
-        stz     pw_odd
-@log:   jsr     pw_arm
-        lda     #$00
-        jsr     MFA             ; |X|
-        jsr     LOGX            ; LOG(|X|)*|Y|, not rounded on the way,
-        lda     #TEMP3          ; as EXP keeps Y's 8 bits more
-        ldy     #$00
-        jsr     LOAD_ARG_FROM_YA
-        jsr     FMULX
-        jsr     EXP
-        jsr     pw_sign
-        bcc     @inv
-        jsr     NEGOP
-        bra     @inv
-@xton:  jsr     pw_arm
-        jsr     QINT            ; N = |Y|
-        lda     FAC_LAST
-        sta     pw_n
-        sta     pw_odd
-        lda     FAC_LAST-1
-        sta     pw_n+1
-        lda     ARGSIGN         ; Z = X
-        jsr     MFA
-        ldx     #<pw_z
-        ldy     #>pw_z
-        jsr     STORE_FAC_AT_YX_ROUNDED
-        lda     #<CON_ONE       ; R = 1
-        ldy     #>CON_ONE
-        jsr     LOAD_FAC_FROM_YA
-@mul:   lsr     pw_n+1          ; N = N/2; was it odd: R = R*Z
-        ror     pw_n
-        bcc     :+
-        lda     #<pw_z
-        ldy     #>pw_z
-        jsr     FMULT           ; to single, each time, as GW-BASIC's
-:       lda     pw_n
-        ora     pw_n+1
-        beq     @inv
-        ldx     #<pw_r          ; Z = Z*Z
-        ldy     #>pw_r
-        jsr     STORE_FAC_AT_YX_ROUNDED
-        lda     #<pw_z
-        ldy     #>pw_z
-        jsr     LOAD_FAC_FROM_YA
-        lda     #<pw_z
-        ldy     #>pw_z
-        jsr     FMULT
-        ldx     #<pw_z
-        ldy     #>pw_z
-        jsr     STORE_FAC_AT_YX_ROUNDED
-        lda     #<pw_r
-        ldy     #>pw_r
-        jsr     LOAD_FAC_FROM_YA
-        bra     @mul
-@inv:   stz     pw_sp
-        bit     pw_ysign
-        bpl     @rts
-        lda     FAC
-        beq     @under
-        lda     #<CON_ONE       ; 1/X^|Y|
-        ldy     #>CON_ONE
-        jmp     FDIV
-@under: lda     #$00            ; X^|Y| came to 0: overflow, signed as
-        jsr     pw_sign         ; X^Y would be
-        bcc     :+
-        lda     #$FF
-:       sta     FACSIGN
-        jmp     OVERFLOW
-@rts:   rts
-
-; pw_arm — for Y < 0, an overflow from here on (OVERFLOW) returns 0 from
-; the routine that called pw_arm, at once, with no message or error.
-pw_arm:
-        bit     pw_ysign
-        bpl     :+
-        tsx
-        inx
-        inx
-        stx     pw_sp
-:       rts
-
-; pw_sign — C=1 when X^Y is negative: X < 0 and Y odd. A kept.
-pw_sign:
-        pha
-        clc
-        bit     pw_xsign
-        bpl     :+
-        lda     pw_odd
-        lsr     a               ; bit 0: odd
-:       pla
-        rts
-
-pw_xsign:       .byte   0
-pw_ysign:       .byte   0
-pw_odd:         .byte   0
-pw_n:           .word   0
-pw_z:           .res    BYTES_FP
-pw_r:           .res    BYTES_FP
-
-; ----------------------------------------------------------------------------
 ; NEGATE VALUE IN FAC
 ; ----------------------------------------------------------------------------
 NEGOP:
@@ -2164,149 +1914,4 @@ NEGOP:
         eor     #$FF
         sta     FACSIGN
 L3E0F:
-        rts
-
-; ----------------------------------------------------------------------------
-CON_LOG_E:
-        .byte   $81,$38,$AA,$3B
-; 2^Z for Z from 0 to 1: Hart #1302, GW-BASIC's $EXPCN (MATH1.ASM).
-POLY_EXP:
-        .byte   $06
-        .byte   $74,$59,$88,$7C         ; .00020745577403
-        .byte   $77,$26,$97,$E0         ; .00127100574569
-        .byte   $7A,$1E,$1D,$C4         ; .00965065093202
-        .byte   $7C,$63,$50,$5E         ; .05549656508324
-        .byte   $7E,$75,$FE,$1A         ; .24022713817633
-        .byte   $80,$31,$72,$18         ; .69314717213716
-        .byte   $81,$00,$00,$00         ; 1
-
-; ----------------------------------------------------------------------------
-; "EXP" FUNCTION
-;
-; FAC = E ^ FAC = 2^Y, Y = FAC * LOG2(E): 2^INT(Y) times 2^(Y-INT(Y)) by
-; POLY_EXP. Y is kept with its extension byte, not rounded, so the
-; fraction has those 8 bits more.
-; ----------------------------------------------------------------------------
-EXP:
-        lda     #<CON_LOG_E
-        ldy     #>CON_LOG_E
-        jsr     LOAD_ARG_FROM_YA
-        jsr     FMULX
-        lda     FACEXTENSION
-        adc     #$50
-        bcc     L3E4E
-        jsr     INCREMENT_MANTISSA
-L3E4E:
-        sta     ARGEXTENSION
-        jsr     MAF
-        lda     FAC
-        cmp     #$88
-        bcc     L3E5C
-L3E59:
-        jsr     OUTOFRNG
-L3E5C:
-        jsr     INT
-        lda     CHARAC
-        clc
-        adc     #$81
-        beq     L3E59
-        sec
-        sbc     #$01
-        pha
-        ldx     #BYTES_FP-1
-L3E6C:
-        lda     ARG,x
-        ldy     FAC,x
-        sta     FAC,x
-        sty     ARG,x
-        dex
-        bpl     L3E6C
-        lda     ARGSIGN
-        ldy     FACSIGN
-        sta     FACSIGN
-        sty     ARGSIGN
-        lda     ARGEXTENSION
-        sta     FACEXTENSION
-        jsr     FSUBT
-        jsr     NEGOP
-        lda     #<POLY_EXP
-        ldy     #>POLY_EXP
-        jsr     POLYNOMIAL
-        lda     #$00
-        sta     SGNCPR
-        pla
-        jsr     ADD_EXPONENTS1
-        rts
-
-; ----------------------------------------------------------------------------
-; ODD POLYNOMIAL SUBROUTINE
-;
-; F(X) = X * P(X^2)
-;
-; WHERE:  X IS VALUE IN FAC
-;    Y,A POINTS AT COEFFICIENT TABLE
-;    FIRST BYTE OF COEFF. TABLE IS N
-;    COEFFICIENTS FOLLOW, HIGHEST POWER FIRST
-;
-; P(X^2) COMPUTED USING NORMAL POLYNOMIAL SUBROUTINE
-; ----------------------------------------------------------------------------
-POLYNOMIAL_ODD:
-        sta     STRNG2
-        sty     STRNG2+1
-        jsr     STORE_FAC_IN_TEMP1_ROUNDED
-        lda     #TEMP1X
-        jsr     FMULT
-        jsr     SERMAIN
-        lda     #TEMP1X
-        ldy     #$00
-        jmp     FMULT
-
-; ----------------------------------------------------------------------------
-; NORMAL POLYNOMIAL SUBROUTINE
-;
-; P(X) = C(0)*X^N + C(1)*X^(N-1) + ... + C(N)
-;
-; WHERE:  X IS VALUE IN FAC
-;    Y,A POINTS AT COEFFICIENT TABLE
-;    FIRST BYTE OF COEFF. TABLE IS N
-;    COEFFICIENTS FOLLOW, HIGHEST POWER FIRST
-; ----------------------------------------------------------------------------
-POLYNOMIAL:
-        sta     STRNG2
-        sty     STRNG2+1
-        jsr     SERMAIN
-        jmp     ROUND_FAC
-; SERMAIN — P(FAC), STRNG2 at the table, not rounded at the end: the sums
-; and products keep their 8 bits more all the way (POLYNOMIAL_ODD's
-; last product too).
-SERMAIN:
-        jsr     STORE_FAC_IN_TEMP2_ROUNDED
-        lda     (STRNG2),y
-        sta     SERLEN
-        ldy     STRNG2
-        iny
-        tya
-        bne     L3EBA
-        inc     STRNG2+1
-L3EBA:
-        sta     STRNG2
-        ldy     STRNG2+1
-L3EBE:
-        jsr     LOAD_ARG_FROM_YA
-        jsr     FMULX
-        lda     STRNG2
-        ldy     STRNG2+1
-        clc
-        adc     #BYTES_FP
-        bcc     L3ECB
-        iny
-L3ECB:
-        sta     STRNG2
-        sty     STRNG2+1
-        jsr     LOAD_ARG_FROM_YA
-        jsr     FADDX
-        lda     #TEMP2
-        ldy     #$00
-        dec     SERLEN
-        bne     L3EBE
         rts

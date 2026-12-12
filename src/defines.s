@@ -22,7 +22,10 @@ STACK_TOP           := $FF
 ; the deepest non-re-gated sub-tree fits before the next gate fires.
 ; Audited deepest chain: FRMEVL -> ^ -> LOG -> POLYNOMIAL_ODD ->
 ; SERMAIN -> FMULT -> LOAD_ARG_FROM_YA, 24 bytes from gate; FRMEVL's
-; 2*N=2 covers the first two, so S>=22 suffices. Plus a handful for
+; 2*N=2 covers the first two, so S>=22 suffices. The maths functions'
+; g_ layer (mathfn.s) keeps that depth: LOGX -> g_polyodd -> g_sermain
+; -> g_lda, which jumps to LOAD_ARG_FROM_YA; in the D builds a double's
+; dload_arg -> dload pushes one byte more (25). Plus a handful for
 ; when we forget to check this with a future change.
 SPACE_FOR_GOSUB     := $20
 

@@ -740,11 +740,12 @@ L2DEF:
         tay
 L2DF4:
 .if DOUBLES
-        ; A double argument: INT, ABS, FIX, CDBL, STR$ and MKD$ take it
-        ; as it is; SQR to ATN, CSNG and MKS$ the nearest single; the
-        ; rest, which want a whole number, a single rounded to odd, so
-        ; theirs is the double's (FRCSNG, FRCSNGI).
-        cpy     #<(TOKEN_SQR*2)
+        ; A double argument: INT, ABS, FIX, CDBL, STR$, MKD$ and SQR to
+        ; ATN take it as it is (decision "Maths functions in double
+        ; precision"); CSNG and MKS$ the nearest single; the rest, which
+        ; want a whole number, a single rounded to odd, so theirs is the
+        ; double's (FRCSNG, FRCSNGI).
+        cpy     #<(TOKEN_CSNG*2)
         bcc     @keep
         cpy     #<(TOKEN_SGN*2)
         bcs     @odd

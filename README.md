@@ -199,12 +199,21 @@ halfway between two singles the even one, as IEEE 754 has it (so
 single is 0, with no message or error. `X^Y` with a whole
 `Y` of -32767 to 32767 is worked out by multiplying, so `N^2` is `N*N`
 and `2^23` is 8388608 exactly; other powers are `EXP(LOG(X)*Y)`. A
-negative `X` with a `Y` that is not whole, or of 2^24 or more, is
-"Illegal function call". A negative `Y` is `1/X^-Y`, and when `X^-Y` is
-too big for a number the answer is 0 (`2^-200`, `10^-39`), where
-GW-BASIC 3.23 says "Overflow". `LOG(1)` is exactly 0. `EXP` uses
-GW-BASIC's coefficients (Hart 1302) and `ATN` GW-BASIC's method (a
-`SQR(3)` step above `TAN(PI/12)`, then Hart 4940). `SIN`, `COS` and `TAN`
+negative `X` with a `Y` that is not whole, or of 2^24 or more (a
+double's 2^56), is "Illegal function call". A negative `Y` is `1/X^-Y`,
+and when `X^-Y` is too big for a number the answer is 0 (`2^-200`,
+`10^-39`), where GW-BASIC 3.23 says "Overflow".
+
+`SQR`, `LOG` and `EXP` give the true value to within about one step in
+the last bit, singles and doubles alike, which is better than GW-BASIC.
+`SQR` works the root out bit by bit, exactly, and rounds it to the
+nearest, so a perfect square gives its root exactly (`SQR(26569)` is
+163). `LOG` works out `(m-1)/(m+1)` directly, so nothing is lost near 1
+(`LOG(1.001)` is 9.995471E-04, and `LOG(1)` is exactly 0), and `EXP`
+takes the whole multiples of LN 2 off exactly, so its error does not
+grow with `X`; both use a split LN 2. `EXP` uses GW-BASIC's coefficients
+(Hart 1302) for singles and `ATN` GW-BASIC's method (a `SQR(3)` step
+above `TAN(PI/12)`, then Hart 4940). `SIN`, `COS` and `TAN`
 reduce their argument with a 56-bit 2*PI, so `SIN(1E5)` is the sine of
 100000 itself and `COS` of the single nearest PI/2 is about -4.37E-08,
 not 0.
@@ -301,9 +310,13 @@ a constant of more than 7 digits, with a `D` exponent or a `#` after it
 is one, with the singles' rules: the nearest double, halfway to the
 even one, too close to zero is 0, too big is Overflow. A single used
 with a double is exactly the same number (`.1!+0#` is
-.1000000014901161). `^` and `SQR`, `LOG`, `EXP`, `SIN`, `COS`, `TAN`,
-`ATN` take singles and give singles, as GW-BASIC's do without its `/D`
-switch; `INT`, `FIX` and `ABS` keep a double, `CSNG` makes the nearest
+.1000000014901161). `^` works in doubles when either side is one, and
+`SQR`, `LOG`, `EXP`, `SIN`, `COS`, `TAN` and `ATN` work in doubles on a
+double and give a double, as GW-BASIC's do with its `/D` switch, by the
+same methods as for singles (a single still gets a single, the same as
+in the S builds): `SIN`, `COS` and `TAN` reduce a double with 128 bits
+of 1/(2*PI), so `SIN(1D5)` is right to the last digit. `INT`, `FIX`
+and `ABS` keep a double, `CSNG` makes the nearest
 single, and anything that wants a whole number (`CINT`, a subscript,
 `AND`, `MOD`, `CHR$`, an integer variable, ...) takes the double's own
 value (`CINT(2.4999999999#)` is 2). `MKD$` and `CVD` are 8 bytes of
@@ -493,7 +506,8 @@ even when the `GET` or `PUT` then fails, as in GW-BASIC. A `LET` or `INPUT` into
 variable moves it out of the buffer, and closing the file empties the
 variables fielded into it. `MKI$` and `CVI` use two bytes, low byte
 first; `MKS$` and `CVS` use the 4-byte Microsoft Binary Format that
-GW-BASIC files hold. `MKI$` rounds, as GW-BASIC's `CINT` does
+GW-BASIC files hold. `MKS$` (and `MKD$`) of any 0, also one that
+arithmetic gives, is all zero bytes. `MKI$` rounds, as GW-BASIC's `CINT` does
 ("Overflow" outside -32768 to 32767). `PRINT #` and `WRITE #` on a
 random file write into its record buffer, and `INPUT #` and `LINE INPUT
 #` read from it, at one position that `OPEN`, `GET` and `PUT` set to the

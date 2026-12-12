@@ -115,7 +115,7 @@
 ; Functions: $FF, then a token byte from $80. UNARY reads one argument
 ; in parentheses up to LEFT$, a string and a number from LEFT$ to MID$.
 ; In the D builds UNARY gives a double argument as it is to INT up to
-; MKD$, the nearest single to SQR up to MKS$, and to the rest from SGN
+; ATN, the nearest single to CSNG and MKS$, and to the rest from SGN
 ; a single rounded to odd (FRCSNGI): keep the groups together. CDBL,
 ; MKD$ and CVD are a Syntax error in the S builds, which have no
 ; doubles, so a type-in that uses them stops.
@@ -137,14 +137,14 @@
 .else
         keyword_fn "MKD$", SYNERR
 .endif
-        keyword_fn "SQR", SQR, TOKEN_SQR
+        keyword_fn "SQR", SQR
         keyword_fn "LOG", LOG
         keyword_fn "EXP", EXP
         keyword_fn "COS", COS
         keyword_fn "SIN", SIN
         keyword_fn "TAN", TAN
         keyword_fn "ATN", ATN
-        keyword_fn "CSNG", CSNG_FN
+        keyword_fn "CSNG", CSNG_FN, TOKEN_CSNG
         keyword_fn "MKS$", MKS_FN
         keyword_fn "SGN", SGN, TOKEN_SGN
         keyword_fn "FRE", FRE

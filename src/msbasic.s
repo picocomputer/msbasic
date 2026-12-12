@@ -42,6 +42,7 @@
 .include "double.s"
 .endif
 .include "numout.s"
+.include "mathfn.s"
 .include "rnd.s"
 .include "trig.s"
 .include "init.s"
