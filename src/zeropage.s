@@ -90,8 +90,9 @@ TEMPST:        .res 3*NUMTMP
 ; passes their addresses in X (iabs, the integer \ and *).
 INDEX:         .res 2
 DEST:          .res 2
-; RESULT: FMULT's and FDIV's product or quotient mantissa (3 bytes, the
-; 4th is the D builds' and eval.s's), and eval.s's integer remainder.
+; RESULT: the S builds' FMULX and FDIVX product or quotient mantissa (3
+; bytes; the D builds use DRES), eval.s's integer product (4 bytes) and
+; remainder, array.s's subscript size.
 ; SHIFT_RIGHT1 shifts RESULT..RESULT+2 as 1,x..3,x with X = RESULT-1, so
 ; the byte before RESULT is the "exponent" slot of that call: never
 ; written by it (SHIFT_RIGHT touches 1,x to 3,x only).
@@ -195,7 +196,10 @@ pw_sp:         .res 1   ; X^Y: the SP OVERFLOW unwinds to (pw_arm, an
 
 ARGTYP:        .res 1   ; the left operand's VALTYP, with ARG (eval.s)
 .if DOUBLES
-DRES:          .res BYTES_DBL ; a double product or quotient (double.s)
+DRES:          .res BYTES_DBL-1 ; a product or quotient's mantissa
+                                ; (double.s, both sizes)
+fp_l:          .res 1   ; the mantissa bytes of the arithmetic under way:
+                        ; 3 single, 7 double (double.s; every entry sets it)
 .endif
 
 tty_fd:        .res 1   ; fd for RP6502 tty: device

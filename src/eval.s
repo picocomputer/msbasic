@@ -1235,8 +1235,10 @@ op_flt:
         beq     @dbl
 .endif
         lda     FAC             ; FLAG: Z from FAC, which FADDT, FSUBT,
-        clc                     ; FMULTT and FDIVT (float.s) need on
-        rts                     ; entry; clc keeps it (op_add's jcc)
+        clc                     ; FMULTT and FDIVT need on entry in the
+        rts                     ; S builds (float.s; the D builds'
+                                ; double.s ones do not); clc keeps it
+                                ; (op_add's jcc)
 .if DOUBLES
 @dbl:   jsr     CDBLF
         jsr     arg_dbl
