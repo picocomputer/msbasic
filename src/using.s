@@ -72,9 +72,6 @@ pu_x:           .byte   0       ; E form: the exponent
 pu_neg:         .byte   0       ; bit 7: the number is negative
 pu_k:           .res    2
 pu_nd:          .byte   0       ; the number's digits: 7, or 16
-.if DOUBLES
-pu_dbl:         .byte   0       ; bit 7: the number is a double
-.endif
 PU_BUF = 32
 pu_buf:         .res    PU_BUF  ; the part before the point, built back
                                 ; from its end
@@ -413,12 +410,10 @@ pu_number:
         stz     no_type
         stz     no_lst          ; (not LIST's)
 .if DOUBLES
-        stz     pu_dbl
         ldx     VALTYP
         cpx     #VT_DBL
         bne     :+
-        stx     no_type
-        dec     pu_dbl
+        stx     no_type         ; (no_type: a double, for o2_enn too)
         lda     #16
 :
 .endif
@@ -452,8 +447,8 @@ pu_number:
         lsr     a
         bcs     @scale          ; E form
 .if DOUBLES
-        bit     pu_dbl
-        bpl     :+
+        bit     no_type         ; (VT_DBL, bit 6)
+        bvc     :+
         lda     #<DCON_1E16     ; (a double against a double's 10^16)
         ldy     #>DCON_1E16
         jsr     dload_arg
@@ -470,15 +465,7 @@ pu_number:
         lda     pu_neg
         sta     FACSIGN
         jsr     FOUTV
-        sta     INDEX
-        sty     INDEX+1
-        ldy     #0
-:       lda     (INDEX),y
-        beq     @rts
-        jsr     OUTDO
-        iny
-        bra     :-
-@rts:   rts
+        jmp     o2_prfb
 
 @scale: lda     FAC
         jeq     @zero
@@ -784,44 +771,30 @@ pu_number:
         iny
         dex
         bne     :-
-@ex:    lda     pu_flags        ; E+nn (a double's D+nn)
-        lsr     a
+@ex:    lda     pu_flags        ; E+nn (a double's D+nn: no_type), as
+        lsr     a               ; PRINT has it
         bcc     @tr
-        lda     #'E'
-.if DOUBLES
-        bit     pu_dbl
-        bpl     :+
-        lda     #'D'
-:
-.endif
-        jsr     OUTDO
-        ldx     #'+'
+        stz     dfo_y
         lda     pu_x
-        bpl     :+
-        ldx     #'-'
-        eor     #$FF
-        inc     a
-:       pha
-        txa
-        jsr     OUTDO
-        pla
-        ldx     #'0'-1
-        sec
-:       inx
-        sbc     #10
-        bcs     :-
-        adc     #'0'+10
-        pha
-        txa
-        jsr     OUTDO
-        pla
-        jsr     OUTDO
+        jsr     o2_enn
+        jsr     o2_prfb
 @tr:    lda     pu_flags        ; a sign after
         and     #$04
         beq     :+
         lda     pu_sign
         jmp     OUTDO
 :       rts
+
+; o2_prfb — print FOUTBUF+1 to FOUTBUF+dfo_y, numout's text (dfo_y 1 or
+; more). OUTDO keeps X.
+o2_prfb:
+        ldx     #0
+:       inx
+        lda     FOUTBUF,x
+        jsr     OUTDO
+        cpx     dfo_y
+        bne     :-
+        rts
 
 ; pu_over — compare the length of pu_buf from X with pu_e: C=1 longer,
 ; Z=1 the same. X kept.
