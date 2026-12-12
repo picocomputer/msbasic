@@ -26,8 +26,37 @@ load:
         .assert * = SYS_LOADER, error, "the loader must start at SYS_LOADER"
         sta     getc+1                  ; the label's pointer
         stx     getc+2
-        jsr     open_asset
-        bcc     :+
+        ; Open ROM:dialect-<label>.bin read-only. C=1 on failure, or for a
+        ; label that is empty or longer than SYS_LABEL_MAX.
+        ldy     #$FF
+@len:   iny
+        cpy     #SYS_LABEL_MAX+1
+        bcs     @fail
+        jsr     getc
+        bne     @len
+        tya
+        beq     @fail
+        ; The path goes on the XSTACK last byte first: path, from its end,
+        ; with the label (Y bytes) where path has its 0.
+        ldx     #path_len-1
+        bra     @path
+@lab:   dey                             ; the label, from its end; Y = 0
+        jsr     getc                    ; after it, and on to @next
+        sta     RIA_XSTACK
+        tya
+        bne     @lab
+@next:  dex
+        bmi     @open
+@path:  lda     path,x
+        beq     @lab                    ; the label's place
+        sta     RIA_XSTACK
+        bra     @next
+@open:  lda     #O_RDONLY
+        sta     RIA_A
+        lda     #RIA_OP_OPEN
+        jsr     call
+        bpl     :+                      ; N: RIA_SPIN's (its LDX): failed
+@fail:  sec
         rts
 :       sta     fd
         lda     #2                      ; count = 2, one byte: fits signed
@@ -102,45 +131,6 @@ fatal:
         sta     RIA_OP
 :       bra     :-
 
-; ------------------------------------------------------------
-; open_asset: opens ROM:dialect-<label>.bin read-only, the label at the
-; pointer getc reads through. C=0, A=fd on success. C=1 on failure, or for
-; a label that is empty or longer than SYS_LABEL_MAX.
-; ------------------------------------------------------------
-open_asset:
-        ldy     #$FF
-@len:   iny
-        cpy     #SYS_LABEL_MAX+1
-        bcs     @fail
-        jsr     getc
-        bne     @len
-        tya
-        beq     @fail
-        ldx     #suffix_len-1           ; the path goes on from its end
-@suf:   lda     suffix,x
-        sta     RIA_XSTACK
-        dex
-        bpl     @suf
-@lab:   dey
-        jsr     getc
-        sta     RIA_XSTACK
-        tya
-        bne     @lab
-        ldx     #prefix_len-1
-@pre:   lda     prefix,x
-        sta     RIA_XSTACK
-        dex
-        bpl     @pre
-        lda     #O_RDONLY
-        sta     RIA_A
-        lda     #RIA_OP_OPEN
-        jsr     call
-        bmi     @fail
-        clc
-        rts
-@fail:  sec
-        rts
-
 getc:   lda     $FFFF,y                 ; operand set by load
         rts
 
@@ -158,10 +148,8 @@ callx:  sta     RIA_A
 call:   sta     RIA_OP                  ; start an API call and wait for it
         jmp     RIA_SPIN
 
-prefix: .byte   "ROM:dialect-"
-prefix_len = * - prefix
-suffix: .byte   ".bin"
-suffix_len = * - suffix
+path:   .byte   "ROM:dialect-", 0, ".bin"  ; 0: the label goes there
+path_len = * - path
 
 fd:     .byte   0
 
