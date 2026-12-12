@@ -787,33 +787,34 @@ SETFOR:
 ; ----------------------------------------------------------------------------
 ; ROUND FAC, AND STORE AT (Y,X). A 0 is four 0 bytes, whatever the
 ; arithmetic left in FAC's mantissa (so MKS$ of any 0 is four zeros).
-; Returns A = FAC, Y = 0.
+; Returns A = FAC, Y = 0, and the flags of lda FAC (FAC = 0: Z=1, N=0).
+; o1_pack — FAC packed at INDEX, Y = its last byte: 3, or a double's 7
+; (dstore); the same returns.
 ; ----------------------------------------------------------------------------
 STORE_FAC_AT_YX_ROUNDED:
         jsr     ROUND_FAC
         stx     INDEX
         sty     INDEX+1
         ldy     #MANTISSA_BYTES
+o1_pack:
         lda     FAC
-        bne     :+
+        bne     @byte
 @zero:  sta     (INDEX),y
         dey
-        bne     @zero
-        sta     (INDEX)
+        bpl     @zero
+        iny                     ; Y = 0, Z=1 N=0
         rts
-:       lda     FAC+3
-        sta     (INDEX),y
-        dey
-        lda     FAC+2
-        sta     (INDEX),y
-        dey
+@byte:  lda     FAC,y           ; the mantissa from the end; the first
+        cpy     #1              ; byte with the sign in its top bit
+        bne     :+
         lda     FACSIGN
         ora     #$7F
         and     FAC+1
-        sta     (INDEX),y
+:       sta     (INDEX),y
         dey
+        bne     @byte
         lda     FAC
-        sta     (INDEX),y
+        sta     (INDEX)
         rts
 
 ; ----------------------------------------------------------------------------

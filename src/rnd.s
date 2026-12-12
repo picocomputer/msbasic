@@ -263,12 +263,11 @@ rnd_bytes:
 
 ; rnd_step — X = (X*214013 + 2531011) mod 2^24.
 rnd_step:
-        lda     RNDSEED
-        sta     ARG+1
-        lda     RNDSEED+1
-        sta     ARG+2
-        lda     RNDSEED+2
-        sta     ARG+3
+        ldx     #2
+:       lda     RNDSEED,x
+        sta     ARG+1,x
+        dex
+        bpl     :-
         ldx     #rnd_k_mul - rnd_k
         jsr     rnd_mul
         clc

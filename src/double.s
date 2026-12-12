@@ -141,30 +141,14 @@ dload:
 @rts:   rts
 
 ; ----------------------------------------------------------------------------
-; dstore — FAC, a rounded double, packed at (Y,X); 0 is 8 zeros.
+; dstore — FAC, a rounded double, packed at (Y,X); 0 is 8 zeros. Returns
+; A = FAC, Y = 0 (float.s o1_pack; no caller reads Y or the flags).
 ; ----------------------------------------------------------------------------
 dstore:
         stx     INDEX
         sty     INDEX+1
         ldy     #BYTES_DBL-1
-        lda     FAC
-        beq     @zero
-:       lda     FAC,y
-        sta     (INDEX),y
-        dey
-        bne     :-
-        lda     FACSIGN
-        ora     #$7F
-        and     FAC+1
-        ldy     #1
-        sta     (INDEX),y
-        lda     FAC
-        sta     (INDEX)
-        rts
-@zero:  sta     (INDEX),y
-        dey
-        bpl     @zero
-        rts
+        jmp     o1_pack
 
 ; ----------------------------------------------------------------------------
 ; dround — FAC rounded to 56 bits by FACEXTENSION and fp_sticky, as
