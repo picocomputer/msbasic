@@ -1,3 +1,4 @@
+#! extras
 #! file N.BAS escapes
 80 PRINT "A B":GOTO  10:X=1 2
 #! endfile

@@ -1,6 +1,7 @@
 ; The keywords and their tokens (macros.s has the layout and the
 ; rules). Token numbers live only in memory: SAVE writes text, so each
-; build numbers its own. The tokenizer takes the first name that
+; build numbers its own (the EXTRAS keywords PEEK, POKE and AUTO shift
+; the tokens after them, harmlessly). The tokenizer takes the first name that
 ; matches, so a keyword comes before any shorter keyword that begins it
 ; (kw_order checks).
 ; Size: compressing the keyword names (and error.s's texts) is a
@@ -40,7 +41,9 @@
         keyword_rts "DEFDBL", SYNERR
 .endif
         keyword_rts "DEF", DEF
-        keyword_rts "POKE", POKE
+.if EXTRAS
+        keyword_rts "POKE", POKE                ; EXTRAS (poke.s)
+.endif
         keyword_rts "PRINT", PRINT, TOKEN_PRINT
         keyword_rts "LIST", LIST, TOKEN_LIST
         keyword_rts "CLEAR", CLEAR
@@ -76,7 +79,9 @@
         keyword_rts "ERASE", ERASE
         ; Program commands (typed.s): statements, in a program too, as
         ; GW-BASIC 3.23 has them (decision 151 item 12).
-        keyword_rts "AUTO", AUTO, TOKEN_AUTO
+.if EXTRAS
+        keyword_rts "AUTO", AUTO, TOKEN_AUTO    ; EXTRAS
+.endif
         keyword_rts "RENUM", RENUM, TOKEN_RENUM
         keyword_rts "DELETE", DELETE, TOKEN_DELETE
         keyword_rts "CONT", CONT
@@ -152,7 +157,9 @@
         keyword_fn "SGN", SGN, TOKEN_SGN
         keyword_fn "FRE", FRE, TOKEN_FRE
         keyword_fn "POS", POS, TOKEN_POS
-        keyword_fn "PEEK", PEEK
+.if EXTRAS
+        keyword_fn "PEEK", PEEK                 ; EXTRAS (poke.s)
+.endif
         keyword_fn "LEN", LEN, TOKEN_LEN
         keyword_fn "VAL", VAL
         keyword_fn "ASC", ASC, TOKEN_ASC

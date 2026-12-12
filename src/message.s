@@ -4,6 +4,12 @@
 ; 10", "OK", "BREAK IN 10". Dialect 5 prints them as GW-BASIC does:
 ; "Syntax error in 10", "Ok", "Break in 10". Each starts a new line only
 ; when the cursor is not in column 0 already (CRDONZ), as both do.
+;
+; msgs to msgs_end: the messages printed by msg_out (print.s), A = the
+; message's offset from msgs (lda #name-msgs, jsr msg_out: 5 bytes where
+; lda #<name, ldy #>name, jsr STROUT is 7). They must lie within 256
+; bytes of msgs (asserted below). Others may print them with STROUT too.
+msgs:
 .if DIALECT = 4
 QT_ERROR:
     .byte   " ERROR", 0
@@ -26,3 +32,45 @@ QT_OK:
 QT_BREAK:
     .byte   "Break", 0
 .endif
+
+; RENUM's "Undefined line n in m" (typed.s's ren_undef)
+.if DIALECT = 4
+ren_msg:
+    .byte   "UNDEFINED LINE ", 0
+.else
+ren_msg:
+    .byte   "Undefined line ", 0
+.endif
+
+; INPUT's reply that does not fit (input.s's RESPERR)
+.if DIALECT = 4
+ERRREENTRY:
+    .byte   "?REDO FROM START", CR, LF, 0
+.else
+ERRREENTRY:
+    .byte   "?Redo from start", CR, LF, 0
+.endif
+
+; The dialect line SAVE writes, and a switch that fails (dialect.s)
+.if DIALECT = 4
+dialect_rem:
+    .byte   "REM PICOCOMPUTER 6502 BASIC DIALECT ", 0
+dialect_unable:
+    .byte   "UNABLE TO LOAD DIALECT ", 0
+.else
+dialect_rem:
+    .byte   "REM Picocomputer 6502 BASIC dialect ", 0
+dialect_unable:
+    .byte   "Unable to load dialect ", 0
+.endif
+; This dialect's label, from its build: 4S, 4D, 5S or 5D (dialect.s
+; also matches a label against it).
+dialect_self:
+    .byte   '0' + DIALECT
+.if DOUBLES
+    .byte   "D", 0
+.else
+    .byte   "S", 0
+.endif
+msgs_end:
+    .assert msgs_end - msgs <= 256, error, "msg_out: the messages must lie within 256 bytes of msgs"

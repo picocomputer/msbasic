@@ -1,3 +1,4 @@
+#! extras
 #! file P.BAS
 10 PRINT "LOADED";PEEK(30000)
 #! endfile

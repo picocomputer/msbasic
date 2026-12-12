@@ -27,6 +27,10 @@ runner, not typed:
   #! until <text>        type nothing extra; stop once <text> has been
                          printed, and keep the output up to and including it
                          (for a program left waiting for input)
+  #! extras [4|5]        the case needs the EXTRAS build (PEEK, POKE, DEF
+                         SEG, AUTO), always, or only when it starts in that
+                         dialect (the type-ins POKE RND's start value in
+                         dialect 5; see #! only)
   #! file <name> [crlf|cr] [noend] [escapes]
                          the lines that follow, up to "#! endfile", are
                          written to the file <name> in the folder BASIC
@@ -47,7 +51,9 @@ Two directions may also stand between typed lines, anywhere in the file:
                          the dialect's RND). The type-ins use it to POKE
                          dialect 5's RND start value ({{rnd_start}}, from
                          the hardware) to GW-BASIC's, &H4FC7, so that a
-                         RUN starts GW-BASIC 3.23's sequence every time.
+                         RUN starts GW-BASIC 3.23's sequence every time;
+                         POKE is in the EXTRAS build only, so those that
+                         call RND say "#! extras 5".
 
 Everything typed is queued at once unless a wait holds it back.
 
@@ -61,6 +67,16 @@ build.
 Ctrl-C: the runner feeds stdin through a pipe, and by design only a terminal
 turns 0x03 into SIGINT, so tests of breaking a program are emulator scripts
 in tests/scripts, which type Ctrl-C as a key.
+
+The EXTRAS build: a ROM whose dialects have EXTRAS=1 (the symbol EXTRAS
+in their .dbg files), such as build/cc65/release/basic-extras/
+basic-extras.rp6502. On it, a run of many cases runs only the cases that
+need it in the run's dialect; on any other ROM it skips them. One case
+(--case) that needs it on another ROM is skipped with exit code 77, which
+ctest counts as skipped. CMakeLists.txt runs the cases marked "#! extras"
+with no dialect, and tests/scripts/extras, on basic-extras.rp6502:
+
+  tests/basic.py --dialect 5S --rom build/cc65/release/basic-extras/basic-extras.rp6502
 
 With --dialect, name.<label>.out (such as name.5S.out), else
 name.<dialect>.out (name.5.out), when it exists, is what that dialect must
@@ -134,6 +150,8 @@ class Case:
         self.sentinel = True
         self.until = None
         self.default = False
+        self.extras = None   # None, or the dialects ("45", "4", "5") that
+                             # need the EXTRAS build
         self.steps = []   # ("type", bytes, dialect or None), ("wait", bytes)
         self.files = []   # (name, bytes): made before BASIC starts
         with open(path, "rb") as f:
@@ -212,6 +230,10 @@ class Case:
         elif key == "until":
             self.sentinel = False
             self.until = " ".join(rest).encode("latin-1")
+        elif key == "extras":
+            if rest and rest[0] not in ("4", "5"):
+                raise ValueError(f"{self.path}: #! extras takes 4, 5 or nothing")
+            self.extras = rest[0] if rest else "45"
         else:
             raise ValueError(f"{self.path}: unknown direction #! {key}")
 
@@ -235,6 +257,11 @@ class Case:
             if os.path.exists(path):
                 return path
         return self.expected_paths(label)[-1]
+
+    def needs_extras(self):
+        """True when the case, in the dialect it starts in, needs the
+        EXTRAS build."""
+        return self.extras is not None and start_label(self)[0] in self.extras
 
     def plan(self):
         """The steps, with the sentinel line typed last when there is one."""
@@ -282,6 +309,12 @@ def start_label(case):
         if a[:2].lower() == "-d":
             label = a[2:].upper()
     return label
+
+
+def rom_extras(label):
+    """True when the ROM's dialect <label> is an EXTRAS build (a ROM's
+    dialects are all EXTRAS builds or none)."""
+    return dialect_symbols(label).get("EXTRAS", 0) == 1
 
 
 def with_symbols(case, data):
@@ -556,6 +589,9 @@ def main():
     if args.case:
         case = Case(os.path.abspath(args.case))
         case.use_dialect(args.dialect)
+        if case.needs_extras() and not rom_extras(args.dialect.upper()):
+            print(f"{case.name}: skipped, needs the EXTRAS build")
+            return 77
         passed, report = check(case, emu, rom, os.getcwd(), args.dialect,
                                save_file=args.save_file, memseed=args.memseed)
         if report:
@@ -565,6 +601,11 @@ def main():
     cases = collect(paths)
     for c in cases:
         c.use_dialect(args.dialect)
+    # The EXTRAS build runs only the cases that need it; any other ROM
+    # skips them.
+    extras = rom_extras(args.dialect.upper())
+    skipped = [c for c in cases if c.needs_extras() != extras]
+    cases = [c for c in cases if c not in skipped]
     # Each run has its own folder under test-basic, and its own copy of the
     # ROM, so runs at the same time (or a build that rewrites the ROM while
     # cases run) never share a case's files. It is removed when every case
@@ -588,7 +629,9 @@ def main():
             if report:
                 print(report, end="" if report.endswith("\n") else "\n")
     print(f"{len(cases) - failed} passed, {failed} failed, "
-          f"{len(cases)} cases in {time.time() - start:.1f}s")
+          f"{len(cases)} cases in {time.time() - start:.1f}s"
+          + (f" ({len(skipped)} skipped: {'not ' if extras else ''}"
+             "for the EXTRAS build)" if skipped else ""))
     if failed:
         with open(os.path.join(work, FAILED_MARK), "w") as f:
             f.write(f"{failed} of {len(cases)} cases failed in {args.dialect}\n")

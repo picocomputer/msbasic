@@ -1,3 +1,4 @@
+#! extras 5
 X=RND(-1)
 #! only 5 POKE {{rnd_start}},&HC7:POKE {{rnd_start+1}},&H4F
 20 PRINT TAB(31);"23 MATCHES"

@@ -1,3 +1,4 @@
+#! extras
 10 X=SGN(1)+LEN("A")
 20 PRINT 1 'R
 30 IF X THEN 10 ELSE 20

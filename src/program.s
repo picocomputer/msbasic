@@ -164,9 +164,8 @@ RESTART:
         bne     L2351                   ; the first "OK" so the program
                                         ; runs straight from the banner
         jsr     CRDONZ
-        lda     #<QT_OK
-        ldy     #>QT_OK
-        jsr     STROUT
+        lda     #QT_OK-msgs
+        jsr     msg_out
         jsr     chrout_vec_reset        ; disarms LIST's --More-- pager AFTER
                                         ; QT_OK so its CR LFs are counted
                                         ; (rather than scrolling unwatched).
@@ -177,9 +176,17 @@ L2351:
         stx     SAVSTK                  ; runs (a line typed, a command)
                                         ; keeps the stack as it is here
         jsr     close_raise             ; a close an edit's CLEARC kept
+.if EXTRAS
         jsr     auto_prompt             ; AUTO's next number (typed.s)
         jsr     INLIN
         jsr     auto_typed              ; Ctrl-C ends AUTO
+.else
+        jsr     INLIN
+        stz     offer_len               ; any offer is made or moot now
+                                        ; (one left by a Ctrl-C before the
+                                        ; line editor started must not go
+                                        ; to the next INPUT; typed.s)
+.endif
         stx     TXTPTR
         sty     TXTPTR+1
         jsr     CHRGET                  ; C=0: a digit, read below at
@@ -234,24 +241,48 @@ fake_end:
 NUMBERED_LINE:
         stz     lsav_first              ; a file's dialect line comes first
         jsr     linget_digits
+.if EXTRAS
         jsr     auto_star               ; not the "*" AUTO showed
+.else
+        cmp     #' '                    ; FLAG: A = the byte after the
+        bne     :+                      ; digits (NUMGOT; a space ends a
+        jsr     NUMGET                  ; line's number). One space after
+:                                       ; it is eaten, as GW-BASIC's MAIN
+                                        ; (GWMAIN.ASM 641-663); any more
+                                        ; are kept as typed, and LIST shows
+                                        ; them after the one space it
+                                        ; prints, so an indented listing
+                                        ; lists back as it was typed
+.endif
         jsr     PARSE_INPUT_LINE
         sty     EOLPNTR
         jsr     kbuf_fits               ; it lists in 255 characters
+.if EXTRAS
         jsr     auto_next               ; the current line; AUTO's next
+.else
+        lda     LINNUM                  ; it is the current line, "."
+        sta     dot                     ; (GW-BASIC's DOT)
+        lda     LINNUM+1
+        sta     dot+1
+.endif
         jsr     FNDLIN
         bcs     @found
         jsr     kbuf_blank              ; a bare number for a line that
         bne     PUT_NEW_LINE            ; does not exist: GW-BASIC's
+.if EXTRAS
         lda     auto_on                 ; USERR, except in AUTO (GWMAIN.ASM
         bne     FIX_LINKS               ; 700-712)
+.endif
         jmp     UNDERR                  ; flow2.s: Undefined line number
 @found:
+.if EXTRAS
         jsr     kbuf_blank              ; in AUTO, a bare number keeps
         bne     :+                      ; its line (GW-BASIC: "Don't erase
         lda     auto_on                 ; line on null input when in AUTO
         bne     FIX_LINKS               ; mode")
-:       lda     (LOWTR)                 ; the old line goes: the rest,
+:
+.endif
+        lda     (LOWTR)                 ; the old line goes: the rest,
         sta     INDEX                   ; from the line its link names,
         ldy     #$01                    ; moves down over it (mem_down,
         lda     (LOWTR),y               ; as DELETE does)
@@ -315,15 +346,22 @@ L23E6:
 
 ; ----------------------------------------------------------------------------
 ; CLEAR ALL VARIABLES
-; RE-ESTABLISH ALL FORWARD LINKS
+; RE-ESTABLISH THE FORWARD LINKS FROM THE LINE AT LOWTR
 ; ----------------------------------------------------------------------------
 FIX_LINKS:
         jsr     setptrs_edit
         jsr     LE33D
         jmp     L2351
+; LE33D — the links from the line at LOWTR to the end. An edit (line
+; entry, DELETE) changes nothing before LOWTR: the lines there stay
+; where they were, and the one before still links to LOWTR, where the
+; first line after the change now starts. So only the rest is relinked,
+; which makes LOAD and MERGE linear: a line added at the end relinks
+; one line, not the whole program. LOWTR must be where the change is
+; (FNDLIN's place, kept by mem_down, setptrs_edit and BLTU's callers).
 LE33D:
-        lda     #<(__TXTTAB_START__+1)
-        ldy     #>(__TXTTAB_START__+1)
+        lda     LOWTR
+        ldy     LOWTR+1
         sta     INDEX
         sty     INDEX+1
 L23FA:
@@ -506,7 +544,8 @@ PARSE_INPUT_LINE:
 ; ---WHERE A NUMBER IS A LINE NUMBER------------------------------------
 ; As GW-BASIC's cruncher (DONUM, LINRES: GWMAIN.ASM 1189-1213, 1243-
 ; 1290, 1396-1409): after GOTO, GOSUB, THEN, ELSE, RESTORE, RESUME, RUN,
-; LIST, RETURN, AUTO, RENUM, DELETE and ERL, and on through a list (ON n
+; LIST, RETURN, RENUM, DELETE, AUTO (EXTRAS) and ERL, and on through a
+; list (ON n
 ; GOTO a,b; LIST a-b; IF ERL=100) until a word, a name or a ":"; spaces,
 ; strings, punctuation and the operators + - * / ^ \ > = < keep it.
 ; DATAFLG holds the state between bytes: bit 7 a number is a line
@@ -1011,7 +1050,10 @@ NUMGOT:
 crunch_lintoks:
         .byte   TOKEN_GOTO, TOKEN_GOSUB, TOKEN_THEN, TOKEN_ELSE
         .byte   TOKEN_RESTORE, TOKEN_RESUME, TOKEN_RUN, TOKEN_LIST
-        .byte   TOKEN_RETURN, TOKEN_AUTO, TOKEN_RENUM, TOKEN_DELETE
+        .byte   TOKEN_RETURN, TOKEN_RENUM, TOKEN_DELETE
+.if EXTRAS
+        .byte   TOKEN_AUTO
+.endif
 crunch_lintoks_end:
 
 ; ----------------------------------------------------------------------------
@@ -1066,7 +1108,9 @@ NEW:
 SCRTCH:
         stz     trcflg                  ; NEW turns the trace off (Altair
                                         ; 4.0 manual, TRON)
+.if EXTRAS
         stz     auto_on                 ; and AUTO (GW-BASIC's SCRTCH)
+.endif
         jsr     prog_empty
 ; ----------------------------------------------------------------------------
 SETPTRS:
@@ -1074,6 +1118,8 @@ SETPTRS:
         bra     CLEARC
 ; setptrs_edit — SETPTRS for a program edit: a close that fails is
 ; raised at L2351, once the edit is whole, not part-way through it.
+; LOWTR is kept (nothing in SETPTRS or CLEARC writes it): LE33D, after
+; it, relinks from LOWTR (PUT_NEW_LINE, FIX_LINKS, DELETE).
 setptrs_edit:
         lda     #1
         sta     clr_keep
@@ -1091,7 +1137,7 @@ CLEAR:
         ; arguments ignored"; GW-BASIC's Out of memory for its PC's sizes
         ; is not copied): n an integer, -32768 to 32767 or Overflow, and
         ; not negative (Illegal function call); m and k 16 bits unsigned,
-        ; as PEEK's address (GETADR), and not 0 (Illegal function call).
+        ; as an address (GETADR), and not 0 (Illegal function call).
         ; A "," with nothing after it, or a fourth argument, is a Syntax
         ; error.
         pha
@@ -1129,7 +1175,9 @@ clr_size:
                                 ; CLEAR took none)
 .endif
 CLEARC:
+.if EXTRAS
         stz     def_seg                 ; DEF SEG back to RAM
+.endif
         stz     TRAPPTR+1               ; as GW-BASIC's CLEARC: no trap,
         stz     ONEFLG                  ; no handler, ERL = 0; ERR stays
         stz     ERRLIN
@@ -1695,9 +1743,8 @@ err_words:
         pla
 .if DIALECT = 4
         bmi     @done
-        lda     #<QT_ERROR
-        ldy     #>QT_ERROR
-        jmp     STROUT
+        lda     #QT_ERROR-msgs
+        jmp     msg_out
 .endif
 @done:
         rts

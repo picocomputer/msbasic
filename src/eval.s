@@ -1326,12 +1326,7 @@ RELOPS:
         bmi     @lt
         ora     INDEX
         beq     @cmp
-        ; FLAG: CMPDONE needs C=1 with X=$FF. Here C is the 16-bit
-        ; subtraction's carry, 0 when ARG is positive and FAC negative
-        ; (1>-1, A%<>B%), so those come out false: a bug from batch D,
-        ; left as it is in this pass (behaviour unchanged); a sec before
-        ; the tax would fix it.
-@gt:    lda     #$FF
+@gt:    lda     #$FF            ; (C is no matter: NUMCMP sets it)
         bra     @cmp
 @v:     bmi     @gt             ; overflowed: the sign is the other way
 @lt:    lda     #$01
@@ -1350,7 +1345,7 @@ RELOPS:
         sta     ARG+1
         lda     #<ARG
         ldy     #$00
-        jsr     FCOMP           ; (FLAG: C=1 when A = $FF, for CMPDONE)
+        jsr     FCOMP
         tax
         bra     NUMCMP
 
@@ -1377,30 +1372,30 @@ STRCMP:
         bcc     L2E74
         ldx     FAC
         lda     #$FF
-L2E74:                          ; FLAG: FACSIGN $FF only with C=1 (ARG
-        sta     FACSIGN         ; longer); every cmp below that is equal
-        ldy     #$FF            ; keeps C=1, so NUMCMP gets C=1 with it
+L2E74:
+        sta     FACSIGN
+        ldy     #$FF
         inx
 STRCMP1:
         iny
         dex
         bne     L2E84
         ldx     FACSIGN
-; NUMCMP: X = 1, 0 or $FF as ARG is less than, equal to or more than FAC
-; (N from X). FLAG: with X=$FF the caller must leave C=1: CMPDONE rotates
-; C into bit 0, the ">" bit of CPRMASK (STRCMP, FCOMP and dcmp do;
-; RELOPS's integer compare does not, see there).
-NUMCMP:
-        bmi     CMPDONE
-        clc
-        bcc     CMPDONE
+        bra     NUMCMP
 L2E84:
         lda     (ARG_LAST-1),y
         cmp     (FAC+1),y
         beq     STRCMP1
         ldx     #$FF
-        bcs     CMPDONE
+        bcs     CMPDONE         ; (C=1 with X=$FF, as NUMCMP's cpx sets)
         ldx     #$01
+; NUMCMP: X = 1, 0 or $FF as ARG is less than, equal to or more than FAC.
+; CMPDONE rotates C into bit 0, the ">" bit of CPRMASK: the cpx makes
+; C=1 exactly when X=$FF, whatever C the caller had. (It used to be the
+; caller's C, which RELOPS's integer compare left 0 for ARG >= 0 and FAC
+; < 0, so 1>-1, A%<>B% and A%>=B% came out false.)
+NUMCMP:
+        cpx     #$FF
 CMPDONE:
         inx
         txa

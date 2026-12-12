@@ -82,9 +82,11 @@ L31AF:
 ; has run.
 ; ----------------------------------------------------------------------------
 DEF:
+.if EXTRAS
         cmp     #TOKEN_FN
         bne     DEFSEG
-        jsr     FNC
+.endif
+        jsr     FNC             ; not FN: Syntax error (no DEF SEG)
         jsr     ERRDIR
         lda     TXTPTR
         sta     (FNCNAM)
@@ -105,8 +107,9 @@ DEF:
         bra     @param
 @end:   jmp     DATA
 
+.if EXTRAS
 ; ----------------------------------------------------------------------------
-; DEF SEG [=n]: which memory PEEK, POKE and WAIT reach (decisions
+; DEF SEG [=n] (EXTRAS): which memory PEEK, POKE and WAIT reach (decisions
 ; "Extended RAM", "Dialect 4 and XRAM", "Dialects are self-contained").
 ; DEF SEG=1 is XRAM, through the RIA's portal 0; DEF SEG=0, or DEF SEG
 ; alone, is the 6502's RAM; any other n is Illegal function call. As
@@ -139,6 +142,7 @@ DEFSEG:
         rts
 
 def_seg:        .byte   0       ; $FF: PEEK, POKE and WAIT reach XRAM
+.endif
 
 ; FNC — FN and a name: FNCNAM = the function's value, VALTYP its type,
 ; TXTPTR at what follows the name.

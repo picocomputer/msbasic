@@ -343,9 +343,8 @@ lsav_load_chrin:
         jsr     o5_getln_tty
         lsr     Z14
         jsr     CRDONZ
-        lda     #<QT_OK
-        ldy     #>QT_OK
-        jsr     STROUT
+        lda     #QT_OK-msgs
+        jsr     msg_out
         lda     #$0D
         bra     @done                  ; (INLIN tests A, not the flags)
 

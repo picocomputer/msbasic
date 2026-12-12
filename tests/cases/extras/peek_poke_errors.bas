@@ -1,3 +1,4 @@
+#! extras
 POKE 40960,256
 POKE 40960,-1
 POKE 65536,0

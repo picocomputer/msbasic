@@ -85,9 +85,8 @@ SYNERR4:
 
 ; RESPERR: ?Redo from start, and the INPUT statement again.
 RESPERR:
-        lda     #<ERRREENTRY
-        ldy     #>ERRREENTRY
-        jsr     STROUT
+        lda     #ERRREENTRY-msgs
+        jsr     msg_out
         lda     SAVTXT              ; the INPUT statement again
         ldy     SAVTXT+1
         sta     TXTPTR
@@ -450,12 +449,4 @@ L2B94:                              ; INPUT: inp_check has seen that
         rts                         ; nothing is left over
 
 ; ----------------------------------------------------------------------------
-.if DIALECT = 4
-ERRREENTRY:
-        .byte   "?REDO FROM START"
-        .byte   $0D,$0A,$00
-.else
-ERRREENTRY:
-        .byte   "?Redo from start"
-        .byte   $0D,$0A,$00
-.endif
+; ERRREENTRY is in message.s.

@@ -26,8 +26,9 @@ COMBYTE:
 ; Dialect 5, as GW-BASIC's FRQINT (GWMAIN.ASM): 32768 to 65535.x less
 ; 65536, then FRCINT: rounded; Overflow outside -32768 to 65535.
 ; An integer (VT_INT) is its 16 bits (dialect 4: -32768 itself FC).
-; FRMADR evaluates the number first (FRMNUM: never VT_INT): DEF SEG,
-; TAB/SPC and CLEAR's sizes.
+; WAIT's address, and PEEK's and POKE's (EXTRAS). FRMADR evaluates the
+; number first (FRMNUM: never VT_INT): TAB/SPC, CLEAR's sizes, DEF SEG
+; (EXTRAS).
 ; ----------------------------------------------------------------------------
 FRMADR:
         jsr     FRMNUM
@@ -80,8 +81,9 @@ NEG65536:
         .byte   $91,$80,$00,$00
 .endif
 
+.if EXTRAS
 ; ----------------------------------------------------------------------------
-; "PEEK" FUNCTION
+; "PEEK" FUNCTION (EXTRAS, as POKE, DEF SEG and xram_addr)
 ; ----------------------------------------------------------------------------
 PEEK:
         lda     LINNUM+1
@@ -126,10 +128,12 @@ xram_addr:
         lda     LINNUM+1
         sta     RIA_ADDR0+1
         rts
+.endif
 
 ; ----------------------------------------------------------------------------
-; "WAIT" STATEMENT: WAIT I,J[,K] reads the byte at I, as PEEK does (XRAM
-; under DEF SEG=1), until (byte XOR K) AND J is not 0. Ctrl-C breaks the
+; "WAIT" STATEMENT: WAIT I,J[,K] reads the byte at I (in the EXTRAS
+; build as PEEK does: XRAM under DEF SEG=1), until (byte XOR K) AND J is
+; not 0. Ctrl-C breaks the
 ; wait, as GW-BASIC's FNWAIT (GWEVAL.ASM 1570-1595) polls the keyboard.
 ; ----------------------------------------------------------------------------
 WAIT:
@@ -143,12 +147,15 @@ L3628:
         stx     FORPNT+1
 L362C:
         jsr     ISCNTC          ; Ctrl-C breaks (GW-BASIC's POLKEY)
+.if EXTRAS
         bit     def_seg
         bpl     :+
         jsr     xram_addr       ; each time round, as PEEK reads it
         lda     RIA_RW0
         bra     @got
-:       lda     (LINNUM)
+:
+.endif
+        lda     (LINNUM)
 @got:   eor     FORPNT+1
         and     FORPNT
         beq     L362C

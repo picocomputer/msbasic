@@ -1,10 +1,10 @@
-; The program commands CONT, AUTO, RENUM, DELETE and MERGE: tokenized
-; statements, which a program may use too, as GW-BASIC 3.23 has them
-; (decision 151 item 12; they were typed-only before). Each one that
-; ends at the prompt does so as LIST does: from a program, the program
-; ends and CONT can't continue (prog_stop). Also here: the current line
-; "." (LINSPC), AUTO's part in the main loop, and the text offered in
-; the line editor at the prompt.
+; The program commands CONT, RENUM, DELETE and MERGE, and AUTO in the
+; EXTRAS build: tokenized statements, which a program may use too, as
+; GW-BASIC 3.23 has them (decision 151 item 12; they were typed-only
+; before). Each one that ends at the prompt does so as LIST does: from a
+; program, the program ends and CONT can't continue (prog_stop). Also
+; here: the current line "." (LINSPC), AUTO's part in the main loop, and
+; the text offered in the line editor at the prompt.
 
 .segment "CODE"
 
@@ -14,21 +14,24 @@
 ; GWLIST.ASM 331).
 ; dot is in zeropage.s.
 
+o4_words:                       ; o4_linx's words, from here
+; RENUM's (see RENUM)
+ren_nn:         .word   0       ; the first new number
+ren_mm:         .word   0       ; lines from this one are renumbered
+.if EXTRAS
 ; AUTO: 0 when off; else the character shown after the line number, " "
 ; or "*" when the line exists (GW-BASIC's AUTFLG). The next line and the
 ; increment, which starts at 10 (owner decision: AUTO 100, with no AUTO
 ; before it counts by 10; GW-BASIC's AUTINC is not set before, GWDATA.ASM
 ; 1224-1226).
 ; auto_on is in zero page (zeropage.s).
-o4_words:                       ; o4_linx's words, from here
 auto_line:      .word   0
 auto_inc:       .word   10
-; RENUM's (see RENUM)
-ren_nn:         .word   0       ; the first new number
-ren_mm:         .word   0       ; lines from this one are renumbered
+.endif
 ; The length of the text at INBUF to offer in the line editor at the
-; prompt (offer_poke): AUTO's number and mark, or a typed line refused
-; with Line buffer overflow. Not 0 while the offer waits for CHRIN.
+; prompt (offer_poke): a typed line refused with Line buffer overflow,
+; or AUTO's number and mark (EXTRAS). Not 0 while the offer waits for
+; CHRIN.
 ; offer_len is in zeropage.s.
 offer_nd:       .byte   0       ; its digits, in numbuf, for CSI n @
 
@@ -79,7 +82,7 @@ linspc_end:
         jmp     CHRGOT
 
 ; o4_linx — linspc_end, with LINNUM also put in the word at o4_words+X
-; (AUTO's and RENUM's line numbers). Returns A and the flags from CHRGOT.
+; (RENUM's line numbers, and AUTO's). Returns A and the flags from CHRGOT.
 o4_linx:
         phx
         jsr     LINSPC
@@ -98,7 +101,7 @@ o4_fndx:
         sta     LINNUM+1
         jmp     FNDLIN
 
-; o4_incarg — AUTO's and RENUM's increment, after the ",": a line number,
+; o4_incarg — RENUM's increment (and AUTO's), after the ",": a line number,
 ; then the end of the statement, and not 0 (Illegal function call).
 ; Entered with A and C from CHRGET, as LINGET is: the caller's CHKCOM
 ; leaves them, and the JSR here keeps them. Returns LINNUM.
@@ -149,6 +152,19 @@ num_digits:
 @lo:    .byte   <1, <10, <100, <1000, <10000
 @hi:    .byte   >1, >10, >100, >1000, >10000
 
+; offer_set_ — offer the first X bytes of INBUF in the line editor at
+; the next read of con:. Their count's digits are made now, so offer_poke
+; follows that read with as little delay as can be: keys typed ahead are
+; taken by the line editor while the 6502 runs. DEST is changed.
+.macro  offer_set_
+        stx     offer_len
+        stx     DEST
+        stz     DEST+1
+        jsr     num_digits
+        sty     offer_nd
+.endmacro
+
+.if EXTRAS
 ; ------------------------------------------------------------
 ; AUTO [line][,[increment]] (Altair 4.0 manual, 1-3a; GW-BASIC's AUTO,
 ; GWMAIN.ASM 2539-2575): line 10 and increment 10 when not given; a
@@ -225,17 +241,11 @@ auto_prompt:
         bra     offer_set
 @rts:   rts
 
-; offer_set — offer the first X bytes of INBUF in the line editor at the
-; next read of con:. Their count's digits are made now, so offer_poke
-; follows that read with as little delay as can be: keys typed ahead are
-; taken by the line editor while the 6502 runs. DEST is changed.
+; offer_set — line_lbo's offer_set, for auto_prompt.
 offer_set:
-        stx     offer_len
-        stx     DEST
-        stz     DEST+1
-        jsr     num_digits
-        sty     offer_nd
+        offer_set_
         rts
+.endif
 
 ; ------------------------------------------------------------
 ; line_lbo — Line buffer overflow for the line the main loop read. A line
@@ -251,7 +261,7 @@ line_lbo:
 :       inx
         lda     INBUF,x
         bne     :-
-        jsr     offer_set
+        offer_set_
 @err:   ldx     #ERR_LBO
         jmp     ERROR
 
@@ -282,6 +292,7 @@ offer_poke:
         ldx     #4                      ; ESC [ H ESC [: the first 5 bytes
         jmp     o4_poke                 ; of tab completion's (tabcomp.s)
 
+.if EXTRAS
 ; ------------------------------------------------------------
 ; auto_typed — the main loop calls this after INLIN, A = its signal (3
 ; for Ctrl-C). Any offer is made or moot by now. Ctrl-C ends AUTO:
@@ -370,6 +381,7 @@ auto_next:
         rts
 @stop:  stz     auto_on
 @rts:   rts
+.endif
 
 ; ------------------------------------------------------------
 ; DELETE n, DELETE -n, DELETE n-m, DELETE n- (Altair 4.0 manual, DELETE;
@@ -453,9 +465,14 @@ DELETE:
 @fc:    jmp     IQERR
 
 ; mem_down — copy (INDEX) up to VARTAB down to (LOWTR); VARTAB = the
-; end of the copy. LOWTR is kept (DEST moves). X = VARTAB on return.
+; end of the copy. LOWTR is kept (DEST and INDEX move). X and Y changed.
 ; mem_move — the same up to the zero-page pointer at X (var.s's ERASE:
-; STREND), which becomes the end of the copy.
+; STREND), which becomes the end of the copy. The copy goes up through
+; memory, so it may overlap as long as LOWTR <= INDEX. Whole pages go
+; by (zp),Y, about 2.5 times as fast as a byte loop that steps both
+; pointers (line replace, DELETE, ERASE, and so MERGE and LOAD). The end
+; must not be below INDEX. Returns X = 0; no caller reads the flags (they
+; go on to setptrs_edit, or CHKMORE).
 mem_down:
         ldx     #VARTAB
 mem_move:
@@ -463,25 +480,39 @@ mem_move:
         sta     DEST
         lda     LOWTR+1
         sta     DEST+1
-@loop:  lda     INDEX
-        cmp     0,x
-        lda     INDEX+1
-        sbc     1,x
-        bcs     @done
-        lda     (INDEX)
-        sta     (DEST)
-        inc     INDEX
-        bne     :+
-        inc     INDEX+1
-:       inc     DEST
-        bne     @loop
-        inc     DEST+1
-        bra     @loop
-@done:  lda     DEST
+        sec                             ; the count: the end - INDEX
+        lda     0,x
+        sbc     INDEX
+        sta     @part+1                 ; (patched: the last part's bytes)
+        lda     1,x
+        sbc     INDEX+1
+        tay                             ; its whole pages
+        clc                             ; the new end: DEST + the count
+        lda     @part+1
+        adc     DEST
         sta     0,x
-        lda     DEST+1
+        tya
+        adc     DEST+1
         sta     1,x
-        rts
+        tya
+        ldy     #0
+        tax                             ; X = the pages (Z from TAX)
+        beq     @part
+@page:  lda     (INDEX),y
+        sta     (DEST),y
+        iny
+        bne     @page
+        inc     INDEX+1
+        inc     DEST+1
+        dex
+        bne     @page
+@part:  cpy     #$00                    ; patched; Y = 0 here
+        beq     @done
+        lda     (INDEX),y
+        sta     (DEST),y
+        iny
+        bra     @part
+@done:  rts
 
 ; ------------------------------------------------------------
 ; MERGE "name" (Altair 4.0 manual 2-5e; GW-BASIC's MERGE, DSKCOM.ASM
@@ -503,7 +534,9 @@ MERGE:
         lda     #$01
         sta     lsav_merge
         stz     auto_run
+.if EXTRAS
         stz     auto_on
+.endif
         jsr     prog_stop
         jmp     lsav_go                 ; the rest as LOAD
 
@@ -887,21 +920,15 @@ o4_ren_top:
 ; its own (GW-BASIC's SCCLIN: CRDONZ, LINM, LINPRT, INPRT).
 ren_undef:
         jsr     CRDONZ
-        lda     #<ren_msg
-        ldy     #>ren_msg
-        jsr     STROUT
+        lda     #ren_msg-msgs
+        jsr     msg_out
         lda     ren_val+1
         ldx     ren_val
         jsr     LINPRTNS
-        lda     #<QT_IN
-        ldy     #>QT_IN
-        jsr     STROUT
+        lda     #QT_IN-msgs
+        jsr     msg_out
         lda     ren_lnum+1
         ldx     ren_lnum
         jmp     LINPRT
 
-.if DIALECT = 4
-ren_msg:        .byte   "UNDEFINED LINE ", 0
-.else
-ren_msg:        .byte   "Undefined line ", 0
-.endif
+; ren_msg is in message.s.
