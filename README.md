@@ -352,8 +352,9 @@ with a double is exactly the same number (`.1!+0#` is
 `SQR`, `LOG`, `EXP`, `SIN`, `COS`, `TAN` and `ATN` work in doubles on a
 double and give a double, as GW-BASIC's do with its `/D` switch, by the
 same methods as for singles (a single still gets a single, the same as
-in the S builds): `SIN`, `COS` and `TAN` reduce a double with 128 bits
-of 1/(2*PI), so `SIN(1D5)` is right to the last digit. `INT`, `FIX`
+in the S builds): `SIN`, `COS` and `TAN` reduce a double with 192 bits
+of 1/(2*PI), so `SIN(1D5)` is right to the last digit, and a double
+stays right up to the largest. `INT`, `FIX`
 and `ABS` keep a double, `CSNG` makes the nearest
 single, and anything that wants a whole number (`CINT`, a subscript,
 `AND`, `MOD`, `CHR$`, an integer variable, ...) takes the double's own

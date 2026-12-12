@@ -29,7 +29,7 @@
 ; ----------------------------------------------------------------------------
 .if DOUBLES
 SQ_N    = DMB
-TRIG_P  = DMB+16                ; the product: 7 bytes by 16
+TRIG_P  = DMB+24                ; the product: 7 bytes by 24
 .else
 SQ_N    = MANTISSA_BYTES
 TRIG_P  = MANTISSA_BYTES+10     ; 3 bytes by 10

@@ -10,7 +10,8 @@ SIN_COS_TAN_ATN:
 ; itself, COS of the single nearest PI/2 is not 0), about 1.5 steps below
 ; 2^56; from 2^56 up no fraction is kept, so SIN is 0 and COS 1. A
 ; double (the D builds, decision "Maths functions in double precision")
-; is multiplied by 128 bits. The fraction's quarter of the circle sets
+; is multiplied by 192 bits, so the reduction stays good up to the
+; largest double (2^127). The fraction's quarter of the circle sets
 ; the sign and folds it to 0 to 1/4, which is then rounded to the
 ; precision in use for the series (Hart 3341, POLY_SIN; a double's
 ; minimax POLY_SIN_D); below 2^-16 (a double's 2^-30) it is just times
@@ -83,8 +84,8 @@ trig_reduce:
 .if DOUBLES
         bit     VALTYP
         bvc     :+
-        ldx     #DMB            ; a double: 7 by 16
-        ldy     #16
+        ldx     #DMB            ; a double: 7 by 24
+        ldy     #24
 :
 .endif
         stx     trig_n
@@ -269,13 +270,14 @@ trig_shl:
 @rts:   rts
 
 ; 1/(2*PI) to 80 bits, top first, for singles (GW-BASIC's $IN2PI is its
-; first 56, with a wrong last byte, $0B for $15); and to 128 bits for
-; doubles.
+; first 56, with a wrong last byte, $0B for $15); and to 192 bits for
+; doubles, the last byte rounded.
 trig_c:
         .byte   $A2,$F9,$83,$6E,$4E,$44,$15,$29
         .byte   $FC,$27
 .if DOUBLES
-        .byte   $57,$D1,$F5,$34,$DD,$C1
+        .byte   $57,$D1,$F5,$34,$DD,$C0,$DB,$62
+        .byte   $95,$99,$3C,$43,$90,$42
 .endif
 
 ; ----------------------------------------------------------------------------
