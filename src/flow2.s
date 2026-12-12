@@ -21,12 +21,9 @@ ON_ERROR:
         beq     @off
         jsr     FNDLIN
         bcc     JUNDERR
-        lda     LOWTR           ; C=1
-        sbc     #$01
+        jsr     o6_lowm1        ; C=1
         sta     TRAPPTR
-        lda     LOWTR+1
-        sbc     #$00
-        sta     TRAPPTR+1
+        sty     TRAPPTR+1
         rts
 @off:
         stz     TRAPPTR+1
@@ -198,12 +195,9 @@ L280D:
                                 ; in a FOR or GOSUB frame is stale after
                                 ; RENUM
 @found:
-        lda     LOWTRX
-        sbc     #$01
-        sta     TXTPTR
-        lda     LOWTRX+1
-        sbc     #$00
-        sta     TXTPTR+1
+        jsr     o6_lowm1        ; C=1; no caller of GOTO reads the
+        sta     TXTPTR          ; flags it returns
+        sty     TXTPTR+1
 L281E:
         rts
 
@@ -225,9 +219,6 @@ POP:
 UNDERR:
         ldx     #ERR_UNDEFSTAT
         jmp     ERROR
-; ----------------------------------------------------------------------------
-SYNERR2:
-        jmp     SYNERR
 ; ----------------------------------------------------------------------------
 RETURN:
 .if DIALECT = 5
