@@ -452,12 +452,8 @@ auto_next:
 ; goes back to OK.
 ; ------------------------------------------------------------
 DELETE:
-        bne     @args
-        stz     HIGHDS                  ; DELETE: from 0 to the end
-        stz     HIGHDS+1
-        php
-        bra     @tail
-@args:  cmp     #','
+        jeq     @fc                     ; DELETE alone: an error (manual)
+        cmp     #','
         jeq     @fc
         cmp     #'-'
         php                             ; Z=1: no first number
@@ -480,9 +476,7 @@ DELETE:
         cmp     #','
         jne     SYNERR
         bra     @last
-@open:  plp                             ; n-: to the end, if n was given
-        beq     @fc
-        php
+@open:                                  ; n- or -: to the end
 @tail:  lda     VARTAB                  ; the end of the program
         sec
         sbc     #2
