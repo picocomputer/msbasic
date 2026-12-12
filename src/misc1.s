@@ -176,12 +176,7 @@ L2946:
         jmp     L2963
 L294D:
         lda     (FAC_LAST-1)        ; 65C02 zp-indirect
-        jsr     STRINI
-        lda     DSCPTR
-        ldy     DSCPTR+1
-        sta     STRNG1
-        sty     STRNG1+1
-        jsr     MOVINS
+        jsr     o3_strcpy           ; string.s: STRINI, then MOVINS
         lda     #FAC
         ldy     #$00
 L2963:

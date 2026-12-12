@@ -466,7 +466,8 @@ o3_caterr:
 
 ; o3_strcpy — a copy of the string whose descriptor is at FAC_LAST-1 and
 ; whose length is A, in new string space; its descriptor in FAC (STRINI),
-; DSCPTR = STRNG1 = the old descriptor's address. MID$= and FN results.
+; DSCPTR = STRNG1 = the old descriptor's address. MID$=, FN results and
+; PUTSTR (misc1.s).
 o3_strcpy:
         jsr     STRINI
         lda     DSCPTR

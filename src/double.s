@@ -720,24 +720,11 @@ MKD_FN:
         lda     #BYTES_DBL
         jsr     STRSPA
         ldy     #BYTES_DBL-1
-        ldx     #0
-:       lda     cv_num,x
-        sta     (FAC+1),y
-        inx
-        dey
-        bpl     :-
-        jmp     PUTNEW          ; back to UNARY, which just returns
+        jmp     mk_copy         ; file.s
 CVD_FN:
         jsr     GETSTR
         cpy     #BYTES_DBL
         jcc     IQERR
         ldy     #BYTES_DBL-1
-        ldx     #0
-:       lda     (INDEX),y
-        sta     cv_num,x
-        inx
-        dey
-        bpl     :-
-        lda     #<cv_num
-        ldy     #>cv_num
+        jsr     cv_copy         ; file.s
         jmp     dload_fac

@@ -172,10 +172,7 @@ ria_init_io:
         sta in_fd
         ; Default GETLN target = CHRIN. LOAD swaps this to its
         ; own per-byte file-reader, then restores on EOF.
-        lda #<CHRIN
-        sta getln_vec
-        lda #>CHRIN
-        sta getln_vec+1
+        jsr o5_getln_tty          ; loadsave.s
         ; Default CHROUT dispatch goes to chrout_fd. Tab completion
         ; and the LIST --More-- pager swap this transiently. (This
         ; also zeroes more_height, which only the pager reads, and only

@@ -348,9 +348,7 @@ PROCESS_INPUT_LIST:
         stx     INPTR
         sty     INPTR+1
 PROCESS_INPUT_ITEM:
-        jsr     PTRGET
-        sta     FORPNT
-        sty     FORPNT+1
+        jsr     PTRFOR              ; file.s
         jsr     o6_to_reply         ; the end of this DATA: READ goes
         jeq     FINDATA             ; on to the next (INPUT never ends
                                     ; early: inp_check saw to that)
@@ -390,14 +388,9 @@ L2B34:
         ; needs. For INPUT, inp_check has read this item already, with
         ; a too-big number and an integer out of range asking again, so
         ; neither happens here. READ keeps the errors. The number is read
-        ; as the variable takes it (var_fin_mode).
-        php
-        pha
-        lda     VALTYP+1
-        jsr     var_fin_mode
-        pla
-        plp
-        jsr     FIN
+        ; as the variable takes it (var_fin, float.s, which keeps A and
+        ; the flags for FIN).
+        jsr     var_fin
         lda     VALTYP+1
         jsr     LET2
 

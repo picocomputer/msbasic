@@ -241,6 +241,8 @@ o6_word:
 ; line is only read from a file, so no tab ever reaches here. "Spaces
 ; and tabs both separate words" still holds: the tab is a space by then.
 
+; dialect_upper — A in upper case, if a letter. Also used by file.s (FILES
+; patterns), program.s and float.s.
 dialect_upper:
         cmp     #'a'
         bcc     :+

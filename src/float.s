@@ -1533,20 +1533,27 @@ fin_typ:                        ; VALTYP: what it was made
         rts
 
 ; ----------------------------------------------------------------------------
-; var_fin_mode — X = FIN's mode for a variable of type A (VALTYP+1):
-; FM_ODD for an integer, FM_DBL for a double, else FM_SNG. A, Y kept.
+; var_fin — FIN for a variable of type VALTYP+1, in its mode (X):
+; FM_ODD for an integer, FM_DBL for a double, else FM_SNG. Entered with A
+; and C as CHRGET left them (C=0: a digit), which reach FIN unchanged.
+; INPUT and READ (input.s), INPUT # (file.s).
 ; ----------------------------------------------------------------------------
-var_fin_mode:
+var_fin:
+        php                     ; FLAG: the caller's CHRGET flags, for FIN
+        pha
+        lda     VALTYP+1
         ldx     #FM_ODD
         cmp     #$80
-        bcs     @rts
+        bcs     @go
         ldx     #FM_SNG
 .if DOUBLES
         cmp     #VN_DBL
-        bne     @rts
+        bne     @go
         ldx     #FM_DBL
 .endif
-@rts:   rts
+@go:    pla
+        plp
+        jmp     FIN
 
 ; ----------------------------------------------------------------------------
 ; fin_skip — before the number, past a tab or line feed at A (and the

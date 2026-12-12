@@ -30,9 +30,7 @@
 FOR:
         lda     #$80
         sta     SUBFLG
-        jsr     PTRGET
-        sta     FORPNT
-        sty     FORPNT+1
+        jsr     PTRFOR          ; file.s
 .if DOUBLES
         lda     VALTYP+1        ; a double variable: Type mismatch, as
         cmp     #VN_DBL         ; GW-BASIC 3.23 has it

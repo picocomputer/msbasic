@@ -382,10 +382,8 @@ match_word:
         inc     TXTPTR+1
 :       jsr     token_name              ; INDEX = its name
 @intok: lda     (INDEX)
-        inc     INDEX
-        bne     :+
-        inc     INDEX+1
-:       sta     mw_tok                  ; bit 7: the name's last letter
+        jsr     o4_incidx               ; program.s; keeps A
+        sta     mw_tok                  ; bit 7: the name's last letter
         and     #$7F
         bit     mw_tok
         bpl     :+
@@ -593,9 +591,7 @@ write_item:
         lda     (INDEX)
         cmp     #' '
         bne     :+
-        inc     INDEX
-        bne     :+
-        inc     INDEX+1
+        jsr     o4_incidx               ; program.s
 :       lda     INDEX
         ldy     INDEX+1
         jsr     STROUT
@@ -648,9 +644,7 @@ write_end:
 ; ============================================================
 INPUT_FILE:
         jsr     file_in_open
-@var:   jsr     PTRGET
-        sta     FORPNT
-        sty     FORPNT+1
+@var:   jsr     PTRFOR
         lda     f_in
         sta     f_cur
         jsr     in_item
@@ -753,10 +747,16 @@ inlin_nl:
 
 ; The string variable to read into: FORPNT.
 line_var:
+        jsr     PTRFOR
+        jmp     CHKSTR
+
+; PTRFOR — PTRGET, and its address (Y,A) in FORPNT too; flags as PTRGET
+; leaves them. FOR, INPUT #, INPUT and READ, LINE INPUT.
+PTRFOR:
         jsr     PTRGET
         sta     FORPNT
         sty     FORPNT+1
-        jmp     CHKSTR
+        rts
 
 ; ------------------------------------------------------------
 ; in_item — read one INPUT # item for a variable of type VALTYP into
@@ -907,14 +907,9 @@ in_assign:
         sta     TXTPTR
         lda     DEST+1
         sta     TXTPTR+1
-        jsr     CHRGET
-        php                             ; read as the variable takes it
-        pha                             ; (3d2 is 300 in the D builds);
-        lda     VALTYP+1                ; A and C as CHRGET left them
-        jsr     var_fin_mode
-        pla
-        plp
-        jsr     FIN
+        jsr     CHRGET                  ; read as the variable takes it
+        jsr     var_fin                 ; (3d2 is 300 in the D builds);
+                                        ; FLAG: A and C as CHRGET left them
         jsr     POINT
         lda     VALTYP+1
         jmp     LET2
@@ -2111,6 +2106,9 @@ MKS_FN:
         lda     #4
         jsr     STRSPA
         ldy     #3
+; mk_copy — cv_num's first Y+1 bytes, reversed, into the new string
+; (FAC+1), which is then the result. double.s's MKD$ too.
+mk_copy:
         ldx     #0
 :       lda     cv_num,x
         sta     (FAC+1),y
@@ -2137,6 +2135,13 @@ CVS_FN:
         cpy     #4
         jcc     IQERR
         ldy     #3
+.if DOUBLES
+        jsr     cv_copy
+        jmp     LOAD_FAC_FROM_YA
+; cv_copy — the string's (INDEX) first Y+1 bytes, reversed, into cv_num;
+; (Y,A) = cv_num. CVS and double.s's CVD.
+cv_copy:
+.endif
         ldx     #0
 :       lda     (INDEX),y
         sta     cv_num,x
@@ -2145,7 +2150,11 @@ CVS_FN:
         bpl     :-
         lda     #<cv_num
         ldy     #>cv_num
+.if DOUBLES
+        rts
+.else
         jmp     LOAD_FAC_FROM_YA
+.endif
 
 ; ============================================================
 ; Directories, as GW-BASIC has them, in both dialects:
@@ -2972,7 +2981,7 @@ fs_match:
         ply
         cmp     #0
         beq     @end
-        jsr     fs_upper
+        jsr     dialect_upper
         sta     fs_ch
         lda     (DEST),y
         cmp     #'*'
@@ -2983,7 +2992,7 @@ fs_match:
         bra     @loop
 :       cmp     #'?'
         beq     @one
-        jsr     fs_upper
+        jsr     dialect_upper
         cmp     fs_ch
         bne     @back
         cmp     #0
@@ -3011,15 +3020,6 @@ fs_match:
 fs_star:        .byte 0
 fs_starn:       .byte 0
 fs_ch:          .byte 0
-
-; fs_upper — A in upper case, if a letter.
-fs_upper:
-        cmp     #'a'
-        bcc     :+
-        cmp     #'z'+1
-        bcs     :+
-        and     #$DF
-:       rts
 
 ; dir_close — close the directory FILES or KILL has open, if any. Also
 ; called after an error or a break (io_restore).
