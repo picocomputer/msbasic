@@ -281,13 +281,10 @@ trig_reduce:
         bcs     @zero
         tay
 @rshift:
-        ldx     #0
-        lda     #TRIG_P
-        sta     trig_t
-        clc
-:       ror     trig_p,x
+        ldx     #256-TRIG_P     ; trig_p one bit right: X counts up to
+        clc                     ; 0 (inx keeps C)
+:       ror     trig_p+TRIG_P-256,x
         inx
-        dec     trig_t
         bne     :-
         dey
         bne     @rshift

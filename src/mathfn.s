@@ -279,13 +279,14 @@ g_restore:
         rts
 
 ; g_float — FAC = A, -128 to 127, in the precision in use.
+; o2_z4: (D builds) FAC+4 to FAC+7 0, the double's low bytes (pw_getx).
 g_float:
         jsr     FLOAT
 .if DOUBLES
-        stz     FAC+4
-        stz     FAC+5
-        stz     FAC+6
-        stz     FAC+7
+o2_z4:  ldx     #3
+:       stz     FAC+4,x
+        dex
+        bpl     :-
 .endif
         rts
 
@@ -1112,12 +1113,7 @@ pw_getx:
         stz     FACEXTENSION
 .if DOUBLES
         bit     VALTYP          ; a single: FAC+4 to FAC+7 0
-        bvs     :+
-        stz     FAC+4
-        stz     FAC+5
-        stz     FAC+6
-        stz     FAC+7
-:
+        jvc     o2_z4
 .endif
         rts
 
