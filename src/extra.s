@@ -21,8 +21,7 @@
 ria_open:
         sta     RIA_A
         lda     #RIA_OP_OPEN
-        sta     RIA_OP
-        jsr     RIA_SPIN
+        jsr     o6_call               ; N: RIA_SPIN's X, the high byte
         bmi     :+
         clc
         rts
@@ -38,6 +37,10 @@ ria_open:
 ria_close:
         sta     RIA_A
         lda     #RIA_OP_CLOSE
+; o6_call — start the RIA operation A and wait for it. Out: RIA_SPIN's
+;   A and X; RIA_SPIN ends with LDX, so N and Z are X's (the high byte):
+;   callers' BMI after it test that. Y kept.
+o6_call:
         sta     RIA_OP
         jmp     RIA_SPIN              ; tail-call
 
@@ -94,5 +97,4 @@ ria_attr_set:
         stx RIA_XSTACK            ; the upper bytes short-stack to 0
         sta RIA_A
         lda #RIA_OP_ATTR_SET
-        sta RIA_OP
-        jmp RIA_SPIN
+        bra o6_call

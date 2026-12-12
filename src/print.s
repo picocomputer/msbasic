@@ -172,8 +172,7 @@ tty_width_get:
         lda #RIA_ATTR_RLN_WIDTH
         sta RIA_A
         lda #RIA_OP_ATTR_GET
-        sta RIA_OP
-        jsr RIA_SPIN
+        jsr o6_call
         cmp #2
         bcs :+
         lda #255
@@ -282,8 +281,7 @@ L29DD:
 ; OUTDO's CR-handler only fires for the tty path.
 ; ----------------------------------------------------------
 CRDO:
-        lda out_fd
-        cmp tty_fd
+        jsr o6_isterm
         bne crdo_lf
         lda #CR
         jsr OUTDO
@@ -364,11 +362,11 @@ OUTDO:
         pha
         lda POSX
         ora #$07
-        sta POSX
-        inc POSX
+        inc a
         bne @tab
-        dec POSX                  ; stays at 255
-@tab:   pla
+        dec a                     ; stays at 255
+@tab:   sta POSX
+        pla
         bra outdo_emit
 :       cmp #$08                  ; backspace: back one column, not
         bne :+                    ; past 0 (decision "Column counting")
@@ -389,9 +387,8 @@ OUTDO:
         bne @keep                 ; width: the terminal goes on to the
         inc a                     ; next line at the next character, so
         beq @keep                 ; the column is 0 (POS 1 in GW-BASIC).
-        lda out_fd                ; Not with no width (255), nor to a
-        cmp tty_fd                ; file.
-        bne @keep
+        jsr o6_isterm             ; Not with no width (255), nor to a
+        bne @keep                 ; file.
         stz POSX
 @keep:  pla
 outdo_emit:
