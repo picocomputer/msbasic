@@ -1171,12 +1171,11 @@ EOF_FN:
         bcc     fn_false
 fn_true:
         lda     #$FF
-        tay
-        jmp     GIVAYF
+        .byte   $2C             ; BIT abs: skip the next lda
 fn_false:
         lda     #0
         tay
-        jmp     GIVAYF
+        jmp     GIVINT          ; an integer, as GW-BASIC's
 
 ; LOC(n), as GW-BASIC's (GIO86.ASM 610-616): an integer, through MAKINT,
 ; so the count's low 16 bits as a signed number (40000 is -25536).
@@ -1232,12 +1231,12 @@ LOC_FN:
         sta     f_pos+2
         stz     f_pos+3
         jsr     pos_blocks
-@int:   lda     f_pos+1
+@int:   lda     f_pos+1         ; an integer, as GW-BASIC's
         ldy     f_pos
-        jmp     GIVAYF
+        jmp     GIVINT
 @rec:   lda     f_rechi,x
         ldy     f_reclo,x
-        jmp     GIVAYF
+        jmp     GIVINT
 @dev:   and     #$7F
         cmp     #FM_OUTPUT
         jeq     fn_false
@@ -1245,7 +1244,7 @@ LOC_FN:
         jcs     fn_false
         lda     #0
         ldy     #1
-        jmp     GIVAYF
+        jmp     GIVINT
 
 ; LOF(n): the length of a file in bytes; 0 for a device. GW-BASIC gives
 ; it as a double (DSKLOF, GIODSK.ASM 116-127, sets VALTYP 8); here it is
@@ -1254,7 +1253,11 @@ LOC_FN:
 LOF_FN:
         jsr     fn_file
         lda     f_mode,x
-        jmi     fn_false
+        bpl     :+
+        lda     #0              ; a device: 0, a single
+        tay
+        jmp     GIVAYF
+:
         jsr     f_tell                  ; where it is
         jcs     os_error
         ldx     #3
@@ -1283,8 +1286,9 @@ LOF_FN:
         dex
         bpl     :-
 
-; float_pos — FAC = f_pos, unsigned.
+; float_pos — FAC = f_pos, unsigned, a single.
 float_pos:
+        stz     VALTYP          ; (the file number may have been VT_INT)
         lda     f_pos+3
         sta     FAC+1
         lda     f_pos+2
@@ -2108,7 +2112,7 @@ CVI_FN:
         lda     (INDEX)
         tay
         pla
-        jmp     GIVAYF
+        jmp     GIVINT          ; an integer
 
 CVS_FN:
         jsr     GETSTR

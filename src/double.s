@@ -718,15 +718,10 @@ dfix:
 @rts:   rts
 
 ; ----------------------------------------------------------------------------
-; The doubles' functions and operators. INT_FN, FIX_FN's double, ABS (as
-; for singles), CDBL, MKD$, CVD; UNARY passes them the double as it is.
+; The doubles' functions. INT_FN and FIX_FN's double (eval.s, float.s),
+; ABS (as for singles), CDBL, MKD$, CVD; UNARY passes them the double as
+; it is.
 ; ----------------------------------------------------------------------------
-INT_FN:
-        lda     VALTYP
-        cmp     #VT_DBL
-        jne     INT
-        jmp     dint
-
 CDBL_FN:
         jmp     CDBLF
 
@@ -763,66 +758,3 @@ CVD_FN:
         lda     #<cv_num
         ldy     #>cv_num
         jmp     dload_fac
-
-; ----------------------------------------------------------------------------
-; The operators' entries in MATHTBL (token.s): the left operand is ARG
-; (its VALTYP in ARGTYP), the right FAC. When either is a double, both
-; are, and so is the result; else the single's routine.
-; ----------------------------------------------------------------------------
-op_add:
-        jsr     op_dbl
-        jcc     FADDT
-        jsr     dadd
-        bra     op_done
-op_sub:
-        jsr     op_dbl
-        jcc     FSUBT
-        jsr     dsub
-        bra     op_done
-op_mul:
-        jsr     op_dbl
-        jcc     FMULTT
-        jsr     dmul
-        bra     op_done
-op_div:
-        jsr     op_dbl
-        jcc     FDIVT
-        jsr     ddiv
-op_done:
-        lda     #VT_DBL
-        sta     VALTYP
-        rts
-; ^ as + - * /: in doubles when either side is one (decision "Maths
-; functions in double precision"), FPWRT working in VALTYP's precision.
-op_pwr:
-        jsr     op_dbl
-        lda     ARGSIGN
-        eor     FACSIGN
-        sta     SGNCPR
-        lda     FAC
-        jmp     FPWRT
-; op_dbl — C=1 when either operand is a double: both made doubles, the
-; flags as FRM_PERFORM2 leaves them. C=0: neither; A = FAC, Z from it.
-op_dbl:
-        lda     VALTYP
-        cmp     #VT_DBL
-        beq     :+
-        lda     ARGTYP
-        cmp     #VT_DBL
-        beq     :+
-        lda     FAC
-        clc
-        rts
-:       jsr     CDBLF
-        jsr     arg_dbl
-        sec
-        rts
-; dbl_relop — RELOPS for doubles: C=1 and A as FCOMP gives when either
-; side is one; C=0 when neither.
-dbl_relop:
-        jsr     op_dbl
-        bcc     :+
-        jsr     dcmp
-        stz     VALTYP
-        sec
-:       rts

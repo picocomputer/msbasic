@@ -192,6 +192,27 @@ Integer `\` and `MOD` by zero are like `/`: an error
 in dialect 4; in dialect 5, "Division by zero" and the largest number,
 as GW-BASIC's.
 
+Integers stay integers in a formula, as in GW-BASIC 3.23, in both
+dialects, which makes them much faster than singles. An integer is a
+constant 0 to 32767, an `&H` or `&O` constant, a `%` variable, or what
+gives one: the relations, `AND` `OR` `XOR` `EQV` `IMP` `NOT` `\` and
+`MOD`, `CINT`, `SGN`, `ASC`, `LEN`, `INSTR`, `PEEK`, `POS`, `CVI`,
+`EOF`, `LOC`, `ERR`, `INT`, `FIX` and `ABS` of an integer, and a `DEF
+FN` whose name has a `%`. `+`, `-`, `*` and unary minus of integers give
+an integer; when the result is outside -32768 to 32767 it is worked out
+as singles instead, so `32767+1` is 32768 and `300*300` is 90000, and
+`-(-32768)`, `ABS(-32768)` and `-32768\-1` are 32768 (GW-BASIC 3.23
+stops `0-(-32768)` with "Overflow"; here it is 32768 as well). `/` and
+`^` always work on floats (`7/2` is 3.5). An integer with a single is
+worked out as singles, and with a double as doubles, the integer being
+exactly the same number; so in the D builds `A#=32767*32767` is
+1073676288, the single nearest the product, and `A#=7%/3` is a single's
+2.333333253860474. `FRE`, `ERL` and `LOF` give singles (`VAL` a single,
+in the D builds a double). An integer `FOR` variable counts in integers:
+its limit and step are made integers at `FOR` (see Numbers to integers),
+and a step that would take it past 32767 or -32768 is "Overflow" in the
+`NEXT`'s line, the variable keeping its value.
+
 Arithmetic follows GW-BASIC 3.23 in both dialects. Each `+`, `-`, `*`
 and `/` gives the single nearest the exact result, and a result exactly
 halfway between two singles the even one, as IEEE 754 has it (so
@@ -261,7 +282,10 @@ Dialect 5's `RND` and `RANDOMIZE` are GW-BASIC 3.23's and give its
 numbers bit for bit: `RND(n)` for `n` above 0, and `RND` alone, is the
 next number; `RND(0)` is the last one again; `RND(-n)` starts the
 sequence that `n` picks. `RANDOMIZE n` starts a new sequence (a string
-is "Illegal function call"). `RANDOMIZE` alone prints `Random number
+is "Illegal function call"), from `n` as it is held, as GW-BASIC 3.23
+takes it: an integer from its value, a single (or a double) from its
+bytes, so `RANDOMIZE 5` and `B%=5:RANDOMIZE B%` give one sequence, and
+`RANDOMIZE 5!`, `RANDOMIZE 2.5*2` and `A=5:RANDOMIZE A` another. `RANDOMIZE` alone prints `Random number
 seed (-32768 to 32767)` and reads a number, rounded to a whole number:
 a reply that is not one number is asked again, an empty one is 0, one
 out of range is "Overflow", and Ctrl-C is a Break that `CONT` asks

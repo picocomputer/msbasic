@@ -138,7 +138,7 @@ L2619:
         jsr     SYNCHR
         jsr     CHKNUM
         jsr     FRMNUM
-        jsr     for_int
+        jsr     for_lim
         lda     FACSIGN
         ora     #$7F
         and     FAC+1
@@ -161,9 +161,8 @@ STEP:
         bne     L2665
         jsr     CHRGET
         jsr     FRMNUM
-        jsr     for_int
 L2665:
-        jsr     SIGN
+        jsr     for_lim         ; A: its sign
 .if DIALECT = 5
         bne     :+              ; STEP 0: sign 2, which NEXT's test never
         lda     #$02            ; meets, so the loop never ends and the
@@ -421,10 +420,16 @@ go_peek:
 ; Overflow out of range (dialect 4 floors, dialect 5 rounds). In the D
 ; builds a single variable's are made the nearest single; a double
 ; variable is Type mismatch at FOR, as GW-BASIC 3.23 has it.
-; for_int: FAC so, when the variable at FORPNT is an integer.
+; for_int (dialect 5's start value): FAC so, when the variable at FORPNT
+; is an integer, as a single.
+; for_lim (the limit and the step): the same, but an integer variable's
+; are kept as integers, as NEXT counts in them (eval.s, next_int): their
+; 16 bits at FAC+2, FAC+3 and FAC 0, so FRM_STACK3 rounds nothing. A =
+; the sign, 1, 0 or $FF (SIGN), Z set for 0.
 ; for_isint: N=1 when it is (bit 7 of its name's first byte). X, Y and
 ; INDEX are changed.
 ; ----------------------------------------------------------------------------
+.if DIALECT = 5
 for_int:
         jsr     for_isint
 .if DOUBLES
@@ -438,6 +443,24 @@ for_int:
         lda     FAC_LAST-1
         ldy     FAC_LAST
         jmp     GIVAYF
+.endif
+for_lim:
+        jsr     for_isint
+        bmi     @int
+.if DOUBLES
+        jsr     FRCSNG
+.endif
+        jmp     SIGN
+@int:   jsr     FRCINT
+        stz     FAC
+        lda     FAC_LAST-1
+        bmi     @neg
+        ora     FAC_LAST
+        beq     RTS_FI
+        lda     #$01
+        rts
+@neg:   lda     #$FF
+        rts
 for_isint:
         lda     FORPNT
         sta     INDEX

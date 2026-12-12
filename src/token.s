@@ -116,20 +116,18 @@
 ; in parentheses up to LEFT$, a string and a number from LEFT$ to MID$.
 ; In the D builds UNARY gives a double argument as it is to INT up to
 ; ATN, the nearest single to CSNG and MKS$, and to the rest from SGN
-; a single rounded to odd (FRCSNGI): keep the groups together. CDBL,
+; a single rounded to odd (FRCSNGI): keep the groups together. An
+; integer argument is made a single for CDBL up to MKS$, and given as it
+; is to INT, ABS, FIX and the rest (eval.s, L2DF4). CDBL,
 ; MKD$ and CVD are a Syntax error in the S builds, which have no
 ; doubles, so a type-in that uses them stops.
-.if DOUBLES
         keyword_fn "INT", INT_FN, TOKEN_FN1
-.else
-        keyword_fn "INT", INT, TOKEN_FN1
-.endif
         keyword_fn "ABS", ABS
         keyword_fn "FIX", FIX_FN
 .if DOUBLES
-        keyword_fn "CDBL", CDBL_FN
+        keyword_fn "CDBL", CDBL_FN, TOKEN_CDBL
 .else
-        keyword_fn "CDBL", SYNERR
+        keyword_fn "CDBL", SYNERR, TOKEN_CDBL
 .endif
         keyword_fn "STR$", STR
 .if DOUBLES
@@ -198,9 +196,8 @@ MATHTBL:
         ; of the Altair 4.0 manual's table: ^ 127, unary - 125, * / 124,
         ; \ 123, MOD 122, + - 121, relations 100, NOT 90, AND 80, OR 70,
         ; XOR 60, EQV 50, IMP 40.
-.if DOUBLES
-        ; In the D builds + - * / ^ see first whether a side is a double
-        ; (double.s).
+        ; + - * / ^ see first whether both sides are integers, or a side
+        ; a double (eval.s).
         .byte $79
         .word op_add-1
         .byte $79
@@ -211,18 +208,6 @@ MATHTBL:
         .word op_div-1
         .byte $7F
         .word op_pwr-1
-.else
-        .byte $79
-        .word FADDT-1
-        .byte $79
-        .word FSUBT-1
-        .byte $7C
-        .word FMULTT-1
-        .byte $7C
-        .word FDIVT-1
-        .byte $7F
-        .word FPWRT-1
-.endif
         .byte $50
         .word TAND-1
         .byte $46

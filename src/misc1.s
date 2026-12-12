@@ -86,17 +86,20 @@ LET_EQ:                         ; FOR: the variable found already
         pha
         lda     VALTYP
         pha
-        jsr     FRMEVL
+        jsr     FRMTYP
         pla
         rol     a
         jsr     CHKVAL
         bne     LETSTRING
         pla
 ; LET2 — FAC to the variable at FORPNT, of type A (VALTYP+1): an
-; integer by FRCINT, a single the nearest, a double (the D builds) made
-; one.
+; integer by FRCINT (an integer, VT_INT, as it is), a single the nearest,
+; a double (the D builds) made one.
 LET2:
         bpl     L2923
+        ldx     VALTYP
+        cpx     #VT_INT
+        beq     LETINT
         jsr     ROUND_FAC
         jsr     FRCINT          ; out of range: Overflow
 ; LETINT — the integer in FAC_LAST-1, FAC_LAST to the variable at FORPNT.
@@ -114,9 +117,14 @@ L2923:
 ; REAL VARIABLE = EXPRESSION
 ; ----------------------------------------------------------------------------
 .if DOUBLES
+        pha
+        jsr     FRCFLT          ; an integer: a single first
+        pla
         cmp     #VN_DBL
         beq     @dbl
         jsr     FRCSNG
+.else
+        jsr     FRCFLT          ; an integer: a single first
 .endif
         jmp     SETFOR
 .if DOUBLES

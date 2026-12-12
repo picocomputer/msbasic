@@ -56,11 +56,7 @@ Z52:           .res 1
 ARGEXTENSION:  .res 1
 TEMP1:         .res 1 ; spans +HIGHDS+HIGHTR
 inbuf_off    = TEMP1 ; chrout_buf's INBUF write offset (extra.s)
-TEMP1X       = TEMP1+(5-BYTES_FP) ; FP rounding scratch (float.s, eval.s)
-; TEMP1's users are mutually exclusive. FP's 4-byte rounding scratch
-; (TEMP1X..TEMP1X+BYTES_FP-1 = HIGHDS..HIGHTR+1) is written only by
-; NEXT's integer step (STORE_FAC_IN_TEMP1_ROUNDED, eval.s); it no longer
-; reaches TEMP1 itself, and FOUT touches no TEMPs anyway, so the
+; TEMP1's users are mutually exclusive. FOUT touches no TEMPs, so the
 ; LINPRTNS call inside tab completion's LIST capture can't clobber
 ; inbuf_off.
 ; LOAD's per-line counter (loadsave.s, init.s) is live only while
@@ -105,8 +101,8 @@ fp_sticky:     .res 1   ; not 0: bits fell off below FACEXTENSION in the
 pw_sp:         .res 1   ; X^Y with Y < 0: the SP OVERFLOW unwinds to, so
                         ; X^|Y| overflowing makes X^Y 0; 0 = not armed
 
-.if DOUBLES
 ARGTYP:        .res 1   ; the left operand's VALTYP, with ARG (eval.s)
+.if DOUBLES
 DRES:          .res BYTES_DBL ; a double product or quotient (double.s)
 .endif
 

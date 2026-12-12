@@ -750,14 +750,6 @@ LOAD_FAC_FROM_YA:
         rts
 
 ; ----------------------------------------------------------------------------
-; ROUND FAC, STORE IN TEMP1
-; ----------------------------------------------------------------------------
-STORE_FAC_IN_TEMP1_ROUNDED:
-        ldx     #TEMP1X
-        ldy     #$00
-        beq     STORE_FAC_AT_YX_ROUNDED
-
-; ----------------------------------------------------------------------------
 ; ROUND FAC, AND STORE WHERE FORPNT POINTS
 ; ----------------------------------------------------------------------------
 SETFOR:
@@ -881,12 +873,6 @@ RTS15:
         rts
 
 ; ----------------------------------------------------------------------------
-; "SGN" FUNCTION
-; ----------------------------------------------------------------------------
-SGN:
-        jsr     SIGN
-
-; ----------------------------------------------------------------------------
 ; CONVERT (A) INTO FAC, AS SIGNED VALUE -128 TO +127
 ; ----------------------------------------------------------------------------
 FLOAT:
@@ -923,10 +909,14 @@ LDB21:
 ; "FIX" FUNCTION: SGN(X)*INT(ABS(X)), the whole part (Altair 4.0 manual,
 ; FIX); a double's by dfix. "CSNG" FUNCTION: X as a single (Altair 4.0
 ; manual, CSNG): UNARY has made a double the nearest single already.
-; UNARY checks the argument is a number after.
+; UNARY checks the argument is a number after. INT and FIX of an integer
+; are the integer (GW-BASIC's VINT).
 ; ----------------------------------------------------------------------------
 FIX_FN:
         jsr     CHKNUM
+        lda     VALTYP
+        cmp     #VT_INT
+        beq     CSNG_FN
 .if DOUBLES
         lda     VALTYP          ; a double: dfix (double.s)
         cmp     #VT_DBL
@@ -941,13 +931,6 @@ FIX_FN:
         beq     CSNG_FN         ; 0 has no sign
         sta     FACSIGN
 CSNG_FN:
-        rts
-
-; ----------------------------------------------------------------------------
-; "ABS" FUNCTION
-; ----------------------------------------------------------------------------
-ABS:
-        lsr     FACSIGN
         rts
 
 ; ----------------------------------------------------------------------------
@@ -1905,13 +1888,69 @@ CON_HALF:
 C_ZERO = CON_HALF + 2
 
 ; ----------------------------------------------------------------------------
-; NEGATE VALUE IN FAC
+; NEGATE VALUE IN FAC. An integer stays one, but -(-32768) is the single
+; 32768, as GW-BASIC's INEG.
 ; ----------------------------------------------------------------------------
 NEGOP:
-        lda     FAC
+        lda     VALTYP
+        cmp     #VT_INT
+        bne     @flt
+        sec
+        lda     #$00
+        sbc     FAC_LAST
+        tay
+        lda     #$00
+        sbc     FAC_LAST-1
+        jvc     GIVINT
+        jsr     FRCFLT          ; -32768: as a single, then negated
+@flt:   lda     FAC
         beq     L3E0F
         lda     FACSIGN
         eor     #$FF
         sta     FACSIGN
 L3E0F:
         rts
+
+; "ABS" FUNCTION. Of an integer an integer, as GW-BASIC's $IABS; of
+; -32768 the single 32768 (NEGOP).
+ABS:
+        lda     VALTYP
+        cmp     #VT_INT
+        bne     :+
+        lda     FAC_LAST-1
+        bmi     NEGOP
+        rts
+:       lsr     FACSIGN
+        rts
+
+; "SGN" FUNCTION. An integer, -1, 0 or 1, for any number, as GW-BASIC's
+; SGN (CONIA).
+SGN:
+        lda     VALTYP
+        cmp     #VT_INT
+        bne     @flt
+        lda     FAC_LAST-1
+        bmi     @neg
+        ora     FAC_LAST
+        beq     @give
+        lda     #$01
+        bra     @give
+@flt:   jsr     SIGN
+@give:  tay
+        bmi     :+
+        lda     #$00
+:       jmp     GIVINT
+@neg:   lda     #$FF
+        bra     @give
+
+; "INT" FUNCTION: an integer's is itself (GW-BASIC's VINT).
+INT_FN:
+        lda     VALTYP
+        cmp     #VT_INT
+        beq     @rts
+.if DOUBLES
+        cmp     #VT_DBL
+        jeq     dint
+.endif
+        jmp     INT
+@rts:   rts

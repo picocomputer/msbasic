@@ -741,7 +741,7 @@ GTBYTC:
 ; CONVERT IT TO SINGLE BYTE IN X-REG
 ; ----------------------------------------------------------------------------
 GETBYT:
-        jsr     FRMNUM
+        jsr     FRMNUMT
 
 ; ----------------------------------------------------------------------------
 ; CONVERT (FAC) TO SINGLE BYTE INTEGER IN X-REG
@@ -868,6 +868,9 @@ OCT_FN:
         phy
         jsr     CHKNUM
 .if DIALECT = 4
+        lda     VALTYP
+        cmp     #VT_INT
+        beq     @int            ; an integer as it is
         lda     FACSIGN
         bpl     @pos
         jsr     FRCINT          ; floored; Overflow below -32768

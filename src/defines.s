@@ -119,11 +119,17 @@ BYTES_PER_VARIABLE  := BYTES_FP + 2 ; a simple variable: its name and
 FN_ENTRY            := BYTES_VAL + 3 ; an FN parameter on the stack (misc2.s)
 
 ; The types. VALTYP holds an expression's: $FF a string, 0 a single,
-; VT_DBL a double (the D builds). PTRGET leaves a variable's in VALTYP
-; ($FF a string) and VALTYP+1: $80 an integer, VN_DBL a double, 0 a
-; single. A name's bytes show its type (var.s): an integer has bit 7 set
-; in both, a string in the second, a double VN_DBL in the first.
+; VT_DBL a double (the D builds), VT_INT an integer (decision "Integers
+; stay integers in expressions"): its 16 bits in FAC_LAST-1 (high) and
+; FAC_LAST, as AYINT leaves them. Only the formula evaluator's inside,
+; FRMTYP and the places that take an integer see VT_INT: FRMEVL makes it
+; a single (FRCFLT) before it returns (eval.s). PTRGET leaves a
+; variable's type in VALTYP ($FF a string) and VALTYP+1: $80 an integer,
+; VN_DBL a double, 0 a single. A name's bytes show its type (var.s): an
+; integer has bit 7 set in both, a string in the second, a double VN_DBL
+; in the first.
 VT_DBL              := $40
+VT_INT              := $20
 VN_DBL              := $20
 
 ; String temporaries: the descriptors a formula holds while it runs.

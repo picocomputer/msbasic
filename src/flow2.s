@@ -322,7 +322,7 @@ L2866:
 ; the rest of the line, as REM (GW-BASIC's ELSES).
 ; ----------------------------------------------------------------------------
 IF:
-        jsr     FRMEVL
+        jsr     FRMTYP
         jsr     CHRGOT
         cmp     #','
         bne     :+
@@ -348,8 +348,14 @@ L2884:
                                 ; and Altair 4.x has TYPE MISMATCH; the
                                 ; 6502 source, from the 8K BASIC with
                                 ; one number type, takes a string
-        lda     FAC
-        bne     L288D
+        lda     VALTYP
+        cmp     #VT_INT
+        bne     :+
+        lda     FAC_LAST-1      ; an integer: true when not 0
+        ora     FAC_LAST
+        bra     :++
+:       lda     FAC
+:       bne     L288D
 
 ; ----------------------------------------------------------------------------
 ; FALSE "IF": ON AFTER THE ELSE THAT MATCHES THIS IF, OR THE NEXT LINE.

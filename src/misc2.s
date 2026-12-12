@@ -6,8 +6,8 @@
 ; does not.
 ; ----------------------------------------------------------------------------
 FRE:
-        lda     VALTYP
-        beq     L3188
+        bit     VALTYP
+        bpl     L3188
         jsr     FREFAC
         jsr     GARBAG
 L3188:
@@ -46,11 +46,11 @@ POS:
 .endif
 
 ; ----------------------------------------------------------------------------
-; FLOAT (Y) INTO FAC, GIVING VALUE 0-255
+; (Y), 0 TO 255, AS AN INTEGER (VT_INT): a function's value
 ; ----------------------------------------------------------------------------
 SNGFLT:
         lda     #$00
-        beq     GIVAYF
+        jmp     GIVINT
 
 ; ----------------------------------------------------------------------------
 ; CHECK FOR DIRECT OR RUNNING MODE
@@ -425,10 +425,10 @@ L31F3:
 .else
         rts
 .endif
-@ires:  jsr     FRCINT          ; an integer function
-        lda     FAC_LAST-1
+@ires:  jsr     FRCINT          ; an integer function: an integer, as
+        lda     FAC_LAST-1      ; GW-BASIC's
         ldy     FAC_LAST
-        jmp     GIVAYF
+        jmp     GIVINT
 @sres:  pla
         jmp     CHKSTR
 

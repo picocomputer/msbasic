@@ -7,7 +7,7 @@
 ; CONVERT EXP2 TO 8-BIT NUMBER IN X-REG
 ; ----------------------------------------------------------------------------
 GTNUM:
-        jsr     FRMNUM
+        jsr     FRMNUMT
         jsr     GETADR
 
 ; ----------------------------------------------------------------------------
@@ -25,8 +25,21 @@ COMBYTE:
 ; If I is negative, address is 65536+I"): floored; FC outside that.
 ; Dialect 5, as GW-BASIC's FRQINT (GWMAIN.ASM): 32768 to 65535.x less
 ; 65536, then FRCINT: rounded; Overflow outside -32768 to 65535.
+; An integer (VT_INT) is its 16 bits (dialect 4: -32768 itself FC).
 ; ----------------------------------------------------------------------------
 GETADR:
+        lda     VALTYP
+        cmp     #VT_INT
+        bne     @flt
+.if DIALECT = 4
+        lda     FAC_LAST-1
+        cmp     #$80
+        bne     @done
+        lda     FAC_LAST
+        jeq     IQERR           ; -32768 itself
+.endif
+        bra     @done
+@flt:
 .if DOUBLES
         jsr     FRCSNGI         ; a double: as its single rounded to odd
 .endif

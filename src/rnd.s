@@ -25,6 +25,7 @@ RND_FN:
         bra     RND
 :       jsr     PARCHK
         jsr     CHKNUM
+        jsr     FRCFLT          ; RND(X%): as a single
 .if DOUBLES
         jsr     FRCSNG          ; RND(X#): the nearest single
 .endif
@@ -111,6 +112,7 @@ RND_FN:
         bne     @next                   ; RND alone: the next number
         jsr     PARCHK
         jsr     CHKNUM
+        jsr     FRCFLT                  ; RND(X%): as a single
 .if DOUBLES
         jsr     FRCSNG                  ; RND(X#): the nearest single, as
 .endif                                  ; GW-BASIC 3.23 has it
@@ -141,14 +143,13 @@ RND_FN:
 ; ----------------------------------------------------------------------------
 ; "RANDOMIZE" STATEMENT, as GW-BASIC 3.23:
 ;   RANDOMIZE n   n any number. GW-BASIC takes the bytes of n as it is
-;                 stored: an integer is N itself; a single gives N from
-;                 its bytes (m3 m2 m1 exp, sign in m1): low (m1 xor m3),
-;                 high (exp xor m2). Numbers here have no integer type,
-;                 so a whole number of -32767 to 32767 counts as an
-;                 integer, which is what such a constant is in GW-BASIC
-;                 (-32768 written in a program is a single there).
-;                 A string is Illegal function call. A double (5D)
-;                 gives N from its first 4 bytes as a single's.
+;                 stored, by its type (decision "Integers stay integers
+;                 in expressions"): an integer (RANDOMIZE 5, B%) is N
+;                 itself; a single (5!, 1.0, A, 2.5*2) gives N from its
+;                 bytes (m3 m2 m1 exp, sign in m1): low (m1 xor m3), high
+;                 (exp xor m2); 0 is 0. A string is Illegal function
+;                 call. A double (5D) gives N from its first 4 bytes as
+;                 a single's.
 ;   RANDOMIZE     prints "Random number seed (-32768 to 32767)", with no
 ;                 "?", and reads a line. A reply that is not one number
 ;                 (abc, 5,6, 12abc) asks again with no message; an empty
@@ -158,21 +159,29 @@ RND_FN:
 ; ----------------------------------------------------------------------------
 RANDOMIZE:
         beq     @ask
-        jsr     FRMEVL
+        jsr     FRMTYP
         bit     VALTYP
         jmi     IQERR
-.if DOUBLES
-        lda     VALTYP          ; a double: N from its first 4 bytes as
-        cmp     #VT_DBL         ; they are, a single's bytes cut off, not
-        bne     :+              ; rounded (GW-BASIC 3.23); 0 is 0
-        stz     VALTYP
-        lda     FAC
-        beq     :+
-        jsr     rnd_bytes
+        lda     VALTYP
+        cmp     #VT_INT
+        bne     :+
+        lda     FAC_LAST        ; an integer: N
+        ldy     FAC_LAST-1
         bra     @seed
 :
+.if DOUBLES
+        cmp     #VT_DBL         ; a double: N from its first 4 bytes as
+        beq     :+              ; they are, a single's bytes cut off, not
+        jsr     ROUND_FAC       ; rounded (GW-BASIC 3.23)
+:
+.else
+        jsr     ROUND_FAC
 .endif
-        jsr     rnd_n
+        stz     VALTYP
+        lda     FAC
+        tay                     ; 0: N is 0
+        beq     @seed
+        jsr     rnd_bytes
         bra     @seed
 @ask:   lda     #<QT_RND_SEED
         ldy     #>QT_RND_SEED
@@ -225,53 +234,8 @@ RANDOMIZE:
 QT_RND_SEED:
         .byte   "Random number seed (-32768 to 32767)",0
 
-; rnd_n — RANDOMIZE n's N (see RANDOMIZE) for the number in FAC: A low,
-; Y high. INDEX and ARG are used.
-rnd_n:
-        jsr     ROUND_FAC
-        lda     FAC
-        beq     @zero
-        sec
-        sbc     #$80                    ; the bits before the point
-        beq     @single                 ; under 1, not 0: not whole
-        bcc     @single
-        cmp     #16
-        bcs     @single                 ; 32768 or more in size
-        tax
-        stz     INDEX
-        stz     INDEX+1
-        lda     FAC+1
-        sta     ARG+1
-        lda     FAC+2
-        sta     ARG+2
-        lda     FAC+3
-        sta     ARG+3
-:       asl     ARG+3                   ; the whole part into INDEX
-        rol     ARG+2
-        rol     ARG+1
-        rol     INDEX
-        rol     INDEX+1
-        dex
-        bne     :-
-        lda     ARG+1                   ; a fraction left: not whole
-        ora     ARG+2
-        ora     ARG+3
-        bne     @single
-        bit     FACSIGN
-        bpl     :+
-        sec                             ; negative
-        txa                             ; X = 0
-        sbc     INDEX
-        sta     INDEX
-        txa
-        sbc     INDEX+1
-        sta     INDEX+1
-:       lda     INDEX
-        ldy     INDEX+1
-        rts
-@zero:  tay
-        rts
-@single:
+; rnd_bytes — RANDOMIZE n's N for the single (or double) in FAC, not 0:
+; A low, Y high.
 rnd_bytes:
         lda     FAC+1                   ; m1 with the sign in bit 7
         asl     a

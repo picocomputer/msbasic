@@ -28,7 +28,7 @@ NEG32768:
 ; ----------------------------------------------------------------------------
 MAKINT:
         jsr     CHRGET
-        jsr     FRMEVL
+        jsr     FRMTYP
 
 ; ----------------------------------------------------------------------------
 ; Conversion of FAC to a 16-bit integer, in FAC_LAST-1 (high) and FAC_LAST.
@@ -50,12 +50,16 @@ MAKINT:
 ; MKINT: the same, then "Illegal function call" if negative.
 ; FITINT, FITRND: the conversion without the error: C=1 when out of range
 ; (FAC is then lost), else C=0. Keyboard INPUT uses it to ask again.
+; An integer (VT_INT) is taken as it is, its 16 bits where these leave
+; them; VALTYP is not changed.
 ; ----------------------------------------------------------------------------
-.if DIALECT = 4
 MKINT:
         jsr     CHKNUM
-        lda     FACSIGN
+        jsr     AYINT
+        lda     FAC_LAST-1
         jmi     IQERR
+        rts
+.if DIALECT = 4
 AYINT:
         ldx     #ERR_ILLQTY
         .byte   $2C             ; BIT abs: skip the next ldx
@@ -68,6 +72,9 @@ FRCINT:
         jmp     ERROR
 :       rts
 FITINT:
+        lda     VALTYP
+        cmp     #VT_INT
+        beq     fit_int
 .if DOUBLES
         jsr     FRCSNGI         ; a double: as its single rounded to odd
 .endif
@@ -85,12 +92,6 @@ FITINT:
         clc
         rts
 .else
-MKINT:
-        jsr     CHKNUM
-        jsr     AYINT
-        lda     FAC_LAST-1
-        jmi     IQERR
-        rts
 AYINT           := RNDINT
 FRCINT          := RNDINT
 FITINT          := FITRND
@@ -103,6 +104,9 @@ RNDINT:
         jmp     ERROR
 :       rts
 FITRND:
+        lda     VALTYP
+        cmp     #VT_INT
+        beq     fit_int
 .if DOUBLES
         jsr     FRCSNGI         ; a double: as its single rounded to odd
 .endif
@@ -152,16 +156,19 @@ FITRND:
         rts
 @ovf:   sec
         rts
+fit_int:
+        clc
+        rts
 
 ; ----------------------------------------------------------------------------
-; "CINT" FUNCTION: as FRCINT.
+; "CINT" FUNCTION: as FRCINT, an integer.
 ; ----------------------------------------------------------------------------
 CINT_FN:
         jsr     CHKNUM
         jsr     FRCINT
         lda     FAC_LAST-1
         ldy     FAC_LAST
-        jmp     GIVAYF
+        jmp     GIVINT
 
 ; ----------------------------------------------------------------------------
 ; LOCATE ARRAY ELEMENT OR CREATE AN ARRAY
