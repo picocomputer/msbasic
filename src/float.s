@@ -930,8 +930,7 @@ FIX_FN:
         cmp     #VT_INT
         beq     CSNG_FN
 .if DOUBLES
-        lda     VALTYP          ; a double: dfix (double.s)
-        cmp     #VT_DBL
+        cmp     #VT_DBL         ; a double: dfix (double.s)
         jeq     dfix
 .endif
         lda     FACSIGN
@@ -1793,11 +1792,9 @@ fin_amp:
         cmp     #'8'
         bcs     @bad
         bra     @add
-@hex:   inc     TXTPTR          ; the hex digits are read as they come,
-        bne     :+              ; spaces too (GW-BASIC's LOPHEX)
-        inc     TXTPTR+1
-:       lda     (TXTPTR)
-        jsr     dialect_upper
+@hex:   jsr     NUMGET          ; the hex digits are read as they come,
+        jsr     dialect_upper   ; spaces too (GW-BASIC's LOPHEX); A is
+                                ; the byte, X and Y kept
         cmp     #'0'
         bcc     @end
         cmp     #'9'+1
@@ -1926,17 +1923,15 @@ SGN:
         cmp     #VT_INT
         bne     @flt
         lda     FAC_LAST-1
-        bmi     @neg
         ora     FAC_LAST
-        beq     @give
-        lda     #$01
-        bra     @give
-@flt:   jsr     SIGN
+        beq     @give           ; 0
+        lda     FAC_LAST-1
+        jsr     SIGN2           ; -1 or 1 by the top bit
 @give:  tay
         bmi     :+
         lda     #$00
 :       jmp     GIVINT
-@neg:   lda     #$FF
+@flt:   jsr     SIGN
         bra     @give
 
 ; "INT" FUNCTION: an integer's is itself (GW-BASIC's VINT).

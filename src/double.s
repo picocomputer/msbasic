@@ -649,36 +649,32 @@ dfix:
         sta     FAC
         lda     #$80
         sta     FAC+1
-        ldx     #DMB
-:       cpx     #1
-        beq     @rts
-        stz     FAC,x
+        ldx     #DMB-1          ; (the flags on return are not read: the
+:       stz     FAC+1,x         ; functions go back to FRMEVL)
         dex
-        bra     :-
+        bne     :-
+        rts
 @zero:  jmp     ZERO_FAC
-@part:  lda     #$80+DMB*8      ; the bits after the point: from the end
-        sec
+@part:  lda     #$80+DMB*8      ; the bits after the point: from the end,
+        sec                     ; A of them
         sbc     FAC
-        sta     dd_e            ; how many
         stz     dd_top          ; any of them set
         ldx     #DMB
-:       lda     dd_e
-        cmp     #8
+:       cmp     #8
         bcc     :+
+        tay
         lda     FAC,x           ; a whole byte of them
         tsb     dd_top
         stz     FAC,x
         dex
-        lda     dd_e
-        sbc     #8              ; C=1
-        sta     dd_e
+        tya
+        sbc     #8              ; C=1 (cmp)
         bra     :-
 :       tay                     ; the rest of them, in byte X
         lda     #$FF
-:       cpy     #0
-        beq     :+
+:       dey
+        bmi     :+
         asl     a
-        dey
         bra     :-
 :       sta     dd_e+1          ; the mask of the bits kept
         eor     #$FF
