@@ -37,7 +37,7 @@ TRIG_P  = MANTISSA_BYTES+7      ; 3 bytes by GW-BASIC's 7
 SQ_ALL  = 3*SQ_N+4 + 2*(SQ_N+2) ; sq_b, sq_t and sq_u
 SQ_LEN  = SQ_ALL+5
 TRIG_LEN = 2*TRIG_P-MANTISSA_BYTES+7
-M_LEN   = 4*BYTES_VAL+1
+M_LEN   = 5*BYTES_VAL+1
 PW_LEN  = ARGSIGN-ARG+1+3*BYTES_VAL+6
 TT_LEN  = 2*BYTES_VAL
 
@@ -73,7 +73,8 @@ m_t1    = M_A
 m_t2    = m_t1+BYTES_VAL
 m_t3    = m_t2+BYTES_VAL
 m_t4    = m_t3+BYTES_VAL
-m_e     = m_t4+BYTES_VAL                ; LOG's e, EXP's N+$80
+m_t5    = m_t4+BYTES_VAL
+m_e     = m_t5+BYTES_VAL                ; LOG's e, EXP's N+$80
 ; X^Y's
 pw_x    = M_B                           ; X, unpacked
 pw_y    = pw_x+ARGSIGN-ARG+1            ; |Y|
@@ -490,16 +491,50 @@ LOGX:   jsr     SIGN
         ldx     #<m_t2
         ldy     #>m_t2
         jsr     g_st
-        lda     #<m_t1          ; m+1
+        lda     #<m_t1          ; d = m+1, rounded
         ldy     #>m_t1
         jsr     g_ldf
         ldk     KS_ONE
         jsr     g_addk
         jsr     g_round
-        lda     #<m_t2          ; t
+        ldx     #<m_t5
+        ldy     #>m_t5
+        jsr     g_st
+        ldk     KS_ONE          ; r = m+1-d, what the rounding lost:
+        jsr     g_ldak          ; 1-d and m+(1-d) are exact
+        jsr     g_sub
+        lda     #<m_t1
+        ldy     #>m_t1
+        jsr     g_lda
+        jsr     g_add
+        ldx     #<m_t1
+        ldy     #>m_t1
+        jsr     ld_d            ; r/d
+        lda     #<m_t1
+        ldy     #>m_t1
+        jsr     g_lda
+        jsr     g_div
+        ldx     #<m_t1
+        ldy     #>m_t1
+        jsr     ld_d            ; q = (m-1)/d
+        lda     #<m_t2
         ldy     #>m_t2
         jsr     g_lda
         jsr     g_div
+        jsr     g_save
+        lda     #<m_t1          ; t = q - q*r/d, as (m-1)/(m+1) is
+        ldy     #>m_t1          ; q*(1-r/d) to well past the last bit
+        jsr     g_lda
+        jsr     g_mul
+        ldx     #<m_t1
+        ldy     #>m_t1
+        jsr     g_st
+        jsr     g_restore
+        lda     #<m_t1
+        ldy     #>m_t1
+        jsr     g_lda
+        jsr     g_sub
+        jsr     NEGOP
         jsr     g_save
         ldpoly  POLY_LOG, POLY_LOG_D
         jsr     g_polyodd       ; t*P(t^2)
@@ -525,6 +560,11 @@ LOGX:   jsr     SIGN
         jsr     g_lda
         jmp     g_add
 @rts:   rts
+; ld_d — FAC stored at (Y,X), then FAC = LOG's d (m+1, rounded).
+ld_d:   jsr     g_st
+        lda     #<m_t5
+        ldy     #>m_t5
+        jmp     g_ldf
 
 ; ----------------------------------------------------------------------------
 ; "EXP" FUNCTION. E^X = 2^N * 2^Z: N = INT(X*LOG2(E)), Z = (X - N*LN 2) *

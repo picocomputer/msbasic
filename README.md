@@ -230,7 +230,7 @@ the last bit, singles and doubles alike, which is better than GW-BASIC.
 `SQR` works the root out bit by bit, exactly, and rounds it to the
 nearest, so a perfect square gives its root exactly (`SQR(26569)` is
 163). `LOG` works out `(m-1)/(m+1)` directly, so nothing is lost near 1
-(`LOG(1.001)` is 9.995471E-04, and `LOG(1)` is exactly 0), and `EXP`
+(`LOG(1.001)` is 9.99547E-04, and `LOG(1)` is exactly 0), and `EXP`
 takes the whole multiples of LN 2 off exactly, so its error does not
 grow with `X`; both use a split LN 2. `EXP` uses GW-BASIC's coefficients
 (Hart 1302) for singles and `ATN` GW-BASIC's method (a `SQR(3)` step
