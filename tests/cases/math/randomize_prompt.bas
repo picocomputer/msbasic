@@ -35,7 +35,7 @@ abc
 5%
 1e2%
 4
-1d2
+1e2
 -.5
 NEW
 10 RANDOMIZE:PRINT "DONE"
@@ -45,3 +45,6 @@ RUN
 40000
 RUN
 -7
+RUN
+1d2
+7

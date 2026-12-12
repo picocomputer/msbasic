@@ -33,13 +33,21 @@ RND:
         ldy     #>RNDSEED
         jsr     LOAD_FAC_FROM_YA
         txa
-        beq     RTS19
+        bne     :+
+        rts                     ; RND(0): the last number again
+:
+        ; The sequence is Altair BASIC's: the product is not rounded
+        ; before the add, nor the sum before the bytes are moved, and the
+        ; seed is rounded half up (fp_sticky set: a half bit always counts
+        ; as more than half), not to even as arithmetic is.
         lda     #<CONRND1
         ldy     #>CONRND1
-        jsr     FMULT
+        jsr     LOAD_ARG_FROM_YA
+        jsr     FMULX
         lda     #<CONRND2
         ldy     #>CONRND2
-        jsr     FADD
+        jsr     LOAD_ARG_FROM_YA
+        jsr     FADDX
 L3F01:
         ldx     FAC_LAST
         lda     FAC+1
@@ -51,6 +59,8 @@ L3F01:
         lda     #$80
         sta     FAC
         jsr     NORMALIZE_FAC2
+        lda     #$01            ; round half up
+        sta     fp_sticky
         ldx     #<RNDSEED
         ldy     #>RNDSEED
 GOMOVMF:

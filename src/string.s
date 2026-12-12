@@ -775,7 +775,7 @@ L35C4:
         lda     DEST+1
         sta     val_end+1
         jsr     CHRGOT
-.if DIALECT = 5
+.if DIALECT = 5 && DOUBLES
         ldx     #FM_VAL|FM_D
 .else
         ldx     #FM_VAL

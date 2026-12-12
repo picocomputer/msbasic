@@ -79,6 +79,7 @@ ERRESM:
         stx     TEMPPT
         stz     SUBFLG
         stz     input_fin_sp
+        stz     pw_sp
 .if DIALECT = 5
         stz     ovf_mode
 .endif
@@ -1261,6 +1262,7 @@ stk_clean:
         stz     val_end+1
         stz     SUBFLG
         stz     input_fin_sp      ; no INPUT is parsing a reply now
+        stz     pw_sp             ; nor a power being worked out
 .if DIALECT = 5
         stz     ovf_mode          ; every overflow message prints again
 .endif

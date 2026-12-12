@@ -96,6 +96,10 @@ STRNG1:        .res 2
 SGNCPR       = STRNG1
 FACEXTENSION = STRNG1+1
 STRNG2:        .res 2
+fp_sticky:     .res 1   ; not 0: bits fell off below FACEXTENSION in the
+                        ; arithmetic now under way (float.s, ROUND_FAC)
+pw_sp:         .res 1   ; X^Y with Y < 0: the SP OVERFLOW unwinds to, so
+                        ; X^|Y| overflowing makes X^Y 0; 0 = not armed
 
 tty_fd:        .res 1   ; fd for RP6502 tty: device
 con_fd:        .res 1   ; fd for RP6502 con: device
