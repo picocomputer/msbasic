@@ -69,19 +69,16 @@ lsav_open:
         sta     out_fd                 ; redirect CHROUT to the file
         rts
 
-; lsav_close — output back to the terminal, and the file closed.
-; lsav_fd is cleared before the close so that a CLOSE failure (failed
-; flush ⇒ truncated file) can route through ERROR with the LOAD-active
-; flag already down — otherwise program.s's guard would mistake the
-; next direct command for a stray non-numbered line.
+; lsav_close — output back to the terminal, and the file closed, by
+; lsav_abort (lsav_fd is not 0 here: lsav_open made it). lsav_fd is
+; cleared before a CLOSE failure (failed flush ⇒ truncated file) routes
+; through ERROR, so the LOAD-active flag is already down — otherwise
+; program.s's guard would mistake the next direct command for a stray
+; non-numbered line.
 lsav_close:
-        lda     tty_fd
-        sta     out_fd
-        lda     lsav_fd
-        stz     lsav_fd
-        jsr     ria_close
+        jsr     lsav_abort
         jmi     os_error               ; flush failed ⇒ file truncated
-        rts
+        rts                            ; (N: lsav_abort's close)
 
 ; ============================================================
 ; lsav_abort — release SAVE-mid-LIST state when Ctrl-C interrupts
@@ -91,6 +88,9 @@ lsav_close:
 ; already tty (the only redirector is SAVE). Called from
 ; ISCNTC before jmp STOP; STKINI in the STOP→ERROR→RESTART
 ; path resets SP, so we don't preserve registers.
+; Flags out: N=1 when the close failed (RIA_SPIN's LDX of the result's
+; high byte; the STZ after it keeps N), N=0 when no file was open.
+; lsav_close reads N.
 ; ============================================================
 lsav_abort:
         lda     tty_fd
@@ -98,7 +98,7 @@ lsav_abort:
         lda     lsav_fd
         beq     @done
         jsr     ria_close
-        stz     lsav_fd
+        stz     lsav_fd                ; STZ: N stays the close's
 @done:
         rts
 
@@ -133,10 +133,7 @@ lsav_panic:
 :       lda     tty_fd
         sta     out_fd
         sta     in_fd
-        lda     #<CHRIN
-        sta     getln_vec
-        lda     #>CHRIN
-        sta     getln_vec+1
+        jsr     o5_getln_tty
         stz     auto_run
         stz     lsav_merge
         stz     lsav_keep
@@ -147,6 +144,14 @@ lsav_panic:
         jsr     ria_close
         plx
 @done:
+        rts
+
+; o5_getln_tty — GETLN back to the terminal (CHRIN). Y kept.
+o5_getln_tty:
+        lda     #<CHRIN
+        sta     getln_vec
+        lda     #>CHRIN
+        sta     getln_vec+1
         rts
 
 ; ============================================================
@@ -165,8 +170,8 @@ lsav_panic:
 ; ============================================================
 RUNFILE:
         lda     #$01
-        bra     lsav_load
-LOAD:
+        .byte   $2C                    ; BIT abs: skips the LDA #0 (it
+LOAD:                                  ; reads $00A9, zero page)
         lda     #$00
 lsav_load:
         pha                            ; auto_run, set once the file is open
@@ -193,7 +198,7 @@ lsav_load:
         sta     lsav_keep
         bra     @open
 @close: jsr     close_all_files        ; (lsav_fd is still 0)
-        bcc     @open
+        bcc     @open                  ; C: close_all_files's, one failed
         pla                            ; a close failed: not loaded
         jsr     ria_close
         jmp     close_raise
@@ -276,6 +281,13 @@ lsav_load_chrin:
         inc     TEMP1
         beq     @too_long
         bra     @done
+@eof:
+        ; A last line with no newline ends here: give INLIN its CR
+        ; first, with LOAD still active, so the line is read as part of
+        ; the file. The next call finds EOF again with the count at 0.
+        lda     TEMP1
+        beq     @eof_done
+        lda     #$0D
 @reset_count:
         stz     TEMP1
 @done:
@@ -287,11 +299,9 @@ lsav_load_chrin:
 ; read that fails is an error, not a silent EOF.
 @read:  lda     #$01
         sta     RIA_XSTACK             ; count = 1; hi byte short-stacks to 0
-        lda     lsav_fd
-        sta     RIA_A
+        ldy     lsav_fd
         lda     #RIA_OP_READ_XSTACK
-        sta     RIA_OP
-        jsr     RIA_SPIN
+        jsr     o5_opy                 ; N: the result's sign (RIA_SPIN)
         bmi     @read_err
         cmp     #$01                   ; C=1: one byte (the count is 0 or 1)
         bcc     :+
@@ -300,25 +310,14 @@ lsav_load_chrin:
 
 @too_long:                             ; GW-BASIC's LBOERR; ERROR's
         ldx     #ERR_LBO               ; lsav_panic ends the LOAD or MERGE
-        jmp     ERROR
-@read_err:
-        ldx     #ERR_DEVIO
-        jmp     ERROR
+        .byte   $2C                    ; BIT abs: skips the next LDX (it
+@read_err:                             ; reads $xxA2, xx an error number
+        ldx     #ERR_DEVIO             ; under $80: RAM)
+        .byte   $2C
 @control:
         ldx     #ERR_SYNTAX
         jmp     ERROR
 
-@eof:
-        ; A last line with no newline ends here: give INLIN its CR
-        ; first, with LOAD still active, so the line is read as part of
-        ; the file. The next call finds EOF again with the count at 0.
-        lda     TEMP1
-        beq     @eof_done
-        stz     TEMP1
-        ply
-        plx
-        lda     #$0D
-        rts
 @eof_done:
         ; STROUT below clobbers CHROUT's scratch slots, but X/Y are on
         ; the 6502 stack from entry, safe there.
@@ -332,19 +331,14 @@ lsav_load_chrin:
         beq     @start_auto_run
 
         ; Normal LOAD EOF: restore vec, print "OK", return CR.
-        lda     #<CHRIN
-        sta     getln_vec
-        lda     #>CHRIN
-        sta     getln_vec+1
+        jsr     o5_getln_tty
         lsr     Z14
         jsr     CRDONZ
         lda     #<QT_OK
         ldy     #>QT_OK
         jsr     STROUT
-        ply
-        plx
         lda     #$0D
-        rts
+        bra     @done                  ; (INLIN tests A, not the flags)
 
 @start_auto_run:
         ; Cold-boot auto-load: emit 'R' now, queue "UN\r" for
@@ -353,10 +347,8 @@ lsav_load_chrin:
         ; fully delivered to INLIN.
         lda     #$02                   ; next call → emit_run with idx 0
         sta     auto_run
-        ply
-        plx
         lda     #'R'
-        rts
+        bra     @done
 
 @emit_run:
         ; auto_run = 2/3/4 → emit "UN\r"[auto_run-2].
@@ -366,19 +358,14 @@ lsav_load_chrin:
         lda     @run_tail,y
         inc     auto_run
         cmp     #$0D
-        bne     @emit_done
+        bne     @done
         ; CR is the last char. Restore vec and idle the state machine
         ; before INLIN exits with "RUN" in INPUTBUFFER and RESTART
         ; dispatches it.
         stz     auto_run
-        ldy     #<CHRIN
-        sty     getln_vec
-        ldy     #>CHRIN
-        sty     getln_vec+1
-@emit_done:
-        ply
-        plx
-        rts
+        jsr     o5_getln_tty
+        lda     #$0D
+        bra     @done
 
 @run_tail:
         .byte   "UN", $0D
