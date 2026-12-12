@@ -131,7 +131,7 @@ L27CF:
         cmp     #LINCON
         jne     RUNFILE         ; not a line number, so a file name
         jsr     CLEARC
-        jmp     L27E9
+        bra     L27E9
 
 ; ----------------------------------------------------------------------------
 ; "GOSUB" STATEMENT
@@ -239,7 +239,7 @@ RETURN:
         inx
         stx     SAVSTK
         jsr     CHRGOT
-        jmp     GOTO
+        bra     GOTO
 @plain:
 .endif
         pla

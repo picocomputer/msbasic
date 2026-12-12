@@ -117,7 +117,7 @@ ria_tab_completion:
         tya
         bne @push_list
         ldx #(esc_clear_line_end - esc_clear_line - 1)
-        jmp o4_poke               ; Phase E in o4_poke
+        bra o4_poke               ; Phase E in o4_poke
 @done:
         rts
 

@@ -101,7 +101,7 @@ OPEN:
         jsr     FRMEVL                  ; the mode, or (keyword form) the name
         jsr     CHRGOT
         cmp     #','
-        jne     open_keyword
+        bne     open_keyword
         ; Letter form: as GW-BASIC, the first letter of the mode string
         ; picks the mode, in either case.
         jsr     FRESTR                  ; A = length, INDEX = the text
@@ -124,7 +124,7 @@ open_mode:
         jsr     CHKCOM
         jsr     open_name
         jsr     CHRGOT
-        jeq     open_go
+        beq     open_go
         jsr     CHKCOM
         jsr     open_reclen
         bra     open_go
@@ -164,11 +164,11 @@ open_keyword:
         jsr     open_fnum
         jsr     CHRGOT
         cmp     #$FF                    ; LEN is a function: $FF, its token
-        jne     open_go
+        bne     open_go
         ldy     #1
         lda     (TXTPTR),y
         cmp     #TOKEN_LEN
-        jne     open_go
+        bne     open_go
         jsr     CHRGET
         jsr     CHRGET
         jsr     CHKEQ
@@ -440,7 +440,7 @@ CLOSE:
 
 RESET:
         jsr     close_all_files
-        jmp     close_raise
+        bra     close_raise
 
 ; ------------------------------------------------------------
 ; close_file — close file X (any number; one not open is left alone).
@@ -582,9 +582,9 @@ WRITE:
 .endif
         jsr     file_out_open
         jsr     write_go
-        jmp     io_restore
+        bra     io_restore
 write_go:                               ; Z: file_out_open's CHRGOT
-        jeq     write_end
+        beq     write_end
 write_item:
         jsr     FRMEVL
         bit     VALTYP
@@ -992,7 +992,7 @@ in_peek:
         cmp     #FM_RANDOM
         bne     :+
         jsr     rb_get                  ; a random file: the next byte of
-        jmp     unget                   ; the record (C=0)
+        bra     unget                   ; the record (C=0)
 :       lda     f_la,x
         bmi     @none
         bne     @have
@@ -1209,9 +1209,9 @@ LOC_FN:
         jmp     GIVINT
 @dev:   and     #$7F
         cmp     #FM_OUTPUT
-        jeq     fn_false
+        beq     fn_false
         jsr     in_peek
-        jcs     fn_false
+        bcs     fn_false
         lda     #0
         ldy     #1
         jmp     GIVINT
@@ -1862,7 +1862,7 @@ PUT:    sec
         lda     f_mode,x
         jmi     rnd_dev
         bit     rnd_put
-        jmi     @put
+        bmi     @put
         jsr     o5_seek_end             ; a seek past the end would
                                         ; lengthen the file, so see where
                                         ; the end is first
@@ -1919,7 +1919,7 @@ PUT:    sec
 @done:  rts
 @put:   lda     #2                      ; SEEK_SET (past the end, the OS
         jsr     o5_lseek                ; fills the gap with zeros)
-        jmp     rnd_write               ; EOF stays as the last GET left it
+        bra     rnd_write               ; EOF stays as the last GET left it
 
 bad_rec:
         ldx     #ERR_BADREC
@@ -1975,12 +1975,12 @@ rec_get:
 .if DOUBLES
         jsr     CDBLF                   ; a single as the same double
         lda     FACSIGN
-        jmi     bad_rec
+        bmi     bad_rec
         lda     FAC
         cmp     #$A1
-        jcs     bad_rec                 ; 2^32 or more
+        bcs     bad_rec                 ; 2^32 or more
         cmp     #$81
-        jcc     bad_rec                 ; under 1
+        bcc     bad_rec                 ; under 1
         ldx     #REC_BYTES-1            ; the top 32 bits of the mantissa,
         ldy     #1                      ; shifted right till only the
 :       lda     FAC,y                   ; whole part is left
@@ -2002,11 +2002,11 @@ rec_get:
 @rts:   rts
 .else
         lda     FACSIGN
-        jmi     bad_rec
+        bmi     bad_rec
         lda     FAC
         cmp     #$98
         beq     @big                    ; 2^23 or more: the mantissa is it
-        jcs     bad_rec                 ; 2^24 or more
+        bcs     bad_rec                 ; 2^24 or more
         jsr     QINT
 @big:   lda     FAC+3
         sta     rnd_rec
@@ -2016,7 +2016,7 @@ rec_get:
         sta     rnd_rec+2
         ora     rnd_rec+1
         ora     rnd_rec
-        jeq     bad_rec
+        beq     bad_rec
         rts
 .endif
 
@@ -2457,9 +2457,9 @@ fs_header:
         lda     #1                      ; part, to its second page
         adc     #0
         jsr     o5_cwd_page
-        jcs     o5_fs_rts
+        bcs     o5_fs_rts
         ldx     fs_dlen
-        jeq     @print                  ; A = its length
+        beq     @print                  ; A = its length
         sta     fs_olen
         jsr     fs_path                 ; a drive named? its folder, to the
         ldy     #0                      ; fourth page
@@ -2598,7 +2598,7 @@ fs_entry:
         bcs     @big
         lda     #6
         jsr     fs_digits
-        jmp     @sp
+        bra     @sp
 @big:   ldx     #0                      ; X = the unit: K, M, G
 :       phx
         inx

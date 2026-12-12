@@ -58,7 +58,7 @@ NEXT3:
         bpl     @set
         jsr     FRCINT
         jsr     LETINT
-        jmp     o3_icmp
+        bra     o3_icmp
 @step:
 .endif
         jsr     for_isint
@@ -148,7 +148,7 @@ o3_icmp:                        ; (dialect 5's first pass comes here)
         ora     INDEX
         beq     @to             ; A = 0: at the limit
 @gt:    lda     #$01
-@to:    jmp     next_cmp
+@to:    bra     next_cmp
 @v:     bmi     @gt             ; overflowed: the sign is the other way
 @lt:    lda     #$FF
         bra     @to
@@ -299,7 +299,7 @@ L2C65:
         bcc     SNTXERR
         sta     CPRTYP
         jsr     CHRGET
-        jmp     L2C65
+        bra     L2C65
 L2C81:                          ; FLAG: C=0, A = the token - TOKEN_GREATER
         ldx     CPRTYP          ; when below the relations; C=1 above
         bne     FRM_RELATIONAL
@@ -359,7 +359,7 @@ PREFNC:
         bcc     chknum_left     ; the left operand of the next operator
         jcs     perform_stacked ; the right operand of the stacked one
 .else
-        jcs     FRM_PERFORM2
+        bcs     FRM_PERFORM2
         bcc     L2CA2
 .endif
 
@@ -734,9 +734,9 @@ ERR_FN:
         jmp     CHRGET
 L2D7C:
         cmp     #OCTCON         ; a number in binary (defines.s), or a
-        jcc     PARCHK          ; line number (IF ERL=100)
+        bcc     PARCHK          ; line number (IF ERL=100)
         cmp     #CON_LAST+1
-        jcs     PARCHK
+        bcs     PARCHK
 ; CONST_EL — the number whose code is A, at TXTPTR: into FAC, then
 ; CHRGET after its bytes.
 CONST_EL:
@@ -813,7 +813,7 @@ UNARY:
         tax
         jsr     CHRGET
         cpx     #<(TOKEN_INSTR*2)
-        jcs     unary_self      ; INSTR on: they read their own arguments
+        bcs     unary_self      ; INSTR on: they read their own arguments
         cpx     #<(TOKEN_LEFTSTR*2-1)
         bcc     L2DEF
         jsr     CHKOPN
@@ -829,7 +829,7 @@ UNARY:
         jsr     GETBYT
         ply
         phx
-        jmp     L2DF4
+        bra     L2DF4
 L2DEF:
         jsr     PARCHK
         pla
@@ -1334,7 +1334,7 @@ RELOPS:
 @v:     bmi     @gt             ; overflowed: the sign is the other way
 @lt:    lda     #$01
 @cmp:   tax
-        jmp     NUMCMP
+        bra     NUMCMP
 @flt:   jsr     op_flt
 .if DOUBLES
         bcc     :+
@@ -1350,7 +1350,7 @@ RELOPS:
         ldy     #$00
         jsr     FCOMP           ; (FLAG: C=1 when A = $FF, for CMPDONE)
         tax
-        jmp     NUMCMP
+        bra     NUMCMP
 
 ; ----------------------------------------------------------------------------
 ; STRING COMPARISON

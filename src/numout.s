@@ -624,7 +624,7 @@ o2_enn: pha
         txa
         jsr     dfo_put
         pla
-        jmp     dfo_put
+        bra     dfo_put
 ; o2_frac — when digit X is one of no_r's no_n, a point, then digits X
 ; to no_n-1 (o2_digs: those digits, X under no_n). X ends at no_n.
 o2_frac:

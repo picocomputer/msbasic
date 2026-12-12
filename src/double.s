@@ -195,11 +195,11 @@ dsub:
 dadd:
         stz     FACEXTENSION
         jsr     daddx
-        jmp     dround
+        bra     dround
 daddx:
         lda     FAC
         bne     :+
-        jmp     darg_fac        ; ARG + 0
+        bra     darg_fac        ; ARG + 0
 :       lda     ARG
         beq     @rts            ; 0 + FAC
         stz     ARGEXTENSION
@@ -419,7 +419,7 @@ dmulx:
         dex
         bpl     :-
         jsr     o1_dde
-@norm:  jmp     o1_dres
+@norm:  bra     o1_dres
 @rts:   rts
 
 ; o1_dsgn — the start of dmulx and ddivx: ARG = 0, FAC = 0 and back from
@@ -630,9 +630,9 @@ dfix:
         clc
         ror     dd_n            ; bit 7: down
         lda     FAC
-        jeq     @rts
+        beq     @rts
         cmp     #$80+DMB*8
-        jcs     @rts            ; 2^56 or more: whole already
+        bcs     @rts            ; 2^56 or more: whole already
         cmp     #$81
         bcs     @part
         bit     dd_n            ; under 1: 0, or -1 down from a negative

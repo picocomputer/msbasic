@@ -242,15 +242,15 @@ NUMBERED_LINE:
         jsr     FNDLIN
         bcs     @found
         jsr     kbuf_blank              ; a bare number for a line that
-        jne     PUT_NEW_LINE            ; does not exist: GW-BASIC's
+        bne     PUT_NEW_LINE            ; does not exist: GW-BASIC's
         lda     auto_on                 ; USERR, except in AUTO (GWMAIN.ASM
-        jne     FIX_LINKS               ; 700-712)
+        bne     FIX_LINKS               ; 700-712)
         jmp     UNDERR                  ; flow2.s: Undefined line number
 @found:
         jsr     kbuf_blank              ; in AUTO, a bare number keeps
         bne     :+                      ; its line (GW-BASIC: "Don't erase
         lda     auto_on                 ; line on null input when in AUTO
-        jne     FIX_LINKS               ; mode")
+        bne     FIX_LINKS               ; mode")
 :       lda     (LOWTR)                 ; the old line goes: the rest,
         sta     INDEX                   ; from the line its link names,
         ldy     #$01                    ; moves down over it (mem_down,
@@ -425,7 +425,7 @@ PARSE_INPUT_LINE:
         beq     @put
         sta     ENDCHR
         cmp     #'"'
-        jeq     @quote
+        beq     @quote
         bit     DATAFLG
         bvs     @put
         cmp     #'?'
@@ -433,9 +433,9 @@ PARSE_INPUT_LINE:
         lda     #TOKEN_PRINT
         bra     @put
 :       cmp     #'&'
-        jeq     @number
+        beq     @number
         cmp     #'.'
-        jeq     @dot
+        beq     @dot
         cmp     #'0'
         jcc     @search
         cmp     #';'+1
@@ -445,7 +445,7 @@ PARSE_INPUT_LINE:
         bit     DATAFLG
         jmi     @linum                  ; a digit where a line number goes
         bit     cr_name
-        jpl     @number                 ; else a number, or in a name
+        bpl     @number                 ; else a number, or in a name
 @put:                                   ; store A; X is at its last byte
         inx
 .if DIALECT = 5
@@ -469,7 +469,7 @@ PARSE_INPUT_LINE:
 :       cmp     #TOKEN_REM
         beq     @rem
         cmp     #TOKEN_SQUOTE
-        jne     @state
+        bne     @state
 @rem:   stz     ENDCHR                  ; the rest of the line
 @lit:   lda     INBUF,x       ; as typed, to ENDCHR or the end
         beq     @put
@@ -803,7 +803,7 @@ crunch_num:
         beq     @dec
 .if DOUBLES
         cmp     #VT_DBL
-        jeq     @dbl
+        beq     @dbl
 .endif
         clc                             ; &H 4, &O 3: HEXCON, OCTCON
         adc     #OCTCON-3
@@ -1439,7 +1439,7 @@ L25E8:
         cmp     #OCTCON
         bcc     :+
         cmp     #CON_LAST+1
-        jcc     list_num                ; a number in binary
+        bcc     list_num                ; a number in binary
 :       cmp     #':'
         bne     @nc
         stz     LSTATE                  ; DATA's items end

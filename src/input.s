@@ -263,7 +263,7 @@ inp_check:
         jsr     CHRGET
 @vdone: stx     @kind
         jsr     o6_to_reply             ; the reply's next item
-        jeq     @redo                   ; too few items
+        beq     @redo                   ; too few items
         jsr     CHRGET                  ; past the ","
         bit     @kind
         bpl     @num
@@ -302,15 +302,15 @@ inp_check:
         bra     @next
 @after: beq     @next                   ; the item must end the reply
         cmp     #','                    ; or come before a ","
-        jne     @redo
+        bne     @redo
 @next:  jsr     o6_to_list              ; the next variable
         beq     @last
         cmp     #','
-        jne     @syn
+        bne     @syn
         jsr     CHRGET
         jmp     @var
 @last:  lda     (INPTR)                 ; too many items
-        jne     @redo
+        bne     @redo
         lda     #$00                    ; self-modified: the list's start
 @start = * - 1
         sta     TXTPTR
@@ -351,7 +351,7 @@ PROCESS_INPUT_LIST:
 PROCESS_INPUT_ITEM:
         jsr     PTRFOR              ; file.s
         jsr     o6_to_reply         ; the end of this DATA: READ goes
-        jeq     FINDATA             ; on to the next (INPUT never ends
+        beq     FINDATA             ; on to the next (INPUT never ends
                                     ; early: inp_check saw to that)
 
 ; ----------------------------------------------------------------------------
@@ -380,7 +380,7 @@ L2B28:
         jsr     STRLT2
         jsr     POINT
         jsr     PUTSTR
-        jmp     INPUT_MORE
+        bra     INPUT_MORE
 
 ; ----------------------------------------------------------------------------
 L2B34:
@@ -406,7 +406,7 @@ L2B48:
         jsr     o6_to_list
         beq     INPDONE
         jsr     CHKCOM
-        jmp     PROCESS_INPUT_ITEM
+        bra     PROCESS_INPUT_ITEM
 
 ; ----------------------------------------------------------------------------
 FINDATA:
@@ -435,7 +435,7 @@ L2B7C:
         jsr     ADDON
         cpx     #TOKEN_DATA
         bne     FINDATA
-        jmp     INSTART
+        bra     INSTART
 
 ; ---NO MORE INPUT REQUESTED------
 INPDONE:

@@ -43,6 +43,11 @@ jobs:
           fi
           cmake --build --preset cc65/Release
 
+      # Fails when a long branch (jeq etc.) or a JMP could be a 2-byte
+      # branch in all four builds; tools/shorten.py fixes them.
+      - name: Check branches
+        run: python3 tools/shorten.py --check
+
       # The emulator runs headless, but the Linux build links the EGL, GLES,
       # X11 and PulseAudio libraries, so they must be present.
       - name: Test

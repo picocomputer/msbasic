@@ -172,7 +172,7 @@ L2938:
 L2946:
         lda     FAC_LAST-1
         ldy     FAC_LAST
-        jmp     L2963
+        bra     L2963
 L294D:
         lda     (FAC_LAST-1)        ; 65C02 zp-indirect
         jsr     o3_strcpy           ; string.s: STRINI, then MOVINS

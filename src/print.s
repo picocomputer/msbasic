@@ -46,7 +46,7 @@ print_dispatch:
         beq :+
         jsr OUTSP                 ; the number's space
 :       jsr CHRGOT
-        jmp print_go
+        bra print_go
 
 ; ----------------------------------------------------------
 ; print_fit — before PRINT outputs an item, the A bytes at INDEX and
@@ -126,7 +126,7 @@ print_comma:
         cmp pr_comma
         bcc @mod
         jsr CRDO
-        jmp print_advance
+        bra print_advance
 @mod:   lda POSX
 :       sec
         sbc #14
@@ -194,14 +194,14 @@ print_tab_or_spc:
         txa
         sec
         sbc POSX
-        jcc print_advance         ; n < POSX → no movement
-        jeq print_advance         ; n == POSX
+        bcc print_advance         ; n < POSX → no movement
+        beq print_advance         ; n == POSX
         tax
 print_emit_x_spaces:
 o6_xspaces:                       ; X spaces (0: none), then on with PRINT
         inx
 :       dex
-        jeq print_advance
+        beq print_advance
         jsr OUTSP
         bra :-
 .else

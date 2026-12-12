@@ -150,7 +150,7 @@ FADD4:
         sta     FAC,x
         dex                     ; (keeps C)
         bne     :-
-        jmp     NORMALIZE_FAC5  ; C: the carry out of the top
+        bra     NORMALIZE_FAC5  ; C: the carry out of the top
 
 ; ----------------------------------------------------------------------------
 ; FINISH NORMALIZING FAC
@@ -204,7 +204,7 @@ fac_min:
         stz     FACEXTENSION
         stz     fp_sticky
         tay
-        jeq     ZERO_FAC
+        beq     ZERO_FAC
         lda     #$80
         sta     FAC+1
         inx
@@ -476,7 +476,7 @@ FMULTT:
 ; (mul_top).
 FMULX:
         stz     fp_sticky       ; nothing has fallen off yet (FLAGS: stz
-        jeq     L3903           ; keeps the caller's Z from FAC)
+        beq     L3903           ; keeps the caller's Z from FAC)
         stz     mul_top
         lda     ARG
         clc
@@ -513,7 +513,7 @@ mul_top:        .byte   0       ; bit 7: FMULX took FAC's exponent one less
 ; makes changes nothing.
 MULTIPLY1:
         bne     MULTIPLY2
-        jmp     SHIFT_RIGHT1
+        bra     SHIFT_RIGHT1
 MULTIPLY2:
         lsr     a
         ora     #$80
@@ -660,7 +660,7 @@ FDIVX:
 @zero:  jmp     ZERO_FAC
 @up:    adc     #$80            ; C=1: ARG - FAC + $81
         bcc     @fac
-        jne     div_ovf         ; 257 or more
+        bne     div_ovf         ; 257 or more
         dec     a               ; 256: 255, a bit up at the end
         dec     mul_top
 @fac:   jsr     o1_setexp
@@ -706,7 +706,7 @@ L39D5:
         sbc     FAC+1
         sta     ARG+1
         tya
-        jmp     L39C7
+        bra     L39C7
 L39F2:
         lda     #$01            ; then 8 bits more, FACEXTENSION, so the
         bne     L39C4           ; quotient has 32 bits (LOG inside X^Y
@@ -1000,7 +1000,7 @@ L3B0A:                          ; (FLAGS: double.s dcmp comes here too, C
         bcc     L3B10
         eor     #$FF
 L3B10:
-        jmp     SIGN2
+        bra     SIGN2
 
 ; ----------------------------------------------------------------------------
 ; QUICK INTEGER FUNCTION
@@ -1274,7 +1274,7 @@ FIN7:
 @sng:   ldx     #0
 @prec:  stx     fin_dbl
 .endif
-        jmp     fin_cvt
+        bra     fin_cvt
 @zero:  jmp     ZERO_FAC
 
 ; ----------------------------------------------------------------------------
@@ -1503,7 +1503,7 @@ fin_cvt:
         lda     SERLEN
         sta     FACSIGN
         lda     FAC             ; under the smallest number: 0 (see
-        jeq     @zero           ; above)
+        beq     @zero           ; above)
 .if DOUBLES
         bit     fin_dbl
         bvc     :+

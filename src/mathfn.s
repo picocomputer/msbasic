@@ -853,14 +853,14 @@ pw_go:
         bcc     :+
         ldx     #xm_r-xm_r
         jsr     xm_mul
-        jcs     @log
+        bcs     @log
 :       lda     pw_n
         ora     pw_n+1
         beq     @xdone
         ldx     #xm_z-xm_r      ; Z = Z*Z
         jsr     xm_mul
         bcc     @xloop
-        jmp     @log
+        bra     @log
 @xdone: bit     pw_ysign
         bmi     @xinv
         ldx     #2              ; X^N: the top 3 bytes, the next to

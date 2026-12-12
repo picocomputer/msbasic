@@ -253,7 +253,7 @@ trig_reduce:
         dex
         bpl     :-
         lda     FAC
-        jeq     @zero           ; 0: the fraction is 0
+        beq     @zero           ; 0: the fraction is 0
         jsr     trig_mul
         ; X * 1/(2*PI) = P * 2^(e-$82-8P): the fraction is P moved
         ; e-$82 places to the left (the whole part dropped), or right.
@@ -374,7 +374,7 @@ trig_reduce:
         clc
         adc     #8
         sta     FAC
-        jmp     trig_norm       ; C=0
+        bra     trig_norm       ; C=0
 @rts:   rts
 
 ; |c|, P's coefficients, 8.32, the highest power first: SIN(2*PI*F)/F =

@@ -197,7 +197,7 @@ L2683:
         ldy     #$02
         lda     (TXTPTR),y
         clc                     ; Flags: C=0 for PRGEND, and for the
-        jeq     PRGEND          ; ADC TXTPTR below (nothing between
+        beq     PRGEND          ; ADC TXTPTR below (nothing between
                                 ; changes C)
         iny
         lda     (TXTPTR),y
@@ -216,7 +216,7 @@ L2683:
 NEWSTT2:
         jsr     CHRGET
         jsr     EXECUTE_STATEMENT
-        jmp     NEWSTT
+        bra     NEWSTT
 
 ; ----------------------------------------------------------------------------
 ; EXECUTE A STATEMENT
@@ -260,7 +260,7 @@ LC721:
         cmp     #TOKEN_GO-$80
         bne     SYNERR1
         jsr     go_word
-        jmp     EXECUTE_STATEMENT1
+        bra     EXECUTE_STATEMENT1
 
 ; ----------------------------------------------------------------------------
 ; END OF THE PROGRAM (OR OF A TYPED LINE), C=0. A handler that runs off

@@ -222,7 +222,7 @@ auto_prompt:
         lda     auto_on
         sta     INBUF,x
         inx
-        jmp     offer_set
+        bra     offer_set
 @rts:   rts
 
 ; offer_set — offer the first X bytes of INBUF in the line editor at the

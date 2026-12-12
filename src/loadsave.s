@@ -53,7 +53,7 @@ SAVE:
 
         ; LIST's lines, all of them, through out_fd
         jsr     list_whole
-        jmp     lsav_close
+        bra     lsav_close
 @syn:   jmp     SYNERR
 
 ; lsav_open — make the file named by A (length) and INDEX (its bytes),

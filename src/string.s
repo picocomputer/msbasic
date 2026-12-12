@@ -641,7 +641,7 @@ RIGHTSTR:
         clc
         sbc     (DSCPTR),y
         eor     #$FF
-        jmp     SUBSTRING1
+        bra     SUBSTRING1
 
 ; ----------------------------------------------------------------------------
 ; "MID$" FUNCTION

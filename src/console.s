@@ -233,7 +233,7 @@ ISCNTC:
         bvs :+
         rts
 :       jsr tty_drain
-        jmp break_to_stop
+        bra break_to_stop
 
 ; tty_drain — read tty: up to and including the Ctrl-C: GW-BASIC's
 ; ITSCTC clears its keyboard queue (KYBINI), which holds the keys typed

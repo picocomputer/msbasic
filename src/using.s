@@ -524,13 +524,13 @@ pu_number:
         stz     pu_lz
         lda     pu_flags
         lsr     a
-        jcs     @place          ; E form: pu_ni as worked out
+        bcs     @place          ; E form: pu_ni as worked out
         lda     pu_al           ; fixed, all before the point: the
         bmi     :+              ; digits, then pu_al zeros
         clc
         adc     pu_l
         sta     pu_ni
-        jmp     @place
+        bra     @place
 :       eor     #$FF            ; else F = -pu_al-pu_sh of them after it:
         sec                     ; zeros before them if not that many,
         sbc     pu_sh           ; and the rest before it
