@@ -185,10 +185,10 @@ L2A9E:
 ; TXTPTR is at the variable list, the reply in INBUF after its ",".
 ; ----------------------------------------------------------------------------
 inp_check:
-        lda     TXTPTR
+        lda     TXTPTR                  ; kept in the operands at @last
         sta     @start
         lda     TXTPTR+1
-        sta     @start+1
+        sta     @starth
         lda     #<(INBUF-1)
         sta     INPTR
         lda     #>(INBUF-1)
@@ -322,9 +322,11 @@ inp_check:
         jmp     @var
 @last:  lda     (INPTR)                 ; too many items
         jne     @redo
-        lda     @start
+        lda     #$00                    ; self-modified: the list's start
+@start = * - 1
         sta     TXTPTR
-        lda     @start+1
+        lda     #$00
+@starth = * - 1
         sta     TXTPTR+1
         rts
 @redo:  stz     input_fin_sp
@@ -332,7 +334,6 @@ inp_check:
         pla
         jmp     RESPERR
 @syn:   jmp     SYNERR
-@start: .word   0
 @kind:  .byte   0
 
 ; ----------------------------------------------------------------------------

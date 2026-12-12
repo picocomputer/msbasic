@@ -39,9 +39,10 @@ print_dispatch:
 @item:  phy
         jsr FREFAC                ; A = length, INDEX = the bytes
         ply
+        phy                       ; Y again, for after the item
         jsr print_fit
         jsr strprt_a
-        lda pf_more
+        pla
         beq :+
         jsr OUTSP                 ; the number's space
 :       jsr CHRGOT
@@ -59,15 +60,16 @@ print_dispatch:
 ; INDEX kept.
 ; ----------------------------------------------------------
 print_fit:
-        sta pf_len
-        sty pf_more
+        sta @pflen                ; both kept in operands below
+        sty @pfmore
         jsr out_width
         inc a
         beq @done                 ; no limit: a file
         ldx POSX
         beq @done                 ; at column 0 already
         ldy #0
-@byte:  cpy pf_len
+@byte:  cpy #$00                  ; self-modified: the length
+@pflen = * - 1
         beq @end
         lda (INDEX),y
         iny
@@ -99,17 +101,15 @@ print_fit:
         bra @new                  ; past the width
 @end:   txa                       ; then the columns after it
         clc
-        adc pf_more
+        adc #$00                  ; self-modified: the columns after
+@pfmore = * - 1
         bcs @new
         cmp pr_width
         bcc @done
         beq @done
 @new:   jsr CRDO
-@done:  lda pf_len
+@done:  lda @pflen
         rts
-
-pf_len:         .byte 0
-pf_more:        .byte 0
 
 print_advance:
         jsr CHRGET
@@ -134,10 +134,7 @@ print_comma:
         eor #$FF
         inc a                     ; A = 14 - (POSX mod 14), 1 to 14
         tax
-:       jsr OUTSP
-        dex
-        bne :-
-        jmp print_advance
+        jmp o6_xspaces
 
 ; ----------------------------------------------------------
 ; out_width — A = pr_width = the width of the output: the terminal's,
@@ -201,6 +198,7 @@ print_tab_or_spc:
         jeq print_advance         ; n == POSX
         tax
 print_emit_x_spaces:
+o6_xspaces:                       ; X spaces (0: none), then on with PRINT
         inx
 :       dex
         jeq print_advance
@@ -254,7 +252,7 @@ print_tab_or_spc:
         txa                       ; TAB: to column X
         sec
         sbc POSX
-        beq @done                 ; there now
+        beq o6_xsdone                 ; there now
         bcs @n                    ; ahead: the difference
         phx
         jsr CRDO                  ; passed: on the next line
@@ -262,12 +260,13 @@ print_tab_or_spc:
         txa
 @n:     tax
 @spaces:
+o6_xspaces:                       ; X spaces (0: none), then on with PRINT
         inx
 :       dex
-        beq @done
+        beq o6_xsdone
         jsr OUTSP
         bra :-
-@done:  jmp print_advance
+o6_xsdone:  jmp print_advance
 .endif
 
 L29DD:
