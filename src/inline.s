@@ -16,9 +16,8 @@ INLIN:
 @done:                            ; A = $0D (or last byte on overflow)
         lda #$00
         bra @term                 ; signal "normal exit" via A=0
-@cancel:
+@cancel:                          ; A = 3 already: "cancel"
         ldx #$00                  ; throw away anything accumulated
-        lda #$03                  ; signal "cancel" via A=3
 @term:
         stz INBUF,x         ; null-terminate (X=0 if @cancel,
                                   ; accumulated count if @done)

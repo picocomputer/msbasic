@@ -202,38 +202,33 @@ inp_check:
         bcc     :-                      ; PTRGET
         jsr     ISLETC
         bcs     :-
-        ldx     #$FF                    ; X: $FF a string, else FIN's mode:
+        ; The kind, from the suffix, else (a second time through, Y=0
+        ; marking it) from the DEF table's '$', '%', '#' or 0; Y, the
+        ; first letter (1 to 26), is not needed after.
+@type:  ldx     #$FF                    ; X: $FF a string, else FIN's mode:
         cmp     #'$'                    ; FM_ODD an integer, FM_DBL a
-        beq     @suffix                 ; double, FM_SNG a single
+        beq     @got                    ; double, FM_SNG a single
         ldx     #FM_ODD
         cmp     #'%'
-        beq     @suffix
+        beq     @got
 .if DOUBLES
         ldx     #FM_DBL
         cmp     #'#'
-        beq     @suffix
+        beq     @got
 .endif
-        ldx     #FM_SNG
+        ldx     #FM_SNG                 ; also for none, in the second time
         cmp     #'!'
-        beq     @suffix
+        beq     @got
+        tya
+        beq     @def
         lda     DEFTBL-1,y              ; no suffix after all
-        cmp     #'$'
-        bne     :+
-        ldx     #$FF
-:       cmp     #'%'
-        bne     :+
-        ldx     #FM_ODD
-:
-.if DOUBLES
-        cmp     #'#'
-        bne     :+
-        ldx     #FM_DBL
-:
-.endif
-        jsr     CHRGOT
+        ldy     #0
+        bra     @type
+@got:   tya
+        beq     @def                    ; from the DEF table
+        jsr     CHRGET                  ; past the suffix
         bra     @paren
-@suffix:
-        jsr     CHRGET
+@def:   jsr     CHRGOT
 @paren: cmp     #'('
         beq     :+
         cmp     #'['            ; brackets as subscripts (PTRGET)
