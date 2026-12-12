@@ -8,9 +8,10 @@
 ; sign; FACEXTENSION and fp_sticky hold what falls below the mantissa
 ; while it is worked out. An expression's value is a double when VALTYP
 ; is VT_DBL (defines.s); a single in FAC then has FAC+4 to FAC+7 0.
-; As in GW-BASIC (without its /D switch), + - * / and the relations are
-; worked out as doubles when either side is one; ^ and the functions
-; SQR, LOG, EXP, SIN, COS, TAN and ATN take singles. Rounding and the
+; As in GW-BASIC, + - * / ^ and the relations are worked out as doubles
+; when either side is one, and the functions SQR, LOG, EXP, SIN, COS, TAN
+; and ATN work in doubles on a double (as GW-BASIC's /D switch, decision
+; "Maths functions in double precision"; mathfn.s). Rounding and the
 ; limits are the singles' rules (decisions "Rounding: halfway to even",
 ; "Results too close to zero collapse to 0"): every result is the
 ; nearest double, a halfway one the even one; too close to zero is 0;
@@ -791,24 +792,10 @@ op_done:
         lda     #VT_DBL
         sta     VALTYP
         rts
-; ^ takes singles (GW-BASIC's without /D): both made the nearest single.
+; ^ as + - * /: in doubles when either side is one (decision "Maths
+; functions in double precision"), FPWRT working in VALTYP's precision.
 op_pwr:
-        lda     ARGTYP
-        cmp     #VT_DBL
-        bne     :+
-        jsr     FRCSNG          ; FAC, kept while ARG is made a single
-        ldx     #<op_t
-        ldy     #>op_t
-        jsr     STORE_FAC_AT_YX_ROUNDED
-        jsr     darg_fac
-        lda     #VT_DBL
-        sta     VALTYP
-        jsr     FRCSNG
-        jsr     COPY_FAC_TO_ARG_ROUNDED
-        lda     #<op_t
-        ldy     #>op_t
-        jsr     LOAD_FAC_FROM_YA
-:       jsr     FRCSNG
+        jsr     op_dbl
         lda     ARGSIGN
         eor     FACSIGN
         sta     SGNCPR
@@ -840,7 +827,6 @@ dbl_relop:
         sec
 :       rts
 
-op_t:   .res    BYTES_FP
 
 ; ----------------------------------------------------------------------------
 ; DFOUT — FAC, a double, as text at FOUTBUF+1, as GW-BASIC 3.23 prints a

@@ -41,6 +41,7 @@
 .if DOUBLES
 .include "double.s"
 .endif
+.include "mathfn.s"
 .include "rnd.s"
 .include "trig.s"
 .include "init.s"

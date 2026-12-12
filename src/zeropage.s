@@ -43,12 +43,12 @@ LASTOP:        .res 2
 TXPSV:         .res 2
 CPRTYP:        .res 1
 FNCNAM:
-TEMP3:         .res 2 ; spans +DSCPTR (a 4-byte FP temp)
+TEMP3:         .res 2 ; spans +DSCPTR
 TOKBASE      = TEMP3 ; tokenizer: the keyword name it tries (program.s).
-                     ; TEMP3's only other writers are FPWRT and TAN —
-                     ; expression evaluation, never live during
-                     ; PARSE_INPUT_LINE or LIST. LIST's line numbers go
-                     ; through FOUT, which touches no TEMPs.
+                     ; TEMP3's only other user is FNCNAM, in FN and DEF
+                     ; (misc2.s) — never live during PARSE_INPUT_LINE or
+                     ; LIST. LIST's line numbers go through FOUT, which
+                     ; touches no TEMPs.
 DSCPTR:        .res 2
 DSCLEN:        .res 2
 JMPADRS      = DSCLEN + 1
@@ -56,10 +56,10 @@ Z52:           .res 1
 ARGEXTENSION:  .res 1
 TEMP1:         .res 1 ; spans +HIGHDS+HIGHTR
 inbuf_off    = TEMP1 ; chrout_buf's INBUF write offset (extra.s)
-TEMP1X       = TEMP1+(5-BYTES_FP) ; FP rounding scratch (float.s, trig.s)
+TEMP1X       = TEMP1+(5-BYTES_FP) ; FP rounding scratch (float.s, eval.s)
 ; TEMP1's users are mutually exclusive. FP's 4-byte rounding scratch
 ; (TEMP1X..TEMP1X+BYTES_FP-1 = HIGHDS..HIGHTR+1) is written only by
-; POLYNOMIAL_ODD and TAN — expression evaluation; it no longer
+; NEXT's integer step (STORE_FAC_IN_TEMP1_ROUNDED, eval.s); it no longer
 ; reaches TEMP1 itself, and FOUT touches no TEMPs anyway, so the
 ; LINPRTNS call inside tab completion's LIST capture can't clobber
 ; inbuf_off.
@@ -73,11 +73,8 @@ HIGHTR:        .res 2
 TEMP2:         .res 1 ; spans +INDX+LOWTR
 TOKBASE_TOKEN = TEMP2 ; tokenizer: which list, $00 or $FF (program.s).
 LSTATE       = TEMP2 ; LIST: tokens, DATA, string or remark (program.s).
-                      ; TEMP2's only other writer is the POLYNOMIAL
-                      ; series loop — never live while tokenizing or
-                      ; listing (the keyword search calls only
-                      ; dialect_upper; the cruncher's FIN and FOUT, and
-                      ; LIST's numbers through FOUT, never reach it).
+                      ; TEMP2 has no other writer (the maths functions'
+                      ; numbers are in mathfn.s's buffers).
 INDX:
 TMPEXP:        .res 1
 EXPON:         .res 1
