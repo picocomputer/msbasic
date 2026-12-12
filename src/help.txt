@@ -9,7 +9,7 @@ Key changes and notes:
   Type a line number then press TAB to edit a line.
   LOAD and SAVE file format is plain ASCII.
   RUN "name" loads a program and runs it.
-  AUTO, RENUM, DELETE, MERGE and CONT are typed at the prompt.
+  AUTO, RENUM, DELETE, MERGE and CONT are statements, as in GW-BASIC.
   Keywords and variable names may be entered in lower case.
   NEW DIALECT <label> switches dialect: 4S, 4D, 5S or 5D.
   RND is seeded with hardware entropy at cold-start.

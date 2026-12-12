@@ -1,0 +1,23 @@
+Ok
+Syntax error in 10
+Ok
+10 FOR T=1 TO 2:FOR U=1 TO 2:NEXT T U
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+ 1  0  12  3 
+Ok
+ 1  0  5 
+Ok
+Syntax error in 30
+Ok
+ 1  0  31 
+Ok
+ 1  2  3 
+Ok
+50 FORI=1TO3:PRINTI;:NEXTI:PRINT
+Ok
+ 12  34 
+Ok

@@ -423,9 +423,9 @@ L2D31:
         jsr     CHRGET
 FRM_ELEMENT_GOT:                ; entry with the first character got and
         bcs     L2D39           ; VALTYP clear (CAT)
-L2D36:
-        ldx     #FM_PROG
-        jsr     FIN
+L2D36:                          ; a number the cruncher kept as typed: the
+        ldx     #FM_PROG        ; number reader gives its error (1E39,
+        jsr     FIN             ; &H10000 Overflow; &O8 Syntax error)
         jsr     CHRGOT          ; no D exponents without doubles: 1D2
         cmp     #'D'            ; is a Syntax error, not 1 and D2
         beq     SYNERR          ; (decision "Four dialects; number types").
@@ -433,7 +433,7 @@ L2D36:
 L2D39:
         beq     MOERR           ; the statement ends where an operand
         jsr     ISLETC          ; should be (GW-BASIC's MOERR)
-        bcs     FRM_VARIABLE
+        jcs     FRM_VARIABLE
         cmp     #$2E
         beq     L2D36
         cmp     #'&'            ; &H, &O, & constants
@@ -497,7 +497,7 @@ L2D7B:
         cmp     #TOKEN_ERR
         beq     ERR_FN
         cmp     #TOKEN_ERL
-        beq     ERL_FN
+        jeq     ERL_FN
         jmp     UNARY
 
 ; ----------------------------------------------------------------------------
@@ -570,18 +570,59 @@ ERR_FN:
         jsr     SNGFLT
         jmp     CHRGET
 L2D7C:
-        cmp     #LINCON         ; a line number (IF ERL=100)
-        jne     PARCHK
-LINCON_EL:
+        cmp     #OCTCON         ; a number in binary (defines.s), or a
+        jcc     PARCHK          ; line number (IF ERL=100)
+        cmp     #SNGCON+1
+        jcs     PARCHK
+; CONST_EL — the number whose code is A, at TXTPTR: into FAC, then
+; CHRGET after its bytes.
+CONST_EL:
+        cmp     #SNGCON
+        beq     @sng
+        ldx     #0              ; X: the high byte
+        cmp     #INTCON
+        beq     @two
+        cmp     #DIGCON
+        bcs     @digit
+        cmp     #INT1CON
+        beq     @one
+@two:   pha                     ; OCTCON, HEXCON, LINCON, INTCON
         ldy     #1
         lda     (TXTPTR),y
-        tax
+        pha
         iny
         lda     (TXTPTR),y
+        tax
+        bra     @add
+@one:   pha
+        ldy     #1
+        lda     (TXTPTR),y
         pha
-        jsr     ADDON           ; at its last byte
-        pla
+@add:   jsr     ADDON           ; at the number's last byte
+        ply                     ; Y = the low byte
+        txa                     ; A = the high
+        plx                     ; X = the code
+        cpx     #LINCON
+        bne     :+
+        phy                     ; 0 to 65529: X = the low byte
+        plx
         bra     uint_el
+:       jsr     GIVAYF          ; -32768 to 32767
+        jmp     CHRGET
+@digit: sbc     #DIGCON         ; C=1: 0 to 9
+        tay
+        txa
+        jsr     GIVAYF
+        jmp     CHRGET
+@sng:   lda     TXTPTR          ; its 4 bytes, packed
+        ldy     TXTPTR+1
+        inc     a
+        bne     :+
+        iny
+:       jsr     LOAD_FAC_FROM_YA
+        ldy     #4
+        jsr     ADDON
+        jmp     CHRGET
 ERL_FN:
         lda     ERRLIN+1
         ldx     ERRLIN

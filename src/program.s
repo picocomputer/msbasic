@@ -19,6 +19,8 @@ MEMERR:
 ; has dropped the FOR frames above it from SP but not from memory.
 ; ----------------------------------------------------------------------------
 ERROR:
+        lda     crunch_sp               ; the cruncher's FIN: the number
+        jne     crunch_unwind           ; stays as typed, no error
         stx     ERRNUM
         lda     val_end+1               ; VAL's FIN failed: put back the
         beq     @fn                     ; byte after its string
@@ -205,7 +207,6 @@ L2351:
         lda     lsav_fd
         jne     dialect_load_line
         jsr     dialect_new             ; NEW DIALECT is typed-only
-        jsr     typed_cmd               ; so are CONT and the like
         jsr     PARSE_INPUT_LINE        ; the line runs from KBUF, so an
                                         ; INPUT or LINE INPUT reply, read
                                         ; into INBUF, leaves it alone
@@ -237,7 +238,7 @@ fake_end:
 ; of memory there is not trapped.
 NUMBERED_LINE:
         stz     lsav_first              ; a file's dialect line comes first
-        jsr     LINGET
+        jsr     linget_digits
         jsr     auto_star               ; not the "*" AUTO showed
         jsr     PARSE_INPUT_LINE
         sty     EOLPNTR
@@ -372,15 +373,14 @@ L23FA:
         ldy     #$01
         lda     (INDEX),y
         beq     RET3
-        ldy     #$04
-L2405:
+        ldy     #$03                    ; from the text's first byte (a
+L2405:                                  ; number may be there)
         iny
         lda     (INDEX),y
         beq     :+
-        cmp     #LINCON                 ; over a line number's 2 bytes
-        bne     L2405
-        iny
-        iny
+        iny                             ; over a number's bytes
+        jsr     cn_skip
+        dey
         bra     L2405
 :       iny
         tya
@@ -428,17 +428,22 @@ inbuf_set:
 ;
 ; Crunches the typed line in INBUF, from TXTPTR, into KBUF (GW-BASIC's
 ; KRUNCH, BUF to KBUF): keywords become tokens (macros.s), "?" becomes
-; PRINT, and the rest is kept as typed, letters in upper case (but not
-; DATA's items in dialect 5, as GW-BASIC 3.23 keeps them). Keywords
-; are found wherever they start, as the Altair and 6502 releases do;
-; spaces are kept and never skipped inside one. Taken as typed, with no
-; search: spaces, digits, ":" and ";"; a string to its closing quote;
-; DATA's items to the next ":"; the rest of the line after REM or ';
-; the hex digits after &H (decision 107: &HDEF is no DEF). ELSE and '
-; get a hidden ":" before them (GW-BASIC's KRUNCH; LIST leaves it out).
+; PRINT, numbers become binary (defines.s), and the rest is kept as
+; typed, letters in upper case (but not DATA's items in dialect 5, as
+; GW-BASIC 3.23 keeps them). Keywords are found wherever they start, as
+; the Altair and 6502 releases do; spaces are kept and never skipped
+; inside one. Taken as typed, with no search: spaces, ":" and ";"; a
+; string to its closing quote; DATA's items to the next ":"; the rest of
+; the line after REM or '; digits and "." in a name (A1, A.B). ELSE and
+; ' get a hidden ":" before them (GW-BASIC's KRUNCH; LIST leaves it out).
 ; A line number after GOTO and the like becomes LINCON and its 2 bytes
-; (@state, @linum).
-; A byte with bit 7 set outside a string, DATA or a remark becomes $7F.
+; (@state, @linum); a constant becomes binary in GW-BASIC's forms
+; (crunch_num), or stays as typed when it can't (crunch_typed). Entering
+; a line never fails because of what is in it (decision "Numbers in
+; program lines"): only a line too long is refused.
+; A byte with bit 7 set outside a string, DATA or a remark becomes $7F;
+; one below 32 there, but a tab or a line feed, a space (GW-BASIC's
+; NOTRS5), so a number's code byte is found nowhere else.
 ;
 ; Returns Y = the crunched length + 5: 4 for a line's link and number,
 ; and its ending 0. Two more 0s follow it, so a typed line's end looks
@@ -448,17 +453,25 @@ inbuf_set:
 ; line editor (line_lbo).
 ; ----------------------------------------------------------------------------
 PARSE_INPUT_LINE:
-        jsr     inbuf_x                 ; TXTPTR's low byte is the cruncher's
-                                        ; place to keep X from here on
+        jsr     inbuf_x                 ; X: the place in INBUF from here on
         ldy     #$04
         stz     DATAFLG                 ; bit 6: in DATA's items
-@loop:
-        lda     INBUF,x
+        stz     cr_name
+@loop:  lda     INBUF,x
         cmp     #' '
+        bcs     @text
+        cmp     #$00
+        beq     @put                    ; the end
+        cmp     #9
+        beq     @put                    ; a tab or a line feed, as typed
+        cmp     #10
+        beq     @put
+        lda     #' '                    ; any other: a space
+@text:  cmp     #' '
         beq     @put
         sta     ENDCHR
         cmp     #'"'
-        beq     @quote
+        jeq     @quote
         bit     DATAFLG
         bvs     @put
         cmp     #'?'
@@ -466,7 +479,9 @@ PARSE_INPUT_LINE:
         lda     #TOKEN_PRINT
         bra     @put
 :       cmp     #'&'
-        jeq     @amp
+        jeq     @number
+        cmp     #'.'
+        jeq     @dot
         cmp     #'0'
         jcc     @search
         cmp     #';'+1
@@ -475,6 +490,8 @@ PARSE_INPUT_LINE:
         bcs     @put                    ; ":" and ";"
         bit     DATAFLG
         jmi     @linum                  ; a digit where a line number goes
+        bit     cr_name
+        jpl     @number                 ; else a number, or in a name
 @put:                                   ; store A; X is at its last byte
         inx
 .if DIALECT = 5
@@ -519,28 +536,38 @@ PARSE_INPUT_LINE:
 ; at (TXTPTR),2 as the next line's link: two more 0s, as GW-BASIC.
 @end:   sta     KBUF-4,y
         sta     KBUF-3,y
-        jmp     entry_nums
+        rts
+
+; ---"." AND NUMBERS-----------------------------------------------------
+; Where a line number goes, "." is the current line, kept as typed
+; (GW-BASIC: "EDIT ."); in a name it is a letter (A.B). Elsewhere it
+; starts a number, and "." alone is 0, as GW-BASIC reads it.
+@dot:   bit     DATAFLG
+        bmi     @put
+        bit     cr_name
+        bmi     @put
+@number:
+        jsr     crunch_num
+        lda     DATAFLG                 ; a list of line numbers goes on
+        and     #$80                    ; (GOTO &H10 keeps it, as GW-BASIC)
+        sta     DATAFLG
+        stz     cr_name
+        jmp     @loop
 
 ; ---WHERE A NUMBER IS A LINE NUMBER------------------------------------
 ; As GW-BASIC's cruncher (DONUM, LINRES: GWMAIN.ASM 1189-1213, 1243-
 ; 1290, 1396-1409): after GOTO, GOSUB, THEN, ELSE, RESTORE, RESUME, RUN,
-; LIST and RETURN, and on through a list (ON n GOTO a,b; LIST a-b) until
-; a word, a name or a ":"; spaces, strings, punctuation and the
-; operators + - * / ^ \ > = < keep it. ERL starts it too (GW-BASIC's
-; LINRES has ERL, "so that if ERL=...THEN will resequence properly"),
-; and there, as GW-BASIC 3.23 has it, every run of digits is a line
-; number, whatever follows it: a ".", "!", "%" or "#" ends the run, not
-; the mode, so ERL+1.5 holds the line numbers 1 and 5, and in ERL+1E3
-; the E3 is a name, which ends it. ON ERROR GOTO 0 and ON ERROR GO TO 0
-; keep the 0.
+; LIST, RETURN, AUTO, RENUM, DELETE and ERL, and on through a list (ON n
+; GOTO a,b; LIST a-b; IF ERL=100) until a word, a name or a ":"; spaces,
+; strings, punctuation and the operators + - * / ^ \ > = < keep it.
 ; DATAFLG holds the state between bytes: bit 7 a number is a line
-; number, bit 6 DATA's items, bit 5 after GO (GO TO, GO SUB), bit 4
-; after ERL, bit 1 after ERROR GOTO, bit 0 after ERROR.
+; number, bit 6 DATA's items, bit 5 after GO (GO TO, GO SUB). cr_name
+; bit 7: in a name, where digits and "." are its letters.
 ; @state: A = the byte just stored, not in DATA or a remark.
 @state: cmp     #' '
-        beq     @stdone
+        beq     @spc
         cmp     #'"'
-        beq     @stdone
+        beq     @spc
         cmp     #$80
         bcs     @sttok
         cmp     #'A'
@@ -566,25 +593,38 @@ PARSE_INPUT_LINE:
         lda     #'B'
         inx
         jsr     crunch_put
-@lnok:  lda     #$80
-        bra     @setst
-@stname: lda    #$00
-        bra     @setst
-@sttok: cmp     #TOKEN_PLUS             ; + - * / ^
+        lda     #$80                    ; a line number follows
+        sta     DATAFLG
+        jmp     @loop
+@stname: lda    #$80                    ; a name
+        sta     cr_name
+        stz     DATAFLG
+        jmp     @loop
+@spc:   stz     cr_name                 ; a space or a string ends a name
+        jmp     @loop
+@punct: bit     cr_name                 ; a digit or "." in a name
+        bpl     @op
+        cmp     #'.'
+        beq     @stdone
+        cmp     #'0'
+        bcc     @op
+        cmp     #'9'+1
+        bcc     @stdone
+@op:    stz     cr_name                 ; keeps bit 7 alone
+        lda     DATAFLG
+        and     #$80
+        sta     DATAFLG
+@stdone:
+        jmp     @loop
+@sttok: stz     cr_name
+        cmp     #TOKEN_PLUS             ; + - * / ^
         bcc     @word
         cmp     #TOKEN_PLUS+5
-        bcc     @punct
+        bcc     @op
         cmp     #TOKEN_BACKSLASH        ; \ > = <
         bcc     @word
         cmp     #TOKEN_LESS+1
-        bcs     @word
-@punct: lda     DATAFLG                 ; keeps bit 7, and bit 4 with it
-        bmi     :+
-        lda     #$00
-:       and     #$90
-@setst: sta     DATAFLG
-@stdone:
-        jmp     @loop
+        bcc     @op
 @word:  phx
         tax                             ; X = the word
         lda     DATAFLG
@@ -593,20 +633,11 @@ PARSE_INPUT_LINE:
         cpx     #TOKEN_TO               ; TO after GO is GOTO
         bne     :+
         ldx     #TOKEN_GOTO
-:       lda     DATAFLG                 ; GOTO after ERROR: 2
-        and     #$01
-        cpx     #TOKEN_GO               ; GO keeps ERROR's bit (ON ERROR
-        bne     :+                      ; GO TO 0)
-        ora     #$20
-        bra     @wst
-:       cpx     #TOKEN_GOTO
-        beq     :+
-        lda     #$00
-:       asl     a
-        cpx     #TOKEN_ERROR
-        bne     @wst
-        lda     #$01
-@wst:   sta     DATAFLG
+:       lda     #$00
+        cpx     #TOKEN_GO
+        bne     :+
+        lda     #$20
+:       sta     DATAFLG
         txa
         ldx     #crunch_lintoks_end-crunch_lintoks-1
 :       cmp     crunch_lintoks,x
@@ -620,50 +651,32 @@ PARSE_INPUT_LINE:
         jmp     @loop
 
 ; ---A LINE NUMBER: LINCON AND ITS 2 BYTES------------------------------
-; Its digits, with any spaces between them, as LINGET reads them. A
-; number with a fraction, or the 0 of ON ERROR GOTO 0, stays as typed,
-; and in dialect 4 one past 65529 too. In dialect 5 a number past 65529
-; ends where its next digit would take it past, as GW-BASIC's LINGET
-; stops (GWMAIN.ASM 1985-1992), and the digits left are a line number
-; of their own: GOTO 65530 is GOTO 6553 and 0, and goes to 6553, as
-; GW-BASIC 3.23 does; but after ERL it stays as typed. Spaces after it
-; are kept (GW-BASIC's BAKSP).
-@linum: sty     STRNG2
-        stx     TXTPTR                  ; the first digit
-        lda     DATAFLG
-        and     #$10
-        bne     :+                      ; after ERL: ERL+1.5
-        lda     KBUF-5,y                ; .5 is no line number
+; Its digits, 0 to 65529 (a space ends them, as it ends every number).
+; One past 65529, or with a fraction (10.5), or after a "." (.5), is no
+; line number: it stays as typed (crunch_typed), and a statement that
+; wants a line number finds digits there, a Syntax error (LINGET), as
+; GW-BASIC's LINGET (GWMAIN.ASM 1985-1992) intends; after ERL it is a
+; number. Spaces after it are kept (GW-BASIC's BAKSP).
+@linum: lda     KBUF-5,y                ; .5 is no line number
         cmp     #'.'
-        jeq     @ltext
-:
+        beq     @ltyped
+        phx                             ; the first digit
         stz     INDEX
         stz     INDEX+1
-        stz     CHARAC                  ; not 0: past 65529
-@ld:    stx     EOLPNTR                 ; just after the last digit
-@lsp:   lda     INBUF,x
-        inx
-        cmp     #' '
-        beq     @lsp
+@ld:    lda     INBUF,x
         sec
         sbc     #'0'
         cmp     #10
         bcs     @lend
         pha
-        lda     INDEX                   ; no more digits after 6552
-        cmp     #<6553
+        lda     INDEX                   ; 6553 or more: one digit more
+        cmp     #<6553                  ; is past 65529
         lda     INDEX+1
         sbc     #>6553
-        bcc     :+
-.if DIALECT = 5
-        lda     DATAFLG
-        and     #$10
-        bne     @lbig                   ; after ERL: as typed
-        pla                             ; else it ends before this digit
-        bra     @lend
-.endif
-@lbig:  stx     CHARAC
-:       lda     INDEX+1                 ; INDEX = INDEX * 10 + the digit
+        pla
+        bcs     @lbig
+        pha
+        lda     INDEX+1                 ; INDEX = INDEX * 10 + the digit
         sta     DEST+1
         lda     INDEX
         asl     a
@@ -682,71 +695,27 @@ PARSE_INPUT_LINE:
         clc
         adc     INDEX
         sta     INDEX
-        bcc     @ld
+        bcc     :+
         inc     INDEX+1
+:       inx
         bra     @ld
-@lend:  ldx     EOLPNTR
-        lda     CHARAC
-        bne     @ltext                  ; too big
-        lda     DATAFLG                 ; after ERL: 1.5 is two
-        and     #$10
-        bne     @lerl
-        lda     INBUF,x
+@lend:  lda     INBUF,x
         cmp     #'.'
-        beq     @ltext                  ; a fraction
-@lerl:  lda     DATAFLG
-        and     #$02
-        beq     @lbin
-        lda     INDEX                   ; ON ERROR GOTO 0
-        ora     INDEX+1
-        beq     @ltext
-@lbin:  ldy     STRNG2
-        cpy     #$FC                    ; room for 3 bytes and the line's 0
-        jcs     line_lbo
+        beq     @lbig                   ; a fraction
+        pla                             ; (the first digit's place)
+        lda     #3
+        jsr     cn_room
         lda     #LINCON
         jsr     crunch_put
         lda     INDEX
         jsr     crunch_put
         lda     INDEX+1
         jsr     crunch_put
-        lda     DATAFLG                 ; more may follow: ON n GOTO a,b
-        and     #$10                    ; ($80); after ERL, it goes on
-        ora     #$80                    ; ($90)
-        sta     DATAFLG
+        jmp     @loop                   ; more may follow: ON n GOTO a,b
+@lbig:  plx                             ; back to the first digit
+@ltyped:
+        jsr     crunch_typed
         jmp     @loop
-@ltext: ldx     TXTPTR
-        ldy     STRNG2
-        stz     DATAFLG                 ; the digits as typed
-        lda     INBUF,x
-        jmp     @put
-
-; ---&H: the hex digits after it are taken as typed---------------------
-@amp:   stz     DATAFLG                 ; a name or a number: no line
-        lda     INBUF+1,x     ; numbers after it
-        jsr     dialect_upper
-        cmp     #'H'
-        bne     @notamp
-        lda     #'&'
-        inx
-        jsr     crunch_put
-        lda     #'H'
-@hex:   inx
-        jsr     crunch_put
-        lda     INBUF,x
-        jsr     dialect_upper
-        cmp     #'0'
-        bcc     @hexend
-        cmp     #'9'+1
-        bcc     @hex
-        cmp     #'A'
-        bcc     @hexend
-        cmp     #'F'+1
-        bcc     @hex
-@hexend:
-        jmp     @loop
-@notamp:
-        lda     #'&'
-        jmp     @put
 
 ; ---SEARCH THE KEYWORD NAMES FOR ONE STARTING AT X----------------------
 ; The one-byte list, then the functions; the first match wins. TXTPTR
@@ -812,10 +781,11 @@ PARSE_INPUT_LINE:
         pla                             ; REM's)
         inx
         jsr     crunch_put
+        stz     cr_name
         stz     DATAFLG                 ; ERL: line numbers after it
         cmp     #TOKEN_ERL
         jne     @loop
-        lda     #$90
+        lda     #$80
         sta     DATAFLG
         jmp     @loop
 @one:   cmp     #TOKEN_ELSE
@@ -828,8 +798,34 @@ PARSE_INPUT_LINE:
         pla
 @put2:  jmp     @put
 
+; cr_name — bit 7: the cruncher is in a name (PARSE_INPUT_LINE).
+cr_name:        .byte   0
+
 ; crunch_put — store A at KBUF[Y-4], Y+1. Line buffer overflow when a
 ; byte that is not the line's ending 0 would not fit in a program line.
+crunch_put:
+        iny
+        sta     KBUF-5,y
+        cpy     #$FF
+        bcc     @rts
+        cmp     #$01
+        jcs     line_lbo
+@rts:   rts
+
+; cn_room — Line buffer overflow unless A more bytes fit in a program
+; line before its ending 0: a number's bytes may hold a 0, which
+; crunch_put would take for the end. Y kept.
+cn_room:
+        sta     cn_tmp
+        tya
+        clc
+        adc     cn_tmp
+        jcs     line_lbo
+        cmp     #$FF
+        jcs     line_lbo
+        tya
+        rts
+
 ; kbuf_blank — Z=1 when the crunched line holds nothing but spaces: a
 ; bare number, which deletes the line (GW-BASIC's MAIN tests the first
 ; character with CHRGTR, which skips spaces, GWMAIN.ASM 677-681). X and
@@ -846,211 +842,240 @@ kbuf_blank:
         rts
 
 ; ----------------------------------------------------------------------------
-; entry_nums — GW-BASIC converts a line's constants as it crunches it
-; (GWMAIN.ASM 1133-1141, FIN and OCTCNS), so their errors come when the
-; line goes in. Here constants stay as typed, and this checks them in the
-; crunched line at KBUF the way they will be read, outside strings, DATA
-; and remarks, and not in names: an &H or & or &O constant over 16 bits
-; is Overflow, one with a bad octal digit (&O8, &8) Syntax error (dialect
-; 4: a letter after hex digits too), and the line does not go in. In
-; dialect 5 a decimal constant too big for a number is GW-BASIC 3.23's
-; overflow: with ON ERROR set, error 6 (ERL 65535) and the line does not
-; go in; else "Overflow" is printed (ERR stays) and the largest number,
-; 1.70141E+38, takes the constant's place in the line (ent_clamp), so
-; LIST shows it and RUN prints no message. Dialect 4 keeps the constant
-; as typed, an error when the line runs. Y (the crunched length + 5,
-; EOLPNTR here) and TXTPTR are kept; Y grows or shrinks with ent_clamp.
+; crunch_num — the number at INBUF+X (a digit, "." or "&") into KBUF at Y
+; in binary, in GW-BASIC's forms (GWMAIN.ASM 1292-1350): read by FIN as
+; program text, so a space ends it; an integer 0 to 32767 with no ".",
+; exponent or "!" (DIGCON+n, INT1CON, INTCON); &H and &O as HEXCON and
+; OCTCON; anything else a single (SNGCON). Returns X past it and Y past
+; what went in. It stays as typed (crunch_typed) when FIN can't read it
+; (1E39 and &H10000 Overflow, &O8 Syntax error: FIN's error, through
+; ERROR or OVERFLOW, comes back here by crunch_unwind, with nothing
+; printed and ERR as it was); when a D follows it (1D3: no D exponents in
+; this build, so it runs as the Syntax error it is); and when a single
+; would not list back as itself: LIST prints 6 digits, so 3.141593 stays
+; as typed, and SAVE and LOAD never change a number.
 ; ----------------------------------------------------------------------------
-entry_nums:
-        sty     EOLPNTR
-        lda     TXTPTR
-        pha
-        lda     TXTPTR+1
-        pha
-        lda     #<(KBUF-1)
-        sta     TXTPTR
-        lda     #>(KBUF-1)
-        sta     TXTPTR+1
-@get:   jsr     CHRGET
-@cur:   bcc     @num            ; a digit
-        tax
-        jeq     @done           ; the end
-        cmp     #'.'
-        beq     @num
-        cmp     #'&'
-        beq     @amp
-        cmp     #'"'
-        beq     @str
-        cmp     #LINCON         ; a line number's 2 bytes
-        beq     @two
-        cmp     #$FF            ; a function's token
-        beq     @two1
-        cmp     #TOKEN_REM
-        beq     @done
-        cmp     #TOKEN_SQUOTE
-        beq     @done
-        cmp     #TOKEN_DATA
-        beq     @data
-        jsr     ISLETC
-        bcc     @get
-@name:  jsr     CHRGET          ; a name, digits and all (A1E39)
-        bcc     @name
-        jsr     ISLETC
-        bcs     @name
-        jsr     CHRGOT
-        bra     @cur
-@num:
-.if DIALECT = 5
-        ldx     TXTPTR          ; where the constant starts (A and C kept)
+crunch_num:
+        phy
         phx
-        ldx     #FM_ENTRY
+        jsr     inbuf_set               ; TXTPTR at the number
+        tsx
+        stx     crunch_sp               ; FIN's error comes back here
+        jsr     CHRGOT                  ; (not a space)
+        ldx     #FM_PROG
         jsr     FIN
-        plx
-        lda     fin_ovf
-        and     #$02
-        beq     :+
-        jsr     ent_clamp
-:       jsr     CHRGOT
-        bra     @cur
-.else
-        jsr     CHRGET          ; dialect 4: past the digits
-        bcc     @num
-        cmp     #'.'
-        beq     @num
-        bra     @cur
-.endif
-@amp:   ldx     #FM_ENTRY
-        jsr     FIN
-        jsr     CHRGOT
-        bra     @cur
-@two:   jsr     inc_txtptr      ; (a byte of them may be a space)
-@two1:  jsr     inc_txtptr
-        bra     @get
-@str:   jsr     @quote          ; to the closing quote
-        bra     @get
-@data:  jsr     inc_txtptr      ; to a ":" not in quotes
-        lda     (TXTPTR)
-        beq     @done
-        cmp     #':'
-        beq     @get
-        cmp     #'"'
-        bne     @data
-        jsr     @quote
-        bra     @data
-@quote: jsr     inc_txtptr
-        lda     (TXTPTR)
-        beq     :+
-        cmp     #'"'
-        bne     @quote
-        rts
-:       pla                     ; the line ends in the string
-        pla
-@done:  pla
-        sta     TXTPTR+1
-        pla
+        stz     crunch_sp
+        lda     (TXTPTR)                ; after it, a D or d
+        ora     #$20
+        cmp     #'d'
+        jeq     cn_fail
+        jsr     inbuf_x
+        stx     cn_end
+        lda     fin_type
+        bmi     @sng
+        beq     @dec
+        clc                             ; &H 4, &O 3: HEXCON, OCTCON
+        adc     #OCTCON-3
+        sta     cn_code
+        lda     INDEX
+        sta     cn_val
+        lda     INDEX+1
+        sta     cn_val+1
+        lda     #3
+        bra     @emit
+@dec:   lda     FAC                     ; 32768 or more: a single
+        cmp     #$90
+        bcs     @sng
+        jsr     QINT
+        lda     FAC_LAST
+        sta     cn_val
+        ldx     FAC_LAST-1
+        stx     cn_val+1
+        bne     @int2
+        cmp     #10
+        bcs     @int1
+        adc     #DIGCON                 ; 0 to 9: the code alone
+        sta     cn_code
+        lda     #1
+        bra     @emit
+@int1:  lda     #INT1CON
+        sta     cn_code
+        lda     #2
+        bra     @emit
+@int2:  lda     #INTCON
+        sta     cn_code
+        lda     #3
+        bra     @emit
+@sng:   ldx     #<cn_val                ; would it list back as itself?
+        ldy     #>cn_val
+        jsr     STORE_FAC_AT_YX_ROUNDED
+        ldy     #0                      ; LIST's digits, at FOUTBUF+1
+        jsr     FOUT1
+        lda     #<FOUTBUF
         sta     TXTPTR
-        ldy     EOLPNTR
+        lda     #>FOUTBUF
+        sta     TXTPTR+1
+        jsr     CHRGET
+        ldx     #0
+        jsr     FIN
+        ldx     #<cn_t
+        ldy     #>cn_t
+        jsr     STORE_FAC_AT_YX_ROUNDED
+        ldx     #BYTES_FP-1
+        lda     cn_val                  ; 0 (an exponent byte of 0): all
+        bne     @cmp                    ; its bytes 0 (and so read back)
+@zero:  stz     cn_val,x
+        dex
+        bne     @zero
+        bra     @same
+@cmp:   lda     cn_val,x
+        cmp     cn_t,x
+        jne     cn_fail
+        dex
+        bpl     @cmp
+@same:  lda     #SNGCON
+        sta     cn_code
+        lda     #BYTES_FP+1
+@emit:  sta     cn_tmp                  ; the bytes: the code, then cn_val
+        plx
+        ply
+        jsr     cn_room
+        lda     cn_code
+        jsr     crunch_put
+        ldx     #0
+:       dec     cn_tmp
+        beq     :+
+        lda     cn_val,x
+        jsr     crunch_put
+        inx
+        bra     :-
+:       ldx     cn_end
         rts
 
+; crunch_unwind — ERROR or OVERFLOW while crunch_num's FIN reads: back to
+; crunch_num's stack, and the number stays as typed.
+crunch_unwind:
+        ldx     crunch_sp
+        txs
+        stz     crunch_sp
 .if DIALECT = 5
-; ent_clamp — the constant at KBUF from X (TXTPTR's low byte at its
-; start) to TXTPTR (past it and any spaces) overflowed: the largest number
-; (FAC, as FIN left it) takes its place as FOUT writes it, the rest of
-; the line moving to suit (EOLPNTR follows), and TXTPTR goes just past
-; it. A line that would no longer fit is Line buffer overflow.
-; Temporaries: DEST the constant's start and end, INDEX the new text's
-; length and how far the rest moves, CHARAC the last byte to move.
-ent_clamp:
-        phx
-        jsr     FOUT            ; " 1.70141E+38" at FOUTBUF+1
-        pla
-        sec
-        sbc     #<KBUF
-        sta     DEST            ; the start, in KBUF
-        lda     TXTPTR
-        sec
-        sbc     #<KBUF
-        tax
-@trim:  cpx     DEST            ; spaces after the constant stay
-        beq     :+
-        lda     KBUF-1,x
-        cmp     #' '
-        bne     :+
-        dex
-        bra     @trim
-:       stx     DEST+1          ; the end
-        ldy     #$00
-:       lda     FOUTBUF+2,y     ; past the sign's space
-        beq     :+
-        iny
-        bra     :-
-:       sty     INDEX           ; the new length
-        lda     EOLPNTR         ; the last byte to move: the second of
-        sec                     ; the two 0s after the line's end
-        sbc     #$03
-        sta     CHARAC
-        lda     DEST+1          ; old length (end - start)
-        sec
-        sbc     DEST
-        sta     INDEX+1
-        lda     INDEX
-        sec
-        sbc     INDEX+1
-        beq     @copy           ; the same length
-        bcc     @less
-        sta     INDEX+1         ; longer, by INDEX+1
-        clc
-        adc     EOLPNTR
-        jcs     line_lbo
-        sta     EOLPNTR
-        lda     CHARAC          ; from the last byte down
-        tax
-        clc
-        adc     INDEX+1
-        tay
-:       lda     KBUF,x
-        sta     KBUF,y
-        cpx     DEST+1
-        beq     @copy
-        dex
-        dey
-        bra     :-
-@less:  eor     #$FF            ; shorter, by INDEX+1
-        inc     a
-        sta     INDEX+1
-        lda     EOLPNTR
-        sec
-        sbc     INDEX+1
-        sta     EOLPNTR
-        ldx     DEST+1          ; from the end of the constant up
-        txa
-        sec
-        sbc     INDEX+1
-        tay
-:       lda     KBUF,x
-        sta     KBUF,y
-        cpx     CHARAC
-        beq     @copy
-        inx
-        iny
-        bra     :-
-@copy:  ldx     DEST
-        ldy     #$00
-:       lda     FOUTBUF+2,y
-        beq     :+
-        sta     KBUF,x
-        inx
-        iny
-        bra     :-
-:       txa                     ; TXTPTR just past it
-        clc
-        adc     #<KBUF
-        sta     TXTPTR
-        lda     #>KBUF
-        adc     #$00
-        sta     TXTPTR+1
-        rts
+        stz     ovf_mode
 .endif
+cn_fail:
+        plx
+        ply
+; crunch_typed — the number at INBUF+X into KBUF at Y as typed, upper
+; case, as FIN would read it: & then H and hex digits, or O and digits,
+; or digits; else digits and points, then E, a sign and digits. Returns
+; X and Y past it.
+crunch_typed:
+        lda     INBUF,x
+        cmp     #'&'
+        bne     @dec
+        jsr     @cp
+        lda     INBUF,x
+        jsr     dialect_upper
+        cmp     #'O'
+        beq     @oct
+        cmp     #'H'
+        bne     @digits
+        jsr     @cp
+@hex:   lda     INBUF,x
+        jsr     dialect_upper
+        cmp     #'0'
+        bcc     @rts
+        cmp     #'9'+1
+        bcc     :+
+        cmp     #'A'
+        bcc     @rts
+        cmp     #'F'+1
+        bcs     @rts
+:       jsr     @cp
+        bra     @hex
+@oct:   jsr     @cp
+        bra     @digits
+@dec:   lda     INBUF,x
+        cmp     #'.'
+        beq     :+
+        cmp     #'0'
+        bcc     @exp
+        cmp     #'9'+1
+        bcs     @exp
+:       jsr     @cp
+        bra     @dec
+@exp:   jsr     dialect_upper
+        cmp     #'E'
+        bne     @rts
+        jsr     @cp
+        lda     INBUF,x
+        cmp     #'+'
+        beq     :+
+        cmp     #'-'
+        bne     @digits
+:       jsr     @cp
+@digits:
+        lda     INBUF,x
+        cmp     #'0'
+        bcc     @rts
+        cmp     #'9'+1
+        bcs     @rts
+        jsr     @cp
+        bra     @digits
+@cp:    lda     INBUF,x
+        jsr     dialect_upper
+        inx
+        jmp     crunch_put
+@rts:   rts
+
+crunch_sp:      .byte   0       ; crunch_num's stack while FIN reads; 0 not
+cn_end:         .byte   0       ; past the number, in INBUF
+cn_code:        .byte   0       ; its code
+cn_tmp:         .byte   0
+cn_val:         .res    BYTES_FP ; its bytes
+cn_t:           .res    BYTES_FP ; a single read back from its listing
+
+; ----------------------------------------------------------------------------
+; cn_skip — Y past the bytes of the number whose code is A, the byte
+; before (Y): a program walker reads a byte, steps Y over it, and calls
+; this, which leaves any other byte alone. A and X are kept.
+; ----------------------------------------------------------------------------
+cn_skip:
+        cmp     #OCTCON
+        bcc     @rts
+        cmp     #SNGCON+1
+        bcs     @rts
+        phx
+        tax
+        tya
+        clc
+        adc     cn_size-OCTCON,x
+        tay
+        txa
+        plx
+@rts:   rts
+cn_size:        ; the bytes after each code, OCTCON to SNGCON
+        .byte   2, 2, 0, 2, 1, 0                ; OCTCON to $10
+        .byte   0, 0, 0, 0, 0, 0, 0, 0, 0, 0    ; DIGCON: 0 to 9
+        .byte   0, 2, 4                         ; $1B, INTCON, SNGCON
+        .assert * - cn_size = SNGCON + 1 - OCTCON, error, "cn_size: one per code"
+
+; NUMGET — CHRGET that does not skip a space: the rest of a name, and a
+; number in program text, end at one (decision "Spaces end names and
+; numbers"). NUMGOT: the byte at TXTPTR so. A and the flags as CHRGET's:
+; Z=1 for a 0 or ":", C=0 for a digit. X and Y kept.
+NUMGET:
+        inc     TXTPTR
+        bne     NUMGOT
+        inc     TXTPTR+1
+NUMGOT:
+        lda     (TXTPTR)
+        cmp     #':'
+        bcs     @rts
+        sec
+        sbc     #'0'
+        sec
+        sbc     #$D0
+@rts:   rts
 
 inc_txtptr:
         inc     TXTPTR
@@ -1058,21 +1083,12 @@ inc_txtptr:
         inc     TXTPTR+1
 :       rts
 
-crunch_put:
-        iny
-        sta     KBUF-5,y
-        cpy     #$FF
-        bcc     @rts
-        cmp     #$01
-        jcs     line_lbo
-@rts:   rts
-
-; The words a line number follows (GW-BASIC's LINRES; the others there,
-; AUTO, RENUM, DELETE, EDIT and LLIST, are not tokens here).
+; The words a line number follows (GW-BASIC's LINRES; EDIT and LLIST are
+; not here).
 crunch_lintoks:
         .byte   TOKEN_GOTO, TOKEN_GOSUB, TOKEN_THEN, TOKEN_ELSE
         .byte   TOKEN_RESTORE, TOKEN_RESUME, TOKEN_RUN, TOKEN_LIST
-        .byte   TOKEN_RETURN
+        .byte   TOKEN_RETURN, TOKEN_AUTO, TOKEN_RENUM, TOKEN_DELETE
 crunch_lintoks_end:
 
 ; ----------------------------------------------------------------------------
@@ -1128,12 +1144,7 @@ SCRTCH:
         stz     trcflg                  ; NEW turns the trace off (Altair
                                         ; 4.0 manual, TRON)
         stz     auto_on                 ; and AUTO (GW-BASIC's SCRTCH)
-        stz     __TXTTAB_START__+1
-        stz     __TXTTAB_START__+2
-        lda     #<(__TXTTAB_START__+3)
-        sta     VARTAB
-        lda     #>(__TXTTAB_START__+3)
-        sta     VARTAB+1
+        jsr     prog_empty
 ; ----------------------------------------------------------------------------
 SETPTRS:
         jsr     STXTPT
@@ -1254,6 +1265,24 @@ L256A:
         rts
 
 ; ----------------------------------------------------------------------------
+; prog_empty — no program and no variables: the program's end at its
+; start, and READ from the start. NEW's first step, and a LOAD that
+; fails part-way (lsav_panic).
+; ----------------------------------------------------------------------------
+prog_empty:
+        stz     __TXTTAB_START__+1
+        stz     __TXTTAB_START__+2
+        lda     #<(__TXTTAB_START__+3)
+        ldy     #>(__TXTTAB_START__+3)
+        sta     VARTAB
+        sty     VARTAB+1
+        sta     ARYTAB
+        sty     ARYTAB+1
+        sta     STREND
+        sty     STREND+1
+        jmp     RESTORE_ALL
+
+; ----------------------------------------------------------------------------
 ; SET TXTPTR TO BEGINNING OF PROGRAM
 ; ----------------------------------------------------------------------------
 STXTPT:
@@ -1312,18 +1341,28 @@ LIST:
 @list:
 .endif
         jsr     L25A6
-; list_stop — back to Ok, as after END. From a program CONT can't
-; continue; a typed line leaves it as it was (GW-BASIC 3.23).
+; list_stop — back to Ok, as after END (LIST, RENUM; SAVE ,A in dialect
+; 5). prog_stop: the same, without the Ok, for the caller to go on to
+; the prompt (AUTO, MERGE). From a program CONT can't continue; a typed
+; line leaves it as it was (GW-BASIC 3.23). The stack goes back to where
+; the statement started, so its caller goes; FOR and GOSUB stay.
 list_stop:
+        jsr     prog_stop
+        clc
+        jmp     L2701
+prog_stop:
         lda     CURLIN+1
         and     CURLIN
         inc     a
         beq     :+
         stz     OLDTEXT+1
-:       ldx     SAVSTK                  ; the statement's caller goes
+:       ply                             ; this call's return
+        pla
+        ldx     SAVSTK
         txs
-        clc
-        jmp     L2701
+        pha
+        phy
+        rts
 
 ; list_scan — LIST's range: LOWTR the first line to list, LINNUM the
 ; last number. Returns A and Z from CHRGOT at its end (Z=1: the end of
@@ -1411,7 +1450,7 @@ L25C1:
 ; (to the next ":"), $40 in a string (bit 6, also in DATA), $80 after
 ; REM or ' (the rest of the line). Outside tokens the bytes are printed
 ; as they were typed, so a string's bytes with bit 7 set stay text. A
-; LINCON's number is printed in decimal, with no leading zeros.
+; number in binary is printed as GW-BASIC lists it (list_num).
 ; The hidden ":" before ELSE or ' is left out.
 L25C3:
         stx     dot                     ; the line listed is the current
@@ -1478,9 +1517,11 @@ L25E8:
         bra     L25CE
 @nq:    cpx     #$40
         bcs     L25CE                   ; in a string
-        cmp     #LINCON
-        beq     @lincon
-        cmp     #':'
+        cmp     #OCTCON
+        bcc     :+
+        cmp     #SNGCON+1
+        jcc     list_num                ; a number in binary
+:       cmp     #':'
         bne     @nc
         stz     LSTATE                  ; DATA's items end
         iny
@@ -1518,16 +1559,110 @@ L25E8:
         bne     @name
         inc     INDEX+1
         bra     @name
-@lincon:                                ; a line number, in decimal
+
+; list_num — list_line's number in binary, code A at (LOWTRX),Y, as
+; GW-BASIC's LIST shows it (GWLIST.ASM, NUMLIN): a line number or an
+; integer in decimal with no leading zeros; &H and &O with their digits
+; in that base (&HFF, &O17); a single as PRINT shows it, with "!" after
+; it when it has no "." and no E, so it reads back as a single (100!).
+list_num:
+        cmp     #SNGCON
+        beq     @sng
+        ldx     #0                      ; X: the high byte
+        cmp     #INTCON
+        beq     @two
+        cmp     #DIGCON
+        bcs     @digit
+        cmp     #INT1CON
+        beq     @one
+        cmp     #LINCON
+        beq     @two
+        ldx     #'H'                    ; &H or &O: the 16 bits, unsigned
+        cmp     #HEXCON
+        beq     :+
+        ldx     #'O'
+:       phx
+        lda     #'&'
+        jsr     OUTDO
+        pla
+        pha
+        jsr     OUTDO
+        iny
+        lda     (LOWTRX),y
+        sta     FAC_LAST
+        iny
+        lda     (LOWTRX),y
+        sta     FAC_LAST-1
+        sty     FORPNT
+        pla
+        ldy     #4                      ; bits a digit
+        cmp     #'H'
+        beq     :+
+        dey
+:       jsr     fout_base
+        lda     #<FOUTBUF
+        ldy     #>FOUTBUF
+        bra     @str
+@digit: sbc     #<(DIGCON-'0')           ; C=1: "0" to "9"
+        jsr     OUTDO
+        jmp     L25D1
+@two:   iny
+        lda     (LOWTRX),y
+        pha
         iny
         lda     (LOWTRX),y
         tax
-        iny
+        pla
+        bra     @dec
+@one:   iny
         lda     (LOWTRX),y
-        sty     FORPNT
+@dec:   sty     FORPNT                  ; A low, X high
+        phx
+        tax
+        pla
         jsr     LINPRTNS
         ldy     FORPNT
         jmp     L25D1
+@sng:   sty     FORPNT
+        tya                             ; its 4 bytes, from (LOWTRX),Y+1
+        sec
+        adc     LOWTRX
+        pha
+        lda     LOWTRX+1
+        adc     #0
+        tay
+        pla
+        jsr     LOAD_FAC_FROM_YA
+        lda     FORPNT
+        clc
+        adc     #BYTES_FP
+        sta     FORPNT
+        ldy     #0
+        jsr     FOUT1                   ; at FOUTBUF+1, no sign
+        ldx     #0
+        stx     list_bang
+:       lda     FOUTBUF+1,x
+        beq     :++
+        cmp     #'.'
+        beq     :+
+        cmp     #'E'
+        bne     @nx
+:       dec     list_bang               ; not 0: no "!"
+@nx:    inx
+        bra     :--
+:       lda     #<(FOUTBUF+1)
+        ldy     #>(FOUTBUF+1)
+        jsr     STROUT
+        lda     list_bang
+        bne     @done
+        lda     #'!'
+        jsr     OUTDO
+@done:  ldy     FORPNT
+        jmp     L25D1
+@str:   jsr     STROUT
+        ldy     FORPNT
+        jmp     L25D1
+list_bang:      .byte   0
 
 ; ----------------------------------------------------------------------------
 ; list_len — list_cnt = how many characters list_line prints for line X

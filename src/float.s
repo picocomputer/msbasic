@@ -235,6 +235,8 @@ RTS12:
 ; ----------------------------------------------------------------------------
 OVERFLOW:
 .if DIALECT = 5
+        lda     crunch_sp       ; the cruncher's FIN: the number stays
+        jne     crunch_unwind   ; as typed (dialect 4 gets there by ERROR)
         phx
         phy
         ldx     #ERR_OVERFLOW
@@ -294,26 +296,20 @@ QT_INPUT_OVERFLOW:
 .if DIALECT = 5
 ; ----------------------------------------------------------------------------
 ; fp_report — GW-BASIC's DV010 for error X (overflow or division by
-; zero): with ON ERROR set, raise the error, unless ovf_mode's bit 7
-; says never (program constants, and the check when a line goes in);
-; else print the words on the terminal (fp_words), once only when
-; ovf_mode asks for that, and return.
+; zero): with ON ERROR set, raise the error; else print the words on
+; the terminal (fp_words), once only when ovf_mode asks for that, and
+; return.
 ; ----------------------------------------------------------------------------
 fp_report:
-        bit     ovf_mode
-        bmi     :+
         lda     TRAPPTR+1
         beq     :+
         jmp     ERROR
 :       lda     ovf_mode
-        and     #$03
         cmp     #$02
-        beq     fp_done         ; printed once already, or never
+        beq     fp_done         ; printed once already
         lsr     a
         bcc     fp_words
-        lda     ovf_mode        ; once-only: no more after this one
-        and     #$80
-        ora     #$02
+        lda     #$02            ; once-only: no more after this one
         sta     ovf_mode
 ; fp_words — the words of error X on the terminal, on a line of their own
 ; after them, even in PRINT #.
@@ -1073,44 +1069,37 @@ RTS17:
 ; FIRST CHAR ALREADY SCANNED BY CHRGET
 ; (A) = FIRST CHAR, C=0 IF DIGIT.
 ; ----------------------------------------------------------------------------
-; (X) = THE MODE, FM_* (defines.s): FM_PROG for program text, FM_ENTRY
-; for the check when a line goes in, FM_VAL for VAL, FM_D where a D
-; exponent is read (VAL, READ and INPUT # in dialect 5; keyboard INPUT
-; and INPUT # in both, as GW-BASIC 3.23). E and e are exponents
+; (X) = THE MODE, FM_* (defines.s): FM_PROG for program text (the
+; cruncher, and a number kept there as typed), FM_VAL for VAL, FM_D where
+; a D exponent is read (VAL, READ and INPUT # in dialect 5; keyboard
+; INPUT and INPUT # in both, as GW-BASIC 3.23). E and e are exponents
 ; everywhere: VAL, files and DATA (dialect 5 keeps its case) may hold e.
+; In program text a space ends the number (fin_next); elsewhere spaces
+; inside it are skipped, as GW-BASIC skips them. The number ends with
+; TXTPTR on the byte after it (fin_got: in program text, not past any
+; spaces). FIN returns what it read in fin_type, for the cruncher: bit 7
+; set for a single (a "." or an exponent, or a "!" after it); 0 for
+; digits alone, or a "%" after them; 4 for &H, 3 for &O or &, with the
+; 16 bits in INDEX.
 ; ----------------------------------------------------------------------------
 FIN:
         stx     fin_mode
 .if DIALECT = 5
         ; As GW-BASIC's FIN: a number too big prints "Overflow" once
         ; however many times it overflows (ovf_mode 1), or with ON ERROR
-        ; set is error 6. The check when a line goes in (entry_nums,
-        ; FM_ENTRY) is such a FIN, and it writes the largest number into
-        ; the line in place of the constant, so in program text a
-        ; constant never overflows; should one still, it is the largest
-        ; number, with no message and no error ($82). fin_ovf keeps
-        ; ovf_mode as FIN left it: bit 1 set, an overflow was reported.
-        ; php/pha keep A and C.
+        ; set is error 6. php/pha keep A and C.
         php
         pha
-        lda     #$82
-        cpx     #FM_PROG
-        beq     :+
         lda     #$01
-:       sta     ovf_mode
+        sta     ovf_mode
         pla
         plp
         jsr     FIN0
-        php
-        pha
-        lda     ovf_mode
-        sta     fin_ovf
         stz     ovf_mode
-        pla
-        plp
         rts
 FIN0:
 .endif
+        stz     fin_type
         ldy     #$00
         ldx     #SERLEN-TMPEXP
 L3B6F:
@@ -1235,7 +1224,11 @@ L3BEE:
         ; exponent it is not: the number ends before it, so 1E2% is 100
         ; and then a Syntax error in program text and DATA, and ?Redo
         ; from start in keyboard INPUT; VAL and INPUT # read 100.
-        jsr     CHRGOT
+        lda     LOWTR           ; a "." or an exponent: a single
+        and     #$81
+        beq     :+
+        dec     fin_type
+:       jsr     fin_got
         bit     fin_mode
         bpl     @suffix
         cmp     #28
@@ -1251,7 +1244,9 @@ L3BEE:
         beq     @eat
         cmp     #'!'
         bne     @done
-@eat:   jsr     CHRGET
+        lda     #$FF            ; "!": a single
+        sta     fin_type
+@eat:   jsr     fin_get
 @done:  lda     SERLEN
         bmi     L3BF3
         rts
@@ -1321,12 +1316,14 @@ L3C3A:
         jmp     FIN4
 
 ; ----------------------------------------------------------------------------
-; fin_next — CHRGET for FIN. fin_skip: past a tab or line feed at A, in
-; VAL only (FM_VAL), as past a space (GW-BASIC's CHRGTR skips them).
-; Returns as CHRGET: C=0 for a digit. X and Y kept.
+; fin_get — CHRGET for FIN; in program text (FM_PROG) NUMGET, so a space
+; ends the number. fin_got: CHRGOT, or NUMGOT in program text. fin_next:
+; fin_get, then fin_skip: past a tab or line feed at A, in VAL only
+; (FM_VAL), as past a space (GW-BASIC's CHRGTR skips them). Return as
+; CHRGET: C=0 for a digit. X and Y kept.
 ; ----------------------------------------------------------------------------
 fin_next:
-        jsr     CHRGET
+        jsr     fin_get
 fin_skip:
         bcc     @rts            ; a digit
         bit     fin_mode
@@ -1337,13 +1334,21 @@ fin_skip:
         beq     fin_next
         sec
 @rts:   rts
+fin_get:
+        lda     #FM_PROG
+        bit     fin_mode
+        jne     NUMGET
+        jmp     CHRGET
+fin_got:
+        lda     #FM_PROG
+        bit     fin_mode
+        jne     NUMGOT
+        jmp     CHRGOT
 
 fin_mode:
         .byte   0
-.if DIALECT = 5
-fin_ovf:
+fin_type:
         .byte   0
-.endif
 fin_t:  .res    BYTES_FP
 FIN_TENS:                       ; 1E1 to 1E10, exact
         .byte   $84,$20,$00,$00
@@ -1373,7 +1378,7 @@ FIN_TENS:                       ; 1E1 to 1E10, exact
 fin_amp:
         stz     INDEX
         stz     INDEX+1
-        jsr     CHRGET
+        jsr     fin_get
         jsr     dialect_upper   ; VAL and INPUT may hold &h or &o
         ldy     #4              ; bits a digit
         cmp     #'H'
@@ -1381,9 +1386,9 @@ fin_amp:
         dey
         cmp     #'O'
         beq     @oct
-        jsr     CHRGOT          ; "&" alone: this is the first digit
+        jsr     fin_got         ; "&" alone: this is the first digit
         bra     @oct1
-@oct:   jsr     CHRGET
+@oct:   jsr     fin_get
 @oct1:  bcs     @end
         cmp     #'8'
         bcs     @bad
@@ -1402,10 +1407,7 @@ fin_amp:
         cmp     #'F'+1
 .if DIALECT = 4
         bcc     :+
-        ldx     fin_mode        ; G to Z straight after the digits: an
-        cpx     #FM_ENTRY       ; error when the line runs, not when it
-        beq     @end            ; goes in (entry_nums)
-        jsr     ISLETC
+        jsr     ISLETC          ; G to Z straight after the digits
         bcs     @bad
         bra     @end
 :
@@ -1431,7 +1433,8 @@ fin_amp:
         beq     @hex
         bra     @oct
 @end:
-        jsr     CHRGOT
+        sty     fin_type        ; 4 hex, 3 octal; INDEX keeps the 16 bits
+        jsr     fin_got
         lda     INDEX+1
         ldy     INDEX
         jmp     GIVAYF

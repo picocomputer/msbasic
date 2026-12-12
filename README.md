@@ -139,21 +139,33 @@ keyboard `INPUT` in both dialects (`VAL("2d2")` is 200), as GW-BASIC
 and changes nothing, as GW-BASIC does: `12%` is 12, `12.5%` is the
 single 12.5, and `40000%` is 40000, not an Overflow. After an exponent
 it ends the number: `1E2%` is 100 and then a Syntax error in the program
-and in `DATA`, where `VAL` and `INPUT #` read 100. The program keeps the
-`%` as typed, so `LIST` shows it.
+and in `DATA`, where `VAL` and `INPUT #` read 100.
 
-Constants are checked when a line goes in (typed or loaded), as GW-BASIC
-3.23 converts them then: an `&H`, `&O` or `&` constant over 16 bits is
-"Overflow", and a bad octal digit (`&O8`, `&8`) "Syntax error", and the
-line does not go in (a `LOAD` stops there). In dialect 5 a decimal
-constant too big for a number (`1E39`) is GW-BASIC 3.23's overflow when
-the line goes in: "Overflow" is printed (`ERR` stays as it was) and the
-line goes in with the largest number in its place, so `10 PRINT -1E39`
-lists as `10 PRINT -1.70141E+38` and runs with no message; with `ON
-ERROR` set it is error 6, trapped with `ERL` 65535, and the line does
-not go in. In dialect 4 the constant stays as typed and is an error when
-it runs. Dialect 5 keeps the case of `DATA`'s items as typed, as GW-BASIC
-does (`DATA abc` reads `abc`).
+Numbers in a program line are kept in binary from the moment the line
+goes in (typed or loaded), in GW-BASIC's forms: integers 0 to 32767, `&H`
+and `&O` constants (16 bits), and singles, so a program runs without
+reading its digits again. `LIST` and `SAVE` show them in GW-BASIC's tidy
+form, in the base they were typed in: `&h0ff` lists as `&HFF`, `&17` as
+`&O17`, `1.50` as `1.5`, `007` as `7`, `12%` as `12`, and a single that
+looks like a whole number gets a `!` so it reads back as a single:
+`1E2` lists as `100!`, `32768` as `32768!`, `1.0` as `1!`. Entering a
+line never fails because of a number in it: one that can't be kept in
+binary stays as it was typed and lists as typed. That is a number the
+number reader would refuse (`1E39` and `&H10000`, "Overflow"; `&O8`,
+"Syntax error"), which gives its error when the line runs, as reading
+it does anywhere; one with a `D` after it (`1D3`, see above); and a
+single that `LIST` could not show exactly (`3.141593` lists in 6
+digits as `3.14159`, a different number), so `SAVE` and `LOAD` never
+change a number. `DATA`'s items, strings and remarks are kept as typed;
+dialect 5 keeps the case of `DATA`'s items too, as GW-BASIC does (`DATA
+abc` reads `abc`).
+
+In a program line a space ends a name or a number (GW-BASIC's name
+reader takes its letters straight from the text): `NEXT T U` is `NEXT
+T` and then a stray `U`, a Syntax error; `A=1 0` is a Syntax error;
+`PRINT 1 0` prints 1 and then 0, as `PRINT 1;0` does; and `1 0 PRINT`
+is line 1. Keywords still need no spaces around them (`FORI=1TO9`), and
+`VAL`, `INPUT` and `READ` read `1 2` as 12, as GW-BASIC does.
 
 Integer `\` and `MOD` by zero are like `/`: an error
 in dialect 4; in dialect 5, "Division by zero" and the largest number,
@@ -193,14 +205,14 @@ loop, so a `FOR I` inside a `FOR I` loop is a loop of its own. `STEP 0`
 loops for ever, even from past the limit. `NEXT A,` with no name after
 the comma is "NEXT without FOR".
 
-Dialect 5 also has these of GW-BASIC 3.23: `RETURN line` ends the
+Dialect 5 also has `RETURN line` of GW-BASIC 3.23: it ends the
 `GOSUB` as `RETURN` does, then goes to the line (in the `RETURN`'s
 line, "Undefined line number" if there is none, and the `GOSUB` stays
-ended); `GOTO` or `GOSUB` with no line number after it, or an `ON ...
-GOTO`/`GOSUB` whose chosen place has none (`ON 2 GOTO 10,`), is a Syntax
-error, where dialect 4 reads line 0 ("Undefined line number"); and in
-`IF c GOTO`, a `GOTO` not followed by a line number is taken as `THEN`
-(`IF A GOTO PRINT "YES"`).
+ended). In both dialects `GOTO` or `GOSUB` with no line number after it,
+or an `ON ... GOTO`/`GOSUB` whose chosen place has none (`ON 2 GOTO
+10,`), is a Syntax error (line 0 is a line like any other), and so is
+`IF c GOTO` followed by anything but a line number (`IF A GOTO PRINT
+"YES"`; GW-BASIC 3.23 takes that `GOTO` as `THEN`, which nobody means).
 
 The functions `FIX`, `CSNG`, `INSTR([I,]X$,Y$)`, `STRING$(I,J)` and
 `STRING$(I,X$)`, `SPACE$`, `HEX$` and `OCT$` are as the Altair manual
@@ -465,18 +477,21 @@ with `,R`, nor merged: switching dialect starts a whole new BASIC, which
 can't keep files open, so `LOAD "prog.bas",R` and `RUN "prog.bas",R` give
 Bad file mode and leave the files open.
 
-`MERGE "sub.bas"`, typed at the prompt, reads a file's lines in as if
-they were typed: a line replaces the line with its number, others are
-added. A first line naming this dialect is skipped; one naming another
+`MERGE "sub.bas"` reads a file's lines in as if they were typed: a
+line replaces the line with its number, others are added; in a program,
+the program ends first. A first line naming this dialect is skipped; one naming another
 dialect is "Bad file mode"; any other line without a number is "Direct
 statement in file".
 
 ## Program commands
 
-These are typed at the prompt as the first word of a line, as a whole
-word: the line's end or anything but a letter follows it (`RENUM100`,
-`DELETE-50`, `CONT.`). Followed by a letter (`CONTINUE`, `AUTOX=5`) it is
-an ordinary line. In a program line their letters are ordinary text.
+`AUTO`, `RENUM`, `DELETE`, `CONT` and `MERGE` are statements, as in
+GW-BASIC 3.23: they can follow other statements on a typed line, and a
+program can use them. In a program, `AUTO`, `RENUM`, `DELETE` and
+`MERGE` end it, and `CONT` can't continue after them; `CONT` goes on
+where the last `STOP`, `END` or `CTRL-C` left off ("Can't continue"
+when nothing stopped since `RUN`). Their names are keywords, so
+`RENUMBER=5` is `RENUM` and `BER=5`.
 
  - `AUTO [line][,[increment]]` numbers the lines as they are typed, from
    10 by 10 unless given (`AUTO ,20` starts at 10); `AUTO 100,` keeps
@@ -488,30 +503,33 @@ an ordinary line. In a program line their letters are ordinary text.
  - `RENUM [new][,[old][,increment]]` renumbers the lines from `old` (the
    first line if not given) as `new` (10), `new`+`increment` (10), and so
    on. The line numbers after `GOTO`, `GOSUB`, `THEN`, `ELSE`,
-   `RESTORE`, `RESUME`, `RUN`, `LIST`, `RETURN` and in `ON ... GOTO`/`GOSUB`
-   lists change with them, and so does every number after `ERL` up to
-   the next name, keyword or `:`, through operators, brackets, commas
-   and strings, as GW-BASIC 3.23 does (`ERL=100`, `ERL+10`, both numbers
-   of `ERL=100+1`, but not `100=ERL`; in `ERL+1.5` the 1 and the 5 are
-   line numbers, and in `ERL+1E3` only the 1);
-   `ON ERROR GOTO 0` (or `GO TO 0`) keeps its 0. A number that names no line is left as it is, with `Undefined
-   line n in m`. Renumbering that would change the order of the lines or
+   `RESTORE`, `RESUME`, `RUN`, `LIST`, `RETURN`, `AUTO`, `RENUM` and
+   `DELETE` and in `ON ... GOTO`/`GOSUB` lists change with them, and so
+   does every number 0 to 65529 after `ERL` up to the next name, keyword
+   or `:`, through operators, brackets, commas and strings, as GW-BASIC
+   3.23 does (`ERL=100`, `ERL+10`, both numbers of `ERL=100+1`, but not
+   `100=ERL`, and not `ERL+1.5`, a number with a fraction). Line 0 is a
+   line like any other (`GOTO 0`), but the 0 of `ON ERROR GOTO 0` (or `GO
+   TO 0`), trapping off, and of `RESUME 0`, the failed statement again,
+   is left alone. A number that names no line is left as it is, with
+   `Undefined line n in m`. Renumbering that would change the order of the lines or
    go past 65529 is an Illegal function call, before anything changes.
    Those line numbers are kept in the program as 2-byte numbers, as
    GW-BASIC keeps them, so `RENUM` changes them where they are: no line
    changes length and nothing moves. `LIST` and `SAVE` write them in
    plain decimal, so `GOTO 0010` lists as `GOTO 10`; a number with a
-   fraction (but not after `ERL`) stays as it was typed, and so does one
-   past 65529 in dialect 4 and after `ERL` (dialect 5 splits it: see
-   below). A line that would list
+   fraction (`GOTO 10.5`) or past 65529 (`GOTO 70000`) is no line
+   number: it stays as it was typed, and is a Syntax error when the
+   statement runs. A line that would list
    longer than 255 characters once its line numbers gain digits is "Line
-   buffer overflow", before anything changes (see Line length). A byte 14 (`CHR$(14)`)
-   typed or read from a file is dropped from the line, even in a string,
-   as the program uses that byte to mark a line number.
+   buffer overflow", before anything changes (see Line length). A
+   control character typed or read from a file becomes a space, as in
+   GW-BASIC, but a tab or a line feed; in a string or a remark it is
+   dropped, but a bell.
  - `DELETE n`, `DELETE n-m`, `DELETE -n` and `DELETE n-` remove lines. The
    last line named must exist, else Illegal function call. `DELETE`
-   alone removes the whole program, as GW-BASIC 3.23 does (with no
-   program, Illegal function call).
+   alone is Illegal function call, as the GW-BASIC manual says; `DELETE
+   -` removes every line.
  - `.` is the current line in `LIST`, `DELETE`, `AUTO` and `RENUM`: the
    last line typed or listed, or where an error stopped the program.
  - `CONT` goes on after `STOP`, `END` or `CTRL-C`. An error in a direct
@@ -544,8 +562,10 @@ lists as `PRINT`) is refused with "Line buffer overflow", and so is one
 too long to crunch (more than 250 bytes). A line typed at the prompt
 that is refused this way comes back in the line editor at the next
 prompt, with its number, to be shortened and entered; `CTRL-C` drops
-it. In `LOAD` or `MERGE` the error ends the reading, with the lines
-before it in.
+it. In `MERGE` the error ends the reading, with the lines before it in.
+`LOAD` is all or nothing: any error part-way through it (a line too
+long, a bad line number, a direct statement, out of memory, a bad read)
+leaves no program at all, never half of one.
 
 ## Editor and runtime conveniences
 
@@ -556,19 +576,14 @@ before it in.
  - Type a line number then press `TAB` to recall that line into the editor for in-place editing.
  - Keywords and variable names may be entered in lower case; they are normalized for tokenization and listing.
  - Line numbers run from 0 to 65529, as in Altair BASIC 4.x and GW-BASIC.
-   A larger number is a Syntax error. In dialect 5 a line number after
-   `GOTO`, `GOSUB`, `THEN` and the others that keep one (see `RENUM`)
-   ends where its next digit would take it past 65529, as GW-BASIC 3.23
-   reads it, and the digits left are a line number of their own: `GOTO
-   65530` is `GOTO 6553` and then 0, which is never looked at, and
-   `GOTO 70000` goes to 7000. `LIST` shows them together, so `GOTO
-   1000000` (10000, then 00, which is 0) lists as `GOTO 100000`, as in
-   GW-BASIC. After `ERL` the number stays as typed.
+   A larger number is a Syntax error, after `GOTO`, `GOSUB`, `THEN` and
+   the others that take one (see `RENUM`) too, when it runs (GW-BASIC
+   3.23 reads `GOTO 70000` as `GOTO 7000`, a mistake).
  - One space after a line number is dropped and any more are kept, as
    GW-BASIC does, so an indented listing lists back as it was typed.
    A bell (`CHR$(7)`) inside a string or remark of a loaded line is kept.
  - `'` starts a remark at the end of a statement (`10 PRINT A 'TOTAL`), as `REM` does.
- - `GO TO` may be written with any number of spaces, and `GO SUB` with
-   one: more is a Syntax error when it runs, as GW-BASIC 3.23 has it.
+ - `GO TO` and `GO SUB` may be written with any number of spaces between
+   the words (GW-BASIC 3.23 takes only one in `GO SUB`).
  - `RND` is seeded with hardware entropy at cold start, so it produces a different sequence on each boot without needing a manual seed; `RND(-n)` starts a repeatable one.
  - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Type `RESET` at the monitor prompt to warm-start the interpreter while preserving program memory.

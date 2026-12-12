@@ -53,23 +53,32 @@ RB_FD               := $FF
 FM_VAL              := $80  ; VAL: tab and line feed are blanks too, and
                             ; a number ended by byte 28, 29 or 31 is 0
 FM_D                := $40  ; D or d is an exponent letter, as E or e
-FM_PROG             := $20  ; program text: dialect 5 checked the
-                            ; constant when the line went in (entry_nums),
-                            ; so an overflow is never an error or a message
-FM_ENTRY            := $10  ; that check: an overflow prints "Overflow",
-                            ; or with ON ERROR set is error 6
+FM_PROG             := $20  ; program text: a space ends the number
+                            ; (decision "Spaces end names and numbers")
 
 ; CR/LF are universal ASCII
 CR                  := 13
 LF                  := 10
 
-; A line number in a program line, where one follows GOTO, GOSUB, THEN
-; and the like, is kept as this byte and the number's 2 bytes, low byte
-; first (GW-BASIC's LINCON, GWMAIN.ASM 1243-1290). The 2 bytes can be
-; anything, 0, ":" and '"' too, so whatever walks the text steps over
-; all 3. The main loop drops the byte from a typed line, so it is found
-; nowhere else in a program.
+; Numbers in a program line are kept in binary, as GW-BASIC keeps them
+; (GW-BASIC's KRUNCH and its codes, GWMAIN.ASM 1243-1350, 1728-1746): a
+; code byte, then the number's bytes, low byte first. A line number
+; where one follows GOTO, GOSUB, THEN and the like is LINCON and 2 bytes
+; (0 to 65529); a constant is an integer (0 to 9 a code alone, 10 to 255
+; INT1CON and a byte, 256 to 32767 INTCON and 2 bytes), a single (SNGCON
+; and its 4 bytes, packed as a variable holds it), or &H or &O (HEXCON
+; or OCTCON and 2 bytes). The bytes after a code can be anything, 0, ":"
+; and '"' too, so whatever walks the text steps over them (cn_skip,
+; program.s). The cruncher turns every other byte below 32 but a tab or
+; a line feed into a space, as GW-BASIC's does (NOTRS5), so a code byte
+; is found nowhere else in a program, outside strings and remarks.
+OCTCON              := $0B
+HEXCON              := $0C
 LINCON              := $0E
+INT1CON             := $0F
+DIGCON              := $11      ; $11 to $1A: 0 to 9
+INTCON              := $1C
+SNGCON              := $1D
 
 ; Floating point and var size in bytes. A number is 4 bytes: an
 ; exponent byte and a 24-bit mantissa whose top bit holds the sign

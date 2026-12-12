@@ -1,0 +1,38 @@
+30 N=N+1:PRINT "TWO";N:IF N<3 THEN CONT
+Ok
+ONE
+Break in 20
+Ok
+TWO 1 
+TWO 2 
+TWO 3 
+THREE
+Ok
+ONE
+Break in 20
+Ok
+TWO 1 
+TWO 2 
+TWO 3 
+THREE
+Ok
+ONE
+Break in 20
+Ok
+TWO 1 
+TWO 2 
+TWO 3 
+THREE
+Ok
+ONE
+Can't continue in 10
+Ok
+ONE
+Break in 20
+Ok
+X
+TWO 1 
+TWO 2 
+TWO 3 
+THREE
+Ok

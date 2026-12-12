@@ -8,8 +8,6 @@ Illegal function call
 Ok
 Illegal function call
 Ok
-Illegal function call
-Ok
 Syntax error
 Ok
 Syntax error
@@ -56,14 +54,22 @@ Ok
 Ok
 10 DELETE 10
 Ok
-Syntax error in 10
 Ok
 Ok
+Illegal function call
 Ok
+20 REM B
 Ok
- 0 END
+ 1 END
 Ok
 Illegal function call
 Ok
 Illegal function call
+Ok
+Ok
+10 DELETE 20:PRINT "NOT RUN"
+Ok
+Ok
+Ok
+DELETE - LEAVES NO LINE
 Ok

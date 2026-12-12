@@ -1,0 +1,40 @@
+ 1 
+Ok
+100 PRINT "TEN"
+110 PRINT "TWENTY"
+Ok
+ 2 
+Ok
+100 PRINT "TEN"
+Ok
+Ok
+Ok
+100 PRINT "TEN"
+Ok
+Illegal function call
+Ok
+TEN
+A
+Undefined line 200 in 120
+Ok
+200 PRINT "TEN"
+210 PRINT "A":RENUM 200:PRINT "NOT RUN"
+Ok
+Can't continue
+Ok
+Ok
+B
+Ok
+10 PRINT "B":DELETE 20:PRINT "NOT RUN"
+30 PRINT "STAYS"
+Ok
+Ok
+C
+File not found in 10
+Ok
+D
+10 PRINT "D":AUTO 65529
+65529 REM TYPED IN AUTO, FROM THE PROGRAM
+Ok
+40 RENUMBER=5
+Ok

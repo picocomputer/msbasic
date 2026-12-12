@@ -21,7 +21,7 @@ CLEAR ,-1 ok
 CLEAR ,,-1 ok
 line 240 ERR 6 
 line 250 ERR 5 
-CLEAR 1 2 ok
+line 260 ERR 2 
 line 270 ERR 2 
 line 280 ERR 2 
 CLEAR -.4 ok

@@ -67,6 +67,13 @@
         keyword_rts "TROFF", TROFF
         keyword_rts "SWAP", SWAP
         keyword_rts "ERASE", ERASE
+        ; Program commands (typed.s): statements, in a program too, as
+        ; GW-BASIC 3.23 has them (decision 151 item 12).
+        keyword_rts "AUTO", AUTO, TOKEN_AUTO
+        keyword_rts "RENUM", RENUM, TOKEN_RENUM
+        keyword_rts "DELETE", DELETE, TOKEN_DELETE
+        keyword_rts "CONT", CONT
+        keyword_rts "MERGE", MERGE
 
 ; Syntax words and operators: one-byte tokens with no address. The run
 ; from + to < is FRMEVL's: + - * / ^ AND OR XOR EQV IMP MOD \ take

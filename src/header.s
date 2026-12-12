@@ -23,6 +23,7 @@ WARM_START:
         cld
         jsr ria_init_io
         stz input_fin_sp          ; a reset mid-FIN must not leave INPUT armed
+        stz crunch_sp             ; nor the cruncher's
         stz ONEFLG                ; nor a handler running
         stz auto_on               ; nor AUTO, MERGE or LOAD ,R
         stz offer_len

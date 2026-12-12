@@ -1,29 +1,12 @@
-; Typed-only commands (decisions 91 and 93): recognised only as the
-; first word of a line typed at the prompt, and only as a whole word
-; (owner decision: what follows it is the line's end or no letter), and
-; never tokenized, so in a program their letters are ordinary text (30
-; PRINT "X":CONT is a Syntax error in 30): CONT, AUTO, RENUM, DELETE and
-; MERGE. CONTINUE or AUTOX=5 is an ordinary line. Also here: the current
-; line "." (LINSPC), AUTO's part in the main loop, and the text offered
-; in the line editor at the prompt.
+; The program commands CONT, AUTO, RENUM, DELETE and MERGE: tokenized
+; statements, which a program may use too, as GW-BASIC 3.23 has them
+; (decision 151 item 12; they were typed-only before). Each one that
+; ends at the prompt does so as LIST does: from a program, the program
+; ends and CONT can't continue (prog_stop). Also here: the current line
+; "." (LINSPC), AUTO's part in the main loop, and the text offered in
+; the line editor at the prompt.
 
 .segment "CODE"
-
-; Each word with its last letter's bit 7 set, then a 0; and its command's
-; address less 1 (RTS style), in the same order.
-typed_words:
-        htasc   "CONT"
-        htasc   "AUTO"
-        htasc   "RENUM"
-        htasc   "DELETE"
-        htasc   "MERGE"
-        .byte   0
-typed_addrs:
-        .word   CONT-1
-        .word   AUTO-1
-        .word   RENUM-1
-        .word   DELETE-1
-        .word   MERGE-1
 
 ; The current line, "." (Altair 4.0 manual, "the current line number may
 ; be designated by a period"): the last line typed, listed, or where an
@@ -50,67 +33,11 @@ numbuf:         .res    5
 numch:          .byte   0
 
 ; ------------------------------------------------------------
-; typed_cmd — the main loop calls this with a typed line that has no line
-; number, TXTPTR at its first character (in INBUF, not crunched). Returns
-; if the line does not start with a typed-only word, in either case.
-; Otherwise runs the command, which never returns. A command is entered
-; by jmp as a statement would be after CHRGET: TXTPTR on the first
-; character after the word (spaces skipped), A and the flags from CHRGOT
-; (Z=1 at the line's end or a ":"), the stack as a typed line runs with
-; it, SAVSTK set. CURLIN is $FFFF and SAVTXT the fake end of program, so
-; an error is a direct statement's. The text after the word is as typed;
-; a command that evaluates an expression crunches it first (MERGE).
-; ------------------------------------------------------------
-typed_cmd:
-        ldx     #$FF
-        stz     EOLPNTR                 ; the word's number
-@word:  ldy     #$FF
-@char:  inx
-        iny
-        lda     (TXTPTR),y
-        bmi     @miss
-        jsr     dialect_upper
-        eor     typed_words,x
-        beq     @char                   ; the same, and more to come
-        cmp     #$80
-        beq     @found                  ; the same, and the word's last
-@miss:  lda     typed_words,x           ; to the end of the word
-        inx
-        asl     a
-        bcc     @miss
-        dex
-        inc     EOLPNTR
-        lda     typed_words+1,x
-        bne     @word
-@no:    rts
-@found: iny                             ; a whole word: no letter after
-        lda     (TXTPTR),y              ; it (no word starts another)
-        dey
-        and     #$DF
-        cmp     #'A'
-        bcc     :+
-        cmp     #'Z'+1
-        bcc     @no
-:       pla                             ; it does not return
-        pla
-        jsr     ADDON                   ; TXTPTR at the word's last letter
-        tsx
-        stx     SAVSTK
-        lda     EOLPNTR
-        asl     a
-        tax
-        lda     typed_addrs+1,x
-        pha
-        lda     typed_addrs,x
-        pha
-        jsr     CHRGET
-        rts                             ; to the command
-
-; ------------------------------------------------------------
 ; CONT — go on where STOP, END, Ctrl-C or the program's end left off.
-; What follows the word on the line is never read: GW-BASIC's CONT
-; (BIMISC.ASM 639-651) makes no test for the statement's end, as STOP
-; and END do, and NEWSTT goes on at OLDTXT.
+; What follows the word is never read: GW-BASIC's CONT (BIMISC.ASM
+; 639-651) makes no test for the statement's end, as STOP and END do,
+; and NEWSTT goes on at OLDTXT. In a program it does the same (Can't
+; continue when nothing stopped since RUN, as GW-BASIC 3.23).
 ; ------------------------------------------------------------
 CONT:
         ldx     #ERR_CANTCONT
@@ -124,7 +51,7 @@ CONT:
         ldy     OLDLIN+1
         sta     CURLIN
         sty     CURLIN+1
-        jmp     NEWSTT
+        rts                             ; NEWSTT goes on there
 
 ; ------------------------------------------------------------
 ; LINSPC — LINGET that also takes "." for the current line (GW-BASIC's
@@ -233,6 +160,7 @@ AUTO:
         sta     auto_inc+1
         lda     #' '
         sta     auto_on
+        jsr     prog_stop               ; from a program it ends
         jmp     L2351                   ; as GW-BASIC: no Ok
 
 ; ------------------------------------------------------------
@@ -347,7 +275,8 @@ offer_poke:
 ; GW-BASIC's MAIN does (GWMAIN.ASM 624-629). (The offer always lands:
 ; the first read of con: returns nothing and starts the line editor, so
 ; a line typed ahead is typed after it.) Returns X/Y = INBUF-1, as INLIN
-; does.
+; does. (The cruncher makes any control character in the line a space,
+; so none can pass for a number's code byte.)
 ; ------------------------------------------------------------
 auto_typed:
         stz     offer_len
@@ -363,17 +292,7 @@ auto_typed:
 .else
         jmp     L2351
 .endif
-@done:  ldx     #0                      ; drop any LINCON byte typed (or
-        ldy     #0                      ; in a file), so the program holds
-@strip: lda     INBUF,x       ; none but the cruncher's
-        inx
-        cmp     #LINCON
-        beq     @strip
-        sta     INBUF,y
-        iny
-        cmp     #0
-        bne     @strip
-        ldx     #<(INBUF-1)
+@done:  ldx     #<(INBUF-1)
         ldy     #>(INBUF-1)
         rts
 
@@ -444,18 +363,18 @@ auto_next:
 ; decision 101 for n-; GW-BASIC's DELETE and SCNLIN, GWLIST.ASM 778-805,
 ; GWMAIN.ASM 838-866). "." is the current line. The last line named must
 ; exist, and some line must be in the range, else Illegal function call;
-; a range given backwards is one too. Only "-" is Illegal function call.
-; DELETE alone deletes the whole program, as GW-BASIC 3.23 does (with no
-; program, Illegal function call). What follows must be the end, else
-; Syntax error (checked after the lines, as GW-BASIC's EOSCHK is).
+; a range given backwards is one too. DELETE alone is Illegal function
+; call, as the GW-BASIC manual says (decision "DELETE with no line
+; numbers"); DELETE - deletes every line. What follows must be the end,
+; else Syntax error (checked after the lines, as GW-BASIC's EOSCHK is).
 ; Variables are cleared, as any change to the program does, and BASIC
-; goes back to OK.
+; goes back to OK, from a program too (GW-BASIC 3.23).
 ; ------------------------------------------------------------
 DELETE:
         jeq     @fc                     ; DELETE alone: an error (manual)
         cmp     #','
         jeq     @fc
-        cmp     #'-'
+        cmp     #TOKEN_MINUS
         php                             ; Z=1: no first number
         jsr     linspc_end
         php
@@ -467,7 +386,7 @@ DELETE:
         beq     @one
         cmp     #','
         beq     @one
-        cmp     #'-'
+        cmp     #TOKEN_MINUS
         jne     SYNERR
         jsr     CHRGET
         beq     @open
@@ -556,9 +475,9 @@ mem_down:
 ; first line that names this dialect is skipped; one that names another
 ; dialect is Bad file mode (decision 76: a mismatch during MERGE is an
 ; error); any other line with no number is Direct statement in file.
+; From a program, the program ends (prog_stop) and the file is read.
 ; ------------------------------------------------------------
 MERGE:
-        jsr     typed_crunch
         jsr     ria_push_string
         lda     #O_RDONLY
         jsr     ria_open
@@ -581,17 +500,8 @@ MERGE:
         sta     getln_vec
         lda     #>lsav_load_chrin
         sta     getln_vec+1
+        jsr     prog_stop
         jmp     L2351
-
-; typed_crunch — crunch the rest of a typed command's line into KBUF and
-; read it from there: A and the flags from CHRGET.
-typed_crunch:
-        jsr     PARSE_INPUT_LINE
-        lda     #<(KBUF-1)
-        sta     TXTPTR
-        lda     #>(KBUF-1)
-        sta     TXTPTR+1
-        jmp     CHRGET
 
 ; ------------------------------------------------------------
 ; RENUM [new[,[old][,increment]]] (Altair 4.0 manual 1-3a2; GW-BASIC's
@@ -605,14 +515,16 @@ typed_crunch:
 ; ever lists longer (kbuf_fits). Every line number in the program
 ; changes: the cruncher keeps each as LINCON and 2 bytes
 ; (PARSE_INPUT_LINE says where), so each is patched where it is and
-; nothing moves. A number
+; nothing moves; but not the 0 of ON ERROR GOTO 0 and RESUME 0
+; (ren_next_lc). A number
 ; that names no line stays as it is, and "Undefined line n in m" is
 ; printed, m the line's number before RENUM (GW-BASIC scans before it
 ; renumbers). Variables, open files, FOR and GOSUB and the READ place are
 ; kept, as GW-BASIC's RESEQ keeps them (it ends at STPRDY, with no RUNC).
 ; CONT: dialect 5 goes on (GW-BASIC's RESEQ leaves OLDTXT); dialect 4
 ; cannot ("execution cannot continue if the program was modified during
-; the break", Altair 4.0 manual, CONT).
+; the break", Altair 4.0 manual, CONT). From a program the program
+; ends, and CONT can't continue, as GW-BASIC 3.23.
 ; ------------------------------------------------------------
 ren_nn:         .word   0       ; the first new number
 ren_mm:         .word   0       ; lines from this one are renumbered
@@ -621,6 +533,9 @@ ren_cur:        .word   0       ; ren_find: the new number so far
 ren_val:        .word   0       ; a line number in the text
 ren_new:        .word   0       ; ... and what it becomes
 ren_lnum:       .word   0       ; the line it is in, as it was
+ren_p1:         .byte   0       ; ren_next_lc: the bytes before
+ren_p2:         .byte   0
+ren_p3:         .byte   0
 
 RENUM:
         php
@@ -734,21 +649,12 @@ RENUM:
         iny
         lda     (HIGHTR),y
         sta     ren_val+1
+        jsr     ren_lc_line
 @cs:    phy
         jsr     ren_grow
         ply
-@cs2:   iny
-        lda     (HIGHTR),y
-        beq     @cend
-        cmp     #LINCON
-        bne     @cs2
-        iny
-        lda     (HIGHTR),y
-        sta     ren_val
-        iny
-        lda     (HIGHTR),y
-        sta     ren_val+1
-        bra     @cs
+        jsr     ren_next_lc
+        bcs     @cs
 @cend:  lda     list_cnt+1
         beq     :+
         ldx     #ERR_LBO
@@ -769,17 +675,9 @@ RENUM:
         iny
         lda     (HIGHTR),y
         sta     ren_lnum+1
-@scan:  iny                             ; only line numbers hold LINCON
-        lda     (HIGHTR),y
-        beq     @nextl
-        cmp     #LINCON
-        bne     @scan
-        iny
-        lda     (HIGHTR),y
-        sta     ren_val
-        iny
-        lda     (HIGHTR),y
-        sta     ren_val+1
+        jsr     ren_lc_line
+@scan:  jsr     ren_next_lc
+        bcc     @nextl
         phy
         jsr     ren_find
         ply
@@ -824,7 +722,75 @@ RENUM:
 .if DIALECT = 4
         stz     OLDTEXT+1               ; Altair: no CONT after a change
 .endif
-        jmp     RESTART
+        jmp     list_stop               ; from a program it ends
+
+; ren_lc_line — ren_next_lc is to look at a new line: no words before.
+ren_lc_line:
+        stz     ren_p1
+        stz     ren_p2
+        stz     ren_p3
+        rts
+
+; ren_next_lc — the next line number RENUM changes in the line at
+; HIGHTR, from (HIGHTR),Y+1: C=1, ren_val = it and Y at its high byte;
+; C=0 at the line's end. Other numbers' bytes are stepped over
+; (cn_skip). A 0 that does not mean line 0 is passed over: the 0 of ON
+; ERROR GOTO 0 or GO TO 0 (trapping off, GW-BASIC's own exception) and
+; of RESUME 0 (the failed statement again; GW-BASIC's RENUM misses it),
+; by decision "Line number 0 as a sentinel". ren_p1 to ren_p3 keep the
+; bytes before, spaces left out, the nearest first.
+ren_next_lc:
+@byte:  iny
+        lda     (HIGHTR),y
+        beq     @end
+        cmp     #' '
+        beq     @byte
+        cmp     #$FF                    ; a function: its token is no word
+        bne     :+                      ; here
+        iny
+        bra     @prev
+:       cmp     #LINCON
+        beq     @lc
+        iny                             ; over another number's bytes
+        jsr     cn_skip
+        dey
+@prev:  jsr     @push
+        bra     @byte
+@lc:    iny
+        lda     (HIGHTR),y
+        sta     ren_val
+        iny
+        lda     (HIGHTR),y
+        sta     ren_val+1
+        ora     ren_val
+        bne     @found
+        lda     ren_p1
+        cmp     #TOKEN_RESUME
+        beq     @keep
+        ldx     ren_p2
+        cmp     #TOKEN_GOTO
+        beq     :+
+        cmp     #TOKEN_TO
+        bne     @found
+        cpx     #TOKEN_GO
+        bne     @found
+        ldx     ren_p3
+:       cpx     #TOKEN_ERROR
+        bne     @found
+@keep:  lda     #LINCON
+        bra     @prev
+@found: lda     #LINCON
+        jsr     @push
+        sec
+        rts
+@end:   clc
+        rts
+@push:  ldx     ren_p2
+        stx     ren_p3
+        ldx     ren_p1
+        stx     ren_p2
+        sta     ren_p1
+        rts
 
 ; ren_nextl — HIGHTR to the next line.
 ren_nextl:
