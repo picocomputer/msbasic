@@ -2,8 +2,27 @@
 
 ; ----------------------------------------------------------------------------
 ; "NEXT" STATEMENT
+;
+; NEXT [name][,name]...: the FOR frame of the name (no name: the top
+; one) and the frames above it go; the step is added, and the loop goes
+; round again unless the limit is passed, else on to the next name.
+; Dialect 5, as GW-BASIC's NEXT (NEXT86.ASM): the frame must be one
+; whose NEXT is this one, at this place (for_scan), else NEXT without
+; FOR; FOR runs its NEXT first with for_first clear (next_at), which
+; puts the start value in the variable instead of adding the step. A ","
+; with no name after it is NEXT without FOR, as there.
 ; ----------------------------------------------------------------------------
 NEXT:
+.if DIALECT = 5
+        lda     #$80
+        sta     for_first
+next_at:                        ; TXTPTR at the NEXT's place
+        lda     TXTPTR
+        sta     next_txt
+        lda     TXTPTR+1
+        sta     next_txt+1
+        jsr     CHRGOT
+.endif
         bne     NEXT1
         ldy     #$00
         beq     NEXT2
@@ -14,59 +33,150 @@ NEXT2:
         sty     FORPNT+1
         jsr     GTFORPNT
         beq     NEXT3
-        ldx     #$00
+NEXT_NOFOR:
+        ldx     #ERR_NOFOR
 GERR:
-        beq     JERROR
+        jmp     ERROR
 NEXT3:
+.if DIALECT = 5
+        lda     STACK+FR_NEXT,x ; this loop's own NEXT? If not, the
+        cmp     next_txt        ; frames stay, as GW-BASIC's (NEXT86.ASM
+        bne     NEXT_NOFOR      ; 70-73: SAVSTK is not moved)
+        lda     STACK+FR_NEXT+1,x
+        cmp     next_txt+1
+        bne     NEXT_NOFOR
+.endif
         txs
+        stx     SAVSTK          ; inner FOR frames are gone for good
+        jsr     for_isint
+        bmi     next_int
+.if DIALECT = 5
+        bit     for_first
+        bmi     @step
+        lda     #<for_val       ; the first pass: the start value
+        ldy     #>for_val
+        jsr     LOAD_FAC_FROM_YA
+        bra     @set
+@step:
+.endif
+        tsx
         txa
         clc
-        adc     #$04
-        pha
-        adc     #BYTES_FP+1
-        sta     DEST
-        pla
+        adc     #FR_STEP
         ldy     #>STACK
         jsr     LOAD_FAC_FROM_YA
         tsx
-        lda     STACK+BYTES_FP+4,x
+        lda     STACK+FR_SIGN,x
         sta     FACSIGN
-        lda     FORPNT
+        lda     FORPNT          ; the variable, a packed number
         ldy     FORPNT+1
         jsr     FADD
-        jsr     SETFOR
+@set:   jsr     SETFOR
+        tsx
+        txa
+        clc
+        adc     #FR_LIMIT
+        sta     DEST
         ldy     #>STACK
         jsr     FCOMP2
-        tsx
+next_cmp:                       ; A: 1, 0 or $FF as the variable is past,
+        tsx                     ; at or short of the limit
         sec
-        sbc     STACK+BYTES_FP+4,x
+        sbc     STACK+FR_SIGN,x
         beq     L2C22
-        lda     STACK+2*BYTES_FP+5,x
+        lda     STACK+FR_LINE,x
         sta     CURLIN
-        lda     STACK+2*BYTES_FP+6,x
+        lda     STACK+FR_LINE+1,x
         sta     CURLIN+1
-        lda     STACK+2*BYTES_FP+8,x
+        lda     STACK+FR_TEXT+1,x
         sta     TXTPTR
-        lda     STACK+2*BYTES_FP+7,x
+        lda     STACK+FR_TEXT,x
         sta     TXTPTR+1
 L2C1F:
         jmp     NEWSTT
 L2C22:
         txa
-        adc     #2*BYTES_FP+7
+        adc     #BYTES_PER_FRAME-1
         tax
         txs
+        stx     SAVSTK          ; this FOR's frame is gone for good
         jsr     CHRGOT
         cmp     #$2C
         bne     L2C1F
         jsr     CHRGET
+.if DIALECT = 5
+        jeq     NEXT_NOFOR      ; NEXT I, with no name after
+        lda     #$80
+        sta     for_first
+        jsr     next_at
+.else
         jsr     NEXT1
+.endif
+
+; An integer variable counts in integers (decision "Integers stay
+; integers in expressions"; GW-BASIC's INTNXT, NEXT86.ASM 118-121): FOR
+; made the step and the limit integers (for_lim), their 16 bits at
+; FR_STEP+2 and FR_LIMIT+2, high first. A step that takes the variable
+; outside -32768 to 32767 is Overflow, in NEXT's line, the variable
+; keeping its value (Altair 3.2 supplement, integer FOR; GW-BASIC 3.23).
+next_int:
+        tsx
+.if DIALECT = 5
+        bit     for_first
+        bmi     @step
+        lda     #<for_val       ; the first pass: the start value, an
+        ldy     #>for_val       ; integer already (for_int)
+        jsr     LOAD_FAC_FROM_YA
+        jsr     FRCINT
+        jsr     LETINT
+        bra     @cmp
+@step:
+.endif
+        ldy     #$01
+        lda     (FORPNT),y      ; the variable: high byte first
+        clc
+        adc     STACK+FR_STEP+3,x
+        sta     INDEX
+        lda     (FORPNT)
+        adc     STACK+FR_STEP+2,x
+        bvs     @ovf
+        sta     (FORPNT)
+        lda     INDEX
+        sta     (FORPNT),y
+@cmp:   tsx
+        ldy     #$01
+        sec
+        lda     (FORPNT),y
+        sbc     STACK+FR_LIMIT+3,x
+        sta     INDEX
+        lda     (FORPNT)
+        sbc     STACK+FR_LIMIT+2,x
+        bvs     @v
+        bmi     @lt
+        ora     INDEX
+        beq     @to             ; A = 0: at the limit
+@gt:    lda     #$01
+@to:    jmp     next_cmp
+@v:     bmi     @gt             ; overflowed: the sign is the other way
+@lt:    lda     #$FF
+        bra     @to
+@ovf:   ldx     #ERR_OVERFLOW
+        jmp     ERROR
+
+.if DIALECT = 5
+next_txt:       .res    2       ; this NEXT's place
+.endif
 
 ; ----------------------------------------------------------------------------
 ; EVALUATE EXPRESSION, MAKE SURE IT IS NUMERIC
 ; ----------------------------------------------------------------------------
 FRMNUM:
         jsr     FRMEVL
+        bra     CHKNUM
+
+; FRMNUMT — FRMNUM for a place that takes an integer: VT_INT kept.
+FRMNUMT:
+        jsr     FRMTYP
 
 ; ----------------------------------------------------------------------------
 ; MAKE SURE (FAC) IS NUMERIC
@@ -98,13 +208,68 @@ L2C43:
         ldx     #ERR_BADTYPE
 JERROR:
         jmp     ERROR
+SNTXERR:                        ; within reach of FRMEVL2's branches
+        jmp     SYNERR
+
+; The left operand of a relation may be a string; the CPRTYP bit made
+; from it (rel_type) is what RELOPS checks the right operand against.
+; VALTYP stays as it is until then, so an operator done before the
+; relation still sees a string (1--"A"<"B" and dialect 4's -"A"<"B" are
+; a Type mismatch, as GW-BASIC 3.23 has them). It used to be shifted to
+; $7F here, which every CHKNUM took for a number.
+rel_type:                       ; C = VALTYP is a string; A = X (CPRTYP)
+        lda     VALTYP
+        asl     a
+        txa
+        rts
+chk_left:                       ; the left operand of operator Y; A kept
+        cpy     #MATH_REL
+        bne     CHKNUM
+        rts
 
 ; ----------------------------------------------------------------------------
 ; EVALUATE THE EXPRESSION AT TXTPTR, LEAVING THE
 ; RESULT IN FAC.  WORKS FOR BOTH STRING AND NUMERIC
 ; EXPRESSIONS.
+;
+; Integers stay integers inside a formula (decision "Integers stay
+; integers in expressions", as GW-BASIC 3.23's typed evaluator): an
+; integer constant, % variable or integer function is VT_INT, and
+; + - * \ MOD, unary minus, the relations and the logical operators work
+; in 16 bits when both sides are integers; a side becomes a single (or
+; double) only where the other is one. FRMEVL gives a single for an
+; integer result (FRCFLT), so a statement that does not look for
+; VT_INT never sees one; FRMTYP, for the places that take an integer
+; (LET, subscripts, GETBYT, IF, RANDOMIZE, a function's argument),
+; leaves it. Both return A = FAC (Z set for 0, or for an integer FRMTYP
+; leaves, whatever).
 ; ----------------------------------------------------------------------------
 FRMEVL:
+        jsr     FRMTYP
+        jsr     FRCFLT
+        lda     FAC
+        rts
+
+; FRCFLT — an integer (VT_INT) made a single, exactly; anything else is
+; left as it is. X and Y are lost.
+FRCFLT:
+        lda     VALTYP
+        cmp     #VT_INT
+        bne     :+
+        lda     FAC_LAST-1
+        ldy     FAC_LAST
+        jmp     GIVAYF
+:       rts
+
+; GIVINT — the integer A (high), Y (low) as FAC's value, VT_INT. X kept.
+GIVINT:
+        sta     FAC_LAST-1
+        sty     FAC_LAST
+        lda     #VT_INT
+        sta     VALTYP
+        rts
+
+FRMTYP:
         ldx     TXTPTR
         bne     L2C4E
         dec     TXTPTR+1
@@ -119,6 +284,9 @@ FRMEVL1:
         lda     #$01
         jsr     CHKMEM
         jsr     FRM_ELEMENT
+.if DIALECT = 5
+        stz     ovf_mode        ; overflow messages print again (GW-
+.endif                          ; BASIC's LPOPER clears FLGOVC here)
         lda     #$00
         sta     CPRTYP
 FRMEVL2:
@@ -141,23 +309,27 @@ L2C65:
 L2C81:
         ldx     CPRTYP
         bne     FRM_RELATIONAL
-        bcs     L2D02
-        adc     #$07
-        bcc     L2D02
-        adc     VALTYP
-        bne     L2C92
+        jcs     L2D02
+        adc     #TOKEN_GREATER-TOKEN_PLUS
+        jcc     L2D02
+        tax                     ; A: the operator, 0 for +; + after a
+        bne     L2C92           ; string joins strings
+        bit     VALTYP
+        bpl     L2C92
         jmp     CAT
 L2C92:
-        adc     #$FF
-        sta     INDEX
+        sta     INDEX           ; MATHTBL's entry: 3 bytes each
         asl     a
-        adc     INDEX
+        adc     INDEX           ; (C=0 from the asl)
         tay
 FRM_PRECEDENCE_TEST:
         pla
         cmp     MATHTBL,y
-        bcs     FRM_PERFORM1
-        jsr     CHKNUM
+        jcs     FRM_PERFORM1
+chknum_left:
+        jsr     chk_left
+L2CA2:
+        jsr     int_left
 L2CA3:
         pha
 L2CA4:
@@ -166,28 +338,36 @@ L2CA4:
         ldy     LASTOP
         bpl     PREFNC
         tax
-        beq     GOEX
-        bne     FRM_PERFORM2
+        jeq     GOEX
+.if DIALECT = 5
+        jmp     perform_stacked
+.else
+        jne     FRM_PERFORM2
+.endif
 
 ; ----------------------------------------------------------------------------
 ; FOUND ONE OR MORE RELATIONAL OPERATORS <,=,>
 ; ----------------------------------------------------------------------------
 FRM_RELATIONAL:
-        lsr     VALTYP
-        txa
+        jsr     rel_type        ; C = the left operand is a string
         rol     a
         ldx     TXTPTR
         bne     L2CBB
         dec     TXTPTR+1
 L2CBB:
         dec     TXTPTR
-        ldy     #$1B
+        ldy     #MATH_REL
         sta     CPRTYP
         bne     FRM_PRECEDENCE_TEST
 PREFNC:
         cmp     MATHTBL,y
-        bcs     FRM_PERFORM2
-        bcc     L2CA3
+.if DIALECT = 5
+        bcc     chknum_left     ; the left operand of the next operator
+        jcs     perform_stacked ; the right operand of the stacked one
+.else
+        jcs     FRM_PERFORM2
+        bcc     L2CA2
+.endif
 
 ; ----------------------------------------------------------------------------
 ; STACK THIS OPERATION AND CALL FRMEVL FOR
@@ -201,8 +381,6 @@ FRM_RECURSE:
         jsr     FRM_STACK1
         lda     CPRTYP
         jmp     FRMEVL1
-SNTXERR:
-        jmp     SYNERR
 
 ; ----------------------------------------------------------------------------
 ; STACK (FAC)
@@ -212,7 +390,65 @@ SNTXERR:
 ;     3, FROM "FOR"
 ; ----------------------------------------------------------------------------
 FRM_STACK1:
+        ; An integer: its 16 bits where a single's last two bytes go, not
+        ; rounded, and the sign byte $20, which FRM_PERFORM2 takes for
+        ; VT_INT (a number's sign byte has bits 5 and 6 clear).
+        lda     VALTYP
+        cmp     #VT_INT
+        bne     @num
+        ldx     MATHTBL,y
+        pla
+        sta     INDEX
+        pla
+        sta     INDEX+1
+        lda     #$20
+        pha
+        lda     FAC_LAST
+        pha
+        lda     FAC_LAST-1
+        pha
+        pha
+        pha
+        inc     INDEX
+        bne     :+
+        inc     INDEX+1
+:       jmp     (INDEX)
+@num:
+.if DOUBLES
+        ; A double's low bytes go first, under the sign and the single's
+        ; bytes FRM_STACK2 and FRM_STACK3 push (FOR pushes only singles),
+        ; and the sign byte has bit 6 set for it: a single takes no more
+        ; room than in the S builds. FRM_PERFORM2 takes them back to ARG
+        ; and ARGTYP.
+        cmp     #VT_DBL
+        bne     @sng
+        pla
+        sta     INDEX
+        pla
+        sta     INDEX+1
+        lda     FAC+7
+        pha
+        lda     FAC+6
+        pha
+        lda     FAC+5
+        pha
+        lda     FAC+4
+        pha
+        lda     INDEX+1
+        pha
+        lda     INDEX
+        pha
         lda     FACSIGN
+        and     #$9F
+        ora     #$40
+        bra     @sign
+@sng:   lda     FACSIGN
+        and     #$9F
+@sign:
+.else
+        lda     FACSIGN
+        and     #$DF
+.endif
         ldx     MATHTBL,y
 
 ; ----------------------------------------------------------------------------
@@ -237,8 +473,6 @@ LEB69:
 ; ----------------------------------------------------------------------------
 FRM_STACK3:
         jsr     ROUND_FAC
-        lda     FAC+4
-        pha
         lda     FAC+3
         pha
         lda     FAC+2
@@ -259,7 +493,7 @@ GOEX:
 ;
 ; (A) = PRECEDENCE BYTE
 ; STACK:  1 -- CPRMASK
-;         5 -- (ARG)
+;         4 -- (ARG)
 ;         2 -- ADDR OF PERFORMER
 ; ----------------------------------------------------------------------------
 FRM_PERFORM1:
@@ -281,14 +515,47 @@ FRM_PERFORM2:
         pla
         sta     ARG+3
         pla
+        sta     ARGSIGN
+        stz     ARGTYP
+        bit     #$20            ; an integer (FRM_STACK1)
+        beq     :+
+        ldx     #VT_INT
+        stx     ARGTYP
+:
+.if DOUBLES
+        and     #$40            ; a double (FRM_STACK1): its low bytes
+        beq     :+
+        pla
         sta     ARG+4
         pla
-        sta     ARGSIGN
+        sta     ARG+5
+        pla
+        sta     ARG+6
+        pla
+        sta     ARG+7
+        lda     #VT_DBL
+        sta     ARGTYP
+        lda     #$40
+        trb     ARGSIGN
+:       lda     ARGSIGN
+.endif
         eor     FACSIGN
         sta     SGNCPR
 EXIT:
         lda     FAC
         rts
+
+.if DIALECT = 5
+; A unary op has been done (L2CA4, PREFNC) and its result is the right
+; operand of the stacked op. A relation takes a string; any other
+; operator, unary minus included, is a Type mismatch on one (-"A" is
+; one in both dialects, by owner decision).
+perform_stacked:
+        cmp     #$64
+        beq     FRM_PERFORM2
+        jsr     CHKNUM
+        bra     FRM_PERFORM2
+.endif
 
 ; ----------------------------------------------------------------------------
 ; GET ELEMENT IN EXPRESSION
@@ -301,14 +568,28 @@ FRM_ELEMENT:
         sta     VALTYP
 L2D31:
         jsr     CHRGET
-        bcs     L2D39
-L2D36:
-        jmp     FIN
+FRM_ELEMENT_GOT:                ; entry with the first character got and
+        bcs     L2D39           ; VALTYP clear (CAT)
+L2D36:                          ; a number the cruncher kept as typed: the
+        ldx     #0              ; number reader gives its error (1E39,
+        jsr     FIN             ; &H10000 Overflow; &O8 Syntax error)
+.if !DOUBLES
+        jsr     CHRGOT          ; no D exponents without doubles: 1D2
+        cmp     #'D'            ; is a Syntax error, not 1 and D2
+        beq     SYNERR          ; (decision "D exponents")
+.endif
+        rts
 L2D39:
-        jsr     ISLETC
-        bcs     FRM_VARIABLE
+        beq     MOERR           ; the statement ends where an operand
+        jsr     ISLETC          ; should be (GW-BASIC's MOERR)
+        jcs     FRM_VARIABLE
         cmp     #$2E
         beq     L2D36
+        cmp     #'&'            ; &H, &O, & constants
+        bne     :+
+        ldx     #0
+        jmp     FIN
+:
         cmp     #TOKEN_MINUS
         beq     MIN
         cmp     #TOKEN_PLUS
@@ -339,7 +620,7 @@ L2D57:
 NOT_:
         cmp     #TOKEN_NOT
         bne     L2D74
-        ldy     #$18
+        ldy     #MATH_NOT
         bne     EQUL
 
 ; ----------------------------------------------------------------------------
@@ -353,22 +634,28 @@ EQUOP:
         tay
         lda     FAC_LAST-1
         eor     #$FF
-        jmp     GIVAYF
+        jmp     GIVINT
 L2D74:
         cmp     #TOKEN_FN
         bne     L2D7B
         jmp     L31F3
 L2D7B:
-        cmp     #TOKEN_SGN
-        bcc     PARCHK
+        cmp     #$FF            ; a function: $FF, then its token
+        bne     L2D7C
+        jsr     CHRGET
+        cmp     #TOKEN_ERR
+        beq     ERR_FN
+        cmp     #TOKEN_ERL
+        jeq     ERL_FN
         jmp     UNARY
 
 ; ----------------------------------------------------------------------------
 ; EVALUATE "(EXPRESSION)"
 ; ----------------------------------------------------------------------------
+; (FRMTYP: an integer stays one, inside a formula and for a function)
 PARCHK:
         jsr     CHKOPN
-        jsr     FRMEVL
+        jsr     FRMTYP
 CHKCLS:
         lda     #$29
         .byte   $2C
@@ -389,10 +676,13 @@ SYNCHR:    ; XXX all CBM code calls SYNCHR instead of CHKCOM
 ; ----------------------------------------------------------------------------
 SYNERR:
         ldx     #ERR_SYNTAX
+        .byte   $2C             ; BIT abs: skip the next ldx
+MOERR:
+        ldx     #ERR_MISSOP
         jmp     ERROR
 ; ----------------------------------------------------------------------------
 MIN:
-        ldy     #$15
+        ldy     #MATH_NEG
 EQUL:
         pla
         pla
@@ -412,15 +702,105 @@ L2DB1:
         ldx     VALTYP+1
         bpl     L2DC2
         ldy     #$00
-        lda     (FAC+3),y
+        lda     (FAC_LAST-1),y
         tax
         iny
-        lda     (FAC+3),y
+        lda     (FAC_LAST-1),y
         tay
         txa
-        jmp     GIVAYF
+        jmp     GIVINT          ; an integer variable
 L2DC2:
+.if DOUBLES
+        cpx     #VN_DBL
+        jeq     dload_fac       ; a double variable
+.endif
         jmp     LOAD_FAC_FROM_YA
+
+; ----------------------------------------------------------------------------
+; ERR AND ERL: THE LAST ERROR'S NUMBER AND LINE (65535: A TYPED LINE)
+; ----------------------------------------------------------------------------
+ERR_FN:
+        ldy     ERRNUM
+        jsr     SNGFLT
+        jmp     CHRGET
+L2D7C:
+        cmp     #OCTCON         ; a number in binary (defines.s), or a
+        jcc     PARCHK          ; line number (IF ERL=100)
+        cmp     #CON_LAST+1
+        jcs     PARCHK
+; CONST_EL — the number whose code is A, at TXTPTR: into FAC, then
+; CHRGET after its bytes.
+CONST_EL:
+.if DOUBLES
+        cmp     #DBLCON
+        bne     :+
+        lda     TXTPTR          ; a double: its 8 bytes, packed
+        ldy     TXTPTR+1
+        inc     a
+        bne     @dbl
+        iny
+@dbl:   jsr     dload_fac
+        ldy     #BYTES_DBL
+        jsr     ADDON
+        jmp     CHRGET
+:
+.endif
+        cmp     #SNGCON
+        beq     @sng
+        ldx     #0              ; X: the high byte
+        cmp     #INTCON
+        beq     @two
+        cmp     #DIGCON
+        bcs     @digit
+        cmp     #INT1CON
+        beq     @one
+@two:   pha                     ; OCTCON, HEXCON, LINCON, INTCON
+        ldy     #1
+        lda     (TXTPTR),y
+        pha
+        iny
+        lda     (TXTPTR),y
+        tax
+        bra     @add
+@one:   pha
+        ldy     #1
+        lda     (TXTPTR),y
+        pha
+@add:   jsr     ADDON           ; at the number's last byte
+        ply                     ; Y = the low byte
+        txa                     ; A = the high
+        plx                     ; X = the code
+        cpx     #LINCON
+        bne     :+
+        phy                     ; 0 to 65529: X = the low byte
+        plx
+        bra     uint_el
+:       jsr     GIVINT          ; -32768 to 32767, an integer
+        jmp     CHRGET
+@digit: sbc     #DIGCON         ; C=1: 0 to 9
+        tay
+        txa
+        jsr     GIVINT
+        jmp     CHRGET
+@sng:   lda     TXTPTR          ; its 4 bytes, packed
+        ldy     TXTPTR+1
+        inc     a
+        bne     :+
+        iny
+:       jsr     LOAD_FAC_FROM_YA
+        ldy     #4
+        jsr     ADDON
+        jmp     CHRGET
+ERL_FN:
+        lda     ERRLIN+1
+        ldx     ERRLIN
+uint_el:                        ; A,X (high, low) as a number; CHRGET
+        sta     FAC+1
+        stx     FAC+2
+        ldx     #$90
+        sec
+        jsr     FLOAT2
+        jmp     CHRGET
 
 ; ----------------------------------------------------------------------------
 UNARY:
@@ -428,6 +808,8 @@ UNARY:
         pha
         tax
         jsr     CHRGET
+        cpx     #<(TOKEN_INSTR*2)
+        bcs     unary_self      ; INSTR on: they read their own arguments
         cpx     #<(TOKEN_LEFTSTR*2-1)
         bcc     L2DEF
         jsr     CHKOPN
@@ -453,40 +835,478 @@ L2DEF:
         pla
         tay
 L2DF4:
-        lda     UNFNC-TOKEN_SGN-TOKEN_SGN+$100,y
+        ; An integer argument: CDBL up to MKS$, which work on a float,
+        ; get it as a single; INT, ABS, FIX and the rest from SGN take
+        ; the integer (SGN, CINT, FRE, POS and those that want a whole
+        ; number: AYINT, FRCINT, GETADR and CONINT take it as it is).
+        lda     VALTYP
+        cmp     #VT_INT
+        bne     @numtyp
+        cpy     #<(TOKEN_CDBL*2)
+        bcc     @int
+        cpy     #<(TOKEN_SGN*2)
+        bcs     @int
+        phy
+        jsr     FRCFLT
+        ply
+@int:
+.if DOUBLES
+        bra     @keep
+.endif
+@numtyp:
+.if DOUBLES
+        ; A double argument: INT, ABS, FIX, CDBL, STR$, MKD$ and SQR to
+        ; ATN take it as it is (decision "Maths functions in double
+        ; precision"); CSNG and MKS$ the nearest single; the rest, which
+        ; want a whole number, a single rounded to odd, so theirs is the
+        ; double's (FRCSNG, FRCSNGI).
+        cpy     #<(TOKEN_CSNG*2)
+        bcc     @keep
+        cpy     #<(TOKEN_SGN*2)
+        bcs     @odd
+        jsr     FRCSNG
+        bra     @keep
+@odd:   jsr     FRCSNGI
+@keep:
+.endif
+.if DIALECT = 5
+        lda     #$01            ; a function prints one overflow message
+        sta     ovf_mode        ; at most, as GW-BASIC's dispatch has it;
+                                ; FRMEVL clears it after (string functions
+                                ; return straight there)
+.endif
+        lda     UNFNC-TOKEN_FN1-TOKEN_FN1+$100,y
         sta     JMPADRS+1
-        lda     UNFNC-TOKEN_SGN-TOKEN_SGN+$101,y
+        lda     UNFNC-TOKEN_FN1-TOKEN_FN1+$101,y
         sta     JMPADRS+2
         jsr     JMPADRS
         jmp     CHKNUM
+unary_self:             ; A: the character after the name
+        ply
+        ldx     UNFNC-TOKEN_FN1-TOKEN_FN1+$100,y
+        stx     JMPADRS+1
+        ldx     UNFNC-TOKEN_FN1-TOKEN_FN1+$101,y
+        stx     JMPADRS+2
+        jmp     JMPADRS
+
+;
+; ----------------------------------------------------------------------------
+; int_left — FRMEVL is about to stack the left operand of operator Y (an
+; offset in MATHTBL), A the precedence before it. For AND, OR, XOR, EQV,
+; IMP, MOD and \ the operand is made an integer now, before the right
+; one is read, as GW-BASIC's ANDORD does (GWEVAL.ASM 358-363, 428-435),
+; so its error comes first. A and Y kept.
+; ----------------------------------------------------------------------------
+int_left:
+        pha
+        phy
+        lda     MATHTBL,y
+        cmp     #$51
+        bcc     @logic          ; AND OR XOR EQV IMP: AYINT
+        and     #$FE
+        cmp     #$7A
+        bne     @done           ; not MOD or \
+        jsr     FRCINT
+        bra     @float
+@logic: jsr     AYINT
+@float: lda     FAC_LAST-1      ; stacked as an integer (VT_INT)
+        ldy     FAC_LAST
+        jsr     GIVINT
+@done:  ply
+        pla
+        rts
 
 ; ----------------------------------------------------------------------------
-OR:
-        ldy     #$FF
-        .byte   $2C
+; AND, OR, XOR, EQV, IMP: 16-bit signed, as the Altair 4.0 manual has
+; them ("convert their arguments into sixteen bit, signed, two's
+; complement integers"; out of range: ILLEGAL FUNCTION CALL in dialect
+; 4, AYINT; Overflow in dialect 5, GW-BASIC's FRCINT). IMP is
+; NOT(A AND NOT B), as GW-BASIC's DANDOR (GWEVAL.ASM 1064-1106).
 ; ----------------------------------------------------------------------------
 TAND:
-        ldy     #$00
-        sty     EOLPNTR
-        jsr     AYINT
-        lda     FAC_LAST-1
-        eor     EOLPNTR
-        sta     CHARAC
-        lda     FAC_LAST
-        eor     EOLPNTR
-        sta     ENDCHR
-        jsr     COPY_ARG_TO_FAC
-        jsr     AYINT
-        lda     FAC_LAST
-        eor     EOLPNTR
+        jsr     logic_prep
         and     ENDCHR
+        tay
+        lda     FAC_LAST-1
+        and     CHARAC
+        jmp     GIVINT
+OR:
+        jsr     logic_prep
+        ora     ENDCHR
+        tay
+        lda     FAC_LAST-1
+        ora     CHARAC
+        jmp     GIVINT
+XOR_OP:
+        ldx     #$00
+        .byte   $2C
+EQV_OP:
+        ldx     #$FF
+        stx     EOLPNTR
+        jsr     logic_prep
+        eor     ENDCHR
         eor     EOLPNTR
         tay
         lda     FAC_LAST-1
+        eor     CHARAC
         eor     EOLPNTR
-        and     CHARAC
-        eor     EOLPNTR
-        jmp     GIVAYF
+        jmp     GIVINT
+IMP_OP:
+        jsr     logic_prep
+        eor     #$FF
+        ora     ENDCHR
+        tay
+        lda     FAC_LAST-1
+        eor     #$FF
+        ora     CHARAC
+        jmp     GIVINT
+
+; logic_prep — the right operand (FAC) to CHARAC (high) and ENDCHR (low),
+; the left (ARG, an integer since int_left) to FAC_LAST-1 (high) and
+; FAC_LAST (low); A = its low.
+logic_prep:
+        jsr     AYINT
+        lda     FAC_LAST-1
+        sta     CHARAC
+        lda     FAC_LAST
+        sta     ENDCHR
+        lda     ARG_LAST-1
+        sta     FAC_LAST-1
+        lda     ARG_LAST
+        sta     FAC_LAST
+        rts
+
+; ----------------------------------------------------------------------------
+; \ AND MOD: integer division of the operands made integers as CINT
+; does (Overflow out of range; dialect 4 floors, dialect 5 rounds, as
+; GW-BASIC's FRCINT). The quotient is truncated (Altair 4.0 manual: A\B
+; = FIX(INT(A)/INT(B))); the remainder has the dividend's sign
+; (A MOD B = A-B*(A\B); GW-BASIC's IDIV and IMOD, MATH1.ASM 2487-2520,
+; 2774-2806). The result is an integer, except -32768\-1, which is 32768,
+; a single, as GW-BASIC's IDIV gives.
+; By zero: dialect 4 DIVISION BY ZERO (Altair 4.0 manual and 3.2
+; supplement); dialect 5 as GW-BASIC's IDIV/IMOD, which go to DIV0S:
+; "Division by zero" (an error under ON ERROR) and the largest number
+; with the dividend's sign.
+; RESULT, RESULT+1: the divisor's size, then the remainder;
+; INDEX: the dividend's size, then the quotient; DEST: the signs.
+; ----------------------------------------------------------------------------
+IDIV_OP:
+        clc
+        .byte   $24             ; BIT zp: skip the sec
+MOD_OP:
+        sec
+        php
+        jsr     FRCINT          ; the divisor
+        lda     FAC_LAST-1
+        sta     RESULT+1
+        lda     FAC_LAST
+        sta     RESULT
+        lda     ARG_LAST-1      ; the dividend, an integer since int_left
+        sta     INDEX+1
+        sta     DEST            ; its sign
+        eor     RESULT+1
+        sta     DEST+1          ; the quotient's sign
+        lda     ARG_LAST
+        sta     INDEX
+        lda     RESULT
+        ora     RESULT+1
+        bne     @nonzero
+        plp
+        ldx     #ERR_ZERODIV
+.if DIALECT = 5
+        jsr     fp_report
+        lda     DEST
+        sta     FACSIGN
+        stz     VALTYP          ; a single
+        jmp     fp_saturate
+.else
+        jmp     ERROR
+.endif
+@nonzero:
+        ldx     #INDEX          ; sizes
+        jsr     iabs
+        ldx     #RESULT
+        jsr     iabs
+        lda     RESULT          ; the divisor to ARG
+        sta     ARG
+        lda     RESULT+1
+        sta     ARG+1
+        stz     RESULT
+        stz     RESULT+1
+        ldx     #16
+@shift: asl     INDEX
+        rol     INDEX+1
+        rol     RESULT
+        rol     RESULT+1
+        lda     RESULT
+        sec
+        sbc     ARG
+        tay
+        lda     RESULT+1
+        sbc     ARG+1
+        bcc     :+
+        sta     RESULT+1
+        sty     RESULT
+        inc     INDEX
+:       dex
+        bne     @shift
+        plp
+        bcc     @quot
+        lda     DEST            ; MOD: the remainder, the dividend's sign
+        sta     DEST+1
+        lda     RESULT+1
+        ldy     RESULT
+        bra     @float
+@quot:  lda     INDEX+1
+        ldy     INDEX
+; A = high, Y = low of the size; DEST+1 bit 7: negative.
+@float: bit     DEST+1
+        bmi     @neg
+        cmp     #$80
+        jcc     GIVINT
+        sta     FAC+1           ; 32768 (-32768\-1): a single
+        sty     FAC+2
+        stz     VALTYP
+        sec
+        ldx     #$90
+        jmp     FLOAT2
+@neg:   sta     INDEX+1         ; 32768 at most: an integer
+        sty     INDEX
+        sec
+        lda     #$00
+        sbc     INDEX
+        tay
+        lda     #$00
+        sbc     INDEX+1
+        jmp     GIVINT
+; iabs — the 16-bit number at X (low), X+1 (high) made its size.
+iabs:   lda     1,x
+        bpl     @rts
+        lda     #$00
+        sec
+        sbc     0,x
+        sta     0,x
+        lda     #$00
+        sbc     1,x
+        sta     1,x
+@rts:   rts
+
+; ----------------------------------------------------------------------------
+; + - * / ^: the operators' entries in MATHTBL (token.s). The left operand
+; is ARG (its VALTYP in ARGTYP), the right FAC. Two integers are added,
+; subtracted and multiplied as integers, and the result is an integer
+; when it fits in -32768 to 32767; when it does not, the two are made
+; singles and it is worked out as singles, as GW-BASIC's IADD, ISUB and
+; IMULT do (MATH1.ASM 2440-2486): 32767+1 is the single 32768 (GW-BASIC
+; 3.23's ISUB stops with Overflow for 0-(-32768), a slip in its -32768
+; case; here it is 32768, as 0+32768 and -1*-32768 are there). / and ^
+; always work on floats (GW-BASIC's INTDIV and EXPSTK): 7/2 is 3.5. A
+; double on either side makes both doubles (D builds), else an integer
+; side is made a single.
+; ----------------------------------------------------------------------------
+op_add:
+        jsr     int_both
+        bcc     @flt
+        clc
+        lda     ARG_LAST
+        adc     FAC_LAST
+        tay
+        lda     ARG_LAST-1
+        adc     FAC_LAST-1
+        bvc     op_int
+@flt:   jsr     op_flt
+.if DOUBLES
+        jcc     FADDT
+        jsr     dadd
+        bra     op_done
+.else
+        jmp     FADDT
+.endif
+op_sub:
+        jsr     int_both
+        bcc     @flt
+        sec
+        lda     ARG_LAST
+        sbc     FAC_LAST
+        tay
+        lda     ARG_LAST-1
+        sbc     FAC_LAST-1
+        bvc     op_int
+@flt:   jsr     op_flt
+.if DOUBLES
+        jcc     FSUBT
+        jsr     dsub
+        bra     op_done
+.else
+        jmp     FSUBT
+.endif
+op_int: jmp     GIVINT
+op_mul:
+        jsr     int_both
+        bcc     @flt
+        jsr     imul
+        bcc     op_int
+@flt:   jsr     op_flt
+.if DOUBLES
+        jcc     FMULTT
+        jsr     dmul
+        bra     op_done
+.else
+        jmp     FMULTT
+.endif
+op_div:
+        jsr     op_flt
+.if DOUBLES
+        jcc     FDIVT
+        jsr     ddiv
+op_done:
+        lda     #VT_DBL
+        sta     VALTYP
+        rts
+.else
+        jmp     FDIVT
+.endif
+; ^ as /: in doubles when either side is one (decision "Maths functions
+; in double precision"), FPWRT working in VALTYP's precision.
+op_pwr:
+        jsr     op_flt
+        lda     FAC
+        jmp     FPWRT
+
+; int_both — C=1 when both operands are integers (VT_INT).
+int_both:
+        lda     VALTYP
+        cmp     #VT_INT
+        bne     :+
+        lda     ARGTYP
+        cmp     #VT_INT
+        beq     :++             ; C=1
+:       clc
+:       rts
+
+; op_flt — the operands as floats: an integer side made a single
+; (exactly), SGNCPR set from the signs. In the D builds, when either side
+; is a double both are made doubles and C=1; else C=0. A = FAC, Z set
+; for 0, as the single routines are entered.
+op_flt:
+        lda     ARGTYP
+        cmp     #VT_INT
+        bne     @fac
+        stz     ARGTYP          ; ARG's integer made a single
+        lda     ARG_LAST-1      ; the sign
+        sta     ARGSIGN
+        bpl     @pos
+        sec                     ; negative: its size
+        lda     #$00
+        sbc     ARG_LAST
+        sta     ARG_LAST
+        lda     #$00
+        sbc     ARG_LAST-1
+        sta     ARG_LAST-1
+@pos:   lda     ARG_LAST-1      ; ARG+1, ARG+2: the size, shifted up
+        sta     ARG+1           ; until its top bit is set
+        lda     ARG_LAST
+        sta     ARG+2
+        stz     ARG+3
+        ldx     #$90
+        ora     ARG+1
+        bne     @norm
+        tax                     ; 0
+        bra     @exp
+@norm:  bit     ARG+1
+        bmi     @exp
+        asl     ARG+2
+        rol     ARG+1
+        dex
+        bra     @norm
+@exp:   stx     ARG
+@fac:   jsr     FRCFLT
+        lda     ARGSIGN
+        eor     FACSIGN
+        sta     SGNCPR
+.if DOUBLES
+        lda     VALTYP
+        cmp     #VT_DBL
+        beq     @dbl
+        lda     ARGTYP
+        cmp     #VT_DBL
+        beq     @dbl
+.endif
+        lda     FAC
+        clc
+        rts
+.if DOUBLES
+@dbl:   jsr     CDBLF
+        jsr     arg_dbl
+        sec
+        rts
+.endif
+
+; imul — ARG times FAC, two integers: C=0 and A (high), Y (low) when the
+; product is -32768 to 32767, else C=1. The sizes are multiplied, 16 by
+; 16 bits into RESULT (4 bytes, low first), then the sign is put on.
+; INDEX, DEST and RESULT are used.
+imul:
+        lda     ARG_LAST-1
+        eor     FAC_LAST-1
+        php                     ; N: the product's sign
+        lda     ARG_LAST
+        sta     INDEX
+        lda     ARG_LAST-1
+        sta     INDEX+1
+        ldx     #INDEX
+        jsr     iabs
+        lda     FAC_LAST
+        sta     DEST
+        lda     FAC_LAST-1
+        sta     DEST+1
+        ldx     #DEST
+        jsr     iabs
+        stz     RESULT+2
+        stz     RESULT+3
+        ldx     #16
+@loop:  lsr     DEST+1
+        ror     DEST
+        bcc     @rot
+        clc
+        lda     RESULT+2
+        adc     INDEX
+        sta     RESULT+2
+        lda     RESULT+3
+        adc     INDEX+1
+        sta     RESULT+3
+@rot:   ror     RESULT+3
+        ror     RESULT+2
+        ror     RESULT+1
+        ror     RESULT
+        dex
+        bne     @loop
+        lda     RESULT+3
+        ora     RESULT+2
+        bne     @big
+        plp
+        bmi     @neg
+        lda     RESULT+1
+        bmi     @ovf            ; 32768 or more
+        ldy     RESULT
+        clc
+        rts
+@neg:   sec                     ; 32768 at most
+        lda     #$00
+        sbc     RESULT
+        tay
+        lda     #$00
+        sbc     RESULT+1
+        bmi     @ok
+        bne     @ovf
+        cpy     #$00
+        bne     @ovf
+@ok:    clc
+        rts
+@big:   plp
+@ovf:   sec
+        rts
 
 ; ----------------------------------------------------------------------------
 ; PERFORM RELATIONAL OPERATIONS
@@ -494,6 +1314,31 @@ TAND:
 RELOPS:
         jsr     CHKVAL
         bcs     STRCMP
+        jsr     int_both
+        bcc     @flt
+        sec                     ; two integers: A = 1, 0 or $FF as ARG
+        lda     ARG_LAST        ; is less than, equal to or more than FAC
+        sbc     FAC_LAST
+        sta     INDEX
+        lda     ARG_LAST-1
+        sbc     FAC_LAST-1
+        bvs     @v
+        bmi     @lt
+        ora     INDEX
+        beq     @cmp
+@gt:    lda     #$FF
+        bra     @cmp
+@v:     bmi     @gt             ; overflowed: the sign is the other way
+@lt:    lda     #$01
+@cmp:   tax
+        jmp     NUMCMP
+@flt:   jsr     op_flt
+.if DOUBLES
+        bcc     :+
+        jsr     dcmp            ; either a double: compared as doubles
+        bra     @cmp
+:
+.endif
         lda     ARGSIGN
         ora     #$7F
         and     ARG+1
@@ -556,4 +1401,5 @@ CMPDONE:
         beq     L2E99
         lda     #$FF
 L2E99:
-        jmp     FLOAT
+        tay                     ; -1 or 0, an integer
+        jmp     GIVINT

@@ -20,41 +20,155 @@ L2FAF:
 ; ----------------------------------------------------------------------------
 NEG32768:
         .byte   $90,$80,$00,$00
-        .byte   $00; bugfix: short number
 
 ; ----------------------------------------------------------------------------
 ; EVALUATE NUMERIC FORMULA AT TXTPTR
 ; CONVERTING RESULT TO INTEGER 0 <= X <= 32767
-; IN FAC+3,4
+; IN FAC_LAST-1,FAC_LAST
 ; ----------------------------------------------------------------------------
 MAKINT:
         jsr     CHRGET
-        jsr     FRMEVL
+        jsr     FRMTYP
 
 ; ----------------------------------------------------------------------------
-; CONVERT FAC TO INTEGER
-; MUST BE POSITIVE AND LESS THAN 32768
+; Conversion of FAC to a 16-bit integer, in FAC_LAST-1 (high) and FAC_LAST.
+;
+; Dialect 4 floors, as Altair BASIC 4.x does (CINT(X)=INT(X), decision
+; "Floors"): AYINT gives "Illegal function call" outside -32768 to
+; 32767, as the Altair manual has it for the operators and subscripts;
+; FRCINT gives "Overflow", for assignment to an integer variable and
+; CINT.
+; Dialect 5 rounds, half away from zero, as GW-BASIC's FRCINT does
+; (MATH2.ASM): -32768.4 is -32768, and outside the range is "Overflow"
+; (an ordinary error, not the arithmetic overflow that goes on). AYINT
+; and FRCINT are the same: RNDINT.
+; RNDINT: the rounding conversion in both dialects; MKI$ uses it, as file
+; I/O is one implementation in both (GW-BASIC 3.23).
+; In the D builds a double in FAC (VALTYP VT_DBL) is first made a single
+; rounded to odd (FRCSNGI), which gives the same whole number as the
+; double itself: 2.4999999999# is 2, not the single 2.5's 3.
+; MKINT: the same, then "Illegal function call" if negative.
+; FITINT, FITRND: the conversion without the error: C=1 when out of range
+; (FAC is then lost), else C=0. Keyboard INPUT uses it to ask again.
+; An integer (VT_INT) is taken as it is, its 16 bits where these leave
+; them; VALTYP is not changed.
 ; ----------------------------------------------------------------------------
 MKINT:
         jsr     CHKNUM
-        lda     FACSIGN
-        bmi     MI1
-
-; ----------------------------------------------------------------------------
-; CONVERT FAC TO INTEGER
-; MUST BE -32767 <= FAC <= 32767
-; ----------------------------------------------------------------------------
+        jsr     AYINT
+        lda     FAC_LAST-1
+        jmi     IQERR
+        rts
+.if DIALECT = 4
 AYINT:
+        ldx     #ERR_ILLQTY
+        .byte   $2C             ; BIT abs: skip the next ldx
+FRCINT:
+        ldx     #ERR_OVERFLOW
+        phx
+        jsr     FITINT
+        plx
+        bcc     :+
+        jmp     ERROR
+:       rts
+FITINT:
+        lda     VALTYP
+        cmp     #VT_INT
+        beq     fit_int
+.if DOUBLES
+        jsr     FRCSNGI         ; a double: as its single rounded to odd
+.endif
         lda     FAC
         cmp     #$90
-        bcc     MI2
+        bcc     @fit            ; under 32768 in size
         lda     #<NEG32768
         ldy     #>NEG32768
         jsr     FCOMP
-MI1:
-        bne     IQERR
-MI2:
-        jmp     QINT
+        tay                     ; only -32768 itself
+        beq     @fit
+        sec
+        rts
+@fit:   jsr     QINT
+        clc
+        rts
+.else
+AYINT           := RNDINT
+FRCINT          := RNDINT
+FITINT          := FITRND
+.endif
+
+RNDINT:
+        jsr     FITRND
+        bcc     :+
+        ldx     #ERR_OVERFLOW
+        jmp     ERROR
+:       rts
+FITRND:
+        lda     VALTYP
+        cmp     #VT_INT
+        beq     fit_int
+.if DOUBLES
+        jsr     FRCSNGI         ; a double: as its single rounded to odd
+.endif
+        lda     FAC
+        cmp     #$80
+        bcs     @half           ; 0.5 or more in size
+        stz     FAC_LAST-1
+        stz     FAC_LAST
+        clc
+        rts
+@half:  cmp     #$91
+        bcs     @ovf            ; 65536 or more
+        lda     #$98            ; shift the mantissa right until only
+        sec                     ; the whole part is left; the last bit
+        sbc     FAC             ; out is the half, added back
+        tax
+:       lsr     FAC+1
+        ror     FAC+2
+        ror     FAC+3
+        dex
+        bne     :-
+        lda     FAC+3
+        adc     #0
+        sta     FAC+3
+        lda     FAC+2
+        adc     #0
+        sta     FAC+2
+        bcs     @ovf
+        bit     FACSIGN
+        bmi     @neg
+        tax                     ; 32767 at most
+        bmi     @ovf
+        rts                     ; (C=0)
+@neg:   cmp     #$80            ; 32768 at most
+        bcc     :+
+        bne     @ovf
+        lda     FAC+3
+        bne     @ovf
+:       lda     #0
+        sec
+        sbc     FAC+3
+        sta     FAC+3
+        lda     #0
+        sbc     FAC+2
+        sta     FAC+2
+        clc
+        rts
+@ovf:   sec
+        rts
+fit_int:
+        clc
+        rts
+
+; ----------------------------------------------------------------------------
+; "CINT" FUNCTION: as FRCINT, an integer.
+; ----------------------------------------------------------------------------
+CINT_FN:
+        jsr     CHKNUM
+        jsr     FRCINT
+        lda     FAC_LAST-1
+        ldy     FAC_LAST
+        jmp     GIVINT
 
 ; ----------------------------------------------------------------------------
 ; LOCATE ARRAY ELEMENT OR CREATE AN ARRAY
@@ -94,16 +208,27 @@ L2FDE:
         cmp     #$2C
         beq     L2FDE
         sty     EOLPNTR
-        jsr     CHKCLS
+        cmp     #']'            ; ) or ] closes, whichever opened
+        bne     :+              ; (GW-BASIC's PTRGET, BIPTRG.ASM 405-410)
+        jsr     CHRGET
+        bra     :++
+:       jsr     CHKCLS
+:
         pla
         sta     VALTYP
         pla
         sta     VALTYP+1
-        and     #$7F
+        and     #$5F            ; (the type's bits: $80, VN_DBL)
         sta     DIMFLG
+        jsr     find_array
+        bcs     USE_OLD_ARRAY
+        bra     MAKE_NEW_ARRAY
+
 ; ----------------------------------------------------------------------------
-; SEARCH ARRAY TABLE FOR THIS ARRAY NAME
+; SEARCH ARRAY TABLE FOR THE ARRAY NAMED VARNAM: C=1 FOUND, LOWTR AT IT;
+; C=0 NOT THERE, LOWTR = STREND
 ; ----------------------------------------------------------------------------
+find_array:
         ldx     ARYTAB
         lda     ARYTAB+1
 L301F:
@@ -112,7 +237,9 @@ L301F:
         cmp     STREND+1
         bne     L302B
         cpx     STREND
-        beq     MAKE_NEW_ARRAY
+        bne     L302B
+        clc
+        rts
 L302B:
         ldy     #$00
         lda     (LOWTR),y
@@ -121,7 +248,7 @@ L302B:
         bne     L303A
         lda     VARNAM+1
         cmp     (LOWTR),y
-        beq     USE_OLD_ARRAY
+        beq     L3049           ; C=1
 L303A:
         iny
         lda     (LOWTR),y
@@ -132,6 +259,9 @@ L303A:
         lda     (LOWTR),y
         adc     LOWTR+1
         bcc     L301F
+        .byte   $24             ; BIT zp: on to SUBERR
+L3049:
+        rts
 
 ; ----------------------------------------------------------------------------
 ; ERROR:  BAD SUBSCRIPTS
@@ -171,7 +301,11 @@ MAKE_NEW_ARRAY:
         lda     #$00
         tay
         sta     STRNG2+1
-        ldx     #BYTES_FP
+        ; Element size: BYTES_FP for a number, one less for a
+        ; string (VARNAM+1 bit 7) = 3, one less again for an integer
+        ; (VARNAM bit 7 too) = 2; a double's 8 (VN_DBL in VARNAM).
+        .assert BYTES_FP = 4, error, "array element sizes assume 4-byte numbers"
+        jsr     ary_size
         lda     VARNAM
         sta     (LOWTR),y
         bpl     L3078
@@ -181,7 +315,6 @@ L3078:
         lda     VARNAM+1
         sta     (LOWTR),y
         bpl     L3081
-        dex
         dex
 L3081:
         stx     STRNG2
@@ -303,7 +436,7 @@ L3124:
         dec     EOLPNTR
         bne     L30F6
         sta     STRNG2+1
-        ldx     #BYTES_FP
+        jsr     ary_size
         lda     VARNAM
         bpl     L3135
         dex
@@ -311,9 +444,8 @@ L3135:
         lda     VARNAM+1
         bpl     L313B
         dex
-        dex
 L313B:
-        stx     RESULT+2
+        stx     RESULT_LAST-2
         lda     #$00
         jsr     MULTIPLY_SUBS1
         txa
@@ -325,6 +457,21 @@ L313B:
         tay
         lda     VARPNT
 RTS9:
+        rts
+
+; ary_size — X = BYTES_FP, or a double's 8 (VN_DBL in VARNAM, not bit 7).
+; A, Y kept.
+ary_size:
+        ldx     #BYTES_FP
+.if DOUBLES
+        pha
+        lda     VARNAM
+        and     #$A0
+        cmp     #VN_DBL
+        bne     :+
+        ldx     #BYTES_DBL
+:       pla
+.endif
         rts
 
 ; ----------------------------------------------------------------------------

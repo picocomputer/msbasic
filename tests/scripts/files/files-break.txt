@@ -1,0 +1,60 @@
+wait "Ok\r\n"
+type "CHDIR \"SAVE:/\":MKDIR \"big\":CHDIR \"big\"\r"
+type "FOR I=1 TO 120:OPEN \"O\",1,\"file\"+MID$(STR$(I),2):CLOSE:NEXT:PRINT \"MADE\"\r"
+wait "MADE\r\n"
+wait "Ok\r\n"
+type "10 FILES:GOTO 10\r"
+type "RUN\r"
+run 20
+key c+ctrl
+wait "Break in 10\r\n"
+expect "Ok\r\n"
+type "RUN\r"
+run 20
+key c+ctrl
+wait "Break in 10\r\n"
+expect "Ok\r\n"
+type "RUN\r"
+run 20
+key c+ctrl
+wait "Break in 10\r\n"
+expect "Ok\r\n"
+type "RUN\r"
+run 20
+key c+ctrl
+wait "Break in 10\r\n"
+expect "Ok\r\n"
+type "RUN\r"
+run 20
+key c+ctrl
+wait "Break in 10\r\n"
+expect "Ok\r\n"
+type "RUN\r"
+run 20
+key c+ctrl
+wait "Break in 10\r\n"
+expect "Ok\r\n"
+type "RUN\r"
+run 20
+key c+ctrl
+wait "Break in 10\r\n"
+expect "Ok\r\n"
+type "RUN\r"
+run 20
+key c+ctrl
+wait "Break in 10\r\n"
+expect "Ok\r\n"
+type "RUN\r"
+run 20
+key c+ctrl
+wait "Break in 10\r\n"
+expect "Ok\r\n"
+type "RUN\r"
+run 20
+key c+ctrl
+wait "Break in 10\r\n"
+expect "Ok\r\n"
+expect-not "Too many files"
+type "FILES \"file12?\"\r"
+wait "SAVE:/big\r\n     0 file120\r\n"
+expect "Ok\r\n"

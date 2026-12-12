@@ -1,0 +1,15 @@
+AND-1  0  0  0 
+OK
+OR-1 -1 -1  0 
+OK
+NOT 0 -1 -1 
+OK
+OK
+COMBINED 0 -1  0 
+OK
+BOTH
+OK
+EITHER
+OK
+NEITHER
+OK

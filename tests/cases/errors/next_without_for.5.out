@@ -1,0 +1,16 @@
+BARE
+NEXT without FOR
+Ok
+WRONG VAR
+NEXT without FOR
+Ok
+AFTER LOOP
+NEXT without FOR
+Ok
+PROGRAM
+NEXT without FOR in 40
+Ok
+PROGRAM
+IN SUB
+NEXT without FOR in 110
+Ok

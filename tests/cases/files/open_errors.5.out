@@ -1,0 +1,84 @@
+Bad file mode
+Ok
+Bad file mode
+Ok
+Bad file mode
+Ok
+Type mismatch
+Ok
+Bad file number
+Ok
+Bad file number
+Ok
+Bad file number
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Type mismatch
+Ok
+Type mismatch
+Ok
+File not found
+Ok
+File not found
+Ok
+File not found
+Ok
+File not found
+Ok
+Bad file name
+Ok
+Device Unavailable
+Ok
+Path/File Access Error
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Type mismatch
+Ok
+RECLEN 1
+Ok
+RECLEN 255
+Ok
+RECLEN ON O
+Ok
+Missing operand
+Ok
+Syntax error
+Ok
+Missing operand
+Ok
+Syntax error
+Ok
+Missing operand
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Missing operand
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Bad file number
+Ok
+File already open
+Ok
+File already open
+Ok
+CLOSED
+Ok
+# OPTIONAL
+Ok
+File not found in 10
+Ok
+Bad file mode in 10
+Ok

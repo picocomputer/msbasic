@@ -4,6 +4,7 @@
 ; --- cc65 library includes ---
 .include "rp6502.inc"
 .include "fcntl.inc"
+.include "system.inc"
 
 ; --- our application code ---
 .include "defines.s"
@@ -15,18 +16,20 @@
 .include "console.s"
 .include "pager.s"
 .include "tabcomp.s"
-.include "time.s"
 .include "token.s"
 .include "error.s"
 .include "message.s"
 .include "memory.s"
 .include "program.s"
 .include "flow1.s"
+.include "typed.s"
 .include "loadsave.s"
+.include "dialect.s"
 .include "file.s"
 .include "flow2.s"
 .include "misc1.s"
 .include "print.s"
+.include "using.s"
 .include "input.s"
 .include "eval.s"
 .include "var.s"
@@ -35,7 +38,12 @@
 .include "string.s"
 .include "poke.s"
 .include "float.s"
+.if DOUBLES
+.include "double.s"
+.endif
+.include "numout.s"
+.include "mathfn.s"
 .include "rnd.s"
 .include "trig.s"
 .include "init.s"
-.include "caps.s"
+.include "buffers.s"

@@ -1,0 +1,55 @@
+# AUTO offers each line number in the line editor, where it can be
+# changed as if typed, followed by a space, or by "*" when the line
+# exists (Altair 4.0 manual 1-3a; GW-BASIC's MAIN). A line typed ahead
+# of the offer comes after the number, as the offer is made at the first
+# read of the line. Ctrl-C ends AUTO; dialect 5 then reads the next line
+# with no Ok, as GW-BASIC's MAIN does.
+wait "Ok\r\n"
+type "20 PRINT \"OLD 20\"\r"
+type "AUTO\r"
+wait console "10 "
+type "PRINT \"NEW 10\"\r"
+wait console "20*"
+type "\r"
+wait console "30 "
+type "PRINT \"NEW 30\"\r"
+wait console "40 "
+key c+ctrl
+wait console "^C\r\n"
+run 30
+expect-not "Ok"
+discard
+type "LIST\r"
+wait "10 PRINT \"NEW 10\"\r\n20 PRINT \"OLD 20\"\r\n30 PRINT \"NEW 30\"\r\nOk\r\n"
+# The offered number can be changed: AUTO goes on from the line typed.
+type "AUTO 100,5\r"
+wait console "100 "
+key backspace
+key backspace
+type "5 PRINT \"105\"\r"
+wait console "110 "
+type "REM 110\r"
+wait console "115 "
+key c+ctrl
+run 30
+discard
+type "LIST 100-\r"
+wait "105 PRINT \"105\"\r\n110 REM 110\r\nOk\r\n"
+# Lines typed ahead of the offer get their numbers too.
+type "AUTO 200\rREM 200\rREM 210\r"
+wait console "220 "
+key c+ctrl
+run 30
+discard
+type "LIST 200-\r"
+wait "200 REM 200\r\n210 REM 210\r\nOk\r\n"
+# A "*" line typed over replaces the line.
+type "AUTO 200\r"
+wait console "200*"
+type "PRINT \"NEW 200\"\r"
+wait console "210*"
+key c+ctrl
+run 30
+discard
+type "LIST 200-\r"
+wait "200 PRINT \"NEW 200\"\r\n210 REM 210\r\nOk\r\n"

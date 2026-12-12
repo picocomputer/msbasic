@@ -1,0 +1,47 @@
+Ok
+Ok
+10 PRINT "MINE 10"
+15 PRINT "MERGED 15"
+20 PRINT "MERGED 20"
+30 PRINT "MINE 30"
+40 PRINT "MERGED 40"
+Ok
+ 0 
+Ok
+Bad file number
+Ok
+Ok
+Direct statement in file
+Ok
+Ok
+Ok
+CLOSED
+Ok
+10 PRINT "MINE 10"
+15 PRINT "MERGED 15"
+20 PRINT "MERGED 20"
+30 PRINT "MINE 30"
+40 PRINT "MERGED 40"
+50 PRINT "CR LF 50"
+60 PRINT "lower case 60"
+70 PRINT "MERGED 70"
+Ok
+Ok
+File not found
+Ok
+Missing operand
+Ok
+Type mismatch
+Ok
+Ok
+10 PRINT "MINE 10"
+15 PRINT "MERGED 15"
+20 PRINT "MERGED 20"
+Ok
+10 MERGE "SUB.BAS"
+Ok
+Ok
+10 MERGE "SUB.BAS"
+15 PRINT "MERGED 15"
+20 PRINT "MERGED 20"
+Ok

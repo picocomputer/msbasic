@@ -1,0 +1,18 @@
+LOG(1) 0 
+OK
+LOG(1)*1E9 0 
+OK
+TWO 0  0  0 
+OK
+THREE 0 
+OK
+TEN 0  0 
+OK
+ONE 1 
+OK
+NEG-1  1 
+OK
+BIG 1 
+OK
+SQR-1.192093E-07  0 
+OK

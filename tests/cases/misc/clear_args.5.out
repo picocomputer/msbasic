@@ -1,0 +1,50 @@
+line 30 ERR 5 
+line 40 ERR 13 
+line 50 ERR 2 
+line 60 ERR 6 
+line 70 ERR 2 
+CLEAR 0 ok
+CLEAR 1000 ok
+line 100 ERR 5 
+line 110 ERR 6 
+line 120 ERR 2 
+line 130 ERR 5 
+line 140 ERR 5 
+line 150 ERR 6 
+line 160 ERR 6 
+line 170 ERR 13 
+line 180 ERR 2 
+CLEAR ,,1000 ok
+CLEAR ,40000! ok
+line 210 ERR 6 
+CLEAR ,-1 ok
+CLEAR ,,-1 ok
+line 240 ERR 6 
+line 250 ERR 5 
+line 260 ERR 2 
+line 270 ERR 2 
+line 280 ERR 2 
+CLEAR -.4 ok
+CLEAR ,65535.4 ok
+line 310 ERR 5 
+CLEAR ,-32768 ok
+line 330 ERR 5 
+CLEAR 32767.4 ok
+line 350 ERR 13 
+CLEAR 1,,1000 ok
+line 370 ERR 2 
+CLEAR ,40000!,1000 ok
+CLEAR ,,.6 ok
+line 400 ERR 6 
+CLEAR ,,65535 ok
+line 420 ERR 6 
+line 430 ERR 5 
+CLEAR X ok
+line 450 ERR 2 
+line 460 ERR 2 
+line 470 ERR 5 
+line 480 ERR 13 
+line 7000 ERR 5 
+line 7010 ERR 52 
+file2 still open E= 1 
+Ok

@@ -3,24 +3,52 @@
 ; ----------------------------------------------------------------------------
 ; CONVERT LINE NUMBER
 ; ----------------------------------------------------------------------------
+; LINGET — a line number in a statement (crunched text), entered as after
+; CHRGET: LINCON's number (the cruncher's), then A and the flags from
+; CHRGET after it. Digits there are a number the cruncher could not take
+; as a line number (past 65529, or 10.5), kept as typed: Syntax error
+; (decision "Numbers in program lines"). Anything else is no number:
+; LINNUM = 0, A kept, C=1. X and Y are changed.
 LINGET:
-        ldx     #$00              ; sets Z=1 in addition to zeroing
-        stx     LINNUM            ; LINNUM/LINNUM+1; the Z=1 is
-        stx     LINNUM+1          ; load-bearing — see program.s:497
-                                  ; `bne L2520` after the second
-                                  ; LINGET in the LIST n1-n2 path,
-                                  ; which trips on syntax-error inputs
-                                  ; like "LIST 10-X" if Z isn't forced
-                                  ; here.
+        jcc     SYNERR          ; typed digits
+        cmp     #LINCON
+        beq     :+
+        stz     LINNUM          ; no number
+        stz     LINNUM+1
+        sec
+        rts
+:       ldy     #1
+        lda     (TXTPTR),y
+        sta     LINNUM
+        iny
+        lda     (TXTPTR),y
+        sta     LINNUM+1
+        jsr     ADDON           ; at the number's last byte
+        jmp     CHRGET
+
+; linget_digits — the typed digits of a line's own number, at TXTPTR in
+; INBUF (A and C from CHRGET; C=1, no digit, is 0). A space ends the
+; number, as it ends every number (decision "Spaces end names and
+; numbers"). Past 65529: Syntax error (Altair 4.0 manual; GW-BASIC's
+; LINGET). Returns LINNUM, TXTPTR at the byte after the digits, and A and
+; the flags from NUMGOT there. X and Y are changed.
+linget_digits:
+        ldx     #$00
+        stx     LINNUM
+        stx     LINNUM+1
 L28BE:
         bcs     L28B7
         sbc     #$2F
         sta     CHARAC
-        lda     LINNUM+1
-        sta     INDEX
-        cmp     #$19
-        jcs     SYNERR             ; was: bcs L28A0 (the "$AB collision" bug)
+        lda     LINNUM+1        ; line numbers are 0 to 65529 (Altair
+        sta     INDEX           ; 4.0 manual; GW-BASIC's LINGET): no
+        cmp     #>6553          ; more digits after 6553
+        bcc     :+
+        jne     SYNERR
         lda     LINNUM
+        cmp     #<6553
+        jcs     SYNERR
+:       lda     LINNUM
         asl     a
         rol     INDEX
         asl     a
@@ -38,7 +66,7 @@ L28BE:
         bcc     L28EC
         inc     LINNUM+1
 L28EC:
-        jsr     CHRGET
+        jsr     NUMGET
         jmp     L28BE
 
 ; ----------------------------------------------------------------------------
@@ -51,27 +79,36 @@ LET:
         jsr     PTRGET
         sta     FORPNT
         sty     FORPNT+1
+LET_EQ:                         ; FOR: the variable found already
         lda     #TOKEN_EQUAL
         jsr     SYNCHR
         lda     VALTYP+1
         pha
         lda     VALTYP
         pha
-        jsr     FRMEVL
+        jsr     FRMTYP
         pla
         rol     a
         jsr     CHKVAL
         bne     LETSTRING
         pla
+; LET2 — FAC to the variable at FORPNT, of type A (VALTYP+1): an
+; integer by FRCINT (an integer, VT_INT, as it is), a single the nearest,
+; a double (the D builds) made one.
 LET2:
         bpl     L2923
+        ldx     VALTYP
+        cpx     #VT_INT
+        beq     LETINT
         jsr     ROUND_FAC
-        jsr     AYINT
+        jsr     FRCINT          ; out of range: Overflow
+; LETINT — the integer in FAC_LAST-1, FAC_LAST to the variable at FORPNT.
+LETINT:
         ldy     #$00
-        lda     FAC+3
+        lda     FAC_LAST-1
         sta     (FORPNT),y
         iny
-        lda     FAC+4
+        lda     FAC_LAST
         sta     (FORPNT),y
         rts
 L2923:
@@ -79,12 +116,28 @@ L2923:
 ; ----------------------------------------------------------------------------
 ; REAL VARIABLE = EXPRESSION
 ; ----------------------------------------------------------------------------
+.if DOUBLES
+        pha
+        jsr     FRCFLT          ; an integer: a single first
+        pla
+        cmp     #VN_DBL
+        beq     @dbl
+        jsr     FRCSNG
+.else
+        jsr     FRCFLT          ; an integer: a single first
+.endif
         jmp     SETFOR
+.if DOUBLES
+@dbl:   jsr     CDBLF
+        ldx     FORPNT
+        ldy     FORPNT+1
+        jmp     dstore
+.endif
 LETSTRING:
         pla
 
 ; ----------------------------------------------------------------------------
-; INSTALL STRING, DESCRIPTOR ADDRESS IS AT FAC+3,4
+; INSTALL STRING, DESCRIPTOR ADDRESS IS AT FAC_LAST-1,FAC_LAST
 ; ----------------------------------------------------------------------------
 PUTSTR:
         ldy     #$02
@@ -132,18 +185,3 @@ L2963:
         lda     (DSCPTR),y
         sta     (FORPNT),y
         rts
-
-PRINTH:
-        jsr     CMD
-        jmp     LCAD6
-CMD:
-        jsr     GETBYT
-        beq     LC98F
-        lda     #$2C
-        jsr     SYNCHR
-LC98F:
-        php
-        jsr     CHKOUT
-        stx     CURDVC
-        plp
-        jmp     PRINT

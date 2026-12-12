@@ -45,24 +45,26 @@ ria_close:
 ; ria_push_string
 ;   Evaluate the next BASIC expression as a string and push its
 ;   bytes onto RIA_XSTACK in reverse order. Trailing 0 comes
-;   from short-stacking past the bottom. Errors (?FILE DATA)
-;   on empty string or non-string type via lsav_err_baddata.
+;   from short-stacking past the bottom. An empty string pushes
+;   nothing: the OS judges the name. Type mismatch on a number.
 ;   Trashes A/X/Y.
 ; ------------------------------------------------------------
 ria_push_string:
         jsr     FRMEVL
         jsr     CHKSTR
         jsr     FREFAC                 ; A=length, INDEX=ptr to bytes
+; ria_push_name — the same for a string already evaluated: A = length,
+; INDEX = its bytes.
+ria_push_name:
         tay
-        jeq     lsav_err_baddata       ; empty string ⇒ error. jeq, not beq:
-                                       ; target's in CODE, out of branch range.
+        beq     @rts
 @push_loop:
         dey
         lda     (INDEX),y
         sta     RIA_XSTACK
         tya
         bne     @push_loop
-        rts
+@rts:   rts
 
 ; ------------------------------------------------------------
 ; LINPRTNS — like upstream LINPRT but skips the leading
@@ -80,3 +82,17 @@ LINPRTNS:
         ldy     #$00
         jsr     FOUT1
         jmp     STROUT
+
+; ------------------------------------------------------------
+; ria_caps_set — set the line editor's RIA_ATTR_RLN_CAPS to X:
+; 0 takes letters as typed, 1 makes them upper case.
+; ------------------------------------------------------------
+ria_caps_set:
+        lda #RIA_ATTR_RLN_CAPS
+; ria_attr_set — set RIA attribute A to X (0-255).
+ria_attr_set:
+        stx RIA_XSTACK            ; the upper bytes short-stack to 0
+        sta RIA_A
+        lda #RIA_OP_ATTR_SET
+        sta RIA_OP
+        jmp RIA_SPIN

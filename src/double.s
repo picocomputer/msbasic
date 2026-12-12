@@ -1,0 +1,760 @@
+.segment "CODE"
+
+; ----------------------------------------------------------------------------
+; DOUBLES, THE D BUILDS (4D AND 5D): GW-BASIC's double precision. A double
+; is 8 bytes, the single's exponent byte and a 56-bit mantissa, so it has
+; the single's range and 16 digits. Unpacked it is FAC (or ARG): the
+; exponent, then FAC+1 to FAC+7 the mantissa, top bit set, FACSIGN its
+; sign; FACEXTENSION and fp_sticky hold what falls below the mantissa
+; while it is worked out. An expression's value is a double when VALTYP
+; is VT_DBL (defines.s); a single in FAC then has FAC+4 to FAC+7 0.
+; As in GW-BASIC, + - * / ^ and the relations are worked out as doubles
+; when either side is one, and the functions SQR, LOG, EXP, SIN, COS, TAN
+; and ATN work in doubles on a double (as GW-BASIC's /D switch, decision
+; "Maths functions in double precision"; mathfn.s). Rounding and the
+; limits are the singles' rules (decisions "Rounding: halfway to even",
+; "Results too close to zero collapse to 0"): every result is the
+; nearest double, a halfway one the even one; too close to zero is 0;
+; too big is OVERFLOW.
+; ----------------------------------------------------------------------------
+
+DMB             := BYTES_DBL - 1        ; a double's mantissa bytes
+
+; ----------------------------------------------------------------------------
+; FRCSNG — a double (VALTYP VT_DBL) made the nearest single, as GW-
+; BASIC's CSNG; anything else is left as it is. FRCSNGI — the same, but
+; rounded to odd: if any bit that goes was set, the single's last bit is
+; set, so a rounding to a whole number after it (CINT, an integer
+; variable, a subscript, a file number) gives what it gives for the
+; double itself. Both leave VALTYP 0 and FAC+4 to FAC+7 0. X and Y kept.
+; ----------------------------------------------------------------------------
+FRCSNG:
+        lda     VALTYP
+        cmp     #VT_DBL
+        bne     frc_rts
+        jsr     dbl_low
+        jmp     ROUND_FAC
+FRCSNGI:
+        lda     VALTYP
+        cmp     #VT_DBL
+        bne     frc_rts
+        jsr     dbl_low
+        lda     FACEXTENSION
+        ora     fp_sticky
+        beq     :+
+        lda     FAC
+        beq     :+
+        lda     #$01
+        tsb     FAC_LAST
+:       stz     FACEXTENSION
+        stz     fp_sticky
+frc_rts:
+        rts
+
+; dbl_low — FAC+4 to FACEXTENSION, whether FAC+5 to FAC+7 are not 0 to
+; fp_sticky; FAC+4 to FAC+7 and VALTYP 0. X and Y kept.
+dbl_low:
+        lda     FAC+4
+        sta     FACEXTENSION
+        lda     FAC+5
+        ora     FAC+6
+        ora     FAC+7
+        sta     fp_sticky
+        stz     FAC+4
+        stz     FAC+5
+        stz     FAC+6
+        stz     FAC+7
+        stz     VALTYP
+        rts
+
+; ----------------------------------------------------------------------------
+; CDBLF — FAC made a double: a single gains four 0 bytes (exactly the
+; same number, as GW-BASIC's CDBL). arg_dbl: ARG the same, by ARGTYP.
+; X and Y kept.
+; ----------------------------------------------------------------------------
+CDBLF:
+        lda     VALTYP
+        cmp     #VT_DBL
+        beq     frc_rts
+        stz     FAC+4
+        stz     FAC+5
+        stz     FAC+6
+        stz     FAC+7
+        lda     #VT_DBL
+        sta     VALTYP
+        rts
+arg_dbl:
+        lda     ARGTYP
+        cmp     #VT_DBL
+        beq     frc_rts
+        stz     ARG+4
+        stz     ARG+5
+        stz     ARG+6
+        stz     ARG+7
+        rts
+
+; ----------------------------------------------------------------------------
+; dload_fac — FAC = the packed double at (Y,A); VALTYP VT_DBL. dload_arg —
+; ARG the same, SGNCPR set, A = FAC (as LOAD_ARG_FROM_YA). INDEX is
+; used.
+; ----------------------------------------------------------------------------
+dload_fac:
+        ldx     #FAC
+        jsr     dload
+        lda     #VT_DBL
+        sta     VALTYP
+        rts
+dload_arg:
+        ldx     #ARG
+        jsr     dload
+        lda     ARGSIGN
+        eor     FACSIGN
+        sta     SGNCPR
+        lda     FAC
+        rts
+; dload — the packed double at (Y,A) unpacked at X (FAC or ARG).
+dload:
+        sta     INDEX
+        sty     INDEX+1
+        lda     (INDEX)
+        sta     0,x
+        beq     @zero           ; 0: its mantissa 0 too
+        phx
+        ldy     #1
+:       inx
+        lda     (INDEX),y
+        sta     0,x
+        iny
+        cpy     #BYTES_DBL
+        bne     :-
+        plx
+        lda     1,x             ; the sign, then the top bit back
+        sta     BYTES_DBL,x     ; (FACSIGN or ARGSIGN)
+        ora     #$80
+        sta     1,x
+        bra     @rts
+@zero:  ldy     #BYTES_DBL
+:       stz     0,x
+        inx
+        dey
+        bne     :-
+        stz     0,x             ; the sign
+@rts:   stz     FACEXTENSION
+        rts
+
+; ----------------------------------------------------------------------------
+; dstore — FAC, a rounded double, packed at (Y,X); 0 is 8 zeros.
+; ----------------------------------------------------------------------------
+dstore:
+        stx     INDEX
+        sty     INDEX+1
+        ldy     #BYTES_DBL-1
+        lda     FAC
+        beq     @zero
+:       lda     FAC,y
+        sta     (INDEX),y
+        dey
+        bne     :-
+        lda     FACSIGN
+        ora     #$7F
+        and     FAC+1
+        ldy     #1
+        sta     (INDEX),y
+        lda     FAC
+        sta     (INDEX)
+        rts
+@zero:  sta     (INDEX),y
+        dey
+        bpl     @zero
+        rts
+
+; ----------------------------------------------------------------------------
+; dround — FAC rounded to 56 bits by FACEXTENSION and fp_sticky, as
+; ROUND_FAC rounds a single: above halfway up, exactly halfway to the
+; even one; both left 0. A mantissa that carries out is .1 with the
+; exponent one more; past the top, OVERFLOW.
+; ----------------------------------------------------------------------------
+dround:
+        lda     FAC
+        beq     @keep
+        asl     FACEXTENSION    ; C: the half bit
+        bcc     @keep
+        bne     @up             ; more below it
+        lda     fp_sticky
+        bne     @up             ; more below the extension
+        lda     FAC+DMB         ; exactly halfway: up only if odd
+        lsr     a
+        bcc     @keep
+@up:    stz     FACEXTENSION
+        stz     fp_sticky
+        ldx     #DMB
+:       inc     FAC,x
+        bne     @rts
+        dex
+        bne     :-
+        lda     #$80            ; all ones were rounded up: .1, and
+        sta     FAC+1           ; twice as much
+        inc     FAC
+        bne     @rts
+        jmp     OVERFLOW
+@keep:  stz     FACEXTENSION
+        stz     fp_sticky
+@rts:   rts
+
+; ----------------------------------------------------------------------------
+; dnorm — FAC normalized: shifted left, with FACEXTENSION, until FAC+1's
+; top bit is set, the exponent one less a bit; a mantissa of 0, or an
+; exponent that runs out, is 0 (too close to zero). Then dround.
+; ----------------------------------------------------------------------------
+dnorm:
+        ldy     #DMB+1          ; whole bytes first, 8 at most
+@byte:  lda     FAC+1
+        bne     @bits
+        dey
+        beq     @zero           ; all of it 0
+        ldx     #1
+:       lda     FAC+1,x
+        sta     FAC,x
+        inx
+        cpx     #DMB
+        bne     :-
+        lda     FACEXTENSION
+        sta     FAC+DMB
+        stz     FACEXTENSION
+        lda     FAC
+        sec
+        sbc     #8
+        bcc     @zero
+        beq     @zero
+        sta     FAC
+        bra     @byte
+@bits:  bmi     @done
+@bit:   asl     FACEXTENSION
+        ldx     #DMB
+:       rol     FAC,x
+        dex
+        bne     :-
+        dec     FAC
+        beq     @zero
+        bit     FAC+1
+        bpl     @bit
+@done:  jmp     dround
+@zero:  jmp     ZERO_FAC
+
+; ----------------------------------------------------------------------------
+; dadd — FAC = ARG + FAC; dsub — FAC = ARG - FAC; both doubles. The one
+; with the smaller exponent is shifted right to line up with the other,
+; the bits that fall below FACEXTENSION kept in fp_sticky, as FADDX does.
+; ----------------------------------------------------------------------------
+dsub:
+        lda     FACSIGN
+        eor     #$FF
+        sta     FACSIGN
+dadd:
+        lda     FAC
+        bne     :+
+        jmp     darg_fac        ; ARG + 0
+:       lda     ARG
+        beq     @rts            ; 0 + FAC
+        cmp     FAC
+        bcs     :+
+        jsr     dswap           ; ARG has the bigger exponent
+:       stz     FACEXTENSION
+        stz     fp_sticky
+        lda     ARG
+        sec
+        sbc     FAC
+        jsr     dshr            ; FAC lined up with ARG
+        lda     ARG
+        sta     FAC
+        lda     ARGSIGN
+        eor     FACSIGN
+        bmi     @sub
+        clc                     ; the same signs: the sum
+        ldx     #DMB
+:       lda     FAC,x
+        adc     ARG,x
+        sta     FAC,x
+        dex
+        bne     :-
+        lda     ARGSIGN
+        sta     FACSIGN
+        bcc     @round
+        ldx     #<-DMB          ; carried out: one bit right
+:       ror     FAC+DMB+1,x     ; (FAC+1 to FAC+7; inx keeps C)
+        inx
+        bne     :-
+        ror     FACEXTENSION
+        bcc     :+
+        rol     fp_sticky       ; C=1: a bit fell off the end
+:       inc     FAC
+        bne     @round
+        jmp     OVERFLOW
+@round: jmp     dround
+@sub:   lda     #0              ; the difference, ARG - FAC; bits that
+        cmp     fp_sticky       ; fell off FAC make it a little less:
+        sbc     FACEXTENSION    ; one borrowed at the bottom
+        sta     FACEXTENSION
+        ldx     #DMB
+:       lda     ARG,x
+        sbc     FAC,x
+        sta     FAC,x
+        dex
+        bne     :-
+        lda     ARGSIGN
+        sta     FACSIGN
+        bcs     :+
+        jsr     dneg_mant       ; FAC was the bigger (the exponents are
+        lda     FACSIGN         ; the same, so nothing fell off)
+        eor     #$FF
+        sta     FACSIGN
+:       jmp     dnorm
+@rts:   rts
+
+; darg_fac — FAC = ARG.
+darg_fac:
+        ldx     #BYTES_DBL
+:       lda     ARG,x
+        sta     FAC,x
+        dex
+        bpl     :-
+        stz     FACEXTENSION
+        rts
+
+; dswap — FAC and ARG change places.
+dswap:
+        ldx     #BYTES_DBL
+:       lda     ARG,x
+        ldy     FAC,x
+        sta     FAC,x
+        sty     ARG,x
+        dex
+        bpl     :-
+        rts
+
+; dneg_mant — FAC+1 to FAC+7 and FACEXTENSION negated (two's complement).
+dneg_mant:
+        lda     FACEXTENSION
+        eor     #$FF
+        clc
+        adc     #1
+        sta     FACEXTENSION
+        ldx     #DMB
+:       lda     FAC,x
+        eor     #$FF
+        adc     #0
+        sta     FAC,x
+        dex
+        bne     :-
+        rts
+
+; dshr — FAC+1 to FAC+7 and FACEXTENSION shifted right A bits; what falls
+; off the end goes to fp_sticky.
+dshr:
+        cmp     #BYTES_DBL*8
+        bcc     @some
+        lda     FACEXTENSION    ; all of it
+        ldx     #DMB
+:       ora     FAC,x
+        stz     FAC,x
+        dex
+        bne     :-
+        stz     FACEXTENSION
+        ora     fp_sticky
+        sta     fp_sticky
+        rts
+@some:  tay
+@bytes: cpy     #8
+        bcc     @bits
+        lda     FACEXTENSION    ; a whole byte
+        ora     fp_sticky
+        sta     fp_sticky
+        lda     FAC+DMB
+        sta     FACEXTENSION
+        ldx     #DMB-1
+:       lda     FAC,x
+        sta     FAC+1,x
+        dex
+        bne     :-
+        stz     FAC+1
+        tya
+        sbc     #8              ; C=1
+        tay
+        bra     @bytes
+@bits:  cpy     #0
+        beq     @rts
+        clc
+        ldx     #<-DMB
+:       ror     FAC+DMB+1,x
+        inx
+        bne     :-
+        ror     FACEXTENSION
+        bcc     :+
+        rol     fp_sticky
+:       dey
+        bra     @bits
+@rts:   rts
+
+; ----------------------------------------------------------------------------
+; dmul — FAC = ARG * FAC. As FMULX: for each bit of FAC's mantissa, from
+; the bottom, ARG's is added in when it is set, and the sum shifted right;
+; the top 64 bits are kept, the rest in fp_sticky. A 0 byte is a shift of
+; 8 at once (a single made a double has four).
+; ----------------------------------------------------------------------------
+dmul:
+        lda     FAC
+        jeq     @rts            ; 0 * ARG
+        lda     ARG
+        jeq     ZERO_FAC        ; ARG = 0
+        lda     ARGSIGN
+        eor     FACSIGN
+        sta     FACSIGN
+        lda     ARG             ; the exponent, ARG + FAC - $80, 16 bits
+        clc                     ; in dd_e; it is checked once the
+        adc     FAC             ; product is normalized
+        sta     dd_e
+        lda     #0
+        adc     #0
+        sta     dd_e+1
+        lda     dd_e
+        sec
+        sbc     #$80
+        sta     dd_e
+        bcs     :+
+        dec     dd_e+1
+:       stz     FACEXTENSION
+        stz     fp_sticky
+        ldx     #DMB-1
+:       stz     DRES,x
+        dex
+        bpl     :-
+        ldx     #DMB            ; FAC+7 first
+@mbyte: lda     FAC,x
+        bne     @bits
+        lda     FACEXTENSION    ; a 0 byte: 8 bits right at once
+        ora     fp_sticky
+        sta     fp_sticky
+        lda     DRES+DMB-1
+        sta     FACEXTENSION
+        ldy     #DMB-2
+:       lda     DRES,y
+        sta     DRES+1,y
+        dey
+        bpl     :-
+        stz     DRES
+        bra     @next
+@bits:  lsr     a               ; the bits, the bottom first; a 1 above
+        ora     #$80            ; them marks the end
+@bit:   tay
+        bcc     @shift
+        phx
+        clc
+        ldx     #DMB-1
+:       lda     DRES,x
+        adc     ARG+1,x
+        sta     DRES,x
+        dex
+        bpl     :-
+        plx
+@shift: ror     DRES
+        ror     DRES+1
+        ror     DRES+2
+        ror     DRES+3
+        ror     DRES+4
+        ror     DRES+5
+        ror     DRES+6
+        ror     FACEXTENSION
+        bcc     :+
+        rol     fp_sticky       ; C=1: a bit fell off the end
+:       tya
+        lsr     a
+        bne     @bit
+@next:  dex
+        bne     @mbyte
+        bit     DRES            ; the product of two halves or more is a
+        bmi     @norm           ; quarter or more: one bit left at most
+        asl     FACEXTENSION
+        ldx     #DMB-1
+:       rol     DRES,x
+        dex
+        bpl     :-
+        lda     dd_e
+        bne     :+
+        dec     dd_e+1
+:       dec     dd_e
+@norm:  lda     dd_e+1          ; too big: OVERFLOW; too close to zero: 0
+        bmi     @zero
+        bne     @ovf
+        lda     dd_e
+        beq     @zero
+        sta     FAC
+        ldx     #DMB-1
+:       lda     DRES,x
+        sta     FAC+1,x
+        dex
+        bpl     :-
+        jmp     dround
+@zero:  jmp     ZERO_FAC
+@ovf:   jmp     OVERFLOW
+@rts:   rts
+
+; ----------------------------------------------------------------------------
+; ddiv — FAC = ARG / FAC. The quotient's bits one at a time, as FDIVX
+; finds them: 64 of them (65 when the first is 0), what is left over
+; fp_sticky. By 0: as L3A02 for singles.
+; ----------------------------------------------------------------------------
+ddiv:
+        lda     FAC
+        bne     :+
+        jmp     L3A02           ; division by zero
+:       lda     ARG
+        jeq     ZERO_FAC        ; 0 / FAC
+        lda     ARGSIGN
+        eor     FACSIGN
+        sta     FACSIGN
+        lda     ARG             ; the exponent: ARG - FAC + $81, 16 bits
+        sec                     ; in dd_e
+        sbc     FAC
+        sta     dd_e
+        lda     #0
+        sbc     #0
+        sta     dd_e+1
+        lda     dd_e
+        clc
+        adc     #$81
+        sta     dd_e
+        bcc     :+
+        inc     dd_e+1
+:       stz     dd_top          ; ARG's bit above its mantissa
+        stz     FACEXTENSION
+        ldx     #DMB-1
+:       stz     DRES,x
+        dex
+        bpl     :-
+        lda     #64
+        sta     dd_n
+@loop:  jsr     @step
+        dec     dd_n
+        bne     @loop
+        bit     DRES            ; the first bit 0: one more, the
+        bmi     :+              ; exponent one less
+        jsr     @step
+        lda     dd_e
+        bne     @dec
+        dec     dd_e+1
+@dec:   dec     dd_e
+:       lda     dd_top          ; what is left: fp_sticky
+        ldx     #DMB
+:       ora     ARG,x
+        dex
+        bne     :-
+        sta     fp_sticky
+        ldx     #DMB-1
+:       lda     DRES,x
+        sta     FAC+1,x
+        dex
+        bpl     :-
+        lda     dd_e+1
+        bmi     @zero
+        bne     @ovf
+        lda     dd_e
+        beq     @zero
+        sta     FAC
+        jmp     dround
+@zero:  jmp     ZERO_FAC
+@ovf:   jmp     OVERFLOW
+; @step — one bit of the quotient: is ARG (and dd_top) at least FAC? If
+; so, take FAC from it; the bit into DRES, ARG shifted left.
+@step:  lda     dd_top
+        bne     @take
+        ldx     #1
+:       lda     ARG,x
+        cmp     FAC,x
+        bne     :+
+        inx
+        cpx     #DMB+1
+        bne     :-
+:       bcc     @bit            ; C=0: less
+@take:  sec
+        ldx     #DMB
+:       lda     ARG,x
+        sbc     FAC,x
+        sta     ARG,x
+        dex
+        bne     :-
+        stz     dd_top          ; (what is left is less than FAC)
+        sec
+@bit:   rol     FACEXTENSION
+        ldx     #DMB-1
+:       rol     DRES,x
+        dex
+        bpl     :-
+        asl     ARG+DMB
+        ldx     #DMB-1
+:       rol     ARG,x
+        dex
+        bne     :-
+        rol     dd_top
+        rts
+
+dd_e:   .res    2
+dd_top: .res    1
+dd_n:   .res    1
+
+; ----------------------------------------------------------------------------
+; dcmp — compare ARG with FAC, two doubles: A = 1 when ARG < FAC, 0 when
+; they are the same, $FF when ARG > FAC (as FCOMP gives).
+; ----------------------------------------------------------------------------
+dcmp:
+        lda     ARG
+        jeq     SIGN            ; ARG = 0: FAC's sign
+        lda     FAC
+        bne     :+
+        lda     ARGSIGN         ; FAC = 0: ARG's sign, turned over
+        eor     #$FF
+        jmp     SIGN2
+:       lda     ARGSIGN
+        eor     FACSIGN
+        bpl     :+
+        lda     FACSIGN         ; the signs differ: ARG > FAC when FAC
+        jmp     SIGN2           ; is the negative one
+:       ldx     #0
+:       lda     ARG,x
+        cmp     FAC,x
+        bne     :+
+        inx
+        cpx     #BYTES_DBL
+        bne     :-
+        lda     #0
+        rts
+:       lda     FACSIGN         ; C=1: ARG is the bigger in size
+        bcc     :+
+        eor     #$FF
+:       jmp     SIGN2
+
+; ----------------------------------------------------------------------------
+; dint — FAC's whole part, rounded down (INT); dfix — toward 0 (FIX). A
+; double stays one.
+; ----------------------------------------------------------------------------
+dint:
+        sec
+        .byte   $24             ; BIT zp: skip the clc
+dfix:
+        clc
+        ror     dd_n            ; bit 7: down
+        lda     FAC
+        jeq     @rts
+        cmp     #$80+DMB*8
+        jcs     @rts            ; 2^56 or more: whole already
+        cmp     #$81
+        bcs     @part
+        bit     dd_n            ; under 1: 0, or -1 down from a negative
+        bpl     @zero
+        bit     FACSIGN
+        bpl     @zero
+        lda     #$81
+        sta     FAC
+        lda     #$80
+        sta     FAC+1
+        ldx     #DMB
+:       cpx     #1
+        beq     @rts
+        stz     FAC,x
+        dex
+        bra     :-
+@zero:  jmp     ZERO_FAC
+@part:  lda     #$80+DMB*8      ; the bits after the point: from the end
+        sec
+        sbc     FAC
+        sta     dd_e            ; how many
+        stz     dd_top          ; any of them set
+        ldx     #DMB
+:       lda     dd_e
+        cmp     #8
+        bcc     :+
+        lda     FAC,x           ; a whole byte of them
+        tsb     dd_top
+        stz     FAC,x
+        dex
+        lda     dd_e
+        sbc     #8              ; C=1
+        sta     dd_e
+        bra     :-
+:       tay                     ; the rest of them, in byte X
+        lda     #$FF
+:       cpy     #0
+        beq     :+
+        asl     a
+        dey
+        bra     :-
+:       sta     dd_e+1          ; the mask of the bits kept
+        eor     #$FF
+        and     FAC,x
+        tsb     dd_top
+        lda     FAC,x
+        and     dd_e+1
+        sta     FAC,x
+        bit     dd_n            ; down, from a negative with a part
+        bpl     @rts            ; gone: one more in size
+        bit     FACSIGN
+        bpl     @rts
+        lda     dd_top
+        beq     @rts
+        lda     dd_e+1          ; the lowest bit kept, added
+        eor     #$FF
+        inc     a
+        clc
+        adc     FAC,x
+        sta     FAC,x
+        bcc     @rts
+:       dex
+        beq     @carry
+        inc     FAC,x
+        beq     :-
+        rts
+@carry: lda     #$80            ; it carried out of the top: .1, twice
+        sta     FAC+1           ; as much
+        inc     FAC
+@rts:   rts
+
+; ----------------------------------------------------------------------------
+; The doubles' functions. INT_FN and FIX_FN's double (eval.s, float.s),
+; ABS (as for singles), CDBL, MKD$, CVD; UNARY passes them the double as
+; it is.
+; ----------------------------------------------------------------------------
+CDBL_FN:
+        jmp     CDBLF
+
+; MKD$(n): the 8 bytes of the double n, GW-BASIC's Microsoft Binary
+; Format: the lowest mantissa byte first and the exponent last, so its
+; packed number reversed. CVD(s$): back again, exactly.
+MKD_FN:
+        jsr     CHKNUM
+        jsr     CDBLF
+        ldx     #<cv_num
+        ldy     #>cv_num
+        jsr     dstore
+        lda     #BYTES_DBL
+        jsr     STRSPA
+        ldy     #BYTES_DBL-1
+        ldx     #0
+:       lda     cv_num,x
+        sta     (FAC+1),y
+        inx
+        dey
+        bpl     :-
+        jmp     mk_done
+CVD_FN:
+        jsr     GETSTR
+        cpy     #BYTES_DBL
+        jcc     IQERR
+        ldy     #BYTES_DBL-1
+        ldx     #0
+:       lda     (INDEX),y
+        sta     cv_num,x
+        inx
+        dey
+        bpl     :-
+        lda     #<cv_num
+        ldy     #>cv_num
+        jmp     dload_fac

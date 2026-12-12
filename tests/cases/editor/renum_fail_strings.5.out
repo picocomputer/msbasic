@@ -1,0 +1,11 @@
+Ok
+Ok
+Line buffer overflow
+Ok
+ALPHA/BETA/ARR/ 0 
+Ok
+5 DIM C$(1):C$(1)="ARR":READ B$:GOTO 30
+10 A$="ALPHA":GOTO 5
+Ok
+Duplicate Definition in 5
+Ok

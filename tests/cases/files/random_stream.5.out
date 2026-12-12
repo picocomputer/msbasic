@@ -1,0 +1,27 @@
+Ok
+Ok
+Ok
+Ok
+abcd................
+abcde>..............
+abcde>1,"x"        >
+FULLERR 50 ERL 70 
+abcde>1,"x"        >
+zbcde>1,"x"        >
+Qbcde>1,"x"        >
+IN 7 abc 1  0 
+LIERR 50 ERL 120 
+
+AFTER GET [abcde]
+N 12345 ERR 50 ERL 150 
+ 12345 
+Q [q,r]
+EXACT 20
+RRRRRRRRRRRRRRRRRRRR
+ONE MOREERR 50 ERL 180 
+ERR 50 ERL 190 
+"abcdefghijklmnopq" 
+"abcdefghijklmnop" >
+"abcdefghijklmno"  >
+[nofield] 10 
+Ok

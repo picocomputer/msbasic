@@ -1,0 +1,29 @@
+wait "Ok\r\n"
+type "10 OPEN \"R\",1,\"TTY:\",1:FIELD 1,1 AS K$\r20 N=N+1:PRINT \"PRESS\";N:GET 1:PRINT \"KEY\";ASC(K$);N\r30 IF K$<>\"q\" THEN 20\r40 CLOSE:PRINT \"DONE\"\rRUN\r"
+wait "PRESS 1 \r\n"
+discard
+type "a"
+wait "KEY 97  1 \r\n"
+expect-not console "a"
+wait "PRESS 2 \r\n"
+key c+ctrl
+wait "Break in 20\r\n"
+expect "Ok\r\n"
+type "CONT\r"
+run 10
+type "\r"
+wait "KEY 13  2 \r\n"
+wait "PRESS 3 \r\n"
+type "q"
+wait "KEY 113  3 \r\nDONE\r\n"
+expect "Ok\r\n"
+type "NEW\r10 OPEN \"R\",1,\"TTY:\",1:FIELD 1,1 AS K$\r20 IF EOF(1) THEN 20\r30 GET 1:PRINT \"KEY\";ASC(K$)\r40 CLOSE\rRUN\r"
+run 10
+key c+ctrl
+wait "Break in 20\r\n"
+expect "Ok\r\n"
+type "CONT\r"
+run 10
+type "z"
+wait "KEY 122 \r\n"
+expect "Ok\r\n"

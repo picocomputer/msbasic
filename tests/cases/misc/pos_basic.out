@@ -1,0 +1,20 @@
+ 0 
+OK
+AB 2 
+OK
+ABCDE 5 
+OK
+           10 
+OK
+      5 
+OK
+A             B 15 
+OK
+X 1 
+OK
+STR ARG 7 
+OK
+?SYNTAX ERROR
+OK
+?TYPE MISMATCH ERROR
+OK

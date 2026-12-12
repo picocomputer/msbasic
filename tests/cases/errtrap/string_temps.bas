@@ -1,0 +1,7 @@
+10 ON ERROR GOTO 100
+20 FOR K=1 TO 50:A$="A"+"B"+CHR$(300):NEXT
+30 PRINT "TEMPS OK";K;E
+40 FOR K=1 TO 20:C$="A"+("B"+("C"+("D"+("E"+("F"+("G"+("H"+("I"+("J"+"K"))))))))):NEXT
+50 PRINT "COMPLEX";E:END
+100 E=E+1:RESUME NEXT
+RUN

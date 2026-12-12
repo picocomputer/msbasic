@@ -1,0 +1,17 @@
+[  leading, "quoted", trailing  ]
+PROMPT> [a,b,c]
+Type mismatch in 50
+Ok
+{typed, direct}
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+X
+Syntax error in 10
+Ok
+Syntax error in 10
+Ok

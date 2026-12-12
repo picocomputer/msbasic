@@ -6,17 +6,17 @@
 STR:
         jsr     CHKNUM
         ldy     #$00
-        jsr     FOUT1
+        jsr     FOUT1V
         pla
         pla
 LD353:
-        lda     #<__FOUTBUF_START__
-        ldy     #>__FOUTBUF_START__
+        lda     #<FOUTBUF
+        ldy     #>FOUTBUF
         bra     STRLIT
 
 ; ----------------------------------------------------------------------------
 ; GET SPACE AND MAKE DESCRIPTOR FOR STRING WHOSE
-; ADDRESS IS IN FAC+3,4 AND WHOSE LENGTH IS IN A-REG
+; ADDRESS IS IN FAC_LAST-1,FAC_LAST AND WHOSE LENGTH IS IN A-REG
 ; ----------------------------------------------------------------------------
 STRINI:
         ldx     FAC_LAST-1
@@ -39,7 +39,7 @@ STRSPA:
 ; BUILD A DESCRIPTOR FOR STRING STARTING AT Y,A
 ; AND TERMINATED BY $00 OR QUOTATION MARK
 ; RETURN WITH DESCRIPTOR IN A TEMPORARY
-; AND ADDRESS OF DESCRIPTOR IN FAC+3,4
+; AND ADDRESS OF DESCRIPTOR IN FAC_LAST-1,FAC_LAST
 ; ----------------------------------------------------------------------------
 STRLIT:
         ldx     #$22
@@ -51,7 +51,7 @@ STRLIT:
 ; AND TERMINATED BY $00, (CHARAC), OR (ENDCHR)
 ;
 ; RETURN WITH DESCRIPTOR IN A TEMPORARY
-; AND ADDRESS OF DESCRIPTOR IN FAC+3,4
+; AND ADDRESS OF DESCRIPTOR IN FAC_LAST-1,FAC_LAST
 ; ----------------------------------------------------------------------------
 STRLT2:
         sta     STRNG1
@@ -82,10 +82,40 @@ L32AA:
         inx
 L32B6:
         stx     STRNG2+1
+        ; An unquoted INPUT or DATA item (ENDCHR ","): drop its trailing
+        ; spaces, as GW-BASIC's STRLT2 does ("SUPPRESS TRAILING SPACES"),
+        ; and as the Altair manual says. STRNG2 stays at the terminator.
+        lda     ENDCHR
+        cmp     #','
+        bne     @keep
+@trim:  tya
+        beq     @trimd
+        dey
+        lda     (STRNG1),y
+        cmp     #' '
+        beq     @trim
+        iny
+@trimd: sty     FAC
+@keep:
+        ; A string in a buffer is copied to string space, as the next line
+        ; read or number printed changes it: in zero page, in KBUF (the
+        ; next typed line replaces a typed line's text), or in the buffers
+        ; at the top of the image (buffers.s), INBUF and FOUTBUF (STR$
+        ; builds its text there). Upstream kept FOUT's buffer in page 0.
+        ldx     STRNG1
         lda     STRNG1+1
         beq     LD399
-        cmp     #>__INBUF_START__
-        bne     PUTNEW
+        cpx     #<LFTAB                 ; the lowest of the buffers
+        sbc     #>LFTAB
+        bcs     LD399
+        cpx     #<KBUF
+        lda     STRNG1+1
+        sbc     #>KBUF
+        bcc     PUTNEW                  ; below KBUF
+        cpx     #<(KBUF+256)
+        lda     STRNG1+1
+        sbc     #>(KBUF+256)
+        bcs     PUTNEW                  ; above KBUF
 LD399:
         tya
         jsr     STRINI
@@ -97,11 +127,11 @@ LD399:
 ; STORE DESCRIPTOR IN TEMPORARY DESCRIPTOR STACK
 ;
 ; THE DESCRIPTOR IS NOW IN FAC, FAC+1, FAC+2
-; PUT ADDRESS OF TEMP DESCRIPTOR IN FAC+3,4
+; PUT ADDRESS OF TEMP DESCRIPTOR IN FAC_LAST-1,FAC_LAST
 ; ----------------------------------------------------------------------------
 PUTNEW:
         ldx     TEMPPT
-        cpx     #TEMPST+9
+        cpx     #TEMPST+3*NUMTMP
         bne     PUTEMP
         ldx     #ERR_FRMCPX
 JERR:
@@ -158,7 +188,7 @@ L3306:
         pla
         rts
 L3311:
-        ldx     #ERR_MEMFULL
+        ldx     #ERR_STRSPACE
         lda     DATAFLG
         bmi     JERR
         jsr     GARBAG
@@ -172,13 +202,18 @@ L3311:
 ; IN MEMORY (AGAINST HIMEM), FREEING UP SPACE
 ; BELOW STRING AREA DOWN TO STREND.
 ; ----------------------------------------------------------------------------
+; String space ends at strtop, below the random-file record buffers
+; (file.s), so the collector never moves or frees a FIELD string.
+; ----------------------------------------------------------------------------
 GARBAG:
 
-        ldx     #<(__TXTTAB_START__+__TXTTAB_SIZE__)
-        lda     #>(__TXTTAB_START__+__TXTTAB_SIZE__)
+        ldx     strtop
+        lda     strtop+1
 FINDHIGHESTSTRING:
         stx     FRETOP
         sta     FRETOP+1
+        ldy     #$03            ; descriptors 3 apart: the temporaries
+        sty     DSCLEN          ; and FN entries come first
         ldy     #$00
         sty     FNCNAM+1
         sty     FNCNAM    ; GC bugfix!
@@ -196,6 +231,26 @@ L333D:
         jsr     CHECK_VARIABLE
         beq     L333D
 L3346:
+        ldx     FNSTK           ; FN calls' string arguments and
+        beq     @fndone         ; parameters, on the stack (misc2.s)
+@fn:    lda     $0102,x         ; the name
+        bmi     @next           ; an integer
+        lda     $0103,x
+        bpl     @next           ; a number
+        txa
+        clc
+        adc     #$04
+        sta     INDEX
+        lda     #>STACK
+        sta     INDEX+1
+        phx
+        ldy     #$00
+        jsr     CHECK_VARIABLE
+        plx
+@next:  lda     $0101,x
+        tax
+        bne     @fn
+@fndone:
         lda     #BYTES_PER_VARIABLE
         sta     DSCLEN
         lda     VARTAB
@@ -208,6 +263,16 @@ L3352:
         cmp     ARYTAB
         beq     L335F
 L335A:
+.if DOUBLES
+        lda     (INDEX)         ; this one's size: a double's is 4 bytes
+        and     #$A0            ; more
+        eor     #VN_DBL
+        beq     :+
+        lda     #BYTES_PER_VARIABLE
+        .byte   $2C             ; BIT abs: skip the next lda
+:       lda     #BYTES_PER_VARIABLE+BYTES_DBL-BYTES_FP
+        sta     DSCLEN
+.endif
         jsr     CHECK_SIMPLE_VARIABLE
         beq     L3352
 L335F:
@@ -287,6 +352,8 @@ CHECK_VARIABLE:
         tax
         iny
         lda     (INDEX),y
+        bit     gc_reloc                ; file.s moving string space for a
+        jmi     rb_desc                 ; record buffer: fix this one up
         cmp     FRETOP+1
         bcc     L33D5
         bne     CHECK_BUMP
@@ -367,7 +434,16 @@ CAT:
         pha
         lda     FAC_LAST-1
         pha
-        jsr     FRM_ELEMENT
+@sign:  jsr     CHRGET          ; the second operand is an element, as
+        cmp     #TOKEN_PLUS     ; GW-BASIC's EVAL: its unary signs are
+        beq     @sign           ; taken here, not by FRM_ELEMENT (whose
+        cmp     #TOKEN_MINUS    ; MIN and NOT carry on in FRMEVL's frame)
+        beq     cat_mismatch    ; -"Y" is a Type mismatch (owner decision)
+        cmp     #TOKEN_NOT      ; NOT gives a number
+        beq     cat_mismatch
+        stz     VALTYP
+        jsr     CHRGOT
+        jsr     FRM_ELEMENT_GOT
         jsr     CHKSTR
         pla
         sta     STRNG1
@@ -392,6 +468,9 @@ L3454:
         jsr     FRETMP
         jsr     PUTNEW
         jmp     FRMEVL2
+cat_mismatch:
+        ldx     #ERR_BADTYPE
+        jmp     ERROR
 
 ; ----------------------------------------------------------------------------
 ; GET STRING DESCRIPTOR POINTED AT BY (STRNG1)
@@ -443,7 +522,7 @@ FRESTR:
         jsr     CHKSTR
 
 ; ----------------------------------------------------------------------------
-; IF STRING DESCRIPTOR POINTED TO BY FAC+3,4 IS
+; IF STRING DESCRIPTOR POINTED TO BY FAC_LAST-1,FAC_LAST IS
 ; A TEMPORARY STRING, RELEASE IT.
 ; ----------------------------------------------------------------------------
 FREFAC:
@@ -662,7 +741,7 @@ GTBYTC:
 ; CONVERT IT TO SINGLE BYTE IN X-REG
 ; ----------------------------------------------------------------------------
 GETBYT:
-        jsr     FRMNUM
+        jsr     FRMNUMT
 
 ; ----------------------------------------------------------------------------
 ; CONVERT (FAC) TO SINGLE BYTE INTEGER IN X-REG
@@ -697,16 +776,20 @@ L35AC:
         inx
 L35C4:
         stx     DEST+1
-        ldy     #$00
-        lda     (DEST),y
-        pha
+        lda     (DEST)
+        sta     val_byte        ; kept where ERROR can put it back
         lda     #$00
-        sta     (DEST),y
+        sta     (DEST)
+        lda     DEST
+        sta     val_end
+        lda     DEST+1
+        sta     val_end+1
         jsr     CHRGOT
-        jsr     FIN
-        pla
-        ldy     #$00
-        sta     (DEST),y
+        ldx     #FM_VAL|FM_DBL  ; a double in the D builds, unless it has
+        jsr     FIN             ; a "!" (GW-BASIC 3.23's VAL)
+        lda     val_byte
+        sta     (val_end)
+        stz     val_end+1
 
 ; ----------------------------------------------------------------------------
 ; COPY STRNG2 INTO TXTPTR
@@ -717,3 +800,338 @@ POINT:
         stx     TXTPTR
         sty     TXTPTR+1
         rts
+
+; ----------------------------------------------------------------------------
+; "SPACE$" FUNCTION: SPACE$(I), I spaces, 0 <= I <= 255 (Altair 4.0
+; manual, SPACE$; GW-BASIC's SPACE$, BISTRS.ASM 683-701, CONINT).
+; ----------------------------------------------------------------------------
+SPACE_FN:
+        jsr     CONINT
+        txa
+        ldx     #' '
+        jsr     str_fill
+        pla                     ; past UNARY's CHKNUM
+        pla
+        jmp     PUTNEW
+
+; ----------------------------------------------------------------------------
+; "STRING$" FUNCTION: STRING$(I,J) is I characters of code J; STRING$(I,
+; X$) I of the first character of X$. I and J 0 to 255, X$ not null,
+; else Illegal function call (Altair 4.0 manual, STRING$; decision "Small
+; shared forms confirmed" for X$; GW-BASIC's STRNG$, BISTRS.ASM 659-681:
+; I is read first, then the second argument, then its kind).
+; A: the character after the name.
+; ----------------------------------------------------------------------------
+STRING_FN:
+        jsr     CHKOPN
+        jsr     GETBYT
+        phx
+        jsr     CHKCOM
+        jsr     FRMEVL
+        jsr     CHKCLS
+        bit     VALTYP
+        bmi     @str
+        jsr     CONINT
+        bra     @make
+@str:   jsr     GETSTR          ; as ASC
+        jeq     IQERR
+        lda     (INDEX)
+        tax
+@make:  pla
+        jsr     str_fill
+        jmp     PUTNEW
+
+; str_fill — a new string of A copies of X, its descriptor in FAC.
+str_fill:
+        phx
+        jsr     STRSPA
+        pla
+        ldy     FAC
+        beq     @done
+:       dey
+        sta     (FAC+1),y
+        bne     :-
+@done:  rts
+
+; ----------------------------------------------------------------------------
+; "HEX$" AND "OCT$" FUNCTIONS: the number in hexadecimal or octal, as an
+; unsigned 16-bit value (Altair 4.0 manual, HEX$ and OCT$). The argument
+; is -32768 to 65535, a negative one taken as 65536 more (GW-BASIC's
+; FOUTH and FOUTO, MATH1.ASM 2541-2545, FRQINT); outside it, Overflow.
+; Dialect 4 takes the whole part (INT), dialect 5 rounds (FRQINT).
+; ----------------------------------------------------------------------------
+HEX_FN:
+        ldy     #4              ; bits a digit
+        .byte   $2C             ; BIT abs: skip the next ldy
+OCT_FN:
+        ldy     #3
+        phy
+        jsr     CHKNUM
+.if DIALECT = 4
+        lda     VALTYP
+        cmp     #VT_INT
+        beq     @int            ; an integer as it is
+        lda     FACSIGN
+        bpl     @pos
+        jsr     FRCINT          ; floored; Overflow below -32768
+        bra     @int
+@pos:   lda     FAC
+        cmp     #$91
+        bcc     :+
+        ldx     #ERR_OVERFLOW
+        jmp     ERROR
+:       jsr     QINT
+@int:
+.else
+        jsr     GETADR
+.endif
+        ply
+        jsr     fout_base
+        pla                     ; past UNARY's CHKNUM
+        pla
+        jmp     LD353
+
+; fout_base — the 16 bits in FAC_LAST-1 (high) and FAC_LAST (low) as
+; digits of Y bits each (4 hexadecimal, 3 octal), upper case, with no
+; leading zeros (0 is "0"), at FOUTBUF, ending in a 0: HEX$, OCT$, and
+; LIST's &H and &O constants. INDEX and DEST are changed.
+fout_base:
+        stz     INDEX           ; INDEX+1, INDEX, FAC_LAST-1, FAC_LAST:
+        stz     INDEX+1         ; the value, shifted so its top digit's
+        ldx     #8              ; bits come out first: 16 bits as 4
+        cpy     #4              ; digits of 4, or as 6 digits of 3
+        beq     :+
+        ldx     #6
+:       asl     FAC_LAST
+        rol     FAC_LAST-1
+        rol     INDEX
+        dex
+        bne     :-
+        lda     #16             ; the digits: 4 or 6
+        cpy     #4
+        beq     :+
+        lda     #18
+:       sta     DEST+1          ; bits left
+        sty     DEST            ; bits a digit
+        ldx     #0              ; FOUTBUF index
+@digit: lda     #0
+        ldy     DEST
+:       asl     FAC_LAST
+        rol     FAC_LAST-1
+        rol     INDEX
+        rol     a
+        dey
+        bne     :-
+        pha
+        lda     DEST+1
+        sec
+        sbc     DEST
+        sta     DEST+1
+        pla
+        bne     @put
+        cpx     #0              ; no leading zeros, but 0 is "0"
+        bne     @put
+        ldy     DEST+1
+        bne     @digit
+@put:   ora     #'0'
+        cmp     #'9'+1
+        bcc     :+
+        adc     #'A'-'9'-2      ; C=1
+:       sta     FOUTBUF,x
+        inx
+        lda     DEST+1
+        bne     @digit
+        stz     FOUTBUF,x
+        rts
+
+; ----------------------------------------------------------------------------
+; "INSTR" FUNCTION: INSTR([I,]X$,Y$), where Y$ is in X$ from character I
+; on (1 when I is left out); 0 when I > LEN(X$), X$ is null or Y$ is not
+; there; I when Y$ is null (Altair 4.0 manual, INSTR). I is 1 to 255,
+; else Illegal function call, in both dialects (GW-BASIC's INSTR,
+; BISTRS.ASM 855-866; for dialect 4 an owner decision: strings count
+; from 1, so I = 0 means nothing, though the Altair manual has 0<=I).
+; A: the character after the name.
+; ----------------------------------------------------------------------------
+INSTR_FN:
+        jsr     CHKOPN
+        jsr     FRMEVL
+        lda     #1
+        bit     VALTYP
+        bmi     @x              ; no I
+        jsr     CONINT
+        txa
+        jeq     IQERR
+        phx
+        jsr     CHKCOM
+        jsr     FRMEVL
+        jsr     CHKSTR
+        pla
+@x:     pha
+        lda     FAC_LAST        ; X$'s descriptor
+        pha
+        lda     FAC_LAST-1
+        pha
+        jsr     CHKCOM
+        jsr     FRMEVL
+        jsr     CHKCLS
+        jsr     FRESTR          ; Y$ (a temporary is freed; its text
+        sta     DEST+1          ; stays until something new is made)
+        lda     INDEX
+        sta     STRNG2
+        lda     INDEX+1
+        sta     STRNG2+1
+        pla
+        ply
+        jsr     FRETMP          ; X$; INDEX: its text
+        sta     DEST            ; DEST: LEN(X$), DEST+1: LEN(Y$)
+        plx                     ; I
+        dex                     ; I-1: where the search starts
+        cpx     DEST
+        bcs     @zero
+        txa
+        tay
+        inx                     ; Y$ null: I
+        lda     DEST+1
+        beq     @retx
+@try:   tya                     ; does Y$ still fit from Y?
+        clc
+        adc     DEST+1
+        bcs     @zero
+        cmp     DEST
+        beq     :+
+        bcs     @zero
+:       tya
+        tax
+        clc
+        adc     INDEX
+        sta     STRNG1
+        lda     INDEX+1
+        adc     #0
+        sta     STRNG1+1
+        ldy     #0
+:       lda     (STRNG1),y
+        cmp     (STRNG2),y
+        bne     @next
+        iny
+        cpy     DEST+1
+        bne     :-
+        inx                     ; found: the position from 1
+@retx:  txa
+        bra     @ret
+@next:  txa
+        tay
+        iny
+        bra     @try
+@zero:  lda     #0
+@ret:   tay
+        jmp     SNGFLT
+
+; ----------------------------------------------------------------------------
+; "MID$" STATEMENT: MID$(X$,I[,J])=Y$ puts Y$ over X$ from character I,
+; until Y$ or X$ ends or J characters are done; X$ keeps its length
+; (Altair 4.0 manual, MID$; GW-BASIC's LHSMID, BISTRS.ASM 974-1080, in
+; its order: I = 0 is Illegal function call at once; J = 0 changes
+; nothing; I > LEN(X$) is Illegal function call after Y$ is read).
+; X$ is changed where it is. Its text may still be in the program
+; (A$="HELLO" points there), so it is copied into string space first;
+; a FIELD variable's record buffer is above string space and stays.
+; TXTPTR: at the $FF of a function's token.
+; ----------------------------------------------------------------------------
+MIDSTMT:
+        ldy     #$01
+        lda     (TXTPTR),y
+        cmp     #TOKEN_MIDSTR
+        jne     SYNERR
+        jsr     CHRGET
+        jsr     CHRGET
+        jsr     CHKOPN
+        jsr     PTRGET
+        sta     FAC_LAST-1
+        sty     FAC_LAST
+        jsr     CHKSTR
+        lda     FAC_LAST-1
+        pha
+        lda     FAC_LAST
+        pha
+        ldy     #$02            ; its text below string space?
+        lda     (FAC_LAST-1),y
+        cmp     FRETOP+1
+        bcc     @copy
+        bne     @in
+        dey
+        lda     (FAC_LAST-1),y
+        cmp     FRETOP
+        bcs     @in
+@copy:  lda     (FAC_LAST-1)
+        beq     @in             ; a null string has no text
+        jsr     STRINI          ; FAC: a new string as long; DSCPTR: X$
+        lda     DSCPTR
+        sta     STRNG1
+        lda     DSCPTR+1
+        sta     STRNG1+1
+        jsr     MOVINS
+        ldy     #$02
+:       lda     FAC,y
+        sta     (DSCPTR),y
+        dey
+        bne     :-
+@in:    jsr     CHKCOM
+        jsr     GETBYT          ; I
+        txa
+        jeq     IQERR
+        pha
+        ldx     #255            ; J
+        jsr     CHRGOT
+        cmp     #')'
+        beq     :+
+        jsr     CHKCOM
+        jsr     GETBYT
+:       phx
+        jsr     CHKCLS
+        lda     #TOKEN_EQUAL
+        jsr     SYNCHR
+        jsr     FRMEVL
+        jsr     FRESTR          ; Y$: A its length, INDEX its text
+        sta     DEST+1
+        plx                     ; J
+        ply                     ; I
+        pla                     ; X$'s descriptor
+        sta     STRNG1+1
+        pla
+        sta     STRNG1
+        txa
+        beq     @done           ; J = 0
+        stx     DEST            ; DEST: the characters to put
+        dey                     ; I-1
+        tya
+        cmp     (STRNG1)
+        jcs     IQERR           ; I > LEN(X$)
+        eor     #$FF            ; LEN(X$)-(I-1): the characters there
+        sec
+        adc     (STRNG1)
+        cmp     DEST
+        bcs     :+
+        sta     DEST
+:       lda     DEST+1          ; and Y$'s
+        cmp     DEST
+        bcs     :+
+        sta     DEST
+:       tya                     ; STRNG2: where they go
+        clc
+        ldy     #$01
+        adc     (STRNG1),y
+        sta     STRNG2
+        iny
+        lda     (STRNG1),y
+        adc     #0
+        sta     STRNG2+1
+        ldy     #0
+        ldx     DEST
+        beq     @done
+:       lda     (INDEX),y       ; forward, a byte at a time, as GW-BASIC
+        sta     (STRNG2),y      ; (MID$(A$,2)=A$ repeats A$'s first)
+        iny
+        dex
+        bne     :-
+@done:  rts

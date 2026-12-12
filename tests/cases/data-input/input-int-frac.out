@@ -1,0 +1,7 @@
+? OVERFLOW
+?REDO FROM START
+? A%=-32768 
+? A%= 32767 
+? B= 32765.5 
+? A%=-32768 
+OK

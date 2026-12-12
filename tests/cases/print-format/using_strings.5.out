@@ -1,0 +1,50 @@
+A X
+Ok
+[AB][A ][  ]
+Ok
+[ABCDE][AB   ]
+Ok
+[H][WOR][O][TWO]
+Ok
++A
+Ok
+A\B
+Illegal function call
+Ok
+\
+Illegal function call
+Ok
+\ 
+Illegal function call
+Ok
+$
+Illegal function call
+Ok
+*
+Illegal function call
+Ok
+.
+Illegal function call
+Ok
++
+Illegal function call
+Ok
+ 1  2  3 
+Ok
+X
+Ok
+A 1B
+Ok
+ 1 2 3
+Ok
+- 1 - 1-
+Ok
+ 3.1 0.0
+Ok
+ABCD| 42 |
+Ok
+ 1  2 3
+Ok
+ 1
+NEXT
+Ok

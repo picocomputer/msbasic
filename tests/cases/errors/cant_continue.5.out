@@ -1,0 +1,55 @@
+NOTHING RUN
+Ok
+Can't continue
+Ok
+ONE
+Break in 20
+Ok
+AFTER STOP CONTINUES
+Ok
+TWO
+Illegal function call in 40
+Ok
+AFTER ERROR
+Ok
+Illegal function call in 40
+Ok
+ONE
+Break in 20
+Ok
+AFTER EDIT
+Ok
+Can't continue
+Ok
+ONE
+Break in 20
+Ok
+Ok
+AFTER CLEAR
+Ok
+Can't continue
+Ok
+DIRECT STOP
+Break
+Ok
+AFTER DIRECT STOP
+Ok
+Can't continue
+Ok
+ONE
+Break in 20
+Ok
+TWO
+Ok
+AFTER END CONTINUES
+Ok
+THREE
+Ok
+ONE
+Break in 20
+Ok
+Ok
+AFTER NEW
+Ok
+Can't continue
+Ok

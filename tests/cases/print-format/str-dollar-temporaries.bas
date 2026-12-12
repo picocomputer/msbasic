@@ -1,0 +1,5 @@
+PRINT STR$(12)+STR$(34)
+A$=STR$(1):B$=STR$(2):PRINT A$;B$
+PRINT STR$(5);STR$(6)
+C$=STR$(7)+"X":PRINT C$
+D$=STR$(8):PRINT D$:E$=STR$(9):PRINT D$;E$

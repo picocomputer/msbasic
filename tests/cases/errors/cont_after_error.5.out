@@ -1,0 +1,25 @@
+SUB 1 
+SUB 2 
+Break in 110
+Ok
+Type mismatch
+Ok
+Division by zero
+ 1.701412E+38 
+Ok
+SUB 3 
+DONE
+Ok
+Illegal function call in 200
+Ok
+Ok
+AFTER          2 
+Ok
+J 1 
+Illegal function call in 310
+Ok
+Ok
+END 4 
+Ok
+NEXT without FOR in 320
+Ok

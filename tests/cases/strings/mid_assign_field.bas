@@ -1,0 +1,10 @@
+OPEN "R",1,"R.DAT",8:FIELD 1,8 AS F$
+LSET F$="ABCDEFGH":MID$(F$,3,2)="xy":PRINT F$
+PUT 1,1:LSET F$="":GET 1,1:PRINT F$
+B$=F$:MID$(B$,1)="Q":PRINT B$;" ";F$
+CLOSE
+A$="ONE":B$=A$:MID$(B$,1)="T":PRINT A$;" ";B$
+10 READ C$:D$=C$:MID$(D$,1)="Z":PRINT C$;" ";D$
+20 DATA "DATA STRING"
+RUN
+LIST 20

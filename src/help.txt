@@ -9,17 +9,14 @@ Key changes and notes:
   Type a line number then press TAB to edit a line.
   LOAD and SAVE file format is plain ASCII.
   RUN "name" loads a program and runs it.
+  AUTO, RENUM, DELETE, MERGE and CONT are statements, as in GW-BASIC.
   Keywords and variable names may be entered in lower case.
-  CAPS <expr> selects a caps mode; see launch arguments.
-  RND() is seeded with hardware entropy at cold-start.
-  CLOCK(0) returns seconds since reset with 0.001s resolution.
-  TIME$("%"+CHR$(99)) returns the local time formatted by strftime.
+  NEW DIALECT <label> switches dialect: 4S, 4D, 5S or 5D.
+  RND is seeded with hardware entropy at cold-start.
 
 Launch arguments:
-  -c0     caps mode off (case as typed)
-  -c1     caps mode on  (default - letters always upper case)
-  -c2     caps mode invert (swap case)
-  <name>  program is loaded and run automatically
+  -d<label>  start in dialect <label> (default 5S)
+  <name>     program is loaded and run automatically
 
 RP6502 Monitor:
   Press CTRL-ALT-DEL or send BREAK to drop into the RP6502 monitor where

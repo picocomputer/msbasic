@@ -1,0 +1,17 @@
+# Dialect 4: Ctrl-C ends AUTO and BASIC goes back to OK, as the Altair
+# 4.0 manual's example shows ("120 ^C" then "OK").
+wait "Ok\r\n"
+type "NEW DIALECT 4S\r"
+wait "BYTES FREE\r\n"
+wait "OK\r\n"
+type "AUTO 100,10\r"
+wait console "100 "
+type "INPUT X,Y\r"
+wait console "110 "
+type "PRINT SQR(X^2+Y^2)\r"
+wait console "120 "
+key c+ctrl
+wait console "^C\r\n"
+wait "OK\r\n"
+type "LIST\r"
+wait "100 INPUT X,Y\r\n110 PRINT SQR(X^2+Y^2)\r\nOK\r\n"

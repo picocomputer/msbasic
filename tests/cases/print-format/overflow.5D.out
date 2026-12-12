@@ -1,0 +1,17 @@
+Overflow
+ 1.701412E+38 
+Ok
+Overflow
+ 1.701411834604692D+38 
+Ok
+Overflow
+-1.701412E+38 
+Ok
+Overflow
+ 1.701412E+38 
+Ok
+BEFORE
+Overflow
+ 1.701412E+38 
+AFTER
+Ok

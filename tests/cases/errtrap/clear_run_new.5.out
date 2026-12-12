@@ -1,0 +1,29 @@
+Ok
+AFTER RUN: ERR 0 ERL 20 
+Ok
+Ok
+ERR 0 ERL 65535 
+Ok
+TRAPPED 98 
+AFTER CLEAR: ERR 98 ERL 0 
+Division by zero
+Ok
+TRAPPED 98 
+Ok
+TRAPPED 11 
+Ok
+Division by zero
+Ok
+TRAPPED 98 
+Ok
+TRAPPED 98 
+Ok
+ 0  10 
+Ok
+FIELD overflow
+Ok
+Ok
+ 50  0 
+Ok
+Division by zero
+Ok

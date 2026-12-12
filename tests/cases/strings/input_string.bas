@@ -1,0 +1,13 @@
+10 INPUT A$
+20 PRINT "<";A$;">";LEN(A$)
+30 INPUT B$,C$
+40 PRINT "<";B$;"><";C$;">"
+50 INPUT D$
+60 PRINT "<";D$;">"
+70 INPUT E$
+80 PRINT "<";E$;">";LEN(E$)
+RUN
+  HELLO WORLD  
+ONE,TWO
+"QUOTED, WITH COMMA"
+

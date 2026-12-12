@@ -1,0 +1,20 @@
+TINY 0  0 
+OK
+NEG TINY 0 
+OK
+EXP 0 
+OK
+POW 0  0  0  5.877472E-39  0  0 
+OK
+POW BIG
+?OVERFLOW ERROR
+OK
+ 0  0 
+ 0 
+OK
+OK
+ 0 
+ 0 
+ 0 
+ 0 
+OK

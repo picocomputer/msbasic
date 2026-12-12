@@ -1,13 +1,138 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
+; "ON ERROR GOTO" STATEMENT (GW-BASIC's ONGOTO). "GO TO" is taken too.
+; A line sets the trap: its address less 1, a TXTPTR for NEWSTT, so a
+; missing line is an error now. 0 clears it, and in a handler stops with
+; the error that ran the handler.
+; ----------------------------------------------------------------------------
+ON_ERROR:
+        jsr     CHRGET
+        cmp     #TOKEN_GO
+        bne     @goto
+        jsr     go_word
+@goto:
+        cmp     #TOKEN_GOTO
+        jne     SYNERR
+        jsr     CHRGET
+        jsr     LINGET
+        lda     LINNUM
+        ora     LINNUM+1
+        beq     @off
+        jsr     FNDLIN
+        bcc     JUNDERR
+        lda     LOWTR           ; C=1
+        sbc     #$01
+        sta     TRAPPTR
+        lda     LOWTR+1
+        sbc     #$00
+        sta     TRAPPTR+1
+        rts
+@off:
+        stz     TRAPPTR+1
+        bit     ONEFLG
+        bpl     @rts
+        ldx     ERRNUM
+        jmp     ERRESM
+@rts:
+        rts
+JUNDERR:
+        jmp     UNDERR
+
+; ----------------------------------------------------------------------------
+; "RESUME" STATEMENT (GW-BASIC's RESUME): only in a handler. ERR goes
+; back to 0.
+;   RESUME, RESUME 0   run the failing statement again
+;   RESUME NEXT        go on after it
+;   RESUME line        go on at the line
+; Outside a handler, as GW-BASIC 3.23: the trap goes off (ON ERROR GOTO
+; 0), then RESUME without error, which is therefore never trapped, and
+; the trap stays off.
+; ----------------------------------------------------------------------------
+RESUME:
+        bit     ONEFLG
+        bmi     @ok
+        stz     TRAPPTR+1
+        ldx     #ERR_RESUMEWO
+        jmp     ERROR
+@ok:
+        stz     ERRNUM
+        cmp     #TOKEN_NEXT
+        beq     @next
+        jsr     CHRGOT
+        jsr     LINGET
+        jsr     CHRGOT
+        bne     JSYNERR
+        lda     LINNUM
+        ora     LINNUM+1
+        beq     @again
+        jsr     GOTO_LINNUM     ; a missing line is fatal: still in the
+        stz     ONEFLG          ; handler, so it can't loop
+        rts
+@next:
+        jsr     CHRGET
+        bne     JSYNERR
+        jsr     @again
+        ; ERRTXT is at the ":" or the line's end before the statement;
+        ; a line's end is followed by its link and number. After a
+        ; statement, junk is a statement of its own, and ERRTXT is at it
+        ; (a Syntax error at NEWSTT): from there, so a line number's 2
+        ; bytes in it are stepped over.
+        ldy     #$01
+        lda     (TXTPTR)
+        cmp     #':'
+        beq     @skip
+        dey
+        tax
+        bne     @skip
+        ldy     #$05
+@skip:
+        jsr     ADDON
+        jmp     DATA            ; to the end of the statement
+@again:
+        stz     ONEFLG
+        lda     ERRTXT
+        sta     TXTPTR
+        lda     ERRTXT+1
+        sta     TXTPTR+1
+        lda     ERRLIN          ; as GW-BASIC: CURLIN = ERL
+        sta     CURLIN
+        lda     ERRLIN+1
+        sta     CURLIN+1
+        rts
+JSYNERR:
+        jmp     SYNERR
+
+; ----------------------------------------------------------------------------
+; "ERROR" STATEMENT: raise error n. Dialect 5 takes 1 to 255, as
+; GW-BASIC's ERRORS does; dialect 4 0 to 255, as the Altair BASIC 4.0
+; manual has it ("less than zero or greater than 255 ... ILLEGAL
+; FUNCTION CALL").
+; ----------------------------------------------------------------------------
+ERRSTMT:
+        jsr     GETBYT
+        bne     @rts            ; not the end: NEWSTT finds the junk
+.if DIALECT = 5
+        txa
+        bne     :+
+        jmp     IQERR
+:
+.endif
+        jmp     ERROR
+@rts:
+        rts
+
+
+; ----------------------------------------------------------------------------
 ; "RUN" COMMAND
 ; ----------------------------------------------------------------------------
 RUN:
         bne     L27CF
         jmp     SETPTRS
 L27CF:
-        jcs     RUNFILE         ; not a line number, so a file name
+        jcc     SYNERR          ; digits kept as typed: no line number
+        cmp     #LINCON
+        jne     RUNFILE         ; not a line number, so a file name
         jsr     CLEARC
         jmp     L27E9
 
@@ -43,7 +168,13 @@ L27E9:
 ; ALSO USED BY "RUN" AND "GOSUB"
 ; ----------------------------------------------------------------------------
 GOTO:
+        cmp     #LINCON         ; no line number after GOTO or GOSUB, or
+        jne     SYNERR          ; in ON's chosen place, is a Syntax error,
+                                ; as GW-BASIC's GOTO2 (GWMAIN.ASM 2098-
+                                ; 2106), in both dialects (decision "GOTO
+                                ; with no line number")
         jsr     LINGET
+GOTO_LINNUM:
         jsr     REMN
         lda     CURLIN+1
         cmp     LINNUM+1
@@ -60,7 +191,13 @@ L2809:
         ldx     #>(__TXTTAB_START__+1)
 L280D:
         jsr     FL1
-        bcc     UNDERR
+        bcs     @found
+        jsr     FNDLIN          ; not after this line: search again from
+        bcc     UNDERR          ; the start, as GW-BASIC's GOTO does
+                                ; (GWMAIN.ASM 2120-2133), since CURLIN
+                                ; in a FOR or GOSUB frame is stale after
+                                ; RENUM
+@found:
         lda     LOWTRX
         sbc     #$01
         sta     TXTPTR
@@ -74,7 +211,9 @@ L281E:
 ; "POP" AND "RETURN" STATEMENTS
 ; ----------------------------------------------------------------------------
 POP:
-        bne     L281E
+.if DIALECT = 4
+        bne     L281E           ; RETURN, nothing after it
+.endif
         lda     #$FF
         sta     FORPNT+1 ; bugfix, wrong in AppleSoft II
         jsr     GTFORPNT
@@ -91,6 +230,27 @@ SYNERR2:
         jmp     SYNERR
 ; ----------------------------------------------------------------------------
 RETURN:
+.if DIALECT = 5
+        ; RETURN line, as GW-BASIC's RETURN (GWMAIN.ASM 2154-2210): the
+        ; GOSUB frame goes, with any FOR frames above it, as for RETURN,
+        ; then GOTO line, in the RETURN's line. They are gone for good:
+        ; after a trapped error in the GOTO (no such line), a RETURN is
+        ; RETURN without GOSUB, as GW-BASIC 3.23 has it.
+        jsr     CHRGOT
+        beq     @plain
+        pla
+        pla
+        pla
+        pla
+        pla
+        tsx                     ; less the return to NEWSTT
+        inx
+        inx
+        stx     SAVSTK
+        jsr     CHRGOT
+        jmp     GOTO
+@plain:
+.endif
         pla
         pla
         sta     CURLIN
@@ -122,7 +282,8 @@ L2852:
         rts
 
 ; ----------------------------------------------------------------------------
-; SCAN AHEAD TO NEXT ":" OR EOL
+; SCAN AHEAD TO NEXT ":" OR EOL, OUTSIDE QUOTES; A LINE NUMBER'S 2
+; BYTES (LINCON) ARE STEPPED OVER. Y = THE OFFSET OF THE ":" OR THE 0.
 ; ----------------------------------------------------------------------------
 DATAN:
         ldx     #$3A
@@ -144,35 +305,145 @@ L2866:
         beq     L2852
         iny
         cmp     #$22
-        bne     L2866; new: cont is faster
         beq     L285E
+        cmp     #' '            ; over a number's bytes (REM's and a
+        bcs     L2866           ; string's text hold no code byte)
+        jsr     cn_skip
+        bra     L2866
 
 ; ----------------------------------------------------------------------------
 ; "IF" STATEMENT
+;
+; IF c THEN line|statements [ELSE line|statements], IF c GOTO line [ELSE
+; ...] (Altair 4.0 manual, IF...THEN...ELSE; GW-BASIC's IFS, GWMAIN.ASM
+; 2578-2632). A comma may stand before THEN or GOTO (IF X, THEN). The
+; cruncher puts a hidden ":" before each ELSE, so an ELSE reached by
+; running the THEN clause starts a statement, and that statement skips
+; the rest of the line, as REM (GW-BASIC's ELSES).
 ; ----------------------------------------------------------------------------
 IF:
-        jsr     FRMEVL
+        jsr     FRMTYP
         jsr     CHRGOT
-        cmp     #TOKEN_GOTO
-        beq     L2884
+        cmp     #','
+        bne     :+
+        jsr     CHRGET
+:       cmp     #TOKEN_GOTO             ; IF c GOTO: the GOTO runs as the
+        beq     L2884                   ; clause, so a line number must
+        cmp     #TOKEN_GO               ; follow it (decision "IF c GOTO
+        bne     L287F                   ; followed by a statement"). GO
+        jsr     go_peek                 ; TO, not GO SUB (GW-BASIC crunches
+        cmp     #TOKEN_GOTO             ; GO SUB to GOSUB, which IF does
+        beq     L2884                   ; not take)
+        jmp     SYNERR
+L287F:
         lda     #TOKEN_THEN
         jsr     SYNCHR
 L2884:
-        lda     FAC
-        bne     L288D
+        jsr     CHKNUM          ; a string condition is Type mismatch, after
+                                ; THEN is checked (GW-BASIC's IFS calls
+                                ; VSIGN, GWMAIN.ASM 2587-2592; VSIGN,
+                                ; MATH1.ASM 2658-2660). Both dialects:
+                                ; VSIGN's type dispatch came with the
+                                ; integer type of Extended 4.x (IF A%),
+                                ; and Altair 4.x has TYPE MISMATCH; the
+                                ; 6502 source, from the 8K BASIC with
+                                ; one number type, takes a string
+        lda     VALTYP
+        cmp     #VT_INT
+        bne     :+
+        lda     FAC_LAST-1      ; an integer: true when not 0
+        ora     FAC_LAST
+        bra     :++
+:       lda     FAC
+:       bne     L288D
 
 ; ----------------------------------------------------------------------------
-; "REM" STATEMENT, OR FALSE "IF" STATEMENT
+; FALSE "IF": ON AFTER THE ELSE THAT MATCHES THIS IF, OR THE NEXT LINE.
+; Each ELSE matches the closest IF before it that has none (GW-BASIC's
+; FALSIF): every IF passed on the way needs an ELSE of its own. The
+; search looks at the start of each statement for ELSE (behind its
+; hidden ":"), counts IFs, steps over a function's second byte and a
+; number's bytes (cn_skip), and never looks inside quotes, a remark or
+; DATA's items, which hold bytes as typed.
+; ----------------------------------------------------------------------------
+        ldx     #$01            ; the ELSEs to pass, the last one ours
+        ldy     #$00
+@scan:  lda     (TXTPTR),y
+        beq     @eol
+        iny
+        jsr     cn_skip
+        cmp     #':'
+        beq     @colon
+        cmp     #'"'
+        beq     @quote
+        cmp     #$FF
+        beq     @fn
+        cmp     #TOKEN_IF
+        beq     @if
+        cmp     #TOKEN_DATA
+        beq     @data
+        cmp     #TOKEN_REM
+        beq     @rem
+        cmp     #TOKEN_SQUOTE
+        bne     @scan
+@rem:   lda     (TXTPTR),y      ; the rest of the line
+        beq     @eol
+        iny
+        bra     @rem
+@fn:    iny
+        bra     @scan
+@if:    inx
+        bra     @scan
+@quote: lda     (TXTPTR),y
+        beq     @eol
+        iny
+        cmp     #'"'
+        bne     @quote
+        bra     @scan
+@data:  lda     (TXTPTR),y      ; to the ":" that ends DATA
+        beq     @eol
+        iny
+        cmp     #':'
+        beq     @colon
+        cmp     #'"'
+        bne     @data
+@dq:    lda     (TXTPTR),y
+        beq     @eol
+        iny
+        cmp     #'"'
+        bne     @dq
+        bra     @data
+@colon: lda     (TXTPTR),y
+        cmp     #TOKEN_ELSE
+        bne     @scan
+        dex
+        beq     @else
+        iny
+        bra     @scan
+@else:  jsr     ADDON           ; at the ELSE
+        jsr     CHRGET
+        bra     L2890
+@eol:   jmp     ADDON           ; at the line's end
+
+; ----------------------------------------------------------------------------
+; "REM" STATEMENT, AND "ELSE" REACHED BY RUNNING A THEN CLAUSE
 ; ----------------------------------------------------------------------------
 REM:
         jsr     REMN
-        beq     ADDON
+        jmp     ADDON
+; THE CLAUSE TO RUN: A LINE NUMBER, STATEMENTS, OR NOTHING (THEN :)
 L288D:
         jsr     CHRGOT
-        bcs     L2895
-        jmp     GOTO
+L2890:
+        beq     L2896                   ; ":" or the end
+        bcc     L2894                   ; digits kept as typed (GOTO's
+        cmp     #LINCON                 ; Syntax error), or a line number
+        bne     L2895
+L2894:  jmp     GOTO
 L2895:
         jmp     EXECUTE_STATEMENT
+L2896:
+        rts
 
 ; ----------------------------------------------------------------------------
 ; "ON" STATEMENT
@@ -181,13 +452,18 @@ L2895:
 ; ON <EXP> GOSUB <LIST>
 ; ----------------------------------------------------------------------------
 ON:
+        cmp     #TOKEN_ERROR
+        jeq     ON_ERROR
         jsr     GETBYT
-        pha
+        cmp     #TOKEN_GO               ; ON n GO TO, ON n GO SUB
+        bne     :+
+        jsr     go_word
+:       pha
         cmp     #TOKEN_GOSUB
         beq     L28A4
 L28A0:
         cmp     #TOKEN_GOTO
-        bne     SYNERR2
+        jne     SYNERR
 L28A4:
         dec     FAC_LAST
         bne     L28AC
@@ -201,3 +477,4 @@ L28AC:
         pla
 L28B7:
         rts
+

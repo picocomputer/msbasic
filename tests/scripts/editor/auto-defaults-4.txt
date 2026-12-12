@@ -1,0 +1,35 @@
+# Dialect 4: AUTO's start line and increment both default to 10 (Altair
+# 4.0 manual; owner decision for the increment before any AUTO): AUTO n,
+# with no AUTO before it counts by 10, AUTO ,20 starts at 10, and AUTO,
+# starts at 10 with the increment last used.
+wait "Ok\r\n"
+type "NEW DIALECT 4S\r"
+wait "BYTES FREE\r\n"
+wait "OK\r\n"
+type "AUTO 500,\r"
+wait console "500 "
+type "REM 500\r"
+wait console "510 "
+key c+ctrl
+wait console "^C\r\n"
+wait "OK\r\n"
+type "AUTO ,20\r"
+wait console "10 "
+type "REM 10\r"
+wait console "30 "
+type "REM 30\r"
+wait console "50 "
+key c+ctrl
+wait console "^C\r\n"
+wait "OK\r\n"
+type "AUTO,\r"
+wait console "10*"
+type "\r"
+wait console "30*"
+type "\r"
+wait console "50 "
+key c+ctrl
+wait console "^C\r\n"
+wait "OK\r\n"
+type "LIST\r"
+wait "10 REM 10\r\n30 REM 30\r\n500 REM 500\r\nOK\r\n"

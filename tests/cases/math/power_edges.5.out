@@ -1,0 +1,20 @@
+TINY 0  0 
+Ok
+NEG BASE INT-.5 -27  1 
+Ok
+ZERO BASE 0  0 Division by zero
+ 1.701412E+38 
+Ok
+ONE EXP 7 -7 
+Ok
+Overflow
+ 1.701412E+38 
+Ok
+Overflow
+ 1.701412E+38 
+Ok
+Illegal function call
+Ok
+BEFORE
+Illegal function call in 30
+Ok

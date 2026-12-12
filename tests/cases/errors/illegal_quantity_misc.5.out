@@ -1,0 +1,30 @@
+TAB(256)
+               
+Ok
+SPC(256)
+                
+Ok
+ON -1
+Illegal function call
+Ok
+ON 256
+Illegal function call
+Ok
+POKE VALUE
+Illegal function call
+Ok
+POKE ADDRESS
+Overflow
+Ok
+PEEK ADDRESS
+Overflow
+Ok
+ARRAY -1
+Illegal function call
+Ok
+DIM -1
+Illegal function call
+Ok
+ON 0
+FELL THROUGH
+Ok

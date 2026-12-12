@@ -1,0 +1,10 @@
+A$="HELLO"
+MID$(A$,1,1)="J"
+LEFT$(A$,1)="J"
+PRINT A$
+PRINT INSTR(A$,"L")
+PRINT STRING$(3,"A")
+PRINT "<";SPACE$(3);">"
+10 DEF FNB$(X)="A"
+20 PRINT FNB$(1)
+RUN

@@ -1,0 +1,86 @@
+OK
+OK
+                    WORD SEARCH PUZZLE
+                    CREATIVE COMPUTING
+                  MORRISTOWN, NEW JERSEY
+
+
+
+  THIS PROGRAM IS A WORD SEARCH PUZZLE GENERATOR!!
+THE PROGRAM TAKES A SET OF INPUT STRINGS, PURGES ALL
+NON-ALPHABETIC CHARACTERS OUT OF THEM, AND INCORPORATES
+THEM INTO A WORD SEARCH PUZZLE.
+
+  IN THE COURSE OF MAKING THE PUZZLE, THE MACHINE MAY
+FIND THAT IT CAN'T PUT A PARTICULAR WORD ANYWHERE, AND
+SO WILL ASK YOU IF IT SHOULD START THE WHOLE PUZZLE
+OVER. IF YOU DON'T WANT IT TO START OVER, TYPING 'NO'
+WILL THROW AWAY THAT PARTICULAR WORD.  IF THIS PERSISTS,
+TRY EITHER GIVING LESS WORDS OR BIGGER PUZZLE DIMENSIONS!
+
+
+HOW MANY COLUMNS DOES YOUR PRINTER HAVE? DO YOU WANT A SOLUTION PRINTOUT? WHAT IS TO BE THE WIDTH OF THE PUZZLE? THE LENGTH? WHAT IS THE MAXIMUM NUMBER OF WORDS IN THE PUZZLE? 
+NOW ENTER A HEADING THAT WILL BE PRINTED OVER THE PUZZLE:
+( 41 CHARACTERS MAXIMUM! )
+? OK . . . ENTER A WORD AT EACH QUESTION MARK.
+TO REDO THE PREVIOUS WORD, TYPE A HYPHEN (-).
+WHEN YOU RUN OUT OF WORDS, TYPE A PERIOD (.).
+? -apple-
+? -banana-
+? REDO banana. . .
+? -banana-
+? -cherry-
+? -cherry-
+YOU ENTERED THAT ONE ALREADY. TRY ANOTHER:
+? -grape-
+? NOW LET ME PONDER THIS......
+HOW MANY COPIES OF THIS PUZZLE DO YOU WANT? FOR EACH COPY, HIT RETURN TO BEGIN PRINTING...
+? 
+
+
+             PUZZLE OF FRUIT
+
+
+          A N A N A B K Y Y A 
+          J O T S I M R V M Q 
+          E P A R G R X M X A 
+          C G L C E N U D A V 
+          X J N H K W K P T A 
+          J P C K K A P D X E 
+          S H L T B L S Z A J 
+          H V L Q E K X D M Q 
+
+
+FIND THESE HIDDEN WORDS IN THE ABOVE PUZZLE:
+
+apple         banana        cherry        
+grape         
+
+
+
+? 
+
+
+         HERE IS THE ANSWER KEY:
+
+
+          A N A N A B . Y . . 
+          . . . . . . R . . . 
+          E P A R G R . . . . 
+          . . . . E . . . A . 
+          . . . H . . . P . . 
+          . . C . . . P . . . 
+          . . . . . L . . . . 
+          . . . . E . . . . . 
+
+
+FIND THESE HIDDEN WORDS IN THE ABOVE PUZZLE:
+
+apple         banana        cherry        
+grape         
+
+
+
+
+
+OK

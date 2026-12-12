@@ -1,0 +1,84 @@
+OK
+                            MAGIC SQUARE
+               CREATIVE COMPUTING  MORRISTOWN NEW JERSEY
+
+
+
+GAME OF MAGIC SQUARE
+
+PLAYERS ALTERNATLEY CHOOSE AN INTEGER (1 TO 9)
+THAT HAS NOT BEEN PREVIOUSLY USED AND PLACE IT
+IN ANY UNFILLED CELL OF A TIC-TAC-TOE BOARD.
+THE GOAL IS TO MAKE THE SUM OF EACH ROW, COLUMN,
+AND DIAGONAL EQUAL TO 15.
+
+THAT PLAYER LOSES WHO FIRST MAKES THE SUM OF THE
+THREE FIGURES IN ANY ROW, COLUMN, OR DIAGONAL
+SOMETHING OTHER THAN 15.
+
+A TIE GAME DRAWS A MAGIC SQUARE!!
+
+THE COMPUTER WILL ASK YOU ON EACH MOVE WHICH
+CELL YOU WISH TO OCCUPY, AND THE NUMBER YOU WISH
+LIKE '3,7' IF YOU WISHED TO PUT A 7 IN CELL 3.
+
+HERE ARE THE CELL NUMBERS:
+
+1 2 3
+4 5 6
+7 8 9
+
+INPUT YOUR MOVE -- CELL AND NUMBER? 
+ 0             0             0 
+ 0             5             0 
+ 0             0             0 
+
+I MOVE TO CELL  1  WITH A  1 
+
+ 1             0             0 
+ 0             5             0 
+ 0             0             0 
+
+
+INPUT YOUR MOVE -- CELL AND NUMBER? ILLEGAL MOVE ... AGAIN
+
+INPUT YOUR MOVE -- CELL AND NUMBER? 
+ 1             0             0 
+ 0             5             0 
+ 0             0             9 
+
+I MOVE TO CELL  2  WITH A  2 
+
+ 1             2             0 
+ 0             5             0 
+ 0             0             9 
+
+
+INPUT YOUR MOVE -- CELL AND NUMBER? 
+ 1             2             0 
+ 0             5             0 
+ 0             8             9 
+
+I MOVE TO CELL  4  WITH A  3 
+
+ 1             2             0 
+ 3             5             0 
+ 0             8             9 
+
+
+INPUT YOUR MOVE -- CELL AND NUMBER? 
+ 1             2             0 
+ 3             5             7 
+ 0             8             9 
+
+I MOVE TO CELL  7  WITH A  6 
+
+ 1             2             0 
+ 3             5             7 
+ 6             8             9 
+
+I LOSE -- YOU WIN!!
+
+LET'S PLAY AGAIN. . .
+
+INPUT YOUR MOVE -- CELL AND NUMBER? ?R

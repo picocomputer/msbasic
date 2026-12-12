@@ -1,42 +1,90 @@
+; The keywords and their tokens (macros.s has the layout and the
+; rules). Token numbers live only in memory: SAVE writes text, so each
+; build numbers its own. The tokenizer takes the first name that
+; matches, so a keyword comes before any shorter keyword that begins it
+; (kw_order checks).
+
         init_token_tables
 
+; Statements: one-byte tokens with an address, $80 up.
         keyword_rts "END", END
-        keyword_rts "FOR", FOR
-        keyword_rts "NEXT", NEXT
-        keyword_rts "DATA", DATA
-        keyword_rts "INPUT#", INPUTH
-        keyword_rts "INPUT", INPUT
+        keyword_rts "FOR", FOR, TOKEN_FOR       ; also marks a FOR frame
+        keyword_rts "NEXT", NEXT, TOKEN_NEXT
+        keyword_rts "DATA", DATA, TOKEN_DATA
+        keyword_rts "INPUT", INPUT, TOKEN_INPUT
         keyword_rts "DIM", DIM
         keyword_rts "READ", READ
         keyword_rts "LET", LET
         keyword_rts "GOTO", GOTO, TOKEN_GOTO
-        keyword_rts "RUN", RUN
-        keyword_rts "IF", IF
-        keyword_rts "RESTORE", RESTORE
+        keyword_rts "RUN", RUN, TOKEN_RUN
+        keyword_rts "IF", IF, TOKEN_IF
+        keyword_rts "RESTORE", RESTORE, TOKEN_RESTORE
         keyword_rts "GOSUB", GOSUB, TOKEN_GOSUB
-        keyword_rts "RETURN", POP
+        keyword_rts "RETURN", POP, TOKEN_RETURN
         keyword_rts "REM", REM, TOKEN_REM
         keyword_rts "STOP", STOP
         keyword_rts "ON", ON
         keyword_rts "WAIT", WAIT
         keyword_rts "LOAD", LOAD
         keyword_rts "SAVE", SAVE
+        ; DEFDBL is a Syntax error in the S builds, which have no doubles.
+        keyword_rts "DEFINT", DEFINT
+        keyword_rts "DEFSNG", DEFSNG
+        keyword_rts "DEFSTR", DEFSTR
+.if DOUBLES
+        keyword_rts "DEFDBL", DEFDBL
+.else
+        keyword_rts "DEFDBL", SYNERR
+.endif
         keyword_rts "DEF", DEF
         keyword_rts "POKE", POKE
-        keyword_rts "PRINT#", PRINTH
         keyword_rts "PRINT", PRINT, TOKEN_PRINT
-        keyword_rts "CONT", CONT
-        keyword_rts "LIST", LIST
+        keyword_rts "LIST", LIST, TOKEN_LIST
         keyword_rts "CLEAR", CLEAR
-        keyword_rts "CMD", CMD
         keyword_rts "OPEN", OPEN
         keyword_rts "CLOSE", CLOSE
         keyword_rts "GET", GET
         keyword_rts "NEW", NEW
-        keyword_rts "CAPS", CAPS
+        keyword_rts "ERROR", ERRSTMT, TOKEN_ERROR
+        keyword_rts "RESUME", RESUME, TOKEN_RESUME
+        ; Files (see file.s).
+        keyword_rts "LINE", LINE
+        keyword_rts "RESET", RESET
+        keyword_rts "WRITE", WRITE
+        keyword_rts "FIELD", FIELD
+        keyword_rts "LSET", LSET
+        keyword_rts "RSET", RSET
+        keyword_rts "PUT", PUT
+        keyword_rts "KILL", KILL
+        keyword_rts "NAME", NAME
+        keyword_rts "FILES", FILES
+        keyword_rts "CHDIR", CHDIR
+        keyword_rts "MKDIR", MKDIR
+        keyword_rts "RMDIR", RMDIR
+        ; ELSE and ' are stored with a hidden ":" before them, as GW-
+        ; BASIC's cruncher does, so each ends the statement before it;
+        ; LIST leaves the ":" out. The rest of a line after ' is copied
+        ; as it was typed, as after REM.
+        keyword_rts "ELSE", REM, TOKEN_ELSE
+        keyword_rts "'", REM, TOKEN_SQUOTE
+        keyword_rts "TRON", TRON
+        keyword_rts "TROFF", TROFF
+        keyword_rts "SWAP", SWAP
+        keyword_rts "ERASE", ERASE
+        ; Program commands (typed.s): statements, in a program too, as
+        ; GW-BASIC 3.23 has them (decision 151 item 12).
+        keyword_rts "AUTO", AUTO, TOKEN_AUTO
+        keyword_rts "RENUM", RENUM, TOKEN_RENUM
+        keyword_rts "DELETE", DELETE, TOKEN_DELETE
+        keyword_rts "CONT", CONT
+        keyword_rts "MERGE", MERGE
+.if DIALECT = 5
+        keyword_rts "RANDOMIZE", RANDOMIZE      ; came with BASIC-80 5.0
+.endif
 
-        count_tokens
-
+; Syntax words and operators: one-byte tokens with no address. The run
+; from + to < is FRMEVL's: + - * / ^ AND OR XOR EQV IMP MOD \ take
+; MATHTBL's entries in order, and > = < follow.
         keyword "TAB(", TOKEN_TAB
         keyword "TO", TOKEN_TO
         keyword "FN", TOKEN_FN
@@ -51,53 +99,90 @@
         keyword "^"
         keyword "AND"
         keyword "OR"
+        keyword "XOR"
+        keyword "EQV"
+        keyword "IMP"
+        keyword "MOD"
+        keyword "\", TOKEN_BACKSLASH
         keyword ">", TOKEN_GREATER
         keyword "=", TOKEN_EQUAL
-        keyword "<"
+        keyword "<", TOKEN_LESS
+        keyword "USING", TOKEN_USING
+        keyword "GO", TOKEN_GO                  ; GO TO and GO SUB
+        .assert TOKEN_GREATER = TOKEN_BACKSLASH + 1, error, "FRMEVL: > follows the backslash"
+        .assert TOKEN_BACKSLASH - TOKEN_PLUS = 11, error, "FRMEVL: + - * / ^ AND OR XOR EQV IMP MOD backslash"
 
-        .segment "VECTORS"
-UNFNC:
+; Functions: $FF, then a token byte from $80. UNARY reads one argument
+; in parentheses up to LEFT$, a string and a number from LEFT$ to MID$.
+; In the D builds UNARY gives a double argument as it is to INT up to
+; ATN, the nearest single to CSNG and MKS$, and to the rest from SGN
+; a single rounded to odd (FRCSNGI): keep the groups together. An
+; integer argument is made a single for CDBL up to MKS$, and given as it
+; is to INT, ABS, FIX and the rest (eval.s, L2DF4). CDBL,
+; MKD$ and CVD are a Syntax error in the S builds, which have no
+; doubles, so a type-in that uses them stops.
+        keyword_fn "INT", INT_FN, TOKEN_FN1
+        keyword_fn "ABS", ABS
+        keyword_fn "FIX", FIX_FN
+.if DOUBLES
+        keyword_fn "CDBL", CDBL_FN, TOKEN_CDBL
+.else
+        keyword_fn "CDBL", SYNERR, TOKEN_CDBL
+.endif
+        keyword_fn "STR$", STR
+.if DOUBLES
+        keyword_fn "MKD$", MKD_FN
+.else
+        keyword_fn "MKD$", SYNERR
+.endif
+        keyword_fn "SQR", SQR
+        keyword_fn "LOG", LOG
+        keyword_fn "EXP", EXP
+        keyword_fn "COS", COS
+        keyword_fn "SIN", SIN
+        keyword_fn "TAN", TAN
+        keyword_fn "ATN", ATN
+        keyword_fn "CSNG", CSNG_FN, TOKEN_CSNG
+        keyword_fn "MKS$", MKS_FN
+        keyword_fn "SGN", SGN, TOKEN_SGN
+        keyword_fn "FRE", FRE
+        keyword_fn "POS", POS
+        keyword_fn "PEEK", PEEK
+        keyword_fn "LEN", LEN, TOKEN_LEN
+        keyword_fn "VAL", VAL
+        keyword_fn "ASC", ASC
+        keyword_fn "CHR$", CHRSTR
+        keyword_fn "EOF", EOF_FN
+        keyword_fn "LOC", LOC_FN
+        keyword_fn "LOF", LOF_FN
+        keyword_fn "MKI$", MKI_FN
+        keyword_fn "CVI", CVI_FN
+        keyword_fn "CVS", CVS_FN
+.if DOUBLES
+        keyword_fn "CVD", CVD_FN
+.else
+        keyword_fn "CVD", SYNERR
+.endif
+        keyword_fn "CINT", CINT_FN
+        keyword_fn "HEX$", HEX_FN
+        keyword_fn "OCT$", OCT_FN
+        keyword_fn "SPACE$", SPACE_FN
+        keyword_fn "LEFT$", LEFTSTR, TOKEN_LEFTSTR
+        keyword_fn "RIGHT$", RIGHTSTR
+        keyword_fn "MID$", MIDSTR, TOKEN_MIDSTR
+        ; From INSTR on, a function reads its own arguments: UNARY jumps
+        ; to it with A the character after the name. RND may have none
+        ; (decision "Remaining questions settled by the split rule").
+        keyword_fn "INSTR", INSTR_FN, TOKEN_INSTR
+        keyword_fn "STRING$", STRING_FN
+        keyword_fn "RND", RND_FN
+        ; ERR and ERL are read like variables, not called like the
+        ; functions above (FRM_ELEMENT).
+        keyword_var "ERR", TOKEN_ERR
+        keyword_var "ERL", TOKEN_ERL
 
-        keyword_addr "SGN", SGN, TOKEN_SGN
-        keyword_addr "INT", INT
-        keyword_addr "ABS", ABS
-        keyword_addr "FRE", FRE
-        keyword_addr "POS", POS
-        keyword_addr "SQR", SQR
-        keyword_addr "RND", RND
-        keyword_addr "LOG", LOG
-        keyword_addr "EXP", EXP
-        keyword_addr "COS", COS
-        keyword_addr "SIN", SIN
-        keyword_addr "TAN", TAN
-        keyword_addr "ATN", ATN
-        keyword_addr "PEEK", PEEK
-        keyword_addr "LEN", LEN
-        keyword_addr "STR$", STR
-        keyword_addr "VAL", VAL
-        keyword_addr "ASC", ASC
-        keyword_addr "CHR$", CHRSTR
-        keyword_addr "CLOCK", CLOCK_FN
-        keyword_addr "TIME$", TIMESTR_FN
-        keyword_addr "LEFT$", LEFTSTR, TOKEN_LEFTSTR
-        keyword_addr "RIGHT$", RIGHTSTR
-        keyword_addr "MID$", MIDSTR
-
-        keyword "GO", TOKEN_GO
-
-        .segment "KEYWORDS_A"
-TOKEN_NAME_TABLE_A_END:
-        .byte 0
-        .assert (TOKEN_NAME_TABLE_A_END - TOKEN_NAME_TABLE_A) < $100, error, "KEYWORDS_A byte overflow"
-        .segment "DUMMY_A"
-        .assert (* - DUMMY_A_START) <= 64, error, "KEYWORDS_A keyword count > 64"
-
-        .segment "KEYWORDS_B"
-TOKEN_NAME_TABLE_B_END:
-        .byte 0
-        .assert (TOKEN_NAME_TABLE_B_END - TOKEN_NAME_TABLE_B) < $100, error, "KEYWORDS_B byte overflow"
-        .segment "DUMMY_B"
-        .assert (* - DUMMY_B_START) <= 64, error, "KEYWORDS_B keyword count > 64"
+        end_token_tables
+        .assert TOKEN_FN1 = $80, error, "UNARY: INT is the first function"
 
 ; ============================================================
 ; Math operator dispatch table (used by FRMEVL).
@@ -107,23 +192,42 @@ TOKEN_NAME_TABLE_B_END:
 
         .segment "VECTORS"
 MATHTBL:
+        ; Precedences as GW-BASIC's OPTAB (GWDATA.ASM 266-286), the order
+        ; of the Altair 4.0 manual's table: ^ 127, unary - 125, * / 124,
+        ; \ 123, MOD 122, + - 121, relations 100, NOT 90, AND 80, OR 70,
+        ; XOR 60, EQV 50, IMP 40.
+        ; + - * / ^ see first whether both sides are integers, or a side
+        ; a double (eval.s).
         .byte $79
-        .word FADDT-1
+        .word op_add-1
         .byte $79
-        .word FSUBT-1
-        .byte $7B
-        .word FMULTT-1
-        .byte $7B
-        .word FDIVT-1
+        .word op_sub-1
+        .byte $7C
+        .word op_mul-1
+        .byte $7C
+        .word op_div-1
         .byte $7F
-        .word FPWRT-1
+        .word op_pwr-1
         .byte $50
         .word TAND-1
         .byte $46
         .word OR-1
+        .byte $3C
+        .word XOR_OP-1
+        .byte $32
+        .word EQV_OP-1
+        .byte $28
+        .word IMP_OP-1
+        .byte $7A
+        .word MOD_OP-1
+        .byte $7B
+        .word IDIV_OP-1
+MATH_NEG = * - MATHTBL
         .byte $7D
         .word NEGOP-1
+MATH_NOT = * - MATHTBL
         .byte $5A
         .word EQUOP-1
+MATH_REL = * - MATHTBL
         .byte $64
         .word RELOPS-1

@@ -1,0 +1,4 @@
+10 INPUT "THREE";A,B$,C
+20 PRINT A;"[";B$;"]";C
+RUN
+1,TWO,3

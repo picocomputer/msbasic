@@ -1,0 +1,21 @@
+Ok
+Ok
+[ 1 ][ 0 ][ 2 ][ 0 ]<EOF>
+Ok
+Ok
+[A][][B][][C]<EOF>
+Ok
+Ok
+[ 1 ][ 0 ][ 2 ]<EOF>
+Ok
+Ok
+[ 2 ][ 0 ]<EOF>
+Ok
+Ok
+[A]ERR 62 
+Ok
+Ok
+[ 1 ][ 0 ][ 2 ][ 0 ][ 3 ]<EOF>
+Ok
+{   }
+Ok

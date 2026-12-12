@@ -1,0 +1,22 @@
+1/0
+Division by zero
+Ok
+0/0
+Division by zero
+Ok
+INTEGER
+Division by zero
+Ok
+IN EXPRESSION
+Division by zero
+ 1.701412E+38 
+Ok
+ 5 
+ 10 
+Division by zero
+ 1.701412E+38 
+-10 
+-5 
+Ok
+-3 
+Ok

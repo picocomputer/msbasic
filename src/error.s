@@ -1,20 +1,53 @@
+; The error messages, one table for every dialect: GW-BASIC 3.23's numbers
+; and words, as ERROR n prints them there. Dialect 5 prints the words as
+; they are here. Dialect 4 prints them in upper case, the old way:
+; "?SYNTAX ERROR".
+; Only errors BASIC can raise, itself or from the OS (os_error's errno
+; table, file.s, with no exceptions), have words. Any other number is
+; "Unprintable error", as GW-BASIC prints for a number it has no words
+; for.
+
 init_error_table
 
-define_error ERR_NOFOR, "NEXT WITHOUT FOR"
-define_error ERR_SYNTAX, "SYNTAX"
-define_error ERR_NOGOSUB, "RETURN WITHOUT GOSUB"
-define_error ERR_NODATA, "OUT OF DATA"
-define_error ERR_ILLQTY, "ILLEGAL QUANTITY"
-define_error ERR_OVERFLOW, "OVERFLOW"
-define_error ERR_MEMFULL, "OUT OF MEMORY"
-define_error ERR_UNDEFSTAT, "UNDEF'D STATEMENT"
-define_error ERR_BADSUBS, "BAD SUBSCRIPT"
-define_error ERR_REDIMD, "REDIM'D ARRAY"
-define_error ERR_ZERODIV, "DIVISION BY ZERO"
-define_error ERR_ILLDIR, "ILLEGAL DIRECT"
-define_error ERR_BADTYPE, "TYPE MISMATCH"
-define_error ERR_STRLONG, "STRING TOO LONG"
-define_error ERR_BADDATA, "FILE DATA"
-define_error ERR_FRMCPX, "FORMULA TOO COMPLEX"
-define_error ERR_CANTCONT, "CAN'T CONTINUE"
-define_error ERR_UNDEFFN, "UNDEF'D FUNCTION"
+define_error ERR_NOFOR,       1, "NEXT without FOR"
+define_error ERR_SYNTAX,      2, "Syntax error"
+define_error ERR_NOGOSUB,     3, "RETURN without GOSUB"
+define_error ERR_NODATA,      4, "Out of DATA"
+define_error ERR_ILLQTY,      5, "Illegal function call"
+define_error ERR_OVERFLOW,    6, "Overflow"
+define_error ERR_MEMFULL,     7, "Out of memory"
+define_error ERR_UNDEFSTAT,   8, "Undefined line number"
+define_error ERR_BADSUBS,     9, "Subscript out of range"
+define_error ERR_REDIMD,     10, "Duplicate Definition"
+define_error ERR_ZERODIV,    11, "Division by zero"
+define_error ERR_ILLDIR,     12, "Illegal direct"
+define_error ERR_BADTYPE,    13, "Type mismatch"
+define_error ERR_STRSPACE,   14, "Out of string space"
+define_error ERR_STRLONG,    15, "String too long"
+define_error ERR_FRMCPX,     16, "String formula too complex"
+define_error ERR_CANTCONT,   17, "Can't continue"
+define_error ERR_UNDEFFN,    18, "Undefined user function"
+define_error ERR_NORESUME,   19, "No RESUME"
+define_error ERR_RESUMEWO,   20, "RESUME without error"
+define_error ERR_UNPRINT,    21, "Unprintable error"
+define_error ERR_MISSOP,     22, "Missing operand"
+define_error ERR_LBO,        23, "Line buffer overflow"
+define_error ERR_NONEXT,     26, "FOR Without NEXT"
+define_error ERR_FIELDOV,    50, "FIELD overflow"
+define_error ERR_BADFILENUM, 52, "Bad file number"
+define_error ERR_NOTFOUND,   53, "File not found"
+define_error ERR_BADMODE,    54, "Bad file mode"
+define_error ERR_FILEOPEN,   55, "File already open"
+define_error ERR_DEVIO,      57, "Device I/O Error"
+define_error ERR_FILEEXISTS, 58, "File already exists"
+define_error ERR_DISKFULL,   61, "Disk full"
+define_error ERR_INPAST,     62, "Input past end"
+define_error ERR_BADREC,     63, "Bad record number"
+define_error ERR_BADNAME,    64, "Bad file name"
+define_error ERR_DIRECTFILE, 66, "Direct statement in file"
+define_error ERR_TOOMANY,    67, "Too many files"
+define_error ERR_DEVUNAVAIL, 68, "Device Unavailable"
+define_error ERR_ACCESS,     75, "Path/File Access Error"
+define_error ERR_PATHNF,     76, "Path not found"
+
+end_error_table

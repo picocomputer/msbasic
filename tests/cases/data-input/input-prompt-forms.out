@@ -1,0 +1,11 @@
+A,B| 1 X
+C,D? | 2 Y
+? | 3 
+P?REDO FROM START
+P| 5 
+Q? ?REDO FROM START
+Q? | 6 
+R| 4 
+S? ?REDO FROM START
+S? | 7  8 
+OK

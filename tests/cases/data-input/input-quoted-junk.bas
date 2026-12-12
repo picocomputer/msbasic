@@ -1,0 +1,5 @@
+10 INPUT A$
+20 PRINT "[";A$;"]"
+RUN
+"AB"C
+"AB"

@@ -1,0 +1,23 @@
+ .5 ONE
+ 1.2 ONE
+ 1.9 TWO
+ 2.6 THREE
+ 3.3 THREE
+EXPR GOES TO THIRD
+Ok
+ .5 ONE
+ 1.2 ONE
+ 1.9 TWO
+ 2.6 THREE
+ 3.3 THREE
+EXPR GOES TO THIRD
+Ok
+.99 FELL THROUGH
+Ok
+Illegal function call
+Ok
+255.9 FELL THROUGH
+Ok
+Illegal function call
+Ok
+Ok

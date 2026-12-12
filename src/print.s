@@ -5,51 +5,188 @@
 ; — Z=1 means end-of-statement, $00 or ':').
 ; ----------------------------------------------------------
 PRINT:
-        beq CRDO                  ; bare PRINT → newline
+        jeq CRDO                  ; bare PRINT → newline
+        cmp #'#'                  ; PRINT # n, ... (file.s)
+        bne print_dispatch        ; (Z=0: not the end)
+        jsr file_out_open
+        jsr print_go
+        jmp io_restore
+print_go:
+        jeq CRDO                  ; end of statement → newline
 print_dispatch:
-        beq L29DD                 ; end of statement → exit
+        jeq L29DD                 ; end of statement → exit
         cmp #TOKEN_TAB
-        beq print_tab_or_spc
+        jeq print_tab_or_spc
         cmp #TOKEN_SPC
         clc                       ; carry clear flags SPC
-        beq print_tab_or_spc
+        jeq print_tab_or_spc
         cmp #','
-        beq print_comma
+        jeq print_comma
         cmp #';'
-        beq print_advance
+        jeq print_advance
+        cmp #TOKEN_USING          ; PRINT USING (using.s) ends the PRINT
+        jeq prinus
         jsr FRMEVL                ; evaluate expression
+        ldy #0                    ; a string: no columns after it
         bit VALTYP
-        bmi PRSTRING              ; type bit 7 set → string
-        jsr FOUT                  ; format number into string buffer
+        bmi @item                 ; type bit 7 set → string
+        jsr FOUTV                 ; format number into string buffer
         jsr STRLIT                ; load descriptor for FOUT result
-        jsr STRPRT
-        jsr OUTSP                 ; trailing space after a printed number
-        bra print_after_item
+        ; A number always gets a space after it, even when a comma
+        ; follows (GW-BASIC 3.23: "ABCDEFGHI";123,"X" puts X at column
+        ; 29, not 15), and the space counts in the fit check.
+        ldy #1
+@item:  phy
+        jsr FREFAC                ; A = length, INDEX = the bytes
+        ply
+        jsr print_fit
+        jsr strprt_a
+        lda pf_more
+        beq :+
+        jsr OUTSP                 ; the number's space
+:       jsr CHRGOT
+        jmp print_go
 
-PRSTRING:
-        jsr STRPRT
-print_after_item:
-        jsr CHRGOT
-        jmp PRINT
+; ----------------------------------------------------------
+; print_fit — before PRINT outputs an item, the A bytes at INDEX and
+; then Y more columns, start a new line if the item will not fit on
+; the rest of this one (GW-BASIC's check in PRINT, GIO86.ASM). Only
+; whole items move: nothing is split, and an item longer than the line
+; is printed whole for the terminal to wrap. No new line at column 0,
+; nor to a file. The columns are counted as OUTDO counts them, so an
+; escape sequence's bytes after the ESC count as columns, and a CR
+; inside the item goes back to column 0. Returns A = the length,
+; INDEX kept.
+; ----------------------------------------------------------
+print_fit:
+        sta pf_len
+        sty pf_more
+        jsr out_width
+        inc a
+        beq @done                 ; no limit: a file
+        ldx POSX
+        beq @done                 ; at column 0 already
+        ldy #0
+@byte:  cpy pf_len
+        beq @end
+        lda (INDEX),y
+        iny
+        cmp #CR
+        bne :+
+        ldx #0                    ; CR: back to column 0
+        bra @byte
+:       cmp #$09
+        bne :+
+        txa                       ; tab: to the next multiple of 8
+        ora #$07
+        tax
+        inx
+        beq @new                  ; past 255
+        bra @check
+:       cmp #$08
+        bne :+
+        txa                       ; backspace: back one, not past 0
+        beq @byte
+        dex
+        bra @byte
+:       cmp #$20
+        bcc @byte                 ; other control characters: none
+        inx
+        beq @new                  ; past 255
+@check: cpx pr_width
+        bcc @byte
+        beq @byte
+        bra @new                  ; past the width
+@end:   txa                       ; then the columns after it
+        clc
+        adc pf_more
+        bcs @new
+        cmp pr_width
+        bcc @done
+        beq @done
+@new:   jsr CRDO
+@done:  lda pf_len
+        rts
+
+pf_len:         .byte 0
+pf_more:        .byte 0
 
 print_advance:
         jsr CHRGET
         jmp print_dispatch
 
+; Commas: zones of 14 columns, as Altair BASIC 4.x and GW-BASIC have
+; them. From the last comma column on, a comma starts a new line instead
+; (GW-BASIC's COMPRT; Altair's NLPPOS). A file has no width: zones only.
 print_comma:
-        ; Tab to next 10-column field.
+        jsr out_width
+        inc a
+        beq @mod                  ; no limit
         lda POSX
-        sec
-:       sbc #$0A
+        cmp pr_comma
+        bcc @mod
+        jsr CRDO
+        jmp print_advance
+@mod:   lda POSX
+:       sec
+        sbc #14
         bcs :-
         eor #$FF
-        adc #$01                  ; A = 10 - (POSX mod 10), in [1..10]
+        inc a                     ; A = 14 - (POSX mod 14), 1 to 14
         tax
 :       jsr OUTSP
         dex
         bne :-
         jmp print_advance
 
+; ----------------------------------------------------------
+; out_width — A = pr_width = the width of the output: the terminal's,
+; or 255 for a file (no limit). pr_comma = the last comma column,
+; W - (W MOD 14) - 14 (GW-BASIC's PTRWDC).
+; ----------------------------------------------------------
+out_width:
+        lda #255
+        ldy out_fd
+        cpy tty_fd
+        bne :+
+        lda tty_width
+:       sta pr_width
+:       sec                       ; W MOD 14, less 14
+        sbc #14
+        bcs :-
+        adc #28                   ; (W MOD 14) + 14
+        eor #$FF
+        sec
+        adc pr_width
+        sta pr_comma
+        lda pr_width
+        rts
+
+; tty_width_get — read the terminal's width from the line editor into
+; tty_width (decision "WIDTH": the screen mode sets it); 255, no limit,
+; when it has none. Read at every start, cold or warm (ria_init_io); a
+; change of canvas changes the width, so whatever changes the canvas
+; calls this again. PRINT,
+; the column count, FILES and the LIST pager all use tty_width.
+tty_width_get:
+        lda #RIA_ATTR_RLN_WIDTH
+        sta RIA_A
+        lda #RIA_OP_ATTR_GET
+        sta RIA_OP
+        jsr RIA_SPIN
+        cmp #2
+        bcs :+
+        lda #255
+:       sta tty_width
+        rts
+
+tty_width:      .byte 80
+pr_width:       .byte 0
+pr_comma:       .byte 0
+
+.if DIALECT = 4
+; TAB(n) and SPC(n), as Altair BASIC 4.x: n is 0 to 255, else FC; TAB
+; counts from 0 and does nothing when the line is past n.
 print_tab_or_spc:
         php                       ; save carry: TAB=1 / SPC=0
         jsr GTBYTC                ; parse byte arg, X = byte
@@ -61,15 +198,78 @@ print_tab_or_spc:
         txa
         sec
         sbc POSX
-        bcc print_advance         ; n < POSX → no movement
-        beq print_advance         ; n == POSX
+        jcc print_advance         ; n < POSX → no movement
+        jeq print_advance         ; n == POSX
         tax
 print_emit_x_spaces:
         inx
 :       dex
-        beq print_advance
+        jeq print_advance
         jsr OUTSP
         bra :-
+.else
+; TAB(n) and SPC(n), as GW-BASIC's TABER (GIO86.ASM): n is read as an
+; address is (FRQINT: rounded, Overflow outside -32768 to 65535); 0 or
+; less is 0; TAB counts from 1; both are taken MOD the width. TAB to a
+; column already passed goes there on the next line.
+print_tab_or_spc:
+        php                       ; save carry: TAB=1 / SPC=0
+        jsr CHRGET
+        jsr FRMNUM
+        jsr GETADR                ; LINNUM
+        lda LINNUM+1
+        bmi @zero                 ; 32768 to 65535 are negative here
+        ora LINNUM
+        beq @zero
+        plp
+        php
+        bcc @mod                  ; SPC
+        lda LINNUM                ; TAB: from 1
+        bne :+
+        dec LINNUM+1
+:       dec LINNUM
+        bra @mod
+@zero:  stz LINNUM
+        stz LINNUM+1
+@mod:   jsr out_width
+        ldx LINNUM
+        inc a
+        beq @close                ; no limit: the low byte
+        lda #0                    ; LINNUM MOD the width
+        ldx #16
+@div:   asl LINNUM
+        rol LINNUM+1
+        rol a
+        bcs @sub
+        cmp pr_width
+        bcc @next
+@sub:   sbc pr_width
+@next:  dex
+        bne @div
+        tax
+@close: jsr CHRGOT
+        cmp #')'
+        jne SYNERR4
+        plp
+        bcc @spaces               ; SPC: X spaces
+        txa                       ; TAB: to column X
+        sec
+        sbc POSX
+        beq @done                 ; there now
+        bcs @n                    ; ahead: the difference
+        phx
+        jsr CRDO                  ; passed: on the next line
+        plx
+        txa
+@n:     tax
+@spaces:
+        inx
+:       dex
+        beq @done
+        jsr OUTSP
+        bra :-
+@done:  jmp print_advance
+.endif
 
 L29DD:
         rts
@@ -97,6 +297,16 @@ crdo_lf:
         rts
 
 ; ----------------------------------------------------------
+; CRDONZ — end the line unless POSX is already 0 (GW-BASIC's CRDONZ,
+; GIO86.ASM). Errors, Break and Ok start this way, so they never leave
+; a blank line.
+; ----------------------------------------------------------
+CRDONZ:
+        lda POSX
+        bne CRDO
+        rts
+
+; ----------------------------------------------------------
 ; STROUT(Y:A) — print null-terminated string at Y:A.
 ; Goes through STRLIT/FREFAC so temporary BASIC strings get
 ; freed correctly (matches upstream contract).
@@ -110,6 +320,7 @@ STROUT:
 ; ----------------------------------------------------------
 STRPRT:
         jsr FREFAC                ; A = length, INDEX = pointer
+strprt_a:                         ; print the A bytes at INDEX
         tax
         ldy #$00
         inx
@@ -155,11 +366,34 @@ OUTDO:
         ora #$07
         sta POSX
         inc POSX
-        pla
+        bne @tab
+        dec POSX                  ; stays at 255
+@tab:   pla
+        bra outdo_emit
+:       cmp #$08                  ; backspace: back one column, not
+        bne :+                    ; past 0 (decision "Column counting")
+        pha
+        lda POSX
+        beq @bs
+        dec POSX
+@bs:    pla
         bra outdo_emit
 :       cmp #$20
         bcc outdo_emit            ; other control chars: emit, no inc
-        inc POSX
+        pha                       ; a printable character: one column,
+        lda POSX                  ; counting up to 255 and staying there
+        inc a
+        beq @keep
+        sta POSX
+        cmp tty_width             ; A line of the terminal filled to its
+        bne @keep                 ; width: the terminal goes on to the
+        inc a                     ; next line at the next character, so
+        beq @keep                 ; the column is 0 (POS 1 in GW-BASIC).
+        lda out_fd                ; Not with no width (255), nor to a
+        cmp tty_fd                ; file.
+        bne @keep
+        stz POSX
+@keep:  pla
 outdo_emit:
         jmp (chrout_vec)          ; tail call
 outdo_done:

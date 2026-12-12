@@ -1,0 +1,10 @@
+5 PRINT "FIRST"
+10 PRINT "A"
+20 PRINT "B"
+30 PRINT "C"
+Ok
+FIRST
+A
+B
+C
+Ok

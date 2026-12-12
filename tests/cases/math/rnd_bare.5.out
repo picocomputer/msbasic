@@ -1,0 +1,16 @@
+-1 
+Ok
+-1 
+Ok
+-1 
+Ok
+-1 
+Ok
+DONE
+Ok
+10 Y=RND:IF Y<0 OR Y>=1 THEN PRINT "BAD"
+Ok
+Type mismatch
+Ok
+Missing operand
+Ok

@@ -1,0 +1,7 @@
+PRINT "POS";1;"|"
+PRINT "NEG";-1;"|"
+PRINT "ZERO";0;"|"
+PRINT "NEGZERO";-0;"|"
+PRINT "SUB";2-3;"|"
+PRINT "UNARY";-(-5);"|"
+A=-7.5:PRINT "VAR";A;-A;"|"

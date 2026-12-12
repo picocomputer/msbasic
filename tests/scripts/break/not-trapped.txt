@@ -1,0 +1,6 @@
+wait "Ok\r\n"
+type "10 ON ERROR GOTO 100\r20 GOTO 20\r100 PRINT \"TRAPPED\":END\rRUN\r"
+run 10
+key c+ctrl
+wait "Break in 20\r\n"
+expect "Ok\r\n"

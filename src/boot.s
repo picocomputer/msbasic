@@ -1,0 +1,129 @@
+; The boot ROM: this start-up code, the loader at the top of RAM, and the
+; dialect images as named assets. It picks the dialect from the arguments, the
+; last -d<label> (or -D<label>), else 5S, and starts it with the loader.
+; The dialect reads the rest of the arguments itself.
+
+.include "rp6502.inc"
+.include "fcntl.inc"
+.include "system.inc"
+
+.include "loader.s"
+
+ARGV_BUF = $0300                        ; 512 bytes, free at boot
+ptr      = $00                          ; zero page is free at boot
+tp       = $02
+label    = $04                          ; the label
+
+.segment "BOOT"
+
+boot:
+        ldx     #$FF
+        txs
+        cld
+
+        lda     #RIA_OP_ARGV
+        sta     RIA_OP
+        jsr     RIA_SPIN
+        ldy     #$00
+:       lda     RIA_XSTACK              ; past the data the XSTACK reads 0
+        sta     ARGV_BUF,y
+        iny
+        bne     :-
+:       lda     RIA_XSTACK
+        sta     ARGV_BUF+256,y
+        iny
+        bne     :-
+
+        lda     #<default_label
+        sta     label
+        lda     #>default_label
+        sta     label+1
+        lda     #<(ARGV_BUF+2)          ; argv[1] on; the table can pass
+        sta     tp                      ; 256 bytes, so walk it with a
+        lda     #>(ARGV_BUF+2)          ; pointer
+        sta     tp+1
+@arg:   lda     (tp)
+        sta     ptr
+        ldy     #1
+        lda     (tp),y
+        sta     ptr+1
+        ora     ptr
+        beq     @go
+        clc
+        lda     ptr
+        adc     #<ARGV_BUF
+        sta     ptr
+        lda     ptr+1
+        adc     #>ARGV_BUF
+        sta     ptr+1
+        lda     (ptr)
+        cmp     #'-'
+        bne     @next
+        lda     (ptr),y                 ; Y = 1
+        ora     #$20                    ; -d or -D
+        cmp     #'d'
+        bne     @next
+        clc
+        lda     ptr
+        adc     #2
+        sta     label
+        lda     ptr+1
+        adc     #0
+        sta     label+1
+@next:  clc
+        lda     tp
+        adc     #2
+        sta     tp
+        bcc     @arg
+        inc     tp+1
+        lda     tp+1
+        cmp     #>(ARGV_BUF+512)
+        bcc     @arg
+
+@go:    lda     #SYS_MODE_BOOT
+        pha
+        pha                             ; the fd: not used for BOOT
+        lda     label
+        ldx     label+1
+        jsr     SYS_LOAD                ; returns only if it could not start
+        pla
+        pla
+        ldx     #0
+@msg:   lda     unable,x
+        beq     @name
+        jsr     putc
+        inx
+        bra     @msg
+@name:  lda     label
+        sta     ptr
+        lda     label+1
+        sta     ptr+1
+        ldy     #0
+:       lda     (ptr),y
+        beq     @end
+        jsr     putc
+        iny
+        bne     :-
+@end:   lda     #$0A
+        jsr     putc
+        lda     #1
+        sta     RIA_A
+        lda     #RIA_OP_EXIT
+        sta     RIA_OP
+:       bra     :-
+
+; Write A to stdout. Keeps X and Y.
+putc:
+        phx                             ; RIA_SPIN loads A and X
+        sta     RIA_XSTACK
+        lda     #STDOUT_FILENO
+        sta     RIA_A
+        lda     #RIA_OP_WRITE_XSTACK
+        sta     RIA_OP
+        jsr     RIA_SPIN
+        plx
+        rts
+
+default_label:
+        .byte   "5S", 0
+unable: .byte   "Unable to load dialect ", 0

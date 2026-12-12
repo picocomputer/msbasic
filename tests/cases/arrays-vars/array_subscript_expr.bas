@@ -1,0 +1,5 @@
+DIM A(4,4)
+I=2:J=3:A(I+1,J-1)=9:PRINT A(3,2)
+A(I*2,J)=4:PRINT A(4,3)
+B%(1)=2:A(B%(1),B%(1))=7:PRINT A(2,2)
+C(A(2,2))=1:PRINT C(7)

@@ -1,0 +1,22 @@
+Break in 20
+Ok
+H 5  65535 
+Ok
+RESUME without error in 30
+Ok
+ 20  30 
+Ok
+Illegal function call
+Ok
+ 5  65535 
+Ok
+Break in 20
+Ok
+RESUME without error
+Ok
+ 20  65535 
+Ok
+Illegal function call
+Ok
+ 5  65535 
+Ok

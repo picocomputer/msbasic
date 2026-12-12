@@ -1,0 +1,9 @@
+10 S$=""
+20 FOR I=1 TO 5:S$=S$+STR$(I):NEXT
+30 PRINT "[";S$;"]";LEN(S$)
+40 T$=STR$(3.1415):U$=LEFT$(T$,5)
+50 PRINT T$,U$
+60 PRINT LEN(STR$(3.157))
+70 PRINT "[";MID$(STR$(-12.5),2);"]"
+80 PRINT VAL(STR$(-1E-5))
+RUN

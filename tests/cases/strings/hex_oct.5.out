@@ -1,0 +1,22 @@
+0 FF 1000 FFFF FFFF 8000
+Ok
+0 10 777 177777 177777 100000
+Ok
+A B B 10 FFFE 0
+Ok
+ABC 777  1234 
+Ok
+ 4  6 
+Ok
+Overflow
+Ok
+Overflow
+Ok
+Overflow
+Ok
+0
+Ok
+Type mismatch
+Ok
+Type mismatch
+Ok

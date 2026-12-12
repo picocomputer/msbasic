@@ -1,0 +1,8 @@
+#! args PROG.BAS
+#! startup
+#! file PROG.BAS
+10 PRINT "LINE 10"
+PRINT "A DIRECT STATEMENT"
+20 PRINT "LINE 20"
+#! endfile
+LIST

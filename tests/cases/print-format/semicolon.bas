@@ -1,0 +1,8 @@
+PRINT 1;2;3
+PRINT "A";"B";"C"
+PRINT "A";1;"B"
+PRINT "A"1"B"
+PRINT "X""Y"
+A$="HI":PRINT A$A$
+PRINT 1;-2;3
+PRINT ;;"LEAD";;"MID"

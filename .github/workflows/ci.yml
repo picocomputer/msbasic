@@ -31,17 +31,32 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/picocomputer/.github/main/install/cc65.sh | sh
           echo "$HOME/.rp6502/cc65/bin" >> "$GITHUB_PATH"
 
+      # A tag v<version> builds "Version <version>"; anything else builds
+      # "CI <run id>", which names a run you can go and look at.
       - name: Build
         run: |
           set -euo pipefail
-          cmake --preset cc65/Release
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            cmake --preset cc65/Release -DBASIC_VERSION="${GITHUB_REF_NAME#v}"
+          else
+            cmake --preset cc65/Release -DBASIC_CI="${GITHUB_RUN_ID}"
+          fi
           cmake --build --preset cc65/Release
+
+      # The emulator runs headless, but the Linux build links the EGL, GLES,
+      # X11 and PulseAudio libraries, so they must be present.
+      - name: Test
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libegl1 libgles2 libx11-6 libxi6 libxcursor1 libpulse0 >/dev/null
+          ctest --test-dir build/cc65/release -j "$(nproc)" --output-on-failure
 
       # Not zipped, so the download is the ROM file itself.
       - uses: actions/upload-artifact@v7
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
-          path: build/cc65/release/basic.rp6502
+          path: build/cc65/release/basic/basic.rp6502
           archive: false
 
       # SHA256SUMS lists bare file names, so it is written inside dist.
@@ -54,8 +69,8 @@ jobs:
           set -euo pipefail
           v="${GITHUB_REF_NAME#v}"
           mkdir dist
-          zip -j "dist/msbasic-${v}.zip" build/cc65/release/basic.rp6502 README.md
-          cp build/cc65/release/basic.rp6502 dist/
+          zip -j "dist/msbasic-${v}.zip" build/cc65/release/basic/basic.rp6502 README.md
+          cp build/cc65/release/basic/basic.rp6502 dist/
           ( cd dist && sha256sum "msbasic-${v}.zip" basic.rp6502 > SHA256SUMS )
           cat dist/SHA256SUMS
           echo "version=${v}" >> "$GITHUB_OUTPUT"
@@ -64,7 +79,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
-          name: Microsoft BASIC ${{ steps.dist.outputs.version }}
+          name: Picocomputer BASIC ${{ steps.dist.outputs.version }}
           files: |
             dist/msbasic-${{ steps.dist.outputs.version }}.zip
             dist/basic.rp6502

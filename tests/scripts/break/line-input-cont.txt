@@ -1,0 +1,12 @@
+wait "Ok\r\n"
+type "10 LINE INPUT \"NAME? \";A$:PRINT \"GOT \";A$\rRUN\r"
+run 10
+wait "NAME? "
+key c+ctrl
+wait "Break in 10\r\n"
+expect "Ok\r\n"
+type "CONT\r"
+run 10
+wait "NAME? "
+type "a, \"b\"\r"
+wait "GOT a, \"b\"\r\n"

@@ -1,6 +1,6 @@
 ; SAVE writes the program out as plain text — same byte stream LIST
 ; emits — by redirecting CHROUT (via out_fd) to the save fd and
-; calling LIST.
+; listing the program (list_whole).
 ;
 ; LOAD installs lsav_load_chrin as the GETLN hook so the existing
 ; INLIN / interpreter loop reads each line from the file as if the
@@ -17,45 +17,70 @@
 
 .segment "CODE"
 
-lsav_err_baddata:
-        ldx     #ERR_BADDATA
-        jmp     ERROR
-
 ; ============================================================
 ; SAVE "filename"
 ; Open file for write (creating/truncating), redirect CHROUT
-; to the file fd, JSR LIST to detokenize the program, restore
+; to the file fd, list the program (list_whole), restore
 ; CHROUT back to tty, close the file.
 ; ============================================================
+; SAVE "name"[,A]: ,A (Altair 4.0 manual 2-5d) writes the same text, as
+; every program file here is text. Any other option, ,P included, is a
+; Syntax error before the file is made (GW-BASIC's SAVE, DSKCOM.ASM
+; 477-515, checks before it opens). In dialect 5, SAVE with ,A then goes
+; back to Ok, as LIST does (list_stop): GW-BASIC 3.23 saves ,A with LIST,
+; so the rest of the line and the program do not run; a plain SAVE goes
+; on (GW-BASIC's binary SAVE does), though both write text here.
 SAVE:
-        jsr     ria_push_string
+        jsr     FRMEVL
+        jsr     CHKSTR
+        jsr     FREFAC                 ; A = length, INDEX = its bytes
+        pha
+        jsr     CHRGOT
+        beq     @name
+        cmp     #','
+        bne     @syn
+        jsr     CHRGET
+        cmp     #'A'
+        bne     @syn
+        jsr     CHRGET
+        bne     @syn
+.if DIALECT = 5
+        pla
+        jsr     @save
+        jmp     list_stop
+.endif
+@name:  pla
+@save:  jsr     lsav_open
+        jsr     dialect_save_line      ; REM ... dialect <label>
+
+        ; LIST's lines, all of them, through out_fd
+        jsr     list_whole
+        jmp     lsav_close
+@syn:   jmp     SYNERR
+
+; lsav_open — make the file named by A (length) and INDEX (its bytes),
+; empty, and send CHROUT to it: SAVE and LIST to a file.
+lsav_open:
+        jsr     ria_push_name
         lda     #O_WRONLY | O_CREAT | O_TRUNC
         jsr     ria_open
-        bcs     lsav_err_baddata
+        jcs     os_error
         sta     lsav_fd
         sta     out_fd                 ; redirect CHROUT to the file
+        rts
 
-        ; LIST is normally entered from statement dispatch with A and
-        ; the carry flag set up by CHRGOT (A = current char, carry
-        ; set on non-digits). Re-establish that state from the
-        ; end-of-stmt $00 left over after FRMEVL so LIST's internal
-        ; LINGET sees "no line range given" rather than walking off
-        ; into garbage.
-        jsr     CHRGOT
-        jsr     LIST
-
-        ; Restore output to tty and close. Clear lsav_fd before SPIN
-        ; so that a CLOSE failure (failed flush ⇒ truncated file)
-        ; can route through ERROR with the LOAD-active flag already
-        ; down — otherwise program.s's guard would mistake the next
-        ; direct command for a stray non-numbered line.
+; lsav_close — output back to the terminal, and the file closed.
+; lsav_fd is cleared before the close so that a CLOSE failure (failed
+; flush ⇒ truncated file) can route through ERROR with the LOAD-active
+; flag already down — otherwise program.s's guard would mistake the
+; next direct command for a stray non-numbered line.
+lsav_close:
         lda     tty_fd
         sta     out_fd
         lda     lsav_fd
         stz     lsav_fd
         jsr     ria_close
-        cpx     #$FF
-        beq     lsav_err_baddata       ; flush failed ⇒ file truncated
+        jmi     os_error               ; flush failed ⇒ file truncated
         rts
 
 ; ============================================================
@@ -68,12 +93,10 @@ SAVE:
 ; path resets SP, so we don't preserve registers.
 ; ============================================================
 lsav_abort:
-        lda     out_fd
-        cmp     tty_fd
-        beq     @done
         lda     tty_fd
         sta     out_fd
         lda     lsav_fd
+        beq     @done
         jsr     ria_close
         stz     lsav_fd
 @done:
@@ -89,19 +112,34 @@ lsav_abort:
 ; (e.g. OOMERR while NUMBERED_LINE inserts a loaded line, or
 ; any future error path inside LIST during SAVE) without
 ; disturbing normal-error flow. Preserves X across RIA_SPIN
-; because ERROR uses X as the message-table offset.
+; because ERROR takes the error code in X.
+; LOAD is atomic (decision 151 item 11): an error part-way through it
+; (a line too long, a bad line number, out of memory, a bad read, a
+; direct statement in the file) leaves no program at all, never half of
+; one. MERGE keeps the lines it has read.
 ; ============================================================
 lsav_panic:
-        lda     tty_fd
+        lda     lsav_fd                ; LOAD (not MERGE) reading a file?
+        beq     :+
+        lda     lsav_merge
+        bne     :+
+        lda     getln_vec
+        cmp     #<lsav_load_chrin
+        bne     :+
+        lda     getln_vec+1
+        cmp     #>lsav_load_chrin
+        bne     :+
+        jsr     prog_empty             ; then no program
+:       lda     tty_fd
         sta     out_fd
-        sta     in_fd                  ; CHKIN may have redirected input
-                                       ; for INPUT#; restore so the next
-                                       ; GET#/INPUT# starts clean
+        sta     in_fd
         lda     #<CHRIN
         sta     getln_vec
         lda     #>CHRIN
         sta     getln_vec+1
         stz     auto_run
+        stz     lsav_merge
+        stz     lsav_keep
         lda     lsav_fd
         beq     @done
         stz     lsav_fd
@@ -112,13 +150,18 @@ lsav_panic:
         rts
 
 ; ============================================================
-; LOAD "filename"
+; LOAD "filename"[,R] and RUN "filename"[,R]
 ; Open file, clear current program, install the GETLN hook, and
 ; jmp into the interpreter's input loop. The hook (lsav_load_chrin)
 ; feeds bytes from the file; on EOF it closes the file, restores
 ; the default GETLN, resets the stack, and jmps to RESTART.
 ; RUN "filename" is a LOAD that arms auto_run, so the EOF types
-; RUN as it does for the launch argument.
+; RUN as it does for the launch argument. Both close every file once
+; the program's file is open, as GW-BASIC does. ,R runs the program and
+; keeps the files open (Altair 4.0 manual 2-5c; GW-BASIC's LRUN and
+; LOAD, DSKCOM.ASM 296-336: RUNFLG 201 for ,R): lsav_keep tells the RUN
+; at the end not to close them. Anything else after the name is a
+; Syntax error, found once the file is open, as GW-BASIC finds it.
 ; ============================================================
 RUNFILE:
         lda     #$01
@@ -130,10 +173,37 @@ lsav_load:
         jsr     ria_push_string
         lda     #O_RDONLY
         jsr     ria_open
-        jcs     lsav_err_baddata       ; STKINI in ERROR drops the byte
+        jcs     os_error               ; the stack is reset by the error
+        pha
+        stz     lsav_keep
+        jsr     CHRGOT
+        beq     @close
+        cmp     #','
+        bne     @syn
+        jsr     CHRGET
+        cmp     #'R'
+        bne     @syn
+        jsr     CHRGET
+        bne     @syn
+        plx                            ; ,R: run it, keep the files
+        pla
+        lda     #$01
+        pha
+        phx
+        sta     lsav_keep
+        bra     @open
+@close: jsr     close_all_files        ; (lsav_fd is still 0)
+        bcc     @open
+        pla                            ; a close failed: not loaded
+        jsr     ria_close
+        jmp     close_raise
+@open:  pla
         sta     lsav_fd
         pla
         sta     auto_run
+        stz     lsav_merge
+        lda     #$01
+        sta     lsav_first             ; a dialect line may come first
         stz     TEMP1                  ; LOAD borrows TEMP1 as the
                                        ; per-line byte counter (float/
                                        ; string scratch, idle here)
@@ -146,28 +216,9 @@ lsav_load:
         sta     getln_vec+1
 
         jmp     L2351                  ; into the interpreter input loop
-
-; ============================================================
-; lsav_load_err — abort an in-progress LOAD due to bad data
-; (line >255 chars, or a non-numbered line — both indicate either
-; a corrupt save file or a stray text file). Closes the fd,
-; restores the default GETLN, clears the LOAD-active flag, and
-; routes through ERROR. The program built up before the bad line
-; is preserved, so the user can LIST to see how far LOAD got.
-; STKINI inside ERROR resets SP, so we don't bother cleaning up
-; whatever the caller pushed on entry.
-; ============================================================
-lsav_load_err:
-        lda     lsav_fd
+@syn:   pla
         jsr     ria_close
-        lda     #<CHRIN
-        sta     getln_vec
-        lda     #>CHRIN
-        sta     getln_vec+1
-        stz     lsav_fd
-        stz     auto_run               ; cancel any pending auto-run
-        ldx     #ERR_BADDATA
-        jmp     ERROR
+        jmp     SYNERR
 
 ; ============================================================
 ; lsav_load_chrin — GETLN hook for LOAD mode.
@@ -190,7 +241,7 @@ lsav_load_chrin:
         ;         was emitted directly from the EOF path).
         lda     auto_run
         cmp     #$02
-        bcs     @emit_run
+        jcs     @emit_run
 
         lda     #$01
         sta     RIA_XSTACK             ; count = 1; hi byte short-stacks to 0
@@ -210,7 +261,19 @@ lsav_load_chrin:
 @check_cr:
         cmp     #$0D
         beq     @reset_count
-        ; Non-CR byte. Bump the per-line counter; wrap to 0 → line is
+        ; A control character can't be typed, so in a file it is corrupt
+        ; (decision "Control characters in loaded lines"): any byte 0-31
+        ; or 127, in a string or a remark too, is a Syntax error, and
+        ; ERROR's lsav_panic ends the LOAD (no program) or the MERGE (the
+        ; lines before it in). A tab is the one exception: a space.
+        cmp     #$09
+        bne     :+
+        lda     #' '
+:       cmp     #' '
+        bcc     @control
+        cmp     #$7F
+        beq     @control
+        ; Bump the per-line counter; wrap to 0 → line is
         ; too long (>=256 bytes without a terminator) → fail the LOAD.
         inc     TEMP1
         beq     @too_long
@@ -222,16 +285,34 @@ lsav_load_chrin:
         plx                            ; byte we just computed survives
         rts
 
-@too_long:
+@too_long:                             ; GW-BASIC's LBOERR; ERROR's
+        ldx     #ERR_LBO               ; lsav_panic ends the LOAD or MERGE
+        jmp     ERROR
 @read_err:
-        bra     lsav_load_err          ; STKINI in ERROR resets SP
+        ldx     #ERR_DEVIO
+        jmp     ERROR
+@control:
+        ldx     #ERR_SYNTAX
+        jmp     ERROR
 
 @eof:
+        ; A last line with no newline ends here: give INLIN its CR
+        ; first, with LOAD still active, so the line is read as part of
+        ; the file. The next call finds EOF again with the count at 0.
+        lda     TEMP1
+        beq     @eof_done
+        stz     TEMP1
+        ply
+        plx
+        lda     #$0D
+        rts
+@eof_done:
         ; STROUT below clobbers CHROUT's scratch slots, but X/Y are on
         ; the 6502 stack from entry, safe there.
         lda     lsav_fd
         jsr     ria_close
         stz     lsav_fd                ; clear LOAD-active flag
+        stz     lsav_merge
 
         lda     auto_run
         cmp     #$01
@@ -243,6 +324,7 @@ lsav_load_chrin:
         lda     #>CHRIN
         sta     getln_vec+1
         lsr     Z14
+        jsr     CRDONZ
         lda     #<QT_OK
         ldy     #>QT_OK
         jsr     STROUT
