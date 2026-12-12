@@ -127,7 +127,7 @@ RUN:
         bne     L27CF
         jmp     SETPTRS
 L27CF:
-        jcc     SYNERR          ; digits kept as typed: no line number
+        bcc     JSYNERR         ; digits kept as typed: no line number
         cmp     #LINCON
         jne     RUNFILE         ; not a line number, so a file name
         jsr     CLEARC
@@ -166,7 +166,7 @@ L27E9:
 ; ----------------------------------------------------------------------------
 GOTO:
         cmp     #LINCON         ; no line number after GOTO or GOSUB, or
-        jne     SYNERR          ; in ON's chosen place, is a Syntax error,
+        bne     JSYNERR         ; in ON's chosen place, is a Syntax error,
                                 ; as GW-BASIC's GOTO2 (GWMAIN.ASM 2098-
                                 ; 2106), in both dialects (decision "GOTO
                                 ; with no line number")

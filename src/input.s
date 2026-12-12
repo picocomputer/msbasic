@@ -123,7 +123,7 @@ INPUT:
         beq     :+
         dex
         cmp     #';'
-        jne     SYNERR
+        bne     SYNERR4
 :       phx
         jsr     CHRGET
         jsr     STRPRT
@@ -189,7 +189,7 @@ inp_check:
         sta     INPTR+1
 @var:   jsr     CHRGOT                  ; the variable: its kind, then
         jsr     ISLETC                  ; past it
-        jcc     @syn
+        bcc     @to_syn
         and     #$1F                    ; Y: the first letter, for the
         tay                             ; DEF table
 :       jsr     NUMGET                  ; a space ends the name, as in
@@ -231,12 +231,14 @@ inp_check:
         ldy     #1                      ; depth
 @p:     jsr     CHRGET
         cmp     #0
-        jeq     @syn
+        bne     @past_syn
+@to_syn: jmp     @syn
+@past_syn:
         cmp     #'"'
         bne     @popen
 @pq:    jsr     CHRGET                  ; a string in a subscript
         cmp     #0
-        jeq     @syn
+        beq     @to_syn
         cmp     #'"'
         bne     @pq
         bra     @p

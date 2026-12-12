@@ -16,10 +16,12 @@ print_go:
 print_dispatch:
         jeq L29DD                 ; end of statement → exit
         cmp #TOKEN_TAB
-        jeq print_tab_or_spc
+        beq @to_print_tab_or_spc
         cmp #TOKEN_SPC            ; (TAB comes with C=1: its CMP matched)
         clc                       ; carry clear flags SPC
-        jeq print_tab_or_spc
+        bne @past_print_tab_or_spc
+@to_print_tab_or_spc: jmp print_tab_or_spc
+@past_print_tab_or_spc:
         cmp #','
         jeq print_comma
         cmp #';'

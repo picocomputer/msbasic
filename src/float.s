@@ -650,7 +650,7 @@ FDIVX:
         stz     fp_sticky       ; nothing has fallen off yet
         stz     mul_top
         lda     ARG
-        jeq     ZERO_FAC        ; 0 / FAC
+        beq     @zero           ; 0 / FAC
         sec
         sbc     FAC
         bcs     @up
@@ -1356,7 +1356,7 @@ GETEXP:
 ; ----------------------------------------------------------------------------
 fin_cvt:
         lda     fin_bl
-        jeq     @zero           ; no digit that is not 0
+        beq     @to_zero        ; no digit that is not 0
         lda     EXPON           ; E, 16 bits, in fin_e
         ldx     fin_exh
         bit     EXPSGN
@@ -1388,26 +1388,31 @@ fin_cvt:
         txa                     ; t > 40 (too big)
         adc     #0
         bmi     @tneg
-        jne     @ovf
+        bne     @to_ovf
         cpy     #41
-        jcs     @ovf
+        bcc     @past_ovf
+@to_ovf: jmp     @ovf
+@past_ovf:
         bra     @tok
 @tneg:  inc     a
-        jne     @zero
+        beq     @past_zero
+@to_zero: jmp     @zero
+@past_zero:
         cpy     #<-39
-        jcc     @zero
+        bcc     @to_zero
 @tok:   lda     fin_e+1
         bmi     @neg
         lda     fin_e           ; E >= 0: N*10^E (E is 39 at most)
-        jeq     @exp
+        beq     @to_exp
         sta     fin_k
 :       lda     #0
         jsr     big_madd
         lda     fin_bl
         cmp     #18
-        jcs     @ovf            ; 2^136 or more
+        bcs     @to_ovf         ; 2^136 or more
         dec     fin_k
         bne     :-
+@to_exp:
         jmp     @exp
 @neg:   lda     #0              ; k = -E, 16 bits (294 at most)
         sec

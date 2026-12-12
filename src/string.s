@@ -1057,7 +1057,7 @@ MIDSTMT:
         bne     :-
 @in:    jsr     COMBYTE         ; I
         txa
-        jeq     IQERR
+        beq     @to_iqerr
         pha
         ldx     #255            ; J
         jsr     CHRGOT
@@ -1081,7 +1081,9 @@ MIDSTMT:
         dey                     ; I-1
         tya
         cmp     (STRNG1)
-        jcs     IQERR           ; I > LEN(X$)
+        bcc     @past_iqerr
+@to_iqerr: jmp     IQERR        ; I > LEN(X$)
+@past_iqerr:
         eor     #$FF            ; LEN(X$)-(I-1): the characters there
         sec
         adc     (STRNG1)

@@ -66,7 +66,7 @@ dialect_load_line:
         ldx     #ERR_BADMODE            ; MERGE and ,R can't switch: Bad
         lda     lsav_merge              ; file mode (decision 75: a mismatch
         ora     lsav_keep               ; during MERGE is an error; ,R keeps
-        jne     ERROR                   ; files, which a switch can't)
+        bne     @to_error               ; files, which a switch can't)
         lda     auto_run                ; 1: RUN after the load
         and     #$01
         ora     #SYS_MODE_LOAD
@@ -74,6 +74,7 @@ dialect_load_line:
         jsr     lsav_panic              ; could not switch: drop the file
         jmp     RESTART
 @bad:   ldx     #ERR_DIRECTFILE         ; GW-BASIC's "Direct statement in file"
+@to_error:
         jmp     ERROR
 
 ; ------------------------------------------------------------

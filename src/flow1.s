@@ -570,7 +570,7 @@ for_scan:
 @name:  dec     for_depth
         beq     @found
         jsr     CHRGOT          ; a bare NEXT, or nothing after the ",":
-        jeq     @term           ; the NEXT ends
+        beq     @to_term        ; the NEXT ends
         lda     CURLIN+1        ; a name passed over: an error in it is
         pha                     ; in the NEXT's line
         lda     CURLIN
@@ -588,6 +588,7 @@ for_scan:
         sta     CURLIN+1
         txa
         bne     @name
+@to_term:
         jmp     @term
 @found: tsx                     ; TXTPTR is the NEXT's place
         lda     TXTPTR

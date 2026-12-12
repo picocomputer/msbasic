@@ -50,11 +50,13 @@ GETADR:
         cmp     #$80
         bne     @done
         lda     FAC_LAST
-        jeq     IQERR           ; -32768 itself
+        beq     @to_iqerr       ; -32768 itself
         bra     @done
 @pos:   lda     FAC
         cmp     #$91
-        jcs     IQERR
+        bcc     @past_iqerr
+@to_iqerr: jmp     IQERR
+@past_iqerr:
         jsr     QINT
 .else
         lda     FACSIGN

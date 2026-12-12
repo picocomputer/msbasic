@@ -384,9 +384,11 @@ auto_next:
 ; goes back to OK, from a program too (GW-BASIC 3.23).
 ; ------------------------------------------------------------
 DELETE:
-        jeq     @fc                     ; DELETE alone: an error (manual)
+        beq     @to_fc                  ; DELETE alone: an error (manual)
         cmp     #','
-        jeq     @fc
+        bne     @past_fc
+@to_fc: jmp     @fc
+@past_fc:
         jsr     linspc_end              ; "-": no first number, 0
         php
         ldx     LINNUM
@@ -398,13 +400,15 @@ DELETE:
         cmp     #','
         beq     @one
         cmp     #TOKEN_MINUS
-        jne     SYNERR
+        bne     @to_synerr
         jsr     CHRGET
         beq     @open
         jsr     linspc_end
         beq     @last
         cmp     #','
-        jne     SYNERR
+        beq     @past_synerr
+@to_synerr: jmp     SYNERR
+@past_synerr:
         bra     @last
 @open:                                  ; n- or -: to the end
 @tail:  lda     VARTAB                  ; the end of the program

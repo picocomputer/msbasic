@@ -181,13 +181,15 @@ open_keyword:
 open_go:
         jsr     CHKEND                  ; as GW-BASIC: checked before opening
         lda     f_new_len+1
-        jmi     IQERR
+        bmi     @to_iqerr
         ora     f_new_len
-        jeq     IQERR
+        bne     @past_iqerr
+@to_iqerr: jmp     IQERR
+@past_iqerr:
         ldx     f_new_num
         jsr     fnum_check
         lda     f_new_len+1
-        jne     IQERR
+        bne     @to_iqerr
         lda     f_mode,x
         beq     :+
         ldx     #ERR_FILEOPEN
@@ -623,17 +625,18 @@ write_item:
 write_end:
         lda     out_fd
         cmp     #RB_FD
-        jne     CRDO
+        bne     @to_crdo
         ldx     CURDVC
         lda     f_reclen,x
         clc
         sbc     f_bpos,x                ; the room less the new line's byte
-        jcc     CRDO                    ; none
+        bcc     @to_crdo                ; none
         tay
 :       lda     #' '
         jsr     OUTDO
         dey
         bne     :-
+@to_crdo:
         jmp     CRDO
 
 ; ============================================================
@@ -2062,7 +2065,7 @@ rec_offset:
         dey
         bne     :-
 .if DOUBLES
-        jcs     bad_rec                 ; 2^32 or more
+        bcs     @to_bad_rec             ; 2^32 or more
 .endif
 @shift: lda     rnd_cnt
         beq     @end
@@ -2071,7 +2074,9 @@ rec_offset:
         rol     f_save+2
         rol     f_save+3
 .if DOUBLES
-        jcs     bad_rec                 ; more to add, and it is 2^32 or
+        bcc     @past_bad_rec
+@to_bad_rec: jmp     bad_rec            ; more to add, and it is 2^32 or
+@past_bad_rec:
 .endif                                  ; more
         bra     @bit
 @end:   rts

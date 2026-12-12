@@ -769,9 +769,10 @@ pw_go:
         lda     pw_lim
         cmp     FAC
         bcs     @log
+@to_iqerr:
         jmp     IQERR           ; X < 0, |Y| 2^24 or more (2^56)
 @frac:  bit     pw_xsign
-        jmi     IQERR           ; X < 0, Y not whole
+        bmi     @to_iqerr       ; X < 0, Y not whole
         stz     pw_odd
 @log:   jsr     pw_getx         ; |X|
         stz     FACSIGN
