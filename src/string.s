@@ -877,6 +877,16 @@ OCT_FN:
         jsr     GETADR
 .endif
         ply
+        jsr     fout_base
+        pla                     ; past UNARY's CHKNUM
+        pla
+        jmp     LD353
+
+; fout_base — the 16 bits in FAC_LAST-1 (high) and FAC_LAST (low) as
+; digits of Y bits each (4 hexadecimal, 3 octal), upper case, with no
+; leading zeros (0 is "0"), at FOUTBUF, ending in a 0: HEX$, OCT$, and
+; LIST's &H and &O constants. INDEX and DEST are changed.
+fout_base:
         stz     INDEX           ; INDEX+1, INDEX, FAC_LAST-1, FAC_LAST:
         stz     INDEX+1         ; the value, shifted so its top digit's
         ldx     #8              ; bits come out first: 16 bits as 4
@@ -923,9 +933,7 @@ OCT_FN:
         lda     DEST+1
         bne     @digit
         stz     FOUTBUF,x
-        pla                     ; past UNARY's CHKNUM
-        pla
-        jmp     LD353
+        rts
 
 ; ----------------------------------------------------------------------------
 ; "INSTR" FUNCTION: INSTR([I,]X$,Y$), where Y$ is in X$ from character I

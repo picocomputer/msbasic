@@ -3,29 +3,36 @@
 ; ----------------------------------------------------------------------------
 ; CONVERT LINE NUMBER
 ; ----------------------------------------------------------------------------
-; Entered as after CHRGET. Takes the digits of a line number, or a
-; LINCON's binary number (the cruncher's), and returns A and the flags
-; from CHRGET after it. X and Y are changed. A number past 65529 is a
-; Syntax error (GW-BASIC's LINGET), but in dialect 5 LINTGT, for a line
-; a statement goes to (GOTO, and so GOSUB, RUN n, THEN n, ELSE n and ON
-; n GOTO's chosen line; RESTORE n; ON ERROR GOTO n), makes it Undefined
-; line number, as GW-BASIC 3.23 has it. (Dialect 5's cruncher splits
-; such a number where it would pass 65529, program.s @linum, so there
-; it comes only from digits kept as typed.)
-.if DIALECT = 5
-LINTGT:
-        ldx     #ERR_UNDEFSTAT
-        .byte   $2C             ; skips the ldx
-.else
-LINTGT  := LINGET
-.endif
+; LINGET — a line number in a statement (crunched text), entered as after
+; CHRGET: LINCON's number (the cruncher's), then A and the flags from
+; CHRGET after it. Digits there are a number the cruncher could not take
+; as a line number (past 65529, or 10.5), kept as typed: Syntax error
+; (decision "Numbers in program lines"). Anything else is no number:
+; LINNUM = 0, A kept, C=1. X and Y are changed.
 LINGET:
-.if DIALECT = 5
-        ldx     #ERR_SYNTAX
-        stx     linget_err
-.endif
-        bcs     linget_nd
-LINGET0:
+        jcc     SYNERR          ; typed digits
+        cmp     #LINCON
+        beq     :+
+        stz     LINNUM          ; no number
+        stz     LINNUM+1
+        sec
+        rts
+:       ldy     #1
+        lda     (TXTPTR),y
+        sta     LINNUM
+        iny
+        lda     (TXTPTR),y
+        sta     LINNUM+1
+        jsr     ADDON           ; at the number's last byte
+        jmp     CHRGET
+
+; linget_digits — the typed digits of a line's own number, at TXTPTR in
+; INBUF (A and C from CHRGET; C=1, no digit, is 0). A space ends the
+; number, as it ends every number (decision "Spaces end names and
+; numbers"). Past 65529: Syntax error (Altair 4.0 manual; GW-BASIC's
+; LINGET). Returns LINNUM, TXTPTR at the byte after the digits, and A and
+; the flags from NUMGOT there. X and Y are changed.
+linget_digits:
         ldx     #$00
         stx     LINNUM
         stx     LINNUM+1
@@ -37,10 +44,10 @@ L28BE:
         sta     INDEX           ; 4.0 manual; GW-BASIC's LINGET): no
         cmp     #>6553          ; more digits after 6553
         bcc     :+
-        bne     linget_big
+        jne     SYNERR
         lda     LINNUM
         cmp     #<6553
-        bcs     linget_big
+        jcs     SYNERR
 :       lda     LINNUM
         asl     a
         rol     INDEX
@@ -59,30 +66,8 @@ L28BE:
         bcc     L28EC
         inc     LINNUM+1
 L28EC:
-        jsr     CHRGET
+        jsr     NUMGET
         jmp     L28BE
-linget_big:
-.if DIALECT = 5
-        ldx     linget_err
-        jmp     ERROR
-linget_err:
-        .byte   ERR_SYNTAX
-.else
-        jmp     SYNERR
-.endif
-linget_nd:
-        cmp     #LINCON
-        beq     :+
-        sec                     ; not a number: LINNUM = 0, Z=1, C=1
-        bra     LINGET0
-:       ldy     #1
-        lda     (TXTPTR),y
-        sta     LINNUM
-        iny
-        lda     (TXTPTR),y
-        sta     LINNUM+1
-        jsr     ADDON           ; at the number's last byte
-        jmp     CHRGET
 
 ; ----------------------------------------------------------------------------
 ; "LET" STATEMENT

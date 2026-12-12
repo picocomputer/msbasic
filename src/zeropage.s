@@ -71,9 +71,9 @@ TOKBASE_TOKEN = TEMP2 ; tokenizer: which list, $00 or $FF (program.s).
 LSTATE       = TEMP2 ; LIST: tokens, DATA, string or remark (program.s).
                       ; TEMP2's only other writer is the POLYNOMIAL
                       ; series loop — never live while tokenizing or
-                      ; listing (PARSE_INPUT_LINE calls only
-                      ; dialect_upper and crunch_put; LIST's line
-                      ; numbers go through FOUT).
+                      ; listing (the keyword search calls only
+                      ; dialect_upper; the cruncher's FIN and FOUT, and
+                      ; LIST's numbers through FOUT, never reach it).
 INDX:
 TMPEXP:        .res 1
 EXPON:         .res 1

@@ -43,14 +43,17 @@ NAMOK:
         ldx     #$00
         stx     VALTYP
         stx     VALTYP+1
-        jsr     CHRGET
+        ; The rest of the name, and its suffix, come straight from the
+        ; text: a space ends the name (decision "Spaces end names and
+        ; numbers"; GW-BASIC's name reader takes letters as they come).
+        jsr     NUMGET
         bcc     L2ECD
         jsr     ISLETC
         bcc     L2ED8
 L2ECD:
         tax
 L2ECE:
-        jsr     CHRGET
+        jsr     NUMGET
         bcc     L2ECE
         jsr     ISLETC
         bcs     L2ECE

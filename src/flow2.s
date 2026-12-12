@@ -15,7 +15,7 @@ ON_ERROR:
         cmp     #TOKEN_GOTO
         jne     SYNERR
         jsr     CHRGET
-        jsr     LINTGT
+        jsr     LINGET
         lda     LINNUM
         ora     LINNUM+1
         beq     @off
@@ -130,10 +130,9 @@ RUN:
         bne     L27CF
         jmp     SETPTRS
 L27CF:
-        bcc     :+
+        jcc     SYNERR          ; digits kept as typed: no line number
         cmp     #LINCON
         jne     RUNFILE         ; not a line number, so a file name
-:
         jsr     CLEARC
         jmp     L27E9
 
@@ -169,13 +168,12 @@ L27E9:
 ; ALSO USED BY "RUN" AND "GOSUB"
 ; ----------------------------------------------------------------------------
 GOTO:
-.if DIALECT = 5
-        bcc     :+              ; no line number after GOTO or GOSUB, or
-        cmp     #LINCON         ; in ON's chosen place, is a Syntax error,
-        jne     SYNERR          ; as GW-BASIC's GOTO2 (GWMAIN.ASM 2098-
-:                               ; 2106); dialect 4 reads line 0
-.endif
-        jsr     LINTGT
+        cmp     #LINCON         ; no line number after GOTO or GOSUB, or
+        jne     SYNERR          ; in ON's chosen place, is a Syntax error,
+                                ; as GW-BASIC's GOTO2 (GWMAIN.ASM 2098-
+                                ; 2106), in both dialects (decision "GOTO
+                                ; with no line number")
+        jsr     LINGET
 GOTO_LINNUM:
         jsr     REMN
         lda     CURLIN+1
@@ -308,10 +306,9 @@ L2866:
         iny
         cmp     #$22
         beq     L285E
-        cmp     #LINCON         ; over a line number's 2 bytes
-        bne     L2866
-        iny
-        iny
+        cmp     #' '            ; over a number's bytes (REM's and a
+        bcs     L2866           ; string's text hold no code byte)
+        jsr     cn_skip
         bra     L2866
 
 ; ----------------------------------------------------------------------------
@@ -330,23 +327,14 @@ IF:
         cmp     #','
         bne     :+
         jsr     CHRGET
-:       cmp     #TOKEN_GOTO
-        beq     @goto
-        cmp     #TOKEN_GO               ; GO TO, not GO SUB (GW-BASIC
-        bne     L287F                   ; crunches GO SUB to GOSUB, which
-        jsr     go_peek                 ; IF does not take)
-        cmp     #TOKEN_GOTO
-        jne     SYNERR
-.if DIALECT = 5
-        jsr     go_word                 ; at TO
-.else
-        bra     L2884
-.endif
-@goto:
-.if DIALECT = 5
-        jsr     CHRGET                  ; GOTO is taken as THEN: a line
-.endif                                  ; number, statements or nothing
-        bra     L2884                   ; (GW-BASIC's IFS, OKGOTO)
+:       cmp     #TOKEN_GOTO             ; IF c GOTO: the GOTO runs as the
+        beq     L2884                   ; clause, so a line number must
+        cmp     #TOKEN_GO               ; follow it (decision "IF c GOTO
+        bne     L287F                   ; followed by a statement"). GO
+        jsr     go_peek                 ; TO, not GO SUB (GW-BASIC crunches
+        cmp     #TOKEN_GOTO             ; GO SUB to GOSUB, which IF does
+        beq     L2884                   ; not take)
+        jmp     SYNERR
 L287F:
         lda     #TOKEN_THEN
         jsr     SYNCHR
@@ -369,22 +357,21 @@ L2884:
 ; FALSIF): every IF passed on the way needs an ELSE of its own. The
 ; search looks at the start of each statement for ELSE (behind its
 ; hidden ":"), counts IFs, steps over a function's second byte and a
-; line number's 2 bytes (LINCON), and never looks inside quotes, a remark or DATA's items, which hold bytes
-; as typed.
+; number's bytes (cn_skip), and never looks inside quotes, a remark or
+; DATA's items, which hold bytes as typed.
 ; ----------------------------------------------------------------------------
         ldx     #$01            ; the ELSEs to pass, the last one ours
         ldy     #$00
 @scan:  lda     (TXTPTR),y
         beq     @eol
         iny
+        jsr     cn_skip
         cmp     #':'
         beq     @colon
         cmp     #'"'
         beq     @quote
         cmp     #$FF
         beq     @fn
-        cmp     #LINCON
-        beq     @lc
         cmp     #TOKEN_IF
         beq     @if
         cmp     #TOKEN_DATA
@@ -397,7 +384,6 @@ L2884:
         beq     @eol
         iny
         bra     @rem
-@lc:    iny                     ; a line number's 2 bytes
 @fn:    iny
         bra     @scan
 @if:    inx
@@ -444,8 +430,8 @@ L288D:
         jsr     CHRGOT
 L2890:
         beq     L2896                   ; ":" or the end
-        bcc     L2894                   ; a line number, as digits
-        cmp     #LINCON                 ; or as the cruncher keeps it
+        bcc     L2894                   ; digits kept as typed (GOTO's
+        cmp     #LINCON                 ; Syntax error), or a line number
         bne     L2895
 L2894:  jmp     GOTO
 L2895:

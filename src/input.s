@@ -169,8 +169,8 @@ inp_check:
         jcc     @syn
         and     #$1F                    ; Y: the first letter, for the
         tay                             ; DEF table
-:       jsr     CHRGET
-        bcc     :-
+:       jsr     NUMGET                  ; a space ends the name, as in
+        bcc     :-                      ; PTRGET
         jsr     ISLETC
         bcs     :-
         ldx     #$FF                    ; X: $FF a string, $40 an
@@ -210,14 +210,14 @@ inp_check:
         cmp     #'"'
         bne     @pq
         bra     @p
-@popen: cmp     #LINCON                 ; over a line number's 2 bytes
-        bne     :+
-        phy                             ; (ERL=100 in a subscript)
-        ldy     #2
+@popen: phy                             ; over a number's bytes
+        pha
+        ldy     #0
+        jsr     cn_skip
         jsr     ADDON
+        pla
         ply
-        bra     @p
-:       cmp     #'('
+        cmp     #'('
         beq     :+
         cmp     #'['
         bne     :++

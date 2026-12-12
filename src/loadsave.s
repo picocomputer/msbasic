@@ -113,9 +113,24 @@ lsav_abort:
 ; any future error path inside LIST during SAVE) without
 ; disturbing normal-error flow. Preserves X across RIA_SPIN
 ; because ERROR takes the error code in X.
+; LOAD is atomic (decision 151 item 11): an error part-way through it
+; (a line too long, a bad line number, out of memory, a bad read, a
+; direct statement in the file) leaves no program at all, never half of
+; one. MERGE keeps the lines it has read.
 ; ============================================================
 lsav_panic:
-        lda     tty_fd
+        lda     lsav_fd                ; LOAD (not MERGE) reading a file?
+        beq     :+
+        lda     lsav_merge
+        bne     :+
+        lda     getln_vec
+        cmp     #<lsav_load_chrin
+        bne     :+
+        lda     getln_vec+1
+        cmp     #>lsav_load_chrin
+        bne     :+
+        jsr     prog_empty             ; then no program
+:       lda     tty_fd
         sta     out_fd
         sta     in_fd
         lda     #<CHRIN
@@ -206,31 +221,6 @@ lsav_load:
         jmp     SYNERR
 
 ; ============================================================
-; lsav_load_err — abort an in-progress LOAD with error X
-; (line >255 chars, or a non-numbered line — both indicate either
-; a corrupt save file or a stray text file). Closes the fd,
-; restores the default GETLN, clears the LOAD-active flag, and
-; routes through ERROR. The program built up before the bad line
-; is preserved, so the user can LIST to see how far LOAD got.
-; STKINI inside ERROR resets SP, so we don't bother cleaning up
-; whatever the caller pushed on entry.
-; ============================================================
-lsav_load_err:                         ; X = the error
-        stz     lsav_merge
-        stz     lsav_keep
-        phx
-        lda     lsav_fd
-        jsr     ria_close
-        plx
-        lda     #<CHRIN
-        sta     getln_vec
-        lda     #>CHRIN
-        sta     getln_vec+1
-        stz     lsav_fd
-        stz     auto_run               ; cancel any pending auto-run
-        jmp     ERROR
-
-; ============================================================
 ; lsav_load_chrin — GETLN hook for LOAD mode.
 ; Reads one byte from lsav_fd and returns it in A, translating
 ; LF→CR to match what INLIN expects. On EOF: close the file,
@@ -283,12 +273,12 @@ lsav_load_chrin:
         plx                            ; byte we just computed survives
         rts
 
-@too_long:                             ; GW-BASIC's LBOERR
-        ldx     #ERR_LBO
-        bra     lsav_load_err          ; STKINI in ERROR resets SP
+@too_long:                             ; GW-BASIC's LBOERR; ERROR's
+        ldx     #ERR_LBO               ; lsav_panic ends the LOAD or MERGE
+        jmp     ERROR
 @read_err:
         ldx     #ERR_DEVIO
-        bra     lsav_load_err
+        jmp     ERROR
 
 @eof:
         ; A last line with no newline ends here: give INLIN its CR

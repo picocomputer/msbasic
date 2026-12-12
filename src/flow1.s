@@ -293,7 +293,7 @@ PRGEND:
 ; ----------------------------------------------------------------------------
 RESTORE:
         beq     RESTORE_ALL
-        jsr     LINTGT
+        jsr     LINGET
         jsr     FNDLIN
         jcc     UNDERR
         lda     LOWTR           ; C=1: the byte before the line
@@ -372,9 +372,9 @@ RET1:
         rts
 
 ; ----------------------------------------------------------------------------
-; GO TO WITH ANY SPACES BETWEEN, GO SUB WITH ONE (DECISION 101; GW-BASIC
-; 3.23 TAKES THEM SO: GO  SUB IS A SYNTAX ERROR WHEN IT RUNS). TXTPTR IS
-; AT A GO TOKEN.
+; GO TO AND GO SUB WITH ANY NUMBER OF SPACES BETWEEN (DECISION "GO TO AND
+; GO SUB SPACING"; GW-BASIC 3.23'S ONE-SPACE LIMIT FOR GO SUB IS NOT
+; KEPT). TXTPTR IS AT A GO TOKEN.
 ; go_peek: A = TOKEN_GOTO, Y = THE TO TOKEN'S OFFSET, OR A = TOKEN_GOSUB,
 ; Y = THE B'S OFFSET; TXTPTR STAYS. go_word: THE SAME, WITH TXTPTR MOVED
 ; THERE, SO THE NEXT CHRGET READS WHAT FOLLOWS, AND C=1. ANYTHING ELSE
@@ -395,8 +395,6 @@ go_peek:
         beq     :-
         cmp     #TOKEN_TO
         beq     @to
-        cpy     #$02            ; GO SUB takes one space, no more, as
-        jne     SYNERR          ; GW-BASIC 3.23 has it
         cmp     #'S'
         jne     SYNERR
         iny
@@ -449,8 +447,7 @@ RTS_FI:
 ; again; the NEXT or the name that brings the count to 0 is this FOR's.
 ; A statement starts after ":", at a line's start, and after THEN and
 ; ELSE, so IF ... THEN NEXT counts; strings, REM, ' and DATA are passed
-; over, as are a line number's 2 bytes (LINCON) and a function's second
-; byte. The names in a NEXT passed over are read as names (PTRGET), and
+; over, as are a number's bytes (cn_skip) and a function's second byte. The names in a NEXT passed over are read as names (PTRGET), and
 ; an error in them, or a missing comma, is in the NEXT's line. No NEXT
 ; is FOR Without NEXT, in the FOR's line, with the variable untouched.
 ; The look is by text only: a NEXT before the FOR, reached by GOTO,
@@ -504,12 +501,13 @@ for_scan:
         beq     @stmt
         cmp     #'"'
         beq     @quote
-        ldy     #$02
-        cmp     #LINCON
+        ldy     #$01
+        cmp     #$FF
         beq     @over
         dey
-        cmp     #$FF
-        bne     @skip
+        jsr     cn_skip
+        tya
+        beq     @skip
 @over:  jsr     ADDON
         bra     @skip
 @quote: jsr     CHRGET          ; to the closing quote or the line's end

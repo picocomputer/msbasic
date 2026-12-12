@@ -40,5 +40,8 @@ Ok
 Ok
 10 MERGE "SUB.BAS"
 Ok
-Syntax error in 10
+Ok
+10 MERGE "SUB.BAS"
+15 PRINT "MERGED 15"
+20 PRINT "MERGED 20"
 Ok
