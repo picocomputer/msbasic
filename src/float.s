@@ -194,16 +194,31 @@ L3764:
         rts
 
 ; norm_low — the exponent came to 0 or less (A = how much less, Z set
-; for 0): too close to zero, 0; but at exactly 0 the mantissa is rounded
-; as at 1 first, and a result that rounds up to the smallest number is
-; that number.
+; for 0): under 2^-129, 0; at exactly 0 (2^-129 up to 2^-128) the
+; nearest number is the smallest, 2^-128.
+; fac_min — exponent 0 (X = the last mantissa byte, FACSIGN the sign):
+; FAC = 2^-128, but 0 for 2^-129 itself, halfway.
 norm_low:
         bne     ZERO_FAC
-        inc     a
-        sta     FAC
-        jsr     ROUND_FAC
-        dec     FAC
-        beq     ZERO_FAC
+        ldx     #BYTES_FP-1
+fac_min:
+        lda     FAC+1
+        eor     #$80
+        ora     FACEXTENSION
+        ora     fp_sticky
+        sta     FAC+1
+:       ora     FAC,x           ; anything below the top bit: not halfway
+        stz     FAC,x
+        dex
+        bne     :-
+        stz     FACEXTENSION
+        stz     fp_sticky
+        tay
+        jeq     ZERO_FAC
+        lda     #$80
+        sta     FAC+1
+        inx
+        stx     FAC
         rts
 
 ; ----------------------------------------------------------------------------
@@ -587,11 +602,8 @@ ADD_EXPONENTS1:
         .byte   $2C
 L393C:
         bpl     ZERO
-        adc     #$80
-        sta     FAC
-        bne     L3947
-        jmp     STA_IN_FAC_SIGN
-L3947:
+        adc     #$80            ; (0: the product may still round up
+        sta     FAC             ; to the smallest number, norm_low)
         lda     SGNCPR
         sta     FACSIGN
         rts
@@ -654,9 +666,8 @@ FDIVX:
         sec
         sbc     FAC
         bcs     @up
-        sbc     #$7E            ; C=0: ARG - FAC + 256 - 127, 1 to 255
-        beq     @zero           ; when the exponent fits
-        bcc     @zero
+        sbc     #$7E            ; C=0: ARG - FAC + 256 - 127, 0 to 255
+        bcc     @zero           ; when the exponent fits (0: norm_low)
         bra     @fac
 @zero:  jmp     ZERO_FAC
 @up:    adc     #$80            ; C=1: ARG - FAC + $81

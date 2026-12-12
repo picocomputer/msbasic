@@ -204,7 +204,8 @@ dround:
 ; ----------------------------------------------------------------------------
 ; dnorm — FAC normalized: shifted left, with FACEXTENSION, until FAC+1's
 ; top bit is set, the exponent one less a bit; a mantissa of 0, or an
-; exponent that runs out, is 0 (too close to zero). Not rounded.
+; exponent that runs out, is 0 (too close to zero); exponent 0 is 2^-128
+; (fac_min). Not rounded.
 ; ----------------------------------------------------------------------------
 dnorm:
         ldy     #DMB+1          ; whole bytes first, 8 at most
@@ -225,20 +226,24 @@ dnorm:
         sec
         sbc     #8
         bcc     @zero
-        beq     @zero
         sta     FAC
         bra     @byte
 @bits:  bmi     @done
-@bit:   asl     FACEXTENSION
+@bit:   lda     FAC
+        beq     @zero           ; no exponent left for the shift
+        asl     FACEXTENSION
         ldx     #DMB
 :       rol     FAC,x
         dex
         bne     :-
         dec     FAC
-        beq     @zero
         bit     FAC+1
         bpl     @bit
-@done:  rts
+@done:  lda     FAC             ; exponent 0: 2^-129 up to 2^-128, the
+        bne     @rts            ; nearest is 2^-128 (fac_min)
+        ldx     #DMB
+        jmp     fac_min
+@rts:   rts
 @zero:  jmp     ZERO_FAC
 
 ; ----------------------------------------------------------------------------
@@ -414,8 +419,7 @@ dshr:
 ; from the bottom, ARG's is added in when it is set, and the sum shifted
 ; right; the top 64 bits are kept, the rest in fp_sticky. A 0 byte is a
 ; shift of 8 at once (a single made a double has four). A product that
-; comes to exponent 0 is rounded there: 0, unless it rounds up to the
-; smallest number.
+; comes to exponent 0 is 2^-128, the nearest (fac_min).
 ; ----------------------------------------------------------------------------
 dmul:
         stz     FACEXTENSION
@@ -519,10 +523,8 @@ dmulx:
         lda     dd_e
         sta     FAC
         bne     @rts
-        inc     FAC             ; exponent 0: rounded as at 1, then one
-        jsr     dround          ; less, so 0 unless it rounded up
-        dec     FAC
-        bne     @rts
+        ldx     #DMB            ; exponent 0: 2^-128 (fac_min)
+        jmp     fac_min
 @zero:  jmp     ZERO_FAC
 @ovf:   jmp     OVERFLOW
 @rts:   rts
@@ -532,8 +534,7 @@ dmulx:
 ; (mathfn.s), the quotient's FACEXTENSION and fp_sticky kept. The
 ; quotient's bits one at a time, as FDIVX finds them: 64 of them (65 when
 ; the first is 0), what is left over fp_sticky. By 0: as L3A02 for
-; singles. (A quotient never rounds up to the smallest number: under 1,
-; it is 1 less a step or more.)
+; singles. Exponent 0: 2^-128, the nearest (fac_min).
 ; ----------------------------------------------------------------------------
 ddiv:
         jsr     ddivx
@@ -593,9 +594,11 @@ ddivx:
         bmi     @zero
         bne     @ovf
         lda     dd_e
-        beq     @zero
         sta     FAC
-        rts
+        bne     :+
+        ldx     #DMB            ; exponent 0: 2^-128 (fac_min)
+        jmp     fac_min
+:       rts
 @zero:  jmp     ZERO_FAC
 @ovf:   jmp     OVERFLOW
 ; @step — one bit of the quotient: is ARG (and dd_top) at least FAC? If

@@ -219,9 +219,10 @@ and `/` gives the single nearest the exact result, and a result exactly
 halfway between two singles the even one, as IEEE 754 has it (so
 `1/.1` is 10 and `INT(3/.1)` is 30), right to the ends of the range
 (`1E38/.75` is 1.333333E+38 and `-4E-39/1` is -4E-39). A result too
-close to zero for a single is 0, with no message or error; the test is
-made after rounding, so a product just under the smallest number that
-rounds up to it is that number. `X^Y` with a whole `Y` of -32767 to
+close to zero for a single is 0, with no message or error. One over
+half the smallest number is the smallest, that being the nearest
+(`2.938736E-39*.99999994` is 2.938736E-39; `2.938736E-39/2` is 0), and
+the same for doubles and `+` and `-`. `X^Y` with a whole `Y` of -32767 to
 32767 is worked out by multiplying. In the S builds that is done with
 48 bits all the way, and a negative `Y` gives `1/X^-Y` from those 48
 bits, rounded once: a power that is a single comes out exactly (`N^2` is
