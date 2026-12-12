@@ -66,12 +66,11 @@ f_la:           .res F_MAX+1            ; look-ahead: 0 none, 1 f_lab holds
                                         ;  wholly inside the file (EOF)
 o5_fzero_n      = (f_la - f_reclo) / (F_MAX+1) + 1
 
-f_cur:          .byte 0                 ; the file being read or measured
+; f_cur, f_pos, f_save, rnd_cnt, rl_p, rnd_rec, strtop, fs_num, fs_c
+; and fs_dlen are in zero page (zeropage.s).
 f_in:           .byte 0                 ; the file INPUT # reads: a subscript
                                         ; may call EOF, which moves f_cur
 f_rnd:          .byte 0                 ; the file of FIELD, GET or PUT
-f_pos:          .res 4                  ; a file position, low byte first
-f_save:         .res 4
 f_cnt:          .byte 0                 ; bytes in the item being read
 f_cap:          .byte 0                 ; most bytes the item may have
 f_err:          .byte 0                 ; a close failed, not yet raised:
@@ -86,22 +85,17 @@ lin_semi:       .byte 0                 ; LINE INPUT; keeps the cursor
 mw_tok:         .byte 0                 ; match_word: inside a token's name
 mw_want:        .byte 0
 ; Random files
-strtop:         .word 0                 ; string space's top; the record
-                                        ; buffers lie from here to MEMTOP
 gc_reloc:       .byte 0                 ; bit 7: GARBAG's walk relocates
 rl_lo:          .word 0                 ; rb_desc: strings in [rl_lo,
 rl_mid:         .word 0                 ;  rl_mid) move by rl_d; those in
 rl_hi:          .word 0                 ;  [rl_mid, rl_hi) are emptied
 rl_d:           .word 0
-rl_p:           .word 0
 rnd_put:        .byte 0                 ; bit 7: PUT, else GET
 .if DOUBLES
 REC_BYTES       = 4                     ; a record number's bytes
 .else
 REC_BYTES       = 3
 .endif
-rnd_rec:        .res REC_BYTES          ; the record number
-rnd_cnt:        .byte 0                 ; bytes moved so far
 rnd_eof:        .byte 0                 ; GET: bit 7 when EOF is to be true
 fld_used:       .byte 0                 ; FIELD: bytes given out so far
 lset_flag:      .byte 0                 ; bit 7: LSET, else RSET
@@ -2196,18 +2190,15 @@ fs_len:         .byte 0                 ; a name: its length and text
 fs_ptr:         .word 0
 fs_len2:        .byte 0                 ; NAME's new name
 fs_ptr2:        .word 0
-fs_dlen:        .byte 0                 ; FILES/KILL: the directory part
 fs_nlen:        .byte 0                 ; the entry's name length
 fs_attr:        .byte 0                 ; the entry's attributes
 fs_found:       .byte 0                 ; entries matched
 fs_spec:        .byte 0                 ; bit 7: there is a spec
-fs_num:         .res 5                  ; FILES: a number to print
 fs_tmp:         .res 5
 fs_unit:        .byte 0                 ; 0 K, 1 M, 2 G
 fs_tenth:       .byte 0
 fs_olen:        .byte 0                 ; the current directory's length
 fs_ylen:        .byte 0                 ; the named drive's folder's
-fs_c:           .byte 0
 fs_w:           .byte 0
 fs_ok:          .byte 0
 fs_neg:         .byte 0

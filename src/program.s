@@ -723,8 +723,8 @@ PARSE_INPUT_LINE:
         pla
 @put2:  jmp     @put
 
-; cr_name — bit 7: the cruncher is in a name (PARSE_INPUT_LINE).
-cr_name:        .byte   0
+; cr_name — bit 7: the cruncher is in a name (PARSE_INPUT_LINE); in zero
+; page (zeropage.s).
 
 ; crunch_put — store A at KBUF[Y-4], Y+1. Line buffer overflow when a
 ; byte that is not the line's ending 0 would not fit in a program line.
@@ -1586,8 +1586,7 @@ list_num:
 ; (low) and A (high) with its text at (LOWTRX),4: LIST's own printer,
 ; counted, not printed. POSX and chrout_vec are kept.
 ; ----------------------------------------------------------------------------
-list_cnt:       .word   0
-
+; list_cnt is in zero page (zeropage.s).
 list_len:
         stz     list_cnt
         stz     list_cnt+1

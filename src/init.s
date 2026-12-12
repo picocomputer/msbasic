@@ -22,6 +22,14 @@ COLD_START:
         dex
         bpl :-
 
+        ; The zero-page variables that were 0 in the loaded image start
+        ; at 0, as they did there (zeropage.s); before ria_init_io,
+        ; which sets strtop.
+        ldx #zp_clr_end-zp_clr
+:       stz zp_clr-1,x
+        dex
+        bne :-
+
         jsr ria_init_io           ; also sets the caps mode and width
 
         ; CURLIN+1 = $FF marks direct mode; otherwise error handling
@@ -33,12 +41,6 @@ COLD_START:
 .if DIALECT = 5
         stz ovf_mode
 .endif
-
-        ; JMPADRS is a 3-byte ZP trampoline UNARY uses for function
-        ; dispatch (eval.s patches +1/+2, calls jsr JMPADRS). Seed +0
-        ; with the JMP-absolute opcode or PEEK/RND/FRE/etc. wedge.
-        lda #$4C
-        sta JMPADRS
 
         lda #$03
         sta DSCLEN

@@ -590,9 +590,7 @@ o1_dstep:
         rol     dd_top
         rts
 
-dd_e:   .res    2
-dd_top: .res    1
-dd_n:   .res    1
+; dd_e, dd_top and dd_n are in zero page (zeropage.s).
 
 ; ----------------------------------------------------------------------------
 ; dcmp — compare ARG with FAC, two doubles: A = 1 when ARG < FAC, 0 when

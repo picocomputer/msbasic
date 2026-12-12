@@ -19,7 +19,7 @@ dot:    .word   0
 ; increment, which starts at 10 (owner decision: AUTO 100, with no AUTO
 ; before it counts by 10; GW-BASIC's AUTINC is not set before, GWDATA.ASM
 ; 1224-1226).
-auto_on:        .byte   0
+; auto_on is in zero page (zeropage.s).
 o4_words:                       ; o4_linx's words, from here
 auto_line:      .word   0
 auto_inc:       .word   10
@@ -537,8 +537,7 @@ MERGE:
 ; ends, and CONT can't continue, as GW-BASIC 3.23.
 ; ------------------------------------------------------------
 ren_inc:        .word   0
-ren_cur:        .word   0       ; ren_find: the new number so far
-ren_val:        .word   0       ; a line number in the text
+; ren_cur and ren_val are in zero page (zeropage.s).
 ren_new:        .word   0       ; ... and what it becomes
 ren_lnum:       .word   0       ; the line it is in, as it was
 ren_p1:         .byte   0       ; ren_next_lc: the bytes before

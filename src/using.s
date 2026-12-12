@@ -41,17 +41,12 @@
 PU_DIGITS = 7                   ; a single's digits
 pu_desc:        .word   0       ; f$'s descriptor
 pu_len:         .byte   0       ; LEN(f$)
-pu_cnt:         .byte   0       ; characters of f$ still to scan
 pu_end:         .byte   0       ; bit 7: the list has ended
 pu_crlf:        .byte   0       ; bit 7: a new line when done
 pu_any:         .byte   0       ; a value printed in this pass
 pu_plus:        .byte   0       ; a + waits: printed unless a number follows
 pu_ch:          .byte   0
-pu_flags:       .byte   0       ; as PUFOUT's: $40 commas, $20 asterisks,
-                                ; $10 $, $08 sign + or -, $04 sign after,
-                                ; $01 E form
-pu_e:           .byte   0       ; places before the point (a + included)
-pu_c:           .byte   0       ; places after it, the point included
+; pu_cnt, pu_flags, pu_e and pu_c are in zero page (zeropage.s).
 pu_w:           .byte   0       ; a string field's width (0: all)
 ; The number's, used by pu_number alone and as a scratch byte or two
 ; (pu_k) between values, never across FRMEVL: they lie over the maths
