@@ -29,6 +29,23 @@
 ; users at different times (unions); each union says who and when.
 ; ----------------------------------------------------------------------------
 
+; zp_roomy: zero page in every build but 5D, which has no room left;
+; there they are in CODE, 0 in the image as they were.
+ZP_ROOMY = !(DIALECT = 5 && DOUBLES)
+.macro zp_roomy
+f_cnt:          .res    1       ; bytes in the item being read (file.s)
+f_new_len:      .res    2       ; OPEN's record length, as given
+rl_lo:          .res    2       ; rb_desc: strings in [rl_lo,
+rl_mid:         .res    2       ;  rl_mid) move by rl_d; those in
+rl_hi:          .res    2       ;  [rl_mid, rl_hi) are emptied
+rl_d:           .res    2
+pr_width:       .res    1       ; print.s
+pu_end:         .res    1       ; PRINT USING: bit 7, the list has ended
+pu_w:           .res    1       ; a string field's width (0: all)
+dot:            .res    2       ; the current line, "." (typed.s)
+ren_new:        .res    2       ; RENUM: what ren_val becomes
+.endmacro
+
 .zeropage
 
 ; RNDSEED: RND's state. Dialect 5: GW-BASIC's 24-bit X (rnd.s), 3 bytes.
@@ -87,11 +104,8 @@ STREND:        .res 2
 FRETOP:        .res 2
 FRESPC:        .res 2
 CURLIN:        .res 2
-OLDLIN:        .res 2           ; CONT's line and text
-OLDTEXT:       .res 2
 INPTR:         .res 2           ; INPUT and READ: the reply or DATA
 VARNAM:        .res 2
-VARPNT:        .res 2
 FORPNT:        .res 2
 CPRTYP:        .res 1
 ; TEMP3: a union. FNCNAM: FN's value pointer (misc2.s) and GARBAG's
@@ -297,11 +311,21 @@ cr_name:        .res    1       ; bit 7: the cruncher is in a name
 list_cnt:       .res    2       ; list_len's count (program.s)
 ren_cur:        .res    2       ; RENUM: ren_find's new number so far
 ren_val:        .res    2       ; RENUM: a line number in the text
+f_new_mode:     .res    1       ; OPEN's mode, as given (file.s)
+lin_semi:       .res    1       ; LINE INPUT; keeps the cursor
+mw_tok:         .res    1       ; match_word: inside a token's name
+lset_len:       .res    1       ; LSET/RSET: the variable's length
+crunch_sp:      .res    1       ; the stack while FIN reads for crunch_num
+                                ; or num_list; 0: not (program.s)
+offer_len:      .res    1       ; the text at INBUF to offer (typed.s)
 .if DOUBLES
 ; double.s's
 dd_e:           .res    2
 dd_top:         .res    1
 dd_n:           .res    1
+.endif
+.if ZP_ROOMY
+        zp_roomy
 .endif
 zp_clr_end:
 
@@ -327,3 +351,10 @@ fn_c:           .res 2  ; FN calls (misc2.s): the caller's text,
 fn_a:           .res 2  ; a parameter's name,
 fn_blk:         .res 1  ; and where the running call's first is (SP-1)
 val_byte:       .res 1  ; the byte VAL zeroed (val_end)
+OLDLIN:         .res 2  ; CONT's line and text
+OLDTEXT:        .res 2
+VARPNT:         .res 2  ; PTRGET: the variable found or made
+.if !ZP_ROOMY
+.segment "CODE"
+        zp_roomy
+.endif

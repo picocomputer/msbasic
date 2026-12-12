@@ -177,7 +177,7 @@ tty_width_get:
         rts
 
 tty_width:      .byte 80
-pr_width:       .byte 0
+; pr_width is in zeropage.s.
 pr_comma:       .byte 0
 
 .if DIALECT = 4

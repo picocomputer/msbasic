@@ -959,8 +959,7 @@ o4_cpup:
         inx
         jmp     crunch_put
 
-crunch_sp:      .byte   0       ; the stack while FIN reads for crunch_num
-                                ; or num_list; 0: not
+; crunch_sp is in zeropage.s.
 cn_end:         .byte   0       ; past the number, in INBUF
 cn_code:        .byte   0       ; its code
 cn_tmp:         .byte   0

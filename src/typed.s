@@ -12,7 +12,7 @@
 ; be designated by a period"): the last line typed, listed, or where an
 ; error stopped a program (GW-BASIC's DOT: GWMAIN.ASM 476-480 and 683,
 ; GWLIST.ASM 331).
-dot:    .word   0
+; dot is in zeropage.s.
 
 ; AUTO: 0 when off; else the character shown after the line number, " "
 ; or "*" when the line exists (GW-BASIC's AUTFLG). The next line and the
@@ -29,7 +29,7 @@ ren_mm:         .word   0       ; lines from this one are renumbered
 ; The length of the text at INBUF to offer in the line editor at the
 ; prompt (offer_poke): AUTO's number and mark, or a typed line refused
 ; with Line buffer overflow. Not 0 while the offer waits for CHRIN.
-offer_len:      .byte   0
+; offer_len is in zeropage.s.
 offer_nd:       .byte   0       ; its digits, in numbuf, for CSI n @
 
 ; numbuf — num_digits's digits.
@@ -537,8 +537,7 @@ MERGE:
 ; ends, and CONT can't continue, as GW-BASIC 3.23.
 ; ------------------------------------------------------------
 ren_inc:        .word   0
-; ren_cur and ren_val are in zero page (zeropage.s).
-ren_new:        .word   0       ; ... and what it becomes
+; ren_cur, ren_val and ren_new are in zeropage.s.
 ren_lnum:       .word   0       ; the line it is in, as it was
 ren_p1:         .byte   0       ; ren_next_lc: the bytes before
 ren_p2:         .byte   0

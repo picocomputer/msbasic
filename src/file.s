@@ -66,12 +66,12 @@ f_la:           .res F_MAX+1            ; look-ahead: 0 none, 1 f_lab holds
                                         ;  wholly inside the file (EOF)
 o5_fzero_n      = (f_la - f_reclo) / (F_MAX+1) + 1
 
-; f_cur, f_pos, f_save, rnd_cnt, rl_p, rnd_rec, strtop, fs_num, fs_c
-; and fs_dlen are in zero page (zeropage.s).
+; f_cur, f_pos, f_save, f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok,
+; rnd_cnt, rl_lo, rl_mid, rl_hi, rl_d, rl_p, rnd_rec, lset_len, strtop,
+; fs_num, fs_c and fs_dlen are in zeropage.s.
 f_in:           .byte 0                 ; the file INPUT # reads: a subscript
                                         ; may call EOF, which moves f_cur
 f_rnd:          .byte 0                 ; the file of FIELD, GET or PUT
-f_cnt:          .byte 0                 ; bytes in the item being read
 f_cap:          .byte 0                 ; most bytes the item may have
 f_err:          .byte 0                 ; a close failed, not yet raised:
 f_errno:        .res 2                  ;  its RIA_ERRNO (close_raise)
@@ -79,17 +79,9 @@ clr_keep:       .byte 0                 ; CLEARC keeps a close error (edit)
 tty_posx:       .byte 0                 ; terminal column during PRINT #
 ; OPEN's arguments while it reads them
 f_new_num:      .byte 0
-f_new_mode:     .byte 0
-f_new_len:      .word 0                 ; the record length, as given
-lin_semi:       .byte 0                 ; LINE INPUT; keeps the cursor
-mw_tok:         .byte 0                 ; match_word: inside a token's name
 mw_want:        .byte 0
 ; Random files
 gc_reloc:       .byte 0                 ; bit 7: GARBAG's walk relocates
-rl_lo:          .word 0                 ; rb_desc: strings in [rl_lo,
-rl_mid:         .word 0                 ;  rl_mid) move by rl_d; those in
-rl_hi:          .word 0                 ;  [rl_mid, rl_hi) are emptied
-rl_d:           .word 0
 rnd_put:        .byte 0                 ; bit 7: PUT, else GET
 .if DOUBLES
 REC_BYTES       = 4                     ; a record number's bytes
@@ -99,7 +91,6 @@ REC_BYTES       = 3
 rnd_eof:        .byte 0                 ; GET: bit 7 when EOF is to be true
 fld_used:       .byte 0                 ; FIELD: bytes given out so far
 lset_flag:      .byte 0                 ; bit 7: LSET, else RSET
-lset_len:       .byte 0                 ; the variable's length
 lset_pad:       .byte 0                 ; spaces to add
 cv_num:         .res BYTES_VAL          ; MKS$, CVS, MKD$, CVD: a packed number
 
