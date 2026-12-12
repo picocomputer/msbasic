@@ -236,8 +236,8 @@ open_go:
         dey
         bne     :-
         jsr     f_tell                  ; a file can tell where it is;
-        ldx     f_cur                   ; a device can't
-        lda     #FM_DEVICE
+        ldx     f_cur                   ; a device can't (C=1: f_tell's,
+        lda     #FM_DEVICE              ; through the LDX and LDA)
         bcs     @kind
         lda     f_new_mode              ; output and append: LOC counts the
         cmp     #FM_RANDOM              ; bytes written from here, the end
@@ -388,7 +388,10 @@ match_word:
 :       cmp     #$80
         bcc     @cmp
         cmp     #$FF                    ; C=1: a function, its token
-        bcc     :+                      ; follows
+        bcc     :+                      ; follows. C goes on to token_name
+                                        ; (program.s: C=1 picks the
+                                        ; function names): LDA and INC
+                                        ; keep it
         lda     (TXTPTR)
         inc     TXTPTR
         bne     :+
@@ -495,8 +498,8 @@ close_file:
 ; 2812). The file MERGE reads is not one of the numbered files.
 ; ------------------------------------------------------------
 close_all_files:
-        clc
-        lda     lsav_fd
+        clc                             ; C=0 for both early returns (LDA
+        lda     lsav_fd                 ; and STZ keep it): LOAD reads C
         beq     :+
         lda     lsav_merge
         beq     @done
@@ -590,14 +593,14 @@ WRITE:
         cmp     #'#'
         jne     SYNERR
 .else
-        jeq     CRDO
+        jeq     CRDO                    ; Z: the statement's CHRGET
         cmp     #'#'
         bne     write_item
 .endif
         jsr     file_out_open
         jsr     write_go
         jmp     io_restore
-write_go:
+write_go:                               ; Z: file_out_open's CHRGOT
         jeq     write_end
 write_item:
         jsr     FRMEVL
@@ -2094,7 +2097,7 @@ MKS_FN:
         inx
         dey
         bpl     :-
-mk_done:
+mk_done:                                ; (double.s's MKD$ ends here too)
         pla                             ; a string: not back to UNARY's
         pla                             ; CHKNUM
         jmp     PUTNEW
@@ -2458,8 +2461,8 @@ fs_header:
         bcs     @back
         lda     #1                      ; its path, over the directory part
         jsr     o5_cwd_page             ; (opened already)
-@back:  ror     fs_ok                   ; bit 7: no path
-        sta     fs_c
+@back:  ror     fs_ok                   ; bit 7: no path (C: fs_chdir1's
+        sta     fs_c                    ; or fs_cwd's; A: fs_cwd's length)
         lda     fs_ylen                 ; back to the drive's folder
         beq     :+
         lda     #3
@@ -2656,7 +2659,7 @@ fs_entry:
         cmp     fs_nm
         bcs     @nl
 :       cpy     #127                    ; snprintf's 128 bytes, 0 last
-        beq     @cut
+        beq     @cut                    ; (C=1 from the CPY: @cut's ROR)
         phy
         ldy     fs_c
         lda     (INDEX),y
@@ -2932,7 +2935,7 @@ fs_readdir:
 :       sty     fs_nlen
         ria_zxstack
         tya
-        sec
+        sec                             ; (SEC keeps Z: TYA's)
         beq     @rts                    ; an empty name: the end
         lda     fs_attr
         and     #FA_HIDSYS
