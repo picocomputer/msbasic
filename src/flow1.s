@@ -107,10 +107,10 @@ FOR:
         pha
 .else
         jsr     LET_EQ
-        jsr     GTFORPNT
-        bne     L2619
-        txa
-        adc     #(BYTES_PER_FRAME - 3)
+        jsr     GTFORPNT        ; Flags: Z=1, a frame of this variable,
+        bne     L2619           ; and then C=1 (GTFORPNT's CMP found it,
+        txa                     ; memory.s): the ADC adds one more, so
+        adc     #(BYTES_PER_FRAME - 3) ; X goes up BYTES_PER_FRAME - 2
         tax
         txs
 L2619:
@@ -199,8 +199,9 @@ L2683:
         bne     COLON; new: 1 cycle more on ":" case
         ldy     #$02
         lda     (TXTPTR),y
-        clc
-        jeq     PRGEND
+        clc                     ; Flags: C=0 for PRGEND, and for the
+        jeq     PRGEND          ; ADC TXTPTR below (nothing between
+                                ; changes C)
         iny
         lda     (TXTPTR),y
         sta     CURLIN
@@ -224,7 +225,10 @@ NEWSTT2:
 ; EXECUTE A STATEMENT
 ;
 ; (A) IS FIRST CHAR OF STATEMENT
-; CARRY IS SET
+; CARRY IS SET (Flags: the SBC #$80 needs it). Callers: NEWSTT2 and
+; typed lines (CHRGET: C=1 for a token); go_word's SEC (GO TO, GO SUB);
+; ON (C=1 from its CMP that matched GOTO, GOSUB or ","); IF's clause
+; (C=1: not a digit, and the CMP #LINCON had A >= $3A > LINCON).
 ; ----------------------------------------------------------------------------
 EXECUTE_STATEMENT:
         beq     RET2
@@ -274,13 +278,8 @@ PRGEND:
         bmi     @noresume
 @end:
         lda     TXTPTR          ; CONT here ends again (GW-BASIC's
-        sta     OLDTEXT         ; ENDCON)
-        lda     TXTPTR+1
-        sta     OLDTEXT+1
-        lda     CURLIN
-        sta     OLDLIN
-        lda     CURLIN+1
-        sta     OLDLIN+1
+        ldy     TXTPTR+1        ; ENDCON)
+        jsr     o6_old
 @done:
         clc
         bra     L2701
@@ -300,11 +299,7 @@ RESTORE:
         jsr     LINGET
         jsr     FNDLIN
         jcc     UNDERR
-        lda     LOWTR           ; C=1: the byte before the line
-        sbc     #$01
-        ldy     LOWTR+1
-        bcs     SETDA
-        dey
+        jsr     o6_lowm1        ; C=1: the byte before the line
         bra     SETDA
 RESTORE_ALL:
         lda     #<__TXTTAB_START__
@@ -343,6 +338,9 @@ END2:
         ldy     TXTPTR+1
         bra     L26F0
 ; Ctrl-C at INPUT's prompt (C=1): CONT runs the INPUT again.
+; Flags: C here (from STOP, END or CONTROL_C_TYPED's callers) is not
+; touched on the way to L2701's PHP, which keeps it as "in n wanted":
+; nothing between may change C (o6_old does not).
 CONTROL_C_TYPED:
         lda     SAVTXT
         ldy     SAVTXT+1
@@ -350,12 +348,7 @@ L26F0:
         ldx     CURLIN+1        ; not in a typed line
         inx
         beq     END4
-        sta     OLDTEXT
-        sty     OLDTEXT+1
-        lda     CURLIN
-        ldy     CURLIN+1
-        sta     OLDLIN
-        sty     OLDLIN+1
+        jsr     o6_old          ; keeps C
 END4:
         pla
         pla
@@ -375,6 +368,27 @@ L270E:
 RET1:
         rts
 
+; o6_old — CONT's place: OLDTEXT = (A,Y), OLDLIN = CURLIN. A and Y
+; changed; C and X kept (L26F0 carries C to L2701's PHP through here).
+o6_old:
+        sta     OLDTEXT
+        sty     OLDTEXT+1
+        lda     CURLIN
+        ldy     CURLIN+1
+        sta     OLDLIN
+        sty     OLDLIN+1
+        rts
+
+; o6_lowm1 — (A,Y) = LOWTR - 1, the TXTPTR before a line FNDLIN or FL1
+; found. In: C=1 (their "found"). X kept; flags as left by LDY/DEY.
+o6_lowm1:
+        lda     LOWTR
+        sbc     #$01
+        ldy     LOWTR+1
+        bcs     :+
+        dey
+:       rts
+
 ; ----------------------------------------------------------------------------
 ; GO TO AND GO SUB WITH ANY NUMBER OF SPACES BETWEEN (DECISION "GO TO AND
 ; GO SUB SPACING"; GW-BASIC 3.23'S ONE-SPACE LIMIT FOR GO SUB IS NOT
@@ -382,7 +396,7 @@ RET1:
 ; go_peek: A = TOKEN_GOTO, Y = THE TO TOKEN'S OFFSET, OR A = TOKEN_GOSUB,
 ; Y = THE B'S OFFSET; TXTPTR STAYS. go_word: THE SAME, WITH TXTPTR MOVED
 ; THERE, SO THE NEXT CHRGET READS WHAT FOLLOWS, AND C=1. ANYTHING ELSE
-; AFTER GO IS A SYNTAX ERROR.
+; AFTER GO IS A SYNTAX ERROR. X IS CHANGED (NO CALLER KEEPS ANYTHING IN X).
 ; ----------------------------------------------------------------------------
 go_word:
         jsr     go_peek
@@ -399,20 +413,19 @@ go_peek:
         beq     :-
         cmp     #TOKEN_TO
         beq     @to
-        cmp     #'S'
+        ldx     #$FD            ; S, U, B: X = -3 to -1
+@sub:   cmp     o6_sub-$FD,x
         jne     SYNERR
+        inx
+        beq     @gosub          ; Y at the B, C=1 (CMP's equal)
         iny
         lda     (TXTPTR),y
-        cmp     #'U'
-        jne     SYNERR
-        iny
-        lda     (TXTPTR),y
-        cmp     #'B'
-        jne     SYNERR
-        lda     #TOKEN_GOSUB
+        bra     @sub
+@gosub: lda     #TOKEN_GOSUB
         rts
 @to:    lda     #TOKEN_GOTO
         rts
+o6_sub: .byte   "SUB"
 
 ; ----------------------------------------------------------------------------
 ; AN INTEGER FOR VARIABLE (Altair 3.2 supplement, "FOR LOOPS (Integer)";
@@ -565,10 +578,7 @@ for_scan:
         pha                     ; in the NEXT's line
         lda     CURLIN
         pha
-        lda     for_lin
-        sta     CURLIN
-        lda     for_lin+1
-        sta     CURLIN+1
+        jsr     o6_forlin
         jsr     PTRGET
         ldx     #$00
         jsr     CHRGOT
@@ -587,12 +597,17 @@ for_scan:
         sta     STACK+FR_NEXT,x
         lda     TXTPTR+1
         sta     STACK+FR_NEXT+1,x
-        lda     for_lin         ; the first pass runs in the NEXT's line
+        jsr     o6_forlin       ; the first pass runs in the NEXT's line
+        stz     for_first
+        jsr     next_at         ; it does not come back
+
+; o6_forlin — CURLIN = for_lin. X and Y kept.
+o6_forlin:
+        lda     for_lin
         sta     CURLIN
         lda     for_lin+1
         sta     CURLIN+1
-        stz     for_first
-        jsr     next_at         ; it does not come back
+        rts
 
 ; The start value, kept till the first pass; the FOR statement's end;
 ; the line the look is in; the FORs it has open; for_first: bit 7 clear

@@ -34,8 +34,8 @@ dialect_new:
         bcs     @no
         pla                             ; neither way back returns
         pla
-        jsr     dialect_is_running
-        bne     @switch
+        jsr     dialect_is_running      ; (no PHP/PLP round SCRTCH: its
+        bne     @switch                 ; STKINI resets the stack)
         jsr     SCRTCH
         jmp     RESTART
 @switch:
@@ -84,32 +84,16 @@ dialect_load_line:
 ; pattern does not match or no label follows.
 ; ------------------------------------------------------------
 dialect_match:
-        lda     TXTPTR
-        sta     INDEX
-        lda     TXTPTR+1
-        sta     INDEX+1
-        ldy     #0
-@next:  lda     dialect_pats,x
-        beq     @matched
-        cmp     #' '
-        beq     @space
-        lda     (INDEX),y
-        jsr     dialect_upper
-        cmp     dialect_pats,x
-        bne     @fail
-        iny
-        inx
-        bra     @next
-@space: lda     (INDEX),y
-        cmp     #' '
-        bne     @fail
-:       iny
-        lda     (INDEX),y
-        cmp     #' '
-        beq     :-
-        inx
-        bra     @next
-@matched:
+        jsr     o6_index
+        jsr     o6_word
+        beq     o6_matched
+o6_nomatch:
+        sec
+        rts
+; dialect_shebang ends here too, with Y at its label (upper case already,
+; ended by a NUL with no blank before it, so the loops below change
+; nothing and find it whole).
+o6_matched:
         tya                             ; INDEX += Y: the label
         clc
         adc     INDEX
@@ -125,20 +109,29 @@ dialect_match:
         bra     @up
 @trim:  dey                             ; drop trailing spaces
         cpy     #$FF
-        beq     @fail                   ; no label
+        beq     o6_nomatch              ; no label
         lda     (INDEX),y
         cmp     #' '
         bne     @done
         lda     #0
         sta     (INDEX),y
         bra     @trim
-@done:  lda     INDEX                   ; keep it where printing can't
+@done:
+        lda     INDEX                   ; keep it where printing can't
         sta     dialect_label
         lda     INDEX+1
         sta     dialect_label+1
         clc
         rts
-@fail:  sec
+
+; o6_index — INDEX = TXTPTR, Y = 0: the line, for dialect_match and
+; dialect_shebang.
+o6_index:
+        lda     TXTPTR
+        sta     INDEX
+        lda     TXTPTR+1
+        sta     INDEX+1
+        ldy     #0
         rts
 
 ; ------------------------------------------------------------
@@ -150,13 +143,9 @@ dialect_match:
 ; a NUL in the line. C=1 otherwise.
 ; ------------------------------------------------------------
 dialect_shebang:
-        lda     TXTPTR
-        sta     INDEX
-        lda     TXTPTR+1
-        sta     INDEX+1
-        ldy     #0
+        jsr     o6_index
         ldx     #dialect_kw_rem - dialect_pats
-        jsr     @word
+        jsr     o6_word
         bne     @fail
         stz     @last
 @scan:  lda     (INDEX),y               ; find the last DIALECT that is
@@ -166,15 +155,15 @@ dialect_shebang:
         dey
         lda     (INDEX),y
         iny
-        jsr     dialect_blank
+        cmp     #' '                    ; a blank (o6: see dialect_blank)
         bne     @nxt
 :       phy
         ldx     #dialect_kw_dialect - dialect_pats
-        jsr     @word
+        jsr     o6_word
         bne     :+
         lda     (INDEX),y               ; and a blank or the end after it
         beq     @hit
-        jsr     dialect_blank
+        cmp     #' '                    ; a blank (o6: see dialect_blank)
         bne     :+
 @hit:   sty     @last                   ; just after it
 :       ply
@@ -183,16 +172,16 @@ dialect_shebang:
 @end:   ldy     @last
         beq     @fail
         lda     (INDEX),y               ; at least one blank
-        jsr     dialect_blank
+        cmp     #' '                    ; a blank (o6: see dialect_blank)
         bne     @fail
 :       iny
         lda     (INDEX),y
-        jsr     dialect_blank
+        cmp     #' '                    ; a blank (o6: see dialect_blank)
         beq     :-
         sty     @last                   ; the label starts here
 @label: lda     (INDEX),y
         beq     @ends
-        jsr     dialect_blank
+        cmp     #' '                    ; a blank (o6: see dialect_blank)
         beq     @ends
         jsr     dialect_upper
         sta     (INDEX),y
@@ -208,7 +197,7 @@ dialect_shebang:
 :       lda     (INDEX),y               ; only blanks after it
         beq     :+
         iny
-        jsr     dialect_blank
+        cmp     #' '                    ; a blank (o6: see dialect_blank)
         beq     :-
         ply
 @fail:  sec
@@ -216,37 +205,41 @@ dialect_shebang:
 :       ply
         lda     #0
         sta     (INDEX),y               ; end the label
-        lda     @last
-        clc
-        adc     INDEX
-        sta     INDEX
-        sta     dialect_label
-        lda     INDEX+1
-        adc     #0
-        sta     INDEX+1
-        sta     dialect_label+1
-        clc
-        rts
-; Z=1 if the pattern word at dialect_pats+X is at (INDEX),Y, in either
-; case; Y then points past it.
-@word:  lda     dialect_pats,x
-        beq     @wrts
+        ldy     @last
+        jmp     o6_matched              ; INDEX and dialect_label, C=0
+@last:  .byte   0
+
+; o6_word — Z=1 if the pattern at dialect_pats+X is at (INDEX),Y, letters
+; in either case; Y then points past it. A space in the pattern matches
+; one or more spaces (only "NEW DIALECT " has one).
+o6_word:
+        lda     dialect_pats,x
+        beq     @wrts                   ; the end: Z=1
+        cmp     #' '
+        beq     @space
         lda     (INDEX),y
         jsr     dialect_upper
         cmp     dialect_pats,x
-        bne     @wrts
+        bne     @wrts                   ; Z=0
         iny
         inx
-        bra     @word
-@wrts:  rts
-@last:  .byte   0
-
-; Z=1 if A is a blank: a space or a tab.
-dialect_blank:
+        bra     o6_word
+@space: lda     (INDEX),y
         cmp     #' '
-        beq     :+
-        cmp     #9
-:       rts
+        bne     @wrts                   ; Z=0
+:       iny
+        lda     (INDEX),y
+        cmp     #' '
+        beq     :-
+        inx
+        bra     o6_word
+@wrts:  rts
+
+; dialect_blank was "Z=1 if A is a space or a tab"; it is CMP #' ' at
+; each place now. A loaded line has every tab made a space before it is
+; read (decision "Control characters in loaded lines"), and the dialect
+; line is only read from a file, so no tab ever reaches here. "Spaces
+; and tabs both separate words" still holds: the tab is a space by then.
 
 dialect_upper:
         cmp     #'a'

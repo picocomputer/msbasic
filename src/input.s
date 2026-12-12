@@ -40,6 +40,35 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
+; o6_to_reply — from the variable list to the reply (or DATA): TXPSV =
+; TXTPTR, TXTPTR = INPTR. o6_to_list — back: INPTR = TXTPTR, TXTPTR =
+; TXPSV. Both end with CHRGOT (its A and flags: Z=1 at the end). X and
+; Y kept (inp_check keeps the kind in X; the second pass's X and Y were
+; INPTR here once, but every path after sets them before use: FIN,
+; DATAN, CHKCOM and STRLT2's caller load their own).
+; ----------------------------------------------------------------------------
+o6_to_reply:
+        lda     TXTPTR
+        sta     TXPSV
+        lda     TXTPTR+1
+        sta     TXPSV+1
+        lda     INPTR
+        sta     TXTPTR
+        lda     INPTR+1
+        sta     TXTPTR+1
+        jmp     CHRGOT
+o6_to_list:
+        lda     TXTPTR
+        sta     INPTR
+        lda     TXTPTR+1
+        sta     INPTR+1
+        lda     TXPSV
+        sta     TXTPTR
+        lda     TXPSV+1
+        sta     TXTPTR+1
+        jmp     CHRGOT
+
+; ----------------------------------------------------------------------------
 ; READ CONVERSION ERROR: an item that doesn't end at a "," or the end of
 ; the DATA, like 1X for a number. A syntax error in the DATA line, as
 ; GW-BASIC's DATSNE does: ERL is the DATA line. INPUT never comes here:
@@ -156,10 +185,10 @@ L2A9E:
 ; TXTPTR is at the variable list, the reply in INBUF after its ",".
 ; ----------------------------------------------------------------------------
 inp_check:
-        lda     TXTPTR
+        lda     TXTPTR                  ; kept in the operands at @last
         sta     @start
         lda     TXTPTR+1
-        sta     @start+1
+        sta     @starth
         lda     #<(INBUF-1)
         sta     INPTR
         lda     #>(INBUF-1)
@@ -173,38 +202,33 @@ inp_check:
         bcc     :-                      ; PTRGET
         jsr     ISLETC
         bcs     :-
-        ldx     #$FF                    ; X: $FF a string, else FIN's mode:
+        ; The kind, from the suffix, else (a second time through, Y=0
+        ; marking it) from the DEF table's '$', '%', '#' or 0; Y, the
+        ; first letter (1 to 26), is not needed after.
+@type:  ldx     #$FF                    ; X: $FF a string, else FIN's mode:
         cmp     #'$'                    ; FM_ODD an integer, FM_DBL a
-        beq     @suffix                 ; double, FM_SNG a single
+        beq     @got                    ; double, FM_SNG a single
         ldx     #FM_ODD
         cmp     #'%'
-        beq     @suffix
+        beq     @got
 .if DOUBLES
         ldx     #FM_DBL
         cmp     #'#'
-        beq     @suffix
+        beq     @got
 .endif
-        ldx     #FM_SNG
+        ldx     #FM_SNG                 ; also for none, in the second time
         cmp     #'!'
-        beq     @suffix
+        beq     @got
+        tya
+        beq     @def
         lda     DEFTBL-1,y              ; no suffix after all
-        cmp     #'$'
-        bne     :+
-        ldx     #$FF
-:       cmp     #'%'
-        bne     :+
-        ldx     #FM_ODD
-:
-.if DOUBLES
-        cmp     #'#'
-        bne     :+
-        ldx     #FM_DBL
-:
-.endif
-        jsr     CHRGOT
+        ldy     #0
+        bra     @type
+@got:   tya
+        beq     @def                    ; from the DEF table
+        jsr     CHRGET                  ; past the suffix
         bra     @paren
-@suffix:
-        jsr     CHRGET
+@def:   jsr     CHRGOT
 @paren: cmp     #'('
         beq     :+
         cmp     #'['            ; brackets as subscripts (PTRGET)
@@ -244,15 +268,7 @@ inp_check:
         bne     @p
         jsr     CHRGET
 @vdone: stx     @kind
-        lda     TXTPTR                  ; the reply's next item
-        sta     TXPSV
-        lda     TXTPTR+1
-        sta     TXPSV+1
-        lda     INPTR
-        sta     TXTPTR
-        lda     INPTR+1
-        sta     TXTPTR+1
-        jsr     CHRGOT
+        jsr     o6_to_reply             ; the reply's next item
         jeq     @redo                   ; too few items
         jsr     CHRGET                  ; past the ","
         bit     @kind
@@ -293,15 +309,7 @@ inp_check:
 @after: beq     @next                   ; the item must end the reply
         cmp     #','                    ; or come before a ","
         jne     @redo
-@next:  lda     TXTPTR
-        sta     INPTR
-        lda     TXTPTR+1
-        sta     INPTR+1
-        lda     TXPSV                   ; the next variable
-        sta     TXTPTR
-        lda     TXPSV+1
-        sta     TXTPTR+1
-        jsr     CHRGOT
+@next:  jsr     o6_to_list              ; the next variable
         beq     @last
         cmp     #','
         jne     @syn
@@ -309,9 +317,11 @@ inp_check:
         jmp     @var
 @last:  lda     (INPTR)                 ; too many items
         jne     @redo
-        lda     @start
+        lda     #$00                    ; self-modified: the list's start
+@start = * - 1
         sta     TXTPTR
-        lda     @start+1
+        lda     #$00
+@starth = * - 1
         sta     TXTPTR+1
         rts
 @redo:  stz     input_fin_sp
@@ -319,7 +329,6 @@ inp_check:
         pla
         jmp     RESPERR
 @syn:   jmp     SYNERR
-@start: .word   0
 @kind:  .byte   0
 
 ; ----------------------------------------------------------------------------
@@ -346,15 +355,7 @@ PROCESS_INPUT_ITEM:
         jsr     PTRGET
         sta     FORPNT
         sty     FORPNT+1
-        lda     TXTPTR
-        ldy     TXTPTR+1
-        sta     TXPSV
-        sty     TXPSV+1
-        ldx     INPTR
-        ldy     INPTR+1
-        stx     TXTPTR
-        sty     TXTPTR+1
-        jsr     CHRGOT              ; the end of this DATA: READ goes
+        jsr     o6_to_reply         ; the end of this DATA: READ goes
         jeq     FINDATA             ; on to the next (INPUT never ends
                                     ; early: inp_check saw to that)
 
@@ -364,8 +365,8 @@ INSTART:
         bit     VALTYP
         bpl     L2B34
         sta     CHARAC
-        cmp     #$22
-        beq     L2B1D
+        cmp     #$22                ; Flags: a quote leaves C=1 (CMP
+        beq     L2B1D               ; equal): the ADC below steps past it
         lda     #$3A                ; ':' as terminator
         ldx     INPUTFLG            ; INPUT: a ":" is part of the string,
         bne     :+                  ; as GW-BASIC's FLGINP has it
@@ -377,8 +378,8 @@ L2B1D:
         sta     ENDCHR
         lda     TXTPTR
         ldy     TXTPTR+1
-        adc     #$00
-        bcc     L2B28
+        adc     #$00                ; C=1 from INSTART's CMP #$22: past
+        bcc     L2B28               ; the quote; C=0 (CLC): not
         iny
 L2B28:
         jsr     STRLT2
@@ -412,22 +413,14 @@ INPUT_MORE:
         beq     L2B48
         jmp     INPUTERR
 L2B48:
-        lda     TXTPTR
-        ldy     TXTPTR+1
-        sta     INPTR
-        sty     INPTR+1
-        lda     TXPSV
-        ldy     TXPSV+1
-        sta     TXTPTR
-        sty     TXTPTR+1
-        jsr     CHRGOT
+        jsr     o6_to_list
         beq     INPDONE
         jsr     CHKCOM
         jmp     PROCESS_INPUT_ITEM
 
 ; ----------------------------------------------------------------------------
 FINDATA:
-        jsr     DATAN
+        jsr     DATAN               ; A: the byte it stopped at (0 or ":")
         iny
         tax
         bne     L2B7C

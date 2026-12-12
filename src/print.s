@@ -17,7 +17,7 @@ print_dispatch:
         jeq L29DD                 ; end of statement → exit
         cmp #TOKEN_TAB
         jeq print_tab_or_spc
-        cmp #TOKEN_SPC
+        cmp #TOKEN_SPC            ; (TAB comes with C=1: its CMP matched)
         clc                       ; carry clear flags SPC
         jeq print_tab_or_spc
         cmp #','
@@ -39,9 +39,10 @@ print_dispatch:
 @item:  phy
         jsr FREFAC                ; A = length, INDEX = the bytes
         ply
+        phy                       ; Y again, for after the item
         jsr print_fit
         jsr strprt_a
-        lda pf_more
+        pla
         beq :+
         jsr OUTSP                 ; the number's space
 :       jsr CHRGOT
@@ -59,15 +60,16 @@ print_dispatch:
 ; INDEX kept.
 ; ----------------------------------------------------------
 print_fit:
-        sta pf_len
-        sty pf_more
+        sta @pflen                ; both kept in operands below
+        sty @pfmore
         jsr out_width
         inc a
         beq @done                 ; no limit: a file
         ldx POSX
         beq @done                 ; at column 0 already
         ldy #0
-@byte:  cpy pf_len
+@byte:  cpy #$00                  ; self-modified: the length
+@pflen = * - 1
         beq @end
         lda (INDEX),y
         iny
@@ -99,17 +101,15 @@ print_fit:
         bra @new                  ; past the width
 @end:   txa                       ; then the columns after it
         clc
-        adc pf_more
+        adc #$00                  ; self-modified: the columns after
+@pfmore = * - 1
         bcs @new
         cmp pr_width
         bcc @done
         beq @done
 @new:   jsr CRDO
-@done:  lda pf_len
+@done:  lda @pflen
         rts
-
-pf_len:         .byte 0
-pf_more:        .byte 0
 
 print_advance:
         jsr CHRGET
@@ -134,10 +134,7 @@ print_comma:
         eor #$FF
         inc a                     ; A = 14 - (POSX mod 14), 1 to 14
         tax
-:       jsr OUTSP
-        dex
-        bne :-
-        jmp print_advance
+        jmp o6_xspaces
 
 ; ----------------------------------------------------------
 ; out_width — A = pr_width = the width of the output: the terminal's,
@@ -172,8 +169,7 @@ tty_width_get:
         lda #RIA_ATTR_RLN_WIDTH
         sta RIA_A
         lda #RIA_OP_ATTR_GET
-        sta RIA_OP
-        jsr RIA_SPIN
+        jsr o6_call
         cmp #2
         bcs :+
         lda #255
@@ -202,6 +198,7 @@ print_tab_or_spc:
         jeq print_advance         ; n == POSX
         tax
 print_emit_x_spaces:
+o6_xspaces:                       ; X spaces (0: none), then on with PRINT
         inx
 :       dex
         jeq print_advance
@@ -255,7 +252,7 @@ print_tab_or_spc:
         txa                       ; TAB: to column X
         sec
         sbc POSX
-        beq @done                 ; there now
+        beq o6_xsdone                 ; there now
         bcs @n                    ; ahead: the difference
         phx
         jsr CRDO                  ; passed: on the next line
@@ -263,12 +260,13 @@ print_tab_or_spc:
         txa
 @n:     tax
 @spaces:
+o6_xspaces:                       ; X spaces (0: none), then on with PRINT
         inx
 :       dex
-        beq @done
+        beq o6_xsdone
         jsr OUTSP
         bra :-
-@done:  jmp print_advance
+o6_xsdone:  jmp print_advance
 .endif
 
 L29DD:
@@ -282,8 +280,7 @@ L29DD:
 ; OUTDO's CR-handler only fires for the tty path.
 ; ----------------------------------------------------------
 CRDO:
-        lda out_fd
-        cmp tty_fd
+        jsr o6_isterm
         bne crdo_lf
         lda #CR
         jsr OUTDO
@@ -364,11 +361,11 @@ OUTDO:
         pha
         lda POSX
         ora #$07
-        sta POSX
-        inc POSX
+        inc a
         bne @tab
-        dec POSX                  ; stays at 255
-@tab:   pla
+        dec a                     ; stays at 255
+@tab:   sta POSX
+        pla
         bra outdo_emit
 :       cmp #$08                  ; backspace: back one column, not
         bne :+                    ; past 0 (decision "Column counting")
@@ -389,9 +386,8 @@ OUTDO:
         bne @keep                 ; width: the terminal goes on to the
         inc a                     ; next line at the next character, so
         beq @keep                 ; the column is 0 (POS 1 in GW-BASIC).
-        lda out_fd                ; Not with no width (255), nor to a
-        cmp tty_fd                ; file.
-        bne @keep
+        jsr o6_isterm             ; Not with no width (255), nor to a
+        bne @keep                 ; file.
         stz POSX
 @keep:  pla
 outdo_emit:

@@ -15,18 +15,15 @@
 ;   In:  A = O_* flags. Filename bytes already pushed to RIA_XSTACK
 ;        in reverse order; trailing 0 short-stacks for free.
 ;   Out: A/X = SPIN return (kernel fd / hi byte).
-;        C clear on success, C set on failure (rc<0).
+;        C clear on success, C set on failure (rc<0). N and Z are
+;        CPX's: every caller tests only C.
 ;   Side effect: consumes the pushed filename either way.
 ; ------------------------------------------------------------
 ria_open:
         sta     RIA_A
         lda     #RIA_OP_OPEN
-        sta     RIA_OP
-        jsr     RIA_SPIN
-        bmi     :+
-        clc
-        rts
-:       sec
+        jsr     o6_call
+        cpx     #$80                  ; C = X's sign: rc<0
         rts
 
 ; ------------------------------------------------------------
@@ -38,6 +35,10 @@ ria_open:
 ria_close:
         sta     RIA_A
         lda     #RIA_OP_CLOSE
+; o6_call — start the RIA operation A and wait for it. Out: RIA_SPIN's
+;   A and X; RIA_SPIN ends with LDX, so N and Z are X's (the high byte):
+;   callers' BMI after it test that. Y kept.
+o6_call:
         sta     RIA_OP
         jmp     RIA_SPIN              ; tail-call
 
@@ -94,5 +95,4 @@ ria_attr_set:
         stx RIA_XSTACK            ; the upper bytes short-stack to 0
         sta RIA_A
         lda #RIA_OP_ATTR_SET
-        sta RIA_OP
-        jmp RIA_SPIN
+        bra o6_call

@@ -22,22 +22,21 @@ chrout_fd:
         lda out_fd
         sta RIA_A
         lda #RIA_OP_WRITE_XSTACK
-        sta RIA_OP
-        jsr RIA_SPIN
+        jsr o6_call
         bmi @write_err            ; rc<0 on failure
         lda RIA_A                 ; bytes_written, low byte
         cmp #1
         bcc @none
+@write_ok:
         tya                       ; A = original byte (PLY/PLX preserve it)
+@ret:
         ply
         plx
         rts
 
 @record:
         jsr rb_put                ; A kept
-        ply
-        plx
-        rts
+        bra @ret
 
 @none:
         ria_zxstack
@@ -51,16 +50,35 @@ chrout_fd:
         ; or PRINT # to a file; either way route the OS error through
         ; ERROR. lsav_panic and io_restore in err_clean put the output
         ; back on the terminal and tear down any SAVE.
-        lda out_fd
-        cmp tty_fd
-        beq @write_drop
+        jsr o6_isterm
+        beq @write_ok             ; dropped: A = the byte, as written
         ply
         plx
         jmp os_error
-@write_drop:
-        tya
-        ply
-        plx
+
+; ------------------------------------------------------------
+; o6_isterm — Z=1 when output goes to the terminal (out_fd is
+;   tty_fd). The flags are CMP's; A = out_fd. X, Y kept.
+; ------------------------------------------------------------
+o6_isterm:
+        lda out_fd
+        cmp tty_fd
+        rts
+
+; ------------------------------------------------------------
+; o6_read1 — read one byte from fd A onto the XSTACK. o6_readx
+;   reads up to X bytes (X one count byte: the high byte short-stacks
+;   to 0). Out: A = the bytes read (RIA_SPIN's A, low byte), Z=1 and
+;   C=1 when exactly one (CMP #1). X changed, Y kept.
+; ------------------------------------------------------------
+o6_read1:
+        ldx #$01
+o6_readx:
+        stx RIA_XSTACK
+        sta RIA_A
+        lda #RIA_OP_READ_XSTACK
+        jsr o6_call
+        cmp #1
         rts
 
 ; ------------------------------------------------------------
@@ -88,14 +106,8 @@ chrout_vec_reset:
 GETIN:
         phx
         phy
-        lda #$01
-        sta RIA_XSTACK            ; count = 1; hi byte short-stacks to 0
         lda in_fd
-        sta RIA_A
-        lda #RIA_OP_READ_XSTACK
-        sta RIA_OP
-        jsr RIA_SPIN
-        cmp #1                    ; bytes read
+        jsr o6_read1              ; Z=1: one byte read
         bne @no_data
         lda RIA_XSTACK            ; pop the byte
 @done:
@@ -139,26 +151,14 @@ ria_init_io:
         lda #RIA_ATTR_ERRNO_OPT
         jsr ria_attr_set
 
-        lda #':'
-        sta RIA_XSTACK
-        lda #'y'
-        sta RIA_XSTACK
-        lda #'t'
-        sta RIA_XSTACK
-        lda #'t'
-        sta RIA_XSTACK
+        ldx #3                    ; "tty:"
+        jsr o6_push4
         lda #O_RDWR
         jsr ria_open
         sta tty_fd
 
-        lda #':'
-        sta RIA_XSTACK
-        lda #'n'
-        sta RIA_XSTACK
-        lda #'o'
-        sta RIA_XSTACK
-        lda #'c'
-        sta RIA_XSTACK
+        ldx #7                    ; "con:"
+        jsr o6_push4
         lda #O_RDONLY
         jsr ria_open
         sta con_fd
@@ -177,11 +177,10 @@ ria_init_io:
         lda #>CHRIN
         sta getln_vec+1
         ; Default CHROUT dispatch goes to chrout_fd. Tab completion
-        ; and the LIST --More-- pager swap this transiently.
-        lda #<chrout_fd
-        sta chrout_vec
-        lda #>chrout_fd
-        sta chrout_vec+1
+        ; and the LIST --More-- pager swap this transiently. (This
+        ; also zeroes more_height, which only the pager reads, and only
+        ; while chrout_vec points at it.)
+        jsr chrout_vec_reset
         ; Dialect 4 reads typed letters as upper case, as the old
         ; machines did; dialect 5 takes them as typed. A reset of the
         ; 6502 clears the setting, so set it on every start.
@@ -194,6 +193,19 @@ ria_init_io:
         jmp tty_width_get         ; the terminal's width, for PRINT: a
                                   ; canvas changed outside BASIC before
                                   ; a reset is seen at the warm start
+
+; o6_push4 — push the 4 bytes of o6_names ending at X, last first, onto
+; the XSTACK: a device's name, read from its start. X and Y changed.
+o6_push4:
+        ldy #4
+:       lda o6_names,x
+        sta RIA_XSTACK
+        dex
+        dey
+        bne :-
+        rts
+o6_names:
+        .byte "tty:con:"
 
 ; ------------------------------------------------------------
 ; ISCNTC — break detection via OS sidechannel.
@@ -230,14 +242,8 @@ ISCNTC:
 ; ITSCTC clears its keyboard queue (KYBINI), which holds the keys typed
 ; before the Ctrl-C; keys typed after it are kept.
 tty_drain:
-        lda #$01
-        sta RIA_XSTACK
         lda tty_fd
-        sta RIA_A
-        lda #RIA_OP_READ_XSTACK
-        sta RIA_OP
-        jsr RIA_SPIN
-        cmp #1
+        jsr o6_read1
         bne :+                    ; nothing left
         lda RIA_XSTACK
         cmp #$03
@@ -310,14 +316,8 @@ CHRIN:
         bit RIA_IRQ               ; V = bit 6 (sigint latch); read clears
         bvs @sigint
 
-        lda #$01
-        sta RIA_XSTACK            ; count = 1; hi byte short-stacks to 0
         lda con_fd
-        sta RIA_A
-        lda #RIA_OP_READ_XSTACK
-        sta RIA_OP
-        jsr RIA_SPIN
-        cmp #1
+        jsr o6_read1
         beq @got_byte             ; line byte ready
 
         lda offer_len             ; the line editor is reading now: the
@@ -325,8 +325,7 @@ CHRIN:
         jsr offer_poke
 :
         lda #RIA_OP_RLN_LASTKEY
-        sta RIA_OP
-        jsr RIA_SPIN
+        jsr o6_call
         cmp #1                    ; exactly one key byte? (TAB is 1-byte)
         bne @drain                ; 0 or 2+ key bytes — just drain
         lda RIA_XSTACK            ; pop consumed flag (pushed last → on top)
@@ -347,13 +346,9 @@ CHRIN:
         ; read late would run as typed.
         ldy #0                    ; Y: the Ctrl-C is poked
 @sdrain:
-        lda #$FF
-        sta RIA_XSTACK
+        ldx #$FF
         lda con_fd
-        sta RIA_A
-        lda #RIA_OP_READ_XSTACK
-        sta RIA_OP
-        jsr RIA_SPIN
+        jsr o6_readx
         tax
         beq @spoke
 :       lda RIA_XSTACK
@@ -367,8 +362,7 @@ CHRIN:
         lda #$03                  ; Ctrl-C ends the line editor's line
         sta RIA_XSTACK
         lda #RIA_OP_RLN_POKE
-        sta RIA_OP
-        jsr RIA_SPIN
+        jsr o6_call
         bra @sdrain
 @sdone:
         ria_zxstack
@@ -381,9 +375,7 @@ CHRIN:
         ; INBUF → continue with "" / 0) — upstream conflates
         ; them, we don't.
         lda #$03
-        ply
-        plx
-        rts
+        bra @ret
 
 @got_byte:
         lda RIA_XSTACK
@@ -393,8 +385,7 @@ CHRIN:
         ; puts the cursor in column 0, so match it in POSX. Otherwise a
         ; TAB() after INPUT counts the prompt as still on the line.
         ; (Only when output is the terminal: SAVE's out_fd saw no echo.)
-        lda out_fd
-        cmp tty_fd
+        jsr o6_isterm
         bne @cr
         stz POSX
 @cr:
