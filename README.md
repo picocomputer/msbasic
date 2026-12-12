@@ -230,10 +230,10 @@ bits, rounded once: a power that is a single comes out exactly (`N^2` is
 and `2^-128` 2.938736E-39) and any other as the nearest single but for
 a near tie, so every `10^N` is the single `1EN` (`10^16` is 1E+16;
 `10^28`, like `1E28`, prints as 9.999999E+27, that being the single
-nearest it). In the D builds a whole `Y` multiplies only while every
-product is exact, and a single `X^Y` is worked out in doubles and
-rounded once, with the same results. Other powers, and in the D builds
-whole ones whose products are not exact, are `EXP(LOG(X)*Y)` worked out
+nearest it). In the D builds a single's whole `Y` is multiplied out
+in doubles and rounded once, with the same results; a double's
+multiplies only while every product is exact. Other powers, and a
+double's whole ones whose products are not exact, are `EXP(LOG(X)*Y)` worked out
 with 8 bits more all the way, to within about two steps in the last bit
 for a single (`1.0001^10000` is 2.718597) and about one for a double
 (its `LOG` is good to 2^-66 there, so its error is not multiplied up).

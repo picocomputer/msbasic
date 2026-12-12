@@ -45,7 +45,7 @@ TRIG_LEN = TRIG_P+TRIG_C+TRIG_N+6
 M_LEN   = 5*BYTES_VAL+1
 PW_LEN  = ARGSIGN-ARG+1+3*BYTES_VAL+6+XM_LEN
 .if DOUBLES
-XM_LEN  = 0
+XM_LEN  = 1                     ; pw_sng
 .else
 XM_LEN  = 30                    ; the S builds' xm_ (X^N in 48 bits)
 .endif
@@ -90,6 +90,8 @@ pw_ysign = pw_xsign+1
 pw_odd  = pw_xsign+2
 pw_lim  = pw_xsign+3
 pw_n    = pw_xsign+4                    ; 2 bytes
+pw_sng  = pw_n+2                        ; D builds: bit 7, a single's X^N
+                                        ; worked out in doubles
 ; The S builds' whole powers (xm_mul): R and Z, each a 16-bit exponent e
 ; (low byte first) then a 6-byte mantissa m, its top bit set: m*2^e, m
 ; from .5 to 1.
@@ -573,9 +575,10 @@ EXP:    jsr     g_save
 ; EXPONENTIATION OPERATION
 ;
 ; ARG ^ FAC (Y = 0: 1), in the precision of VALTYP (op_pwr: a double
-; when either is one). In the D builds a single X^Y is worked out in
-; doubles and rounded to a single once at the end, with the single's
-; rules (X < 0 and |Y| 2^24 or more is Illegal function call).
+; when either is one). In the D builds a single X^Y runs at single size
+; (as in the S builds), but for a whole |Y| under 32768: X^|Y| is then
+; worked out in doubles, every product kept (pw_sng), and rounded to a
+; single once at the end.
 ; ----------------------------------------------------------------------------
 FPWRT:
         jeq     EXP             ; (Z from op_pwr's lda FAC, eval.s: Y = 0)
@@ -597,26 +600,12 @@ L3DD5:
         rts
 L3DD6:
 .endif
-.if DOUBLES
-        bit     VALTYP
-        bvs     pw_go           ; a double
-        bit     ARGSIGN         ; a single: X < 0 and |Y| 2^24 or more
-        bpl     :+
-        lda     FAC
-        cmp     #$99
-        jcs     IQERR
-:       jsr     CDBLF           ; both made doubles (exactly the same
-        jsr     arg_dbl         ; numbers), then the result a single
-        jsr     pw_go
-        jmp     FRCSNG
-pw_go:
-.endif
         ; As GW-BASIC's $FPWR (MATH1.ASM 2238-2398), ARG = X and FAC = Y,
         ; neither 0. A whole |Y| under 32768 is worked out by multiplying
         ; (XTON: Knuth's binary method): in the D builds while every
         ; product is exact, so 2^N, N^2 and 10^N are exact, then 1/X^|Y|
         ; for Y < 0, rounded once; in the S builds in 48 bits (below). Any
-        ; other Y, or (D builds) a product that is not exact, or one too
+        ; other Y, or (a D build's double) a product that is not exact, or one too
         ; big or too small, goes to EXP(LOG(|X|)*Y), Y with its sign,
         ; negated for X < 0 and Y odd: a result too close to zero is 0,
         ; one too big an overflow, as for any arithmetic. X < 0 and Y not whole, or |Y|
@@ -684,7 +673,17 @@ pw_go:
         lda     FAC_LAST-1
         sta     pw_n+1
 .if DOUBLES
-        bit     pw_ysign        ; Y < 0 and X a power of 2: X^Y is
+        stz     pw_sng          ; a single: X^N worked out in doubles,
+        bit     VALTYP          ; X made one (its low bytes 0), every
+        bvs     :++             ; product kept, exact or not, and the
+        dec     pw_sng          ; result made the nearest single once
+        lda     #VT_DBL
+        sta     VALTYP
+        ldx     #DMB-MANTISSA_BYTES-1
+:       stz     pw_x+BYTES_FP,x
+        dex
+        bpl     :-
+:       bit     pw_ysign        ; Y < 0 and X a power of 2: X^Y is
         bpl     @mul            ; (1/X)^N, exactly (2^-128 is the
         ldx     #ARGSIGN-ARG-1  ; smallest number, not 0)
 :       lda     pw_x,x
@@ -705,13 +704,20 @@ pw_go:
         stz     pw_ysign
 @mul:   jsr     pw_mul          ; X^N, or 0 when it is not exact
         lda     FAC
-        beq     @log
+        beq     @nox
         bit     pw_ysign
-        bpl     @rts
+        bpl     :+
         ldk     KS_ONE          ; 1/X^N
         jsr     g_ldak
         jsr     g_div
-        jmp     g_round
+:       jsr     g_round
+        bit     pw_sng
+        bpl     @rts
+        jmp     FRCSNG          ; a single's: the nearest single
+@nox:   bit     pw_sng          ; out of range: a single goes on as one
+        bpl     :+
+        stz     VALTYP
+:       jmp     @log
 @rts:   rts
 .else
         ; The S builds: X^N by Knuth's binary method in 48 bits (xm_mul),
@@ -934,15 +940,19 @@ pw_mul: jsr     pw_arm
 @no:    stz     FAC
 @yes:   stz     pw_sp
         rts
-; pw_exact — Z set when FAC is not 0 and nothing fell off the product.
+; pw_exact — Z set when FAC is not 0 and nothing fell off the product
+; (a single's X^N: whenever FAC is not 0).
 pw_exact:
         lda     FAC
         beq     :+
+        lda     #$00
+        bit     pw_sng
+        bmi     :++
         lda     FACEXTENSION
         ora     fp_sticky
         rts
 :       lda     #$01
-        rts
+:       rts
 .endif
 
 ; pw_ly — FAC = LOG(|X|) (in FAC) times Y, with Y's sign, not rounded;
