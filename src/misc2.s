@@ -125,8 +125,7 @@ DEFSEG:
         beq     @ram            ; DEF SEG alone (FLAG: Z from CHRGET)
         lda     #TOKEN_EQUAL
         jsr     SYNCHR
-        jsr     FRMNUM
-        jsr     GETADR
+        jsr     FRMADR
         lda     LINNUM          ; 0 or 1 only
         lsr     a
         ora     LINNUM+1

@@ -671,6 +671,22 @@ SYNERR:
 MOERR:
         ldx     #ERR_MISSOP
         jmp     ERROR
+; CHKEND — Syntax error unless the statement ends here (CHRGOT's Z=1).
+; Returns CHRGOT's A and flags.
+CHKEND:
+        jsr     CHRGOT
+        bne     SYNERR
+        rts
+; CHKMORE — at a ",": skipped, C=1, A and Z from the CHRGET after it.
+; Else C=0, A and Z from CHRGOT. CLOSE, DEFINT.., ERASE.
+CHKMORE:
+        jsr     CHRGOT
+        cmp     #','
+        clc
+        bne     :+
+        jsr     CHRGET
+        sec
+:       rts
 ; ----------------------------------------------------------------------------
 MIN:
         ldy     #MATH_NEG

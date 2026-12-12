@@ -33,8 +33,7 @@ chrout_buf:
 ria_tab_completion:
         ; --- Phase A: peek current readline buffer onto xstack. ---
         lda #RIA_OP_RLN_PEEK
-        sta RIA_OP
-        jsr RIA_SPIN
+        jsr o6_call               ; extra.s
         lda RIA_XSTACK            ; discard cursor pos byte at top
 
         ; --- Phase B: parse digits off xstack into LINNUM. ---
@@ -132,9 +131,10 @@ o4_poke:
         sta RIA_XSTACK
         dex
         bpl o4_poke
+; o4_rlnpoke — the RLN_POKE alone (file.s's dev_brk pushes its own $03).
+o4_rlnpoke:
         lda #RIA_OP_RLN_POKE
-        sta RIA_OP
-        jmp RIA_SPIN
+        jmp o6_call               ; extra.s
 
 ; Its first 5 bytes, ESC [ H ESC [, are also offer_poke's (typed.s).
 esc_clear_line: .byte $1B, '[', 'H', $1B, '[', '2', '5', '6', 'P'

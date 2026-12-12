@@ -368,7 +368,7 @@ no_digits:
         rts
 
 ; no_div — fin_b = fin_b/X (10 or 100), A = the remainder; the top byte
-; goes when it comes to 0. Y kept.
+; goes when it comes to 0. Y kept. float.s's FIN calls it too (X = 10).
 no_div:
         stx     big_c
         lda     #0

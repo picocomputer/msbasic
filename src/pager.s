@@ -221,8 +221,7 @@ pager_arm:
         lda     #RIA_ATTR_RLN_HEIGHT
         sta     RIA_A
         lda     #RIA_OP_ATTR_GET
-        sta     RIA_OP
-        jsr     RIA_SPIN
+        jsr     o6_call                 ; extra.s
         cmp     #2
         bcc     @ret
         sta     more_height               ; pager now considered armed

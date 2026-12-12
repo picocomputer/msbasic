@@ -1125,8 +1125,7 @@ clr_comma:
         jeq     SYNERR
         rts
 clr_size:
-        jsr     FRMNUM
-        jsr     GETADR
+        jsr     FRMADR
         jsr     o4_nzlin
         jmp     CHRGOT
 .else
@@ -1256,9 +1255,7 @@ LIST:
         pha
         lda     LINNUM+1
         pha
-        jsr     FRMEVL
-        jsr     CHKSTR
-        jsr     FREFAC                  ; A = length, INDEX = its bytes
+        jsr     FRMSTR                  ; A = length, INDEX = its bytes
         jsr     lsav_open
         pla
         sta     LINNUM+1

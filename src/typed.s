@@ -105,8 +105,7 @@ o4_fndx:
 ; o4_nzlin: Illegal function call when LINNUM is 0 (also CLEAR's sizes).
 o4_incarg:
         jsr     LINGET
-        jsr     CHRGOT
-        jne     SYNERR
+        jsr     CHKEND
 o4_nzlin:
         lda     LINNUM
         ora     LINNUM+1
@@ -437,8 +436,7 @@ DELETE:
         lda     LOWTR+1
         sbc     HIGHTR+1
         bcs     @fc
-        jsr     CHRGOT
-        jne     SYNERR
+        jsr     CHKEND
         lda     LOWTR                   ; move the rest down over them
         sta     DEST
         lda     LOWTR+1
@@ -488,30 +486,18 @@ mem_down:
 ; From a program, the program ends (prog_stop) and the file is read.
 ; ------------------------------------------------------------
 MERGE:
-        jsr     ria_push_string
-        lda     #O_RDONLY
-        jsr     ria_open
-        jcs     os_error
+        jsr     lsav_ropen              ; loadsave.s
         pha
         jsr     CHRGOT
-        beq     :+
+        jne     lsav_syn                ; closes the file
         pla
-        jsr     ria_close
-        jmp     SYNERR
-:       pla
         sta     lsav_fd
         lda     #$01
         sta     lsav_merge
-        sta     lsav_first              ; a dialect line may come first
         stz     auto_run
         stz     auto_on
-        stz     TEMP1                   ; lsav_load_chrin's line count
-        lda     #<lsav_load_chrin
-        sta     getln_vec
-        lda     #>lsav_load_chrin
-        sta     getln_vec+1
         jsr     prog_stop
-        jmp     L2351
+        jmp     lsav_go                 ; the rest as LOAD
 
 ; ------------------------------------------------------------
 ; RENUM [new[,[old][,increment]]] (Altair 4.0 manual 1-3a2; GW-BASIC's

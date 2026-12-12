@@ -195,9 +195,7 @@ pu_scan:
         jsr     pu_flush
         bit     pu_end
         bmi     pu_done
-        jsr     FRMEVL
-        jsr     CHKSTR
-        jsr     FREFAC          ; A: its length, INDEX: its text
+        jsr     FRMSTR          ; A: its length, INDEX: its text
         ldy     pu_w
         beq     :+              ; & : all of it
         cmp     pu_w

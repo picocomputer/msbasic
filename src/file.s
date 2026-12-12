@@ -182,8 +182,7 @@ open_keyword:
 ; a file number above 15; a record length above 255; the file open
 ; already. The name, even an empty one, is the OS's to judge.
 open_go:
-        jsr     CHRGOT
-        jne     SYNERR                  ; as GW-BASIC: checked before opening
+        jsr     CHKEND                  ; as GW-BASIC: checked before opening
         lda     f_new_len+1
         jmi     IQERR
         ora     f_new_len
@@ -432,13 +431,10 @@ CLOSE:
 @list:  jsr     fnum_get                ; [#]n
         jsr     close_file
         bcs     @err
-        jsr     CHRGOT
-        cmp     #','
-        bne     @done
-        jsr     CHRGET
-        bra     @list
+        jsr     CHKMORE                 ; eval.s
+        bcs     @list
+        rts
 @err:   jmp     os_error
-@done:  rts
 
 RESET:
         jsr     close_all_files
@@ -719,15 +715,8 @@ LINE:
 @var:   jsr     line_var
         lda     POSX
         pha
-        ldx     lin_semi
-        jsr     rln_suppress            ; X = 0 or $FF; only bit 0 is used
-        jsr     INLIN
-        pha
-        ldx     #0
-        jsr     rln_suppress
-        pla
-        cmp     #$03                    ; Ctrl-C: Break, CONT asks again
-        bne     :+
+        jsr     inlin_nl
+        bne     :+                      ; Ctrl-C: Break, CONT asks again
         sec
         jmp     CONTROL_C_TYPED
 :       stz     CHARAC
@@ -743,9 +732,21 @@ LINE:
         sta     POSX
 :       jmp     PUTSTR
 
-rln_suppress:
-        txa
-        and     #$01
+; inlin_nl — INLIN with the line editor's newline suppressed when
+; lin_semi says so (INPUT; and LINE INPUT;), then turned back on.
+; Returns INLIN's A, and Z=1 when it is $03 (Ctrl-C). Used by LINE INPUT
+; and input.s's INPUT, which branch on that Z.
+inlin_nl:
+        lda     lin_semi                ; 0 or $FF; only bit 0 is used
+        jsr     @sup
+        jsr     INLIN
+        pha
+        lda     #0
+        jsr     @sup
+        pla
+        cmp     #$03
+        rts
+@sup:   and     #$01
         tax
         lda     #RIA_ATTR_RLN_SUPPRESS_NL
         jmp     ria_attr_set
@@ -1100,9 +1101,7 @@ dev_break_byte:
 dev_brk:
         lda     #$03
         sta     RIA_XSTACK
-        lda     #RIA_OP_RLN_POKE
-        sta     RIA_OP
-        jsr     RIA_SPIN
+        jsr     o4_rlnpoke              ; tabcomp.s
         sec
         jmp     CONTROL_C_TYPED
 
@@ -1404,8 +1403,7 @@ o5_fdop:
 o5_fdopx:
         ldy     f_fd,x
 o5_opy: sty     RIA_A
-        sta     RIA_OP
-        jmp     RIA_SPIN
+        jmp     o6_call                 ; extra.s; N, Z = RIA_SPIN's X
 ; ============================================================
 ; Random files, as GW-BASIC has them. Each open random file has a
 ; record buffer as long as its records. The buffers lie above string
@@ -1753,8 +1751,7 @@ RSET:   clc
         sta     (FORPNT),y
 @eval:  lda     #TOKEN_EQUAL
         jsr     SYNCHR
-        jsr     FRMEVL
-        jsr     FRESTR                  ; A = its length, INDEX = its text
+        jsr     FRMSTR                  ; A = its length, INDEX = its text
         tax
         lda     (FORPNT)
         beq     @done
@@ -2213,9 +2210,7 @@ o5_fs_eval1:                            ; the same, evaluated already
 ; before any OS call, as OPEN checks it.
 fs_eval_end:
         jsr     fs_eval
-        jsr     CHRGOT
-        jne     SYNERR
-        rts
+        jmp     CHKEND
 
 ; fs_peek — Y = the length of fs_desc's string, STRNG2 = its text; Z
 ; set when it is empty.
@@ -2263,8 +2258,7 @@ fs_call:
         pha
         jsr     fs_push
         pla
-fs_op:  sta     RIA_OP
-        jsr     RIA_SPIN
+fs_op:  jsr     o6_call                 ; extra.s
         cpx     #$80                    ; C = the sign of the result
         rts
 

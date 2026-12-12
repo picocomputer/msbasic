@@ -355,13 +355,10 @@ DEFSNG:
         cpx     EOLPNTR
         inx
         bcc     :-
-        jsr     CHRGOT
-        cmp     #','
-        bne     @rts
-        jsr     CHRGET
-        bra     @range
+        jsr     CHKMORE         ; eval.s
+        bcs     @range
+        rts
 @syn:   jmp     SYNERR
-@rts:   rts
 
 ; ----------------------------------------------------------------------------
 ; "SWAP" STATEMENT: SWAP v,w exchanges two values; either may be an array
@@ -487,13 +484,10 @@ ERASE:
         sta     STREND
         lda     LOWTR+1
         sta     STREND+1
-        jsr     CHRGOT
-        cmp     #','
-        bne     @rts
-        jsr     CHRGET
-        bra     ERASE
+        jsr     CHKMORE         ; eval.s
+        bcs     ERASE
+        rts
 @fc:    jmp     IQERR
-@rts:   rts
 
 ; ----------------------------------------------------------------------------
 ; "TRON" AND "TROFF" STATEMENTS: while the trace is on, the number of

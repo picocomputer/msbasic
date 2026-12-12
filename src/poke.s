@@ -26,7 +26,11 @@ COMBYTE:
 ; Dialect 5, as GW-BASIC's FRQINT (GWMAIN.ASM): 32768 to 65535.x less
 ; 65536, then FRCINT: rounded; Overflow outside -32768 to 65535.
 ; An integer (VT_INT) is its 16 bits (dialect 4: -32768 itself FC).
+; FRMADR evaluates the number first (FRMNUM: never VT_INT): DEF SEG,
+; TAB/SPC and CLEAR's sizes.
 ; ----------------------------------------------------------------------------
+FRMADR:
+        jsr     FRMNUM
 GETADR:
         lda     VALTYP
         cmp     #VT_INT

@@ -136,13 +136,7 @@ L2A9E:
         jsr     OUTSP
 :       lda     POSX
         pha
-        ldx     lin_semi
-        jsr     rln_suppress        ; X = 0 or $FF; only bit 0 is used
-        jsr     INLIN
-        pha
-        ldx     #0
-        jsr     rln_suppress
-        pla
+        jsr     inlin_nl            ; file.s; Z=1 when A = $03
         ; INLIN signals cancel via A=$03 (CHRIN's @sigint).
         ; Bail through upstream's CONTROL_C_TYPED with C=1 so L2701's
         ; `bcc L270E` falls through to PRINT_ERROR_LINNUM — prints
@@ -150,8 +144,7 @@ L2A9E:
         ; INLIN chain has already RTS'd back here, so END4's pla;pla
         ; just pops the EXECUTE_STATEMENT frame (the POSX pushed above
         ; goes first).
-        cmp     #$03
-        bne     @no_cancel
+        bne     @no_cancel          ; Z from inlin_nl's cmp #$03
         pla
         sec
         jmp     CONTROL_C_TYPED

@@ -503,8 +503,7 @@ RTS_FI:
 ; does not count.
 ; ----------------------------------------------------------------------------
 for_scan:
-        jsr     CHRGOT
-        jne     SYNERR          ; the FOR statement must end here
+        jsr     CHKEND          ; the FOR statement must end here
         lda     CURLIN
         sta     for_lin
         lda     CURLIN+1

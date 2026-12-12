@@ -51,9 +51,7 @@ o6_call:
 ;   Trashes A/X/Y.
 ; ------------------------------------------------------------
 ria_push_string:
-        jsr     FRMEVL
-        jsr     CHKSTR
-        jsr     FREFAC                 ; A=length, INDEX=ptr to bytes
+        jsr     FRMSTR                 ; A=length, INDEX=ptr to bytes
 ; ria_push_name — the same for a string already evaluated: A = length,
 ; INDEX = its bytes.
 ria_push_name:
@@ -66,23 +64,6 @@ ria_push_name:
         tya
         bne     @push_loop
 @rts:   rts
-
-; ------------------------------------------------------------
-; LINPRTNS — like upstream LINPRT but skips the leading
-; sign-position space FOUT normally emits. Used by LIST/SAVE
-; (listings start at column 0) and the cold-boot banner. Same
-; logic as LINPRT in float.s, but enters FOUT at FOUT1 with Y=0
-; (the STR$-style entry that drops the sign char).
-; ------------------------------------------------------------
-LINPRTNS:
-        sta     FAC+1
-        stx     FAC+2
-        ldx     #$90
-        sec
-        jsr     FLOAT2
-        ldy     #$00
-        jsr     FOUT1
-        jmp     STROUT
 
 ; ------------------------------------------------------------
 ; ria_caps_set — set the line editor's RIA_ATTR_RLN_CAPS to X:

@@ -520,6 +520,11 @@ L3499:
 ; ----------------------------------------------------------------------------
 ; IF (FAC) IS A TEMPORARY STRING, RELEASE DESCRIPTOR
 ; ----------------------------------------------------------------------------
+; FRMSTR — the same for a string expression evaluated first: A = its
+; length, INDEX = its text (SAVE, LIST to a file, PRINT USING, the OS
+; names through ria_push_string).
+FRMSTR:
+        jsr     FRMEVL
 FRESTR:
         jsr     CHKSTR
 
@@ -1063,8 +1068,7 @@ MIDSTMT:
         jsr     CHKCLS
         lda     #TOKEN_EQUAL
         jsr     SYNCHR
-        jsr     FRMEVL
-        jsr     FRESTR          ; Y$: A its length, INDEX its text
+        jsr     FRMSTR          ; Y$: A its length, INDEX its text
         sta     DEST+1
         plx                     ; J
         ply                     ; I

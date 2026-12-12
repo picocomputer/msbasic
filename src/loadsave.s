@@ -31,9 +31,7 @@
 ; so the rest of the line and the program do not run; a plain SAVE goes
 ; on (GW-BASIC's binary SAVE does), though both write text here.
 SAVE:
-        jsr     FRMEVL
-        jsr     CHKSTR
-        jsr     FREFAC                 ; A = length, INDEX = its bytes
+        jsr     FRMSTR                 ; A = length, INDEX = its bytes
         pha
         jsr     CHRGOT
         beq     @name
@@ -175,21 +173,18 @@ LOAD:                                  ; reads $00A9, zero page)
         lda     #$00
 lsav_load:
         pha                            ; auto_run, set once the file is open
-        jsr     ria_push_string
-        lda     #O_RDONLY
-        jsr     ria_open
-        jcs     os_error               ; the stack is reset by the error
+        jsr     lsav_ropen
         pha
         stz     lsav_keep
         jsr     CHRGOT
         beq     @close
         cmp     #','
-        bne     @syn
+        bne     lsav_syn
         jsr     CHRGET
         cmp     #'R'
-        bne     @syn
+        bne     lsav_syn
         jsr     CHRGET
-        bne     @syn
+        bne     lsav_syn
         plx                            ; ,R: run it, keep the files
         pla
         lda     #$01
@@ -207,23 +202,37 @@ lsav_load:
         pla
         sta     auto_run
         stz     lsav_merge
+        jsr     SCRTCH                 ; clear current program
+; lsav_go — the end of LOAD and MERGE (typed.s): the file's lines go in
+; through GETLN, from the interpreter's input loop.
+lsav_go:
         lda     #$01
         sta     lsav_first             ; a dialect line may come first
         stz     TEMP1                  ; LOAD borrows TEMP1 as the
                                        ; per-line byte counter (float/
                                        ; string scratch, idle here)
-
-        jsr     SCRTCH                 ; clear current program
-
         lda     #<lsav_load_chrin
         sta     getln_vec
         lda     #>lsav_load_chrin
         sta     getln_vec+1
-
         jmp     L2351                  ; into the interpreter input loop
-@syn:   pla
+
+; lsav_syn — Syntax error after the name, the file (its fd on the stack)
+; closed first. LOAD and MERGE.
+lsav_syn:
+        pla
         jsr     ria_close
         jmp     SYNERR
+
+; lsav_ropen — open the file named by the next expression to read:
+; A = its fd. An OS error is raised (the stack is reset by the error).
+; LOAD, RUN "file" and MERGE.
+lsav_ropen:
+        jsr     ria_push_string
+        lda     #O_RDONLY
+        jsr     ria_open
+        jcs     os_error
+        rts
 
 ; ============================================================
 ; lsav_load_chrin — GETLN hook for LOAD mode.

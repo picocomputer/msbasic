@@ -1461,7 +1461,8 @@ fin_cvt:
         stz     fin_s           ; (no shift)
         stz     fin_s+1
 :       jsr     big_shl
-:       jsr     big_div10
+:       ldx     #10             ; numout.s's divider (keeps fin_k)
+        jsr     no_div
         ora     fin_stk
         sta     fin_stk
         lda     fin_k
@@ -1599,30 +1600,6 @@ big_madd:
         beq     @rts
         sta     fin_b,x
         inc     fin_bl
-@rts:   rts
-
-; big_div10 — fin_b = fin_b/10, A = the remainder; the top byte goes when
-; it comes to 0.
-big_div10:
-        lda     #0
-        ldx     fin_bl
-        beq     @rts
-@byte:  dex
-        ldy     #8
-@bit:   asl     fin_b,x         ; a bit of the dividend in, a bit of
-        rol     a               ; the quotient back in its place
-        cmp     #10
-        bcc     :+
-        sbc     #10
-        inc     fin_b,x
-:       dey
-        bne     @bit
-        cpx     #0
-        bne     @byte
-        ldx     fin_bl
-        ldy     fin_b-1,x
-        bne     @rts
-        dec     fin_bl
 @rts:   rts
 
 ; big_bits — A (low), X (high) = the bits fin_b takes (it is not 0).
@@ -1843,21 +1820,29 @@ fin_amp:
 INPRT:
         lda     #<QT_IN
         ldy     #>QT_IN
-        jsr     GOSTROUT2
+        jsr     STROUT
         lda     CURLIN+1
         ldx     CURLIN
 
 ; ----------------------------------------------------------------------------
 ; PRINT A,X AS DECIMAL INTEGER
 ; ----------------------------------------------------------------------------
+; LINPRTNS is the same without the sign's space in front (FOUT1 with
+; Y=0, STR$'s entry): LIST, SAVE and the cold-start banner start their
+; numbers in column 0.
 LINPRT:
+        ldy     #$01            ; FOUT's Y
+        .byte   $2C             ; BIT $00A0: skips the ldy #0
+LINPRTNS:
+        ldy     #$00
+        phy                     ; FLOAT2 does not promise to keep Y
         sta     FAC+1
         stx     FAC+2
         ldx     #$90
         sec
         jsr     FLOAT2
-        jsr     FOUT
-GOSTROUT2:
+        ply
+        jsr     FOUT1
         jmp     STROUT
 
 ; ----------------------------------------------------------------------------
