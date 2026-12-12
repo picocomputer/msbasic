@@ -1,6 +1,18 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
+; FLOAT THE SIGNED INTEGER IN A,Y
+; o3_uflt: the same for 0 to 65535 (FRE, ERL, a line number, 32768).
+; Both make VALTYP a single (0); X is lost.
+; ----------------------------------------------------------------------------
+GIVAYF:
+        pha
+        eor     #$FF            ; C = positive, as FLOAT1 works it out
+        asl     a
+        pla
+        bra     o3_flt2
+
+; ----------------------------------------------------------------------------
 ; "FRE" FUNCTION: the bytes free, 0 to 65535, as GW-BASIC's FRE
 ; (BISTRS.ASM): a string argument collects the garbage first, a number
 ; does not.
@@ -16,25 +28,15 @@ L3188:
         sbc     STREND
         tay
         lda     FRETOP+1
-        sbc     STREND+1
-        ldx     #$00            ; float it unsigned
-        stx     VALTYP
+        sbc     STREND+1        ; float it unsigned
+o3_uflt:
+        sec                     ; positive
+o3_flt2:
+        stz     VALTYP
         sta     FAC+1
         sty     FAC+2
         ldx     #$90
-        sec
         jmp     FLOAT2
-
-; ----------------------------------------------------------------------------
-; FLOAT THE SIGNED INTEGER IN A,Y
-; ----------------------------------------------------------------------------
-GIVAYF:
-        ldx     #$00
-        stx     VALTYP
-        sta     FAC+1
-        sty     FAC+2
-        ldx     #$90
-        jmp     FLOAT1
 ; POS(x): the column count, from 0 in dialect 4 (Altair BASIC 4.x:
 ; "Leftmost position =0"), from 1 in dialect 5 (GW-BASIC). It stops at 255.
 POS:
@@ -120,17 +122,16 @@ DEFSEG:
         jsr     SYNCHR
         lda     #'G'
         jsr     SYNCHR
-        beq     @ram            ; DEF SEG alone
+        beq     @ram            ; DEF SEG alone (FLAG: Z from CHRGET)
         lda     #TOKEN_EQUAL
         jsr     SYNCHR
         jsr     FRMNUM
         jsr     GETADR
-        lda     LINNUM+1
+        lda     LINNUM          ; 0 or 1 only
+        lsr     a
+        ora     LINNUM+1
         jne     IQERR
-        lda     LINNUM
-        beq     @set
-        cmp     #1
-        jne     IQERR
+        bcc     @set            ; 0 (A = 0)
         lda     #$FF
         .byte   $2C             ; BIT abs: skip the next lda
 @ram:   lda     #0
@@ -226,8 +227,7 @@ L31F3:
         lda     fn_c+1
         sta     TXTPTR+1
         jsr     FRMEVL
-        pla
-        tax
+        plx
         pla
         sta     fn_a+1
         pla
@@ -380,16 +380,10 @@ L31F3:
         lda     FAC_LAST        ; in a temporary, so nothing else shares
         beq     @unbind         ; it (GW-BASIC's NOCPRS and STRCPY)
         lda     (FAC_LAST-1)
-        jsr     STRINI
-        lda     DSCPTR
-        ldy     DSCPTR+1
-        sta     STRNG1
-        sty     STRNG1+1
-        jsr     MOVINS
+        jsr     o3_strcpy
         jsr     PUTNEW
 @unbind:
-        pla                     ; the count
-        tay
+        ply                     ; the count
         pla                     ; the outer call's parameters shown
         sta     fn_cur          ; again
         pla
@@ -426,18 +420,16 @@ L31F3:
         rts
 .endif
 @ires:  jsr     FRCINT          ; an integer function: an integer, as
-        lda     FAC_LAST-1      ; GW-BASIC's
-        ldy     FAC_LAST
-        jmp     GIVINT
+        jmp     o3_setint       ; GW-BASIC's
 @sres:  pla
         jmp     CHKSTR
 
 .if DOUBLES
 ; fn_pad — 4 bytes of 0 on the stack under the caller's return: an FN
 ; entry's value is a double's 8 bytes, and a single's, integer's or
-; string's takes 4. A kept.
+; string's takes 4. A = 0; X and Y lost. (It kept A once; no caller
+; reads it.)
 fn_pad:
-        sta     fn_t
         ply                     ; the return
         plx
         lda     #0
@@ -447,7 +439,5 @@ fn_pad:
         pha
         phx
         phy
-        lda     fn_t
         rts
-fn_t:   .res    1
 .endif

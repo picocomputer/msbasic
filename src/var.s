@@ -124,11 +124,8 @@ L2ED8:
 @here:  jsr     CHRGOT
 L2EF9:
         stx     VARNAM+1
-        ldy     SUBFLG          ; ERASE wants the name only
-        cpy     #$01
-        beq     L2F3C
-        cpy     #$00            ; FOR and FN names have no arrays
-        bne     L2F05
+        ldy     SUBFLG          ; FOR and FN names have no arrays
+        bne     o3_sub
         ; A subscript opens with ( or [: "Brackets are interchangable
         ; with parentheses as delimiters for array subscripts" (Altair
         ; 4.0 manual, special characters); GW-BASIC's PTRGET takes
@@ -138,6 +135,8 @@ L2EF9:
         cmp     #'['
         bne     L2F05
 :       jmp     ARRAY
+o3_sub: dey                     ; ERASE (SUBFLG 1) wants the name only:
+        beq     L2F3C           ; A the character after it, as before
 L2F05:
         stz     SUBFLG
         ; The running FN call's parameters come first, and only its own:
@@ -239,13 +238,9 @@ LD015:
 ; ----------------------------------------------------------------------------
 MAKENEWVARIABLE:
 .if DOUBLES
-        ldx     #BYTES_PER_VARIABLE     ; its size: a double's is 4
-        lda     VARNAM                  ; bytes more
-        and     #$A0
-        cmp     #VN_DBL
-        bne     :+
-        ldx     #BYTES_PER_VARIABLE+BYTES_DBL-BYTES_FP
-:       stx     var_new
+        lda     VARNAM                  ; its size: a double's is 4
+        jsr     o3_vsize                ; bytes more
+        sta     var_new
 .endif
         lda     ARYTAB
         ldy     ARYTAB+1
@@ -287,13 +282,10 @@ L2F68:
         bne     :-
 .else
         iny
-        sta     (LOWTR),y
+:       sta     (LOWTR),y
         iny
-        sta     (LOWTR),y
-        iny
-        sta     (LOWTR),y
-        iny
-        sta     (LOWTR),y
+        cpy     #BYTES_PER_VARIABLE
+        bne     :-
 .endif
 
 ; ----------------------------------------------------------------------------
@@ -382,19 +374,15 @@ DEFSNG:
 ; Stack: ARYTAB (2), the first value's address (2), its VALTYP (2).
 ; ----------------------------------------------------------------------------
 SWAP:
+.if DIALECT = 5
+        jsr     PTRGET          ; ARYTAB after the first is made
+.endif
         ldx     ARYTAB+1
         phx
         ldx     ARYTAB
         phx
+.if DIALECT = 4
         jsr     PTRGET
-.if DIALECT = 5
-        tsx
-        pha
-        lda     ARYTAB
-        sta     STACK+1,x
-        lda     ARYTAB+1
-        sta     STACK+2,x
-        pla
 .endif
         pha
         phy
@@ -470,7 +458,7 @@ ERASE:
         bcc     @fc
         ldy     #$02            ; INDEX: the next array
         lda     (LOWTR),y
-        adc     LOWTR           ; C=1: one too many
+        adc     LOWTR           ; FLAG: C=1 from find_array: one too many
         sta     INDEX
         iny
         lda     (LOWTR),y
@@ -534,4 +522,15 @@ trace_line:
 DEFTBL: .res    26
 .if DOUBLES
 var_new:        .res    1       ; a new simple variable's size
+
+; o3_vsize — A: a simple variable's first name byte; A = the size of its
+; entry, a double's 4 bytes more (MAKENEWVARIABLE, GARBAG). X, Y kept.
+o3_vsize:
+        and     #$A0
+        cmp     #VN_DBL
+        beq     :+
+        lda     #BYTES_PER_VARIABLE
+        rts
+:       lda     #BYTES_PER_VARIABLE+BYTES_DBL-BYTES_FP
+        rts
 .endif

@@ -17,9 +17,11 @@ L2FAF:
         sty     HIGHDS+1
         rts
 
+.if DIALECT = 4
 ; ----------------------------------------------------------------------------
-NEG32768:
+NEG32768:                       ; (FITINT's only)
         .byte   $90,$80,$00,$00
+.endif
 
 ; ----------------------------------------------------------------------------
 ; EVALUATE NUMERIC FORMULA AT TXTPTR
@@ -145,13 +147,11 @@ FITRND:
         bne     @ovf
         lda     FAC+3
         bne     @ovf
-:       lda     #0
-        sec
-        sbc     FAC+3
-        sta     FAC+3
-        lda     #0
-        sbc     FAC+2
+:       lda     FAC+2
+        ldy     FAC+3
+        jsr     o3_neg
         sta     FAC+2
+        sty     FAC+3
         clc
         rts
 @ovf:   sec
@@ -163,12 +163,10 @@ fit_int:
 ; ----------------------------------------------------------------------------
 ; "CINT" FUNCTION: as FRCINT, an integer.
 ; ----------------------------------------------------------------------------
+; (UNARY has checked the argument is a number.)
 CINT_FN:
-        jsr     CHKNUM
         jsr     FRCINT
-        lda     FAC_LAST-1
-        ldy     FAC_LAST
-        jmp     GIVINT
+        jmp     o3_setint
 
 ; ----------------------------------------------------------------------------
 ; LOCATE ARRAY ELEMENT OR CREATE AN ARRAY
@@ -181,8 +179,7 @@ ARRAY:
         pha
         ldy     #$00
 L2FDE:
-        tya
-        pha
+        phy
         lda     VARNAM+1
         pha
         lda     VARNAM
@@ -192,8 +189,7 @@ L2FDE:
         sta     VARNAM
         pla
         sta     VARNAM+1
-        pla
-        tay
+        ply
         tsx
         lda     STACK+2,x
         pha
@@ -241,14 +237,13 @@ L301F:
         clc
         rts
 L302B:
-        ldy     #$00
-        lda     (LOWTR),y
-        iny
+        lda     (LOWTR)
+        ldy     #$01
         cmp     VARNAM
         bne     L303A
         lda     VARNAM+1
         cmp     (LOWTR),y
-        beq     L3049           ; C=1
+        beq     L3049           ; C=1 (FLAG: ERASE's adc counts on it)
 L303A:
         iny
         lda     (LOWTR),y
@@ -298,9 +293,8 @@ USE_OLD_ARRAY:
 MAKE_NEW_ARRAY:
         jsr     GETARY
         jsr     REASON
-        lda     #$00
-        tay
-        sta     STRNG2+1
+        ldy     #$00
+        stz     STRNG2+1
         ; Element size: BYTES_FP for a number, one less for a
         ; string (VARNAM+1 bit 7) = 3, one less again for an integer
         ; (VARNAM bit 7 too) = 2; a double's 8 (VN_DBL in VARNAM).
@@ -346,7 +340,7 @@ L309A:
         ldy     INDEX
         dec     EOLPNTR
         bne     L308A
-        adc     HIGHDS+1
+        adc     HIGHDS+1        ; (FLAG: C=0 from MULTIPLY_SUBSCRIPT)
         bcs     GME
         sta     HIGHDS+1
         tay
@@ -399,9 +393,8 @@ FIND_ARRAY_ELEMENT:
 L30F6:
         sta     STRNG2+1
         iny
-        pla
-        tax
-        sta     FAC_LAST-1
+        plx
+        stx     FAC_LAST-1
         pla
         sta     FAC_LAST
         cmp     (LOWTR),y
@@ -426,7 +419,7 @@ FAE3:
         beq     L3124
         jsr     MULTIPLY_SUBSCRIPT
         txa
-        adc     FAC_LAST-1
+        adc     FAC_LAST-1      ; (FLAG: C=0 from MULTIPLY_SUBSCRIPT)
         tax
         tya
         ldy     INDEX
@@ -449,7 +442,7 @@ L313B:
         lda     #$00
         jsr     MULTIPLY_SUBS1
         txa
-        adc     HIGHDS
+        adc     HIGHDS          ; (FLAG: C=0 from MULTIPLY_SUBS1)
         sta     VARPNT
         tya
         adc     HIGHDS+1
@@ -478,6 +471,8 @@ ary_size:
 ; MULTIPLY (STRNG2) BY ((LOWTR),Y)
 ; LEAVING PRODUCT IN A,X.  (HI-BYTE ALSO IN Y.)
 ; USED ONLY BY ARRAY SUBSCRIPT ROUTINES
+; FLAG: returns C=0 (every carry out goes to GME): MAKE_NEW_ARRAY's
+; adc HIGHDS+1 and FIND_ARRAY_ELEMENT's two adc count on it.
 ; ----------------------------------------------------------------------------
 MULTIPLY_SUBSCRIPT:
         sty     INDEX

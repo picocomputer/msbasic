@@ -3,12 +3,10 @@
 ; ----------------------------------------------------------------------------
 ; "STR$" FUNCTION
 ; ----------------------------------------------------------------------------
+; (UNARY has checked the argument is a number.)
 STR:
-        jsr     CHKNUM
         ldy     #$00
         jsr     FOUT1V
-        pla
-        pla
 LD353:
         lda     #<FOUTBUF
         ldy     #>FOUTBUF
@@ -68,8 +66,8 @@ L3298:
         cmp     ENDCHR
         bne     L3298
 L32A5:
-        cmp     #$22
-        beq     L32AA
+        cmp     #$22            ; FLAG: a quote leaves C=1, so STRNG2 is
+        beq     L32AA           ; past it
 L32A9:
         clc
 L32AA:
@@ -143,11 +141,10 @@ PUTEMP:
         sta     1,x
         lda     FAC+2
         sta     2,x
-        ldy     #$00
         stx     FAC_LAST-1
-        sty     FAC_LAST
-        sty     FACEXTENSION
-        dey
+        stz     FAC_LAST
+        stz     FACEXTENSION
+        ldy     #$FF
         sty     VALTYP
         stx     LASTPT
         inx
@@ -222,14 +219,13 @@ FINDHIGHESTSTRING:
         sta     LOWTR
         stx     LOWTR+1
         lda     #TEMPST
-        ldx     #$00
         sta     INDEX
-        stx     INDEX+1
+        stz     INDEX+1
 L333D:
         cmp     TEMPPT
         beq     L3346
         jsr     CHECK_VARIABLE
-        beq     L333D
+        beq     L333D           ; (always: CHECK_BUMP's Z=1)
 L3346:
         ldx     FNSTK           ; FN calls' string arguments and
         beq     @fndone         ; parameters, on the stack (misc2.s)
@@ -265,12 +261,7 @@ L3352:
 L335A:
 .if DOUBLES
         lda     (INDEX)         ; this one's size: a double's is 4 bytes
-        and     #$A0            ; more
-        eor     #VN_DBL
-        beq     :+
-        lda     #BYTES_PER_VARIABLE
-        .byte   $2C             ; BIT abs: skip the next lda
-:       lda     #BYTES_PER_VARIABLE+BYTES_DBL-BYTES_FP
+        jsr     o3_vsize        ; more
         sta     DSCLEN
 .endif
         jsr     CHECK_SIMPLE_VARIABLE
@@ -378,6 +369,8 @@ L33DF:
 ; ----------------------------------------------------------------------------
 ; ADD (DSCLEN) TO PNTR IN INDEX
 ; RETURN WITH Y=0, PNTR ALSO IN X,A
+; FLAG: and Z=1 (the ldy), so every "jsr CHECK_...; beq loop" in GARBAG
+; is a jump.
 ; ----------------------------------------------------------------------------
 CHECK_BUMP:
         lda     DSCLEN
@@ -449,13 +442,11 @@ CAT:
         sta     STRNG1
         pla
         sta     STRNG1+1
-        ldy     #$00
-        lda     (STRNG1),y
+        lda     (STRNG1)
         clc
-        adc     (FAC_LAST-1),y
-        bcc     L3454
+        adc     (FAC_LAST-1)
         ldx     #ERR_STRLONG
-        jmp     ERROR
+        bcs     o3_caterr
 L3454:
         jsr     STRINI
         jsr     MOVINS
@@ -470,17 +461,28 @@ L3454:
         jmp     FRMEVL2
 cat_mismatch:
         ldx     #ERR_BADTYPE
+o3_caterr:
         jmp     ERROR
+
+; o3_strcpy — a copy of the string whose descriptor is at FAC_LAST-1 and
+; whose length is A, in new string space; its descriptor in FAC (STRINI),
+; DSCPTR = STRNG1 = the old descriptor's address. MID$= and FN results.
+o3_strcpy:
+        jsr     STRINI
+        lda     DSCPTR
+        ldy     DSCPTR+1
+        sta     STRNG1
+        sty     STRNG1+1
+        ; fall into MOVINS
 
 ; ----------------------------------------------------------------------------
 ; GET STRING DESCRIPTOR POINTED AT BY (STRNG1)
 ; AND MOVE DESCRIBED STRING TO (FRESPC)
 ; ----------------------------------------------------------------------------
 MOVINS:
-        ldy     #$00
-        lda     (STRNG1),y
+        lda     (STRNG1)
         pha
-        iny
+        ldy     #$01
         lda     (STRNG1),y
         tax
         iny
@@ -536,12 +538,11 @@ FREFAC:
 FRETMP:
         sta     INDEX
         sty     INDEX+1
-        jsr     FRETMS
+        jsr     FRETMS          ; FLAG: Z=1 when it freed the descriptor
         php
-        ldy     #$00
-        lda     (INDEX),y
+        lda     (INDEX)
         pha
-        iny
+        ldy     #$01
         lda     (INDEX),y
         tax
         iny
@@ -569,6 +570,8 @@ L34CD:
 
 ; ----------------------------------------------------------------------------
 ; RELEASE TEMPORARY DESCRIPTOR IF Y,A = LASTPT
+; FLAG: returns Z=1 when it did (the ldy #0), Z=0 when not: FRETMP frees
+; the text too only then.
 ; ----------------------------------------------------------------------------
 FRETMS:
         cpy     LASTPT+1
@@ -586,17 +589,9 @@ L34E2:
 ; "CHR$" FUNCTION
 ; ----------------------------------------------------------------------------
 CHRSTR:
-        jsr     CONINT
-        txa
-        pha
-        lda     #$01
-        jsr     STRSPA
-        pla
-        ldy     #$00
-        sta     (FAC+1),y
-        pla
-        pla
-        jmp     PUTNEW
+        jsr     CONINT          ; X: the code
+        lda     #$01            ; one of it
+        jmp     str_fill
 
 ; ----------------------------------------------------------------------------
 ; "LEFT$" FUNCTION
@@ -605,8 +600,8 @@ LEFTSTR:
         jsr     SUBSTRING_SETUP
         cmp     (DSCPTR),y
         tya
-SUBSTRING1:
-        bcc     L3503
+SUBSTRING1:                     ; FLAG: C=0 when the count is less than
+        bcc     L3503           ; the length (LEFTSTR's cmp, RIGHTSTR's sbc)
         lda     (DSCPTR),y
         tax
         tya
@@ -620,8 +615,7 @@ SUBSTRING3:
         lda     DSCPTR
         ldy     DSCPTR+1
         jsr     FRETMP
-        pla
-        tay
+        ply
         pla
         clc
         adc     INDEX
@@ -652,11 +646,10 @@ MIDSTR:
         jsr     CHRGOT
         cmp     #$29
         beq     L353F
-        jsr     CHKCOM
-        jsr     GETBYT
+        jsr     COMBYTE
 L353F:
         jsr     SUBSTRING_SETUP
-        beq     GOIQ
+        beq     GOIQ            ; FLAG: Z from SUBSTRING_SETUP's txa: I = 0
         dex
         txa
         pha
@@ -677,24 +670,21 @@ L353F:
 ; ----------------------------------------------------------------------------
 SUBSTRING_SETUP:
         jsr     CHKCLS
-        pla
-        tay
+        ply
         pla
         sta     Z52
-        pla
-        pla
-        pla
-        tax
+        pla                     ; UNARY's return (to its rts): the
+        pla                     ; function goes straight back past it
+        plx
         pla
         sta     DSCPTR
         pla
         sta     DSCPTR+1
         lda     Z52
         pha
-        tya
-        pha
+        phy
         ldy     #$00
-        txa
+        txa                     ; FLAG: Z for 0 (MID$'s beq GOIQ)
         rts
 
 ; ----------------------------------------------------------------------------
@@ -710,9 +700,8 @@ LEN:
 ; ----------------------------------------------------------------------------
 GETSTR:
         jsr     FRESTR
-        ldx     #$00
-        stx     VALTYP
-        tay
+        stz     VALTYP
+        tay                     ; (Z: a null string)
         rts
 
 ; ----------------------------------------------------------------------------
@@ -721,8 +710,7 @@ GETSTR:
 ASC:
         jsr     GETSTR
         beq     GOIQ
-        ldy     #$00
-        lda     (INDEX),y
+        lda     (INDEX)
         tay
         jmp     SNGFLT
 ; ----------------------------------------------------------------------------
@@ -809,10 +797,7 @@ SPACE_FN:
         jsr     CONINT
         txa
         ldx     #' '
-        jsr     str_fill
-        pla                     ; past UNARY's CHKNUM
-        pla
-        jmp     PUTNEW
+        bra     str_fill
 
 ; ----------------------------------------------------------------------------
 ; "STRING$" FUNCTION: STRING$(I,J) is I characters of code J; STRING$(I,
@@ -838,10 +823,9 @@ STRING_FN:
         lda     (INDEX)
         tax
 @make:  pla
-        jsr     str_fill
-        jmp     PUTNEW
 
-; str_fill — a new string of A copies of X, its descriptor in FAC.
+; str_fill — a new string of A copies of X, made a temporary (PUTNEW):
+; CHR$, SPACE$ and STRING$ end here.
 str_fill:
         phx
         jsr     STRSPA
@@ -851,7 +835,7 @@ str_fill:
 :       dey
         sta     (FAC+1),y
         bne     :-
-@done:  rts
+@done:  jmp     PUTNEW
 
 ; ----------------------------------------------------------------------------
 ; "HEX$" AND "OCT$" FUNCTIONS: the number in hexadecimal or octal, as an
@@ -865,8 +849,7 @@ HEX_FN:
         .byte   $2C             ; BIT abs: skip the next ldy
 OCT_FN:
         ldy     #3
-        phy
-        jsr     CHKNUM
+        phy                     ; (UNARY has checked it is a number)
 .if DIALECT = 4
         lda     VALTYP
         cmp     #VT_INT
@@ -887,8 +870,6 @@ OCT_FN:
 .endif
         ply
         jsr     fout_base
-        pla                     ; past UNARY's CHKNUM
-        pla
         jmp     LD353
 
 ; fout_base — the 16 bits in FAC_LAST-1 (high) and FAC_LAST (low) as
@@ -896,8 +877,8 @@ OCT_FN:
 ; leading zeros (0 is "0"), at FOUTBUF, ending in a 0: HEX$, OCT$, and
 ; LIST's &H and &O constants. INDEX and DEST are changed.
 fout_base:
-        stz     INDEX           ; INDEX+1, INDEX, FAC_LAST-1, FAC_LAST:
-        stz     INDEX+1         ; the value, shifted so its top digit's
+        stz     INDEX           ; INDEX, FAC_LAST-1, FAC_LAST: the
+                                ; value, shifted so its top digit's
         ldx     #8              ; bits come out first: 16 bits as 4
         cpy     #4              ; digits of 4, or as 6 digits of 3
         beq     :+
@@ -1049,11 +1030,9 @@ MIDSTMT:
         jsr     PTRGET
         sta     FAC_LAST-1
         sty     FAC_LAST
-        jsr     CHKSTR
-        lda     FAC_LAST-1
+        jsr     CHKSTR          ; (A and Y kept)
         pha
-        lda     FAC_LAST
-        pha
+        phy
         ldy     #$02            ; its text below string space?
         lda     (FAC_LAST-1),y
         cmp     FRETOP+1
@@ -1065,19 +1044,13 @@ MIDSTMT:
         bcs     @in
 @copy:  lda     (FAC_LAST-1)
         beq     @in             ; a null string has no text
-        jsr     STRINI          ; FAC: a new string as long; DSCPTR: X$
-        lda     DSCPTR
-        sta     STRNG1
-        lda     DSCPTR+1
-        sta     STRNG1+1
-        jsr     MOVINS
+        jsr     o3_strcpy       ; FAC: a copy; DSCPTR: X$
         ldy     #$02
 :       lda     FAC,y
         sta     (DSCPTR),y
         dey
         bne     :-
-@in:    jsr     CHKCOM
-        jsr     GETBYT          ; I
+@in:    jsr     COMBYTE         ; I
         txa
         jeq     IQERR
         pha
@@ -1085,8 +1058,7 @@ MIDSTMT:
         jsr     CHRGOT
         cmp     #')'
         beq     :+
-        jsr     CHKCOM
-        jsr     GETBYT
+        jsr     COMBYTE
 :       phx
         jsr     CHKCLS
         lda     #TOKEN_EQUAL
