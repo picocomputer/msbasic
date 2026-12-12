@@ -18,14 +18,16 @@
 ; daddx, dmulx, ddivx), which keeps FACEXTENSION's 8 bits more in FAC
 ; between steps; g_round rounds. Numbers in memory are
 ; packed, 4 bytes or 8: the temporaries here are BYTES_VAL long, and a
-; constant is named by its single, which g_k turns into its double.
+; constant is named by its single (ldk), which o2_k turns into its double.
 ; ----------------------------------------------------------------------------
 
 ; ----------------------------------------------------------------------------
 ; The functions' numbers. Only one function runs at a time, but X^Y runs
 ; LOG and EXP, TAN runs SIN and COS, and every function the polynomials:
 ; so M_A holds SQR's, trig_reduce's, or LOG's and EXP's; M_B X^Y's, or
-; TAN's and ATN's; g_sv, poly_x and poly_w are their own.
+; TAN's and ATN's; g_sv, poly_x and poly_w are their own. PRINT USING's
+; number (pu_sign to pu_buf, using.s) lies over M_A and M_B too: it runs
+; no maths function while it lays out a number.
 ; ----------------------------------------------------------------------------
 .if DOUBLES
 SQ_N    = DMB
@@ -115,15 +117,18 @@ trig_s  = trig_x+BYTES_VAL
 ; g_ldf: FAC = (Y,A). g_lda: ARG = (Y,A), SGNCPR set, A = FAC.
 ; g_st: FAC rounded, packed at (Y,X). g_add: FAC = ARG + FAC; g_sub:
 ; ARG - FAC; g_mul: ARG * FAC; g_div: ARG / FAC; not rounded.
+; o2_lsub, o2_ladd, o2_lmul, o2_ldiv: o2_lda (below), then g_sub,
+; g_add, g_mul, g_div (not inside g_polyodd and g_sermain, where the
+; stack is deepest: they hold o2_lda's return one level down).
 ; g_round: FAC rounded. g_cmp: compare (Y,A) with FAC, as FCOMP. g_int:
-; INT. The k entries take a constant (g_k) and load it first: g_ldfk,
+; INT. The k entries take a constant (X, o2_k) and load it first: g_ldfk,
 ; g_ldak, g_cmpk, and g_addk and g_mulk (FAC = K + FAC, K * FAC).
 .if DOUBLES
-g_ldfk: jsr     g_k
+g_ldfk: jsr     o2_k
 g_ldf:  bit     VALTYP
         jvc     LOAD_FAC_FROM_YA
         jmp     dload_fac
-g_ldak: jsr     g_k
+g_ldak: jsr     o2_k
 g_lda:  bit     VALTYP
         jvc     LOAD_ARG_FROM_YA
         jmp     dload_arg
@@ -133,27 +138,37 @@ g_st:   bit     VALTYP
         jsr     dround
         plx
         jmp     dstore
+o2_lsub:
+        jsr     o2_lda
 g_sub:  jsr     g_neg_s
         bra     g_add
 g_addk: jsr     g_ldak
+        bra     g_add
+o2_ladd:
+        jsr     o2_lda
 g_add:  bit     VALTYP
         jvs     daddx
-        lda     FAC
+        lda     FAC             ; (Z for FADDX: FAC = 0)
         jmp     FADDX
 g_mulk: jsr     g_ldak
+        bra     g_mul
+o2_lmul:
+        jsr     o2_lda
 g_mul:  bit     VALTYP
         jvs     dmulx
-        lda     FAC
+        lda     FAC             ; (Z for FMULX: FAC = 0)
         jmp     FMULX
+o2_ldiv:
+        jsr     o2_lda
 g_div:  bit     VALTYP
         jvs     ddivx
-        lda     FAC
+        lda     FAC             ; (Z for FDIVX: FAC = 0)
         jmp     FDIVX
 g_round:
         bit     VALTYP
         jvc     ROUND_FAC
         jmp     dround
-g_cmpk: jsr     g_k
+g_cmpk: jsr     o2_k
 g_cmp:  bit     VALTYP
         jvc     FCOMP
         jsr     dload_arg
@@ -161,40 +176,84 @@ g_cmp:  bit     VALTYP
 g_int:  bit     VALTYP
         jvc     INT
         jmp     dint
-; g_k — (Y,A), a single constant in KS, made its double in KD when the
-; precision is double. X kept.
-g_k:    bit     VALTYP
-        bvc     @rts
-        sec
-        sbc     #<KS            ; its place in KS (under 128 bytes),
-        asl     a               ; twice that in KD
-        adc     #<KD
-        ldy     #>KD
-        bcc     @rts
-        iny
-@rts:   rts
 .else
-g_ldfk          := LOAD_FAC_FROM_YA
 g_ldf           := LOAD_FAC_FROM_YA
-g_ldak          := LOAD_ARG_FROM_YA
 g_lda           := LOAD_ARG_FROM_YA
 g_st            := STORE_FAC_AT_YX_ROUNDED
 g_round         := ROUND_FAC
-g_cmpk          := FCOMP
 g_cmp           := FCOMP
 g_int           := INT
-g_addk: jsr     LOAD_ARG_FROM_YA
-g_add:  lda     FAC
-        jmp     FADDX
+g_ldak: jsr     o2_k
+        jmp     LOAD_ARG_FROM_YA
+g_cmpk: jsr     o2_k
+        jmp     FCOMP
+o2_lsub:
+        jsr     o2_lda
 g_sub:  jsr     g_neg_s
-        lda     FAC
+        bra     g_add
+g_addk: jsr     g_ldak
+        bra     g_add
+o2_ladd:
+        jsr     o2_lda
+g_add:  lda     FAC             ; (Z for FADDX: FAC = 0)
         jmp     FADDX
-g_mulk: jsr     LOAD_ARG_FROM_YA
-g_mul:  lda     FAC
+g_mulk: jsr     g_ldak
+        bra     g_mul
+o2_lmul:
+        jsr     o2_lda
+g_mul:  lda     FAC             ; (Z for FMULX: FAC = 0)
         jmp     FMULX
-g_div:  lda     FAC
+o2_ldiv:
+        jsr     o2_lda
+g_div:  lda     FAC             ; (Z for FDIVX: FAC = 0)
         jmp     FDIVX
 .endif
+; o2_addkr — g_addk, then g_round.
+o2_addkr:
+        jsr     g_addk
+        jmp     g_round
+
+; o2_k — (Y,A) at constant X (ldk: its offset in KS, under 128): its
+; single in KS, or when the precision is double, its double in KD, in the
+; same order. X kept.
+o2_k:   txa
+.if DOUBLES
+        bit     VALTYP
+        bvc     :+
+        asl     a               ; (C=0: X is under 128)
+        adc     #<KD
+        ldy     #>KD
+        bra     @c
+:
+.endif
+        clc
+        adc     #<KS
+        ldy     #>KS
+@c:     bcc     :+
+        iny
+:       rts
+
+; The functions' numbers in memory (g_sv to M_B's end) are within 256
+; bytes of o2_base, so one of them is named by X, its offset there.
+; o2_st: FAC rounded, packed at o2_base+X (g_st); o2_lda: ARG = it
+; (g_lda); o2_ldf: FAC = it (g_ldf). Each tail-jumps, so the stack is no
+; deeper than calling the g_ routine itself. o2_ya: (Y,A) = o2_base+X.
+o2_base = g_sv
+o2_st:  jsr     o2_ya
+        tax
+        jmp     g_st
+o2_lda: jsr     o2_ya
+        jmp     g_lda
+o2_ldf: jsr     o2_ya
+        jmp     g_ldf
+o2_ya:  txa
+        clc
+        adc     #<o2_base
+        ldy     #>o2_base
+        bcc     :+
+        iny
+:       rts
+
 ; g_neg_s — FAC negated for ARG - FAC, SGNCPR set (as FSUBT).
 g_neg_s:
         lda     FACSIGN
@@ -225,13 +284,14 @@ g_restore:
         rts
 
 ; g_float — FAC = A, -128 to 127, in the precision in use.
+; o2_z4: (D builds) FAC+4 to FAC+7 0, the double's low bytes (pw_getx).
 g_float:
         jsr     FLOAT
 .if DOUBLES
-        stz     FAC+4
-        stz     FAC+5
-        stz     FAC+6
-        stz     FAC+7
+o2_z4:  ldx     #3
+:       stz     FAC+4,x
+        dex
+        bpl     :-
 .endif
         rts
 
@@ -248,10 +308,9 @@ g_float:
 .endif
 .endmacro
 
-; ldk — (Y,A) at a constant: its single, for the k entries.
+; ldk — X names a constant, for the k entries (o2_k).
 .macro ldk name
-        lda     #<name
-        ldy     #>name
+        ldx     #name-KS
 .endmacro
 
 ; ----------------------------------------------------------------------------
@@ -265,17 +324,14 @@ g_float:
 g_polyodd:
         sta     STRNG2
         sty     STRNG2+1
-        ldx     #<poly_x
-        ldy     #>poly_x
-        jsr     g_st
-        lda     #<poly_x
-        ldy     #>poly_x
-        jsr     g_lda
+        ldx     #poly_x-o2_base
+        jsr     o2_st
+        ldx     #poly_x-o2_base
+        jsr     o2_lda
         jsr     g_mul           ; X^2 (rounded by g_sermain)
         jsr     g_sermain
-        lda     #<poly_x
-        ldy     #>poly_x
-        jsr     g_lda
+        ldx     #poly_x-o2_base
+        jsr     o2_lda
         jsr     g_mul
         jmp     g_round
 g_poly:
@@ -284,9 +340,8 @@ g_poly:
         jsr     g_sermain
         jmp     g_round
 g_sermain:
-        ldx     #<poly_w
-        ldy     #>poly_w
-        jsr     g_st
+        ldx     #poly_w-o2_base
+        jsr     o2_st
         lda     (STRNG2)
         sta     SERLEN
         inc     STRNG2
@@ -408,13 +463,11 @@ SQR:    lda     FAC
         bpl     :-
 @zero:  php                     ; C: the bit
         ldx     sq_r            ; T = 2T, + 4 for the bit
-        dex
-        asl     sq_t,x
-:       dex
-        bmi     :+
-        rol     sq_t,x
-        bra     :-
-:       plp
+        clc
+:       rol     sq_t-1,x
+        dex                     ; (dex keeps C)
+        bne     :-
+        plp
         bcc     :+
         ldx     sq_r
         lda     #4
@@ -453,13 +506,11 @@ SQR:    lda     FAC
         jmp     g_round
 ; sq_shl — R and the radicand, L bytes, one bit left.
 sq_shl: ldx     sq_l
-        dex
-        asl     sq_b,x
-:       dex
-        bmi     @rts
-        rol     sq_b,x
-        bra     :-
-@rts:   rts
+        clc
+:       rol     sq_b-1,x
+        dex                     ; (dex keeps C)
+        bne     :-
+        rts
 
 ; ----------------------------------------------------------------------------
 ; "LOG" FUNCTION. LOGX: the same, not rounded (X^Y keeps a single's 8
@@ -486,108 +537,76 @@ LOGX:   jsr     SIGN
         bpl     :+              ; m >= SQR(.5)
         inc     FAC             ; m*2, e-1
         dec     m_e
-:       ldx     #<m_t1          ; m
-        ldy     #>m_t1
-        jsr     g_st
+:       ldx     #m_t1-o2_base   ; m
+        jsr     o2_st
         lda     m_e
         beq     @m
         jsr     g_float         ; e*LN2LO, e*LN2HI
         ldk     KS_LN2LO
         jsr     g_mulk
-        ldx     #<m_t3
-        ldy     #>m_t3
-        jsr     g_st
+        ldx     #m_t3-o2_base
+        jsr     o2_st
         lda     m_e
         jsr     g_float
         ldk     KS_LN2HI
         jsr     g_mulk
-        ldx     #<m_t4
-        ldy     #>m_t4
-        jsr     g_st
-        lda     #<m_t1
-        ldy     #>m_t1
-        jsr     g_ldf
-@m:     ldk     KS_ONE          ; m-1, exact
-        jsr     g_ldak
-        jsr     g_sub
-        jsr     NEGOP
-        ldx     #<m_t2
-        ldy     #>m_t2
-        jsr     g_st
-        lda     #<m_t1          ; d = m+1, rounded
-        ldy     #>m_t1
-        jsr     g_ldf
-        ldk     KS_ONE
+        ldx     #m_t4-o2_base
+        jsr     o2_st
+        ldx     #m_t1-o2_base
+        jsr     o2_ldf
+@m:     ldk     KS_MONE         ; m-1, exact (-1 + m)
         jsr     g_addk
-        jsr     g_round
-        ldx     #<m_t5
-        ldy     #>m_t5
-        jsr     g_st
+        ldx     #m_t2-o2_base
+        jsr     o2_st
+        ldx     #m_t1-o2_base   ; d = m+1, rounded
+        jsr     o2_ldf
+        ldk     KS_ONE
+        jsr     o2_addkr
+        ldx     #m_t5-o2_base
+        jsr     o2_st
         ldk     KS_ONE          ; r = m+1-d, what the rounding lost:
         jsr     g_ldak          ; 1-d and m+(1-d) are exact
         jsr     g_sub
-        lda     #<m_t1
-        ldy     #>m_t1
-        jsr     g_lda
-        jsr     g_add
-        ldx     #<m_t1
-        ldy     #>m_t1
+        ldx     #m_t1-o2_base
+        jsr     o2_ladd
         jsr     ld_d            ; r/d
-        lda     #<m_t1
-        ldy     #>m_t1
-        jsr     g_lda
-        jsr     g_div
-        ldx     #<m_t1
-        ldy     #>m_t1
+        ldx     #m_t1-o2_base
+        jsr     o2_ldiv
         jsr     ld_d            ; q = (m-1)/d
-        lda     #<m_t2
-        ldy     #>m_t2
-        jsr     g_lda
-        jsr     g_div
+        ldx     #m_t2-o2_base
+        jsr     o2_ldiv
         jsr     g_save
-        lda     #<m_t1          ; t = q - q*r/d, as (m-1)/(m+1) is
-        ldy     #>m_t1          ; q*(1-r/d) to well past the last bit
-        jsr     g_lda
-        jsr     g_mul
-        ldx     #<m_t1
-        ldy     #>m_t1
-        jsr     g_st
+        ldx     #m_t1-o2_base   ; t = q - q*r/d, as (m-1)/(m+1) is
+        jsr     o2_lmul         ; q*(1-r/d) to well past the last bit
+        ldx     #m_t1-o2_base
+        jsr     o2_st
         jsr     g_restore
-        lda     #<m_t1
-        ldy     #>m_t1
-        jsr     g_lda
-        jsr     g_sub
+        ldx     #m_t1-o2_base
+        jsr     o2_lsub
         jsr     NEGOP
         jsr     g_save
         ldpoly  POLY_LOG, POLY_LOG_D
         jsr     g_polyodd       ; t*P(t^2)
-        ldx     #<m_t1
-        ldy     #>m_t1
-        jsr     g_st
+        ldx     #m_t1-o2_base
+        jsr     o2_st
         jsr     g_restore
-        lda     #<m_t1          ; t + t*P(t^2)
-        ldy     #>m_t1
-        jsr     g_lda
-        jsr     g_add
+        ldx     #m_t1-o2_base   ; t + t*P(t^2)
+        jsr     o2_ladd
         lda     FAC             ; times 2
         beq     :+
         inc     FAC
 :       lda     m_e
         beq     @rts
-        lda     #<m_t3          ; + e*LN2LO, + e*LN2HI
-        ldy     #>m_t3
-        jsr     g_lda
-        jsr     g_add
-        lda     #<m_t4
-        ldy     #>m_t4
-        jsr     g_lda
-        jmp     g_add
+        ldx     #m_t3-o2_base   ; + e*LN2LO, + e*LN2HI
+        jsr     o2_ladd
+        ldx     #m_t4-o2_base
+        jmp     o2_ladd
 @rts:   rts
-; ld_d — FAC stored at (Y,X), then FAC = LOG's d (m+1, rounded).
-ld_d:   jsr     g_st
-        lda     #<m_t5
-        ldy     #>m_t5
-        jmp     g_ldf
+; ld_d — FAC stored at m_t1, then FAC = LOG's d (m+1, rounded).
+ld_d:   ldx     #m_t1-o2_base
+        jsr     o2_st
+        ldx     #m_t5-o2_base
+        jmp     o2_ldf
 
 ; ----------------------------------------------------------------------------
 ; "EXP" FUNCTION. E^X = 2^N * 2^Z: N = INT(X*LOG2(E)), Z = (X - N*LN 2) *
@@ -605,7 +624,9 @@ EXP:    jsr     g_save
         cmp     #$88
         bcc     :+
         jsr     OUTOFRNG        ; X*LOG2(E) 128 or more: overflow, or 0
-:
+:                               ; (OUTOFRNG drops its own return and
+                                ; returns from EXP: the stack holds
+                                ; nothing more of EXP's here)
 .if DOUBLES
         lda     VALTYP          ; N from the single (it only sets where
         pha                     ; Z starts)
@@ -622,52 +643,41 @@ EXP:    jsr     g_save
         bne     :+
         jsr     OUTOFRNG        ; N = 127: overflow
 :       sta     m_e             ; N+$81, 1 to 255
-        ldx     #<m_t1
-        ldy     #>m_t1
-        jsr     g_st
+        ldx     #m_t1-o2_base
+        jsr     o2_st
         ldk     KS_LN2LO        ; N*LN2LO
         jsr     g_mulk
-        ldx     #<m_t2
-        ldy     #>m_t2
-        jsr     g_st
-        lda     #<m_t1          ; N*LN2HI
-        ldy     #>m_t1
-        jsr     g_ldf
+        ldx     #m_t2-o2_base
+        jsr     o2_st
+        ldx     #m_t1-o2_base   ; N*LN2HI
+        jsr     o2_ldf
         ldk     KS_LN2HI
         jsr     g_mulk
-        ldx     #<m_t1
-        ldy     #>m_t1
-        jsr     g_st
+        ldx     #m_t1-o2_base
+        jsr     o2_st
         jsr     g_restore       ; N*LN2HI - X, exact
-        lda     #<m_t1
-        ldy     #>m_t1
-        jsr     g_lda
-        jsr     g_sub
-        lda     #<m_t2          ; + N*LN2LO: -(X - N*LN 2)
-        ldy     #>m_t2
-        jsr     g_lda
-        jsr     g_add
+        ldx     #m_t1-o2_base
+        jsr     o2_lsub
+        ldx     #m_t2-o2_base   ; + N*LN2LO: -(X - N*LN 2)
+        jsr     o2_ladd
         jsr     NEGOP
         jsr     g_save          ; Z = that times LOG2E, its two parts:
         ldk     KS_LOG2ELO      ; the low part's product first
         jsr     g_mulk
-        ldx     #<m_t2
-        ldy     #>m_t2
-        jsr     g_st
+        ldx     #m_t2-o2_base
+        jsr     o2_st
         jsr     g_restore
         ldk     KS_LOG2E
         jsr     g_mulk
-        lda     #<m_t2
-        ldy     #>m_t2
-        jsr     g_lda
-        jsr     g_add
+        ldx     #m_t2-o2_base
+        jsr     o2_ladd
         ldpoly  POLY_EXP, POLY_EXP_D
         jsr     g_poly          ; 2^Z, 1 to 2
         dec     FAC             ; times 2^N: halved, and N+$81 added, so
         stz     SGNCPR          ; N = -128 (m_e 1) is not taken for a 0
         lda     m_e             ; (EXP(-88.5) is 3.672E-39)
-        jsr     ADD_EXPONENTS1
-        rts
+        jsr     ADD_EXPONENTS1  ; jsr, not jmp: its ZERO and JOVS drop
+        rts                     ; this return (float.s), so return from EXP
 
 ; ----------------------------------------------------------------------------
 ; EXPONENTIATION OPERATION
@@ -678,7 +688,7 @@ EXP:    jsr     g_save
 ; rules (X < 0 and |Y| 2^24 or more is Illegal function call).
 ; ----------------------------------------------------------------------------
 FPWRT:
-        jeq     EXP
+        jeq     EXP             ; (Z from op_pwr's lda FAC, eval.s: Y = 0)
         lda     ARG
         bne     L3DD5
         ; 0 ^ y: 0, but division by zero for y < 0, as Altair BASIC 4.0
@@ -732,9 +742,8 @@ pw_go:
         lda     FACSIGN
         sta     pw_ysign
         stz     FACSIGN
-        ldx     #<pw_y          ; |Y|
-        ldy     #>pw_y
-        jsr     g_st
+        ldx     #pw_y-o2_base   ; |Y|
+        jsr     o2_st
         lda     #$98            ; the units bit at the mantissa's end:
 .if DOUBLES                     ; 2^23 (a double's 2^55)
         bit     VALTYP
@@ -771,8 +780,8 @@ pw_go:
         bcs     @big
         jsr     EXP
         jsr     pw_sign
-        jcc     @rts
-        jmp     NEGOP
+        jcs     NEGOP
+        rts
 @big:   lda     FACSIGN         ; LOG(|X|)*Y too big for a number: X^Y
         eor     pw_ysign        ; too big, or too close to zero (FACSIGN
         jpl     pw_ovf          ; is LOG(|X|)*|Y|'s)
@@ -873,12 +882,11 @@ pw_go:
         lda     #$80
         sta     xm_p
         ldy     #32
-@xdbit: asl     xm_p+5          ; the remainder twice; at least m: take
-        rol     xm_p+4          ; m from it, and the bit is 1
-        rol     xm_p+3
-        rol     xm_p+2
-        rol     xm_p+1
-        rol     xm_p
+@xdbit: ldx     #5              ; the remainder twice; at least m: take
+        clc                     ; m from it, and the bit is 1
+:       rol     xm_p,x
+        dex                     ; (dex keeps C)
+        bpl     :-
         bcs     @xsub
         ldx     #0
 @xcmp:  lda     xm_p,x
@@ -975,12 +983,12 @@ xm_mul:
         ldx     xm_d
         lda     xm_p            ; under a half: a bit up, the exponent
         bmi     @put            ; one less
-        asl     xm_p+5
-        rol     xm_p+4
-        rol     xm_p+3
-        rol     xm_p+2
-        rol     xm_p+1
-        rol     xm_p
+        ldx     #5
+        clc
+:       rol     xm_p,x
+        dex                     ; (dex keeps C)
+        bpl     :-
+        ldx     xm_d
         lda     xm_r,x
         bne     :+
         dec     xm_r+1,x
@@ -1005,41 +1013,32 @@ xm_mul:
 ; is not exact, is too close to zero, or too big (pw_arm).
 pw_mul: jsr     pw_arm
         jsr     pw_getx         ; Z = X
-        ldx     #<pw_z
-        ldy     #>pw_z
-        jsr     g_st
+        ldx     #pw_z-o2_base
+        jsr     o2_st
         ldk     KS_ONE          ; R = 1
         jsr     g_ldfk
 @mul:   lsr     pw_n+1          ; N = N/2; was it odd: R = R*Z
         ror     pw_n
         bcc     :+
-        lda     #<pw_z
-        ldy     #>pw_z
-        jsr     g_lda
-        jsr     g_mul
+        ldx     #pw_z-o2_base
+        jsr     o2_lmul
         jsr     pw_exact
         bne     @no
 :       lda     pw_n
         ora     pw_n+1
         beq     @yes
-        ldx     #<pw_r          ; Z = Z*Z
-        ldy     #>pw_r
-        jsr     g_st
-        lda     #<pw_z
-        ldy     #>pw_z
-        jsr     g_ldf
-        lda     #<pw_z
-        ldy     #>pw_z
-        jsr     g_lda
-        jsr     g_mul
+        ldx     #pw_r-o2_base   ; Z = Z*Z
+        jsr     o2_st
+        ldx     #pw_z-o2_base
+        jsr     o2_ldf
+        ldx     #pw_z-o2_base
+        jsr     o2_lmul
         jsr     pw_exact
         bne     @no
-        ldx     #<pw_z
-        ldy     #>pw_z
-        jsr     g_st
-        lda     #<pw_r
-        ldy     #>pw_r
-        jsr     g_ldf
+        ldx     #pw_z-o2_base
+        jsr     o2_st
+        ldx     #pw_r-o2_base
+        jsr     o2_ldf
         bra     @mul
 @no:    stz     FAC
 @yes:   stz     pw_sp
@@ -1059,10 +1058,8 @@ pw_exact:
 ; C=1 when it is too big for a number (pw_arm), FACSIGN then the sign of
 ; LOG(|X|)*|Y|.
 pw_ly:  jsr     pw_arm
-        lda     #<pw_y
-        ldy     #>pw_y
-        jsr     g_lda
-        jsr     g_mul
+        ldx     #pw_y-o2_base
+        jsr     o2_lmul
         lda     FACSIGN
         eor     pw_ysign
         sta     FACSIGN
@@ -1119,12 +1116,7 @@ pw_getx:
         stz     FACEXTENSION
 .if DOUBLES
         bit     VALTYP          ; a single: FAC+4 to FAC+7 0
-        bvs     :+
-        stz     FAC+4
-        stz     FAC+5
-        stz     FAC+6
-        stz     FAC+7
-:
+        jvc     o2_z4
 .endif
         rts
 
@@ -1152,8 +1144,18 @@ pw_sign:
 
 ; ----------------------------------------------------------------------------
 ; The constants, singles in KS; in the D builds their doubles in KD, in
-; the same order (g_k).
+; the same order (o2_k).
 ; ----------------------------------------------------------------------------
+; 2^Z for Z from 0 to 1: Hart #1302, GW-BASIC's $EXPCN (MATH1.ASM). Its
+; last coefficient, 1, is KS_ONE, just after it.
+POLY_EXP:
+        .byte   $06
+        .byte   $74,$59,$88,$7C         ; .00020745577403
+        .byte   $77,$26,$97,$E0         ; .00127100574569
+        .byte   $7A,$1E,$1D,$C4         ; .00965065093202
+        .byte   $7C,$63,$50,$5E         ; .05549656508324
+        .byte   $7E,$75,$FE,$1A         ; .24022713817633
+        .byte   $80,$31,$72,$18         ; .69314717213716
 KS:
 CON_ONE:
 KS_ONE:         .byte   $81,$00,$00,$00         ; 1
@@ -1163,13 +1165,13 @@ KS_LN2LO:       .byte   $6D,$3F,$BE,$8E         ; LN 2 - LN2HI
 KS_LOG2E:       .byte   $81,$38,$AA,$3B         ; LOG2(E), 1/LN 2
 KS_LOG2ELO:     .byte   $67,$25,$70,$60         ; LOG2(E) - KS_LOG2E
 KS_PI_HALF:     .byte   $81,$49,$0F,$DB         ; PI/2
-KS_PI_DOUB:     .byte   $83,$49,$0F,$DB         ; 2*PI
 KS_TAN_PI12:    .byte   $7F,$09,$30,$A2         ; TAN(PI/12)
 KS_PI_SIXTH:    .byte   $80,$06,$0A,$92         ; PI/6
 KS_SQR3:        .byte   $81,$5D,$B3,$D7         ; SQR(3)
 KS_MONE:        .byte   $81,$80,$00,$00         ; -1
 KS_END:
-.assert KS_END - KS < 128, error, "g_k: KS is under 128 bytes"
+.assert KS_END - KS < 128, error, "o2_k: KS is under 128 bytes"
+.assert KS_ONE = POLY_EXP+1+6*4, error, "POLY_EXP ends in KS_ONE"
 
 ; ATANH(t)/t - 1 = P(t^2), t up to (SQR(2)-1)/(SQR(2)+1): minimax, the
 ; error under 2^-30.
@@ -1179,18 +1181,22 @@ POLY_LOG:
         .byte   $7E,$4C,$AF,$5B         ; .1998877
         .byte   $7F,$2A,$AA,$BD         ; .3333339
         .byte   $00,$00,$00,$00         ; 0
-; 2^Z for Z from 0 to 1: Hart #1302, GW-BASIC's $EXPCN (MATH1.ASM).
-POLY_EXP:
-        .byte   $06
-        .byte   $74,$59,$88,$7C         ; .00020745577403
-        .byte   $77,$26,$97,$E0         ; .00127100574569
-        .byte   $7A,$1E,$1D,$C4         ; .00965065093202
-        .byte   $7C,$63,$50,$5E         ; .05549656508324
-        .byte   $7E,$75,$FE,$1A         ; .24022713817633
-        .byte   $80,$31,$72,$18         ; .69314717213716
-        .byte   $81,$00,$00,$00         ; 1
 
 .if DOUBLES
+POLY_EXP_D:                     ; 2^Z, Z from 0 to 1, error 2^-58; its
+        .byte   $0C             ; last coefficient, 1, is KD's first
+        .byte   $5E,$1F,$5F,$2C,$B7,$28,$AF,$3D
+        .byte   $61,$62,$F6,$28,$6D,$46,$05,$FD
+        .byte   $65,$74,$40,$E1,$82,$1A,$DC,$BB
+        .byte   $69,$5A,$72,$AD,$36,$3C,$EC,$5A
+        .byte   $6D,$31,$61,$82,$E5,$6C,$12,$10
+        .byte   $70,$7F,$E5,$E7,$57,$4A,$7C,$38
+        .byte   $74,$21,$84,$89,$F7,$25,$47,$E8
+        .byte   $77,$2E,$C3,$FF,$38,$DF,$FC,$78
+        .byte   $7A,$1D,$95,$5B,$7D,$E2,$4B,$44
+        .byte   $7C,$63,$58,$46,$B8,$24,$AF,$CF
+        .byte   $7E,$75,$FD,$EF,$FC,$16,$2D,$68
+        .byte   $80,$31,$72,$17,$F7,$D1,$CF,$79
 KD:             .byte   $81,$00,$00,$00,$00,$00,$00,$00
                 .byte   $80,$35,$04,$F3,$33,$F9,$DE,$65
                 .byte   $80,$31,$72,$17,$F7,$D1,$CF,$00 ; 48 bits
@@ -1198,13 +1204,13 @@ KD:             .byte   $81,$00,$00,$00,$00,$00,$00,$00
                 .byte   $81,$38,$AA,$3B,$29,$5C,$17,$F1
                 .byte   $48,$88,$82,$F0,$02,$5F,$2D,$C6
                 .byte   $81,$49,$0F,$DA,$A2,$21,$68,$C2
-                .byte   $83,$49,$0F,$DA,$A2,$21,$68,$C2
                 .byte   $7F,$09,$30,$A2,$F4,$F6,$6A,$B2
                 .byte   $80,$06,$0A,$91,$C1,$6B,$9B,$2C
                 .byte   $81,$5D,$B3,$D7,$42,$C2,$65,$54
                 .byte   $81,$80,$00,$00,$00,$00,$00,$00
 KD_END:
 .assert KD_END - KD = 2 * (KS_END - KS), error, "KD: a double for each single in KS"
+.assert KD = POLY_EXP_D+1+12*8, error, "POLY_EXP_D ends in KD's 1"
 
 ; The doubles' polynomials, minimax for the same functions; the error,
 ; with the coefficients rounded, under 2^-57 (LOG's under 2^-66, so the
@@ -1220,19 +1226,4 @@ POLY_LOG_D:                     ; ATANH(t)/t - 1, error 2^-66 (for X^Y)
         .byte   $7E,$4C,$CC,$CC,$CC,$CC,$ED,$BE
         .byte   $7F,$2A,$AA,$AA,$AA,$AA,$AA,$A7
         .byte   $00,$00,$00,$00,$00,$00,$00,$00
-POLY_EXP_D:                     ; 2^Z, Z from 0 to 1, error 2^-58
-        .byte   $0C
-        .byte   $5E,$1F,$5F,$2C,$B7,$28,$AF,$3D
-        .byte   $61,$62,$F6,$28,$6D,$46,$05,$FD
-        .byte   $65,$74,$40,$E1,$82,$1A,$DC,$BB
-        .byte   $69,$5A,$72,$AD,$36,$3C,$EC,$5A
-        .byte   $6D,$31,$61,$82,$E5,$6C,$12,$10
-        .byte   $70,$7F,$E5,$E7,$57,$4A,$7C,$38
-        .byte   $74,$21,$84,$89,$F7,$25,$47,$E8
-        .byte   $77,$2E,$C3,$FF,$38,$DF,$FC,$78
-        .byte   $7A,$1D,$95,$5B,$7D,$E2,$4B,$44
-        .byte   $7C,$63,$58,$46,$B8,$24,$AF,$CF
-        .byte   $7E,$75,$FD,$EF,$FC,$16,$2D,$68
-        .byte   $80,$31,$72,$17,$F7,$D1,$CF,$79
-        .byte   $81,$00,$00,$00,$00,$00,$00,$00
 .endif

@@ -39,11 +39,6 @@
 ; ----------------------------------------------------------------------------
 
 PU_DIGITS = 7                   ; a single's digits
-.if DOUBLES
-PU_SMAX = 17                    ; a double's 16, and one a rounding adds
-.else
-PU_SMAX = PU_DIGITS+1
-.endif
 pu_desc:        .word   0       ; f$'s descriptor
 pu_len:         .byte   0       ; LEN(f$)
 pu_cnt:         .byte   0       ; characters of f$ still to scan
@@ -58,26 +53,27 @@ pu_flags:       .byte   0       ; as PUFOUT's: $40 commas, $20 asterisks,
 pu_e:           .byte   0       ; places before the point (a + included)
 pu_c:           .byte   0       ; places after it, the point included
 pu_w:           .byte   0       ; a string field's width (0: all)
-; The number
-pu_sign:        .byte   0       ; its sign: "-", "+" or " "
-pu_d:           .byte   0       ; digits after the point
-pu_al:          .byte   0       ; its scale: the number is FAC*10^pu_al
-pu_sh:          .byte   0       ; digits divided off before rounding
-pu_s:           .res    PU_SMAX ; and as characters,
-pu_l:           .byte   0       ;   this many
-pu_lz:          .byte   0       ; zeros before them
-pu_ni:          .byte   0       ; digits before the point
-pu_np:          .byte   0       ; E form: the field's places for them
-pu_x:           .byte   0       ; E form: the exponent
-pu_neg:         .byte   0       ; bit 7: the number is negative
-pu_k:           .res    2
-pu_nd:          .byte   0       ; the number's digits: 7, or 16
-.if DOUBLES
-pu_dbl:         .byte   0       ; bit 7: the number is a double
-.endif
+; The number's, used by pu_number alone and as a scratch byte or two
+; (pu_k) between values, never across FRMEVL: they lie over the maths
+; functions' numbers (M_A on, mathfn.s), which nothing uses while PRINT
+; USING lays out a number (it runs no maths function; FOUTV, no_digits
+; and OUTDO touch no M_A).
+pu_sign = M_A                   ; its sign: "-", "+" or " "
+pu_d    = pu_sign+1             ; digits after the point
+pu_al   = pu_d+1                ; its scale: the number is FAC*10^pu_al
+pu_sh   = pu_al+1               ; digits divided off before rounding
+pu_l    = pu_sh+1               ; the digits rounded (no_r, num_round)
+pu_lz   = pu_l+1                ; zeros before them
+pu_ni   = pu_lz+1               ; digits before the point
+pu_np   = pu_ni+1               ; E form: the field's places for them
+pu_x    = pu_np+1               ; E form: the exponent
+pu_neg  = pu_x+1                ; bit 7: the number is negative
+pu_k    = pu_neg+1              ; 2
+pu_nd   = pu_k+2                ; the number's digits: 7, or 16
 PU_BUF = 32
-pu_buf:         .res    PU_BUF  ; the part before the point, built back
-                                ; from its end
+pu_buf  = pu_nd+1               ; the part before the point, built back
+                                ; from its end, PU_BUF
+.assert pu_buf+PU_BUF <= M_B+.max(PW_LEN, TT_LEN), error, "pu_ over M_A and M_B"
 
 ; TXTPTR at USING.
 prinus:
@@ -124,8 +120,7 @@ pu_scan:
         cmp     #'\'
         jeq     @bslash
         sta     pu_ch           ; $$ or ** (**$)?
-        ldy     #0
-        jsr     pu_peek
+        jsr     o2_peek         ; (there is one: pu_cnt not 0)
         cmp     pu_ch
         bne     @litch
         cmp     #'$'
@@ -133,10 +128,8 @@ pu_scan:
         cmp     #'*'
         bne     @litch
         jsr     pu_getc
-        lda     pu_cnt
-        beq     @star
-        ldy     #0
-        jsr     pu_peek
+        jsr     o2_peek
+        bcc     @star
         cmp     #'$'
         bne     @star
         jsr     pu_getc
@@ -157,8 +150,7 @@ pu_scan:
         sta     pu_e
         stz     pu_c
         jmp     pu_numl
-@dot:   ldy     #0              ; .# starts a field
-        jsr     pu_peek
+@dot:   jsr     o2_peek         ; .# starts a field (pu_cnt not 0)
         cmp     #'#'
         bne     @litdot
         jsr     pu_getc
@@ -277,17 +269,14 @@ pu_done:
 ; A numeric field's places: # and , before a point, # after it, then
 ; ^^^^, then a trailing sign (GW-BASIC's NUMNUM, AFTDOT, FINNUM, ENDNUS).
 pu_numl:
-        lda     pu_cnt
-        beq     pu_endn
-        ldy     #0
-        jsr     pu_peek
+        jsr     o2_peek
+        bcc     pu_endn
         cmp     #'#'
         beq     @more
         cmp     #','
         bne     :+
-        lda     pu_flags
-        ora     #$40
-        sta     pu_flags
+        lda     #$40
+        tsb     pu_flags
 @more:  jsr     pu_getc
         inc     pu_e
         bra     pu_numl
@@ -297,10 +286,8 @@ pu_numl:
         lda     #1
         sta     pu_c
 pu_aftl:
-        lda     pu_cnt
-        beq     pu_endn
-        ldy     #0
-        jsr     pu_peek
+        jsr     o2_peek
+        bcc     pu_endn
         cmp     #'#'
         bne     pu_fin
         jsr     pu_getc
@@ -325,10 +312,8 @@ pu_endn:
         inc     pu_e            ; a leading + is a place
         lda     #$08
         bra     @flag
-@trail: lda     pu_cnt
-        beq     @field
-        ldy     #0
-        jsr     pu_peek
+@trail: jsr     o2_peek
+        bcc     @field
         ldx     #$04
         cmp     #'-'
         beq     :+
@@ -337,8 +322,7 @@ pu_endn:
         bne     @field
 :       dec     pu_cnt
         txa
-@flag:  ora     pu_flags
-        sta     pu_flags
+@flag:  tsb     pu_flags
 @field: bit     pu_end
         jmi     pu_done
         jsr     FRMEVL
@@ -383,6 +367,16 @@ pu_peek:
         jsr     pu_ptr
         lda     (INDEX),y
         rts
+; o2_peek — C=1 and A the next character of f$, not taken; C=0 when f$
+; has no more. Y = 0.
+o2_peek:
+        lda     pu_cnt
+        cmp     #1
+        bcc     :+
+        ldy     #0
+        jsr     pu_peek
+        sec
+:       rts
 ; pu_flush — a waiting + is printed (GW-BASIC's PLSPRT). A kept.
 pu_flush:
         bit     pu_plus
@@ -413,12 +407,10 @@ pu_number:
         stz     no_type
         stz     no_lst          ; (not LIST's)
 .if DOUBLES
-        stz     pu_dbl
         ldx     VALTYP
         cpx     #VT_DBL
         bne     :+
-        stx     no_type
-        dec     pu_dbl
+        stx     no_type         ; (no_type: a double, for o2_enn too)
         lda     #16
 :
 .endif
@@ -452,8 +444,8 @@ pu_number:
         lsr     a
         bcs     @scale          ; E form
 .if DOUBLES
-        bit     pu_dbl
-        bpl     :+
+        bit     no_type         ; (VT_DBL, bit 6)
+        bvc     :+
         lda     #<DCON_1E16     ; (a double against a double's 10^16)
         ldy     #>DCON_1E16
         jsr     dload_arg
@@ -470,15 +462,7 @@ pu_number:
         lda     pu_neg
         sta     FACSIGN
         jsr     FOUTV
-        sta     INDEX
-        sty     INDEX+1
-        ldy     #0
-:       lda     (INDEX),y
-        beq     @rts
-        jsr     OUTDO
-        iny
-        bra     :-
-@rts:   rts
+        jmp     o2_prfb
 
 @scale: lda     FAC
         jeq     @zero
@@ -515,37 +499,16 @@ pu_number:
         sec
         sbc     pu_sh
         bcc     @dz             ; all divided off: 0
-        sta     pu_k            ; the digits kept
-        ldy     #0
-:       cpy     pu_k
-        beq     :+
-        lda     dfo_d,y
-        ora     #'0'
-        sta     pu_s,y
-        iny
-        bra     :-
-:       sty     pu_l
-        lda     dfo_d,y         ; the next one rounds
+        tay                     ; the digits kept, rounded by the next
+        lda     dfo_d,y         ; (no_r, num_round; Y kept)
         cmp     #5
-        bcc     @got
-:       dey                     ; up: from the last
-        bmi     @all9
-        lda     pu_s,y
-        inc     a
-        cmp     #'9'+1
-        bcc     :+
-        lda     #'0'
-        sta     pu_s,y
-        bra     :-
-:       sta     pu_s,y
-        bra     @got
-@all9:  ldy     pu_l            ; all 9: a 1, then pu_l zeros
-        beq     :+
-        lda     #'0'
-        sta     pu_s,y
-:       lda     #'1'
-        sta     pu_s
-        inc     pu_l
+        jsr     num_round
+        tya                     ; all 9s rounded up: a 1 and Y zeros,
+        clc                     ; one digit more (no_rk one more)
+        adc     no_rk
+        sec
+        sbc     dfo_k
+        sta     pu_l
         bra     @got
 @dz:    stz     pu_l
 @got:   lda     pu_flags        ; E form: the exponent, for the digits
@@ -784,44 +747,30 @@ pu_number:
         iny
         dex
         bne     :-
-@ex:    lda     pu_flags        ; E+nn (a double's D+nn)
-        lsr     a
+@ex:    lda     pu_flags        ; E+nn (a double's D+nn: no_type), as
+        lsr     a               ; PRINT has it
         bcc     @tr
-        lda     #'E'
-.if DOUBLES
-        bit     pu_dbl
-        bpl     :+
-        lda     #'D'
-:
-.endif
-        jsr     OUTDO
-        ldx     #'+'
+        stz     dfo_y
         lda     pu_x
-        bpl     :+
-        ldx     #'-'
-        eor     #$FF
-        inc     a
-:       pha
-        txa
-        jsr     OUTDO
-        pla
-        ldx     #'0'-1
-        sec
-:       inx
-        sbc     #10
-        bcs     :-
-        adc     #'0'+10
-        pha
-        txa
-        jsr     OUTDO
-        pla
-        jsr     OUTDO
+        jsr     o2_enn
+        jsr     o2_prfb
 @tr:    lda     pu_flags        ; a sign after
         and     #$04
         beq     :+
         lda     pu_sign
         jmp     OUTDO
 :       rts
+
+; o2_prfb — print FOUTBUF+1 to FOUTBUF+dfo_y, numout's text (dfo_y 1 or
+; more). OUTDO keeps X.
+o2_prfb:
+        ldx     #0
+:       inx
+        lda     FOUTBUF,x
+        jsr     OUTDO
+        cpx     dfo_y
+        bne     :-
+        rts
 
 ; pu_over — compare the length of pu_buf from X with pu_e: C=1 longer,
 ; Z=1 the same. X kept.
@@ -836,7 +785,7 @@ pu_over:
 :       rts
 
 ; pu_getdig — A: digit Y of the number (from the first place before the
-; point): pu_lz zeros, then pu_s's pu_l digits, then zeros. X, Y kept.
+; point): pu_lz zeros, then no_r's pu_l digits, then zeros. X, Y kept.
 pu_getdig:
         tya
         sec
@@ -846,7 +795,8 @@ pu_getdig:
         bcs     @z
         phx
         tax
-        lda     pu_s,x
+        lda     no_r,x
+        ora     #'0'
         plx
         rts
 @z:     lda     #'0'

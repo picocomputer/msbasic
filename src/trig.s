@@ -105,9 +105,8 @@ TAN:
         jcs     @rts
 :       lda     FACSIGN
         pha
-        ldx     #<trig_x
-        ldy     #>trig_x
-        jsr     g_st
+        ldx     #trig_x-o2_base
+        jsr     o2_st
         lda     #$00            ; SIN: N, its exponent, its quarter
         jsr     trig_reduce
         jcs     @zero
@@ -120,15 +119,15 @@ TAN:
         sta     trig_s+5
         lda     trig_q
         sta     trig_s+6
-        lda     #<trig_x        ; COS: D (never 0)
-        ldy     #>trig_x
-        jsr     g_ldf
+        ldx     #trig_x-o2_base ; COS: D (never 0)
+        jsr     o2_ldf
         lda     #$40
         jsr     trig_reduce
-        stz     trig_cc         ; R = N, 6 bytes; Q = N / D in trig_m,
-        ldx     #4              ; 40 bits, by long division
+        stz     trig_cc         ; R = N, 6 bytes; Q = N / D just after
+        ldx     #4              ; it (o2_q), 40 bits, by long division
 :       lda     trig_s,x
         sta     trig_cc+1,x
+        stz     o2_q,x
         dex
         bpl     :-
         lda     #40
@@ -142,26 +141,21 @@ TAN:
         bpl     :-
         lda     trig_cc
         sbc     #$00
-        bcc     :++             ; R < D: the bit is 0
-        sta     trig_cc         ; else R = R - D and it is 1
-        ldx     #4
+        bcc     :++             ; R < D: the bit is 0 (C)
+        sta     trig_cc         ; else R = R - D and it is 1 (C=1 from
+        ldx     #4              ; the sbc, kept by the copy)
 :       lda     trig_f,x
         sta     trig_cc+1,x
         dex
         bpl     :-
-:       ldx     #4              ; Q = 2Q + the bit
-:       rol     trig_m,x
-        dex
-        bpl     :-
-        ldx     #5              ; R = 2R
-        clc
-:       rol     trig_cc,x
-        dex
+:       ldx     #10             ; Q = 2Q + the bit (C), then R = 2R, in
+:       rol     trig_cc,x       ; one: Q's top bit, which goes into R, is
+        dex                     ; 0 for all 40 steps (Q started 0)
         bpl     :-
         dec     trig_t
         bne     @div
         ldx     #4              ; N/D = Q/2^40 * 2^(Es-Ec+1)
-:       lda     trig_m,x
+:       lda     o2_q,x
         sta     trig_p,x
         dex
         bpl     :-
@@ -183,27 +177,24 @@ TAN:
 @zero:  pla
         jmp     ZERO_FAC
 @rts:   rts
+o2_q    = trig_cc+6                 ; TAN's quotient, after R in trig_cc
+.assert TRIG_C >= 11, error, "o2_q: R and Q in trig_cc"
 .else
 ; ----------------------------------------------------------------------------
 ; "TAN" FUNCTION: SIN(X) / COS(X)
 ; ----------------------------------------------------------------------------
 TAN:
         jsr     trig_dbl
-        ldx     #<trig_x
-        ldy     #>trig_x
-        jsr     g_st
+        ldx     #trig_x-o2_base
+        jsr     o2_st
         jsr     SIN
-        ldx     #<trig_s
-        ldy     #>trig_s
-        jsr     g_st
-        lda     #<trig_x
-        ldy     #>trig_x
-        jsr     g_ldf
+        ldx     #trig_s-o2_base
+        jsr     o2_st
+        ldx     #trig_x-o2_base
+        jsr     o2_ldf
         jsr     COS
-        lda     #<trig_s
-        ldy     #>trig_s
-        jsr     g_lda
-        jsr     g_div
+        ldx     #trig_s-o2_base
+        jsr     o2_ldiv
         jmp     g_round
 
 ; trig_sc — FAC = SIN(2*PI*(F + A/256)), F the fraction of |FAC| / (2*PI):
@@ -219,8 +210,10 @@ trig_sc:
         cmp     FAC
         beq     @poly
         bcc     @poly
-        ldk     KS_PI_DOUB
-        jsr     g_mulk
+        lda     #<o2_2pi        ; (a double here: trig_dbl)
+        ldy     #>o2_2pi
+        jsr     g_lda
+        jsr     g_mul
         jsr     g_round
         bra     @sign
 @poly:  lda     #<POLY_SIN_D
@@ -286,13 +279,10 @@ trig_reduce:
         bcs     @zero
         tay
 @rshift:
-        ldx     #0
-        lda     #TRIG_P
-        sta     trig_t
-        clc
-:       ror     trig_p,x
+        ldx     #256-TRIG_P     ; trig_p one bit right: X counts up to
+        clc                     ; 0 (inx keeps C)
+:       ror     trig_p+TRIG_P-256,x
         inx
-        dec     trig_t
         bne     :-
         dey
         bne     @rshift
@@ -479,13 +469,11 @@ trig_fac:
 ; trig_shl — trig_p (trig_lp bytes) one bit left.
 trig_shl:
         ldx     trig_lp
-        dex
-        asl     trig_p,x
-:       dex
-        bmi     @rts
-        rol     trig_p,x
-        bra     :-
-@rts:   rts
+        clc
+:       rol     trig_p-1,x
+        dex                     ; (dex keeps C)
+        bne     :-
+        rts
 
 ; 1/(2*PI) to 96 bits, top first, for singles (GW-BASIC's $IN2PI is its
 ; first 56, with a wrong last byte, $0B for $15); and to 192 bits for
@@ -510,7 +498,7 @@ POLY_SIN_D:
         .byte   $87,$99,$69,$66,$73,$13,$AA,$18
         .byte   $87,$23,$35,$E3,$3B,$AD,$53,$6F
         .byte   $86,$A5,$5D,$E7,$31,$2D,$F2,$91
-        .byte   $83,$49,$0F,$DA,$A2,$21,$68,$C2
+o2_2pi: .byte   $83,$49,$0F,$DA,$A2,$21,$68,$C2 ; 2*PI (trig_sc)
 .endif
 ; ----------------------------------------------------------------------------
 ; "ATN" FUNCTION, as GW-BASIC's $ATAN (MATH1.ASM): ATN(-X) = -ATN(X);
@@ -534,35 +522,27 @@ ATN:
         jsr     g_cmpk
         pha                     ; $FF: X below TAN(PI/12)
         bmi     @poly
-        ldx     #<trig_x
-        ldy     #>trig_x
-        jsr     g_st
+        ldx     #trig_x-o2_base
+        jsr     o2_st
         ldk     KS_SQR3         ; X*SQR(3)-1
         jsr     g_mulk
         ldk     KS_MONE
-        jsr     g_addk
-        jsr     g_round
-        ldx     #<trig_s
-        ldy     #>trig_s
-        jsr     g_st
-        lda     #<trig_x        ; X+SQR(3)
-        ldy     #>trig_x
-        jsr     g_ldf
+        jsr     o2_addkr
+        ldx     #trig_s-o2_base
+        jsr     o2_st
+        ldx     #trig_x-o2_base ; X+SQR(3)
+        jsr     o2_ldf
         ldk     KS_SQR3
-        jsr     g_addk
-        jsr     g_round
-        lda     #<trig_s
-        ldy     #>trig_s
-        jsr     g_lda
-        jsr     g_div
+        jsr     o2_addkr
+        ldx     #trig_s-o2_base
+        jsr     o2_ldiv
         jsr     g_round
 @poly:  ldpoly  ATN_C2, ATN_D2
         jsr     g_polyodd
         pla
         bmi     :+
         ldk     KS_PI_SIXTH     ; + PI/6
-        jsr     g_addk
-        jsr     g_round
+        jsr     o2_addkr
 :       pla
         cmp     #$81
         bcc     :+

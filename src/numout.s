@@ -29,21 +29,22 @@ NO_WANT = 10                    ; a single's 9, and one more
 ; leave it out by starting at FOUTBUF+1). FOUTV and FOUT1V: the same for
 ; an expression's value, a double (VALTYP VT_DBL, the D builds) too.
 ; ----------------------------------------------------------------------------
+.if DOUBLES
+FOUTV:
+        ldy     #$01
+FOUT1V:
+        lda     VALTYP
+        cmp     #VT_DBL
+        beq     fout_go         ; A = VT_DBL
+        bra     FOUT1
+.else
+FOUTV           := FOUT         ; (a single, always)
+FOUT1V          := FOUT1
+.endif
 FOUT:
         ldy     #$01
 FOUT1:
         lda     #0
-        bra     fout_go
-FOUTV:
-        ldy     #$01
-FOUT1V:
-        lda     #0
-.if DOUBLES
-        ldx     VALTYP
-        cpx     #VT_DBL
-        bne     fout_go
-        lda     #VT_DBL
-.endif
 fout_go:
         sta     no_type
         stz     no_lst
@@ -131,9 +132,7 @@ no_check:
         stz     dfo_y
         jsr     num_text
         jsr     no_suffix
-        ldy     dfo_y
-        lda     #0
-        sta     FOUTBUF+1,y
+        jsr     no_end          ; (its A and Y not needed)
         lda     TXTPTR
         pha
         lda     TXTPTR+1
@@ -432,6 +431,7 @@ no_whole:
         rts
 
 ; dfo_shift — fin_b *2^q, q = FAC - $80 - no_mb*8: left, or right cut off.
+; |q| is under 256: FAC is 1 to 255, $80+no_mb*8 152 or 184.
 dfo_shift:
         lda     no_mb
         asl     a
@@ -442,32 +442,21 @@ dfo_shift:
         lda     FAC
         sec
         sbc     big_t
-        sta     fin_s
-        lda     #0
-        sbc     #0
-        sta     fin_s+1
-        bpl     :+
-        lda     #0              ; right: by -q
-        sec
-        sbc     fin_s
-        sta     fin_s
-        lda     #0
-        sbc     fin_s+1
-        sta     fin_s+1
-        jmp     big_shr
-:       jmp     big_shl
+        stz     fin_s+1         ; (big_shl reads it; stz keeps C)
+        bcs     :+              ; q >= 0: left
+        eor     #$FF            ; right, by -q (eor and inc keep C)
+        inc     a
+:       sta     fin_s
+        jcs     big_shl
+        ; falls into big_shr (C=0)
 
-; big_shr — fin_b = fin_b / 2^fin_s, cut off.
+; big_shr — fin_b = fin_b / 2^fin_s, cut off; fin_s under 256 (its low
+; byte only is read).
 big_shr:
-        lda     fin_s+1         ; the bytes: fin_s/8
-        sta     big_h
-        lda     fin_s
-        lsr     big_h
-        ror     a
-        lsr     big_h
-        ror     a
-        lsr     big_h
-        ror     a
+        lda     fin_s           ; the bytes: fin_s/8
+        lsr     a
+        lsr     a
+        lsr     a
         beq     @bits
         cmp     fin_bl
         bcc     :+
@@ -502,10 +491,10 @@ big_shr:
 @rts:   rts
 
 ; ----------------------------------------------------------------------------
-; num_round — no_r = the first Y digits of dfo_d (Y from 1 to no_want-1),
-; plus one in the last place when C=1; no_r+Y is 0. no_n = how many, less
-; the 0s at the end; no_rk = dfo_k, one more when it carries out (99.96
-; to 100.0).
+; num_round — no_r = the first Y digits of dfo_d (Y from 0, PRINT
+; USING's, to no_want-1), plus one in the last place when C=1; no_r+Y is
+; 0. no_n = how many, less the 0s at the end; no_rk = dfo_k, one more when
+; it carries out (99.96 to 100.0; with Y = 0, a 1). X = no_n; Y kept.
 ; ----------------------------------------------------------------------------
 num_round:
         php
@@ -513,12 +502,13 @@ num_round:
         lda     dfo_k
         sta     no_rk
         ldx     #0
-:       lda     dfo_d,x
+@cp:    cpx     no_n
+        beq     :+
+        lda     dfo_d,x
         sta     no_r,x
         inx
-        dey
-        bne     :-
-        stz     no_r,x
+        bra     @cp
+:       stz     no_r,x
         plp
         bcc     @trim
 @up:    dex
@@ -532,13 +522,15 @@ num_round:
         bra     @up
 @carry: inc     no_r            ; all 9s: a 1 and 0s, ten times as much
         inc     no_rk
+        inc     no_n            ; (for Y = 0: the 1)
 @trim:  ldx     no_n
+        beq     @rts            ; (Y = 0, not rounded up: none)
 :       dex
         lda     no_r,x
         beq     :-
         inx
         stx     no_n
-        rts
+@rts:   rts
 
 ; ----------------------------------------------------------------------------
 ; num_text — no_r's no_n digits, the number .ddd*10^no_rk, after the last
@@ -583,42 +575,28 @@ num_text:
         inx
         cpx     no_rk
         bne     :-
-        cpx     no_n
-        bcs     @rts            ; no more
-        jsr     no_point
-:       jsr     dfo_dig
-        inx
-        cpx     no_n
-        bne     :-
-@rts:   rts
+        bra     o2_frac         ; then the point and the rest, if any
 @frac:  jsr     no_point        ; the point, -K zeros, the digits
-        lda     no_rk
+        ldx     no_rk
         beq     @digs
-:       pha
-        lda     #'0'
+:       lda     #'0'
         jsr     dfo_put
-        pla
-        inc     a
-        bne     :-
-@digs:  ldx     #0
-:       jsr     dfo_dig
         inx
-        cpx     no_n
         bne     :-
-        rts
+@digs:  bra     o2_digs         ; (X=0)
 @e:     lda     #$80
         sta     no_form
         ldx     #0              ; d.ddd, then E or D, the sign and K-1
         jsr     dfo_dig
         inx
-        cpx     no_n
-        beq     :++
-        jsr     no_point
-:       jsr     dfo_dig
-        inx
-        cpx     no_n
-        bne     :-
-:       lda     #'E'
+        jsr     o2_frac
+        lda     no_rk
+        dec     a
+        ; falls into o2_enn
+; o2_enn — E (a double's D, by no_type), then A's sign and two digits, A
+; from -99 to 99, into FOUTBUF (dfo_put). PRINT USING's too.
+o2_enn: pha
+        lda     #'E'
 .if DOUBLES
         ldx     no_type
         beq     :+
@@ -627,8 +605,7 @@ num_text:
 .endif
         jsr     dfo_put
         ldx     #'+'
-        lda     no_rk
-        dec     a
+        pla                     ; (N from A)
         bpl     :+
         ldx     #'-'
         eor     #$FF
@@ -648,6 +625,18 @@ num_text:
         jsr     dfo_put
         pla
         jmp     dfo_put
+; o2_frac — when digit X is one of no_r's no_n, a point, then digits X
+; to no_n-1 (o2_digs: those digits, X under no_n). X ends at no_n.
+o2_frac:
+        cpx     no_n
+        bcs     o2_rts
+        jsr     no_point
+o2_digs:
+        jsr     dfo_dig
+        inx
+        cpx     no_n
+        bne     o2_digs
+o2_rts: rts
 ; no_point — a "." into FOUTBUF; no_form bit 6.
 no_point:
         lda     #$40
