@@ -238,13 +238,9 @@ LD015:
 ; ----------------------------------------------------------------------------
 MAKENEWVARIABLE:
 .if DOUBLES
-        ldx     #BYTES_PER_VARIABLE     ; its size: a double's is 4
-        lda     VARNAM                  ; bytes more
-        and     #$A0
-        cmp     #VN_DBL
-        bne     :+
-        ldx     #BYTES_PER_VARIABLE+BYTES_DBL-BYTES_FP
-:       stx     var_new
+        lda     VARNAM                  ; its size: a double's is 4
+        jsr     o3_vsize                ; bytes more
+        sta     var_new
 .endif
         lda     ARYTAB
         ldy     ARYTAB+1
@@ -378,19 +374,15 @@ DEFSNG:
 ; Stack: ARYTAB (2), the first value's address (2), its VALTYP (2).
 ; ----------------------------------------------------------------------------
 SWAP:
+.if DIALECT = 5
+        jsr     PTRGET          ; ARYTAB after the first is made
+.endif
         ldx     ARYTAB+1
         phx
         ldx     ARYTAB
         phx
+.if DIALECT = 4
         jsr     PTRGET
-.if DIALECT = 5
-        tsx
-        pha
-        lda     ARYTAB
-        sta     STACK+1,x
-        lda     ARYTAB+1
-        sta     STACK+2,x
-        pla
 .endif
         pha
         phy
@@ -530,4 +522,15 @@ trace_line:
 DEFTBL: .res    26
 .if DOUBLES
 var_new:        .res    1       ; a new simple variable's size
+
+; o3_vsize — A: a simple variable's first name byte; A = the size of its
+; entry, a double's 4 bytes more (MAKENEWVARIABLE, GARBAG). X, Y kept.
+o3_vsize:
+        and     #$A0
+        cmp     #VN_DBL
+        beq     :+
+        lda     #BYTES_PER_VARIABLE
+        rts
+:       lda     #BYTES_PER_VARIABLE+BYTES_DBL-BYTES_FP
+        rts
 .endif

@@ -147,13 +147,11 @@ FITRND:
         bne     @ovf
         lda     FAC+3
         bne     @ovf
-:       lda     #0
-        sec
-        sbc     FAC+3
-        sta     FAC+3
-        lda     #0
-        sbc     FAC+2
+:       lda     FAC+2
+        ldy     FAC+3
+        jsr     o3_neg
         sta     FAC+2
+        sty     FAC+3
         clc
         rts
 @ovf:   sec

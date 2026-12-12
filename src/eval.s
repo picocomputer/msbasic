@@ -1052,15 +1052,20 @@ MOD_OP:
         cmp     #$80
         jcc     GIVINT
         jmp     o3_uflt         ; 32768 (-32768\-1): a single
-@neg:   sta     INDEX+1         ; 32768 at most: an integer
-        sty     INDEX
-        sec
-        lda     #$00
-        sbc     INDEX
-        tay
-        lda     #$00
-        sbc     INDEX+1
+@neg:   jsr     o3_neg          ; 32768 at most: an integer
         jmp     GIVINT
+; o3_neg — A (high), Y (low) negated, 16 bits; N and Z from the high
+; byte (imul tests them). X kept, no memory used.
+o3_neg: pha
+        tya
+        eor     #$FF
+        clc
+        adc     #$01
+        tay
+        pla
+        eor     #$FF
+        adc     #$00
+        rts
 ; iabs — the 16-bit number at X (low), X+1 (high) made its size.
 iabs:   lda     1,x
         bpl     @rts
@@ -1175,23 +1180,16 @@ op_flt:
         cmp     #VT_INT
         bne     @fac
         stz     ARGTYP          ; ARG's integer made a single
+        ldy     ARG_LAST
         lda     ARG_LAST-1      ; the sign
         sta     ARGSIGN
         bpl     @pos
-        sec                     ; negative: its size
-        lda     #$00
-        sbc     ARG_LAST
-        sta     ARG_LAST
-        lda     #$00
-        sbc     ARG_LAST-1
-        sta     ARG_LAST-1
-@pos:   lda     ARG_LAST-1      ; ARG+1, ARG+2: the size, shifted up
-        sta     ARG+1           ; until its top bit is set
-        lda     ARG_LAST
-        sta     ARG+2
+        jsr     o3_neg          ; negative: its size
+@pos:   sta     ARG+1           ; ARG+1, ARG+2: the size, shifted up
+        sty     ARG+2           ; until its top bit is set
         stz     ARG+3
         ldx     #$90
-        ora     ARG+1
+        ora     ARG+2
         bne     @norm
         tax                     ; 0
         bra     @exp
@@ -1273,12 +1271,9 @@ imul:
         ldy     RESULT
         clc
         rts
-@neg:   sec                     ; 32768 at most
-        lda     #$00
-        sbc     RESULT
-        tay
-        lda     #$00
-        sbc     RESULT+1
+@neg:   lda     RESULT+1        ; 32768 at most
+        ldy     RESULT
+        jsr     o3_neg
         bmi     @ok
         bne     @ovf
         cpy     #$00

@@ -261,12 +261,7 @@ L3352:
 L335A:
 .if DOUBLES
         lda     (INDEX)         ; this one's size: a double's is 4 bytes
-        and     #$A0            ; more
-        eor     #VN_DBL
-        beq     :+
-        lda     #BYTES_PER_VARIABLE
-        .byte   $2C             ; BIT abs: skip the next lda
-:       lda     #BYTES_PER_VARIABLE+BYTES_DBL-BYTES_FP
+        jsr     o3_vsize        ; more
         sta     DSCLEN
 .endif
         jsr     CHECK_SIMPLE_VARIABLE
