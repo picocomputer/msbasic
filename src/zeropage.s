@@ -90,8 +90,9 @@ TEMPST:        .res 3*NUMTMP
 ; passes their addresses in X (iabs, the integer \ and *).
 INDEX:         .res 2
 DEST:          .res 2
-; RESULT: FMULT's and FDIV's product or quotient mantissa (3 bytes, the
-; 4th is the D builds' and eval.s's), and eval.s's integer remainder.
+; RESULT: the S builds' FMULX and FDIVX product or quotient mantissa (3
+; bytes; the D builds use DRES), eval.s's integer product (4 bytes) and
+; remainder, array.s's subscript size.
 ; SHIFT_RIGHT1 shifts RESULT..RESULT+2 as 1,x..3,x with X = RESULT-1, so
 ; the byte before RESULT is the "exponent" slot of that call: never
 ; written by it (SHIFT_RIGHT touches 1,x to 3,x only).
