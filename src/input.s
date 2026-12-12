@@ -339,6 +339,9 @@ READ:
         ldy     DATPTR+1
         lda     #$98                ; READ
         .byte   $2C                 ; BIT abs — skip next 2 bytes
+                                    ; (it reads zero page $A9, the lda's
+                                    ; bytes; its N, V and Z are not read:
+                                    ; PROCESS_INPUT_LIST sets them anew)
 L2ABE:
         lda     #$00                ; INPUT: the second pass
 

@@ -133,7 +133,9 @@ DEFSEG:
         jne     IQERR
         bcc     @set            ; 0 (A = 0)
         lda     #$FF
-        .byte   $2C             ; BIT abs: skip the next lda
+        .byte   $2C             ; BIT abs: skip the next lda (it reads
+                                ; zero page $A9; nothing reads its
+                                ; flags: DEF SEG returns to NEWSTT)
 @ram:   lda     #0
 @set:   sta     def_seg
         rts
