@@ -186,8 +186,9 @@ chrout_pager:
 
 ; ------------------------------------------------------------
 ; pager_arm — call at LIST entry. Validates the pager-enable
-; gates; on success reads width/height from RIA, primes the
-; row budget, and installs chrout_pager into chrout_vec.
+; gates; on success takes the width read at start-up (tty_width)
+; and reads the height from RIA, primes the row budget, and
+; installs chrout_pager into chrout_vec.
 ;
 ; Gates:
 ;   - direct mode only (CURLIN+1 == $FF). LIST from inside a
@@ -217,13 +218,9 @@ pager_arm:
         lda     out_fd
         cmp     tty_fd
         bne     @ret
-        lda     #RIA_ATTR_RLN_WIDTH
-        sta     RIA_A
-        lda     #RIA_OP_ATTR_GET
-        sta     RIA_OP
-        jsr     RIA_SPIN
-        cmp     #2
-        bcc     @ret
+        lda     tty_width
+        cmp     #255                      ; no width
+        beq     @ret
         sta     more_width
         lda     #RIA_ATTR_RLN_HEIGHT
         sta     RIA_A

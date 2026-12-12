@@ -1,12 +1,15 @@
-A[FILE A                                            ] B1[B ONE     ] B2[               B TWO] C[CCCCCCC] K[KEEPME]
+A[FILE A                                            ] B1[B ONE     ] B2[
+               B TWO] C[CCCCCCC] K[KEEPME]
 012345678901234567890
 COPY [B ONE     ] LET [NOT FIELDED NOW]
 COPY KEPT [B ONE     ]
 2 CLOSED: 0  0 
-A[FILE A                                            ] B1[] B2[] C[CCCCCCC] K[KEEPME]
+A[FILE A                                            ] B1[] B2[] C[CCCCCCC] K[
+KEEPME]
 012345678901234567890
 B1 [B ONE                    B TWO]
-A[FILE A                                            ] B1[B ONE                    B TWO] B2[] C[] K[KEEPME]
+A[FILE A                                            ] B1[
+B ONE                    B TWO] B2[] C[] K[KEEPME]
 012345678901234567890
 TWO FIELDS: [FILE A] [                              ]
 A[] B1[B ONE                    B TWO] B2[] C[] K[KEEPME]

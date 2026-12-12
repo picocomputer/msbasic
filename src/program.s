@@ -163,7 +163,6 @@ PRINT_LINNUM:
 ; ----------------------------------------------------------------------------
 RESTART:
         lsr     Z14
-        jsr     tty_width_get
         lda     auto_run                ; cold-boot auto-load suppresses
         bne     L2351                   ; the first "OK" so the program
                                         ; runs straight from the banner
