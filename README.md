@@ -158,18 +158,21 @@ in it: one that can't be kept in binary stays as it was typed and lists
 as typed. That is a number the number reader would refuse (`1E39` and
 `&H10000`, "Overflow"; `&O8`, "Syntax error"), which gives its error
 when the line runs, as reading it does anywhere; in the S builds one
-with a `D` after it (`1D3`, see above); and a single or double that
-`LIST` could not show exactly (`3.141593` lists in 6 digits as
-`3.14159`, and a double of 17 digits in 16, a different number), so
-`SAVE` and `LOAD` never change a number. `DATA`'s items, strings and
+with a `D` after it (`1D3`, see above); and a single that `LIST` could
+not show exactly (`3.141593` lists in 6 digits as `3.14159`), so `SAVE`
+and `LOAD` never change a single. A double is always kept in binary, as
+GW-BASIC 3.23 keeps it, however many digits it has:
+`1.234567890123456789` lists as `1.234567890123457#` and
+`12345678901234567890` as `1.234567890123457D+19`. `DATA`'s items, strings and
 remarks are kept as typed; dialect 5 keeps the case of `DATA`'s items
 too, as GW-BASIC does (`DATA abc` reads `abc`).
 
 In a program line a space ends a name or a number (GW-BASIC's name
 reader takes its letters straight from the text): `NEXT T U` is `NEXT
 T` and then a stray `U`, a Syntax error; `A=1 0` is a Syntax error;
-`PRINT 1 0` prints 1 and then 0, as `PRINT 1;0` does; and `1 0 PRINT`
-is line 1. Keywords still need no spaces around them (`FORI=1TO9`), and
+`PRINT 1 0` prints 1 and then 0, as `PRINT 1;0` does. A line's own
+number is not in a statement: `1 0 PRINT` is line 10, as GW-BASIC 3.23
+has it. Keywords still need no spaces around them (`FORI=1TO9`), and
 `VAL`, `INPUT` and `READ` read `1 2` as 12, as GW-BASIC does.
 
 Integer `\` and `MOD` by zero are like `/`: an error
@@ -461,8 +464,10 @@ that much while it is open. `FIELD` points string variables into the buffer, `LS
 `RSET` fill them in place, and `GET` and `PUT` move a record between the
 buffer and the file. Records are numbered from 1 to 16,777,215 in the
 S builds and to 4,294,967,295 in the D builds, as GW-BASIC 3.23 takes
-them (a record that ends past 2 GB, the OS's limit, is "Bad record
-number"); a
+them. Where the file can reach is the OS's to say: a `PUT` that starts
+past 2 GB is refused by the OS's seek, through the one table (in the D
+builds a record that would start at 4 GB or more, which no seek can be
+given, is "Bad record number"); a
 record number's fraction is dropped, as GW-BASIC does (`GET 1,.9` is
 "Bad record number"). `GET` or `PUT` with a file number that is not an
 open random file is "Bad file mode" (0 is "Bad file number"). A `GET`

@@ -164,8 +164,9 @@ out_width:
 
 ; tty_width_get — read the terminal's width from the line editor into
 ; tty_width (decision "WIDTH": the screen mode sets it); 255, no limit,
-; when it has none. Read once at start-up; a change of canvas changes
-; the width, so whatever changes the canvas calls this again. PRINT,
+; when it has none. Read at every start, cold or warm (ria_init_io); a
+; change of canvas changes the width, so whatever changes the canvas
+; calls this again. PRINT,
 ; the column count, FILES and the LIST pager all use tty_width.
 tty_width_get:
         lda #RIA_ATTR_RLN_WIDTH

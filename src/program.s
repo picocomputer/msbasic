@@ -854,9 +854,10 @@ kbuf_blank:
 ; Syntax error: FIN's error, through ERROR or OVERFLOW, comes back here
 ; by crunch_unwind, with nothing printed and ERR as it was); in the S
 ; builds when a D follows it (1D3: no D exponents there, so it runs as
-; the Syntax error it is); and when a single or double would not list
-; back as itself: LIST prints 6 digits of a single and 16 of a double, so
-; 3.141593 stays as typed, and SAVE and LOAD never change a number.
+; the Syntax error it is); and when a single would not list back as
+; itself: LIST prints 6 digits of a single, so 3.141593 stays as typed. A
+; double is always binary, as GW-BASIC 3.23 has it, however many digits
+; are typed (1.234567890123456789 lists 1.234567890123457#).
 ; ----------------------------------------------------------------------------
 crunch_num:
         phy
@@ -947,27 +948,9 @@ crunch_num:
         lda     #BYTES_FP+1
 .if DOUBLES
         bra     @emit
-@dbl:   ldx     #<cn_val                ; would it list back as itself?
-        ldy     #>cn_val
+@dbl:   ldx     #<cn_val                ; always binary, as GW-BASIC 3.23
+        ldy     #>cn_val                ; (LIST shows 16 digits of it)
         jsr     dstore
-        ldy     #0                      ; LIST's digits, at FOUTBUF+1
-        jsr     DFOUT1
-        lda     #<FOUTBUF
-        sta     TXTPTR
-        lda     #>FOUTBUF
-        sta     TXTPTR+1
-        jsr     CHRGET
-        ldx     #FM_DBL
-        jsr     FIN
-        ldx     #<cn_t
-        ldy     #>cn_t
-        jsr     dstore
-        ldx     #BYTES_DBL-1            ; (0 is 8 zeros either way)
-:       lda     cn_val,x
-        cmp     cn_t,x
-        jne     cn_fail
-        dex
-        bpl     :-
         lda     #DBLCON
         sta     cn_code
         lda     #BYTES_DBL+1
@@ -1075,7 +1058,7 @@ cn_end:         .byte   0       ; past the number, in INBUF
 cn_code:        .byte   0       ; its code
 cn_tmp:         .byte   0
 cn_val:         .res    BYTES_VAL ; its bytes
-cn_t:           .res    BYTES_VAL ; a number read back from its listing
+cn_t:           .res    BYTES_FP  ; a single read back from its listing
 
 ; ----------------------------------------------------------------------------
 ; cn_skip — Y past the bytes of the number whose code is A, the byte

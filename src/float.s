@@ -524,10 +524,25 @@ FMULTT:
         jsr     FMULX
         jmp     ROUND_FAC
 ; FMULX — the product, not rounded (EXP), Z set from FAC.
+; The product of two mantissas is a quarter or more, under 1: below a
+; half it is one bit short of normal, and the exponent comes out one
+; less. Exponents that add up one past the largest are an overflow only
+; when it is a half or more (2^62*2^64 is 2^126, which fits): then FAC's
+; is taken one less first, and the product moved up one bit at the end
+; (mul_top).
 FMULX:
         stz     fp_sticky       ; nothing has fallen off yet
         jeq     L3903
-        jsr     ADD_EXPONENTS
+        stz     mul_top
+        lda     ARG
+        clc
+        adc     FAC
+        bcc     :+
+        cmp     #$80            ; ARG + FAC = $180: one past the largest
+        bne     :+
+        dec     FAC
+        dec     mul_top
+:       jsr     ADD_EXPONENTS
         lda     #$00
         sta     RESULT
         sta     RESULT+1
@@ -540,7 +555,16 @@ FMULX:
         jsr     MULTIPLY1
         lda     FAC+1
         jsr     MULTIPLY2
-        jmp     COPY_RESULT_INTO_FAC
+        bit     mul_top
+        bpl     :+
+        lda     RESULT          ; a half or more: too big after all
+        jmi     JOV
+        asl     FACEXTENSION    ; else up one bit, normal at FAC's
+        rol     RESULT+2        ; exponent
+        rol     RESULT+1
+        rol     RESULT
+:       jmp     COPY_RESULT_INTO_FAC
+mul_top:        .byte   0       ; bit 7: FMULX took FAC's exponent one less
 
 ; ----------------------------------------------------------------------------
 ; MULTIPLY ARG BY (A) INTO RESULT
@@ -1235,15 +1259,23 @@ FIN3:
         ora     #$20            ; E or e; D or d in the D builds
         cmp     #'e'
 .if DOUBLES
-        beq     @exp
+        beq     @e
         cmp     #'d'
         bne     FIN7
         lda     #$02            ; a D: a double
         tsb     LOWTR
-@exp:
+        bra     @exp
 .else
         bne     FIN7
 .endif
+@e:     ldy     #1              ; E then L or Q is ELSE or EQV, not an
+        lda     (TXTPTR),y      ; exponent: the number ends before it
+        ora     #$20            ; (GW-BASIC's $CHKEL, MATH1.ASM 2972),
+        cmp     #'l'            ; so 5ELSE is 5 and ELSE
+        beq     FIN7
+        cmp     #'q'
+        beq     FIN7
+@exp:
         lda     #$01            ; an exponent: no suffix after it
         tsb     LOWTR
         jsr     fin_next

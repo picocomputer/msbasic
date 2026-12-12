@@ -18,7 +18,7 @@ REM variable; MKD$ and CVD in a random file's record.
 RUN
 NEW
 REM Record numbers: 4,294,967,295 at most in the D builds (16,777,215
-REM in the S builds); one that ends past 2 GB is a Bad record number.
+REM in the S builds); a GET past the end, past 2 GB too, reads zeros.
 10 ON ERROR GOTO 100
 20 OPEN "R.DAT" AS #1 LEN=1
 30 GET #1,16777216

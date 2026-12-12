@@ -746,8 +746,11 @@ ren_next_lc:
         cmp     #' '
         beq     @byte
         cmp     #$FF                    ; a function: its token is no word
-        bne     :+                      ; here
-        iny
+        bne     :+                      ; here (a $FF in a string or a
+        iny                             ; remark, kept as typed, may be
+        lda     (HIGHTR),y              ; the line's last byte)
+        beq     @end
+        lda     #$FF
         bra     @prev
 :       cmp     #LINCON
         beq     @lc

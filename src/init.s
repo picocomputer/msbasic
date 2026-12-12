@@ -22,8 +22,7 @@ COLD_START:
         dex
         bpl :-
 
-        jsr ria_init_io           ; also sets the dialect's caps mode
-        jsr tty_width_get         ; the terminal's width, for PRINT
+        jsr ria_init_io           ; also sets the caps mode and width
 
         ; CURLIN+1 = $FF marks direct mode; otherwise error handling
         ; would print bogus line numbers from ZP garbage on cold boot.

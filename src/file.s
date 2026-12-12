@@ -1999,9 +1999,11 @@ rec_get:
         rts
 .endif
 
-; rec_offset — f_pos = (rnd_rec - 1) * file f_cur's record length; a
-; record that ends past 2 GB (2^31 - 1, the OS's limit) is "Bad record
-; number".
+; rec_offset — f_pos = (rnd_rec - 1) * file f_cur's record length,
+; where the record starts. Where the OS can go is the OS's to say: the
+; seek refuses what it can't reach, through the one table. Only in the D
+; builds can the start be 2^32 or more, which no seek can be given:
+; "Bad record number". (In the S builds 16,777,214 * 255 is less.)
 rec_offset:
         lda     rnd_rec
         sec
@@ -2017,7 +2019,6 @@ rec_offset:
         lda     rnd_rec+3
         sbc     #0
         sta     f_save+3
-        jmi     bad_rec                 ; 2^31 records before it
 .else
         stz     f_save+3
 .endif
@@ -2039,32 +2040,20 @@ rec_offset:
         inx
         dey
         bne     :-
-        lda     f_pos+3                 ; 2^31 bytes or more
-        jmi     bad_rec
-@shift: asl     f_save
+.if DOUBLES
+        jcs     bad_rec                 ; 2^32 or more
+.endif
+@shift: lda     rnd_cnt
+        beq     @end
+        asl     f_save
         rol     f_save+1
         rol     f_save+2
         rol     f_save+3
-        lda     rnd_cnt
-        beq     @end
-        jcs     bad_rec                 ; more to add, and it is 2^31 or
-        bit     f_save+3                ; more
-        jmi     bad_rec
+.if DOUBLES
+        jcs     bad_rec                 ; more to add, and it is 2^32 or
+.endif                                  ; more
         bra     @bit
-@end:
-        ldx     f_cur                   ; the record's last byte past
-        lda     f_reclen,x              ; 2^31 - 1, where the OS can't
-        dec     a                       ; go: "Bad record number"
-        clc
-        adc     f_pos
-        lda     f_pos+1
-        adc     #0
-        lda     f_pos+2
-        adc     #0
-        lda     f_pos+3
-        adc     #0
-        jmi     bad_rec
-        rts
+@end:   rts
 
 ; ============================================================
 ; MKI$(n), MKS$(n), CVI(s$), CVS(s$) — numbers as the bytes GW-BASIC

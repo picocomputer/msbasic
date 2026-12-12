@@ -116,6 +116,8 @@ GETIN:
 ;   warm start doesn't carry stale fds from the prior run — the OS
 ;   side has invalidated all of them by the time we reach here.
 ;   Sets RIA_ERRNO to cc65's numbering, which os_error maps.
+;   Reads the terminal's width (tty_width_get), at a cold start and at
+;   every warm start.
 ; ------------------------------------------------------------
 ria_init_io:
         ldx #F_MAX
@@ -188,7 +190,10 @@ ria_init_io:
 .else
         ldx #$00
 .endif
-        jmp ria_caps_set
+        jsr ria_caps_set
+        jmp tty_width_get         ; the terminal's width, for PRINT: a
+                                  ; canvas changed outside BASIC before
+                                  ; a reset is seen at the warm start
 
 ; ------------------------------------------------------------
 ; ISCNTC — break detection via OS sidechannel.

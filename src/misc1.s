@@ -27,11 +27,12 @@ LINGET:
         jmp     CHRGET
 
 ; linget_digits — the typed digits of a line's own number, at TXTPTR in
-; INBUF (A and C from CHRGET; C=1, no digit, is 0). A space ends the
-; number, as it ends every number (decision "Spaces end names and
-; numbers"). Past 65529: Syntax error (Altair 4.0 manual; GW-BASIC's
-; LINGET). Returns LINNUM, TXTPTR at the byte after the digits, and A and
-; the flags from NUMGOT there. X and Y are changed.
+; INBUF (A and C from CHRGET; C=1, no digit, is 0). Spaces between its
+; digits are skipped, as GW-BASIC 3.23 skips them (1 0 PRINT is line
+; 10): the decision "Spaces end names and numbers" is about what is in a
+; statement. Past 65529: Syntax error (Altair 4.0 manual; GW-BASIC's
+; LINGET). Returns LINNUM, TXTPTR past the digits and any spaces after
+; them, and A and the flags from CHRGET there. X and Y are changed.
 linget_digits:
         ldx     #$00
         stx     LINNUM
@@ -66,7 +67,7 @@ L28BE:
         bcc     L28EC
         inc     LINNUM+1
 L28EC:
-        jsr     NUMGET
+        jsr     CHRGET
         jmp     L28BE
 
 ; ----------------------------------------------------------------------------
