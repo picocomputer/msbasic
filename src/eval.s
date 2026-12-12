@@ -672,6 +672,18 @@ SYNERR:
 MOERR:
         ldx     #ERR_MISSOP
         jmp     ERROR
+; ----------------------------------------------------------------------------
+MIN:
+        ldy     #MATH_NEG
+EQUL:
+        pla
+        pla
+        jmp     L2CA4
+; CHKEQ — SYNCHR for "=": LET, FOR, DEF SEG, DEF FN, LSET, MID$=, OPEN's
+; LEN=.
+CHKEQ:
+        lda     #TOKEN_EQUAL
+        bra     SYNCHR
 ; CHKEND — Syntax error unless the statement ends here (CHRGOT's Z=1).
 ; Returns CHRGOT's A and flags.
 CHKEND:
@@ -688,13 +700,6 @@ CHKMORE:
         jsr     CHRGET
         sec
 :       rts
-; ----------------------------------------------------------------------------
-MIN:
-        ldy     #MATH_NEG
-EQUL:
-        pla
-        pla
-        jmp     L2CA4
 ; ----------------------------------------------------------------------------
 FRM_VARIABLE:
         jsr     PTRGET

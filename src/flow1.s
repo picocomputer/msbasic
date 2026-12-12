@@ -37,8 +37,7 @@ FOR:
         jeq     L2C43
 .endif
 .if DIALECT = 5
-        lda     #TOKEN_EQUAL
-        jsr     SYNCHR
+        jsr     CHKEQ
         lda     VALTYP          ; the start value must have the
         pha                     ; variable's type, as for LET
         jsr     FRMEVL

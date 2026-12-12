@@ -123,8 +123,7 @@ DEFSEG:
         lda     #'G'
         jsr     SYNCHR
         beq     @ram            ; DEF SEG alone (FLAG: Z from CHRGET)
-        lda     #TOKEN_EQUAL
-        jsr     SYNCHR
+        jsr     CHKEQ
         jsr     FRMADR
         lda     LINNUM          ; 0 or 1 only
         lsr     a
@@ -371,8 +370,7 @@ L31F3:
         cmp     #')'
         bne     :+
         jsr     CHRGET
-:       lda     #TOKEN_EQUAL
-        jsr     SYNCHR
+:       jsr     CHKEQ
         jsr     FRMEVL
         jsr     CHRGOT          ; more after the formula
         bne     @syn

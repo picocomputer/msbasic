@@ -1066,8 +1066,7 @@ MIDSTMT:
         jsr     COMBYTE
 :       phx
         jsr     CHKCLS
-        lda     #TOKEN_EQUAL
-        jsr     SYNCHR
+        jsr     CHKEQ
         jsr     FRMSTR          ; Y$: A its length, INDEX its text
         sta     DEST+1
         plx                     ; J

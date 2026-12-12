@@ -171,8 +171,7 @@ open_keyword:
         jne     open_go
         jsr     CHRGET
         jsr     CHRGET
-        lda     #TOKEN_EQUAL
-        jsr     SYNCHR
+        jsr     CHKEQ
         jsr     open_reclen
 
 ; Every argument is read; open the file. The checks come in GW-BASIC
@@ -1748,8 +1747,7 @@ RSET:   clc
         iny
         lda     FRETOP+1
         sta     (FORPNT),y
-@eval:  lda     #TOKEN_EQUAL
-        jsr     SYNCHR
+@eval:  jsr     CHKEQ
         jsr     FRMSTR                  ; A = its length, INDEX = its text
         tax
         lda     (FORPNT)

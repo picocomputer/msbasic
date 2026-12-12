@@ -92,8 +92,7 @@ LET:
         sta     FORPNT
         sty     FORPNT+1
 LET_EQ:                         ; FOR: the variable found already
-        lda     #TOKEN_EQUAL
-        jsr     SYNCHR
+        jsr     CHKEQ
         lda     VALTYP+1
         pha
         lda     VALTYP
