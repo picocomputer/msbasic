@@ -3,12 +3,6 @@
 MANTISSA_BYTES     := BYTES_FP - 1
 
 ; ----------------------------------------------------------------------------
-; FAC = (Y,A) - FAC
-; ----------------------------------------------------------------------------
-FSUB:
-        jsr     LOAD_ARG_FROM_YA
-
-; ----------------------------------------------------------------------------
 ; FAC = ARG - FAC
 ; ----------------------------------------------------------------------------
 FSUBT:
@@ -17,8 +11,8 @@ FSUBT:
         sta     FACSIGN
         eor     ARGSIGN
         sta     SGNCPR
-        lda     FAC
-        jmp     FADDT
+        lda     FAC             ; Z from FAC for FADDT (bra keeps it)
+        bra     FADDT
 
 ; ----------------------------------------------------------------------------
 ; SHIFT SMALLER ARGUMENT MORE THAN 7 BITS
@@ -43,7 +37,10 @@ FADD:
 ; (ROUND_FAC), and one exactly halfway to the even one, as IEEE 754. So
 ; FAC always holds a rounded number after arithmetic, as GW-BASIC's
 ; $NORMS leaves it. Entered with Z set from FAC (FAC = 0), which the
-; jsr keeps.
+; jsr keeps (FLAGS: FADDX's first instruction tests it; FADD gets it
+; from LOAD_ARG_FROM_YA's last lda FAC, FSUBT from its own lda FAC, and
+; eval.s op_add calls FADDT by jcc straight after op_flt, which must
+; leave Z from FAC).
 ; ----------------------------------------------------------------------------
 FADDT:
         jsr     FADDX
@@ -69,13 +66,11 @@ FADD2:
         sty     FACSIGN
         eor     #$FF
         adc     #$00
-        ldy     #$00
-        sty     ARGEXTENSION
-        ldx     #FAC
-        bne     L3683
+        stz     ARGEXTENSION    ; (Y is not read again before it is set:
+        ldx     #FAC            ; SHIFT_RIGHT and the tay below set it)
+        bra     L3683
 L367F:
-        ldy     #$00
-        sty     FACEXTENSION
+        stz     FACEXTENSION
 L3683:
         cmp     #$F9
         bmi     FADD1
@@ -151,16 +146,13 @@ FADD4:
         clc                     ; (C=1 when the exponents were the same)
         adc     ARGEXTENSION
         sta     FACEXTENSION
-        lda     FAC+3
-        adc     ARG+3
-        sta     FAC+3
-        lda     FAC+2
-        adc     ARG+2
-        sta     FAC+2
-        lda     FAC+1
-        adc     ARG+1
-        sta     FAC+1
-        jmp     NORMALIZE_FAC5
+        ldx     #MANTISSA_BYTES
+:       lda     FAC,x
+        adc     ARG,x
+        sta     FAC,x
+        dex                     ; (keeps C)
+        bne     :-
+        jmp     NORMALIZE_FAC5  ; C: the carry out of the top
 
 ; ----------------------------------------------------------------------------
 ; FINISH NORMALIZING FAC
@@ -232,21 +224,24 @@ COMPLEMENT_FAC:
 ; ----------------------------------------------------------------------------
 ; 2'S COMPLEMENT OF FAC MANTISSA ONLY
 ; ----------------------------------------------------------------------------
+; FAC+1 to FAC+3 and FACEXTENSION taken from 0. X kept (QINT holds a
+; count in it across the call); Y comes back 0; A and the flags are not
+; used by the callers (NORMALIZE_FAC2 sets them, QINT does txa).
+; o1_negm — the same for Y mantissa bytes (dneg_mant: a double's 7).
+; ----------------------------------------------------------------------------
 COMPLEMENT_FAC_MANTISSA:
-        lda     FAC+1
-        eor     #$FF
-        sta     FAC+1
-        lda     FAC+2
-        eor     #$FF
-        sta     FAC+2
-        lda     FAC+3
-        eor     #$FF
-        sta     FAC+3
-        lda     FACEXTENSION
-        eor     #$FF
+        ldy     #MANTISSA_BYTES
+o1_negm:
+        sec
+        lda     #$00
+        sbc     FACEXTENSION
         sta     FACEXTENSION
-        inc     FACEXTENSION
-        bne     RTS12
+:       lda     #$00
+        sbc     FAC,y
+        sta     FAC,y
+        dey
+        bne     :-
+        rts
 
 ; ----------------------------------------------------------------------------
 ; INCREMENT FAC MANTISSA
@@ -395,18 +390,15 @@ fp_done:
 ; fp_saturate — FAC = the largest number, sign as FACSIGN (GW-BASIC's
 ; DOINF: "machine infinity").
 ; ----------------------------------------------------------------------------
+; In the D builds a double's too (GW-BASIC's largest double,
+; 1.701411834604692D+38). X is lost (no caller needs it). Returns N=1,
+; Z=0 (from the dex to $FF), as the lda #$FF it had left them.
 fp_saturate:
         lda     #$FF
-        sta     FAC
-        sta     FAC+1
-        sta     FAC+2
-        sta     FAC+3
-.if DOUBLES
-        sta     FAC+4           ; a double's too (GW-BASIC's largest
-        sta     FAC+5           ; double, 1.701411834604692D+38)
-        sta     FAC+6
-        sta     FAC+7
-.endif
+        ldx     #BYTES_VAL-1
+:       sta     FAC,x
+        dex
+        bpl     :-
         stz     FACEXTENSION
         rts
 .endif
@@ -469,12 +461,6 @@ SHIFT_RIGHT5:
         rts
 
 ; ----------------------------------------------------------------------------
-; FAC = (Y,A) * FAC
-; ----------------------------------------------------------------------------
-FMULT:
-        jsr     LOAD_ARG_FROM_YA
-
-; ----------------------------------------------------------------------------
 ; FAC = ARG * FAC
 ; ----------------------------------------------------------------------------
 FMULTT:
@@ -535,16 +521,13 @@ MULTIPLY2:
 L38A7:
         tay
         bcc     L38C3
+        ldx     #MANTISSA_BYTES ; (X is free: SHIFT_RIGHT1 sets its own)
         clc
-        lda     RESULT+2
-        adc     ARG+3
-        sta     RESULT+2
-        lda     RESULT+1
-        adc     ARG+2
-        sta     RESULT+1
-        lda     RESULT
-        adc     ARG+1
-        sta     RESULT
+:       lda     RESULT-1,x
+        adc     ARG,x
+        sta     RESULT-1,x
+        dex                     ; (keeps C)
+        bne     :-
 L38C3:
         ror     RESULT
         ror     RESULT+1
@@ -586,7 +569,7 @@ LOAD_ARG_FROM_YA:
 
 ; ----------------------------------------------------------------------------
 ; ADD EXPONENTS OF ARG AND FAC
-; (CALLED BY FMULT AND FDIV)
+; (CALLED BY FMULX)
 ;
 ; ALSO CHECK FOR OVERFLOW, AND SET RESULT SIGN
 ; ----------------------------------------------------------------------------
@@ -636,12 +619,6 @@ JOVP:
         pla
 JOV:
         jmp     OVERFLOW
-
-; ----------------------------------------------------------------------------
-; FAC = (Y,A) / FAC
-; ----------------------------------------------------------------------------
-FDIV:
-        jsr     LOAD_ARG_FROM_YA
 
 ; ----------------------------------------------------------------------------
 ; FAC = ARG / FAC
@@ -770,12 +747,11 @@ L3A02:
 ; COPY RESULT INTO FAC MANTISSA, AND NORMALIZE
 ; ----------------------------------------------------------------------------
 COPY_RESULT_INTO_FAC:
-        lda     RESULT
-        sta     FAC+1
-        lda     RESULT+1
-        sta     FAC+2
-        lda     RESULT+2
-        sta     FAC+3
+        ldx     #MANTISSA_BYTES-1 ; (X is free: NORMALIZE_FAC2 uses it)
+:       lda     RESULT,x
+        sta     FAC+1,x
+        dex
+        bpl     :-
         jmp     NORMALIZE_FAC2
 
 ; ----------------------------------------------------------------------------
@@ -853,23 +829,6 @@ L3A7A:
         sta     FAC-1,x
         dex
         bne     L3A7A
-        stx     FACEXTENSION
-        rts
-
-; ----------------------------------------------------------------------------
-; ROUND FAC AND COPY TO ARG
-; ----------------------------------------------------------------------------
-COPY_FAC_TO_ARG_ROUNDED:
-        jsr     ROUND_FAC
-MAF:
-        lda     FACSIGN
-        sta     ARGSIGN
-        ldx     #BYTES_FP
-L3A89:
-        lda     FAC-1,x
-        sta     ARG-1,x
-        dex
-        bne     L3A89
         stx     FACEXTENSION
         rts
 
@@ -1138,14 +1097,11 @@ FIN:
         stx     fin_mode
 .if DIALECT = 5
         ; As GW-BASIC's FIN: a number too big prints "Overflow" once
-        ; (ovf_mode 1), or with ON ERROR set is error 6. php/pha keep A
-        ; and C.
-        php
-        pha
-        lda     #$01
-        sta     ovf_mode
-        pla
-        plp
+        ; (ovf_mode 1), or with ON ERROR set is error 6. ldy/sty keep A
+        ; and C (FLAGS: FIN0 reads C, "C=0 if digit", from the caller's
+        ; CHRGET); N and Z are not read (FIN0's ldy #0 sets them).
+        ldy     #$01
+        sty     ovf_mode
         jsr     FIN0
         stz     ovf_mode
         rts
@@ -1622,26 +1578,18 @@ big_madd:
         ldx     #0
 @byte:  cpx     fin_bl
         beq     @top
-        lda     fin_b,x         ; b*10 + c: b*2 into big_h:big_t,
-        stz     big_h           ; b*8 into big_h:A, then the sum
-        asl     a
-        rol     big_h
-        sta     big_t
-        lda     big_h
-        sta     big_u
-        lda     big_t
+        lda     fin_b,x         ; b*10 + c, big_h:A: (b*4 + b)*2 + c.
+        sta     big_t           ; Each rol big_h leaves C=0 (big_h is
+        stz     big_h           ; 9 at most), so no clc is needed
         asl     a
         rol     big_h
         asl     a
         rol     big_h
-        clc
         adc     big_t
-        sta     big_t
-        lda     big_h
-        adc     big_u
-        sta     big_h
-        lda     big_t
-        clc
+        bcc     :+
+        inc     big_h
+:       asl     a
+        rol     big_h
         adc     big_c
         sta     fin_b,x
         lda     big_h
@@ -1689,15 +1637,15 @@ big_bits:
         dey
         bra     :-
 :       dex                     ; 8*(fin_bl-1) + Y
-        stx     big_t
         stz     big_h
-        asl     big_t
+        txa
+        asl     a
         rol     big_h
-        asl     big_t
+        asl     a
         rol     big_h
-        asl     big_t
+        asl     a
         rol     big_h
-        tya
+        sty     big_t
         clc
         adc     big_t
         ldx     big_h
@@ -1816,7 +1764,6 @@ fin_s:          .res    2       ; the shift
 big_c:          .res    1
 big_h:          .res    1
 big_t:          .res    1
-big_u:          .res    1
 fin_bl:         .res    1
 fin_b:          .res    BIGLEN
 .segment "CODE"
@@ -1934,10 +1881,13 @@ GOSTROUT2:
         jmp     STROUT
 
 ; ----------------------------------------------------------------------------
-CON_HALF:
-        .byte   $80,$00,$00,$00
-
-C_ZERO = CON_HALF + 2
+; C_ZERO — a zero for a variable not found (var.s LD015): only its first
+; two bytes, the exponent 0 and the sign 0, are read as a number; the
+; mantissa that LOAD_FAC_FROM_YA picks up after them (NEGOP's first
+; bytes) is never looked at in a 0. (It was the tail of CON_HALF, 0.5,
+; which nothing else read.)
+C_ZERO:
+        .byte   $00,$00
 
 ; ----------------------------------------------------------------------------
 ; NEGATE VALUE IN FAC. An integer stays one, but -(-32768) is the single
