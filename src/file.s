@@ -2154,7 +2154,6 @@ fs_attr:        .byte 0                 ; the entry's attributes
 fs_found:       .byte 0                 ; entries matched
 fs_spec:        .byte 0                 ; bit 7: there is a spec
 fs_pages:       .byte 0                 ; the free memory needed, pages
-fs_size:        .res 4                  ; the entry's size
 fs_num:         .res 5                  ; FILES: a number to print
 fs_tmp:         .res 5
 fs_addend:      .byte 0
@@ -2241,20 +2240,60 @@ fs_op:  sta     RIA_OP
         cpx     #$80                    ; C = the sign of the result
         rts
 
-; fs_stat — stat the name at fs_ptr: C=0, A = its attributes; C=1 when
-; the call failed.
+; fs_stat — stat the name at fs_ptr: A = its attributes; a failure is
+; an OS error.
 fs_stat:
         lda     #RIA_OP_STAT
         jsr     fs_call
-        bcs     @rts
+        jcs     os_error
         ldx     #12                     ; fsize, fdate, ftime, crdate,
 :       lda     RIA_XSTACK              ; crtime: 12 bytes, then fattrib
         dex
         bne     :-
         lda     RIA_XSTACK
         ria_zxstack
-        clc
-@rts:   rts
+        rts
+
+; ------------------------------------------------------------
+; NAME old$ AS new$ — the OS's rename, nothing more: an OS error goes
+; through the errno table. AS is matched as letters.
+; ------------------------------------------------------------
+NAME:
+        jsr     fs_eval
+        lda     fs_desc
+        pha
+        lda     fs_desc+1
+        pha
+        ldx     #mw_as - mw_words
+        jsr     match_word
+        jcs     SYNERR
+        jsr     fs_eval_end
+        jsr     fs_take                 ; the new name (the later temporary
+        jsr     fs_swap                 ; goes first)
+        pla
+        sta     fs_desc+1
+        pla
+        sta     fs_desc
+        jsr     fs_take                 ; the old name
+        jsr     fs_push                 ; old, then new on top of it with
+        jsr     fs_swap                 ; its 0
+        stz     RIA_XSTACK
+        jsr     fs_push
+        lda     #RIA_OP_RENAME
+        jsr     fs_op
+        bra     o5_chk2
+
+; fs_swap — swap the old and new names (C kept).
+fs_swap:
+        ldx     #2
+:       lda     fs_len,x
+        ldy     fs_len2,x
+        sta     fs_len2,x
+        tya
+        sta     fs_len,x
+        dex
+        bpl     :-
+        rts
 
 ; ------------------------------------------------------------
 ; CHDIR path$, MKDIR path$ — the OS calls, nothing more: an OS error
@@ -2269,9 +2308,7 @@ MKDIR:
         jsr     fs_eval_end
         jsr     fs_take
         pla
-        jsr     fs_call
-        jcs     os_error
-        rts
+        bra     o5_call_chk
 
 fs_pathnf:
         ldx     #ERR_PATHNF
@@ -2290,57 +2327,9 @@ RMDIR:
         jsr     fs_eval_end
         jsr     fs_take
         jsr     fs_stat
-        jcs     os_error
         and     #FA_DIR
         beq     fs_pathnf
-        lda     #RIA_OP_REMOVE
-        jsr     fs_call
-        jcs     os_error
-        rts
-
-; ------------------------------------------------------------
-; NAME old$ AS new$ — the OS's rename, nothing more: an OS error goes
-; through the errno table. AS is matched as letters.
-; ------------------------------------------------------------
-NAME:
-        jsr     fs_eval
-        lda     fs_desc
-        pha
-        lda     fs_desc+1
-        pha
-        ldx     #mw_as - mw_words
-        jsr     match_word
-        jcs     SYNERR
-        jsr     fs_eval
-        jsr     CHRGOT
-        jne     SYNERR
-        jsr     fs_take                 ; the new name (the later temporary
-        jsr     fs_swap                 ; goes first)
-        pla
-        sta     fs_desc+1
-        pla
-        sta     fs_desc
-        jsr     fs_take                 ; the old name
-        jsr     fs_push                 ; old, then new on top of it with
-        jsr     fs_swap                 ; its 0
-        stz     RIA_XSTACK
-        jsr     fs_push
-        lda     #RIA_OP_RENAME
-        jsr     fs_op
-        jcs     os_error
-        rts
-
-; fs_swap — swap the old and new names (C kept).
-fs_swap:
-        ldx     #2
-:       lda     fs_len,x
-        ldy     fs_len2,x
-        sta     fs_len2,x
-        tya
-        sta     fs_len,x
-        dex
-        bpl     :-
-        rts
+        bra     fs_remove
 
 ; ------------------------------------------------------------
 ; KILL spec$ — remove files: a directory is "File not found", as
@@ -2362,12 +2351,14 @@ KILL:
         bne     :-
 @one:   jsr     fs_take
         jsr     fs_stat
-        jcs     os_error
         and     #FA_DIR
         jne     fs_notfound
 fs_remove:
         lda     #RIA_OP_REMOVE
+; o5_call_chk — fs_call, and a failure is an OS error.
+o5_call_chk:
         jsr     fs_call
+o5_chk2:
         jcs     os_error
         rts
 kill_pat:
@@ -2581,13 +2572,7 @@ fs_entry:
         cpx     #7
         bne     :-
         jmp     @name
-@file:  ldx     #0                      ; fs_num = the size
-:       lda     fs_size,x
-        sta     fs_num,x
-        inx
-        cpx     #4
-        bne     :-
-        stz     fs_num+4
+@file:  stz     fs_num+4                ; fs_num = the size (fs_readdir)
         ldx     #0                      ; up to 999999: "%6u "
         jsr     fs_cmpsize
         bcs     @big
@@ -2604,24 +2589,14 @@ fs_entry:
         cpx     #2
         bne     :-
 :       stx     fs_unit
-        asl     fs_num                  ; tenths: (size * 10 + div / 2)
-        rol     fs_num+1                ; / div
-        rol     fs_num+2
-        rol     fs_num+3
-        rol     fs_num+4
-        ldx     #4
+        jsr     o5_num_shl              ; tenths: (size * 10 + div / 2)
+        ldx     #4                      ; / div
 :       lda     fs_num,x
         sta     fs_tmp,x
         dex
         bpl     :-
-        ldx     #2
-:       asl     fs_num
-        rol     fs_num+1
-        rol     fs_num+2
-        rol     fs_num+3
-        rol     fs_num+4
-        dex
-        bne     :-
+        jsr     o5_num_shl
+        jsr     o5_num_shl
         clc
         ldx     #0
 :       lda     fs_num,x
@@ -2729,19 +2704,20 @@ fs_entry:
         jmp     CRDO
 :       rts
 
-; fs_cmpsize — C=1 when fs_size >= fs_lims entry X.
+; fs_cmpsize — C=1 when the size (fs_num, not yet changed) >= fs_lims
+; entry X.
 fs_cmpsize:
         txa
         asl     a
         asl     a
         tax
-        lda     fs_size
+        lda     fs_num
         cmp     fs_lims,x
-        lda     fs_size+1
+        lda     fs_num+1
         sbc     fs_lims+1,x
-        lda     fs_size+2
+        lda     fs_num+2
         sbc     fs_lims+2,x
-        lda     fs_size+3
+        lda     fs_num+3
         sbc     fs_lims+3,x
         rts
 
@@ -2755,11 +2731,12 @@ fs_digits:
         ora     #'0'
         pha
         inc     fs_cnt
-        lda     fs_num
-        ora     fs_num+1
-        ora     fs_num+2
-        ora     fs_num+3
-        ora     fs_num+4
+        ldx     #4                      ; (fs_div10 clobbers X)
+        lda     #0
+@nz:    ora     fs_num,x
+        dex
+        bpl     @nz
+        tax                             ; Z: fs_num is 0
         bne     :-
         ldy     fs_lp
 :       lda     fs_cnt
@@ -2781,11 +2758,7 @@ fs_digits:
 fs_div10:
         lda     #0
         ldx     #40
-@bit:   asl     fs_num
-        rol     fs_num+1
-        rol     fs_num+2
-        rol     fs_num+3
-        rol     fs_num+4
+@bit:   jsr     o5_num_shl              ; C = the bit out (A kept)
         rol     a
         cmp     #10
         bcc     :+
@@ -2793,6 +2766,16 @@ fs_div10:
         inc     fs_num
 :       dex
         bne     @bit
+        rts
+
+; o5_num_shl — fs_num = fs_num * 2; C = the bit shifted out. A, X, Y
+; kept (fs_div10 reads C and A after it).
+o5_num_shl:
+        asl     fs_num
+        rol     fs_num+1
+        rol     fs_num+2
+        rol     fs_num+3
+        rol     fs_num+4
         rts
 
 fs_dirpre:      .byte   " <DIR> "
@@ -2929,7 +2912,7 @@ fs_opendir:
 
 ; fs_readdir — the next entry that matches: C=0, its name at INDEX
 ; (after the directory part in the path buffer), fs_nlen, fs_attr and
-; fs_size. C=1 at the end. Ctrl-C is a Break. An entry the
+; its size in fs_num's low 4 bytes. C=1 at the end. Ctrl-C is a Break. An entry the
 ; OS cannot read (ENOENT or EACCES) is skipped, as the OS goes on to
 ; the next one.
 fs_readdir:
@@ -2945,9 +2928,9 @@ fs_readdir:
         cmp     #3                      ; EACCES
         beq     fs_readdir
         jmp     os_error
-@got:   ldx     #0                      ; fsize
+@got:   ldx     #0                      ; fsize, to fs_num (fs_entry)
 :       lda     RIA_XSTACK
-        sta     fs_size,x
+        sta     fs_num,x
         inx
         cpx     #4
         bne     :-
