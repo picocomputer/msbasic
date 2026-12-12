@@ -44,6 +44,11 @@ f_fd            = LFTAB       ; the OS file descriptor
 .assert FOUTBUF - LFTAB >= F_MAX+1, error, "LFTAB too small for the file table"
 f_mode:         .res F_MAX+1            ; 0 closed, else FM_* | FM_DEVICE
 f_reclen:       .res F_MAX+1            ; record length, 1-255
+f_buflo:        .res F_MAX+1            ; random: the record buffer
+f_bufhi:        .res F_MAX+1
+f_lab:          .res F_MAX+1            ; the look-ahead byte (f_la)
+; OPEN zeroes the arrays from f_reclo to f_la in one loop: keep them
+; together, in any order.
 f_reclo:        .res F_MAX+1            ; random: record last read/written,
 f_rechi:        .res F_MAX+1            ;  low byte first (LOC). Sequential
 f_recbk:        .res F_MAX+1            ;  output: the OPEN's position, its
@@ -51,16 +56,15 @@ f_recbk:        .res F_MAX+1            ;  output: the OPEN's position, its
 .if DOUBLES
 f_rec4:         .res F_MAX+1            ; random: the record's top byte
 .endif
-f_buflo:        .res F_MAX+1            ; random: the record buffer
-f_bufhi:        .res F_MAX+1
 f_bpos:         .res F_MAX+1            ; random: where PRINT # and INPUT #
                                         ;  are in it; OPEN, GET, PUT zero it
 f_col:          .res F_MAX+1            ; PRINT # column
 f_la:           .res F_MAX+1            ; look-ahead: 0 none, 1 f_lab holds
-f_lab:          .res F_MAX+1            ;  a byte, $FF end of file seen.
+                                        ;  a byte, $FF end of file seen.
                                         ;  A random file: $FF when the
                                         ;  last GET's record did not lie
                                         ;  wholly inside the file (EOF)
+o5_fzero_n      = (f_la - f_reclo) / (F_MAX+1) + 1
 
 f_cur:          .byte 0                 ; the file being read or measured
 f_in:           .byte 0                 ; the file INPUT # reads: a subscript
@@ -223,15 +227,14 @@ open_go:
         sta     f_fd,x
         lda     f_new_len
         sta     f_reclen,x
-        stz     f_col,x
-        stz     f_la,x
-        stz     f_bpos,x
-        stz     f_reclo,x
-        stz     f_rechi,x
-        stz     f_recbk,x
-.if DOUBLES
-        stz     f_rec4,x
-.endif
+        ldy     #o5_fzero_n             ; f_reclo .. f_la, f_bpos and f_col
+        clc                             ; among them, all 0
+:       stz     f_reclo,x
+        txa
+        adc     #F_MAX+1                ; (C stays 0: under 256)
+        tax
+        dey
+        bne     :-
         jsr     f_tell                  ; a file can tell where it is;
         ldx     f_cur                   ; a device can't
         lda     #FM_DEVICE
@@ -1886,15 +1889,13 @@ PUT:    sec
 @fill:  ldx     f_cur                   ; Y bytes were read
         lda     rnd_eof
         sta     f_la,x
-        tya
+@zero:  tya                             ; zeros past the end
         cmp     f_reclen,x
         beq     @done
-:       lda     #0                      ; zeros past the end
+        lda     #0
         sta     (DEST),y
         iny
-        tya
-        cmp     f_reclen,x
-        bne     :-
+        bra     @zero
 @done:  rts
 @put:   lda     #2                      ; SEEK_SET (past the end, the OS
         jsr     o5_lseek                ; fills the gap with zeros)
