@@ -780,8 +780,8 @@ pw_go:
         bcs     @big
         jsr     EXP
         jsr     pw_sign
-        jcc     @rts
-        jmp     NEGOP
+        jcs     NEGOP
+        rts
 @big:   lda     FACSIGN         ; LOG(|X|)*Y too big for a number: X^Y
         eor     pw_ysign        ; too big, or too close to zero (FACSIGN
         jpl     pw_ovf          ; is LOG(|X|)*|Y|'s)
