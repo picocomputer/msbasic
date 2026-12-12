@@ -53,7 +53,6 @@ fout_go:
         lda     #'-'
 :       sta     FOUTBUF,y
         sty     dfo_y
-        stz     FACSIGN         ; FAC left positive, as upstream's FOUT
         lda     FAC
         bne     :+
         lda     #'0'

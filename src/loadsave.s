@@ -223,7 +223,10 @@ lsav_load:
 ; ============================================================
 ; lsav_load_chrin — GETLN hook for LOAD mode.
 ; Reads one byte from lsav_fd and returns it in A, translating
-; LF→CR to match what INLIN expects. On EOF: close the file,
+; LF→CR to match what INLIN expects. A Ctrl-Z ($1A) is the end of the
+; file (GW-BASIC's SAVE ,A writes one): the rest is dropped, with no
+; error, for LOAD, RUN "file", MERGE and the command-line file alike.
+; On EOF: close the file,
 ; restore the default GETLN, print "OK", and return CR so INLIN
 ; finishes its current line cleanly.
 ; ============================================================
@@ -243,19 +246,14 @@ lsav_load_chrin:
         cmp     #$02
         jcs     @emit_run
 
-        lda     #$01
-        sta     RIA_XSTACK             ; count = 1; hi byte short-stacks to 0
-        lda     lsav_fd
-        sta     RIA_A
-        lda     #RIA_OP_READ_XSTACK
-        sta     RIA_OP
-        jsr     RIA_SPIN
-        bmi     @read_err              ; failure → surface as bad data
-                                       ; rather than silent EOF
-        cmp     #$01
-        bne     @eof
-        lda     RIA_XSTACK             ; pop the byte
-        cmp     #$0A
+        jsr     @read
+        bcc     @eof
+        cmp     #$1A                   ; Ctrl-Z ends the file (decision
+        bne     @lf                    ; "Batch D/E questions, part 1"):
+@ctrlz: jsr     @read                  ; what follows it is read and
+        bcs     @ctrlz                 ; dropped, then EOF as usual
+        bra     @eof
+@lf:    cmp     #$0A
         bne     @check_cr
         lda     #$0D
 @check_cr:
@@ -284,6 +282,21 @@ lsav_load_chrin:
         ply                            ; PLX/PLY don't touch A, so the
         plx                            ; byte we just computed survives
         rts
+
+; @read — one byte of the file: C=1 and A the byte, else C=0 at EOF. A
+; read that fails is an error, not a silent EOF.
+@read:  lda     #$01
+        sta     RIA_XSTACK             ; count = 1; hi byte short-stacks to 0
+        lda     lsav_fd
+        sta     RIA_A
+        lda     #RIA_OP_READ_XSTACK
+        sta     RIA_OP
+        jsr     RIA_SPIN
+        bmi     @read_err
+        cmp     #$01                   ; C=1: one byte (the count is 0 or 1)
+        bcc     :+
+        lda     RIA_XSTACK             ; pop the byte
+:       rts
 
 @too_long:                             ; GW-BASIC's LBOERR; ERROR's
         ldx     #ERR_LBO               ; lsav_panic ends the LOAD or MERGE

@@ -120,7 +120,9 @@
 ; integer argument is made a single for CDBL up to MKS$, and given as it
 ; is to INT, ABS, FIX and the rest (eval.s, L2DF4). CDBL,
 ; MKD$ and CVD are a Syntax error in the S builds, which have no
-; doubles, so a type-in that uses them stops.
+; doubles, so a type-in that uses them stops. A string argument goes
+; only to FRE and POS, LEN to ASC and CVI to CVD, else Type mismatch
+; before the function runs (L2DF4): keep those groups together.
         keyword_fn "INT", INT_FN, TOKEN_FN1
         keyword_fn "ABS", ABS
         keyword_fn "FIX", FIX_FN
@@ -145,23 +147,23 @@
         keyword_fn "CSNG", CSNG_FN, TOKEN_CSNG
         keyword_fn "MKS$", MKS_FN
         keyword_fn "SGN", SGN, TOKEN_SGN
-        keyword_fn "FRE", FRE
-        keyword_fn "POS", POS
+        keyword_fn "FRE", FRE, TOKEN_FRE
+        keyword_fn "POS", POS, TOKEN_POS
         keyword_fn "PEEK", PEEK
         keyword_fn "LEN", LEN, TOKEN_LEN
         keyword_fn "VAL", VAL
-        keyword_fn "ASC", ASC
+        keyword_fn "ASC", ASC, TOKEN_ASC
         keyword_fn "CHR$", CHRSTR
         keyword_fn "EOF", EOF_FN
         keyword_fn "LOC", LOC_FN
         keyword_fn "LOF", LOF_FN
         keyword_fn "MKI$", MKI_FN
-        keyword_fn "CVI", CVI_FN
+        keyword_fn "CVI", CVI_FN, TOKEN_CVI
         keyword_fn "CVS", CVS_FN
 .if DOUBLES
-        keyword_fn "CVD", CVD_FN
+        keyword_fn "CVD", CVD_FN, TOKEN_CVD
 .else
-        keyword_fn "CVD", SYNERR
+        keyword_fn "CVD", SYNERR, TOKEN_CVD
 .endif
         keyword_fn "CINT", CINT_FN
         keyword_fn "HEX$", HEX_FN

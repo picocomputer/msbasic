@@ -1,4 +1,4 @@
-10 REM PRINT USING's digits are PRINT's: both scale as FOUT does
+10 REM PRINT USING rounds once from the exact value, to at most 7 digits
 20 READ A$:IF A$="X" THEN END
 30 A=VAL(A$):PRINT A;:PRINT USING "##.#####^^^^ #.######^^^^ #.#########^^^^ #.#####^^^^";A;A;A;A:GOTO 20
 40 DATA 9.99949E-12,804025E-35,696752E-30,958795E-38,-9.627E-15,-5E-8

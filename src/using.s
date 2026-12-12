@@ -32,9 +32,10 @@
 ; In dialect 5, _ prints the next character as it is (BASIC-80 5.0). In
 ; dialect 4, & and _ are ordinary characters (decision "USING ! \ \ &").
 ;
-; Numbers have PRINT's digits, 7 for a single and 16 for a double (the
-; D builds; D in place of E), as GW-BASIC has them (decision "Printing
-; numbers: one way in every build"); more places are printed as 0.
+; Numbers show at most PRINT's digits, 7 for a single and 16 for a
+; double (the D builds; D in place of E), as GW-BASIC has them (decision
+; "Printing numbers: one way in every build"), rounded once from the
+; exact value; more places are printed as 0.
 ; ----------------------------------------------------------------------------
 
 PU_DIGITS = 7                   ; a single's digits
@@ -399,11 +400,10 @@ pu_lit:
 
 ; ----------------------------------------------------------------------------
 ; pu_number — print FAC in the field pu_flags, pu_e, pu_c, as GW-BASIC's
-; PUFOUT does. The digits are PRINT's (no_digits, rounded to 7, or a
-; double's 16), rounded again where the field ends (half up, as $PUF
-; and $PUFE add a half), as GW-BASIC's $PUF works on the digits its FOUT
-; makes (.0005# with "#.###" is 0.001, though the double is a little
-; less than .0005); places past them are 0. The part before
+; PUFOUT does. The digits are the number's exact ones (no_digits), at
+; most 7 (a double's 16), rounded once where the field ends or at the
+; 7th (16th), half up (decision "Batch D/E questions, part 2"); places past
+; them are 0. The part before
 ; the point is right-aligned in pu_e places, filled with spaces or *, a
 ; leading 0 dropped when a digit follows the point; when it still does
 ; not fit, a % goes before it ($PUFXE).
@@ -482,12 +482,8 @@ pu_number:
 
 @scale: lda     FAC
         jeq     @zero
-        jsr     no_digits       ; PRINT's digits: FAC is d1...dN*10^(K-N),
-        ldy     pu_nd           ; N = pu_nd
-        lda     dfo_d,y
-        cmp     #5
-        jsr     num_round
-        lda     no_rk
+        jsr     no_digits       ; the exact digits: FAC is d1...dN...*
+        lda     dfo_k           ; 10^(K-N), N = pu_nd
         sec
         sbc     pu_nd
         sta     pu_al
@@ -523,13 +519,13 @@ pu_number:
         ldy     #0
 :       cpy     pu_k
         beq     :+
-        lda     no_r,y
+        lda     dfo_d,y
         ora     #'0'
         sta     pu_s,y
         iny
         bra     :-
 :       sty     pu_l
-        lda     no_r,y          ; the next one rounds
+        lda     dfo_d,y         ; the next one rounds
         cmp     #5
         bcc     @got
 :       dey                     ; up: from the last
