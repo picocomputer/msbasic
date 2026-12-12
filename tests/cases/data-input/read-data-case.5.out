@@ -1,0 +1,7 @@
+%1%%2%%4%%5%%dfg hhj  rr%%%
+[abc][def][Ghi jk] 100  1000 
+ 70  80  31 
+10 DATA 1, 2,4,5, dfg hhj  rr , :  
+20 DATA abc, "def", Ghi jk,1e2:X=1E3:REM tail
+30 DATA 7e1,8d1,&h1F
+Ok

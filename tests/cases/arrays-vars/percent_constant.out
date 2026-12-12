@@ -3,12 +3,13 @@ OK
  12 
 OK
  100 
+?SYNTAX ERROR
 OK
  13 
 OK
  12.5  12  100 
 OK
-? ?REDO FROM START
+?  12 
 ? ?REDO FROM START
 ?  99 
  12.5  7 

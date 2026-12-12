@@ -2,102 +2,235 @@
 
 SIN_COS_TAN_ATN:
 ; ----------------------------------------------------------------------------
+; SIN, COS AND TAN, AS GW-BASIC'S (MATH1.ASM, $SIN, $COS, $TAN AND RR):
+; the angle is reduced as a fraction of a circle in double precision,
+; X * 1/(2*PI) with GW-BASIC's 56-bit constant $IN2PI, the product
+; rounded to 56 bits, so SIN(1E5) is the sine of 100000 itself, COS of
+; the single nearest PI/2 is not 0, and an X so big that no fraction is
+; left (1E18) gives SIN 0 and COS 1. The fraction's quarter of the circle
+; sets the sign and folds it to 0 to 1/4, which is then rounded to single
+; for the series (Hart 3341, POLY_SIN); below 2^-12 it is just times
+; 2*PI. SIN of X below 2^-10 is X.
+; ----------------------------------------------------------------------------
+
+; ----------------------------------------------------------------------------
 ; "COS" FUNCTION
 ; ----------------------------------------------------------------------------
 COS:
-        lda     #<CON_PI_HALF
-        ldy     #>CON_PI_HALF
-        jsr     FADD
+        lda     #$40            ; a quarter circle on
+        bra     trig_reduce
 
 ; ----------------------------------------------------------------------------
 ; "SIN" FUNCTION
 ; ----------------------------------------------------------------------------
 SIN:
-        jsr     COPY_FAC_TO_ARG_ROUNDED
-        lda     #<CON_PI_DOUB
-        ldy     #>CON_PI_DOUB
-        ldx     ARGSIGN
-        jsr     DIV
-        jsr     COPY_FAC_TO_ARG_ROUNDED
-        jsr     INT
-        lda     #$00
-        sta     STRNG1
-        jsr     FSUBT
-; ----------------------------------------------------------------------------
-; (FAC) = ANGLE AS A FRACTION OF A FULL CIRCLE
-;
-; NOW FOLD THE RANGE INTO A QUARTER CIRCLE
-;
-; <<< THERE ARE MUCH SIMPLER WAYS TO DO THIS >>>
-; ----------------------------------------------------------------------------
-        lda     #<QUARTER
-        ldy     #>QUARTER
-        jsr     FSUB
+        lda     FAC
+        cmp     #$77
+        bcc     @rts            ; X below 2^-10 (or 0): X
         lda     FACSIGN
         pha
-        bpl     SIN1
-        jsr     FADDH
-        lda     FACSIGN
-        bmi     L3F5B
-        lda     CPRMASK
-        eor     #$FF
-        sta     CPRMASK
-; ----------------------------------------------------------------------------
-; IF FALL THRU, RANGE IS 0...1/2
-; IF BRANCH HERE, RANGE IS 0...1/4
-; ----------------------------------------------------------------------------
-SIN1:
-        jsr     NEGOP
-; ----------------------------------------------------------------------------
-; IF FALL THRU, RANGE IS -1/2...0
-; IF BRANCH HERE, RANGE IS -1/4...0
-; ----------------------------------------------------------------------------
-L3F5B:
-        lda     #<QUARTER
-        ldy     #>QUARTER
-        jsr     FADD
+        lda     #$00
+        jsr     trig_reduce
         pla
-        bpl     L3F68
-        jsr     NEGOP
-L3F68:
-        lda     #<POLY_SIN
-        ldy     #>POLY_SIN
-        jmp     POLYNOMIAL_ODD
+        bpl     @rts
+        jmp     NEGOP           ; SIN(-X) = -SIN(X)
+@rts:   rts
 
 ; ----------------------------------------------------------------------------
-; "TAN" FUNCTION
-;
-; COMPUTE TAN(X) = SIN(X) / COS(X)
+; "TAN" FUNCTION: SIN(X) / COS(X)
 ; ----------------------------------------------------------------------------
 TAN:
-        jsr     STORE_FAC_IN_TEMP1_ROUNDED
-        lda     #$00
-        sta     CPRMASK
+        ldx     #<trig_x
+        ldy     #>trig_x
+        jsr     STORE_FAC_AT_YX_ROUNDED
         jsr     SIN
-        ldx     #TEMP3
-        ldy     #$00
-        jsr     GOMOVMF
-        lda     #TEMP1X
-        ldy     #$00
+        ldx     #<trig_s
+        ldy     #>trig_s
+        jsr     STORE_FAC_AT_YX_ROUNDED
+        lda     #<trig_x
+        ldy     #>trig_x
         jsr     LOAD_FAC_FROM_YA
-        lda     #$00
-        sta     FACSIGN
-        lda     CPRMASK
-        jsr     TAN1
-        lda     #TEMP3
-        ldy     #$00
+        jsr     COS
+        lda     #<trig_s
+        ldy     #>trig_s
         jmp     FDIV
-TAN1:
-        pha
-        jmp     SIN1
+
+; ----------------------------------------------------------------------------
+; trig_reduce — FAC = SIN(2*PI*(F + A/256)), F the fraction of |FAC| /
+; (2*PI): A = 0 for SIN, $40 (a quarter) for COS. trig_p holds the 80
+; bits of the fraction, the binary point before trig_p.
+; ----------------------------------------------------------------------------
+trig_reduce:
+        sta     trig_add
+        jsr     ROUND_FAC
+        ldx     #9
+:       stz     trig_p,x
+        dex
+        bpl     :-
+        lda     FAC
+        sta     trig_e
+        jeq     @frac           ; 0: the fraction is 0
+        ldy     #24             ; P = m * C, 24 by 56 bits
+@mbit:  ldx     #9
+        clc
+:       rol     trig_p,x
+        dex
+        bpl     :-
+        asl     FAC+3
+        rol     FAC+2
+        rol     FAC+1
+        bcc     @next
+        ldx     #6
+        clc
+:       lda     trig_p+3,x
+        adc     trig_c,x
+        sta     trig_p+3,x
+        dex
+        bpl     :-
+        bcc     @next
+        ldx     #2
+:       inc     trig_p,x
+        bne     @next
+        dex
+        bpl     :-
+@next:  dey
+        bne     @mbit
+        ; Rounded to 56 bits, as the double product: drop the low 24 bits
+        ; (the top bit set) or 23.
+        lda     #$80            ; the half to add, the bits to keep
+        ldx     #$00
+        bit     trig_p
+        bmi     :+
+        lsr     a
+        ldx     #$80
+:       clc
+        adc     trig_p+7
+        sta     trig_p+7
+        bcc     @mask
+        ldy     #6
+:       lda     trig_p,y
+        inc     a
+        sta     trig_p,y
+        bne     @mask
+        dey
+        bpl     :-
+@mask:  txa
+        and     trig_p+7
+        sta     trig_p+7
+        stz     trig_p+8
+        stz     trig_p+9
+        ; X * 1/(2*PI) = P * 2^(e-$82-80): the fraction is P moved
+        ; e-$82 places to the left (the whole part dropped), or right.
+        lda     trig_e
+        sec
+        sbc     #$82
+        beq     @frac
+        bcc     @right
+        cmp     #80
+        bcs     @zero
+        tay
+@left:  ldx     #9
+        clc
+:       rol     trig_p,x
+        dex
+        bpl     :-
+        dey
+        bne     @left
+        bra     @frac
+@right: eor     #$FF            ; -(e-$82) places
+        inc     a
+        cmp     #80
+        bcs     @zero
+        tay
+@rshift:
+        ldx     #<-10
+        clc
+:       ror     trig_p+10-256,x
+        inx
+        bne     :-
+        dey
+        bne     @rshift
+        bra     @frac
+@zero:  ldx     #9
+:       stz     trig_p,x
+        dex
+        bpl     :-
+@frac:  lda     trig_p          ; F + A/256, its quarter (bits 7 and 6)
+        clc
+        adc     trig_add
+        sta     trig_q
+        and     #$3F
+        sta     trig_p
+        bit     trig_q
+        bvc     @fold
+        ldx     #9              ; quarter 1 or 3: 1/4 - the rest
+        sec
+:       lda     #$00
+        sbc     trig_p,x
+        sta     trig_p,x
+        dex
+        bpl     :-
+        lda     trig_p
+        clc
+        adc     #$40
+        sta     trig_p
+@fold:  ; FAC = the fraction, 0 to 1/4, rounded to single
+        lda     #$80
+        sta     FAC
+        ldy     #80
+@norm:  bit     trig_p
+        bmi     @single
+        ldx     #9
+        clc
+:       rol     trig_p,x
+        dex
+        bpl     :-
+        dec     FAC
+        dey
+        bne     @norm
+        jmp     ZERO_FAC        ; 0: SIN 0
+@single:
+        lda     trig_p
+        sta     FAC+1
+        lda     trig_p+1
+        sta     FAC+2
+        lda     trig_p+2
+        sta     FAC+3
+        lda     trig_p+3
+        sta     FACEXTENSION
+        stz     FACSIGN
+        jsr     ROUND_FAC
+        stz     FACEXTENSION
+        lda     FAC
+        cmp     #$74
+        bcs     @poly
+        lda     #<CON_PI_DOUB   ; small: times 2*PI
+        ldy     #>CON_PI_DOUB
+        jsr     FMULT
+        bra     @sign
+@poly:  lda     #<POLY_SIN
+        ldy     #>POLY_SIN
+        jsr     POLYNOMIAL_ODD
+@sign:  bit     trig_q          ; quarters 2 and 3: negative
+        bpl     :+
+        jmp     NEGOP
+:       rts
+
+; GW-BASIC's $IN2PI, 1/(2*PI), its 56 bits of mantissa, top first.
+trig_c:
+        .byte   $A2,$F9,$83,$6E,$4E,$44,$0B
+trig_p:         .res    10
+trig_e:         .byte   0
+trig_add:       .byte   0
+trig_q:         .byte   0
+trig_x:         .res    BYTES_FP
+trig_s:         .res    BYTES_FP
 
 ; ----------------------------------------------------------------------------
 CON_PI_HALF:
         .byte   $81,$49,$0F,$DB
 CON_PI_DOUB:
         .byte   $83,$49,$0F,$DB
-QUARTER:
-        .byte   $7F,$00,$00,$00
 POLY_SIN:
         .byte   $04,$86,$1E,$D7,$FB,$87,$99,$26
         .byte   $65,$87,$23,$34,$58,$86,$A5,$5D

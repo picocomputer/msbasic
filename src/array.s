@@ -35,16 +35,18 @@ MAKINT:
 ;
 ; Dialect 4 floors, as Altair BASIC 4.x does (CINT(X)=INT(X), decision
 ; "Floors"): AYINT gives "Illegal function call" outside -32768 to
-; 32767, as the Altair manual has it for the operators, subscripts and
-; MKI$; FRCINT gives "Overflow", for assignment to an integer variable
-; and CINT.
+; 32767, as the Altair manual has it for the operators and subscripts;
+; FRCINT gives "Overflow", for assignment to an integer variable and
+; CINT.
 ; Dialect 5 rounds, half away from zero, as GW-BASIC's FRCINT does
 ; (MATH2.ASM): -32768.4 is -32768, and outside the range is "Overflow"
 ; (an ordinary error, not the arithmetic overflow that goes on). AYINT
-; and FRCINT are the same.
+; and FRCINT are the same: RNDINT.
+; RNDINT: the rounding conversion in both dialects; MKI$ uses it, as file
+; I/O is one implementation in both (GW-BASIC 3.23).
 ; MKINT: the same, then "Illegal function call" if negative.
-; FITINT: the conversion without the error: C=1 when out of range (FAC
-; is then lost), else C=0. Keyboard INPUT uses it to ask again.
+; FITINT, FITRND: the conversion without the error: C=1 when out of range
+; (FAC is then lost), else C=0. Keyboard INPUT uses it to ask again.
 ; ----------------------------------------------------------------------------
 .if DIALECT = 4
 MKINT:
@@ -83,14 +85,18 @@ MKINT:
         lda     FAC_LAST-1
         jmi     IQERR
         rts
-AYINT:
-FRCINT:
-        jsr     FITINT
+AYINT           := RNDINT
+FRCINT          := RNDINT
+FITINT          := FITRND
+.endif
+
+RNDINT:
+        jsr     FITRND
         bcc     :+
         ldx     #ERR_OVERFLOW
         jmp     ERROR
 :       rts
-FITINT:
+FITRND:
         lda     FAC
         cmp     #$80
         bcs     @half           ; 0.5 or more in size
@@ -137,7 +143,6 @@ FITINT:
         rts
 @ovf:   sec
         rts
-.endif
 
 ; ----------------------------------------------------------------------------
 ; "CINT" FUNCTION: as FRCINT.

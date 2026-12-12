@@ -13,9 +13,9 @@ ON_ERROR:
         jsr     go_word
 @goto:
         cmp     #TOKEN_GOTO
-        bne     JSYNERR
+        jne     SYNERR
         jsr     CHRGET
-        jsr     LINGET
+        jsr     LINTGT
         lda     LINNUM
         ora     LINNUM+1
         beq     @off
@@ -45,10 +45,14 @@ JUNDERR:
 ;   RESUME, RESUME 0   run the failing statement again
 ;   RESUME NEXT        go on after it
 ;   RESUME line        go on at the line
+; Outside a handler, as GW-BASIC 3.23: the trap goes off (ON ERROR GOTO
+; 0), then RESUME without error, which is therefore never trapped, and
+; the trap stays off.
 ; ----------------------------------------------------------------------------
 RESUME:
         bit     ONEFLG
         bmi     @ok
+        stz     TRAPPTR+1
         ldx     #ERR_RESUMEWO
         jmp     ERROR
 @ok:
@@ -70,9 +74,16 @@ RESUME:
         bne     JSYNERR
         jsr     @again
         ; ERRTXT is at the ":" or the line's end before the statement;
-        ; a line's end is followed by its link and number.
+        ; a line's end is followed by its link and number. After a
+        ; statement, junk is a statement of its own, and ERRTXT is at it
+        ; (a Syntax error at NEWSTT): from there, so a line number's 2
+        ; bytes in it are stepped over.
         ldy     #$01
         lda     (TXTPTR)
+        cmp     #':'
+        beq     @skip
+        dey
+        tax
         bne     @skip
         ldy     #$05
 @skip:
@@ -158,7 +169,13 @@ L27E9:
 ; ALSO USED BY "RUN" AND "GOSUB"
 ; ----------------------------------------------------------------------------
 GOTO:
-        jsr     LINGET
+.if DIALECT = 5
+        bcc     :+              ; no line number after GOTO or GOSUB, or
+        cmp     #LINCON         ; in ON's chosen place, is a Syntax error,
+        jne     SYNERR          ; as GW-BASIC's GOTO2 (GWMAIN.ASM 2098-
+:                               ; 2106); dialect 4 reads line 0
+.endif
+        jsr     LINTGT
 GOTO_LINNUM:
         jsr     REMN
         lda     CURLIN+1
@@ -196,7 +213,9 @@ L281E:
 ; "POP" AND "RETURN" STATEMENTS
 ; ----------------------------------------------------------------------------
 POP:
-        bne     L281E
+.if DIALECT = 4
+        bne     L281E           ; RETURN, nothing after it
+.endif
         lda     #$FF
         sta     FORPNT+1 ; bugfix, wrong in AppleSoft II
         jsr     GTFORPNT
@@ -213,6 +232,27 @@ SYNERR2:
         jmp     SYNERR
 ; ----------------------------------------------------------------------------
 RETURN:
+.if DIALECT = 5
+        ; RETURN line, as GW-BASIC's RETURN (GWMAIN.ASM 2154-2210): the
+        ; GOSUB frame goes, with any FOR frames above it, as for RETURN,
+        ; then GOTO line, in the RETURN's line. They are gone for good:
+        ; after a trapped error in the GOTO (no such line), a RETURN is
+        ; RETURN without GOSUB, as GW-BASIC 3.23 has it.
+        jsr     CHRGOT
+        beq     @plain
+        pla
+        pla
+        pla
+        pla
+        pla
+        tsx                     ; less the return to NEWSTT
+        inx
+        inx
+        stx     SAVSTK
+        jsr     CHRGOT
+        jmp     GOTO
+@plain:
+.endif
         pla
         pla
         sta     CURLIN
@@ -291,13 +331,22 @@ IF:
         bne     :+
         jsr     CHRGET
 :       cmp     #TOKEN_GOTO
-        beq     L2884
+        beq     @goto
         cmp     #TOKEN_GO               ; GO TO, not GO SUB (GW-BASIC
         bne     L287F                   ; crunches GO SUB to GOSUB, which
         jsr     go_peek                 ; IF does not take)
         cmp     #TOKEN_GOTO
-        beq     L2884
-        jmp     SYNERR
+        jne     SYNERR
+.if DIALECT = 5
+        jsr     go_word                 ; at TO
+.else
+        bra     L2884
+.endif
+@goto:
+.if DIALECT = 5
+        jsr     CHRGET                  ; GOTO is taken as THEN: a line
+.endif                                  ; number, statements or nothing
+        bra     L2884                   ; (GW-BASIC's IFS, OKGOTO)
 L287F:
         lda     #TOKEN_THEN
         jsr     SYNCHR

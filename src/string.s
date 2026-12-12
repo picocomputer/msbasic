@@ -424,7 +424,16 @@ CAT:
         pha
         lda     FAC_LAST-1
         pha
-        jsr     FRM_ELEMENT
+@sign:  jsr     CHRGET          ; the second operand is an element, as
+        cmp     #TOKEN_PLUS     ; GW-BASIC's EVAL: its unary signs are
+        beq     @sign           ; taken here, not by FRM_ELEMENT (whose
+        cmp     #TOKEN_MINUS    ; MIN and NOT carry on in FRMEVL's frame)
+        beq     cat_mismatch    ; -"Y" is a Type mismatch (owner decision)
+        cmp     #TOKEN_NOT      ; NOT gives a number
+        beq     cat_mismatch
+        stz     VALTYP
+        jsr     CHRGOT
+        jsr     FRM_ELEMENT_GOT
         jsr     CHKSTR
         pla
         sta     STRNG1
@@ -449,6 +458,9 @@ L3454:
         jsr     FRETMP
         jsr     PUTNEW
         jmp     FRMEVL2
+cat_mismatch:
+        ldx     #ERR_BADTYPE
+        jmp     ERROR
 
 ; ----------------------------------------------------------------------------
 ; GET STRING DESCRIPTOR POINTED AT BY (STRNG1)
@@ -763,6 +775,11 @@ L35C4:
         lda     DEST+1
         sta     val_end+1
         jsr     CHRGOT
+.if DIALECT = 5
+        ldx     #FM_VAL|FM_D
+.else
+        ldx     #FM_VAL
+.endif
         jsr     FIN
         lda     val_byte
         sta     (val_end)

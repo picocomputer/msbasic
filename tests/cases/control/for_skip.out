@@ -1,0 +1,21 @@
+BODY 5 
+AFTER 6 
+ 20            18 
+DONE 21  19 
+BODY K
+AFTER K 0 
+IN L
+M 1 
+M 2 
+AFTER L 4  3 
+BODY N
+AFTER N 1.75 
+P
+AFTER P 4 
+ONCE Q 1 
+AFTER Q 2 
+STEP 0 A 4  1 
+STEP 0 B 1  2 
+STEP 0 C 4  3 
+STEP 0 D 4  3 
+OK

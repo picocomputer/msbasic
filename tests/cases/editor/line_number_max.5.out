@@ -24,22 +24,22 @@ LAST LINE
 Ok
 LAST LINE
 Ok
-Syntax error
+Undefined line number
 Ok
 LAST LINE
 Ok
-Syntax error
+Undefined line number
 Ok
-Syntax error
+Undefined line number
 Ok
 10 GOTO 65529
 20 GOSUB 65529
 30 ON 1 GOTO 65529
 40 ON 1 GOSUB 65529
 Ok
-Syntax error in 50
+Undefined line number in 50
 Ok
-Syntax error in 60
+Undefined line number in 60
 Ok
-Syntax error in 80
+Undefined line number in 80
 Ok

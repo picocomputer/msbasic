@@ -5,18 +5,30 @@
 ; ----------------------------------------------------------------------------
 ; Entered as after CHRGET. Takes the digits of a line number, or a
 ; LINCON's binary number (the cruncher's), and returns A and the flags
-; from CHRGET after it. X and Y are changed.
+; from CHRGET after it. X and Y are changed. A number past 65529 is a
+; Syntax error (GW-BASIC's LINGET), but in dialect 5 LINTGT, for a line
+; a statement goes to (GOTO, and so GOSUB, RUN n, THEN n, ELSE n and ON
+; n GOTO's chosen line; RESTORE n; ON ERROR GOTO n), makes it Undefined
+; line number, as GW-BASIC 3.23 has it. (Dialect 5's cruncher splits
+; such a number where it would pass 65529, program.s @linum, so there
+; it comes only from digits kept as typed.)
+.if DIALECT = 5
+LINTGT:
+        ldx     #ERR_UNDEFSTAT
+        .byte   $2C             ; skips the ldx
+.else
+LINTGT  := LINGET
+.endif
 LINGET:
+.if DIALECT = 5
+        ldx     #ERR_SYNTAX
+        stx     linget_err
+.endif
         bcs     linget_nd
 LINGET0:
-        ldx     #$00              ; sets Z=1 in addition to zeroing
-        stx     LINNUM            ; LINNUM/LINNUM+1; the Z=1 is
-        stx     LINNUM+1          ; load-bearing — see program.s:497
-                                  ; `bne L2520` after the second
-                                  ; LINGET in the LIST n1-n2 path,
-                                  ; which trips on syntax-error inputs
-                                  ; like "LIST 10-X" if Z isn't forced
-                                  ; here.
+        ldx     #$00
+        stx     LINNUM
+        stx     LINNUM+1
 L28BE:
         bcs     L28B7
         sbc     #$2F
@@ -25,10 +37,10 @@ L28BE:
         sta     INDEX           ; 4.0 manual; GW-BASIC's LINGET): no
         cmp     #>6553          ; more digits after 6553
         bcc     :+
-        jne     SYNERR
+        bne     linget_big
         lda     LINNUM
         cmp     #<6553
-        jcs     SYNERR
+        bcs     linget_big
 :       lda     LINNUM
         asl     a
         rol     INDEX
@@ -49,6 +61,15 @@ L28BE:
 L28EC:
         jsr     CHRGET
         jmp     L28BE
+linget_big:
+.if DIALECT = 5
+        ldx     linget_err
+        jmp     ERROR
+linget_err:
+        .byte   ERR_SYNTAX
+.else
+        jmp     SYNERR
+.endif
 linget_nd:
         cmp     #LINCON
         beq     :+

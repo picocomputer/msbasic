@@ -90,7 +90,11 @@ them. An error in a typed program line, such as a line number that is
 too big, is trapped too, with `ERL` 65535; `RESUME` then ends at the
 prompt. Typing the number of a line that does not exist is "Undefined
 line number". Only errors BASIC can raise have words; `ERROR n` for any
-other number prints "Unprintable error".
+other number prints "Unprintable error". `RESUME` outside a handler
+first turns the trap off, as GW-BASIC 3.23 does, so its "RESUME without
+error" is never trapped and later errors are not either. In dialect 5 an
+untrapped Syntax error (`ERROR 2` too) leaves `ERR` 0 once it is
+reported, as GW-BASIC 3.23 does; `ERL` keeps its line.
 
 In dialect 5, as in GW-BASIC, division by zero and overflow are trapped
 when `ON ERROR` is set; otherwise BASIC prints the message, uses the
@@ -107,8 +111,9 @@ file numbers, `POKE` and `PEEK`), dialect 4 drops the fraction downwards, as
 away from zero, as GW-BASIC does (`A%=2.5` is 3). Outside -32768 to
 32767 an assignment or `CINT` is "Overflow" in both; dialect 5 gives
 "Overflow" there everywhere, dialect 4 "Illegal function call" where the
-Altair manual says so. `POKE` and `PEEK` take a negative address as
-65536 plus it.
+Altair manual says so. `MKI$` and an `OPEN` record length round in
+both dialects, as file I/O is the same in both. `POKE` and `PEEK` take
+a negative address as 65536 plus it.
 
 ## Language
 
@@ -121,17 +126,81 @@ Both dialects have the Altair BASIC 4.x Extended language: the `!` and
 stand before `THEN`), integer `FOR` variables, brackets around array
 subscripts (`A[2]` is `A(2)`), `SWAP`, `ERASE`, `TRON`
 and `TROFF`, `DEF FN` with any number of parameters (none, too) of any
-type, `RESTORE <line>`, and `CLEAR` with arguments, which are ignored.
-`DEFDBL`, `#` and `D` exponents wait for double precision (a Syntax
-error until then). A `%` after a number in the program, in `DATA` or in
-`VAL`'s string is stepped over and changes nothing, as GW-BASIC and
-PC-BASIC do: `12%` is 12, `12.5%` is the single 12.5, and `40000%` is
-40000, not an Overflow; `1E2%` is 100. The program keeps the `%` as
-typed, so `LIST` shows it.
+type, `RESTORE <line>`, and `CLEAR` with arguments, which are ignored
+(dialect 5 checks them as GW-BASIC 3.23 does: `CLEAR [n][,[m][,k]]`, `n`
+0 to 32767, `m` and `k` 1 to 65535, else "Illegal function call" or
+"Overflow"; a comma with nothing after it is a Syntax error; the files
+are closed first, even when an argument is wrong). `DEFDBL`, `#` and a
+`D` exponent in the program wait for double precision (a Syntax error
+until then). `E` or `e` is an exponent wherever a number is read, and
+`D` or `d` too in dialect 5's `VAL` and `READ`, and in `INPUT #` and
+keyboard `INPUT` in both dialects (`VAL("2d2")` is 200), as GW-BASIC
+3.23 does. A `%` or `!` after a number with no exponent is stepped over
+and changes nothing, as GW-BASIC does: `12%` is 12, `12.5%` is the
+single 12.5, and `40000%` is 40000, not an Overflow. After an exponent
+it ends the number: `1E2%` is 100 and then a Syntax error in the program
+and in `DATA`, where `VAL` and `INPUT #` read 100. The program keeps the
+`%` as typed, so `LIST` shows it.
+
+Constants are checked when a line goes in (typed or loaded), as GW-BASIC
+3.23 converts them then: an `&H`, `&O` or `&` constant over 16 bits is
+"Overflow", and a bad octal digit (`&O8`, `&8`) "Syntax error", and the
+line does not go in (a `LOAD` stops there). In dialect 5 a decimal
+constant too big for a number (`1E39`) is GW-BASIC 3.23's overflow when
+the line goes in: "Overflow" is printed (`ERR` stays as it was) and the
+line goes in with the largest number in its place, so `10 PRINT -1E39`
+lists as `10 PRINT -1.70141E+38` and runs with no message; with `ON
+ERROR` set it is error 6, trapped with `ERL` 65535, and the line does
+not go in. In dialect 4 the constant stays as typed and is an error when
+it runs. Dialect 5 keeps the case of `DATA`'s items as typed, as GW-BASIC
+does (`DATA abc` reads `abc`).
 
 Integer `\` and `MOD` by zero are like `/`: an error
 in dialect 4; in dialect 5, "Division by zero" and the largest number,
 as GW-BASIC's.
+
+Arithmetic follows GW-BASIC 3.23 in both dialects. `X^Y` with a whole
+`Y` of -32767 to 32767 is worked out by multiplying, so `N^2` is `N*N`
+and `2^23` is 8388608 exactly; other powers are `EXP(LOG(X)*Y)`. A
+negative `X` with a `Y` that is not whole, or of 2^24 or more, is
+"Illegal function call". `LOG(1)` is exactly 0. `SIN`, `COS` and `TAN`
+reduce their argument with a 56-bit 2*PI, so `SIN(1E5)` is the sine of
+100000 itself and `COS` of the single nearest PI/2 is about -4.37E-08,
+not 0. A number of up to seven digits with a fraction, down to an
+exponent of about E-10, is read to the single nearest it (`3.141593` is
+3141593/1E6, rounded once). Numbers below that, numbers of more digits
+and numbers with a large positive exponent may still be one or two units
+off in the last bit;
+GW-BASIC 3.23 reads them all to the nearest single.
+
+`FOR` and `NEXT` follow the dialect. Dialect 4 works as the Microsoft
+releases before 5.0 did: the variable takes its start value, the body
+runs at least once (the limit is tested at `NEXT`), and a `NEXT` closes
+the loop of its variable wherever it stands. Dialect 5 works as
+GW-BASIC 3.23 (and BASIC-80 5.0): `FOR` first looks ahead in the program
+text, from the `FOR` to the end of the program, for its `NEXT`, counting
+the `FOR`s and `NEXT`s on the way (each name of `NEXT A,B` counts) and
+passing over strings, `REM`, `'` and `DATA`; a `NEXT` after `THEN` or
+`ELSE` counts. With none it is "FOR Without NEXT" (error 26) in the
+`FOR`'s line; when the `NEXT` found names another variable, it is "NEXT
+without FOR" in the `NEXT`'s line; either way the variable is not
+changed. A start past the limit skips the body and goes on after that
+`NEXT`, the variable keeping its start value (`FOR I=5 TO 1` leaves `I`
+5). Only that `NEXT` runs the loop: any other, even of the same
+variable, is "NEXT without FOR", and a `NEXT` before the `FOR`, reached
+by `GOTO`, does not count. A `FOR` run again replaces only its own open
+loop, so a `FOR I` inside a `FOR I` loop is a loop of its own. `STEP 0`
+loops for ever, even from past the limit. `NEXT A,` with no name after
+the comma is "NEXT without FOR".
+
+Dialect 5 also has these of GW-BASIC 3.23: `RETURN line` ends the
+`GOSUB` as `RETURN` does, then goes to the line (in the `RETURN`'s
+line, "Undefined line number" if there is none, and the `GOSUB` stays
+ended); `GOTO` or `GOSUB` with no line number after it, or an `ON ...
+GOTO`/`GOSUB` whose chosen place has none (`ON 2 GOTO 10,`), is a Syntax
+error, where dialect 4 reads line 0 ("Undefined line number"); and in
+`IF c GOTO`, a `GOTO` not followed by a line number is taken as `THEN`
+(`IF A GOTO PRINT "YES"`).
 
 The functions `FIX`, `CSNG`, `INSTR([I,]X$,Y$)`, `STRING$(I,J)` and
 `STRING$(I,X$)`, `SPACE$`, `HEX$` and `OCT$` are as the Altair manual
@@ -139,7 +208,12 @@ describes them, and `RND` alone is `RND(1)` in both dialects. `INSTR`'s
 `I` of 0 is "Illegal function call" in both dialects, as in GW-BASIC:
 strings count from 1. `HEX$` and `OCT$` take
 -32768 to 65535 and show a negative number as its 16-bit two's
-complement. `VAL` reads `&H`, `&O` and `&` constants. The statement
+complement. `VAL` reads `&H`, `&O` and `&` constants; it skips tabs
+and line feeds as it skips spaces, and a number ended by `CHR$(28)`,
+`CHR$(29)` or `CHR$(31)` is 0, as GW-BASIC 3.23's. `ABS`, `INT`
+and unary minus of a string are "Type mismatch" in both dialects
+(GW-BASIC 3.23 passes the string through: `-"A"+"B"` is `"AB"` there).
+The statement
 `MID$(A$,I[,J])=B$` puts `B$` over `A$` from character `I`, `A$` keeping
 its length; a string that still lives in the program text (`A$="HELLO"`)
 is copied first, so the program is never changed.
@@ -155,13 +229,18 @@ Ctrl-C breaks a `WAIT`.
 
 ## Printing
 
-`PRINT` follows the release in each dialect. Commas move to zones 14
-columns wide; past the last zone that fits the line, a comma starts a
-new line. An item that would run past the right edge starts a new line
-first. The width comes from the screen mode (80, or 40 in the 320-wide
-modes); output to a file has no width. Dialect 4's `TAB` counts from 0
-and does nothing once the line is past it, and `POS` counts from 0;
-dialect 5's `TAB` and `POS` count from 1 as GW-BASIC's do, a `TAB` to a
+`PRINT` follows the release in each dialect. A number is printed with a
+space after it (a sign or space before it), also when a comma follows.
+Dialect 5 prints a number below .1 as a plain decimal when the places
+after the point are no more than the 6 digits a number has (`.000001`,
+`.000123`) and in E form past that (`1E-07`, `1.234E-04`), as GW-BASIC
+does with its 7; dialect 4 uses E form below .01 (`1E-03`). Commas move
+to zones 14 columns wide; past the last zone that fits the line, a comma
+starts a new line. An item that would run past the right edge starts a
+new line first. The width comes from the screen mode (80, or 40 in the
+320-wide modes); output to a file has no width. Dialect 4's `TAB`
+counts from 0 and does nothing once the line is past it, and `POS`
+counts from 0; dialect 5's `TAB` and `POS` count from 1 as GW-BASIC's do, a `TAB` to a
 column already passed goes there on the next line, and `TAB` and `SPC`
 take their argument modulo the width. `FRE` is never negative; `FRE` of a
 string collects the garbage first, `FRE(0)` does not.
@@ -172,11 +251,15 @@ fields in both dialects: `!` and `\ \` for strings; `#`, `.`, a leading
 numbers; `%` before a number too wide for its field. Dialect 5 adds
 BASIC-80 5.0's `&` (the whole string) and `_` (the next character as it
 is); in dialect 4 those are ordinary characters. A field shows at most
-the 6 digits a number has; places past them are 0. A sign is never
-dropped: in a `^^^^` field with no `+` or `-`, one place before the point
-is kept for a minus sign, unless the field has a `$`, as in PC-BASIC
-(`PRINT USING "#.##^^^^";-12345` prints `-.12E+05`). A number that still
-does not fit gets the `%`.
+the 6 digits a number has; places past them are 0. Numbers are laid out
+as GW-BASIC 3.23 lays them out, its 7-digit limits being 6 here: where
+the digits fill a `^^^^` field (or a `$` field) up to that limit, a
+leading `+` or `$` with no place left is not printed (`PRINT USING
+"+.######^^^^";5` prints `0.500000E+01`, `"+$$#.#";12345` prints
+`%$12345.0`). A minus sign is never dropped, where GW-BASIC drops it: the
+number keeps it and, too wide, gets the `%` (`".######^^^^";-5` prints
+`%-.500000E+01`, `"$$#.##";-12345` prints `%-$12345.00`, and
+`"#";-1E16` prints `%-1E+16`). A number that does not fit gets the `%`.
 
 The column that `POS`, `TAB` and the commas count goes back to 0 at a
 carriage return, on to the next multiple of 8 at a tab, `CHR$(9)`, and
@@ -197,33 +280,36 @@ A bad reply never stops the program; it is asked for again. A number
 too big for a float in a reply, or one outside -32768 to 32767 for an
 integer variable (40000 for `A%`, where GW-BASIC stops), is "Overflow"
 (dialect 4: `OVERFLOW`) then "?Redo from start", or is trapped when `ON
-ERROR` is set, again with nothing assigned, and a bad `&H` or `&O`
-constant (`&H1G`, `&O9`) is "?Redo from start". A number in a reply is
-read as one in a program, except that a `%` after it is a bad number:
-`12%` is asked for again, as PC-BASIC does. A bad number is caught
-before an integer's range, so `40000%` for `A%` is only "?Redo from
-start". A fraction for an integer variable is converted as the
-dialect's `CINT` does: 2.7 is 2 in dialect 4 and 3 in dialect 5.
-`LINE INPUT;` (the cursor stays on the line after Enter) and a comma
-after `LINE INPUT`'s prompt are dialect 5's (BASIC-80 5.0, GW-BASIC);
-dialect 4 has `LINE INPUT ["prompt";] v$`, as the Altair manual does.
+ERROR` is set, again with nothing assigned. An `&H` or `&O` reply over
+16 bits is "Overflow" and asked for again even with `ON ERROR` set, as
+GW-BASIC 3.23 has it; a bad `&H` or `&O` constant (`&H1G`, `&O9`) is
+"?Redo from start". A number in a reply is read as in `DATA`, with `D`
+exponents too: `12%` is 12, `40000%` for `A%` is "Overflow", and `1E2%`
+is asked for again. A fraction for an integer variable is converted as
+the dialect's `CINT` does: 2.7 is 2 in dialect 4 and 3 in dialect 5.
+`INPUT [;]["prompt"{;|,}] variables` has BASIC-80 5.0's forms in both
+dialects: a `;` after the prompt prints `? ` after it, a `,` prints
+nothing, and a `;` straight after `INPUT` leaves the cursor on the line
+after Enter. `LINE INPUT;` and a comma after `LINE INPUT`'s prompt are
+dialect 5's (BASIC-80 5.0, GW-BASIC); dialect 4 has `LINE INPUT
+["prompt";] v$`, as the Altair manual does.
 
 ## File I/O
 
-Files work as in Microsoft's disk BASICs: Altair Disk BASIC 4.x in
-dialect 4, GW-BASIC in dialect 5. File numbers are 1 to 15 and the `#`
-is optional. Names go to the OS unchanged, so devices such as `TTY:`
+Files work as in GW-BASIC 3.23, the same in both dialects. File numbers
+are 1 to 15 and the `#` is optional. Names go to the OS unchanged, so devices such as `TTY:`
 (raw keys, no echo) and `CON:` (the line editor) open like files, and
 paths such as `MSC0:/dir/name` work.
 
 ```basic
 OPEN mode$, [#]n, name$ [, reclen]      : mode O, I, A (append) or R
 OPEN name$ [FOR INPUT|OUTPUT|APPEND|RANDOM] AS [#]n [LEN=reclen]
-                                        : dialect 5 only; no FOR is RANDOM
+                                        : no FOR is RANDOM
 CLOSE [[#]n [, [#]n ...]]               : no number closes every file
 RESET                                   : closes every file
 PRINT #n, list                          : as PRINT, with the file's own column
-WRITE [#n,] list                        : dialect 5: commas, strings in quotes
+WRITE [#n,] list                        : commas, strings in quotes; dialect 4
+                                          has WRITE # only
 INPUT #n, variables                     : items as GW-BASIC reads them
 LINE INPUT [;]["prompt";] v$            : a whole line from the keyboard
 LINE INPUT #n, v$                       : a whole line from a file
@@ -235,20 +321,19 @@ MKI$(n)  MKS$(n)  CVI(s$)  CVS(s$)      : numbers as 2 or 4 bytes
 ```
 
 Files are written with LF line ends; LF, CR or CR LF end a line when
-reading. Reading past the end is "Input past end". In dialect 5, as in
-GW-BASIC, `INPUT #` reads a blank line, or a line end straight after a
-comma, as an empty item (0 or ""); dialect 4 skips line ends before an
-item, as the Altair manual says.
+reading. Reading past the end is "Input past end". As in GW-BASIC,
+`INPUT #` reads a blank line, or a line end straight after a comma, as
+an empty item (0 or "").
 `MKD$` and `CVD` are reserved for double precision and are a Syntax
 error until it comes. `EOF` on a device is
-true when nothing is waiting. `LOC` works as in GW-BASIC, in both
-dialects: an integer (past 32767 it wraps to negative numbers) counting
-the 128-byte blocks GW-BASIC would have read or written since the open.
-Opening for input reads the first block, so `LOC` is 1 at once, even
-for an empty file, and a block is read when BASIC first looks at a byte
-in it (`EOF` looks at the next byte). Output writes a block when the
-first byte past it comes, so `LOC` is 0 until the 129th byte; append
-counts from the block the file ends in. `LOF` is the length in bytes
+true when nothing is waiting, and `EOF(0)` is 0. `LOC` works as in
+GW-BASIC: an integer (past 32767 it wraps to negative numbers) counting
+128-byte blocks since the open. Opening for input reads the first
+block, so `LOC` is 1 at once, even for an empty file, and a block is
+read when BASIC first looks at a byte in it (`EOF` looks at the next
+byte). For output and append `LOC` is the bytes written since the open
+divided by 128 (1 at the 128th byte), whatever the file's length was.
+`LOF` is the length in bytes
 (a double in GW-BASIC; here a single, as there is no double type yet).
 On a device `LOC` is 1 when a byte is waiting and `LOF` is 0. A read
 from a device waits for data, and Ctrl-C there is a Break.
@@ -259,8 +344,17 @@ dialect switch close every file; `STOP` and errors leave them open. A
 close the OS fails is reported as `CLOSE` reports it, after the rest
 are closed. OS
 errors are reported with GW-BASIC's numbers (53 File not found, 75
-Path/File access error, 68 Device Unavailable and so on), and `ON ERROR`
-traps them.
+Path/File access error, 76 Path not found and so on), and `ON ERROR`
+traps them. `OPEN` checks, in GW-BASIC 3.23's order: file number 0
+("Bad file number"), an empty name ("Bad file number"), a record length
+below 1 ("Illegal function call"), a file number above 15 ("Bad file
+number"), a record length above 255 ("Illegal function call"), then the
+file open already. A drive the OS doesn't have is "Path not found" and
+any other device it doesn't have "Bad file number"; a drive is a name
+of one letter or digit, `MSC0:` to `MSC9:`, `FS:` or `SAVE:`, as the
+Picocomputer's machines name them. A file to create in a directory that
+isn't there is "Path not found"; for input the OS can't tell a missing
+directory from a missing file, so both are "File not found".
 
 Random files work as in GW-BASIC. Each one open has a record buffer of
 its record length (default 128, 1 to 255), taken from the top of string
@@ -268,21 +362,26 @@ space when it opens and given back when it closes, so `FRE` drops by
 that much while it is open. `FIELD` points string variables into the buffer, `LSET` and
 `RSET` fill them in place, and `GET` and `PUT` move a record between the
 buffer and the file. Records are numbered from 1 to 16,777,215; a
-record number's fraction is dropped in dialect 4 (the Altair manual's
-integer expressions) and rounded in dialect 5 (GW-BASIC). A `GET`
+record number's fraction is dropped, as GW-BASIC does (`GET 1,.9` is
+"Bad record number"). `GET` or `PUT` with a file number that is not an
+open random file is "Bad file mode" (0 is "Bad file number"). A `GET`
 past the end of the file reads zeros where there is nothing; `PUT` past
 the end fills the gap with zeros. `EOF` is true when the last `GET`
-read a record that starts at or past the end of the file; a `PUT`
-leaves it as it was. `LOC` is the record last read or written (0
+read a record that is not wholly inside the file, a part of a record at
+the end too; a `PUT` leaves it as it was. `LOC` is the record last read or written (0
 before any), as an integer, so record 40000 gives -25536; it moves
 even when the `GET` or `PUT` then fails, as in GW-BASIC. A `LET` or `INPUT` into a fielded
 variable moves it out of the buffer, and closing the file empties the
 variables fielded into it. `MKI$` and `CVI` use two bytes, low byte
 first; `MKS$` and `CVS` use the 4-byte Microsoft Binary Format that
-GW-BASIC files hold. `MKI$` rounds in dialect 5 (GW-BASIC's `CINT`,
-"Overflow" outside -32768 to 32767) and drops the fraction downwards in
-dialect 4 ("Illegal function call" outside). `PRINT #`, `INPUT #`, `LINE INPUT #`
-and `WRITE #` on a random file are "Bad file mode".
+GW-BASIC files hold. `MKI$` rounds, as GW-BASIC's `CINT` does
+("Overflow" outside -32768 to 32767). `PRINT #` and `WRITE #` on a
+random file write into its record buffer, and `INPUT #` and `LINE INPUT
+#` read from it, at one position that `OPEN`, `GET` and `PUT` set to the
+buffer's start; going past the record is "FIELD overflow". `WRITE #`
+there adds spaces so its line end is the record's last byte, as
+GW-BASIC's does (when only the line end's byte is left, GW-BASIC's
+spaces run on and it is "FIELD overflow").
 
 On a device, `GET` waits for a record's worth of bytes and ignores the
 record number, so this reads one key as typed, with no echo, and Ctrl-C
@@ -316,10 +415,16 @@ for the terminal's width ends in `...`. The listing pages at `--More--`
 as `LIST` does. Hidden and system entries (on the emulator's own drive,
 names that start with `.`) are left out. No match is "File not
 found". The OS has one call that removes files and directories, so
-`KILL` of a directory and `RMDIR` of a file are "Path/File access
-error" before it is called. Otherwise `KILL`, `NAME`, `CHDIR`, `MKDIR`
-and `RMDIR` report what the OS reports, through the same table of OS
-errors as every other command.
+`KILL` of a directory is "File not found" and `RMDIR` of a file "Path
+not found" before it is called, as in GW-BASIC 3.23. Otherwise `KILL`,
+`NAME`, `CHDIR`, `MKDIR` and `RMDIR` report what the OS reports, through
+the same table of OS errors as every other command, with GW-BASIC
+3.23's numbers: an existing name or a directory not empty is
+"Path/File access error"; a directory that isn't there, for `CHDIR`,
+`MKDIR` and `RMDIR`, is "Path not found"; `NAME` to another drive is
+"Rename across disks", but from a drive that isn't there "Path not
+found", to one "Path/File access error", and from or to another device
+that isn't there "Bad file name".
 
 `LOAD` and `SAVE` operate on plain ASCII — the same byte stream `LIST` emits — so program files are interchangeable with anything that produces text:
 
@@ -333,7 +438,10 @@ LOAD "prog.bas"
 another. `LOAD` and `RUN "file"` close every open file; with `,R`
 (`LOAD "prog.bas",R` or `RUN "prog.bas",R`) the program runs and the
 files stay open, so it can go on reading or writing them. `SAVE
-"prog.bas",A` is accepted and writes the same text. Anything else after
+"prog.bas",A` is accepted and writes the same text; in dialect 5 it then
+goes back to the prompt, as `LIST` does, so in a program nothing after
+it runs (GW-BASIC 3.23 saves `,A` with `LIST`), while a plain `SAVE`
+goes on. Anything else after
 the name, `,P` included, is a Syntax error, and `SAVE` then makes no
 file. A file whose first line names another dialect can't be loaded
 with `,R`, nor merged: switching dialect starts a whole new BASIC, which
@@ -363,23 +471,30 @@ an ordinary line. In a program line their letters are ordinary text.
  - `RENUM [new][,[old][,increment]]` renumbers the lines from `old` (the
    first line if not given) as `new` (10), `new`+`increment` (10), and so
    on. The line numbers after `GOTO`, `GOSUB`, `THEN`, `ELSE`,
-   `RESTORE`, `RESUME`, `RUN`, `LIST`, `RETURN`, `ON ... GOTO`/`GOSUB`
-   lists and the number just after `ERL` and a comparison (`ERL=100`,
-   not `100=ERL`, and not the `1` of `ERL=100+1`) change with them;
+   `RESTORE`, `RESUME`, `RUN`, `LIST`, `RETURN` and in `ON ... GOTO`/`GOSUB`
+   lists change with them, and so does every number after `ERL` up to
+   the next name, keyword or `:`, through operators, brackets, commas
+   and strings, as GW-BASIC 3.23 does (`ERL=100`, `ERL+10`, both numbers
+   of `ERL=100+1`, but not `100=ERL`; in `ERL+1.5` the 1 and the 5 are
+   line numbers, and in `ERL+1E3` only the 1);
    `ON ERROR GOTO 0` (or `GO TO 0`) keeps its 0. A number that names no line is left as it is, with `Undefined
    line n in m`. Renumbering that would change the order of the lines or
    go past 65529 is an Illegal function call, before anything changes.
    Those line numbers are kept in the program as 2-byte numbers, as
    GW-BASIC keeps them, so `RENUM` changes them where they are: no line
    changes length and nothing moves. `LIST` and `SAVE` write them in
-   plain decimal, so `GOTO 0010` lists as `GOTO 10`; a number past 65529
-   or with a fraction stays as it was typed. A line that would list
+   plain decimal, so `GOTO 0010` lists as `GOTO 10`; a number with a
+   fraction (but not after `ERL`) stays as it was typed, and so does one
+   past 65529 in dialect 4 and after `ERL` (dialect 5 splits it: see
+   below). A line that would list
    longer than 255 characters once its line numbers gain digits is "Line
    buffer overflow", before anything changes (see Line length). A byte 14 (`CHR$(14)`)
    typed or read from a file is dropped from the line, even in a string,
    as the program uses that byte to mark a line number.
  - `DELETE n`, `DELETE n-m`, `DELETE -n` and `DELETE n-` remove lines. The
-   last line named must exist, else Illegal function call.
+   last line named must exist, else Illegal function call. `DELETE`
+   alone removes the whole program, as GW-BASIC 3.23 does (with no
+   program, Illegal function call).
  - `.` is the current line in `LIST`, `DELETE`, `AUTO` and `RENUM`: the
    last line typed or listed, or where an error stopped the program.
  - `CONT` goes on after `STOP`, `END` or `CTRL-C`. An error in a direct
@@ -388,6 +503,14 @@ an ordinary line. In a program line their letters are ordinary text.
    "Can't continue" (Altair BASIC); dialect 5 runs the failed statement
    again (GW-BASIC).
  - `LIST n` lists line n alone, line 0 too.
+ - `LIST` goes back to the prompt when it is done, as GW-BASIC and the
+   6502 releases do: the rest of its line does not run, and from a
+   program the program ends and `CONT` can't continue. In dialect 5,
+   `LIST [range],file$` writes the listing to a file, as `SAVE` writes
+   it (`LIST ,"all.txt"`); a comma with nothing after it is "Missing
+   operand".
+ - A line whose text starts with a tab lists and saves with no space
+   after its number (`10<TAB>PRINT`), as GW-BASIC 3.23 does.
 
 `DELETE` and `MERGE` clear the variables, as entering a line does.
 `RENUM` keeps them, and open files, `FOR` and `GOSUB`, the `READ` place
@@ -416,10 +539,19 @@ before it in.
  - Type a line number then press `TAB` to recall that line into the editor for in-place editing.
  - Keywords and variable names may be entered in lower case; they are normalized for tokenization and listing.
  - Line numbers run from 0 to 65529, as in Altair BASIC 4.x and GW-BASIC.
+   A larger number is a Syntax error. In dialect 5 a line number after
+   `GOTO`, `GOSUB`, `THEN` and the others that keep one (see `RENUM`)
+   ends where its next digit would take it past 65529, as GW-BASIC 3.23
+   reads it, and the digits left are a line number of their own: `GOTO
+   65530` is `GOTO 6553` and then 0, which is never looked at, and
+   `GOTO 70000` goes to 7000. `LIST` shows them together, so `GOTO
+   1000000` (10000, then 00, which is 0) lists as `GOTO 100000`, as in
+   GW-BASIC. After `ERL` the number stays as typed.
  - One space after a line number is dropped and any more are kept, as
    GW-BASIC does, so an indented listing lists back as it was typed.
    A bell (`CHR$(7)`) inside a string or remark of a loaded line is kept.
  - `'` starts a remark at the end of a statement (`10 PRINT A 'TOTAL`), as `REM` does.
- - `GO TO` and `GO SUB` may be written with spaces.
+ - `GO TO` may be written with any number of spaces, and `GO SUB` with
+   one: more is a Syntax error when it runs, as GW-BASIC 3.23 has it.
  - `RND` is seeded with hardware entropy at cold start, so it produces a different sequence on each boot without needing a manual seed; `RND(-n)` starts a repeatable one.
  - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Type `RESET` at the monitor prompt to warm-start the interpreter while preserving program memory.

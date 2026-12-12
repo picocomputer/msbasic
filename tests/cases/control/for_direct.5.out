@@ -4,8 +4,9 @@ I= 4
 Ok
  1  2  2  4  3  6 
 Ok
+FOR Without NEXT
 Ok
 NEXT ON OWN LINE
 Ok
-Syntax error
+NEXT without FOR
 Ok

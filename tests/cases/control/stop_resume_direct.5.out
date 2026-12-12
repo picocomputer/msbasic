@@ -1,8 +1,7 @@
 I= 1 
 Break in 20
 Ok
-I= 2 
-Break in 20
+NEXT without FOR
 Ok
 Ok
 AT 60 X= 7 

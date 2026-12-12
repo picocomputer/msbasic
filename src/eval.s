@@ -2,8 +2,27 @@
 
 ; ----------------------------------------------------------------------------
 ; "NEXT" STATEMENT
+;
+; NEXT [name][,name]...: the FOR frame of the name (no name: the top
+; one) and the frames above it go; the step is added, and the loop goes
+; round again unless the limit is passed, else on to the next name.
+; Dialect 5, as GW-BASIC's NEXT (NEXT86.ASM): the frame must be one
+; whose NEXT is this one, at this place (for_scan), else NEXT without
+; FOR; FOR runs its NEXT first with for_first clear (next_at), which
+; puts the start value in the variable instead of adding the step. A ","
+; with no name after it is NEXT without FOR, as there.
 ; ----------------------------------------------------------------------------
 NEXT:
+.if DIALECT = 5
+        lda     #$80
+        sta     for_first
+next_at:                        ; TXTPTR at the NEXT's place
+        lda     TXTPTR
+        sta     next_txt
+        lda     TXTPTR+1
+        sta     next_txt+1
+        jsr     CHRGOT
+.endif
         bne     NEXT1
         ldy     #$00
         beq     NEXT2
@@ -14,12 +33,30 @@ NEXT2:
         sty     FORPNT+1
         jsr     GTFORPNT
         beq     NEXT3
+NEXT_NOFOR:
         ldx     #ERR_NOFOR
 GERR:
         jmp     ERROR
 NEXT3:
+.if DIALECT = 5
+        lda     STACK+FR_NEXT,x ; this loop's own NEXT? If not, the
+        cmp     next_txt        ; frames stay, as GW-BASIC's (NEXT86.ASM
+        bne     NEXT_NOFOR      ; 70-73: SAVSTK is not moved)
+        lda     STACK+FR_NEXT+1,x
+        cmp     next_txt+1
+        bne     NEXT_NOFOR
+.endif
         txs
         stx     SAVSTK          ; inner FOR frames are gone for good
+.if DIALECT = 5
+        bit     for_first
+        bmi     @step
+        lda     #<for_val       ; the first pass: the start value
+        ldy     #>for_val
+        jsr     LOAD_FAC_FROM_YA
+        bra     @set
+@step:
+.endif
         lda     FORPNT          ; STRNG2: the variable as a packed number
         sta     STRNG2
         lda     FORPNT+1
@@ -40,16 +77,16 @@ NEXT3:
 :       tsx
         txa
         clc
-        adc     #$04
+        adc     #FR_STEP
         ldy     #>STACK
         jsr     LOAD_FAC_FROM_YA
         tsx
-        lda     STACK+BYTES_FP+4,x
+        lda     STACK+FR_SIGN,x
         sta     FACSIGN
         lda     STRNG2
         ldy     STRNG2+1
         jsr     FADD
-        jsr     for_isint
+@set:   jsr     for_isint
         bmi     @int
         jsr     SETFOR
         bra     @cmp
@@ -66,27 +103,27 @@ NEXT3:
 @cmp:   tsx
         txa
         clc
-        adc     #BYTES_FP+5
+        adc     #FR_LIMIT
         sta     DEST
         ldy     #>STACK
         jsr     FCOMP2
         tsx
         sec
-        sbc     STACK+BYTES_FP+4,x
+        sbc     STACK+FR_SIGN,x
         beq     L2C22
-        lda     STACK+2*BYTES_FP+5,x
+        lda     STACK+FR_LINE,x
         sta     CURLIN
-        lda     STACK+2*BYTES_FP+6,x
+        lda     STACK+FR_LINE+1,x
         sta     CURLIN+1
-        lda     STACK+2*BYTES_FP+8,x
+        lda     STACK+FR_TEXT+1,x
         sta     TXTPTR
-        lda     STACK+2*BYTES_FP+7,x
+        lda     STACK+FR_TEXT,x
         sta     TXTPTR+1
 L2C1F:
         jmp     NEWSTT
 L2C22:
         txa
-        adc     #2*BYTES_FP+7
+        adc     #BYTES_PER_FRAME-1
         tax
         txs
         stx     SAVSTK          ; this FOR's frame is gone for good
@@ -94,7 +131,18 @@ L2C22:
         cmp     #$2C
         bne     L2C1F
         jsr     CHRGET
+.if DIALECT = 5
+        jeq     NEXT_NOFOR      ; NEXT I, with no name after
+        lda     #$80
+        sta     for_first
+        jsr     next_at
+.else
         jsr     NEXT1
+.endif
+
+.if DIALECT = 5
+next_txt:       .res    2       ; this NEXT's place
+.endif
 
 ; ----------------------------------------------------------------------------
 ; EVALUATE EXPRESSION, MAKE SURE IT IS NUMERIC
@@ -132,6 +180,24 @@ L2C43:
         ldx     #ERR_BADTYPE
 JERROR:
         jmp     ERROR
+SNTXERR:                        ; within reach of FRMEVL2's branches
+        jmp     SYNERR
+
+; The left operand of a relation may be a string; the CPRTYP bit made
+; from it (rel_type) is what RELOPS checks the right operand against.
+; VALTYP stays as it is until then, so an operator done before the
+; relation still sees a string (1--"A"<"B" and dialect 4's -"A"<"B" are
+; a Type mismatch, as GW-BASIC 3.23 has them). It used to be shifted to
+; $7F here, which every CHKNUM took for a number.
+rel_type:                       ; C = VALTYP is a string; A = X (CPRTYP)
+        lda     VALTYP
+        asl     a
+        txa
+        rts
+chk_left:                       ; the left operand of operator Y; A kept
+        cpy     #MATH_REL
+        bne     CHKNUM
+        rts
 
 ; ----------------------------------------------------------------------------
 ; EVALUATE THE EXPRESSION AT TXTPTR, LEAVING THE
@@ -194,7 +260,8 @@ FRM_PRECEDENCE_TEST:
         pla
         cmp     MATHTBL,y
         bcs     FRM_PERFORM1
-        jsr     CHKNUM
+chknum_left:
+        jsr     chk_left
 L2CA2:
         jsr     int_left
 L2CA3:
@@ -206,14 +273,17 @@ L2CA4:
         bpl     PREFNC
         tax
         beq     GOEX
+.if DIALECT = 5
+        jmp     perform_stacked
+.else
         bne     FRM_PERFORM2
+.endif
 
 ; ----------------------------------------------------------------------------
 ; FOUND ONE OR MORE RELATIONAL OPERATORS <,=,>
 ; ----------------------------------------------------------------------------
 FRM_RELATIONAL:
-        lsr     VALTYP
-        txa
+        jsr     rel_type        ; C = the left operand is a string
         rol     a
         ldx     TXTPTR
         bne     L2CBB
@@ -225,8 +295,13 @@ L2CBB:
         bne     FRM_PRECEDENCE_TEST
 PREFNC:
         cmp     MATHTBL,y
+.if DIALECT = 5
+        bcc     chknum_left     ; the left operand of the next operator
+        bcs     perform_stacked ; the right operand of the stacked one
+.else
         bcs     FRM_PERFORM2
         bcc     L2CA2
+.endif
 
 ; ----------------------------------------------------------------------------
 ; STACK THIS OPERATION AND CALL FRMEVL FOR
@@ -240,8 +315,6 @@ FRM_RECURSE:
         jsr     FRM_STACK1
         lda     CPRTYP
         jmp     FRMEVL1
-SNTXERR:
-        jmp     SYNERR
 
 ; ----------------------------------------------------------------------------
 ; STACK (FAC)
@@ -325,6 +398,18 @@ EXIT:
         lda     FAC
         rts
 
+.if DIALECT = 5
+; A unary op has been done (L2CA4, PREFNC) and its result is the right
+; operand of the stacked op. A relation takes a string; any other
+; operator, unary minus included, is a Type mismatch on one (-"A" is
+; one in both dialects, by owner decision).
+perform_stacked:
+        cmp     #$64
+        beq     FRM_PERFORM2
+        jsr     CHKNUM
+        bra     FRM_PERFORM2
+.endif
+
 ; ----------------------------------------------------------------------------
 ; GET ELEMENT IN EXPRESSION
 ;
@@ -336,12 +421,14 @@ FRM_ELEMENT:
         sta     VALTYP
 L2D31:
         jsr     CHRGET
-        bcs     L2D39
+FRM_ELEMENT_GOT:                ; entry with the first character got and
+        bcs     L2D39           ; VALTYP clear (CAT)
 L2D36:
+        ldx     #FM_PROG
         jsr     FIN
         jsr     CHRGOT          ; no D exponents without doubles: 1D2
         cmp     #'D'            ; is a Syntax error, not 1 and D2
-        beq     SNTXERR         ; (decision "Four dialects; number types").
+        beq     SYNERR          ; (decision "Four dialects; number types").
         rts                     ; The D builds read them in step 7.
 L2D39:
         beq     MOERR           ; the statement ends where an operand
@@ -351,6 +438,7 @@ L2D39:
         beq     L2D36
         cmp     #'&'            ; &H, &O, & constants
         bne     :+
+        ldx     #FM_PROG
         jmp     FIN
 :
         cmp     #TOKEN_MINUS

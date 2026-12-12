@@ -11,7 +11,7 @@ THEN
 Undefined line number
 Ok
 GOTO NON-NUMBER
-Undefined line number
+Syntax error
 Ok
 START
 Undefined line number in 20

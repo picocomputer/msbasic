@@ -3,7 +3,8 @@
 ; ------------------------------------------------------------
 ; chrout_fd — default CHROUT target.
 ;   Writes A to out_fd: the terminal, a file or device (PRINT #,
-;   WRITE #) or SAVE's file. Every write has one rule: -1 is an OS
+;   WRITE #) or SAVE's file; RB_FD is a random file's record buffer
+;   (rb_put, file.s). Every write has one rule: -1 is an OS
 ;   error (a full disk is ENOSPC, "Disk full"); 0 bytes taken means
 ;   busy (the tx queue of tty: or a device is full until it drains),
 ;   so try again, and a Ctrl-C while it waits is a Break.
@@ -13,6 +14,9 @@ chrout_fd:
         phx
         phy
         tay                       ; stash byte in Y; RIA_SPIN clobbers A/X, not Y
+        ldx out_fd
+        cpx #RB_FD                ; PRINT # or WRITE # to a random file:
+        beq @record               ; into its record buffer
 @write_fd:
         sty RIA_XSTACK
         lda out_fd
@@ -25,6 +29,12 @@ chrout_fd:
         cmp #1
         bcc @none
         tya                       ; A = original byte (PLY/PLX preserve it)
+        ply
+        plx
+        rts
+
+@record:
+        jsr rb_put                ; A kept
         ply
         plx
         rts
@@ -325,14 +335,13 @@ CHRIN:
         bra @wait
 
 @sigint:
-        ; Poke CTRL-C so the OS line editor releases with ^C notification.
-        lda #$03
-        sta RIA_XSTACK
-        lda #RIA_OP_RLN_POKE
-        sta RIA_OP
-        jsr RIA_SPIN
-
-        ; Drain con:
+        ; Drain con: up to the newline that ends its line. The first
+        ; read starts the line editor if none is running; a poked
+        ; Ctrl-C then ends it with ^C shown. The line comes only after
+        ; its echo has gone out, so one read is not enough: a line
+        ; read late would run as typed.
+        ldy #0                    ; Y: the Ctrl-C is poked
+@sdrain:
         lda #$FF
         sta RIA_XSTACK
         lda con_fd
@@ -340,11 +349,28 @@ CHRIN:
         lda #RIA_OP_READ_XSTACK
         sta RIA_OP
         jsr RIA_SPIN
+        tax
+        beq @spoke
+:       lda RIA_XSTACK
+        cmp #$0A
+        beq @sdone
+        dex
+        bne :-
+@spoke: tya
+        bne @sdrain
+        iny
+        lda #$03                  ; Ctrl-C ends the line editor's line
+        sta RIA_XSTACK
+        lda #RIA_OP_RLN_POKE
+        sta RIA_OP
+        jsr RIA_SPIN
+        bra @sdrain
+@sdone:
         ria_zxstack
 
         ; Return A=$03 as the cancel sentinel. Our INLIN matches it
         ; via `cmp #$03; beq @cancel`, resets its accumulator, and
-        ; exits with A=$03. INPUT (after jsr NXIN) checks A and
+        ; exits with A=$03. INPUT (after jsr INLIN) checks A and
         ; bails through `sec; jmp CONTROL_C_TYPED` to "?BREAK IN
         ; <line>" + RESTART. Distinct from blank Enter (A=$0D, empty
         ; INBUF → continue with "" / 0) — upstream conflates

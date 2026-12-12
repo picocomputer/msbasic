@@ -3,23 +3,109 @@
 ; ----------------------------------------------------------------------------
 ; "FOR" STATEMENT
 ;
-; FOR PUSHES 16 BYTES ON THE STACK:
-; 2 -- TXTPTR
-; 2 -- LINE NUMBER
-; 4 -- INITIAL (CURRENT)  FOR VARIABLE VALUE
-; 1 -- STEP SIGN
-; 4 -- STEP VALUE
-; 2 -- ADDRESS OF FOR VARIABLE IN VARTAB
+; FOR PUSHES A FRAME ON THE STACK (FR_x IN defines.s), FROM THE TOP:
 ; 1 -- FOR TOKEN
+; 2 -- ADDRESS OF FOR VARIABLE IN VARTAB
+; 4 -- STEP VALUE
+; 1 -- STEP SIGN
+; 4 -- LIMIT
+; 2 -- LINE NUMBER
+; 2 -- TXTPTR AT THE END OF THE FOR STATEMENT
+; 2 -- DIALECT 5: WHERE THE MATCHING NEXT IS
+;
+; Dialect 4, as the Microsoft releases before 5.0: the variable gets its
+; start value, a frame for the same variable goes with all above it, and
+; the body runs at least once; NEXT finds a frame by its variable.
+;
+; Dialect 5, as GW-BASIC's FOR (GWMAIN.ASM 1444-1610) and BASIC-80 5.0:
+; the start value is kept aside (for_val), and only a frame of this same
+; FOR statement goes. After TO and STEP, FOR looks ahead in the text for
+; its NEXT (for_scan): none is FOR Without NEXT. It then runs that NEXT
+; as its first pass (next_at with for_first set): the NEXT must be one
+; for this loop, else NEXT without FOR in the NEXT's line, and the
+; variable gets its start value; a start past the limit goes on after
+; the NEXT with the body never run. The frame keeps where the NEXT is,
+; and no other NEXT runs the loop.
 ; ----------------------------------------------------------------------------
 FOR:
         lda     #$80
         sta     SUBFLG
+.if DIALECT = 5
+        jsr     PTRGET
+        sta     FORPNT
+        sty     FORPNT+1
+        lda     #TOKEN_EQUAL
+        jsr     SYNCHR
+        lda     VALTYP          ; the start value must have the
+        pha                     ; variable's type, as for LET
+        jsr     FRMEVL
+        pla
+        rol     a
+        jsr     CHKVAL
+        jsr     for_int         ; an integer variable: CINT, Overflow
+        ldx     #<for_val
+        ldy     #>for_val
+        jsr     STORE_FAC_AT_YX_ROUNDED
+        jsr     DATAN           ; the FOR statement's end
+        clc
+        tya
+        adc     TXTPTR
+        sta     for_end
+        lda     TXTPTR+1
+        adc     #$00
+        sta     for_end+1
+        ; A frame of this FOR statement goes, with all above it, so a
+        ; FOR run again by GOTO does not grow the stack (GW-BASIC's
+        ; LPFORM); a frame of another FOR of the same variable stays.
+        tsx
+        inx                     ; over FOR's return to NEWSTT
+        inx
+        txa
+@frame: tax
+        lda     STACK+1,x
+        cmp     #TOKEN_FOR
+        bne     @none
+        lda     STACK+FR_VAR,x
+        cmp     FORPNT
+        bne     @next
+        lda     STACK+FR_VAR+1,x
+        cmp     FORPNT+1
+        bne     @next
+        lda     STACK+FR_TEXT+1,x
+        cmp     for_end
+        bne     @next
+        lda     STACK+FR_TEXT,x
+        cmp     for_end+1
+        bne     @next
+        txa                     ; this FOR's own frame: it goes
+        clc
+        adc     #BYTES_PER_FRAME
+        tax
+        bra     @drop
+@next:  txa
+        clc
+        adc     #BYTES_PER_FRAME
+        bne     @frame
+@none:  tsx                     ; nothing goes but the return
+        inx
+        inx
+@drop:  txs
+        stx     SAVSTK          ; a trap must not bring them back (GW-
+                                ; BASIC's FOR updates SAVSTK the same)
+        lda     #BYTES_PER_FRAME / 2
+        jsr     CHKMEM
+        pha                     ; room for the NEXT's place
+        pha
+        lda     for_end
+        pha
+        lda     for_end+1
+        pha
+.else
         jsr     LET
         jsr     GTFORPNT
         bne     L2619
         txa
-        adc     #(2 * BYTES_FP + 5)
+        adc     #(BYTES_PER_FRAME - 3)
         tax
         txs
 L2619:
@@ -28,7 +114,7 @@ L2619:
         tsx                     ; FOR has dropped the frames it ended:
         stx     SAVSTK          ; a trap must not bring them back (GW-
                                 ; BASIC's FOR updates SAVSTK the same)
-        lda     #(BYTES_FP + 4)
+        lda     #BYTES_PER_FRAME / 2
         jsr     CHKMEM
         jsr     DATAN
         clc
@@ -38,6 +124,7 @@ L2619:
         lda     TXTPTR+1
         adc     #$00
         pha
+.endif
         lda     CURLIN+1
         pha
         lda     CURLIN
@@ -72,6 +159,11 @@ STEP:
         jsr     for_int
 L2665:
         jsr     SIGN
+.if DIALECT = 5
+        bne     :+              ; STEP 0: sign 2, which NEXT's test never
+        lda     #$02            ; meets, so the loop never ends and the
+:                               ; body runs even from past the limit
+.endif                          ; (GW-BASIC's NT0STP, GWMAIN.ASM 1566-1584)
         jsr     FRM_STACK2
         lda     FORPNT+1
         pha
@@ -79,6 +171,9 @@ L2665:
         pha
         lda     #TOKEN_FOR
         pha
+.if DIALECT = 5
+        jmp     for_scan
+.endif
 
 ; ----------------------------------------------------------------------------
 ; PERFORM NEXT STATEMENT
@@ -198,7 +293,7 @@ PRGEND:
 ; ----------------------------------------------------------------------------
 RESTORE:
         beq     RESTORE_ALL
-        jsr     LINGET
+        jsr     LINTGT
         jsr     FNDLIN
         jcc     UNDERR
         lda     LOWTR           ; C=1: the byte before the line
@@ -277,8 +372,9 @@ RET1:
         rts
 
 ; ----------------------------------------------------------------------------
-; GO TO AND GO SUB, WITH ANY SPACES BETWEEN (DECISION 101; GW-BASIC'S
-; CRUNCHER TAKES THEM SO, GWMAIN.ASM 1043-1060). TXTPTR IS AT A GO TOKEN.
+; GO TO WITH ANY SPACES BETWEEN, GO SUB WITH ONE (DECISION 101; GW-BASIC
+; 3.23 TAKES THEM SO: GO  SUB IS A SYNTAX ERROR WHEN IT RUNS). TXTPTR IS
+; AT A GO TOKEN.
 ; go_peek: A = TOKEN_GOTO, Y = THE TO TOKEN'S OFFSET, OR A = TOKEN_GOSUB,
 ; Y = THE B'S OFFSET; TXTPTR STAYS. go_word: THE SAME, WITH TXTPTR MOVED
 ; THERE, SO THE NEXT CHRGET READS WHAT FOLLOWS, AND C=1. ANYTHING ELSE
@@ -299,6 +395,8 @@ go_peek:
         beq     :-
         cmp     #TOKEN_TO
         beq     @to
+        cpy     #$02            ; GO SUB takes one space, no more, as
+        jne     SYNERR          ; GW-BASIC 3.23 has it
         cmp     #'S'
         jne     SYNERR
         iny
@@ -340,3 +438,134 @@ for_isint:
 RTS_FI:
         rts
 
+
+.if DIALECT = 5
+; ----------------------------------------------------------------------------
+; FOR'S LOOK FOR ITS NEXT (GW-BASIC's NXTSCN, GWMAIN.ASM 3415-3520), AND
+; ITS FIRST PASS. The frame is pushed, less the NEXT's place; TXTPTR is
+; where the FOR statement ends, which must be there. From there to the
+; end of the program, statement by statement: a FOR counts one more, a
+; NEXT one less, and each name after the first in NEXT a,b one less
+; again; the NEXT or the name that brings the count to 0 is this FOR's.
+; A statement starts after ":", at a line's start, and after THEN and
+; ELSE, so IF ... THEN NEXT counts; strings, REM, ' and DATA are passed
+; over, as are a line number's 2 bytes (LINCON) and a function's second
+; byte. The names in a NEXT passed over are read as names (PTRGET), and
+; an error in them, or a missing comma, is in the NEXT's line. No NEXT
+; is FOR Without NEXT, in the FOR's line, with the variable untouched.
+; The look is by text only: a NEXT before the FOR, reached by GOTO,
+; does not count.
+; ----------------------------------------------------------------------------
+for_scan:
+        jsr     CHRGOT
+        jne     SYNERR          ; the FOR statement must end here
+        lda     CURLIN
+        sta     for_lin
+        lda     CURLIN+1
+        sta     for_lin+1
+        lda     #$01
+        sta     for_depth
+@term:  lda     (TXTPTR)        ; at a ":" or a line's end
+        bne     @stmt
+        ldy     #$02            ; the next line's link: 0, the end
+        lda     (TXTPTR),y
+        dey
+        ora     (TXTPTR),y
+        bne     :+
+        ldx     #ERR_NONEXT
+        jmp     ERROR
+:       ldy     #$03
+        lda     (TXTPTR),y
+        sta     for_lin
+        iny
+        lda     (TXTPTR),y
+        sta     for_lin+1
+        jsr     ADDON           ; at the number's last byte
+@stmt:  jsr     CHRGET          ; a statement's first byte
+        beq     @term
+        cmp     #TOKEN_ELSE
+        beq     @stmt
+        cmp     #TOKEN_REM
+        beq     @rem
+        cmp     #TOKEN_SQUOTE
+        beq     @rem
+        cmp     #TOKEN_DATA
+        beq     @data
+        cmp     #TOKEN_NEXT
+        beq     @next
+        cmp     #TOKEN_FOR
+        bne     @in
+        inc     for_depth
+@skip:  jsr     CHRGET          ; on through the statement
+        beq     @term
+@in:    cmp     #TOKEN_THEN
+        beq     @stmt
+        cmp     #TOKEN_ELSE
+        beq     @stmt
+        cmp     #'"'
+        beq     @quote
+        ldy     #$02
+        cmp     #LINCON
+        beq     @over
+        dey
+        cmp     #$FF
+        bne     @skip
+@over:  jsr     ADDON
+        bra     @skip
+@quote: jsr     CHRGET          ; to the closing quote or the line's end
+        cmp     #'"'
+        beq     @skip
+        cmp     #$00
+        bne     @quote
+        bra     @term
+@rem:   jsr     REM             ; to the line's end
+        bra     @term
+@data:  jsr     DATA            ; to the ":" or the line's end
+        bra     @term
+@next:  jsr     CHRGET          ; past NEXT: its first name, or the end
+@name:  dec     for_depth
+        beq     @found
+        jsr     CHRGOT          ; a bare NEXT, or nothing after the ",":
+        jeq     @term           ; the NEXT ends
+        lda     CURLIN+1        ; a name passed over: an error in it is
+        pha                     ; in the NEXT's line
+        lda     CURLIN
+        pha
+        lda     for_lin
+        sta     CURLIN
+        lda     for_lin+1
+        sta     CURLIN+1
+        jsr     PTRGET
+        ldx     #$00
+        jsr     CHRGOT
+        beq     :+              ; the NEXT ends: X = 0
+        jsr     CHKCOM          ; else a "," and another name: X = 1
+        ldx     #$01
+:       pla
+        sta     CURLIN
+        pla
+        sta     CURLIN+1
+        txa
+        bne     @name
+        jmp     @term
+@found: tsx                     ; TXTPTR is the NEXT's place
+        lda     TXTPTR
+        sta     STACK+FR_NEXT,x
+        lda     TXTPTR+1
+        sta     STACK+FR_NEXT+1,x
+        lda     for_lin         ; the first pass runs in the NEXT's line
+        sta     CURLIN
+        lda     for_lin+1
+        sta     CURLIN+1
+        stz     for_first
+        jsr     next_at         ; it does not come back
+
+; The start value, kept till the first pass; the FOR statement's end;
+; the line the look is in; the FORs it has open; for_first: bit 7 clear
+; while NEXT runs as FOR's first pass.
+for_val:        .res    BYTES_FP
+for_end:        .res    2
+for_lin:        .res    2
+for_depth:      .res    1
+for_first:      .res    1
+.endif

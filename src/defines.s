@@ -26,6 +26,39 @@ STACK_TOP           := $FF
 ; when we forget to check this with a future change.
 SPACE_FOR_GOSUB     := $20
 
+; A FOR frame on the stack (flow1.s), as STACK+FR_x,X with X the stack
+; pointer below it; the FOR token is at STACK+1,X. Dialect 5 keeps where
+; the NEXT that matches the FOR is (GW-BASIC's FOR entry: the text
+; pointer of the NEXT, NEXT86.ASM 16-30), so only that NEXT runs it.
+FR_VAR              := 2                ; the variable's address, low first
+FR_STEP             := 4                ; STEP, unpacked
+FR_SIGN             := 4 + BYTES_FP     ; its sign: 1, $FF, or 0 (dialect
+                                        ; 5: 2, so STEP 0 never ends)
+FR_LIMIT            := 5 + BYTES_FP     ; TO, packed
+FR_LINE             := 5 + 2*BYTES_FP   ; the FOR's line, low first
+FR_TEXT             := 7 + 2*BYTES_FP   ; the FOR statement's end, high first
+.if DIALECT = 5
+FR_NEXT             := 9 + 2*BYTES_FP   ; the NEXT's place, low first
+BYTES_PER_FRAME     := 10 + 2*BYTES_FP
+.else
+BYTES_PER_FRAME     := 8 + 2*BYTES_FP
+.endif
+
+; out_fd while PRINT # or WRITE # writes into a random file's record
+; buffer (file.s), not an OS file descriptor.
+RB_FD               := $FF
+
+; FIN's modes (X on entry, kept in fin_mode, float.s): where the number
+; is read decides the few things that differ.
+FM_VAL              := $80  ; VAL: tab and line feed are blanks too, and
+                            ; a number ended by byte 28, 29 or 31 is 0
+FM_D                := $40  ; D or d is an exponent letter, as E or e
+FM_PROG             := $20  ; program text: dialect 5 checked the
+                            ; constant when the line went in (entry_nums),
+                            ; so an overflow is never an error or a message
+FM_ENTRY            := $10  ; that check: an overflow prints "Overflow",
+                            ; or with ON ERROR set is error 6
+
 ; CR/LF are universal ASCII
 CR                  := 13
 LF                  := 10

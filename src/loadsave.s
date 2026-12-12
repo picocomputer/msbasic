@@ -1,6 +1,6 @@
 ; SAVE writes the program out as plain text — same byte stream LIST
 ; emits — by redirecting CHROUT (via out_fd) to the save fd and
-; calling LIST.
+; listing the program (list_whole).
 ;
 ; LOAD installs lsav_load_chrin as the GETLN hook so the existing
 ; INLIN / interpreter loop reads each line from the file as if the
@@ -20,13 +20,16 @@
 ; ============================================================
 ; SAVE "filename"
 ; Open file for write (creating/truncating), redirect CHROUT
-; to the file fd, JSR LIST to detokenize the program, restore
+; to the file fd, list the program (list_whole), restore
 ; CHROUT back to tty, close the file.
 ; ============================================================
 ; SAVE "name"[,A]: ,A (Altair 4.0 manual 2-5d) writes the same text, as
 ; every program file here is text. Any other option, ,P included, is a
 ; Syntax error before the file is made (GW-BASIC's SAVE, DSKCOM.ASM
-; 477-515, checks before it opens).
+; 477-515, checks before it opens). In dialect 5, SAVE with ,A then goes
+; back to Ok, as LIST does (list_stop): GW-BASIC 3.23 saves ,A with LIST,
+; so the rest of the line and the program do not run; a plain SAVE goes
+; on (GW-BASIC's binary SAVE does), though both write text here.
 SAVE:
         jsr     FRMEVL
         jsr     CHKSTR
@@ -41,29 +44,37 @@ SAVE:
         bne     @syn
         jsr     CHRGET
         bne     @syn
+.if DIALECT = 5
+        pla
+        jsr     @save
+        jmp     list_stop
+.endif
 @name:  pla
+@save:  jsr     lsav_open
+        jsr     dialect_save_line      ; REM ... dialect <label>
+
+        ; LIST's lines, all of them, through out_fd
+        jsr     list_whole
+        jmp     lsav_close
+@syn:   jmp     SYNERR
+
+; lsav_open — make the file named by A (length) and INDEX (its bytes),
+; empty, and send CHROUT to it: SAVE and LIST to a file.
+lsav_open:
         jsr     ria_push_name
         lda     #O_WRONLY | O_CREAT | O_TRUNC
         jsr     ria_open
         jcs     os_error
         sta     lsav_fd
         sta     out_fd                 ; redirect CHROUT to the file
-        jsr     dialect_save_line      ; REM ... dialect <label>
+        rts
 
-        ; LIST is normally entered from statement dispatch with A and
-        ; the carry flag set up by CHRGOT (A = current char, carry
-        ; set on non-digits). Re-establish that state from the
-        ; end-of-stmt $00 left over after FRMEVL so LIST's internal
-        ; LINGET sees "no line range given" rather than walking off
-        ; into garbage.
-        jsr     CHRGOT
-        jsr     LIST
-
-        ; Restore output to tty and close. Clear lsav_fd before SPIN
-        ; so that a CLOSE failure (failed flush ⇒ truncated file)
-        ; can route through ERROR with the LOAD-active flag already
-        ; down — otherwise program.s's guard would mistake the next
-        ; direct command for a stray non-numbered line.
+; lsav_close — output back to the terminal, and the file closed.
+; lsav_fd is cleared before the close so that a CLOSE failure (failed
+; flush ⇒ truncated file) can route through ERROR with the LOAD-active
+; flag already down — otherwise program.s's guard would mistake the
+; next direct command for a stray non-numbered line.
+lsav_close:
         lda     tty_fd
         sta     out_fd
         lda     lsav_fd
@@ -71,7 +82,6 @@ SAVE:
         jsr     ria_close
         jmi     os_error               ; flush failed ⇒ file truncated
         rts
-@syn:   jmp     SYNERR
 
 ; ============================================================
 ; lsav_abort — release SAVE-mid-LIST state when Ctrl-C interrupts

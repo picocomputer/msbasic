@@ -33,14 +33,18 @@ Ok
 ZERO
 Illegal function call in 110
 Ok
--1  0 
+ 0  0  0  0 
 Ok
  0 
+Syntax error
 Ok
  0 
+Syntax error
 Ok
-N
+Syntax error
 Ok
+Undefined line 1 in 400
+Undefined line 2 in 400
 Ok
 1000 PRINT "ZERO"
 2000 ON ERROR GO TO 0:ERROR 5

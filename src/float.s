@@ -242,15 +242,14 @@ OVERFLOW:
 .else
         ldx     #ERR_OVERFLOW
         lda     input_fin_sp
-        beq     @error
+        beq     ovf_error
         lda     TRAPPTR+1       ; ON ERROR: trapped (ERROR disarms it)
-        bne     @error
-        lda     #<QT_INPUT_OVERFLOW
-        ldy     #>QT_INPUT_OVERFLOW
-        jsr     STROUT
+        bne     ovf_error
+        jsr     ovf_words
 .endif
         lda     input_fin_sp
-        beq     @error
+        beq     ovf_error
+inp_unwind:
         tax
         txs
         stz     input_fin_sp
@@ -258,7 +257,7 @@ OVERFLOW:
         stz     ovf_mode
 .endif
         jmp     RESPERR
-@error:
+ovf_error:
 .if DIALECT = 5
         jsr     fp_saturate
         ply
@@ -266,6 +265,28 @@ OVERFLOW:
         rts
 .else
         jmp     ERROR
+.endif
+
+; ----------------------------------------------------------------------------
+; inp_overflow — keyboard INPUT's &H or &O reply over 16 bits: "Overflow",
+; then ?Redo from start, even with ON ERROR set (GW-BASIC 3.23 never traps
+; it). Nothing has been assigned (inp_check).
+; ----------------------------------------------------------------------------
+inp_overflow:
+.if DIALECT = 5
+        ldx     #ERR_OVERFLOW
+        jsr     fp_words
+.else
+        jsr     ovf_words
+.endif
+        lda     input_fin_sp
+        bra     inp_unwind
+
+.if DIALECT = 4
+ovf_words:
+        lda     #<QT_INPUT_OVERFLOW
+        ldy     #>QT_INPUT_OVERFLOW
+        jmp     STROUT
 QT_INPUT_OVERFLOW:
         .byte   "OVERFLOW",$0D,$0A,$00
 .endif
@@ -273,21 +294,31 @@ QT_INPUT_OVERFLOW:
 .if DIALECT = 5
 ; ----------------------------------------------------------------------------
 ; fp_report — GW-BASIC's DV010 for error X (overflow or division by
-; zero): with ON ERROR set, raise the error; else print the words on the
-; terminal, once only when ovf_mode asks for that, and return.
+; zero): with ON ERROR set, raise the error, unless ovf_mode's bit 7
+; says never (program constants, and the check when a line goes in);
+; else print the words on the terminal (fp_words), once only when
+; ovf_mode asks for that, and return.
 ; ----------------------------------------------------------------------------
 fp_report:
+        bit     ovf_mode
+        bmi     :+
         lda     TRAPPTR+1
         beq     :+
         jmp     ERROR
 :       lda     ovf_mode
+        and     #$03
         cmp     #$02
-        beq     @done           ; printed once already
+        beq     fp_done         ; printed once already, or never
         lsr     a
-        bcc     :+
-        lda     #$02            ; once-only: no more after this one
+        bcc     fp_words
+        lda     ovf_mode        ; once-only: no more after this one
+        and     #$80
+        ora     #$02
         sta     ovf_mode
-:       lda     INDEX
+; fp_words — the words of error X on the terminal, on a line of their own
+; after them, even in PRINT #.
+fp_words:
+        lda     INDEX
         pha
         lda     INDEX+1
         pha
@@ -311,7 +342,7 @@ fp_report:
         sta     INDEX+1
         pla
         sta     INDEX
-@done:
+fp_done:
         rts
 
 ; ----------------------------------------------------------------------------
@@ -389,10 +420,8 @@ POLY_LOG:
         .byte   $82,$38,$AA,$40
 CON_SQR_HALF:
         .byte   $80,$35,$04,$F3
-CON_SQR_TWO:
-        .byte   $81,$35,$04,$F3
-CON_NEG_HALF:
-        .byte   $80,$80,$00,$00
+CON_TWO:
+        .byte   $82,$00,$00,$00
 CON_LOG_TWO:
         .byte   $80,$31,$72,$18
 
@@ -406,16 +435,28 @@ LOG:
 GIQ:
         jmp     IQERR
 LOG2:
+        ; LOG(X) = (e + LOG2(m)) * LN 2, for X = m * 2^e. As GW-BASIC's
+        ; LOG, m is taken from SQR(.5) up to SQR(2) and the series is in
+        ; t = (m-1)/(m+1), which is 0 for m = 1, so LOG(1) is exactly 0
+        ; (and 1^Y is 1). t is 1 - 2/(m+1).
         lda     FAC
-        sbc     #$7F
+        sbc     #$7F            ; C=0 from SIGN: e, for m from .5 to 1
         pha
         lda     #$80
         sta     FAC
         lda     #<CON_SQR_HALF
         ldy     #>CON_SQR_HALF
+        jsr     FCOMP
+        bpl     :+              ; m >= SQR(.5)
+        inc     FAC             ; m*2, e-1
+        pla
+        dec     a
+        pha
+:       lda     #<CON_ONE
+        ldy     #>CON_ONE
         jsr     FADD
-        lda     #<CON_SQR_TWO
-        ldy     #>CON_SQR_TWO
+        lda     #<CON_TWO
+        ldy     #>CON_TWO
         jsr     FDIV
         lda     #<CON_ONE
         ldy     #>CON_ONE
@@ -423,9 +464,6 @@ LOG2:
         lda     #<POLY_LOG
         ldy     #>POLY_LOG
         jsr     POLYNOMIAL_ODD
-        lda     #<CON_NEG_HALF
-        ldy     #>CON_NEG_HALF
-        jsr     FADD
         pla
         jsr     ADDACC
         lda     #<CON_LOG_TWO
@@ -1035,16 +1073,41 @@ RTS17:
 ; FIRST CHAR ALREADY SCANNED BY CHRGET
 ; (A) = FIRST CHAR, C=0 IF DIGIT.
 ; ----------------------------------------------------------------------------
+; (X) = THE MODE, FM_* (defines.s): FM_PROG for program text, FM_ENTRY
+; for the check when a line goes in, FM_VAL for VAL, FM_D where a D
+; exponent is read (VAL, READ and INPUT # in dialect 5; keyboard INPUT
+; and INPUT # in both, as GW-BASIC 3.23). E and e are exponents
+; everywhere: VAL, files and DATA (dialect 5 keeps its case) may hold e.
+; ----------------------------------------------------------------------------
 FIN:
+        stx     fin_mode
 .if DIALECT = 5
         ; As GW-BASIC's FIN: a number too big prints "Overflow" once
-        ; however many times it overflows. pha/pla keep A and C.
+        ; however many times it overflows (ovf_mode 1), or with ON ERROR
+        ; set is error 6. The check when a line goes in (entry_nums,
+        ; FM_ENTRY) is such a FIN, and it writes the largest number into
+        ; the line in place of the constant, so in program text a
+        ; constant never overflows; should one still, it is the largest
+        ; number, with no message and no error ($82). fin_ovf keeps
+        ; ovf_mode as FIN left it: bit 1 set, an overflow was reported.
+        ; php/pha keep A and C.
+        php
         pha
+        lda     #$82
+        cpx     #FM_PROG
+        beq     :+
         lda     #$01
-        sta     ovf_mode
+:       sta     ovf_mode
         pla
+        plp
         jsr     FIN0
+        php
+        pha
+        lda     ovf_mode
+        sta     fin_ovf
         stz     ovf_mode
+        pla
+        plp
         rts
 FIN0:
 .endif
@@ -1054,6 +1117,7 @@ L3B6F:
         sty     TMPEXP,x
         dex
         bpl     L3B6F
+        jsr     fin_skip        ; VAL: a tab or line feed before it
         bcc     FIN2
         cmp     #'&'
         jeq     fin_amp
@@ -1065,17 +1129,22 @@ L3B7E:
         cmp     #$2B
         bne     FIN3
 FIN1:
-        jsr     CHRGET
+        jsr     fin_next
 FIN2:
-        bcc     FIN9
+        jcc     FIN9
 FIN3:
         cmp     #$2E
         beq     FIN10
-        cmp     #$45
+        ora     #$20            ; E or e; D or d in FM_D
+        cmp     #'e'
+        beq     :+
+        cmp     #'d'
         bne     FIN7
-        lda     #$01            ; an exponent: no suffix after it
+        bit     fin_mode
+        bvc     FIN7
+:       lda     #$01            ; an exponent: no suffix after it
         tsb     LOWTR           ; (L3BEE)
-        jsr     CHRGET
+        jsr     fin_next
         bcc     FIN5
         cmp     #TOKEN_MINUS
         beq     L3BA6
@@ -1089,9 +1158,9 @@ FIN3:
 L3BA6:
         ror     EXPSGN
 FIN4:
-        jsr     CHRGET
+        jsr     fin_next
 FIN5:
-        bcc     GETEXP
+        jcc     GETEXP
 FIN6:
         bit     EXPSGN
         bpl     FIN7
@@ -1119,9 +1188,38 @@ FIN8:
         sta     EXPON
         beq     L3BEE
         bpl     L3BE7
+        ; Divided by 10^-EXPON, 10^10 or less at a time: those are exact,
+        ; so the digits are rounded once, as GW-BASIC's FIN has it
+        ; (3.141593 is 3141593/1E6, the single nearest it), where six
+        ; steps of DIV10 would round six times.
 L3BDE:
-        jsr     DIV10
-        inc     EXPON
+        ldx     #<fin_t
+        ldy     #>fin_t
+        jsr     STORE_FAC_AT_YX_ROUNDED
+        lda     EXPON
+        eor     #$FF
+        inc     a
+        cmp     #10             ; k = -EXPON, 10 at most
+        bcc     :+
+        lda     #10
+:       pha
+        dec     a               ; FAC = 10^k
+        asl     a
+        asl     a
+        clc
+        adc     #<FIN_TENS
+        ldy     #>FIN_TENS
+        bcc     :+
+        iny
+:       jsr     LOAD_FAC_FROM_YA
+        pla
+        clc                     ; EXPON + k
+        adc     EXPON
+        sta     EXPON
+        lda     #<fin_t
+        ldy     #>fin_t
+        jsr     FDIV
+        lda     EXPON
         bne     L3BDE
         beq     L3BEE
 L3BE7:
@@ -1129,31 +1227,38 @@ L3BE7:
         dec     EXPON
         bne     L3BE7
 L3BEE:
-        ; A % after a number is stepped over and changes nothing, also
-        ; after an exponent (12% is 12, 12.5% is 12.5, 1E2% is 100), in
-        ; both dialects, as PC-BASIC's _read_dec. A keyboard INPUT reply
-        ; (inp_check: input_fin_sp set) keeps it, so 12% there is a bad
-        ; number and asks again, as PC-BASIC's INPUT (from_repr with
-        ; allow_nonnum=False). A ! after the number is single precision,
-        ; which it is, and is stepped over too, but not after an
-        ; exponent, so 1E2! is 100 and then the ! (PC-BASIC: '!#' only
-        ; when not have_exp).
+        ; VAL: a number ended by byte 28, 29 or 31 is 0 (GW-BASIC 3.23,
+        ; whose CHRGTR takes those as constants), VAL("12"+CHR$(28)) too.
+        ; A % or ! after a number with no exponent is stepped over and
+        ; changes nothing (12% is 12, 12.5% is 12.5), everywhere, keyboard
+        ; INPUT too, in both dialects, as GW-BASIC 3.23. After an
+        ; exponent it is not: the number ends before it, so 1E2% is 100
+        ; and then a Syntax error in program text and DATA, and ?Redo
+        ; from start in keyboard INPUT; VAL and INPUT # read 100.
         jsr     CHRGOT
-        cmp     #'%'
-        bne     @bang
-        ldx     input_fin_sp
-        bne     @done
-        bra     @eat
-@bang:  lsr     LOWTR           ; C: an exponent was read
+        bit     fin_mode
+        bpl     @suffix
+        cmp     #28
+        beq     @zero
+        cmp     #29
+        beq     @zero
+        cmp     #31
+        beq     @zero
+@suffix:
+        lsr     LOWTR           ; C: an exponent was read
         bcs     @done
+        cmp     #'%'
+        beq     @eat
         cmp     #'!'
         bne     @done
 @eat:   jsr     CHRGET
 @done:  lda     SERLEN
         bmi     L3BF3
         rts
+@zero:  jmp     ZERO_FAC
 L3BF3:
         jmp     NEGOP
+
 
 ; ----------------------------------------------------------------------------
 ; ACCUMULATE A DIGIT INTO FAC
@@ -1216,6 +1321,43 @@ L3C3A:
         jmp     FIN4
 
 ; ----------------------------------------------------------------------------
+; fin_next — CHRGET for FIN. fin_skip: past a tab or line feed at A, in
+; VAL only (FM_VAL), as past a space (GW-BASIC's CHRGTR skips them).
+; Returns as CHRGET: C=0 for a digit. X and Y kept.
+; ----------------------------------------------------------------------------
+fin_next:
+        jsr     CHRGET
+fin_skip:
+        bcc     @rts            ; a digit
+        bit     fin_mode
+        bpl     @rts
+        cmp     #9
+        beq     fin_next
+        cmp     #10
+        beq     fin_next
+        sec
+@rts:   rts
+
+fin_mode:
+        .byte   0
+.if DIALECT = 5
+fin_ovf:
+        .byte   0
+.endif
+fin_t:  .res    BYTES_FP
+FIN_TENS:                       ; 1E1 to 1E10, exact
+        .byte   $84,$20,$00,$00
+        .byte   $87,$48,$00,$00
+        .byte   $8A,$7A,$00,$00
+        .byte   $8E,$1C,$40,$00
+        .byte   $91,$43,$50,$00
+        .byte   $94,$74,$24,$00
+        .byte   $98,$18,$96,$80
+        .byte   $9B,$3E,$BC,$20
+        .byte   $9E,$6E,$6B,$28
+        .byte   $A2,$15,$02,$F9
+
+; ----------------------------------------------------------------------------
 ; ----------------------------------------------------------------------------
 ; &H HEX AND &O OR & OCTAL CONSTANTS, 16 BITS: &H8000 TO &HFFFF ARE
 ; -32768 TO -1 (Altair 4.0 manual; GW-BASIC's OCTCNS, GWEVAL.ASM
@@ -1260,7 +1402,10 @@ fin_amp:
         cmp     #'F'+1
 .if DIALECT = 4
         bcc     :+
-        jsr     ISLETC          ; G to Z straight after the digits
+        ldx     fin_mode        ; G to Z straight after the digits: an
+        cpx     #FM_ENTRY       ; error when the line runs, not when it
+        beq     @end            ; goes in (entry_nums)
+        jsr     ISLETC
         bcs     @bad
         bra     @end
 :
@@ -1291,8 +1436,8 @@ fin_amp:
         ldy     INDEX
         jmp     GIVAYF
 @ovf:
-        lda     input_fin_sp    ; INPUT: Overflow, ?Redo from start
-        jne     OVERFLOW        ; (CKOVER)
+        lda     input_fin_sp    ; INPUT: Overflow, ?Redo from start,
+        jne     inp_overflow    ; never trapped (GW-BASIC 3.23)
         ldx     #ERR_OVERFLOW
         jmp     ERROR
 @bad:
@@ -1401,6 +1546,48 @@ L3C84:
         jsr     FOUT_SCALE
         jsr     FADDH
         jsr     QINT
+.if DIALECT = 5
+; ----------------------------------------------------------------------------
+; DIALECT 5 (GW-BASIC 3.23): BELOW .1, PLAIN DECIMAL WHEN THE PLACES AFTER
+; THE POINT, ITS ZEROS AND THE DIGITS LESS TRAILING ZEROS, ARE NO MORE
+; THAN THE 6 DIGITS A NUMBER HAS (GW-BASIC'S 7 OF ITS 7): .000001 AND
+; .000123, BUT 1E-07 AND 1.234E-04. TRIED PLAIN FIRST: THE ZEROS ARE
+; KNOWN, THE DIGITS ONLY ONCE THE TRAILING ZEROS ARE GONE (FOUT_TRY).
+; ----------------------------------------------------------------------------
+        lda     INDX
+        cmp     #<-6
+        bpl     FOUT_STD        ; .1 or more
+        cmp     #<-11
+        bmi     FOUT_STD        ; 6 zeros or more: E form
+        sta     fout_x
+        lda     FAC+1
+        sta     fout_d
+        lda     FAC+2
+        sta     fout_d+1
+        lda     FAC+3
+        sta     fout_d+2
+        ldy     STRNG2
+        sty     fout_sign
+        iny
+        lda     #'.'
+        sta     FOUTBUF,y
+        sty     fout_pt
+        lda     #<-6            ; -6-INDX zeros
+        sec
+        sbc     INDX
+        tax
+        lda     #'0'
+:       iny
+        sta     FOUTBUF,y
+        dex
+        bne     :-
+        sty     STRNG2
+        stz     INDX            ; no point among the digits
+        stz     EXPON
+        dec     fout_try
+        jmp     L3CF2
+FOUT_STD:
+.endif
 ; ----------------------------------------------------------------------------
 ; FAC+1...FAC+3 IS NOW IN INTEGER FORM
 ; WITH POWER OF TEN ADJUSTMENT IN TMPEXP
@@ -1509,6 +1696,30 @@ L3D4E:
         beq     L3D5B
         iny
 L3D5B:
+.if DIALECT = 5
+        bit     fout_try        ; plain tried: more than 6 places?
+        bpl     FOUT_EXP
+        stz     fout_try
+        tya
+        sec
+        sbc     fout_pt
+        cmp     #7
+        bcc     FOUT_EXP        ; no: it stays
+        lda     fout_d          ; yes: E form after all
+        sta     FAC+1
+        lda     fout_d+1
+        sta     FAC+2
+        lda     fout_d+2
+        sta     FAC+3
+        lda     fout_sign
+        sta     STRNG2
+        ldx     #$01
+        lda     fout_x
+        clc
+        adc     #3*BYTES_FP-5
+        jmp     L3CD3
+FOUT_EXP:
+.endif
         lda     #$2B
         ldx     EXPON
         beq     L3D8F
@@ -1546,6 +1757,14 @@ L3D94:
         ldy     #>(FOUTBUF+1)
         rts
 
+.if DIALECT = 5
+fout_try:       .byte   0       ; bit 7: plain decimal tried
+fout_x:         .byte   0       ; INDX, the digits, the sign's and the
+fout_d:         .res    3       ; point's places, for E form after all
+fout_sign:      .byte   0
+fout_pt:        .byte   0
+.endif
+
 ; ----------------------------------------------------------------------------
 CON_HALF:
         .byte   $80,$00,$00,$00
@@ -1576,10 +1795,10 @@ SQR:
 ; ----------------------------------------------------------------------------
 ; EXPONENTIATION OPERATION
 ;
-; ARG ^ FAC  =  EXP( LOG(ARG) * FAC )
+; ARG ^ FAC (Y = 0: 1)
 ; ----------------------------------------------------------------------------
 FPWRT:
-        beq     EXP
+        jeq     EXP
         lda     ARG
         bne     L3DD5
         ; 0 ^ y: 0, but division by zero for y < 0, as Altair BASIC 4.0
@@ -1598,30 +1817,129 @@ L3DD5:
         rts
 L3DD6:
 .endif
-        ldx     #TEMP3
+        ; As GW-BASIC's $FPWR (MATH1.ASM 2238-2398), ARG = X and FAC = Y,
+        ; neither 0. A whole |Y| under 32768 is worked out by multiplying
+        ; (XTON: Knuth's binary method), so 2^N and N^2 are exact; any
+        ; other by EXP(LOG(|X|)*|Y|), negated for X < 0 and Y odd. X < 0
+        ; and Y not whole, or |Y| 2^24 or more (too big to tell odd from
+        ; even), is Illegal function call. Y < 0 is 1/X^|Y|; an X^|Y| that
+        ; comes to 0 is an overflow.
+        lda     ARGSIGN
+        sta     pw_xsign
+        lda     FACSIGN
+        sta     pw_ysign
+        stz     FACSIGN
+        ldx     #TEMP3          ; |Y|
         ldy     #$00
         jsr     STORE_FAC_AT_YX_ROUNDED
-        lda     ARGSIGN
-        bpl     L3DEF
-        jsr     INT
+        lda     FAC
+        cmp     #$98
+        bcc     @int
+        lda     FAC_LAST        ; 2^23 or more: whole, the units last
+        bra     @whole
+@int:   jsr     INT
         lda     #TEMP3
         ldy     #$00
         jsr     FCOMP
-        bne     L3DEF
-        tya
-        ldy     CHARAC
-L3DEF:
-        jsr     MFA
-        tya
-        pha
+        bne     @frac
+        lda     FAC
+        cmp     #$90
+        bcc     @xton           ; whole and under 32768
+        lda     CHARAC
+@whole: sta     pw_odd          ; bit 0: Y is odd
+        bit     pw_xsign
+        bpl     @log
+        lda     TEMP3
+        cmp     #$99
+        bcc     @log
+        jmp     IQERR           ; X < 0, |Y| 2^24 or more
+@frac:  bit     pw_xsign
+        jmi     IQERR           ; X < 0, Y not whole
+        stz     pw_odd
+@log:   lda     #$00
+        jsr     MFA             ; |X|
         jsr     LOG
         lda     #TEMP3
         ldy     #$00
         jsr     FMULT
         jsr     EXP
-        pla
-        lsr     a
-        bcc     L3E0F
+        jsr     pw_sign
+        bcc     @inv
+        jsr     NEGOP
+        bra     @inv
+@xton:  jsr     QINT            ; N = |Y|
+        lda     FAC_LAST
+        sta     pw_n
+        sta     pw_odd
+        lda     FAC_LAST-1
+        sta     pw_n+1
+        lda     ARGSIGN         ; Z = X
+        jsr     MFA
+        ldx     #<pw_z
+        ldy     #>pw_z
+        jsr     STORE_FAC_AT_YX_ROUNDED
+        lda     #<CON_ONE       ; R = 1
+        ldy     #>CON_ONE
+        jsr     LOAD_FAC_FROM_YA
+@mul:   lsr     pw_n+1          ; N = N/2; was it odd: R = R*Z
+        ror     pw_n
+        bcc     :+
+        lda     #<pw_z
+        ldy     #>pw_z
+        jsr     FMULT
+        jsr     ROUND_FAC       ; to single, each time, as GW-BASIC's
+        stz     FACEXTENSION    ; $FMULS
+:       lda     pw_n
+        ora     pw_n+1
+        beq     @inv
+        ldx     #<pw_r          ; Z = Z*Z
+        ldy     #>pw_r
+        jsr     STORE_FAC_AT_YX_ROUNDED
+        lda     #<pw_z
+        ldy     #>pw_z
+        jsr     LOAD_FAC_FROM_YA
+        lda     #<pw_z
+        ldy     #>pw_z
+        jsr     FMULT
+        ldx     #<pw_z
+        ldy     #>pw_z
+        jsr     STORE_FAC_AT_YX_ROUNDED
+        lda     #<pw_r
+        ldy     #>pw_r
+        jsr     LOAD_FAC_FROM_YA
+        bra     @mul
+@inv:   bit     pw_ysign
+        bpl     @rts
+        lda     FAC
+        beq     @under
+        lda     #<CON_ONE       ; 1/X^|Y|
+        ldy     #>CON_ONE
+        jmp     FDIV
+@under: lda     #$00            ; X^|Y| came to 0: overflow, signed as
+        jsr     pw_sign         ; X^Y would be
+        bcc     :+
+        lda     #$FF
+:       sta     FACSIGN
+        jmp     OVERFLOW
+@rts:   rts
+
+; pw_sign — C=1 when X^Y is negative: X < 0 and Y odd. A kept.
+pw_sign:
+        pha
+        clc
+        bit     pw_xsign
+        bpl     :+
+        lda     pw_odd
+        lsr     a               ; bit 0: odd
+:       pla
+        rts
+
+pw_xsign:       .byte   0
+pw_ysign:       .byte   0
+pw_odd:         .byte   0
+pw_n:           .word   0
+pw_z:           .res    BYTES_FP
+pw_r:           .res    BYTES_FP
 
 ; ----------------------------------------------------------------------------
 ; NEGATE VALUE IN FAC

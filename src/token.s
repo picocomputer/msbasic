@@ -46,9 +46,7 @@
         ; Files (see file.s).
         keyword_rts "LINE", LINE
         keyword_rts "RESET", RESET
-.if DIALECT = 5
         keyword_rts "WRITE", WRITE
-.endif
         keyword_rts "FIELD", FIELD
         keyword_rts "LSET", LSET
         keyword_rts "RSET", RSET
@@ -103,8 +101,8 @@
 ; Functions: $FF, then a token byte from $80. UNARY reads one argument
 ; in parentheses up to LEFT$, a string and a number from LEFT$ to MID$.
         keyword_fn "SGN", SGN, TOKEN_SGN
-        keyword_fn "INT", INT
-        keyword_fn "ABS", ABS
+        keyword_fn "INT", INT, TOKEN_INT
+        keyword_fn "ABS", ABS, TOKEN_ABS
         keyword_fn "FRE", FRE
         keyword_fn "POS", POS
         keyword_fn "SQR", SQR

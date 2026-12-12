@@ -444,14 +444,20 @@ auto_next:
 ; decision 101 for n-; GW-BASIC's DELETE and SCNLIN, GWLIST.ASM 778-805,
 ; GWMAIN.ASM 838-866). "." is the current line. The last line named must
 ; exist, and some line must be in the range, else Illegal function call;
-; a range given backwards is one too. With nothing given, or only "-",
-; Illegal function call. What follows must be the end, else Syntax error
-; (checked after the lines, as GW-BASIC's EOSCHK is). Variables are
-; cleared, as any change to the program does, and BASIC goes back to OK.
+; a range given backwards is one too. Only "-" is Illegal function call.
+; DELETE alone deletes the whole program, as GW-BASIC 3.23 does (with no
+; program, Illegal function call). What follows must be the end, else
+; Syntax error (checked after the lines, as GW-BASIC's EOSCHK is).
+; Variables are cleared, as any change to the program does, and BASIC
+; goes back to OK.
 ; ------------------------------------------------------------
 DELETE:
-        jeq     @fc                     ; DELETE
-        cmp     #','
+        bne     @args
+        stz     HIGHDS                  ; DELETE: from 0 to the end
+        stz     HIGHDS+1
+        php
+        bra     @tail
+@args:  cmp     #','
         jeq     @fc
         cmp     #'-'
         php                             ; Z=1: no first number
@@ -477,7 +483,7 @@ DELETE:
 @open:  plp                             ; n-: to the end, if n was given
         beq     @fc
         php
-        lda     VARTAB                  ; the end of the program
+@tail:  lda     VARTAB                  ; the end of the program
         sec
         sbc     #2
         sta     HIGHTR

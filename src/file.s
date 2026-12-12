@@ -1,11 +1,12 @@
-; Picocomputer BASIC files, as Microsoft's disk BASICs have them: Altair
-; Disk BASIC 4.x for dialect 4, GW-BASIC for dialect 5.
+; Picocomputer BASIC files, as GW-BASIC 3.23 has them, the same in both
+; dialects (file I/O is one implementation; dialect 4 lacks only WRITE
+; to the screen).
 ;
 ;   OPEN mode$,[#]n,name$[,reclen]     both dialects; mode O, I, A or R
 ;   OPEN name$ [FOR INPUT|OUTPUT|APPEND|RANDOM] AS [#]n [LEN=reclen]
-;                                      dialect 5 only; no FOR is RANDOM
+;                                      both dialects; no FOR is RANDOM
 ;   CLOSE [[#]n[,[#]n...]], RESET
-;   PRINT #n,...  WRITE #n,... (dialect 5)  INPUT #n,...  LINE INPUT #n,v$
+;   PRINT #n,...  WRITE #n,...  INPUT #n,...  LINE INPUT #n,v$
 ;   LINE INPUT [;]["prompt";]v$
 ;   EOF(n), LOC(n), LOF(n)
 ;   FIELD [#]n,width AS v$[,...]  LSET v$=x$  RSET v$=x$
@@ -45,16 +46,18 @@ f_mode:         .res F_MAX+1            ; 0 closed, else FM_* | FM_DEVICE
 f_reclen:       .res F_MAX+1            ; record length, 1-255
 f_reclo:        .res F_MAX+1            ; random: record last read/written,
 f_rechi:        .res F_MAX+1            ;  low byte first (LOC). Sequential
-f_recbk:        .res F_MAX+1            ;  output: the 128-byte sector the
-                                        ;  OPEN's position is in (LOC)
+f_recbk:        .res F_MAX+1            ;  output: the OPEN's position, its
+                                        ;  low 24 bits (LOC)
 f_buflo:        .res F_MAX+1            ; random: the record buffer
 f_bufhi:        .res F_MAX+1
+f_bpos:         .res F_MAX+1            ; random: where PRINT # and INPUT #
+                                        ;  are in it; OPEN, GET, PUT zero it
 f_col:          .res F_MAX+1            ; PRINT # column
 f_la:           .res F_MAX+1            ; look-ahead: 0 none, 1 f_lab holds
 f_lab:          .res F_MAX+1            ;  a byte, $FF end of file seen.
                                         ;  A random file: $FF when the
-                                        ;  last GET's record started at or
-                                        ;  past the end (EOF)
+                                        ;  last GET's record did not lie
+                                        ;  wholly inside the file (EOF)
 
 f_cur:          .byte 0                 ; the file being read or measured
 f_in:           .byte 0                 ; the file INPUT # reads: a subscript
@@ -71,7 +74,7 @@ tty_posx:       .byte 0                 ; terminal column during PRINT #
 ; OPEN's arguments while it reads them
 f_new_num:      .byte 0
 f_new_mode:     .byte 0
-f_new_len:      .byte 0
+f_new_len:      .word 0                 ; the record length, as given
 f_name:         .word 0                 ; the name's string descriptor
 lin_semi:       .byte 0                 ; LINE INPUT; keeps the cursor
 mw_tok:         .byte 0                 ; match_word: inside a token's name
@@ -102,11 +105,7 @@ OPEN:
         jsr     FRMEVL                  ; the mode, or (keyword form) the name
         jsr     CHRGOT
         cmp     #','
-.if DIALECT = 5
         jne     open_keyword
-.else
-        jne     SYNERR                  ; dialect 4 has the letter form only
-.endif
         ; Letter form: as GW-BASIC, the first letter of the mode string
         ; picks the mode, in either case.
         jsr     FRESTR                  ; A = length, INDEX = the text
@@ -125,8 +124,7 @@ open_badmode:
 open_mode:
         stx     f_new_mode              ; FM_* is the letter's place
         jsr     CHKCOM
-        jsr     fnum_parse
-        stx     f_new_num
+        jsr     open_fnum
         jsr     CHKCOM
         jsr     open_name
         jsr     CHRGOT
@@ -139,7 +137,6 @@ open_letters:
         .byte   "IORA"                  ; FM_INPUT, FM_OUTPUT, FM_RANDOM, FM_APPEND
 open_letters_end:
 
-.if DIALECT = 5
 ; OPEN name$ [FOR mode] AS [#]n [LEN=reclen]. FOR and INPUT are
 ; keywords; OUTPUT, APPEND, RANDOM and AS are matched as letters.
 open_keyword:
@@ -174,8 +171,7 @@ open_keyword:
 @as:    ldx     #mw_as - mw_words
         jsr     match_word
         jcs     SYNERR
-        jsr     fnum_parse
-        stx     f_new_num
+        jsr     open_fnum
         jsr     CHRGOT
         cmp     #$FF                    ; LEN is a function: $FF, its token
         jne     open_go
@@ -188,13 +184,28 @@ open_keyword:
         lda     #TOKEN_EQUAL
         jsr     SYNCHR
         jsr     open_reclen
-.endif
 
-; Every argument is read; open the file.
+; Every argument is read; open the file. The checks come in GW-BASIC
+; 3.23's order: the file number 0 (open_fnum); an empty name; a record
+; length below 1; a file number above 15; a record length above 255;
+; the file open already.
 open_go:
         jsr     CHRGOT
         jne     SYNERR                  ; as GW-BASIC: checked before opening
+        lda     f_name
+        sta     INDEX
+        lda     f_name+1
+        sta     INDEX+1
+        lda     (INDEX)
+        jeq     fnum_bad                ; no name: "Bad file number"
+        lda     f_new_len+1
+        jmi     IQERR
+        ora     f_new_len
+        jeq     IQERR
         ldx     f_new_num
+        jsr     fnum_check
+        lda     f_new_len+1
+        jne     IQERR
         lda     f_mode,x
         beq     :+
         ldx     #ERR_FILEOPEN
@@ -206,11 +217,16 @@ open_go:
 :       lda     f_name                  ; the name's temporary goes now:
         ldy     f_name+1                ; nothing can make strings before
         jsr     FRETMP                  ; its bytes are pushed
-        jsr     ria_push_name
+        sta     fs_len                  ; kept for open_oserr
+        lda     INDEX
+        sta     fs_ptr
+        lda     INDEX+1
+        sta     fs_ptr+1
+        jsr     fs_push
         ldx     f_new_mode
         lda     open_flags-1,x
         jsr     ria_open
-        jcs     os_error
+        jcs     open_oserr
         ldx     f_new_num
         stx     f_cur
         sta     f_fd,x
@@ -218,6 +234,7 @@ open_go:
         sta     f_reclen,x
         stz     f_col,x
         stz     f_la,x
+        stz     f_bpos,x
         stz     f_reclo,x
         stz     f_rechi,x
         stz     f_recbk,x
@@ -225,11 +242,9 @@ open_go:
         ldx     f_cur                   ; a device can't
         lda     #FM_DEVICE
         bcs     @kind
-        lda     f_new_mode              ; append: LOC counts from the
-        cmp     #FM_APPEND              ; sector holding the end, which
-        bne     @file                   ; GW-BASIC rewrites (APPFIN,
-        jsr     pos_blocks              ; GIODSK.ASM 274-323)
-        ldx     f_cur
+        lda     f_new_mode              ; output and append: LOC counts the
+        cmp     #FM_RANDOM              ; bytes written from here, the end
+        beq     @file                   ; for append (GW-BASIC 3.23)
         lda     f_pos
         sta     f_reclo,x
         lda     f_pos+1
@@ -266,26 +281,62 @@ open_name1:
         sta     f_name+1
         lda     #128                    ; the default record length
         sta     f_new_len
+        stz     f_new_len+1
         rts
 
-; A record length, 1 to 255; else "Illegal function call".
+; A record length: an integer, else "Overflow"; open_go checks it is 1
+; to 255.
 open_reclen:
-        jsr     GETBYT
-        txa
-        jeq     IQERR
+        jsr     FRMNUM
+        jsr     RNDINT
+        lda     FAC_LAST
         sta     f_new_len
+        lda     FAC_LAST-1
+        sta     f_new_len+1
         rts
+
+; The file number: 0 is "Bad file number" at once, as GW-BASIC 3.23 has
+; it; one above 15 is found later (open_go).
+open_fnum:
+        jsr     fnum_get
+        txa
+        jeq     fnum_bad
+        stx     f_new_num
+        rts
+
+; open_oserr — the OS refused the open. As GW-BASIC 3.23 words it: a
+; drive the OS doesn't have (ENODEV for a name drive_form calls a
+; drive's) is "Path not found", and any other device it doesn't have
+; "Bad file number"; a name to create in a directory that isn't there
+; (ENOENT) is "Path not found". The OS gives ENOENT for a missing file
+; and a missing directory alike, so for input both are "File not
+; found". The rest go through the errno table.
+open_oserr:
+        jsr     errno_low
+        cmp     #ERRNO_ENODEV
+        bne     @noent
+        jsr     drive_form              ; the name is still at fs_ptr
+        ldx     #ERR_PATHNF
+        bcs     os_raise
+        ldx     #ERR_BADFILENUM
+        bra     os_raise
+@noent: cmp     #ERRNO_ENOENT
+        jne     os_error
+        lda     f_new_mode
+        cmp     #FM_INPUT
+        jeq     os_error
+        ldx     #ERR_PATHNF
+os_raise:
+        ria_zxstack
+        jmp     ERROR
 
 ; ------------------------------------------------------------
-; fnum_parse — [#]n at TXTPTR: X = n, 1 to 15, else "Bad file number".
+; fnum_parse — [#]n at TXTPTR: X = n, 1 to 15, else "Bad file number"
+; (over 255, "Illegal function call").
 ; fnum_open — the same, and the file must be open.
 ; ------------------------------------------------------------
 fnum_parse:
-        jsr     CHRGOT
-        cmp     #'#'
-        bne     :+
-        jsr     CHRGET
-:       jsr     GETBYT
+        jsr     fnum_get
 fnum_check:
         txa
         beq     fnum_bad
@@ -302,6 +353,15 @@ fnum_bad:
         ldx     #ERR_BADFILENUM
         jmp     ERROR
 
+; fnum_get — [#]n at TXTPTR: X = n, 0 to 255, else "Illegal function
+; call".
+fnum_get:
+        jsr     CHRGOT
+        cmp     #'#'
+        bne     :+
+        jsr     CHRGET
+:       jmp     GETBYT
+
 ; ------------------------------------------------------------
 ; fmode_check — file X must have been opened in mode A (FM_INPUT or
 ; FM_OUTPUT), else "Bad file mode". X kept.
@@ -312,6 +372,16 @@ fmode_check:
         and     #$7F
         cmp     mw_want
         jne     open_badmode
+        rts
+
+; fmode_not — file X must not have been opened in mode A (FM_INPUT or
+; FM_OUTPUT), else "Bad file mode". X kept.
+fmode_not:
+        sta     mw_want
+        lda     f_mode,x
+        and     #$7F
+        cmp     mw_want
+        jeq     open_badmode
         rts
 
 ; ------------------------------------------------------------
@@ -378,11 +448,9 @@ match_word:
 
 mw_words:
 mw_as:          .byte   "AS", 0
-.if DIALECT = 5
 mw_output:      .byte   "OUTPUT", 0
 mw_append:      .byte   "APPEND", 0
 mw_random:      .byte   "RANDOM", 0
-.endif
 
 
 ; ============================================================
@@ -493,19 +561,24 @@ close_raise:
 ; column in POSX.
 ; ============================================================
 
-; file_out_open — #n, at TXTPTR: the file must be open for output; then
-; output goes to it. Returns with A and flags as CHRGOT.
+; file_out_open — #n, at TXTPTR: the file must be open for output, or
+; random (a random file's output goes into its record buffer, as
+; GW-BASIC's does); then output goes to it. Returns with A and flags as
+; CHRGOT.
 file_out_open:
         jsr     fnum_open
-        lda     #FM_OUTPUT              ; random: 54 (GW-BASIC writes the
-                                        ; buffer; not done yet)
-        jsr     fmode_check
+        lda     #FM_INPUT
+        jsr     fmode_not
         phx
         jsr     CHKCOM
         plx
         stx     CURDVC
         lda     f_fd,x
-        sta     out_fd
+        ldy     f_mode,x
+        cpy     #FM_RANDOM              ; a file, not a device
+        bne     :+
+        lda     #RB_FD
+:       sta     out_fd
         lda     POSX
         sta     tty_posx
         lda     f_col,x
@@ -528,20 +601,26 @@ io_restore:
         sta     out_fd
 @done:  rts
 
-.if DIALECT = 5
 ; ------------------------------------------------------------
 ; WRITE [#n,] list — items separated by commas, strings in quotes,
-; numbers without the space for a plus sign, then a new line.
+; numbers without the space for a plus sign, then a new line. Dialect 4
+; has WRITE # only: file I/O is one implementation in both dialects, but
+; WRITE to the screen came with BASIC-80 5.0.
 ; ------------------------------------------------------------
 WRITE:
+.if DIALECT = 4
+        cmp     #'#'
+        jne     SYNERR
+.else
         jeq     CRDO
         cmp     #'#'
         bne     write_item
+.endif
         jsr     file_out_open
         jsr     write_go
         jmp     io_restore
 write_go:
-        jeq     CRDO
+        jeq     write_end
 write_item:
         jsr     FRMEVL
         bit     VALTYP
@@ -565,7 +644,7 @@ write_item:
         lda     #'"'
         jsr     OUTDO
 @next:  jsr     CHRGOT
-        jeq     CRDO
+        beq     write_end
         cmp     #';'
         beq     :+
         cmp     #','
@@ -574,11 +653,30 @@ write_item:
         lda     #','
         jsr     OUTDO
         bra     write_item
-.endif
+
+; write_end — the new line. Into a random file's record, as GW-BASIC's
+; WRITE # does (FIVEO.ASM, WRTFIN): spaces first, so the new line ends
+; the record. When the new line's byte is all the room left, GW-BASIC's
+; count of spaces runs on past 0, and the record overflows.
+write_end:
+        lda     out_fd
+        cmp     #RB_FD
+        jne     CRDO
+        ldx     CURDVC
+        lda     f_reclen,x
+        clc
+        sbc     f_bpos,x                ; the room less the new line's byte
+        jcc     CRDO                    ; none
+        tay
+:       lda     #' '
+        jsr     OUTDO
+        dey
+        bne     :-
+        jmp     CRDO
 
 ; ============================================================
-; INPUT #n, variables — items as the releases read them: leading spaces
-; are skipped, and in dialect 4 line ends too; a string may be in
+; INPUT #n, variables — items as GW-BASIC reads them: leading spaces
+; are skipped; a string may be in
 ; quotes; an unquoted string ends at a comma or a line end and loses its
 ; trailing spaces; a number ends at a space, comma or line end. A line
 ; end is LF, CR or CR LF (decision "Line endings"), each read as GW-BASIC
@@ -602,11 +700,11 @@ INPUT_FILE:
 @done:  rts
 
 ; file_in_open — #n, at TXTPTR: the file must be open for input.
+; Random: the record buffer is read (fget).
 file_in_open:
         jsr     fnum_open
-        lda     #FM_INPUT               ; random: 54 (GW-BASIC reads the
-                                        ; buffer; not done yet)
-        jsr     fmode_check
+        lda     #FM_OUTPUT
+        jsr     fmode_not
         stx     f_in
         jmp     CHKCOM
 
@@ -697,27 +795,21 @@ line_var:
 ; in_item — read one INPUT # item for a variable of type VALTYP into
 ; the scratch buffer at DEST, ending it with 0. The end of the file
 ; before the item starts is "Input past end".
-; Dialect 4 skips line ends before an item, as the Altair BASIC 4.1
-; manual has it ("leading spaces, carriage returns and line feeds are
-; ignored"). Dialect 5 skips only spaces: a line end there ends the item
-; empty, 0 or "", as GW-BASIC's INPDOR does (DSKCOM.ASM, ICASLF), so a
-; blank line, or a comma at the end of a line, is an item.
+; Only spaces are skipped: a line end there ends the item empty, 0 or
+; "", as GW-BASIC's INPDOR does (DSKCOM.ASM, ICASLF), so a blank line, or
+; a comma at the end of a line, is an item. Both dialects: file I/O is
+; one implementation.
 ; ------------------------------------------------------------
 in_item:
         jsr     scratch_setup
-@skip:  jsr     fget                    ; leading spaces (and line ends)
+@skip:  jsr     fget                    ; leading spaces
         jcs     in_past
         cmp     #' '
         beq     @skip
-.if DIALECT = 4
-        jsr     is_eol
-        beq     @skip
-.else
         cmp     #CR
         beq     in_cr
         cmp     #LF
         beq     in_end
-.endif
         bit     VALTYP
         bpl     @unq
         cmp     #'"'
@@ -787,13 +879,6 @@ in_line:
         jsr     fget
         bcc     @l
         bra     in_end
-
-; Z=1 when A is a line end, CR or LF.
-is_eol:
-        cmp     #CR
-        beq     :+
-        cmp     #LF
-:       rts
 
 ; ------------------------------------------------------------
 ; scratch_setup — the item is read into the free memory between the
@@ -865,6 +950,7 @@ in_assign:
         lda     DEST+1
         sta     TXTPTR+1
         jsr     CHRGET
+        ldx     #FM_D                   ; 3d2 is 300 (GW-BASIC 3.23)
         jsr     FIN
         jsr     POINT
         lda     VALTYP+1
@@ -885,6 +971,9 @@ in_assign:
 ; device waits for one, and Ctrl-C there is a Break.
 fget:
         ldx     f_cur
+        lda     f_mode,x
+        cmp     #FM_RANDOM
+        jeq     rb_get
         lda     f_la,x
         bmi     @eof
         beq     @read
@@ -916,10 +1005,17 @@ in_past:
         jmp     ERROR
 :       rts
 
-; unget — keep A, just read, as the look-ahead.
+; unget — keep A, just read, as the look-ahead (a random file: step
+; back over it).
 unget:
         ldx     f_cur
-        sta     f_lab,x
+        ldy     f_mode,x
+        cpy     #FM_RANDOM
+        bne     :+
+        dec     f_bpos,x
+        clc
+        rts
+:       sta     f_lab,x
         lda     #1
         sta     f_la,x
         rts
@@ -929,7 +1025,12 @@ unget:
 ; f_cur.
 in_peek:
         ldx     f_cur
-        lda     f_la,x
+        lda     f_mode,x
+        cmp     #FM_RANDOM
+        bne     :+
+        jsr     rb_get                  ; a random file: the next byte of
+        jmp     unget                   ; the record (C=0)
+:       lda     f_la,x
         bmi     @none
         bne     @have
         jsr     f_read1
@@ -957,8 +1058,48 @@ fskip_lf:
         bcs     :+
         cmp     #LF
         bne     :+
-        stz     f_la,x
+        jsr     fget
 :       rts
+
+; ------------------------------------------------------------
+; A random file's record buffer as a stream, as GW-BASIC has it: PRINT #
+; and WRITE # write into it, INPUT # and LINE INPUT # read from it, at
+; one position (f_bpos) that OPEN, GET and PUT set to its start. Past
+; the record's end is "FIELD overflow", reading or writing.
+; ------------------------------------------------------------
+
+; rb_get — the next byte of file f_cur's record: A, C=0.
+rb_get:
+        jsr     rb_next
+        lda     (rb_ptr),y
+        clc
+        rts
+
+; rb_put — A into the next byte of the record of CURDVC, the file PRINT
+; # writes. A kept.
+rb_put:
+        pha
+        ldx     CURDVC
+        jsr     rb_next
+        pla
+        sta     (rb_ptr),y
+        rts
+
+; rb_next — rb_ptr,Y = the next byte of file X's record; the position
+; moves past it.
+rb_next:
+        lda     f_buflo,x
+        sta     rb_ptr
+        lda     f_bufhi,x
+        sta     rb_ptr+1
+        lda     f_bpos,x
+        cmp     f_reclen,x
+        beq     @over
+        tay
+        inc     f_bpos,x
+        rts
+@over:  ldx     #ERR_FIELDOV
+        jmp     ERROR
 
 ; f_read1 — read one byte of file f_cur, not waiting. C=0, A = the byte;
 ; C=1 when there was none. An OS error is raised.
@@ -1015,16 +1156,22 @@ dev_brk:
 ; f_cur.
 fn_file:
         jsr     CONINT
+fn_filex:
         jsr     fnum_check
         jsr     fnum_isopen
         stx     f_cur
         rts
 
 ; EOF(n): -1 when an input file has no more, or nothing is waiting on a
-; device read; a random file, when the last GET passed the end of the
-; file. Output: "Bad file mode", as GW-BASIC.
+; device read; a random file, when the last GET's record did not lie
+; wholly inside the file. Output: "Bad file mode", as GW-BASIC. EOF(0)
+; is 0, as GW-BASIC 3.23 has it (LOC(0) and LOF(0) are "Bad file
+; number").
 EOF_FN:
-        jsr     fn_file
+        jsr     CONINT
+        txa
+        beq     fn_false
+        jsr     fn_filex
         lda     f_mode,x
         and     #$7F
         cmp     #FM_OUTPUT
@@ -1063,12 +1210,10 @@ fn_false:
 ; plus the sector of the furthest byte looked at: the end of the file
 ; once it has been seen (the OS position), else the last byte taken from
 ; the OS, which may be the look-ahead (the OS position less 1).
-;   Output writes a sector only when a byte comes for a full buffer
-; (FILOU4, 437-440), so after n bytes LOC is (n-1)/128, 0 before the
-; 129th; CLOSE's flush (338-345) comes after the last LOC can be asked.
-; Append reads the last sector back, zeroes the count (APPFIN, 274-323)
-; and goes on writing into it: n counts from that sector's start, which
-; OPEN keeps in f_reclo..f_recbk.
+;   Output and append: n/128 after n bytes written since the OPEN, as
+; GW-BASIC 3.23 has it (1 at the 128th byte; an append counts from 0
+; whatever the file's length). OPEN keeps where it began in f_reclo..
+; f_recbk; only the low 24 bits matter, as LOC keeps 16 bits of n/128.
 ;   A device: 1 when a byte is waiting, else 0. (GW-BASIC's COM: gives
 ; the characters waiting, 255 at most: COMLOC, GIOCOM.ASM 596-608.)
 LOC_FN:
@@ -1091,11 +1236,7 @@ LOC_FN:
         bne     @int
         inc     f_pos+1
         bra     @int
-@out:   jsr     pos_dec                 ; n - 1
-        bcc     @zero                   ; nothing written
-        jsr     pos_blocks
-        ldx     f_cur
-        sec                             ; less the sector it began in
+@out:   sec                             ; n = less where the OPEN began
         lda     f_pos
         sbc     f_reclo,x
         sta     f_pos
@@ -1104,9 +1245,9 @@ LOC_FN:
         sta     f_pos+1
         lda     f_pos+2
         sbc     f_recbk,x
-        bcs     @int                    ; borrow: nothing written since
-@zero:  stz     f_pos                   ; an append's OPEN at a sector's
-        stz     f_pos+1                 ; start
+        sta     f_pos+2
+        stz     f_pos+3
+        jsr     pos_blocks
 @int:   lda     f_pos+1
         ldy     f_pos
         jmp     GIVAYF
@@ -1521,10 +1662,12 @@ FIELD:
 @done:  rts
 
 ; rnd_file — [#]n at TXTPTR: an open random file; X, f_cur and f_rnd.
+; rnd_file1 — the same for the file number in X, 1 to 15.
 ; An expression after it may call EOF, LOC or LOF of another file, which
 ; moves f_cur, so rnd_cur sets it again from f_rnd.
 rnd_file:
         jsr     fnum_open
+rnd_file1:
         lda     #FM_RANDOM
         jsr     fmode_check
         stx     f_rnd
@@ -1625,15 +1768,20 @@ RSET:   clc
 ; Records run to 16,777,215, as the GW-BASIC 3.2 manual has them;
 ; others are "Bad record number". GET past the end of the file reads
 ; zeros where there is nothing, as GW-BASIC (and Altair BASIC) did,
-; and EOF is true when the record starts at or past the end; PUT
-; leaves EOF alone. On a device the record number is not used: GET
+; and EOF is true when the record does not lie wholly inside the file,
+; as GW-BASIC 3.23 has it; PUT leaves EOF alone. On a device the record number is not used: GET
 ; waits for a record's worth of bytes, and Ctrl-C breaks the wait.
 ; ============================================================
 GET:    clc
         .byte   $24                     ; BIT zp: skips the SEC
 PUT:    sec
         ror     rnd_put
-        jsr     rnd_file
+        jsr     fnum_get                ; as GW-BASIC 3.23: 0 is "Bad file
+        txa                             ; number"; any other number that
+        jeq     fnum_bad                ; is not an open random file, up to
+        cpx     #F_MAX+1                ; 255, "Bad file mode"
+        jcs     open_badmode
+        jsr     rnd_file1
         jsr     CHRGOT
         beq     @next
         jsr     CHKCOM
@@ -1654,6 +1802,7 @@ PUT:    sec
         sta     rnd_rec+2
         jcs     bad_rec
 @have:  ldx     f_cur
+        stz     f_bpos,x                ; PRINT # and INPUT # start again
         lda     f_mode,x
         bmi     :+
         jsr     rec_offset              ; f_pos = where the record starts
@@ -1681,21 +1830,32 @@ PUT:    sec
         lda     #1                      ; SEEK_END: f_pos = the length
         jsr     f_lseek
         jcs     os_error
-        lda     f_save                  ; the record starts at or past
-        cmp     f_pos                   ; the end: EOF is true
-        lda     f_save+1
-        sbc     f_pos+1
-        lda     f_save+2
-        sbc     f_pos+2
-        lda     f_save+3
-        sbc     f_pos+3
-        lda     #0
-        ror     a
-        sta     rnd_eof                 ; bit 7: EOF
+        stz     rnd_eof                 ; bit 7: EOF, when the record does
+        ldx     #0                      ; not lie wholly inside the file
+        ldy     #4                      ; (GW-BASIC 3.23: record * length
+        sec                             ; past LOF)
+:       lda     f_pos,x                 ; f_pos = the length less where
+        sbc     f_save,x                ; the record starts
+        sta     f_pos,x
+        inx
+        dey
+        bne     :-
+        bcc     @past                   ; it starts past the end
+        lda     f_pos+1
+        ora     f_pos+2
+        ora     f_pos+3
+        bne     @read                   ; 256 bytes or more are there
+        lda     f_pos
+        beq     @past                   ; it starts at the end
+        ldx     f_cur
+        cmp     f_reclen,x
+        bcs     @read                   ; all of it is there
+        dec     rnd_eof                 ; a part: EOF, and the part is read
+        bra     @read
+@past:  dec     rnd_eof                 ; nothing to read
         ldy     #0
-        bit     rnd_eof
-        bmi     @fill                   ; nothing to read
-        ldx     #3
+        bra     @fill
+@read:  ldx     #3
 :       lda     f_save,x
         sta     f_pos,x
         dex
@@ -1788,20 +1948,12 @@ rnd_write:
         bra     @again
 @done:  rts
 
-; rec_get — rnd_rec = the record number in FAC; 1 to 16,777,215, else
-; "Bad record number". Dialect 4 drops the fraction: it is an integer
-; expression, "truncated to an integer" (Altair 4.0 manual, page 5).
-; Dialect 5 rounds, as GW-BASIC's GET and PUT do.
+; rec_get — rnd_rec = the record number in FAC, its fraction dropped, as
+; GW-BASIC 3.23 does (GET 1,2.9 is record 2; .9 is 0); 1 to 16,777,215,
+; else "Bad record number".
 rec_get:
         lda     FACSIGN
         jmi     bad_rec
-.if DIALECT = 5
-        lda     FAC
-        cmp     #$98                    ; under 2^23 there may be a
-        bcs     :+                      ; fraction
-        jsr     FADDH
-:
-.endif
         lda     FAC
         cmp     #$98
         beq     @big                    ; 2^23 or more: the mantissa is it
@@ -1881,9 +2033,8 @@ rec_offset:
 ; ============================================================
 MKI_FN:
         jsr     CHKNUM
-        jsr     AYINT                   ; GW-BASIC: its CINT, Overflow;
-        lda     FAC+3                   ; Altair: floored ("fractional
-                                        ; part is lost"), FC error
+        jsr     RNDINT                  ; GW-BASIC's CINT, Overflow, in
+        lda     FAC+3                   ; both dialects
         pha
         lda     FAC+2
         pha
@@ -2083,7 +2234,8 @@ fs_stat:
 
 ; ------------------------------------------------------------
 ; CHDIR path$, MKDIR path$ — the OS calls, nothing more: an OS error
-; goes through the errno table, as every command's does.
+; goes through the errno table, as every command's does, but for
+; dir_oserr's.
 ; ------------------------------------------------------------
 CHDIR:
         lda     #RIA_OP_CHDIR
@@ -2095,33 +2247,45 @@ MKDIR:
         jsr     fs_take
         pla
         jsr     fs_call
-        jcs     os_error
+        jcs     dir_oserr
         rts
-fs_access:
-        ldx     #ERR_ACCESS
-        jmp     ERROR
+
+; dir_oserr — CHDIR, MKDIR or RMDIR failed: ENOENT, which here can only
+; be a directory that isn't there (CHDIR to a file is one too), is "Path
+; not found", as GW-BASIC 3.23 has it; else os_error.
+dir_oserr:
+        jsr     errno_low
+        cmp     #ERRNO_ENOENT
+        jne     os_error
+fs_pathnf:
+        ldx     #ERR_PATHNF
+        jmp     os_raise
 fs_badname:
         ldx     #ERR_BADNAME
         jmp     ERROR
 
 ; ------------------------------------------------------------
-; RMDIR path$ — directories only: a file is "Path/File access error".
-; The OS has one remove call for both, so the type is checked first;
-; any OS error, the stat's or the remove's, goes through the errno
-; table.
+; RMDIR path$ — directories only: a file is "Path not found", as
+; GW-BASIC 3.23 has it. The OS has one remove call for both, so the type
+; is checked first; an OS error, the stat's or the remove's, goes through
+; dir_oserr.
 ; ------------------------------------------------------------
 RMDIR:
         jsr     fs_eval_end
         jsr     fs_take
         jsr     fs_stat
-        jcs     os_error
+        jcs     dir_oserr
         and     #FA_DIR
-        beq     fs_access
-        jmp     fs_remove
+        beq     fs_pathnf
+        lda     #RIA_OP_REMOVE
+        jsr     fs_call
+        jcs     dir_oserr
+        rts
 
 ; ------------------------------------------------------------
 ; NAME old$ AS new$ — the OS's rename, nothing more: an OS error goes
-; through the errno table. AS is matched as letters.
+; through the errno table, but for ENODEV (name_nodev). AS is matched
+; as letters.
 ; ------------------------------------------------------------
 NAME:
         jsr     fs_eval
@@ -2148,8 +2312,141 @@ NAME:
         jsr     fs_push
         lda     #RIA_OP_RENAME
         jsr     fs_op
-        jcs     os_error
+        bcc     :+
+        jsr     errno_low
+        cmp     #ERRNO_ENODEV
+        jne     os_error
+        bra     name_nodev
+:       rts
+
+; name_nodev — the rename failed with ENODEV, which the OS gives for a
+; name on a drive or device it doesn't have and for a new name on
+; another drive. A stat of each name, the old first, tells them apart,
+; as GW-BASIC 3.23 has it: the old name's drive not there is "Path not
+; found", the new name's "Path/File access error", a device either name
+; has that isn't a drive "Bad file name"; else the drives differ,
+; "Rename across disks". fs_len and fs_ptr are the new name, fs_len2
+; the old.
+name_nodev:
+        ria_zxstack
+        jsr     fs_swap
+        ldx     #ERR_PATHNF
+        jsr     name_drive
+        jsr     fs_swap
+        ldx     #ERR_ACCESS
+        jsr     name_drive
+        ldx     #ERR_RENAME
+        jmp     os_raise
+
+; name_drive — the error X when the name at fs_ptr is on a drive the OS
+; doesn't have, "Bad file name" when on another device it doesn't have;
+; else back.
+name_drive:
+        phx
+        jsr     fs_stat
+        plx
+        bcc     @rts                    ; fs_stat emptied the XSTACK
+        jsr     errno_low
+        cmp     #ERRNO_ENODEV
+        bne     @back
+        jsr     drive_form
+        bcs     @raise
+        ldx     #ERR_BADNAME
+@raise: jmp     os_raise
+@back:  ria_zxstack
+@rts:   rts
+
+; drive_form — C=1 when the name at fs_ptr (fs_len bytes) starts with a
+; drive's device name, before a ':' that comes before any '/' or '\':
+; one letter or digit (a Windows drive letter or a USB drive's short
+; name), MSC and a digit, FS or SAVE, in either case. Any other device
+; name isn't a drive. The OS says ENODEV for a drive and a device
+; alike; this tells them apart for the error number. X kept.
+drive_form:
+        phx
+        lda     fs_ptr
+        sta     INDEX
+        lda     fs_ptr+1
+        sta     INDEX+1
+        ldy     #0
+@scan:  cpy     fs_len
+        beq     @no
+        lda     (INDEX),y
+        cmp     #':'
+        beq     @colon
+        cmp     #'/'
+        beq     @no
+        cmp     #'\'
+        beq     @no
+        cpy     #4                      ; no drive's name is longer
+        bcs     @no
+        cmp     #'a'                    ; upper case
+        bcc     :+
+        cmp     #'z'+1
+        bcs     :+
+        and     #$DF
+:       sta     fs_tmp,y
+        iny
+        bra     @scan
+@colon: sty     fs_c                    ; the device name's length
+        cpy     #1
+        bne     @table
+        lda     fs_tmp                  ; one letter or digit
+        cmp     #'A'
+        bcc     @digit
+        cmp     #'Z'+1
+        bcs     @no
+        bra     @yes
+@digit: jsr     is_digit
+        bra     @done
+@table: ldx     #0
+@entry: ldy     #0
+@cmp:   lda     drive_names,x
+        cpy     fs_c
+        beq     @end
+        cmp     #'#'
+        beq     @dig
+        cmp     fs_tmp,y
+        bne     @next
+@ok:    inx
+        iny
+        bra     @cmp
+@dig:   lda     fs_tmp,y
+        jsr     is_digit
+        bcs     @ok
+        bra     @next
+@end:   cpy     #4                      ; the whole name matched: the
+        beq     @yes                    ; pattern must end here too
+        cmp     #0
+        beq     @yes
+@next:  txa                             ; the next 4-byte pattern
+        ora     #3
+        tax
+        inx
+        cpx     #drive_names_end - drive_names
+        bcc     @entry
+@no:    clc
+        bra     @done
+@yes:   sec
+@done:  plx
         rts
+
+; is_digit — C=1 when A is '0' to '9'.
+is_digit:
+        cmp     #'9'+1
+        bcs     :+
+        cmp     #'0'
+        rts
+:       clc
+        rts
+
+; Drive names longer than one character; '#' is a digit.
+drive_names:
+        .byte   "FS", 0, 0
+        .byte   "SAVE"
+        .byte   "MSC#"
+drive_names_end:
+        .byte   0                       ; @cmp reads one past at length 4
 
 ; fs_swap — swap the old and new names (C kept).
 fs_swap:
@@ -2164,10 +2461,10 @@ fs_swap:
         rts
 
 ; ------------------------------------------------------------
-; KILL spec$ — remove files: a directory is "Path/File access error"
-; (the OS has one remove call for both, so the type is checked first;
-; any OS error goes through the errno table). A pattern removes every
-; file that matches; none is "File not found".
+; KILL spec$ — remove files: a directory is "File not found", as
+; GW-BASIC 3.23 has it (the OS has one remove call for both, so the type
+; is checked first; any OS error goes through the errno table). A
+; pattern removes every file that matches; none is "File not found".
 ; ------------------------------------------------------------
 KILL:
         jsr     fs_eval_end
@@ -2185,7 +2482,7 @@ KILL:
         jsr     fs_stat
         jcs     os_error
         and     #FA_DIR
-        jne     fs_access
+        jne     fs_notfound
 fs_remove:
         lda     #RIA_OP_REMOVE
         jsr     fs_call
@@ -2905,6 +3202,17 @@ errno_error:
         ldx     errno_errors,y
 @raise: jmp     ERROR
 
+; errno_low — A = RIA_ERRNO when it is under 256, else $FF.
+errno_low:
+        lda     RIA_ERRNO
+        ldy     RIA_ERRNO+1
+        beq     :+
+        lda     #$FF
+:       rts
+
+ERRNO_ENOENT    = 1                     ; cc65's numbering
+ERRNO_ENODEV    = 4
+
 errno_errors:
         .byte   ERR_DEVIO               ; 0
         .byte   ERR_NOTFOUND            ; 1 ENOENT
@@ -2915,7 +3223,8 @@ errno_errors:
         .byte   ERR_FILEOPEN            ; 6 EBUSY
         .byte   ERR_BADNAME             ; 7 EINVAL
         .byte   ERR_DISKFULL            ; 8 ENOSPC
-        .byte   ERR_FILEEXISTS          ; 9 EEXIST
+        .byte   ERR_ACCESS              ; 9 EEXIST, and a directory not
+                                        ;  empty (GW-BASIC 3.23: 75)
         .byte   ERR_DEVIO               ; 10 EAGAIN
         .byte   ERR_DEVIO               ; 11 EIO
         .byte   ERR_DEVIO               ; 12 EINTR

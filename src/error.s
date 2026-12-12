@@ -3,13 +3,14 @@
 ; them; 29-30 and 68-75 as the GW-BASIC 3.2x User's Guide, Appendix A has
 ; them. Dialect 5 prints the words as they are here. Dialect 4 prints
 ; them in upper case, the old way: "?SYNTAX ERROR".
-; Only errors some build raises, or a later step will (26, 29, 30), have
-; words. A number missing here (24, 25, 27, 28, 31-49, 51, 56, 59, 60,
-; 65, 69-73, 76 up) is "Unprintable error", as in GW-BASIC. Left out:
+; Only errors some build raises, or a later step will (29, 30), have
+; words. A number missing here (24, 25, 27, 28, 31-49, 51, 56, 58-60,
+; 65, 69-73, 77 up) is "Unprintable error", as in GW-BASIC. Left out:
 ; 24, 25, 27 and 69 (no COM or LPT devices), 70-72 (the RIA reports
 ; write-protect and not-ready as 75 and 68), 51 (GW-BASIC never raises
-; it), 73 (no feature stubs), 76 (the RIA reports a missing path as
-; ENOENT, 53).
+; it), 73 (no feature stubs), 58 (NAME replaces a file, as the OS's
+; rename does, and an existing name is 75, as GW-BASIC 3.23 has it for
+; MKDIR). 75 and 76 are GW-BASIC 3.23's words.
 
 init_error_table
 
@@ -36,7 +37,7 @@ define_error ERR_RESUMEWO,   20, "RESUME without error"
 define_error ERR_UNPRINT,    21, "Unprintable error"
 define_error ERR_MISSOP,     22, "Missing operand"
 define_error ERR_LBO,        23, "Line buffer overflow"
-define_error ,               26, "FOR Without NEXT"
+define_error ERR_NONEXT,     26, "FOR Without NEXT"
 define_error ,               29, "WHILE without WEND"
 define_error ,               30, "WEND without WHILE"
 define_error ERR_FIELDOV,    50, "FIELD overflow"
@@ -45,7 +46,6 @@ define_error ERR_NOTFOUND,   53, "File not found"
 define_error ERR_BADMODE,    54, "Bad file mode"
 define_error ERR_FILEOPEN,   55, "File already open"
 define_error ERR_DEVIO,      57, "Device I/O error"
-define_error ERR_FILEEXISTS, 58, "File already exists"
 define_error ERR_DISKFULL,   61, "Disk full"
 define_error ERR_INPAST,     62, "Input past end"
 define_error ERR_BADREC,     63, "Bad record number"
@@ -55,5 +55,6 @@ define_error ERR_TOOMANY,    67, "Too many files"
 define_error ERR_DEVUNAVAIL, 68, "Device Unavailable"
 define_error ERR_RENAME,     74, "Rename across disks"
 define_error ERR_ACCESS,     75, "Path/File access error"
+define_error ERR_PATHNF,     76, "Path not found"
 
 end_error_table

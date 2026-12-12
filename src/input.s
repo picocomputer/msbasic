@@ -26,8 +26,13 @@
 ; GW-BASIC's CKOVER does (see inp_check and OVERFLOW), or is trapped
 ; when ON ERROR is set. An integer variable's reply outside its range
 ; (40000 or -32769 for A%) is the same (owner decision; GW-BASIC stops
-; with Overflow at the assignment, a side effect of its second pass). A
-; bad &H or &O constant (&H1G, &O9) is ?Redo from start, as CONERR. An
+; with Overflow at the assignment, a side effect of its second pass). An
+; &H or &O reply over 16 bits prints "Overflow" and asks again even when
+; ON ERROR is set, as GW-BASIC 3.23 has it. A bad &H or &O constant
+; (&H1G, &O9) is ?Redo from start, as CONERR. As GW-BASIC 3.23 reads a
+; reply: e and d are exponents as E and D are (1e3, 2d2), and a % or !
+; after a number with no exponent is stepped over (12% is 12, so 40000%
+; for A% is Overflow), but not after one (1E2% asks again). An
 ; unquoted string item runs to a "," or the end: a ":" is part of it, as
 ; GW-BASIC's FLGINP has it. READ keeps the errors and its ":" rule.
 ; Ctrl-C is a Break. INPUT # reads files with its own reader (file.s).
@@ -67,30 +72,72 @@ INPUT:
         cmp     #'#'
         jeq     INPUT_FILE
         lsr     Z14
+        ; INPUT [;]["prompt"{;|,}] vars, in both dialects (BASIC-80 5.0,
+        ; GW-BASIC's INPUT and QTINP): a ";" first leaves the cursor
+        ; after the reply when Enter is pressed (lin_semi, as LINE INPUT;);
+        ; a prompt and ";" are followed by "? ", a prompt and "," by
+        ; nothing. ?Redo from start runs the statement again, so the
+        ; prompt comes again in the same form.
+        stz     lin_semi
+        cmp     #';'
+        bne     :+
+        dec     lin_semi
+        jsr     CHRGET
+:       ldx     #$FF                    ; "? " after the prompt
         cmp     #$22
         bne     L2A9E
         jsr     STRTXT
-        lda     #$3B
-        jsr     SYNCHR
+        jsr     CHRGOT
+        ldx     #0
+        cmp     #','
+        beq     :+
+        dex
+        cmp     #';'
+        jne     SYNERR
+:       phx
+        jsr     CHRGET
         jsr     STRPRT
+        plx
 L2A9E:
         lda     #$2C
         sta     INBUF1
-LCAF8:
-        jsr     NXIN
+        txa
+        beq     :+
+        jsr     OUTQUES             ; '?'
+        jsr     OUTSP
+:       lda     POSX
+        pha
+        ldx     lin_semi
+        jsr     rln_suppress        ; X = 0 or $FF; only bit 0 is used
+        jsr     INLIN
+        pha
+        ldx     #0
+        jsr     rln_suppress
+        pla
         ; INLIN signals cancel via A=$03 (CHRIN's @sigint).
-        ; Check before any other lda clobbers A. Bail through
-        ; upstream's CONTROL_C_TYPED with C=1 so L2701's `bcc L270E`
-        ; falls through to PRINT_ERROR_LINNUM — prints "?BREAK IN
-        ; <line>" before landing at RESTART. The whole INLIN→NXIN
-        ; chain has already RTS'd back here, so END4's pla;pla just
-        ; pops the EXECUTE_STATEMENT frame.
+        ; Bail through upstream's CONTROL_C_TYPED with C=1 so L2701's
+        ; `bcc L270E` falls through to PRINT_ERROR_LINNUM — prints
+        ; "?BREAK IN <line>" before landing at RESTART. The whole
+        ; INLIN chain has already RTS'd back here, so END4's pla;pla
+        ; just pops the EXECUTE_STATEMENT frame (the POSX pushed above
+        ; goes first).
         cmp     #$03
         bne     @no_cancel
+        pla
         sec
         jmp     CONTROL_C_TYPED
 @no_cancel:
-        jsr     inp_check
+        pla                         ; INPUT;: the cursor stayed after
+        bit     lin_semi            ; the reply
+        bpl     :+
+        ldx     #$FF
+@len:   inx
+        inc     a
+        ldy     INBUF,x
+        bne     @len
+        dec     a
+        sta     POSX
+:       jsr     inp_check
         ldx     #<(INBUF-1)
         ldy     #>(INBUF-1)
         jmp     L2ABE
@@ -105,10 +152,7 @@ LCAF8:
 ; that includes an integer variable's range (40000 for A%), which asks
 ; again with Overflow as 1E39 does (FITINT: dialect 4 floors, dialect 5
 ; rounds, as the assignment will); a bad number is found first, so
-; 40000% or 40000X is only ?Redo from start, as PC-BASIC has it. A % after
-; a number, which program text and DATA step over, is a bad number here
-; (12%), as PC-BASIC's INPUT has it: FIN leaves the % while input_fin_sp
-; is set.
+; 40000X is only ?Redo from start.
 ; TXTPTR is at the variable list, the reply in INBUF after its ",".
 ; ----------------------------------------------------------------------------
 inp_check:
@@ -220,7 +264,8 @@ inp_check:
         inx                             ; &H or &O unwind to RESPERR (A
         inx                             ; and C are kept for FIN). SP is
         stx     input_fin_sp            ; never 0: the GOSUB and FOR
-        jsr     FIN                     ; checks keep stack headroom
+        ldx     #FM_D                   ; checks keep stack headroom
+        jsr     FIN
         jsr     CHRGOT                  ; a bad number (12%, 40000X) asks
         beq     :+                      ; again before the range check,
         cmp     #','                    ; so with no Overflow, as
@@ -263,11 +308,6 @@ inp_check:
 @syn:   jmp     SYNERR
 @start: .word   0
 @kind:  .byte   0
-
-NXIN:
-        jsr     OUTQUES             ; '?'
-        jsr     OUTSP
-        jmp     INLIN
 
 ; ----------------------------------------------------------------------------
 ; "READ" STATEMENT
@@ -339,7 +379,15 @@ L2B34:
         ; CHRGET's char and C its "C=0 iff digit" signal, which FIN
         ; needs. For INPUT, inp_check has read this item already, with
         ; a too-big number and an integer out of range asking again, so
-        ; neither happens here. READ keeps the errors.
+        ; neither happens here. READ keeps the errors. D is an
+        ; exponent in INPUT, and in dialect 5's READ (GW-BASIC 3.23).
+        ldx     #FM_D
+.if DIALECT = 4
+        bit     INPUTFLG                ; $98: READ
+        bpl     :+
+        ldx     #0
+:
+.endif
         jsr     FIN
         lda     VALTYP+1
         jsr     LET2

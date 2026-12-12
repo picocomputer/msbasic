@@ -31,36 +31,10 @@ print_dispatch:
         bmi PRSTRING              ; type bit 7 set → string
         jsr FOUT                  ; format number into string buffer
         jsr STRLIT                ; load descriptor for FOUT result
-        ; A number gets a space after it, unless a comma follows and it
-        ; ends just before a comma column, so the next item lands on that
-        ; column (GW-BASIC, GIO86.ASM MODCOM).
-        lda (FAC_LAST-1)          ; its length
-        sta pr_len
-        ldx #1                    ; X: 1 with the space
-        jsr CHRGOT
-        cmp #','
-        bne @space
-        jsr out_width
-        lda POSX                  ; where it ends
-        clc
-        adc pr_len
-        ldy pr_width
-        iny
-        beq @mod                  ; no limit
-        cmp pr_comma
-        bcs @space                ; a new line comes at the comma
-@mod:   inc a
-:       sec
-        sbc #14
-        beq @nospace
-        bcs :-
-        bra @space
-@nospace:
-        dex
-@space: stx pr_space
+        ; A number always gets a space after it, even when a comma
+        ; follows (GW-BASIC 3.23: "ABCDEFGHI";123,"X" puts X at column
+        ; 29, not 15).
         jsr STRPRT
-        lda pr_space
-        beq print_after_item
         jsr OUTSP
         bra print_after_item
 
@@ -138,8 +112,6 @@ tty_width_get:
 tty_width:      .byte 80
 pr_width:       .byte 0
 pr_comma:       .byte 0
-pr_len:         .byte 0
-pr_space:       .byte 0
 
 .if DIALECT = 4
 ; TAB(n) and SPC(n), as Altair BASIC 4.x: n is 0 to 255, else FC; TAB

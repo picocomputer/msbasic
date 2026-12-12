@@ -1,9 +1,9 @@
 10 PRINT "lower";A$
 20 FOR I=1 TO 2:PRINT I;:NEXT
 30 REM lower case remark
-40 DATA ABC,"def"
+40 DATA abc,"def"
 50 READ X$,Y$:PRINT X$;Y$
 Ok
 lower
- 1  2 ABCdef
+ 1  2 abcdef
 Ok

@@ -105,6 +105,15 @@ ERRFATAL:
 .endif
         ldx     ERRNUM
         jsr     err_words
+.if DIALECT = 5
+        ; An untrapped Syntax error, ERROR 2 too, leaves ERR 0 once it is
+        ; reported, as GW-BASIC 3.23 has it (ERL is kept).
+        lda     ERRNUM
+        cmp     #ERR_SYNTAX
+        bne     :+
+        stz     ERRNUM
+:
+.endif
         ; The stack goes back to where the failed statement started, so
         ; FOR and GOSUB survive for CONT or a direct GOTO, as GW-BASIC's
         ; ERESET does (GWMAIN.ASM 487-489; BIMISC.ASM 130: "versions
@@ -420,7 +429,8 @@ inbuf_set:
 ;
 ; Crunches the typed line in INBUF, from TXTPTR, into KBUF (GW-BASIC's
 ; KRUNCH, BUF to KBUF): keywords become tokens (macros.s), "?" becomes
-; PRINT, and the rest is kept as typed, letters in upper case. Keywords
+; PRINT, and the rest is kept as typed, letters in upper case (but not
+; DATA's items in dialect 5, as GW-BASIC 3.23 keeps them). Keywords
 ; are found wherever they start, as the Altair and 6502 releases do;
 ; spaces are kept and never skipped inside one. Taken as typed, with no
 ; search: spaces, digits, ":" and ";"; a string to its closing quote;
@@ -468,8 +478,12 @@ PARSE_INPUT_LINE:
         jmi     @linum                  ; a digit where a line number goes
 @put:                                   ; store A; X is at its last byte
         inx
+.if DIALECT = 5
+        bit     DATAFLG                 ; DATA's items keep their case,
+        bvs     @case                   ; as GW-BASIC's cruncher copies
+.endif                                  ; them (dialect 4 types in caps)
         jsr     dialect_upper
-        jsr     crunch_put
+@case:  jsr     crunch_put
         cmp     #$00
         beq     @end
         cmp     #':'
@@ -506,17 +520,20 @@ PARSE_INPUT_LINE:
 ; at (TXTPTR),2 as the next line's link: two more 0s, as GW-BASIC.
 @end:   sta     KBUF-4,y
         sta     KBUF-3,y
-        rts
+        jmp     entry_nums
 
 ; ---WHERE A NUMBER IS A LINE NUMBER------------------------------------
 ; As GW-BASIC's cruncher (DONUM, LINRES: GWMAIN.ASM 1189-1213, 1243-
 ; 1290, 1396-1409): after GOTO, GOSUB, THEN, ELSE, RESTORE, RESUME, RUN,
 ; LIST and RETURN, and on through a list (ON n GOTO a,b; LIST a-b) until
 ; a word, a name or a ":"; spaces, strings, punctuation and the
-; operators + - * / ^ \ > = < keep it. After ERL, only the one number
-; just after a relation is (IF ERL=100, ERL<>100; not the 1 of
-; ERL=100+1), and not when E, D, %, ! or # follows its digits (ERL=1E3:
-; GW-BASIC splits that). ON ERROR GOTO 0 and ON ERROR GO TO 0 keep the 0.
+; operators + - * / ^ \ > = < keep it. ERL starts it too (GW-BASIC's
+; LINRES has ERL, "so that if ERL=...THEN will resequence properly"),
+; and there, as GW-BASIC 3.23 has it, every run of digits is a line
+; number, whatever follows it: a ".", "!", "%" or "#" ends the run, not
+; the mode, so ERL+1.5 holds the line numbers 1 and 5, and in ERL+1E3
+; the E3 is a name, which ends it. ON ERROR GOTO 0 and ON ERROR GO TO 0
+; keep the 0.
 ; DATAFLG holds the state between bytes: bit 7 a number is a line
 ; number, bit 6 DATA's items, bit 5 after GO (GO TO, GO SUB), bit 4
 ; after ERL, bit 1 after ERROR GOTO, bit 0 after ERROR.
@@ -562,13 +579,6 @@ PARSE_INPUT_LINE:
         bcc     @word
         cmp     #TOKEN_LESS+1
         bcs     @word
-        cmp     #TOKEN_GREATER
-        bcc     @punct
-        lda     DATAFLG                 ; a relation after ERL: one
-        and     #$10                    ; number, bit 4 kept
-        beq     @punct
-        lda     #$90
-        bra     @setst
 @punct: lda     DATAFLG                 ; keeps bit 7, and bit 4 with it
         bmi     :+
         lda     #$00
@@ -611,14 +621,23 @@ PARSE_INPUT_LINE:
         jmp     @loop
 
 ; ---A LINE NUMBER: LINCON AND ITS 2 BYTES------------------------------
-; Its digits, with any spaces between them, as LINGET reads them. One
-; past 65529, with a fraction, or the 0 of ON ERROR GOTO 0 stays as
-; typed. Spaces after it are kept (GW-BASIC's BAKSP).
+; Its digits, with any spaces between them, as LINGET reads them. A
+; number with a fraction, or the 0 of ON ERROR GOTO 0, stays as typed,
+; and in dialect 4 one past 65529 too. In dialect 5 a number past 65529
+; ends where its next digit would take it past, as GW-BASIC's LINGET
+; stops (GWMAIN.ASM 1985-1992), and the digits left are a line number
+; of their own: GOTO 65530 is GOTO 6553 and 0, and goes to 6553, as
+; GW-BASIC 3.23 does; but after ERL it stays as typed. Spaces after it
+; are kept (GW-BASIC's BAKSP).
 @linum: sty     STRNG2
         stx     TXTPTR                  ; the first digit
+        lda     DATAFLG
+        and     #$10
+        bne     :+                      ; after ERL: ERL+1.5
         lda     KBUF-5,y                ; .5 is no line number
         cmp     #'.'
         jeq     @ltext
+:
         stz     INDEX
         stz     INDEX+1
         stz     CHARAC                  ; not 0: past 65529
@@ -637,7 +656,14 @@ PARSE_INPUT_LINE:
         lda     INDEX+1
         sbc     #>6553
         bcc     :+
-        stx     CHARAC
+.if DIALECT = 5
+        lda     DATAFLG
+        and     #$10
+        bne     @lbig                   ; after ERL: as typed
+        pla                             ; else it ends before this digit
+        bra     @lend
+.endif
+@lbig:  stx     CHARAC
 :       lda     INDEX+1                 ; INDEX = INDEX * 10 + the digit
         sta     DEST+1
         lda     INDEX
@@ -663,19 +689,12 @@ PARSE_INPUT_LINE:
 @lend:  ldx     EOLPNTR
         lda     CHARAC
         bne     @ltext                  ; too big
+        lda     DATAFLG                 ; after ERL: 1.5 is two
+        and     #$10
+        bne     @lerl
         lda     INBUF,x
         cmp     #'.'
         beq     @ltext                  ; a fraction
-        lda     DATAFLG                 ; after ERL: 1E3, 100% and the
-        and     #$10                    ; like are numbers
-        beq     @lerl
-        lda     INBUF,x
-        jsr     dialect_upper
-        ldy     #crunch_numsuf_end-crunch_numsuf-1
-:       cmp     crunch_numsuf,y
-        beq     @ltext
-        dey
-        bpl     :-
 @lerl:  lda     DATAFLG
         and     #$02
         beq     @lbin
@@ -692,11 +711,8 @@ PARSE_INPUT_LINE:
         lda     INDEX+1
         jsr     crunch_put
         lda     DATAFLG                 ; more may follow: ON n GOTO a,b
-        and     #$10                    ; ($80); after ERL, no more (0)
-        eor     #$10
-        asl     a
-        asl     a
-        asl     a
+        and     #$10                    ; ($80); after ERL, it goes on
+        ora     #$80                    ; ($90)
         sta     DATAFLG
         jmp     @loop
 @ltext: ldx     TXTPTR
@@ -797,10 +813,10 @@ PARSE_INPUT_LINE:
         pla                             ; REM's)
         inx
         jsr     crunch_put
-        stz     DATAFLG                 ; ERL: line numbers after a
-        cmp     #TOKEN_ERL              ; relation
+        stz     DATAFLG                 ; ERL: line numbers after it
+        cmp     #TOKEN_ERL
         jne     @loop
-        lda     #$10
+        lda     #$90
         sta     DATAFLG
         jmp     @loop
 @one:   cmp     #TOKEN_ELSE
@@ -830,6 +846,219 @@ kbuf_blank:
         cmp     #$00
         rts
 
+; ----------------------------------------------------------------------------
+; entry_nums — GW-BASIC converts a line's constants as it crunches it
+; (GWMAIN.ASM 1133-1141, FIN and OCTCNS), so their errors come when the
+; line goes in. Here constants stay as typed, and this checks them in the
+; crunched line at KBUF the way they will be read, outside strings, DATA
+; and remarks, and not in names: an &H or & or &O constant over 16 bits
+; is Overflow, one with a bad octal digit (&O8, &8) Syntax error (dialect
+; 4: a letter after hex digits too), and the line does not go in. In
+; dialect 5 a decimal constant too big for a number is GW-BASIC 3.23's
+; overflow: with ON ERROR set, error 6 (ERL 65535) and the line does not
+; go in; else "Overflow" is printed (ERR stays) and the largest number,
+; 1.70141E+38, takes the constant's place in the line (ent_clamp), so
+; LIST shows it and RUN prints no message. Dialect 4 keeps the constant
+; as typed, an error when the line runs. Y (the crunched length + 5,
+; EOLPNTR here) and TXTPTR are kept; Y grows or shrinks with ent_clamp.
+; ----------------------------------------------------------------------------
+entry_nums:
+        sty     EOLPNTR
+        lda     TXTPTR
+        pha
+        lda     TXTPTR+1
+        pha
+        lda     #<(KBUF-1)
+        sta     TXTPTR
+        lda     #>(KBUF-1)
+        sta     TXTPTR+1
+@get:   jsr     CHRGET
+@cur:   bcc     @num            ; a digit
+        tax
+        jeq     @done           ; the end
+        cmp     #'.'
+        beq     @num
+        cmp     #'&'
+        beq     @amp
+        cmp     #'"'
+        beq     @str
+        cmp     #LINCON         ; a line number's 2 bytes
+        beq     @two
+        cmp     #$FF            ; a function's token
+        beq     @two1
+        cmp     #TOKEN_REM
+        beq     @done
+        cmp     #TOKEN_SQUOTE
+        beq     @done
+        cmp     #TOKEN_DATA
+        beq     @data
+        jsr     ISLETC
+        bcc     @get
+@name:  jsr     CHRGET          ; a name, digits and all (A1E39)
+        bcc     @name
+        jsr     ISLETC
+        bcs     @name
+        jsr     CHRGOT
+        bra     @cur
+@num:
+.if DIALECT = 5
+        ldx     TXTPTR          ; where the constant starts (A and C kept)
+        phx
+        ldx     #FM_ENTRY
+        jsr     FIN
+        plx
+        lda     fin_ovf
+        and     #$02
+        beq     :+
+        jsr     ent_clamp
+:       jsr     CHRGOT
+        bra     @cur
+.else
+        jsr     CHRGET          ; dialect 4: past the digits
+        bcc     @num
+        cmp     #'.'
+        beq     @num
+        bra     @cur
+.endif
+@amp:   ldx     #FM_ENTRY
+        jsr     FIN
+        jsr     CHRGOT
+        bra     @cur
+@two:   jsr     inc_txtptr      ; (a byte of them may be a space)
+@two1:  jsr     inc_txtptr
+        bra     @get
+@str:   jsr     @quote          ; to the closing quote
+        bra     @get
+@data:  jsr     inc_txtptr      ; to a ":" not in quotes
+        lda     (TXTPTR)
+        beq     @done
+        cmp     #':'
+        beq     @get
+        cmp     #'"'
+        bne     @data
+        jsr     @quote
+        bra     @data
+@quote: jsr     inc_txtptr
+        lda     (TXTPTR)
+        beq     :+
+        cmp     #'"'
+        bne     @quote
+        rts
+:       pla                     ; the line ends in the string
+        pla
+@done:  pla
+        sta     TXTPTR+1
+        pla
+        sta     TXTPTR
+        ldy     EOLPNTR
+        rts
+
+.if DIALECT = 5
+; ent_clamp — the constant at KBUF from X (TXTPTR's low byte at its
+; start) to TXTPTR (past it and any spaces) overflowed: the largest number
+; (FAC, as FIN left it) takes its place as FOUT writes it, the rest of
+; the line moving to suit (EOLPNTR follows), and TXTPTR goes just past
+; it. A line that would no longer fit is Line buffer overflow.
+; Temporaries: DEST the constant's start and end, INDEX the new text's
+; length and how far the rest moves, CHARAC the last byte to move.
+ent_clamp:
+        phx
+        jsr     FOUT            ; " 1.70141E+38" at FOUTBUF+1
+        pla
+        sec
+        sbc     #<KBUF
+        sta     DEST            ; the start, in KBUF
+        lda     TXTPTR
+        sec
+        sbc     #<KBUF
+        tax
+@trim:  cpx     DEST            ; spaces after the constant stay
+        beq     :+
+        lda     KBUF-1,x
+        cmp     #' '
+        bne     :+
+        dex
+        bra     @trim
+:       stx     DEST+1          ; the end
+        ldy     #$00
+:       lda     FOUTBUF+2,y     ; past the sign's space
+        beq     :+
+        iny
+        bra     :-
+:       sty     INDEX           ; the new length
+        lda     EOLPNTR         ; the last byte to move: the second of
+        sec                     ; the two 0s after the line's end
+        sbc     #$03
+        sta     CHARAC
+        lda     DEST+1          ; old length (end - start)
+        sec
+        sbc     DEST
+        sta     INDEX+1
+        lda     INDEX
+        sec
+        sbc     INDEX+1
+        beq     @copy           ; the same length
+        bcc     @less
+        sta     INDEX+1         ; longer, by INDEX+1
+        clc
+        adc     EOLPNTR
+        jcs     line_lbo
+        sta     EOLPNTR
+        lda     CHARAC          ; from the last byte down
+        tax
+        clc
+        adc     INDEX+1
+        tay
+:       lda     KBUF,x
+        sta     KBUF,y
+        cpx     DEST+1
+        beq     @copy
+        dex
+        dey
+        bra     :-
+@less:  eor     #$FF            ; shorter, by INDEX+1
+        inc     a
+        sta     INDEX+1
+        lda     EOLPNTR
+        sec
+        sbc     INDEX+1
+        sta     EOLPNTR
+        ldx     DEST+1          ; from the end of the constant up
+        txa
+        sec
+        sbc     INDEX+1
+        tay
+:       lda     KBUF,x
+        sta     KBUF,y
+        cpx     CHARAC
+        beq     @copy
+        inx
+        iny
+        bra     :-
+@copy:  ldx     DEST
+        ldy     #$00
+:       lda     FOUTBUF+2,y
+        beq     :+
+        sta     KBUF,x
+        inx
+        iny
+        bra     :-
+:       txa                     ; TXTPTR just past it
+        clc
+        adc     #<KBUF
+        sta     TXTPTR
+        lda     #>KBUF
+        adc     #$00
+        sta     TXTPTR+1
+        rts
+.endif
+
+inc_txtptr:
+        inc     TXTPTR
+        bne     :+
+        inc     TXTPTR+1
+:       rts
+
 crunch_put:
         iny
         sta     KBUF-5,y
@@ -846,11 +1075,6 @@ crunch_lintoks:
         .byte   TOKEN_RESTORE, TOKEN_RESUME, TOKEN_RUN, TOKEN_LIST
         .byte   TOKEN_RETURN
 crunch_lintoks_end:
-; What may follow the digits of a number after ERL and a relation that
-; makes it no line number (GW-BASIC makes 1E3 a line number and an E3).
-crunch_numsuf:
-        .byte   "ED%!#"
-crunch_numsuf_end:
 
 ; ----------------------------------------------------------------------------
 ; SEARCH FOR LINE
@@ -927,8 +1151,53 @@ setptrs_edit:
 ; ----------------------------------------------------------------------------
 CLEAR:
         beq     CLEARC
+.if DIALECT = 5
+        ; CLEAR [n][,[m][,k]], as GW-BASIC 3.23 (BIMISC.ASM, CLEAR): the
+        ; files are closed first, even when an argument is wrong. The
+        ; arguments are checked and then ignored (decision "CLEAR
+        ; arguments ignored"; GW-BASIC's Out of memory for its PC's sizes
+        ; is not copied): n an integer, -32768 to 32767 or Overflow, and
+        ; not negative (Illegal function call); m and k 16 bits unsigned,
+        ; as PEEK's address (GETADR), and not 0 (Illegal function call).
+        ; A "," with nothing after it, or a fourth argument, is a Syntax
+        ; error.
+        pha
+        jsr     close_all_files
+        pla
+        cmp     #','
+        beq     @m
+        jsr     FRMNUM
+        jsr     FRCINT
+        lda     FAC_LAST-1
+        jmi     IQERR
+        jsr     CHRGOT
+        beq     CLEARC
+@m:     jsr     clr_comma
+        cmp     #','
+        beq     @k
+        jsr     clr_size
+        beq     CLEARC
+@k:     jsr     clr_comma
+        jsr     clr_size
+        beq     CLEARC
+        jmp     SYNERR
+clr_comma:
+        lda     #','
+        jsr     SYNCHR
+        jeq     SYNERR
+        rts
+clr_size:
+        jsr     FRMNUM
+        jsr     GETADR
+        lda     LINNUM
+        ora     LINNUM+1
+        jeq     IQERR
+        jmp     CHRGOT
+.else
         jsr     DATA            ; arguments are taken and ignored (decision
-                                ; "CLEAR arguments ignored")
+                                ; "CLEAR arguments ignored"; release 4's
+                                ; CLEAR took none)
+.endif
 CLEARC:
         stz     def_seg                 ; DEF SEG back to RAM
         stz     TRAPPTR+1               ; as GW-BASIC's CLEARC: no trap,
@@ -1002,43 +1271,118 @@ STXTPT:
 ; ----------------------------------------------------------------------------
 ; LIST alone lists it all, LIST n just line n (0 too), LIST n- from n to
 ; the end, LIST -m and LIST n-m to m (Altair 4.0 manual, LIST; GW-
-; BASIC's SCNLIN, GWMAIN.ASM 838-866).
+; BASIC's SCNLIN, GWMAIN.ASM 838-866). Then BASIC goes back to Ok, from
+; a program too: the rest of the line does not run, and after a program
+; CONT can't continue (list_stop; GW-BASIC's LIST ends at STPRDY,
+; GWLIST.ASM 323, and the 6502 releases' at RESTART).
+; Dialect 5 also takes LIST [range],file$ (GW-BASIC's LIST, GWLIST.ASM
+; 279-294): the listing goes to the file, as SAVE writes it, and then
+; to Ok; a "," with nothing after it is Missing operand, and what
+; follows the name is not read, as GW-BASIC 3.23 has it.
 LIST:
-        bcc     L2581
+        jsr     list_scan
+.if DIALECT = 5
+        beq     @list                   ; no file
+        jsr     CHRGET                  ; past the ","
+        bne     :+
+        ldx     #ERR_MISSOP
+        jmp     ERROR
+:       lda     LOWTR                   ; the first line and the last
+        pha                             ; number outlive the name
+        lda     LOWTR+1
+        pha
+        lda     LINNUM
+        pha
+        lda     LINNUM+1
+        pha
+        jsr     FRMEVL
+        jsr     CHKSTR
+        jsr     FREFAC                  ; A = length, INDEX = its bytes
+        jsr     lsav_open
+        pla
+        sta     LINNUM+1
+        pla
+        sta     LINNUM
+        pla
+        sta     LOWTR+1
+        pla
+        sta     LOWTR
+        jsr     L25A6
+        jsr     lsav_close
+        bra     list_stop
+@list:
+.endif
+        jsr     L25A6
+; list_stop — back to Ok, as after END. From a program CONT can't
+; continue; a typed line leaves it as it was (GW-BASIC 3.23).
+list_stop:
+        lda     CURLIN+1
+        and     CURLIN
+        inc     a
+        beq     :+
+        stz     OLDTEXT+1
+:       ldx     SAVSTK                  ; the statement's caller goes
+        txs
+        clc
+        jmp     L2701
+
+; list_scan — LIST's range: LOWTR the first line to list, LINNUM the
+; last number. Returns A and Z from CHRGOT at its end (Z=1: the end of
+; the statement); after the range there may be nothing else, but in
+; dialect 5 a "," (Z=0).
+list_scan:
+        bcc     @range
         beq     list_all
         cmp     #LINCON
-        beq     L2581
+        beq     @range
         cmp     #'.'                    ; the current line
-        beq     L2581
+        beq     @range
         cmp     #TOKEN_MINUS
-        bne     L256A
-L2581:
-        jsr     LINSPC
+        beq     @range
+.if DIALECT = 5
+        cmp     #','
+        beq     list_all
+.endif
+        jmp     SYNERR
+@range: jsr     LINSPC
         jsr     FNDLIN
         jsr     CHRGOT
-        beq     L25A6                   ; one line
         cmp     #TOKEN_MINUS
-        jne     L2520
+        bne     @end                    ; one line
         jsr     CHRGET
-        beq     L2598                   ; n-: to the end
+        beq     list_tail               ; n-: to the end
+.if DIALECT = 5
+        cmp     #','
+        beq     list_tail
+.endif
         jsr     LINSPC
-        jne     L2520
-        bra     L25A6
+@end:   jsr     CHRGOT
+        beq     @rts
+.if DIALECT = 5
+        cmp     #','
+        jeq     CHRGOT                  ; Z=0
+.endif
+        jmp     SYNERR
+@rts:   rts
 list_all:
         stz     LINNUM
         stz     LINNUM+1
         jsr     FNDLIN
-L2598:
+list_tail:
         lda     #$FF
         sta     LINNUM
         sta     LINNUM+1
+        jmp     CHRGOT
+
+; list_whole — list every line (SAVE).
+list_whole:
+        jsr     list_all
 L25A6:
         jsr     pager_arm               ; arms --More-- (gates on direct mode,
                                         ; no PRINT # under way, out_fd == tty,
                                         ; terminal dims). Placed
-                                        ; AFTER LIST's arg-dispatch so it
-                                        ; doesn't clobber the carry/zero flags
-                                        ; that bcc/beq L2581 above need, and
+                                        ; AFTER LIST's arg-dispatch
+                                        ; (list_scan), and
                                         ; placed BEFORE L25A6X (a separate
                                         ; entry) so tab completion's direct
                                         ; jsr L25A6X bypasses the arm and keeps
@@ -1095,7 +1439,8 @@ L25E5:
 
 ; ----------------------------------------------------------------------------
 ; list_line — print one line as LIST shows it: its number X (low) and A
-; (high), a space, then its crunched text from (LOWTRX),4 to the 0, with
+; (high), a space (none when the text starts with a tab), then its
+; crunched text from (LOWTRX),4 to the 0, with
 ; no line ending. The current line and Ctrl-C are left to the caller, so
 ; list_len can measure any line with it.
 ; ----------------------------------------------------------------------------
@@ -1104,6 +1449,11 @@ list_line:
         sty     FORPNT
         stz     LSTATE
         jsr     LINPRTNS
+        ldy     #4                      ; no space before a tab that
+        lda     (LOWTRX),y              ; starts the text, as GW-BASIC
+        ldy     FORPNT                  ; 3.23 lists and saves it
+        cmp     #9
+        beq     L25D1
         lda     #$20
 L25CA:
         ldy     FORPNT

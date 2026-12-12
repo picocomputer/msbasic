@@ -1,0 +1,33 @@
+REM PRINT #, WRITE #, INPUT # and LINE INPUT # on a random file use its
+REM record buffer, at one position that GET and PUT reset; past the
+REM record is FIELD overflow. Checked on GW-BASIC 3.23, which ends a
+REM line with CR LF where this BASIC writes LF (WRITE pads one more).
+10 ON ERROR GOTO 900
+20 OPEN "O",3,"TTY:"
+30 OPEN "R",1,"RS.DAT",20:FIELD 1,20 AS F$
+40 PRINT #1,"ab";:PRINT #1,"cd";:GOSUB 500
+50 PRINT #1,"e":GOSUB 500
+60 WRITE #1,1,"x":GOSUB 500
+70 PRINT #3,"FULL";:PRINT #1,"y":GOSUB 500
+80 PUT 1,1:PRINT #1,"z";:GOSUB 500
+90 GET 1,1:PRINT #1,"Q";:GOSUB 500
+100 GET 1,1:LSET F$="7,abc"+CHR$(13)+CHR$(10)+"hi"
+110 INPUT #1,A,A$:PRINT #3,"IN";A;A$;LOC(1);EOF(1)
+120 PRINT #3,"LI";:LINE INPUT #1,B$:PRINT #3,B$
+130 GET 1,1:LINE INPUT #1,B$:PRINT #3,"AFTER GET [";B$;"]"
+140 LSET F$="12345,6":PUT 1,1
+150 INPUT #1,A:PRINT #3,"N";A;:INPUT #1,A:PRINT #3,A
+160 LSET F$=CHR$(34)+"q,r"+CHR$(34)+",x":PUT 1,1:INPUT #1,A$:PRINT #3,"Q [";A$;"]"
+170 PUT 1,1:PRINT #1,STRING$(20,"R");:PRINT #3,"EXACT 20":GOSUB 500
+180 PRINT #3,"ONE MORE";:PRINT #1,"S";
+190 PUT 1,1:LSET F$="":PUT 1,1:WRITE #1,"abcdefghijklmnopq":GOSUB 500
+200 PUT 1,1:LSET F$="":PUT 1,1:WRITE #1,"abcdefghijklmnop":GOSUB 500
+210 PUT 1,1:LSET F$="":PUT 1,1:WRITE #1,"abcdefghijklmno":GOSUB 500
+220 CLOSE 1:OPEN "R",1,"RS2.DAT",10:PRINT #1,"nofield";:PUT 1,1:CLOSE 1
+230 OPEN "R",1,"RS2.DAT",10:FIELD 1,10 AS G$:GET 1,1:PRINT #3,"[";LEFT$(G$,7);"]";LOF(1)
+300 CLOSE:END
+500 S$="":FOR I=1 TO LEN(F$):C=ASC(MID$(F$,I,1))
+510 IF C=0 THEN S$=S$+"." ELSE IF C=13 THEN S$=S$+"<" ELSE IF C=10 THEN S$=S$+">" ELSE S$=S$+CHR$(C)
+520 NEXT:PRINT #3,S$:RETURN
+900 PRINT #3,"ERR";ERR;"ERL";ERL:RESUME NEXT
+RUN

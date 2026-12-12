@@ -60,7 +60,7 @@ Rename across disks
 Ok
 Path/File access error
 Ok
-Unprintable error
+Path not found
 Ok
 Unprintable error
 Ok
@@ -84,7 +84,7 @@ Missing operand
 Ok
 Syntax error
 Ok
- 2 
+ 0 
 Ok
 Unprintable error in 10
 Ok

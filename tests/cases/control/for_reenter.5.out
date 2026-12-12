@@ -7,6 +7,5 @@ SUB I= 1
 SUB I= 2 
 Ok
 Ok
-INNER I= 7 
-NEXT without FOR in 30
+FOR Without NEXT in 10
 Ok

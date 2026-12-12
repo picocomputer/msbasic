@@ -1,8 +1,8 @@
-10 DATA ABC,"Def",GHI, MIXED CASE
+10 DATA abc,"Def",ghI, mixed Case
 20 READ A$,B$,C$,D$:PRINT A$;"|";B$;"|";C$;"|";D$
 30 REM Rem Kept
 40 X = 1:PRINT "x";X
 Ok
-ABC|Def|GHI|MIXED CASE
+abc|Def|ghI|mixed Case
 x 1 
 Ok

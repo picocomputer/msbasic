@@ -7,9 +7,10 @@
 ; statement list) and as GW-BASIC's PRINUS does it (BIPRTU.ASM), with the
 ; numbers laid out as GW-BASIC's PUFOUT lays them out (MATH2.ASM 1551,
 ; $PUF 1262-1496, $PUFE and $PUFXE MATH1.ASM 145-480; decision "PRINT
-; USING": the full GW set), except where the sign goes in the E form:
-; there it is as PC-BASIC's NumberField has it (devices/formatter.py), so
-; that no sign is ever dropped.
+; USING": the full GW set), except that a minus is never dropped: where
+; GW-BASIC leaves it out (no free place before the digits for it, in an
+; E field or a fixed field with a $), the number keeps it, with a % when
+; it then does not fit. GW-BASIC's 7-digit limits are 6 here.
 ;
 ; f$ is scanned, its characters printed, until a field comes; a field
 ; takes the next value of the list. The values are separated by ";" or
@@ -58,6 +59,7 @@ pu_s:           .res    6       ; and as characters,
 pu_l:           .byte   0       ;   this many
 pu_lz:          .byte   0       ; zeros before them
 pu_ni:          .byte   0       ; digits before the point
+pu_np:          .byte   0       ; E form: the field's places for them
 pu_x:           .byte   0       ; E form: the exponent
 pu_neg:         .byte   0       ; bit 7: the number is negative
 pu_k:           .res    2
@@ -388,16 +390,12 @@ pu_lit:
 ; ----------------------------------------------------------------------------
 ; pu_number — print FAC in the field pu_flags, pu_e, pu_c, as GW-BASIC's
 ; PUFOUT does. The digits: FAC is scaled to 6 digits before its point
-; by FOUT_SCALE, as PRINT scales it (so the digits are PRINT's), divided by 10 for each digit the field has no place
-; for, then rounded once, as $PUF and $PUFE do; places past the 6 digits
-; are 0. The part before the point is right-aligned in pu_e places,
-; filled with spaces or *, a leading 0 dropped when a digit follows the
-; point; when it still does not fit, a % goes before it ($PUFXE).
-; E form (PC-BASIC's NumberField): the places before the point hold the
-; sign, the $ and the digits. A leading + and a $ each take a place; with
-; no sign in the field, one place is kept for a - unless there is a $
-; (then a negative number does not fit). With no digits before the point,
-; a 0 goes there only where it fits, and not after a $.
+; by FOUT_SCALE, as PRINT scales it (so the digits are PRINT's), divided
+; by 10 for each digit the field has no place for, then rounded once, as
+; $PUF and $PUFE do; places past the 6 digits are 0. The part before
+; the point is right-aligned in pu_e places, filled with spaces or *, a
+; leading 0 dropped when a digit follows the point; when it still does
+; not fit, a % goes before it ($PUFXE).
 ; ----------------------------------------------------------------------------
 pu_number:
         ldx     #' '
@@ -421,21 +419,13 @@ pu_number:
         stz     pu_m+1
         stz     pu_m+2
         ldx     pu_e            ; E form: the places before the point
-        lda     pu_flags        ; for digits (PC-BASIC's NumberField):
-        and     #$10            ; not the $'s,
-        beq     :+
+        beq     :+              ; for digits, one less for a sign before
+        lda     pu_flags        ; them
+        and     #$04
+        bne     :+
         dex
-:       lda     pu_flags        ; not a leading +'s, and with no sign
-        and     #$04            ; in the field, one kept for the sign
-        bne     @ni             ; unless there is a $
-        lda     pu_flags
-        and     #$18
-        cmp     #$10
-        beq     @ni
-        txa
-        beq     @ni             ; (.## has none to give)
-        dex
-@ni:    stx     pu_ni
+:       stx     pu_ni
+        stx     pu_np
         lda     pu_flags
         lsr     a
         bcs     @scale          ; E form
@@ -574,26 +564,12 @@ pu_number:
 @place: ldx     #PU_BUF
         ldy     pu_ni
         bne     :+
-        lda     pu_flags        ; no digits there: a 0. In the E form
-        lsr     a               ; (PC-BASIC's NumberField) only before a
-        bcc     @z0             ; point, with no $, and where it fits
-        lda     pu_c            ; after the sign
-        beq     @dol
-        lda     pu_flags
-        and     #$10
-        bne     @dol
-        lda     pu_flags        ; the sign's places: 1 for a leading +,
-        and     #$0C            ; 0 for a sign after, and with no sign
-        beq     @zs             ; in the field 1 for a -
-        cmp     #$08
-        beq     @z1
-        lda     #0
-        bra     @zf
-@zs:    bit     pu_neg
-        bpl     @zf             ; A = 0
-@z1:    lda     #1
-@zf:    cmp     pu_e
-        bcs     @dol            ; no room
+        lda     pu_flags        ; no digits there: a 0, except in the E
+        lsr     a               ; form with no point. There $FOTZS
+        bcc     @z0             ; blanks the zeros and, at the E, puts
+        lda     pu_c            ; no 0 back: $FINCH (MATH1.ASM 670) has
+        beq     @dol            ; "e" before "E", so FZ45 (297-307)
+                                ; sends "E" to FZ60, not FZ50
 @z0:    lda     #'0'
         dex
         sta     pu_buf,x
@@ -626,8 +602,29 @@ pu_number:
         sta     pu_buf,x
 :       lda     pu_flags
         and     #$04
-        bne     @fill           ; the sign goes after
-        lda     pu_flags        ; ** and no sign: * there
+        bne     @fit            ; the sign goes after
+        ; Fixed form with a $: $PUF lays out 7 digits (6 here) from
+        ; $FBUFF+2, after the sign's place, with leading zeros to fill the
+        ; field; $FOTZS puts the $ and the sign before the first digit
+        ; that is not 0. With no zero there (the digits before the point
+        ; fill the field and reach 6 with the places after it), the sign
+        ; lands before $FBUFF+1 and is not printed: a + goes (PRINT USING
+        ; "+$$#.#";12345 prints %$12345.0). GW-BASIC drops a minus there
+        ; too; we never do.
+        lda     pu_flags
+        and     #$11
+        cmp     #$10
+        bne     @sign
+        lda     pu_sign
+        cmp     #'+'
+        bne     @sign
+        lda     pu_ni
+        cmp     pu_e
+        bcc     @sign
+        adc     pu_d            ; C=1
+        cmp     #PU_DIGITS+1
+        bcs     @fill
+@sign:  lda     pu_flags        ; ** and no sign: * there
         and     #$20
         beq     :+
         lda     pu_sign
@@ -638,6 +635,45 @@ pu_number:
 :       lda     pu_sign
 :       dex
         sta     pu_buf,x
+        ; E form: $PUFE builds the part before the point from $FBUFF+1,
+        ; the sign's place, then the digits $FOTCV and $FOTZC put
+        ; there: PU_DIGITS-pu_d of them, or pu_np when more. $FOTZS
+        ; puts the sign, $ and 0 before the first digit that is not 0,
+        ; and $PUFXE fits what is from $FBUFF+1 on (MATH1.ASM 156), so
+        ; what lands before it is not printed: a + or $ with no leading
+        ; 0 digit to take its place (PRINT USING "+.######^^^^";5 prints
+        ; 0.500000E+01). GW-BASIC drops a minus there too; we never do:
+        ; the field keeps all of it and, too long, gets a % (PRINT
+        ; USING ".######^^^^";-5 prints %-.500000E+01).
+@fit:   lda     pu_flags
+        lsr     a
+        bcc     @fill
+        lda     #PU_DIGITS
+        sec
+        sbc     pu_d
+        bcc     :+              ; pu_d > PU_DIGITS
+        cmp     pu_np
+        bcs     :++
+:       lda     pu_np
+:       inc     a               ; the places from $FBUFF+1 to the point
+        sta     pu_k
+        lda     #PU_BUF
+        sec
+        sbc     pu_k            ; the first of them in pu_buf
+        sta     pu_k
+        stx     pu_k+1
+        cmp     pu_k+1
+        bcc     @fill           ; nothing before it
+        beq     @fill
+        txa
+        tay
+:       lda     pu_buf,y        ; a minus there: all of it stays
+        cmp     #'-'
+        beq     @fill
+        iny
+        cpy     pu_k
+        bne     :-
+        ldx     pu_k
 @fill:  ldy     #' '
         lda     pu_flags
         and     #$20

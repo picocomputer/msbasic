@@ -1,7 +1,7 @@
 10 REM A file that ends with a blank line or spaces and a line end.
-20 REM Dialect 5: the line end is an empty item, as GW-BASIC's INPDOR.
-30 REM Dialect 4 skips line ends, so it is Input past end, as is
-40 REM nothing at all, or only spaces, left in either dialect.
+20 REM The line end is an empty item, as GW-BASIC's INPDOR, in both
+30 REM dialects. Nothing at all, or only spaces, left is Input past
+40 REM end.
 50 ON ERROR GOTO 900
 100 OPEN "O",1,"W.TXT":PRINT #1,"5":PRINT #1,:CLOSE
 110 OPEN "I",1,"W.TXT":INPUT #1,A:PRINT A;EOF(1)

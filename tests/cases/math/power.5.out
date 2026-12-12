@@ -4,9 +4,9 @@ FRAC POW 2  3  1.41421
 Ok
 NEG EXP .5  .01  .5 
 Ok
-ZERO 1  0  1  1.00017 
+ZERO 1  0  1  1 
 Ok
-BIG 1.00001E+38  1.26767E+30 
+BIG 1E+38  1.26765E+30 
 Ok
 NEG BASE FRAC
 Illegal function call
