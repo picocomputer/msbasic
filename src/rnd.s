@@ -42,8 +42,8 @@ RND:
         ; before the add, nor the sum before the bytes are moved, and the
         ; seed is rounded half up (fp_sticky set: a half bit always counts
         ; as more than half), not to even as arithmetic is.
-        lda     #<CONRND1
-        ldy     #>CONRND1
+        lda     #<CONRND1       ; (FLAGS: LOAD_ARG_FROM_YA ends with lda
+        ldy     #>CONRND1       ; FAC, the Z that FMULX and FADDX test)
         jsr     LOAD_ARG_FROM_YA
         jsr     FMULX
         lda     #<CONRND2

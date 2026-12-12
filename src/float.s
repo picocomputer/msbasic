@@ -286,6 +286,8 @@ OVERFLOW:
         phy
         ldx     #ERR_OVERFLOW
         jsr     fp_report
+        lda     input_fin_sp
+        beq     ovf_error
 .else
         ldx     #ERR_OVERFLOW
         lda     input_fin_sp
@@ -293,9 +295,8 @@ OVERFLOW:
         lda     TRAPPTR+1       ; ON ERROR: trapped (ERROR disarms it)
         bne     ovf_error
         jsr     ovf_words
+        lda     input_fin_sp    ; (not 0: tested above)
 .endif
-        lda     input_fin_sp
-        beq     ovf_error
 inp_unwind:
         tax
         txs
@@ -474,8 +475,8 @@ FMULTT:
 ; is taken one less first, and the product moved up one bit at the end
 ; (mul_top).
 FMULX:
-        stz     fp_sticky       ; nothing has fallen off yet
-        jeq     L3903
+        stz     fp_sticky       ; nothing has fallen off yet (FLAGS: stz
+        jeq     L3903           ; keeps the caller's Z from FAC)
         stz     mul_top
         lda     ARG
         clc
@@ -505,6 +506,11 @@ mul_top:        .byte   0       ; bit 7: FMULX took FAC's exponent one less
 ; ----------------------------------------------------------------------------
 ; MULTIPLY ARG BY (A) INTO RESULT
 ; ----------------------------------------------------------------------------
+; FLAGS: a 0 byte goes to SHIFT_RIGHT1, whose adc #$08 adds C: C=1, as
+; MULTIPLY2 leaves it (its last lsr shifts out the end marker), makes it
+; a shift of 8. Only the first call (FACEXTENSION) can come with C=0,
+; from ADD_EXPONENTS; RESULT is still 0 then, so the shift of 9 that
+; makes changes nothing.
 MULTIPLY1:
         bne     MULTIPLY2
         jmp     SHIFT_RIGHT1
@@ -533,12 +539,15 @@ L38C3:
         rol     fp_sticky       ; C=1: a bit fell off the end
 :       tya
         lsr     a
-        bne     L38A7
+        bne     L38A7           ; (C=1 at the end: see MULTIPLY1)
 L3903:
         rts
 
 ; ----------------------------------------------------------------------------
 ; UNPACK NUMBER AT (Y,A) INTO ARG
+; FLAGS: it ends with lda FAC, so Z is set from FAC for FADDX, FMULX and
+; FDIVX, which test it first (FADD falls into FADDT; rnd.s's dialect 4
+; RND calls FMULX and FADDX straight after it).
 ; ----------------------------------------------------------------------------
 LOAD_ARG_FROM_YA:
         sta     INDEX
@@ -1039,12 +1048,12 @@ INT:
         lda     FAC
         cmp     #120+8*BYTES_FP
         bcs     RTS17
-        jsr     QINT
+        jsr     QINT            ; (it comes back with Y=0, used below)
         sty     FACEXTENSION
         lda     FACSIGN
         sty     FACSIGN
-        eor     #$80
-        rol     a
+        eor     #$80            ; FLAGS: C = not the sign, for
+        rol     a               ; NORMALIZE_FAC1 (C=0: complement)
         lda     #120+8*BYTES_FP
         sta     FAC
         lda     FAC_LAST
@@ -1683,13 +1692,11 @@ big_shl:
         dey
         lda     fin_b,x
         sta     fin_b,y
-        cpx     #0
-        bne     @mv
+        txa
+        bne     @mv             ; (A = 0 at the end, for @zero)
 @zero:  dey
-        lda     #0
         sta     fin_b,y
-        cpy     #0
-        bne     @zero
+        bne     @zero           ; (Z from the dey)
         pla
         sta     fin_bl
 @bits:  lda     fin_s
