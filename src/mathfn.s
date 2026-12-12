@@ -18,7 +18,7 @@
 ; daddx, dmulx, ddivx), which keeps FACEXTENSION's 8 bits more in FAC
 ; between steps; g_round rounds. Numbers in memory are
 ; packed, 4 bytes or 8: the temporaries here are BYTES_VAL long, and a
-; constant is named by its single, which g_k turns into its double.
+; constant is named by its single (ldk), which o2_k turns into its double.
 ; ----------------------------------------------------------------------------
 
 ; ----------------------------------------------------------------------------
@@ -119,14 +119,14 @@ trig_s  = trig_x+BYTES_VAL
 ; g_add, g_mul, g_div (not inside g_polyodd and g_sermain, where the
 ; stack is deepest: they hold o2_lda's return one level down).
 ; g_round: FAC rounded. g_cmp: compare (Y,A) with FAC, as FCOMP. g_int:
-; INT. The k entries take a constant (g_k) and load it first: g_ldfk,
+; INT. The k entries take a constant (X, o2_k) and load it first: g_ldfk,
 ; g_ldak, g_cmpk, and g_addk and g_mulk (FAC = K + FAC, K * FAC).
 .if DOUBLES
-g_ldfk: jsr     g_k
+g_ldfk: jsr     o2_k
 g_ldf:  bit     VALTYP
         jvc     LOAD_FAC_FROM_YA
         jmp     dload_fac
-g_ldak: jsr     g_k
+g_ldak: jsr     o2_k
 g_lda:  bit     VALTYP
         jvc     LOAD_ARG_FROM_YA
         jmp     dload_arg
@@ -166,7 +166,7 @@ g_round:
         bit     VALTYP
         jvc     ROUND_FAC
         jmp     dround
-g_cmpk: jsr     g_k
+g_cmpk: jsr     o2_k
 g_cmp:  bit     VALTYP
         jvc     FCOMP
         jsr     dload_arg
@@ -174,39 +174,28 @@ g_cmp:  bit     VALTYP
 g_int:  bit     VALTYP
         jvc     INT
         jmp     dint
-; g_k — (Y,A), a single constant in KS, made its double in KD when the
-; precision is double. X kept.
-g_k:    bit     VALTYP
-        bvc     @rts
-        sec
-        sbc     #<KS            ; its place in KS (under 128 bytes),
-        asl     a               ; twice that in KD
-        adc     #<KD
-        ldy     #>KD
-        bcc     @rts
-        iny
-@rts:   rts
 .else
-g_ldfk          := LOAD_FAC_FROM_YA
 g_ldf           := LOAD_FAC_FROM_YA
-g_ldak          := LOAD_ARG_FROM_YA
 g_lda           := LOAD_ARG_FROM_YA
 g_st            := STORE_FAC_AT_YX_ROUNDED
 g_round         := ROUND_FAC
-g_cmpk          := FCOMP
 g_cmp           := FCOMP
 g_int           := INT
+g_ldak: jsr     o2_k
+        jmp     LOAD_ARG_FROM_YA
+g_cmpk: jsr     o2_k
+        jmp     FCOMP
 o2_lsub:
         jsr     o2_lda
 g_sub:  jsr     g_neg_s
         bra     g_add
-g_addk: jsr     LOAD_ARG_FROM_YA
+g_addk: jsr     g_ldak
         bra     g_add
 o2_ladd:
         jsr     o2_lda
 g_add:  lda     FAC             ; (Z for FADDX: FAC = 0)
         jmp     FADDX
-g_mulk: jsr     LOAD_ARG_FROM_YA
+g_mulk: jsr     g_ldak
         bra     g_mul
 o2_lmul:
         jsr     o2_lda
@@ -217,6 +206,26 @@ o2_ldiv:
 g_div:  lda     FAC             ; (Z for FDIVX: FAC = 0)
         jmp     FDIVX
 .endif
+; o2_k — (Y,A) at constant X (ldk: its offset in KS, under 128): its
+; single in KS, or when the precision is double, its double in KD, in the
+; same order. X kept.
+o2_k:   txa
+.if DOUBLES
+        bit     VALTYP
+        bvc     :+
+        asl     a               ; (C=0: X is under 128)
+        adc     #<KD
+        ldy     #>KD
+        bra     @c
+:
+.endif
+        clc
+        adc     #<KS
+        ldy     #>KS
+@c:     bcc     :+
+        iny
+:       rts
+
 ; The functions' numbers in memory (g_sv to M_B's end) are within 256
 ; bytes of o2_base, so one of them is named by X, its offset there.
 ; o2_st: FAC rounded, packed at o2_base+X (g_st); o2_lda: ARG = it
@@ -291,10 +300,9 @@ g_float:
 .endif
 .endmacro
 
-; ldk — (Y,A) at a constant: its single, for the k entries.
+; ldk — X names a constant, for the k entries (o2_k).
 .macro ldk name
-        lda     #<name
-        ldy     #>name
+        ldx     #name-KS
 .endmacro
 
 ; ----------------------------------------------------------------------------
@@ -1140,7 +1148,7 @@ pw_sign:
 
 ; ----------------------------------------------------------------------------
 ; The constants, singles in KS; in the D builds their doubles in KD, in
-; the same order (g_k).
+; the same order (o2_k).
 ; ----------------------------------------------------------------------------
 ; 2^Z for Z from 0 to 1: Hart #1302, GW-BASIC's $EXPCN (MATH1.ASM). Its
 ; last coefficient, 1, is KS_ONE, just after it.
@@ -1166,7 +1174,7 @@ KS_PI_SIXTH:    .byte   $80,$06,$0A,$92         ; PI/6
 KS_SQR3:        .byte   $81,$5D,$B3,$D7         ; SQR(3)
 KS_MONE:        .byte   $81,$80,$00,$00         ; -1
 KS_END:
-.assert KS_END - KS < 128, error, "g_k: KS is under 128 bytes"
+.assert KS_END - KS < 128, error, "o2_k: KS is under 128 bytes"
 .assert KS_ONE = POLY_EXP+1+6*4, error, "POLY_EXP ends in KS_ONE"
 
 ; ATANH(t)/t - 1 = P(t^2), t up to (SQR(2)-1)/(SQR(2)+1): minimax, the
