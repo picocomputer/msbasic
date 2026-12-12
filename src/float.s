@@ -234,8 +234,8 @@ RTS12:
 ; ----------------------------------------------------------------------------
 ; OVERFLOW: reached where an rts goes back to whoever asked for the
 ; arithmetic (JOVP has dropped a level where there is one).
-; Armed by X^Y with Y < 0 (pw_arm): 0, back to the power routine's
-; caller.
+; Armed by X^Y (pw_arm): FAC 0, FACSIGN kept, C=1, back from the routine
+; that armed it, with no message or error.
 ; Armed by keyboard INPUT's first pass around FIN (input.s inp_check):
 ; unless ON ERROR is set, print "Overflow" (dialect 4:
 ; OVERFLOW) on a line of its own, drop FIN's frames and go to RESPERR,
@@ -247,12 +247,14 @@ RTS12:
 ; X, Y and INDEX are kept: ROUND_FAC's callers need them.
 ; ----------------------------------------------------------------------------
 OVERFLOW:
-        lda     pw_sp           ; X^Y with Y < 0 (pw_arm): 0
+        lda     pw_sp           ; X^Y (pw_arm)
         beq     :+
         tax
         txs
         stz     pw_sp
-        jmp     ZERO_FAC
+        stz     FAC
+        sec
+        rts
 :
 .if DIALECT = 5
         lda     crunch_sp       ; the cruncher's FIN: the number stays
@@ -622,16 +624,36 @@ FDIV:
 FDIVT:
         jsr     FDIVX
         jmp     ROUND_FAC
+; FDIVX — the quotient, not rounded. The exponent is worked out whole
+; first, as ddiv does: ARG's less FAC's plus $81 (-125 to 383), the
+; quotient's when its first bit is 1; a first bit of 0 takes one off
+; (NORMALIZE_FAC2). 0 or less: 0. 257 or more: too big. 256 is too big
+; only when the first bit is 1 (1E38/.75 fits): then FAC's is taken as
+; 255 and the quotient moved up one bit at the end instead (mul_top, as
+; FMULX). The sign is SGNCPR's at every exponent (-4E-39/1 stays
+; negative).
 FDIVX:
-        beq     L3A02
+        jeq     L3A02
         stz     fp_sticky       ; nothing has fallen off yet
-        lda     #$00
+        stz     mul_top
+        lda     ARG
+        jeq     ZERO_FAC        ; 0 / FAC
         sec
         sbc     FAC
-        sta     FAC
-        jsr     ADD_EXPONENTS
-        inc     FAC
-        beq     JOV
+        bcs     @up
+        sbc     #$7E            ; C=0: ARG - FAC + 256 - 127, 1 to 255
+        beq     @zero           ; when the exponent fits
+        bcc     @zero
+        bra     @fac
+@zero:  jmp     ZERO_FAC
+@up:    adc     #$80            ; C=1: ARG - FAC + $81
+        bcc     @fac
+        jne     div_ovf         ; 257 or more
+        dec     a               ; 256: 255, a bit up at the end
+        dec     mul_top
+@fac:   sta     FAC
+        lda     SGNCPR
+        sta     FACSIGN
         ldx     #<-MANTISSA_BYTES
         lda     #$01
 L39A1:
@@ -676,15 +698,9 @@ L39D5:
         tya
         jmp     L39C7
 L39F2:
-        lda     #$40
-        bne     L39C4
-L39F6:
-        asl     a
-        asl     a
-        asl     a
-        asl     a
-        asl     a
-        asl     a
+        lda     #$01            ; then 8 bits more, FACEXTENSION, so the
+        bne     L39C4           ; quotient has 32 bits (LOG inside X^Y
+L39F6:                          ; needs them)
         sta     FACEXTENSION
         ; Anything left over is fp_sticky. C is the last bit: 1, what is
         ; left is ARG - FAC (ARG is never FAC when it had a bit beyond
@@ -697,9 +713,21 @@ L39F6:
 :       bne     :+
         dex
         bne     :--
-        jmp     COPY_RESULT_INTO_FAC
+        bra     @end
 :       sta     fp_sticky
-        jmp     COPY_RESULT_INTO_FAC
+@end:   bit     mul_top
+        bpl     COPY_RESULT_INTO_FAC
+        lda     RESULT          ; exponent 256: too big after all when
+        bmi     div_ovf         ; the first bit is 1
+        asl     FACEXTENSION    ; else up one bit, normal at 255
+        rol     RESULT+2
+        rol     RESULT+1
+        rol     RESULT
+        bra     COPY_RESULT_INTO_FAC
+div_ovf:
+        lda     SGNCPR
+        sta     FACSIGN
+        jmp     OVERFLOW
 ; Division by zero. Dialect 5, as GW-BASIC's DIV0S: an error if ON ERROR
 ; is set, else print "Division by zero" and go on with the largest
 ; number, sign as the dividend's.

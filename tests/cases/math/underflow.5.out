@@ -4,7 +4,7 @@ NEG TINY 0
 Ok
 EXP 0 
 Ok
-POW 0  0  0  0  0  0 
+POW 0  0  0  5.877472E-39  0  0 
 Ok
 POW BIGOverflow
  1.701412E+38 
