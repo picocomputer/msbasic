@@ -132,13 +132,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends libegl1 libgles2 libx11-6 libxi6 libxcursor1 libpulse0 >/dev/null
 
       # The emulator is configured beside basic.rp6502 only, so the EXTRAS
-      # run names it.
+      # run names it, with a full path: each case runs in a folder of its
+      # own.
       - name: Test
         env:
           BUILD: ${{ matrix.build }}
         run: |
           set -euo pipefail
-          release=build/cc65/release
+          release="$PWD/build/cc65/release"
           if [[ "$BUILD" == EXTRAS ]]; then
             status=0
             for label in 4S 4D 5S 5D; do
