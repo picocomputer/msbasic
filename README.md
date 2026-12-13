@@ -497,7 +497,9 @@ MKI$(n)  MKS$(n)  CVI(s$)  CVS(s$)      : numbers as 2 or 4 bytes
 Files are written with LF line ends; LF, CR or CR LF end a line when
 reading. Reading past the end is "Input past end". As in GW-BASIC,
 `INPUT #` reads a blank line, or a line end straight after a comma, as
-an empty item (0 or "").
+an empty item (0 or ""). `INPUT #` and `LINE INPUT #` read each item
+whole before storing it: a string too long for the string space left
+is "Out of string space", and the file goes on after that item.
 `MKD$` and `CVD` are a Syntax error in the S builds, which have no
 doubles. `EOF` on a device is
 true when nothing is waiting, and `EOF(0)` is 0. `LOC` works as in
