@@ -153,30 +153,46 @@ UNFNC:
 
 ; Error messages. A message's entry is its error number, the GW-BASIC
 ; number, then its words with bit 7 set on the last byte; a 0 ends the
-; table. Bit 7 of the number byte is set when the words end in "error",
-; so dialect 4, which adds " ERROR" to the words, knows to leave it off.
-; A number with no entry prints as "Unprintable error", as in GW-BASIC.
+; table. A number with no entry prints as "Unprintable error", as in
+; GW-BASIC.
+; define_error takes the words in two parts: the first, and the " error"
+; that ends some of them (blank when there is none, e.g. "NEXT without
+; FOR"). Each dialect's table holds its words exactly as err_words
+; (program.s) prints them, so nothing is converted at run time:
+; dialect 5 gets both parts joined ("Syntax error"); dialect 4 gets the
+; first part in upper case ("SYNTAX"), and the error printer
+; (ERRFATAL and err_words) prints "?" before it and " ERROR" after it,
+; for every entry.
 .macro init_error_table
         .segment "ERROR"
 ERROR_MESSAGES:
 .endmacro
 
-.macro define_error code, num, msg
+.macro define_error code, num, msg, tail
         .segment "ERROR"
         .ifnblank code
             code = num
         .endif
         .assert num > 0 && num < $80, error, "error numbers are 1..127"
-        .if .strlen(msg) >= 5
-            .if (.strat(msg, .strlen(msg)-5) | $20) = 'e' && (.strat(msg, .strlen(msg)-4) | $20) = 'r' && (.strat(msg, .strlen(msg)-3) | $20) = 'r' && (.strat(msg, .strlen(msg)-2) | $20) = 'o' && (.strat(msg, .strlen(msg)-1) | $20) = 'r'
-                .byte   num | $80
-            .else
-                .byte   num
-            .endif
-        .else
-            .byte   num
-        .endif
+        .byte   num
+.if DIALECT = 4
+        upasc msg
+.else
+    .ifblank tail
         htasc msg
+    .else
+        htasc .concat(msg, tail)
+    .endif
+.endif
+.endmacro
+
+; upasc — a string in upper case, bit 7 set on its last byte (htasc's
+; form). Only a-z change.
+.macro upasc str
+    .repeat    .strlen(str),I
+        .assert .strat(str,I) < $80, error, "upasc: character with bit 7 set"
+        .byte    .strat(str,I) - ((.strat(str,I) >= 'a' && .strat(str,I) <= 'z') * $20) | ((I = .strlen(str)-1) * $80)
+    .endrep
 .endmacro
 
 .macro end_error_table
