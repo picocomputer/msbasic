@@ -1001,11 +1001,14 @@ o4_cpup:
         inx
         jmp     crunch_put
 
-; crunch_sp is in zeropage.s.
-cn_end:         .byte   0       ; past the number, in INBUF
-cn_code:        .byte   0       ; its code
-cn_tmp:         .byte   0
-cn_val:         .res    BYTES_VAL ; its bytes
+; crunch_sp is in zeropage.s. cn_end, cn_code, cn_tmp and cn_val lie
+; over numout's dfo_t (numout.s, zeropage.s "Unions in BUFFERS"): the
+; cruncher runs no FOUT, and they are dead once the number is in KBUF.
+cn_end          = dfo_t         ; past the number, in INBUF
+cn_code         = cn_end+1      ; its code
+cn_tmp          = cn_code+1
+cn_val          = cn_tmp+1      ; its bytes, BYTES_VAL
+.assert cn_val+BYTES_VAL <= dfo_t+NO_WANT+3, error, "cn_ over dfo_t"
 
 ; ----------------------------------------------------------------------------
 ; cn_skip — Y past the bytes of the number whose code is A, the byte

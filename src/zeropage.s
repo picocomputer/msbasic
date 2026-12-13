@@ -454,6 +454,12 @@ buf_clr_end:
 ; dialect 5 prints its words and goes on: fp_report prints no number)
 ; abandons whatever was using the union.
 ;
+; dfo_t (numout.s), D's digits while no_digits makes them, is also the
+; cruncher's number (program.s crunch_num: cn_end, cn_code, cn_tmp,
+; cn_val), from FIN's return until the number's bytes are in KBUF. The
+; cruncher runs no FOUT (its FIN and QINT touch no dfo_t); LIST's
+; numbers (kbuf_fits's list_len) come after the line is crunched.
+;
 ; INBUF (buffers.s), 256 bytes, holds a line only while it is read and
 ; parsed. Its users:
 ; - INLIN (inline.s): a line typed at the prompt, or LOAD's or MERGE's
