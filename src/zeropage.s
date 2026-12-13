@@ -431,3 +431,136 @@ auto_on:        .res 1  ; AUTO: 0 off, else the mark (typed.s)
 dd_n:           .res 1  ; double.s's
 .endif
 buf_clr_end:
+
+; ----------------------------------------------------------------------------
+; Unions in BUFFERS (plain RAM). Each is one block that holds different
+; things at different times; the lifetimes never overlap.
+;
+; num_u (buffers.s), the number union: 136 bytes (fin_b's), 155 in the
+; D builds (numout's own reach further there). From its start:
+; - fin_b (float.s): FIN's digits, all of it, while FIN reads a number.
+; - numout's big number: fin_b's first NO_BIG bytes (24, or 32 in the D
+;   builds; numout.s says why), while no_digits works out a number's
+;   digits (FOUT, PRINT USING's digits, LIST's num_list).
+; - the maths functions' numbers, g_sv to M_B (mathfn.s, MATH_LEN), while
+;   SQR, LOG, EXP, ^, SIN, COS, TAN or ATN runs.
+; - PRINT USING's number, pu_sign to pu_buf (using.s), NO_BIG to PU_END,
+;   while pu_number lays out one value (and pu_k between two, across no
+;   FRMEVL).
+; - numout's own numbers, no_try to no_r (numout.s), PU_END to NO_END,
+;   while FOUT, num_list or pu_number makes a number's text.
+; Why they never meet: a maths function reads and prints no number, and
+; FIN and FOUT run no maths function. PRINT USING's number runs FOUT and
+; no_digits but no FIN and no maths function. LIST's num_list (no_check)
+; reads its text back with FIN while numout's own are live: that FIN
+; uses at most LIST_FIN bytes of fin_b (numout.s works it out: 26, or
+; 33 in the D builds), below PU_END. The places are asserted (buffers.s,
+; using.s, numout.s). An error part-way (Overflow in dialect 5 prints
+; its words and goes on: fp_report prints no number) abandons whatever
+; was using the union.
+;
+; dfo_t (numout.s), D's digits while no_digits makes them, is also the
+; cruncher's number (program.s crunch_num: cn_end, cn_code, cn_tmp,
+; cn_val), from FIN's return until the number's bytes are in KBUF. The
+; cruncher runs no FOUT (its FIN and QINT touch no dfo_t); LIST's
+; numbers (kbuf_fits's list_len) come after the line is crunched.
+;
+; INBUF (buffers.s), 256 bytes, holds a line only while it is read and
+; parsed. Its users:
+; - INLIN (inline.s): a line typed at the prompt, or LOAD's or MERGE's
+;   line from a file (getln_vec), until the main loop has crunched it
+;   into KBUF (PARSE_INPUT_LINE) or, a numbered line, put it in the
+;   program; tab completion (tabcomp.s) LISTs a line into it, inside
+;   INLIN. A typed line runs from KBUF, so INBUF is idle while it runs.
+; - the line offer (typed.s): a line refused with Line buffer overflow,
+;   or AUTO's number (EXTRAS), waits there from the error or AUTO's
+;   prompt to the next INLIN at the prompt (offer_poke). No statement
+;   runs between (a trapped error drops the offer).
+; - keyboard INPUT and LINE INPUT (input.s, file.s), RANDOMIZE's prompt
+;   (rnd.s): the reply, while the statement reads it. INPUT parses it
+;   item by item, and between items evaluates the next variable's
+;   subscripts: any expression, so any function (FIN, FOUT, the maths,
+;   STR$, VAL, CVI, EOF, LOC, LOF...) may run then, and none may write
+;   INBUF.
+; - INPUT # and LINE INPUT # (file.s scratch_setup): an item, from
+;   in_item or in_line to in_assign (FIN, or a new string). Subscripts
+;   are evaluated before the item is read.
+; - init.s: the command line, at start-up.
+; So a variable may live in INBUF only when it is set and read inside
+; one statement that reads no line into INBUF (none of those above), and
+; that no function sets: no expression can then reach it while a line
+; is there, and no line is there while it is in use. The ones here
+; (in_u) are such statements' own; each is set in its statement before
+; it is read, so they need no start value. They do not overlap each
+; other (OPEN uses fs_desc to fs_ptr and match_word's mw_want; FIELD
+; mw_want and fld_used; GET and PUT f_rnd, rnd_put and rnd_eof).
+; Anything that runs between statements (a warm start, an error, Break)
+; leaves them dead.
+; ----------------------------------------------------------------------------
+in_u            = INBUF
+; PRINT USING (using.s)
+pu_desc         = in_u              ; f$'s descriptor, 2
+pu_len          = pu_desc+2         ; LEN(f$)
+pu_crlf         = pu_len+1          ; bit 7: a new line when done
+pu_any          = pu_crlf+1         ; a value printed in this pass
+pu_plus         = pu_any+1          ; a + waits: printed unless a number
+                                    ; follows
+pu_ch           = pu_plus+1
+; RENUM (typed.s)
+ren_inc         = pu_ch+1           ; the increment, 2
+ren_lnum        = ren_inc+2         ; the line it is in, as it was, 2
+ren_p1          = ren_lnum+2        ; ren_next_lc: the bytes before
+ren_p2          = ren_p1+1
+ren_p3          = ren_p2+1
+.if EXTRAS
+ren_end         = ren_p3+1          ; (ren_nn and ren_mm beside AUTO's
+.else                               ; words: typed.s o4_words)
+ren_nn          = ren_p3+1          ; the first new number, 2
+ren_mm          = ren_nn+2          ; lines from this one on, 2
+ren_end         = ren_mm+2
+.endif
+; PRINT (print.s)
+pr_comma        = ren_end           ; the last comma column (out_width)
+; OPEN, FIELD, NAME (file.s): OPEN's file number; match_word's letter
+f_new_num       = pr_comma+1
+mw_want         = f_new_num+1
+; FIELD, LSET, RSET, GET, PUT (file.s)
+f_rnd           = mw_want+1         ; the file of FIELD, GET or PUT
+fld_used        = f_rnd+1           ; FIELD: bytes given out so far
+lset_flag       = fld_used+1        ; bit 7: LSET, else RSET
+lset_pad        = lset_flag+1       ; spaces to add
+rnd_put         = lset_pad+1        ; bit 7: PUT, else GET
+rnd_eof         = rnd_put+1         ; GET: bit 7 when EOF is to be true
+; FOR's look for its NEXT (flow1.s), dialect 5
+for_val         = rnd_eof+1         ; the start value, BYTES_FP
+for_end         = for_val+BYTES_FP  ; the FOR statement's end, 2
+for_lin         = for_end+2         ; the line the look is in, 2
+for_depth       = for_lin+2         ; the FORs it has open
+; FILES, KILL, NAME, CHDIR, MKDIR, RMDIR and OPEN's name (file.s). IN
+; THIS ORDER: fs_len, fs_ptr and fs_len2, fs_ptr2, 3 bytes each (fs_swap
+; swaps them as fs_len,x and fs_len2,x).
+fs_desc         = for_depth+1       ; a name's string descriptor, 2
+fs_len          = fs_desc+2         ; a name: its length and text (2)
+fs_ptr          = fs_len+1
+fs_len2         = fs_ptr+2          ; NAME's new name, the same
+fs_ptr2         = fs_len2+1
+fs_nlen         = fs_ptr2+2         ; the entry's name length
+fs_attr         = fs_nlen+1         ; the entry's attributes
+fs_found        = fs_attr+1         ; entries matched
+fs_spec         = fs_found+1        ; bit 7: there is a spec
+fs_tmp          = fs_spec+1         ; 5
+fs_unit         = fs_tmp+5          ; 0 K, 1 M, 2 G
+fs_tenth        = fs_unit+1
+fs_olen         = fs_tenth+1        ; the current directory's length
+fs_ylen         = fs_olen+1         ; the named drive's folder's
+fs_w            = fs_ylen+1
+fs_ok           = fs_w+1
+fs_neg          = fs_ok+1
+fs_nm           = fs_neg+1          ; a name's most characters
+fs_lp           = fs_nm+1
+fs_cnt          = fs_lp+1
+fs_star         = fs_cnt+1          ; fs_match's
+fs_starn        = fs_star+1
+fs_ch           = fs_starn+1
+in_u_end        = fs_ch+1
+.assert in_u_end <= INBUF+256, error, "in_u: more than INBUF"

@@ -61,7 +61,7 @@ In a typed line, {{<name>}}, {{<name>+<n>}} or {{<name>-<n>}} is the
 address of the symbol <name> in the dialect the case starts in, in
 decimal, from that dialect's dialect-<label>.dbg beside the ROM or in the
 folder above it (or --symbols). It is for a case that must reach one of
-BASIC's own bytes, such as POKE {{LFTAB+1}},99, which moves with every
+BASIC's own bytes, such as POKE {{LFTAB}},99 (file 1's OS fd), which moves with every
 build.
 
 Ctrl-C: the runner feeds stdin through a pipe, and by design only a terminal

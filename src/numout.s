@@ -22,6 +22,21 @@ NO_WANT = 19                    ; exact digits: a double's 18, and one more
 NO_WANT = 10                    ; a single's 9, and one more
 .endif
 
+; NO_BIG — the most of fin_b (num_u) no_digits uses, M's bytes as it
+; grows: PRINT USING keeps its number above them (using.s). M has no_mb
+; bytes (3, or a double's 7, NO_MB here). Shifted left (x >= 0) it has
+; FAC-$80 bits, 127 at most: 16 bytes. Multiplied (x < 0) by 10^-x,
+; -x = no_want less INT((e-1)*77/256), at most NO_WANT+39 (e-1 = -128
+; gives -39), it has under 8*NO_MB + (NO_WANT+39)*LOG2(10) bits (3.322,
+; rounded up below); big_madd keeps no 0 byte on top. Then it only
+; shrinks (big_shr, no_div). 24 bytes in the S builds, 32 in the D.
+.if DOUBLES
+NO_MB   = DMB
+.else
+NO_MB   = 3
+.endif
+NO_BIG  = .max(16, (8*NO_MB + ((NO_WANT+39)*3322+999)/1000 + 7)/8)
+
 ; ----------------------------------------------------------------------------
 ; FOUT — FAC, a single (whatever VALTYP holds), as PRINT shows it, at
 ; FOUTBUF+1, a space or "-" first, ending in a 0; returns (Y,A) at
@@ -659,14 +674,25 @@ dfo_put:
         sty     dfo_y
         rts
 
-.segment "BUFFERS"
 ; no_type, no_mb, no_n, no_rk, no_form, dfo_y, no_lst, no_pd, no_want,
-; dfo_x and dfo_k are in zero page (zeropage.s).
-no_try:         .res    1       ; LIST: the digits tried
-no_p2:          .res    1       ; LIST: bit 7, a power of two
-no_v:           .res    BYTES_VAL ; LIST: the number, packed
-no_t:           .res    BYTES_VAL ; and what its text reads back as
-dfo_d:          .res    NO_WANT ; its exact digits
-dfo_t:          .res    NO_WANT+3 ; D's digits, the last first
-no_r:           .res    NO_WANT ; rounded, and a 0 after them
-.segment "CODE"
+; dfo_x and dfo_k are in zero page (zeropage.s). The rest are in num_u,
+; the number union (buffers.s, zeropage.s), from PU_END on: above
+; no_digits's big number and PRINT USING's number, which are live with
+; them, and above the most of fin_b LIST's read-back FIN (no_check) can
+; use, LIST_FIN.
+no_try          = num_u+PU_END  ; LIST: the digits tried
+no_p2           = no_try+1      ; LIST: bit 7, a power of two
+no_v            = no_p2+1       ; LIST: the number, packed, BYTES_VAL
+no_t            = no_v+BYTES_VAL ; and what its text reads back as
+dfo_d           = no_t+BYTES_VAL ; its exact digits, NO_WANT
+dfo_t           = dfo_d+NO_WANT ; D's digits, the last first, NO_WANT+3
+no_r            = dfo_t+NO_WANT+3 ; rounded, and a 0 after them, NO_WANT
+NO_END          = no_r+NO_WANT-num_u ; num_u's bytes numout reaches
+; LIST_FIN — the most of fin_b FIN uses reading back a number LIST
+; wrote (no_check): FOUTBUF's text, at most NO_WANT digits, the value
+; 2.9E-39 or more, so k = -E (fin_cvt) is at most 39+NO_WANT. Then
+; fin_cvt's Q = N*2^s has 27k/8 + 8*NO_MB+4 bits (s makes it so) before
+; the k divisions shrink it; with E >= 0 it stops at 18 bytes (2^136,
+; Overflow). One byte more for big_shl's carry.
+LIST_FIN        = .max(18, (27*(39+NO_WANT)/8 + 8*NO_MB+4 + 7)/8 + 1)
+.assert LIST_FIN <= PU_END, error, "num_u: numout's own over LIST's FIN"

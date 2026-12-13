@@ -28,9 +28,11 @@
 ; The functions' numbers. Only one function runs at a time, but X^Y runs
 ; LOG and EXP, TAN runs SIN and COS, and every function the polynomials:
 ; so M_A holds SQR's, trig_reduce's, or LOG's and EXP's; M_B X^Y's, or
-; TAN's and ATN's; g_sv, poly_x and poly_w are their own. PRINT USING's
-; number (pu_sign to pu_buf, using.s) lies over M_A and M_B too: it runs
-; no maths function while it lays out a number.
+; TAN's and ATN's; g_sv, poly_x and poly_w are their own. All of them
+; are in num_u, the number union (buffers.s, zeropage.s), over FIN's
+; digits and numout's big number: a maths function reads and prints no
+; number, and FIN and FOUT run no maths function. PRINT USING's number
+; (pu_sign to pu_buf, using.s) is there too, clear of numout's part.
 ; ----------------------------------------------------------------------------
 ; trig_reduce's mantissa and constant: a single's are 3 bytes by 12 (the
 ; S builds); in the D builds a double's 7 by 24 (a single runs as a
@@ -60,13 +62,12 @@ XM_LEN  = 0
 XM_LEN  = 30                    ; the S builds' xm_ (X^N in 48 bits)
 .endif
 
-.segment "BUFFERS"
-g_sv:   .res    FACSIGN-FAC+2           ; g_save: FAC and FACEXTENSION
-poly_x: .res    BYTES_VAL               ; g_polyodd's X
-poly_w: .res    BYTES_VAL               ; g_sermain's X
-M_A:    .res    .max(SQ_LEN, .max(TRIG_LEN, M_LEN))
-M_B:    .res    .max(PW_LEN, TT_LEN)
-.segment "CODE"
+g_sv    = num_u                         ; g_save: FAC and FACEXTENSION
+poly_x  = g_sv+FACSIGN-FAC+2            ; g_polyodd's X
+poly_w  = poly_x+BYTES_VAL              ; g_sermain's X
+M_A     = poly_w+BYTES_VAL
+M_B     = M_A+.max(SQ_LEN, .max(TRIG_LEN, M_LEN))
+MATH_LEN = M_B+.max(PW_LEN, TT_LEN)-num_u ; the maths' bytes of num_u
 
 ; SQR's
 .if DOUBLES

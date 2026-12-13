@@ -14,11 +14,14 @@
 ; GWLIST.ASM 331).
 ; dot is in zeropage.s.
 
-o4_words:                       ; o4_linx's words, from here
-; RENUM's (see RENUM)
+; o4_words: o4_linx's words, from here: RENUM's ren_nn and ren_mm,
+; and in the EXTRAS build AUTO's auto_line and auto_inc, which last from
+; one AUTO to the next. Without AUTO, RENUM's alone are in INBUF (in_u,
+; zeropage.s): RENUM's own, like ren_inc.
+.if EXTRAS
+o4_words:
 ren_nn:         .word   0       ; the first new number
 ren_mm:         .word   0       ; lines from this one are renumbered
-.if EXTRAS
 ; AUTO: 0 when off; else the character shown after the line number, " "
 ; or "*" when the line exists (GW-BASIC's AUTFLG). The next line and the
 ; increment, which starts at 10 (owner decision: AUTO 100, with no AUTO
@@ -27,6 +30,8 @@ ren_mm:         .word   0       ; lines from this one are renumbered
 ; auto_on is in zeropage.s (BUFFERS, cleared at a cold start).
 auto_line:      .word   0
 auto_inc:       .word   10
+.else
+o4_words        = ren_nn
 .endif
 ; The length of the text at INBUF to offer in the line editor at the
 ; prompt (offer_poke): a typed line refused with Line buffer overflow,
@@ -572,13 +577,9 @@ MERGE:
 ; the break", Altair 4.0 manual, CONT). From a program the program
 ; ends, and CONT can't continue, as GW-BASIC 3.23.
 ; ------------------------------------------------------------
-ren_inc:        .word   0
 ; ren_cur, ren_val and ren_new are in zeropage.s (st_u, a union with
-; other statements' scratch).
-ren_lnum:       .word   0       ; the line it is in, as it was
-ren_p1:         .byte   0       ; ren_next_lc: the bytes before
-ren_p2:         .byte   0
-ren_p3:         .byte   0
+; other statements' scratch); ren_inc, ren_lnum and ren_p1 to ren_p3 in
+; INBUF (in_u, zeropage.s).
 
 RENUM:
         php

@@ -29,8 +29,11 @@
 .segment "CODE"
 
 ; ------------------------------------------------------------
-; The file table: one array per field, indexed by file number. Entry 0
-; is never used, so a file number indexes it directly.
+; The file table: one array per field, a byte for each file number, 1
+; to F_MAX. Each name is the byte before its array (there is no file 0),
+; so a file number in X indexes it directly: name,x. Every index is a
+; file number checked to be 1 to F_MAX (fnum_check, o5_fnum_nz and GET's
+; test, close_file's own, EOF(0)'s), or a loop from F_MAX down to 1.
 ; ------------------------------------------------------------
 F_MAX           = 15
 
@@ -40,31 +43,51 @@ FM_RANDOM       = 3
 FM_APPEND       = 4                     ; OPEN only: becomes FM_OUTPUT
 FM_DEVICE       = $80                   ; bit 7: a device, not a file
 
-f_fd            = LFTAB       ; the OS file descriptor
-.assert FOUTBUF - LFTAB >= F_MAX+1, error, "LFTAB too small for the file table"
-f_mode:         .res F_MAX+1            ; 0 closed, else FM_* | FM_DEVICE
-f_reclen:       .res F_MAX+1            ; record length, 1-255
-f_buflo:        .res F_MAX+1            ; random: the record buffer
-f_bufhi:        .res F_MAX+1
-f_lab:          .res F_MAX+1            ; the look-ahead byte (f_la)
+f_fd            = LFTAB-1     ; the OS file descriptor (buffers.s)
+.assert FOUTBUF - LFTAB >= F_MAX, error, "LFTAB too small for the file table"
+f_mode_t:       .res F_MAX              ; 0 closed, else FM_* | FM_DEVICE
+f_mode          = f_mode_t-1
+f_reclen_t:     .res F_MAX              ; record length, 1-255
+f_reclen        = f_reclen_t-1
+f_buflo_t:      .res F_MAX              ; random: the record buffer
+f_buflo         = f_buflo_t-1
+f_bufhi_t:      .res F_MAX
+f_bufhi         = f_bufhi_t-1
 ; OPEN zeroes the arrays from f_reclo to f_la in one loop: keep them
 ; together, in any order.
-f_reclo:        .res F_MAX+1            ; random: record last read/written,
-f_rechi:        .res F_MAX+1            ;  low byte first (LOC). Sequential
-f_recbk:        .res F_MAX+1            ;  output: the OPEN's position, its
-                                        ;  low 24 bits (LOC)
+f_reclo_t:      .res F_MAX              ; random: record last read/written,
+f_reclo         = f_reclo_t-1           ;  low byte first (LOC). Sequential
+f_rechi_t:      .res F_MAX              ;  output: the OPEN's position, its
+f_rechi         = f_rechi_t-1           ;  low 24 bits (LOC)
+f_recbk_t:      .res F_MAX
+f_recbk         = f_recbk_t-1
 .if DOUBLES
-f_rec4:         .res F_MAX+1            ; random: the record's top byte
+f_rec4_t:       .res F_MAX              ; random: the record's top byte
+f_rec4          = f_rec4_t-1
 .endif
-f_bpos:         .res F_MAX+1            ; random: where PRINT # and INPUT #
-                                        ;  are in it; OPEN, GET, PUT zero it
-f_col:          .res F_MAX+1            ; PRINT # column
-f_la:           .res F_MAX+1            ; look-ahead: 0 none, 1 f_lab holds
-                                        ;  a byte, $FF end of file seen.
+; f_bpos and f_lab: one array, a union by the file's mode.
+; - f_bpos: a random file's place in its record buffer, where PRINT #
+;   and INPUT # are (rb_next, write_end, unget); OPEN zeroes it, and GET
+;   and PUT on a file (not a device). Read only where f_mode is exactly
+;   FM_RANDOM: fget, unget and in_peek test that first, rb_put is
+;   reached only with out_fd RB_FD (file_out_open: exactly FM_RANDOM),
+;   and write_end tests out_fd.
+; - f_lab: the look-ahead byte (f_la 1) of any other file, a random
+;   device too (FM_RANDOM|FM_DEVICE reads as a stream: fget, unget and
+;   in_peek take it by its whole f_mode, not FM_RANDOM). So GET and PUT
+;   zero f_bpos only for a file, never a device, whose f_lab may hold a
+;   byte. OPEN's zero is moot for f_lab: f_la is 0 then.
+f_bpos_t:       .res F_MAX
+f_bpos          = f_bpos_t-1
+f_lab           = f_bpos
+f_col_t:        .res F_MAX              ; PRINT # column
+f_col           = f_col_t-1
+f_la_t:         .res F_MAX              ; look-ahead: 0 none, 1 f_lab holds
+f_la            = f_la_t-1              ;  a byte, $FF end of file seen.
                                         ;  A random file: $FF when the
                                         ;  last GET's record did not lie
                                         ;  wholly inside the file (EOF)
-o5_fzero_n      = (f_la - f_reclo) / (F_MAX+1) + 1
+o5_fzero_n      = (f_la - f_reclo) / F_MAX + 1
 
 ; f_cur, f_pos, f_save, f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok,
 ; rnd_cnt, rl_lo, rl_mid, rl_hi, rl_d, rl_p, rnd_rec, lset_len, strtop,
@@ -73,27 +96,19 @@ o5_fzero_n      = (f_la - f_reclo) / (F_MAX+1) + 1
 ; lset_len, fs_c and fs_dlen share st_u, the statements' union.
 f_in:           .byte 0                 ; the file INPUT # reads: a subscript
                                         ; may call EOF, which moves f_cur
-f_rnd:          .byte 0                 ; the file of FIELD, GET or PUT
-f_cap:          .byte 0                 ; most bytes the item may have
 f_err:          .byte 0                 ; a close failed, not yet raised:
 f_errno:        .res 2                  ;  its RIA_ERRNO (close_raise)
 clr_keep:       .byte 0                 ; CLEARC keeps a close error (edit)
 tty_posx:       .byte 0                 ; terminal column during PRINT #
-; OPEN's arguments while it reads them
-f_new_num:      .byte 0
-mw_want:        .byte 0
 ; Random files
 gc_reloc:       .byte 0                 ; bit 7: GARBAG's walk relocates
-rnd_put:        .byte 0                 ; bit 7: PUT, else GET
 .if DOUBLES
 REC_BYTES       = 4                     ; a record number's bytes
 .else
 REC_BYTES       = 3
 .endif
-rnd_eof:        .byte 0                 ; GET: bit 7 when EOF is to be true
-fld_used:       .byte 0                 ; FIELD: bytes given out so far
-lset_flag:      .byte 0                 ; bit 7: LSET, else RSET
-lset_pad:       .byte 0                 ; spaces to add
+; f_rnd, f_new_num, mw_want, rnd_put, rnd_eof, fld_used, lset_flag and
+; lset_pad are statements' own, in INBUF (in_u, zeropage.s).
 cv_num:         .res BYTES_VAL          ; MKS$, CVS, MKD$, CVD: a packed number
 
 ; ============================================================
@@ -216,7 +231,7 @@ open_go:
         clc                             ; among them, all 0
 :       stz     f_reclo,x
         txa
-        adc     #F_MAX+1                ; (C stays 0: under 256)
+        adc     #F_MAX                  ; (C stays 0: under 256)
         tax
         dey
         bne     :-
@@ -456,7 +471,9 @@ RESET:
 ; C=1 when the OS reported an error closing it (RIA_ERRNO). X kept.
 ; ------------------------------------------------------------
 close_file:
-        cpx     #F_MAX+1
+        dex                             ; 1 to F_MAX: 0 to F_MAX-1 (and
+        cpx     #F_MAX                  ; file 0 is $FF): C=1 for no file
+        inx                             ; (INX keeps C)
         bcs     @none
         lda     f_mode,x
         beq     @none
@@ -731,11 +748,7 @@ LINE:
         bne     :+                      ; Ctrl-C: Break, CONT asks again
         sec
         jmp     CONTROL_C_TYPED
-:       stz     CHARAC
-        stz     ENDCHR
-        lda     #<INBUF
-        ldy     #>INBUF
-        jsr     STRLT2                  ; copies the line out of INBUF
+:       jsr     inbuf_str
         pla
         bit     lin_semi
         bpl     :+
@@ -743,6 +756,17 @@ LINE:
         adc     FAC
         sta     POSX
 :       jmp     PUTSTR
+
+; inbuf_str — the text in INBUF, to its 0, made a new string (STRLT2
+; copies a buffer's text into string space; Out of string space when it
+; does not fit): a temporary, its descriptor's address in FAC_LAST-1.
+; LINE INPUT's line, and INPUT #'s and LINE INPUT #'s string items.
+inbuf_str:
+        stz     CHARAC
+        stz     ENDCHR
+        lda     #<INBUF
+        ldy     #>INBUF
+        jmp     STRLT2
 
 ; inlin_nl — INLIN with the line editor's newline suppressed when
 ; lin_semi says so (INPUT; and LINE INPUT;), then turned back on.
@@ -866,34 +890,24 @@ in_line:
         bra     in_end
 
 ; ------------------------------------------------------------
-; scratch_setup — the item is read into the free memory between the
-; arrays and the strings: DEST = STREND, f_cap = room for up to 255
-; bytes and the 0 after them. Nothing makes a variable or a string
-; while an item is read.
+; scratch_setup — the item is read into INBUF: DEST = INBUF, room for up
+; to 255 bytes and the 0 after them. INBUF holds no line now: INPUT #
+; and LINE INPUT # are statements, and no statement runs while a line
+; read into INBUF is still wanted (zeropage.s, INBUF's users). A
+; number's text then takes no string space at all, and a string only
+; its own length, when in_assign makes it: a string that does not fit
+; is "Out of string space" there, never a line cut short.
 ; ------------------------------------------------------------
 scratch_setup:
         stz     f_cnt
-        lda     STREND
+        lda     #<INBUF
         sta     DEST
-        lda     STREND+1
+        lda     #>INBUF
         sta     DEST+1
-        lda     #<256
-        ldy     #>256
-        jsr     o5_room                 ; X = the free bytes' low byte
-        bcs     @full
-        cpx     #2
-        bcs     :+
-        ldx     #ERR_STRSPACE
-        jmp     ERROR
-:       dex
-        txa
-        bra     @cap
-@full:  lda     #255
-@cap:   sta     f_cap
         rts
 
 ; put — add A to the item (a 0 byte is dropped, as GW-BASIC does).
-; C=1 when the item is full.
+; C=1 when the item is full: 255 bytes, INBUF less the 0 after them.
 put:
         ora     #0
         beq     @nul
@@ -901,7 +915,7 @@ put:
         sta     (DEST),y
         iny
         sty     f_cnt
-        cpy     f_cap
+        cpy     #255
         rts
 @nul:   clc
         rts
@@ -931,13 +945,8 @@ in_assign:
         jsr     POINT
         lda     VALTYP+1
         jmp     LET2
-@str:   lda     f_cnt                   ; a new string, then the item
-        jsr     STRSPA                  ; copied into it (PUTSTR would
-        ldx     DEST                    ; take a string below FRETOP as
-        ldy     DEST+1                  ; program text, and not copy it).
-        jsr     MOVSTR                  ; The copy runs down, so it may
-        jsr     PUTNEW                  ; overlap the item; GARBAG moves
-        jmp     PUTSTR                  ; nothing below FRETOP.
+@str:   jsr     inbuf_str               ; the item, a string in INBUF
+        jmp     PUTSTR
 
 ; ============================================================
 ; Byte input with look-ahead, for file f_cur.
@@ -1853,9 +1862,9 @@ PUT:    sec
 .endif
         jcs     bad_rec
 @have:  ldx     f_cur
-        stz     f_bpos,x                ; PRINT # and INPUT # start again
         lda     f_mode,x
-        bmi     :+
+        bmi     :+                      ; a device: f_bpos is its f_lab
+        stz     f_bpos,x                ; PRINT # and INPUT # start again
         jsr     rec_offset              ; f_pos = where the record starts
         ldx     f_cur                   ; (checked before LOC moves)
 :       lda     rnd_rec
@@ -2204,26 +2213,8 @@ FA_HIDSYS       = $06                   ; fattrib: Hidden, System
 FA_DIR          = $10                   ; fattrib: Directory
 
 dir_fd:         .byte $FF               ; the open directory, $FF none
-fs_desc:        .word 0                 ; a name's string descriptor
-fs_len:         .byte 0                 ; a name: its length and text
-fs_ptr:         .word 0
-fs_len2:        .byte 0                 ; NAME's new name
-fs_ptr2:        .word 0
-fs_nlen:        .byte 0                 ; the entry's name length
-fs_attr:        .byte 0                 ; the entry's attributes
-fs_found:       .byte 0                 ; entries matched
-fs_spec:        .byte 0                 ; bit 7: there is a spec
-fs_tmp:         .res 5
-fs_unit:        .byte 0                 ; 0 K, 1 M, 2 G
-fs_tenth:       .byte 0
-fs_olen:        .byte 0                 ; the current directory's length
-fs_ylen:        .byte 0                 ; the named drive's folder's
-fs_w:           .byte 0
-fs_ok:          .byte 0
-fs_neg:         .byte 0
-fs_nm:          .byte 0                 ; a name's most characters
-fs_lp:          .byte 0
-fs_cnt:         .byte 0
+; fs_desc to fs_cnt, and fs_star, fs_starn and fs_ch, are the directory
+; statements' and OPEN's own, in INBUF (in_u, zeropage.s).
 
 ; fs_eval — a string expression at TXTPTR: its descriptor in fs_desc,
 ; still a temporary.
@@ -3042,10 +3033,6 @@ fs_match:
         rts
 @no:    sec
         rts
-
-fs_star:        .byte 0
-fs_starn:       .byte 0
-fs_ch:          .byte 0
 
 ; dir_close — close the directory FILES or KILL has open, if any. Also
 ; called after an error or a break (io_restore).

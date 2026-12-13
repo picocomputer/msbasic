@@ -1783,10 +1783,9 @@ big_fac:
 fin_mode:
         .byte   0
 
-.segment "BUFFERS"
-; fin_type to big_t are in zero page (zeropage.s).
-fin_b:          .res    BIGLEN
-.segment "CODE"
+; fin_type to big_t are in zero page (zeropage.s). fin_b, the digits,
+; is the start of num_u, the number union (buffers.s, zeropage.s).
+fin_b           = num_u
 
 ; ----------------------------------------------------------------------------
 ; ----------------------------------------------------------------------------
