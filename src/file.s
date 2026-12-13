@@ -327,7 +327,7 @@ fnum_get:
 ; ------------------------------------------------------------
 fmode_check:
         jsr     o5_fmode
-        jne     open_badmode
+        bne     :+
         rts
 
 ; fmode_not — file X must not have been opened in mode A (FM_INPUT or
@@ -335,7 +335,10 @@ fmode_check:
 ; FM_DEVICE, as EOF_FN uses it.
 fmode_not:
         jsr     o5_fmode
-        jeq     open_badmode
+        bne     :++
+:
+        jmp     open_badmode
+:
         rts
 
 ; o5_fmode — A = file X's mode without FM_DEVICE, compared with A.
@@ -580,9 +583,9 @@ io_restore:
 WRITE:
 .if DIALECT = 4
         cmp     #'#'
-        jne     SYNERR
+        bne     hop_SYNERR
 .else
-        jeq     CRDO                    ; Z: the statement's CHRGET
+        beq     hop_CRDO                ; Z: the statement's CHRGET
         cmp     #'#'
         bne     write_item
 .endif
@@ -616,7 +619,9 @@ write_item:
         cmp     #';'
         beq     :+
         cmp     #','
-        jne     SYNERR
+        beq     :+
+hop_SYNERR:
+        jmp     SYNERR
 :       jsr     CHRGET
         lda     #','
         jsr     OUTDO
@@ -641,6 +646,7 @@ write_end:
         dey
         bne     :-
 @to_crdo:
+hop_CRDO:
         jmp     CRDO
 
 ; ============================================================
@@ -1904,7 +1910,7 @@ PUT:    sec
         sta     RIA_XSTACK              ; short-stacks to 0
         lda     #RIA_OP_READ_XSTACK
         jsr     o5_fdopx
-        jmi     os_error
+        bmi     hop_os_error
         ldy     #0
         tax
         beq     @fill
@@ -1953,7 +1959,8 @@ rnd_dev:
 ; again, file or device alike, and Ctrl-C while it waits is a Break.
 rnd_write:
         stz     rnd_cnt
-@again: ldx     f_cur
+rnd_again:                              ; (named: the error JMP below can
+        ldx     f_cur                   ; then take a name, a hop target)
         ldy     f_reclen,x
 :       dey                             ; the last byte first, so the
         lda     (DEST),y                ; first is on top
@@ -1962,7 +1969,10 @@ rnd_write:
         bne     :-
         lda     #RIA_OP_WRITE_XSTACK
         jsr     o5_fdopx
-        jmi     os_error
+        bpl     :+
+hop_os_error:
+        jmp     os_error
+:
         ria_zxstack
         clc
         adc     rnd_cnt
@@ -1971,7 +1981,7 @@ rnd_write:
         cmp     f_reclen,x
         bcs     @done
         jsr     wr_wait
-        bra     @again
+        bra     rnd_again
 @done:  rts
 
 ; rec_get — rnd_rec = the record number in FAC, its fraction dropped, as
@@ -2132,7 +2142,7 @@ mk_done:
 CVI_FN:
         jsr     GETSTR                  ; Y = the length, INDEX = the text
         cpy     #2
-        jcc     IQERR
+        bcc     :+
         ldy     #1
         lda     (INDEX),y
         pha
@@ -2144,7 +2154,10 @@ CVI_FN:
 CVS_FN:
         jsr     GETSTR
         cpy     #4
-        jcc     IQERR
+        bcs     :++
+:
+        jmp     IQERR
+:
         ldy     #3
 .if DOUBLES
         jsr     cv_copy
@@ -2387,7 +2400,7 @@ KILL:
 @one:   jsr     fs_take
         jsr     fs_stat
         and     #FA_DIR
-        jne     fs_notfound
+        bne     :++
 fs_remove:
         lda     #RIA_OP_REMOVE
 ; o5_call_chk — fs_call, and a failure is an OS error.
@@ -2450,7 +2463,10 @@ FILES:
 o5_fs_end:                              ; FILES and KILL: none is "File
         jsr     dir_close               ; not found"
         lda     fs_found
-        jeq     fs_notfound
+        bne     :++
+:
+        jmp     fs_notfound
+:
 o5_fs_rts:
         rts
 
@@ -2917,7 +2933,7 @@ fs_opendir:
         jsr     fs_pushdir
         lda     #RIA_OP_OPENDIR
         jsr     fs_op
-        jcs     os_error
+        bcs     :+
         sta     dir_fd
         rts
 
@@ -2938,6 +2954,7 @@ fs_readdir:
         beq     fs_readdir
         cmp     #3                      ; EACCES
         beq     fs_readdir
+:
         jmp     os_error
 @got:   ldx     #0                      ; fsize, to fs_num (fs_entry)
 :       lda     RIA_XSTACK

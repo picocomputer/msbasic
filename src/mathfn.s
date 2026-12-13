@@ -377,7 +377,7 @@ SQR:    lda     FAC
         rts                     ; SQR(0) = 0
 :
         bit     FACSIGN
-        jmi     IQERR
+        bmi     :+
         ldx     #sq_x-o2_base   ; X
         jsr     o2_st
         lda     FAC             ; y: the exponent $80+p made ($80+p+129)/2
@@ -388,10 +388,10 @@ SQR:    lda     FAC
         lda     #4              ; rounds: 4, a double's 5
 .if DOUBLES
         bit     VALTYP
-        bvc     :+
+        bvc     @rounds
         lda     #5
-:
-.endif
+@rounds:                        ; (named: a ":" here would count in the
+.endif                          ; D builds only, see tools/shorten.py)
         sta     sq_c
 @it:    ldx     #sq_y-o2_base   ; y, rounded
         jsr     o2_st
@@ -419,6 +419,7 @@ LOG:    jsr     LOGX
 LOGX:   jsr     SIGN
         beq     @iq
         bpl     @pos
+:
 @iq:    jmp     IQERR
 @pos:   lda     FAC
         sbc     #$7F            ; C=0 from SIGN: e, for m from .5 to 1

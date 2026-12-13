@@ -59,7 +59,7 @@ MKINT:
         jsr     CHKNUM
         jsr     AYINT
         lda     FAC_LAST-1
-        jmi     IQERR
+        bmi     hop_IQERR
         rts
 .if DIALECT = 4
 AYINT:

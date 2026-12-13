@@ -1173,7 +1173,7 @@ FIN0:
         sty     EXPSGN          ; bit 1 a D, bit 0 an exponent
         sty     SERLEN          ; $FF: a minus
         jsr     fin_skip        ; VAL: a tab or line feed before it
-        jcc     FIN9
+        jcc     FIN9            ; a digit (no hop: the usual way)
         cmp     #'&'
         jeq     fin_amp
         cmp     #'-'
@@ -1185,7 +1185,7 @@ FIN0:
 FIN1:
         jsr     NUMGET
 FIN2:
-        jcc     FIN9
+        jcc     FIN9            ; (no hop: a signed number in DATA)
 FIN3:
         cmp     #'.'
         beq     FIN10
@@ -1928,7 +1928,7 @@ NEGOP:
         tay
         lda     #$00
         sbc     FAC_LAST-1
-        jvc     GIVINT
+        jvc     GIVINT          ; (no hop: the usual way)
         jsr     FRCFLT          ; -32768: as a single, then negated
 @flt:   lda     FAC
         beq     L3E0F

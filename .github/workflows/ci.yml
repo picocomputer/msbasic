@@ -44,7 +44,8 @@ jobs:
           cmake --build --preset cc65/Release
 
       # Fails when a long branch (jeq etc.) or a JMP could be a 2-byte
-      # branch in all eight builds (plain and EXTRAS); tools/shorten.py
+      # branch in all eight builds (plain and EXTRAS), or a long branch
+      # could be a 2-byte branch to a JMP nearby (a hop); tools/shorten.py
       # fixes them.
       - name: Check branches
         run: python3 tools/shorten.py --check

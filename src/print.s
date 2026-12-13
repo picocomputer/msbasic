@@ -5,14 +5,17 @@
 ; — Z=1 means end-of-statement, $00 or ':').
 ; ----------------------------------------------------------
 PRINT:
-        jeq CRDO                  ; bare PRINT → newline
+        beq :+                    ; bare PRINT → newline
         cmp #'#'                  ; PRINT # n, ... (file.s)
         bne print_dispatch        ; (Z=0: not the end)
         jsr file_out_open
         jsr print_go
         jmp io_restore
 print_go:
-        jeq CRDO                  ; end of statement → newline
+        bne :++
+:
+        jmp CRDO                  ; end of statement → newline
+:
 print_dispatch:
         jeq L29DD                 ; end of statement → exit
         cmp #TOKEN_TAB

@@ -470,7 +470,9 @@ ERASE:
         jsr     CHKMORE         ; eval.s
         bcs     ERASE
         rts
-@fc:    jmp     IQERR
+@fc:
+hop_IQERR:
+        jmp     IQERR
 
 ; ----------------------------------------------------------------------------
 ; "TRON" AND "TROFF" STATEMENTS: while the trace is on, the number of

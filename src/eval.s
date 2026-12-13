@@ -301,9 +301,10 @@ L2C65:
 L2C81:                          ; FLAG: C=0, A = the token - TOKEN_GREATER
         ldx     CPRTYP          ; when below the relations; C=1 above
         bne     FRM_RELATIONAL
-        jcs     L2D02           ; above them: not an operator
+        jcs     L2D02           ; above them: not an operator (no hop:
+                                ; the end of most expressions)
         adc     #TOKEN_GREATER-TOKEN_PLUS
-        jcc     L2D02           ; below +: not an operator
+        jcc     L2D02           ; below +: not an operator (no hop)
         tax                     ; A: the operator, 0 for +; + after a
         bne     L2C92           ; string joins strings
         bit     VALTYP
@@ -355,7 +356,7 @@ PREFNC:
         cmp     MATHTBL,y
 .if DIALECT = 5
         bcc     chknum_left     ; the left operand of the next operator
-        jcs     perform_stacked ; the right operand of the stacked one
+        jcs     perform_stacked ; the stacked one's right operand (no hop)
 .else
         bcs     FRM_PERFORM2
         bcc     L2CA2
@@ -1070,7 +1071,7 @@ MOD_OP:
 @float: bit     DEST+1
         bmi     @neg
         cmp     #$80
-        jcc     GIVINT
+        jcc     GIVINT          ; (no hop: the usual result)
         jmp     o3_uflt         ; 32768 (-32768\-1): a single
 @neg:   jsr     o3_neg          ; 32768 at most: an integer
         jmp     GIVINT

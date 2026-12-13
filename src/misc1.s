@@ -10,7 +10,7 @@
 ; (decision "Numbers in program lines"). Anything else is no number:
 ; LINNUM = 0, A kept, C=1. X and Y are changed.
 LINGET:
-        jcc     SYNERR          ; typed digits
+        bcc     :++             ; typed digits
         cmp     #LINCON
         beq     :+
         stz     LINNUM          ; no number
@@ -40,7 +40,11 @@ L28BE:
         sbc     #$2F            ; C=0 here: A - "0"
         ldx     #LINNUM         ; line numbers are 0 to 65529 (Altair
         jsr     o4_x10          ; 4.0 manual; GW-BASIC's LINGET): no
-        jcs     SYNERR          ; more digits after 6553
+        bcc     :++
+:
+hop_SYNERR2:
+        jmp     SYNERR          ; more digits after 6553
+:
         jsr     NUMGET
         bra     L28BE
 

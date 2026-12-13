@@ -293,7 +293,7 @@ PUT_NEW_LINE:
         jsr     setptrs_edit
         jsr     LE33D
         jsr     kbuf_blank
-        jeq     L2351
+        beq     :+
         clc
         lda     VARTAB
         sta     HIGHTR
@@ -351,6 +351,7 @@ L23E6:
 FIX_LINKS:
         jsr     setptrs_edit
         jsr     LE33D
+:
         jmp     L2351
 ; LE33D — the links from the line at LOWTR to the end. An edit (line
 ; entry, DELETE) changes nothing before LOWTR: the lines there stay
@@ -475,9 +476,12 @@ PARSE_INPUT_LINE:
         cmp     #'.'
         beq     @dot
         cmp     #'0'
-        jcc     @search
+        bcc     @to_search
         cmp     #';'+1
-        jcs     @search
+        bcc     @past_search
+@to_search:
+        jmp     @search
+@past_search:
         cmp     #'9'+1
         bcs     @put                    ; ":" and ";"
         bit     DATAFLG
@@ -743,9 +747,10 @@ PARSE_INPUT_LINE:
         stz     cr_name
         stz     DATAFLG                 ; ERL: line numbers after it
         cmp     #TOKEN_ERL
-        jne     @loop
+        bne     @to_loop
         lda     #$80
         sta     DATAFLG
+@to_loop:
         jmp     @loop
 @one:   cmp     #TOKEN_ELSE
         beq     @colon
@@ -768,7 +773,7 @@ crunch_put:
         cpy     #$FF
         bcc     @rts
         cmp     #$01
-        jcs     line_lbo
+        bcs     :+
 @rts:   rts
 
 ; cn_room — Line buffer overflow unless A more bytes fit in a program
@@ -779,9 +784,12 @@ cn_room:
         tya
         clc
         adc     cn_tmp
-        jcs     line_lbo
+        bcc     :++
+:
+        jmp     line_lbo
+:
         cmp     #$FF
-        jcs     line_lbo
+        bcs     :--
         tya
         rts
 
@@ -1159,11 +1167,12 @@ CLEAR:
 @k:     jsr     clr_comma
         jsr     clr_size
         beq     CLEARC
+:
         jmp     SYNERR
 clr_comma:
         lda     #','
         jsr     SYNCHR
-        jeq     SYNERR
+        beq     :-
         rts
 clr_size:
         jsr     FRMADR
@@ -1348,12 +1357,14 @@ list_scan:
         cmp     #'.'                    ; the current line
         beq     @range
         cmp     #TOKEN_MINUS
-        beq     @range
 .if DIALECT = 5
+        beq     @range
         cmp     #','
         beq     list_all
-.endif
         jmp     SYNERR
+.else
+        bne     @to_SYNERR
+.endif
 @range: jsr     LINSPC
         jsr     FNDLIN
         jsr     CHRGOT
@@ -1367,13 +1378,19 @@ list_scan:
 .endif
         jsr     LINSPC
 @end:   jsr     CHRGOT
-        beq     @rts
 .if DIALECT = 5
+        beq     @rts
         cmp     #','
-        jeq     CHRGOT                  ; Z=0
-.endif
+        beq     hop_CHRGOT              ; Z=0
         jmp     SYNERR
 @rts:   rts
+.else
+        beq     @past_SYNERR
+@to_SYNERR:
+        jmp     SYNERR
+@past_SYNERR:
+        rts                             ; Z=1: the end
+.endif
 list_all:
         stz     LINNUM
         stz     LINNUM+1
@@ -1382,6 +1399,7 @@ list_tail:
         lda     #$FF
         sta     LINNUM
         sta     LINNUM+1
+hop_CHRGOT:
         jmp     CHRGOT
 
 ; list_whole — list every line (SAVE).

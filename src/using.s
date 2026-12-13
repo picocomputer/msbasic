@@ -162,7 +162,7 @@ pu_scan:
 @litp:  jsr     pu_lit
         jmp     pu_scan
 @last:  jsr     pu_lit          ; f$'s last character
-        jmp     @eos
+        bra     @eos
 @plusc: jsr     pu_flush        ; another + before: that one prints
         dec     pu_plus
         jmp     @disp

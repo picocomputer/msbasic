@@ -48,12 +48,13 @@ JUNDERR:
 ; ----------------------------------------------------------------------------
 RESUME:
         bit     ONEFLG
-        bmi     @ok
+        bmi     resume_ok
         stz     TRAPPTR+1
         ldx     #ERR_RESUMEWO
+hop_ERROR:
         jmp     ERROR
-@ok:
-        stz     ERRNUM
+resume_ok:                      ; (named: the JMP above can then take a
+        stz     ERRNUM          ; name, a hop target)
         cmp     #TOKEN_NEXT
         beq     @next
         jsr     CHRGOT
@@ -108,16 +109,17 @@ JSYNERR:
 ; ----------------------------------------------------------------------------
 ERRSTMT:
         jsr     GETBYT          ; Flags: Z from GETBYT's closing CHRGOT
-        bne     @rts            ; not the end: NEWSTT finds the junk
 .if DIALECT = 5
+        bne     @rts            ; not the end: NEWSTT finds the junk
         txa
-        bne     :+
-        jmp     IQERR
-:
-.endif
+        jeq     IQERR
         jmp     ERROR
 @rts:
         rts
+.else
+        beq     hop_ERROR       ; else not the end: NEWSTT finds the junk
+        rts
+.endif
 
 
 ; ----------------------------------------------------------------------------
@@ -455,7 +457,7 @@ ON:
         beq     L28A4
 L28A0:
         cmp     #TOKEN_GOTO
-        jne     SYNERR
+        bne     hop_SYNERR2
 L28A4:
         dec     FAC_LAST
         bne     L28AC

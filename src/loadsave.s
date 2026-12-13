@@ -62,7 +62,7 @@ lsav_open:
         jsr     ria_push_name
         lda     #O_WRONLY | O_CREAT | O_TRUNC
         jsr     ria_open
-        jcs     os_error
+        bcs     :+
         sta     lsav_fd
         sta     out_fd                 ; redirect CHROUT to the file
         rts
@@ -75,7 +75,10 @@ lsav_open:
 ; non-numbered line.
 lsav_close:
         jsr     lsav_abort
-        jmi     os_error               ; flush failed ⇒ file truncated
+        bpl     :++
+:
+        jmp     os_error               ; flush failed ⇒ file truncated
+:
         rts                            ; (N: lsav_abort's close)
 
 ; ============================================================
