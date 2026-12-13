@@ -53,7 +53,9 @@ MAKINT:
 ; FITINT, FITRND: the conversion without the error: C=1 when out of range
 ; (FAC is then lost), else C=0. Keyboard INPUT uses it to ask again.
 ; An integer (VT_INT) is taken as it is, its 16 bits where these leave
-; them; VALTYP is not changed.
+; them; VALTYP is not changed. FLAG: so VALTYP must describe FAC; after
+; the S builds' FIN (which leaves VALTYP alone) the callers clear it
+; (inp_check in input.s, RANDOMIZE in rnd.s).
 ; ----------------------------------------------------------------------------
 MKINT:
         jsr     CHKNUM

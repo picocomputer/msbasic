@@ -272,7 +272,7 @@ NUMBERED_LINE:
         jsr     kbuf_blank              ; in AUTO, a bare number keeps
         bne     :+                      ; its line (GW-BASIC: "Don't erase
         lda     auto_on                 ; line on null input when in AUTO
-        jne     FIX_LINKS               ; mode")
+        bne     @to_FIX_LINKS           ; mode")
 :
 .endif
         lda     (LOWTR)                 ; else its link - LOWTR (a line is
@@ -284,7 +284,10 @@ NUMBERED_LINE:
         bne     @edit                   ; does not exist: GW-BASIC's
 .if EXTRAS
         lda     auto_on                 ; USERR, except in AUTO (GWMAIN.ASM
-        jne     FIX_LINKS               ; 700-712)
+        beq     @past_FIX_LINKS
+@to_FIX_LINKS:
+        jmp     FIX_LINKS               ; 700-712)
+@past_FIX_LINKS:
 .endif
         jmp     UNDERR                  ; flow2.s: Undefined line number
 ; The edit: the old line (OLD bytes at LOWTR, none for a new line) gives

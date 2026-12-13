@@ -103,7 +103,8 @@ L32B6:
         ldx     STRNG1
         lda     STRNG1+1
         beq     LD399
-        cpx     #<LFTAB                 ; the lowest of the buffers
+        cpx     #<LFTAB                 ; the lowest buffer a string can be
+                                        ; in (num_u, below it, holds none)
         sbc     #>LFTAB
         bcs     LD399
         cpx     #<KBUF

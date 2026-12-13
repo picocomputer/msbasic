@@ -136,7 +136,7 @@ ria_init_io:
 @wipe:
         stz f_mode,x
         dex
-        bpl @wipe
+        bne @wipe                 ; F_MAX down to 1: no slot 0 (file.s)
         stz lsav_fd
         stz f_err                 ; no close error kept
         stz clr_keep
