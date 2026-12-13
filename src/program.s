@@ -329,11 +329,11 @@ NUMBERED_LINE:
         jsr     BLTU                    ; (A,Y = HIGHDS; REASON passes)
         bra     @copy
 @full:  ldx     ln_old                  ; no room: a new line changes
-        jeq     MEMERR                  ; nothing; a line replaced is
+        beq     @oom                    ; nothing; a line replaced is
         stz     EOLPNTR                 ; deleted (NEW = 0), and then Out
         jsr     ln_size                 ; of memory, as GW-BASIC. No hint
         jsr     ln_tail                 ; is left.
-        jmp     MEMERR
+@oom:   jmp     MEMERR
 @copy:
 ; ---COPY LINE INTO PROGRAM-------
 ; Tokenized-line format at (LOWTR):
@@ -438,9 +438,10 @@ ln_shift:
         lda     ln_dlo
         ora     ln_dhi
         beq     ln_sh_rts
-ln_sh_line:  ldy     #$01
+ln_sh_line:
+        ldy     #$01
         lda     (INDEX),y
-        beq     ln_sh_rts
+        beq     ln_sh_rts               ; the end
         lda     (INDEX)
         clc
 ln_dlo := * + 1
@@ -454,7 +455,8 @@ ln_dhi := * + 1
         sta     INDEX+1
         stx     INDEX
         bra     ln_sh_line
-ln_sh_rts:   rts
+ln_sh_rts:
+        rts
 
 ; ln_find — FNDLIN for a line being entered (NUMBERED_LINE), the same
 ; result, but started at ln_hint, the place of the last line entered,
