@@ -109,7 +109,7 @@ DUMMY_B_START:
             NUM_TOKENS := (*-DUMMY_A_START)     ; statements with an address
             kw_stage .set 1
             .segment "KEYWORDS"
-SYNTAX_NAME_TABLE:                              ; (dialect 5's token_name)
+SYNTAX_NAME_TABLE:                              ; (token_name's start)
         .endif
         .assert kw_stage = 1, error, "syntax words come before the functions"
         kw_name key

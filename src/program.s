@@ -593,7 +593,6 @@ PARSE_INPUT_LINE:
         cmp     #'.'
         beq     @dot
         cmp     #'0'
-.if DIALECT = 5
         bcs     :+
         ; No keyword starts with ! # $ % ( ) or ",": stored as they are,
         ; as a failed search would store them, without the walk through
@@ -608,9 +607,6 @@ PARSE_INPUT_LINE:
         beq     @put
         bra     @to_search
 :
-.else
-        bcc     @to_search
-.endif
         cmp     #';'+1
         bcc     @past_search
 @to_search:
@@ -2108,8 +2104,8 @@ kbuf_fits:
 ; the BCC below and dialect 5's BCS read it (AND, TAX, LDY keep C).
 ; LIST walks hundreds of table bytes per keyword (about a third of
 ; LIST's time), so the walk counts in Y from INDEX = the list less 1,
-; 13 cycles a byte, and adds Y to INDEX once at the end. Dialect 5 starts
-; a syntax word's walk (THEN, TO, = ...) at the first of them
+; 13 cycles a byte, and adds Y to INDEX once at the end. A syntax
+; word's walk (THEN, TO, = ...) starts at the first of them
 ; (SYNTAX_NAME_TABLE, macros.s), past the statements.
 ; ----------------------------------------------------------------------------
 token_name:
@@ -2123,7 +2119,6 @@ token_name:
         sty     INDEX+1
         ldy     #0
         and     #$7F                    ; its place in the list
-.if DIALECT = 5
         bcs     :+                      ; a function (C as given)
         cmp     #NUM_TOKENS
         bcc     :+                      ; a statement
@@ -2133,7 +2128,6 @@ token_name:
         ldx     #>(SYNTAX_NAME_TABLE-1)
         stx     INDEX+1
 :
-.endif
         tax                             ; Z: the first name
         beq     @add
 @skip:  iny
