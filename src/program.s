@@ -693,10 +693,8 @@ PARSE_INPUT_LINE:
         bmi     @put
 .endif
 @number:
-.if DIALECT = 5
-        jsr     cr_item                 ; its first character: a digit or
-.endif                                  ; "." (& is no class: cr_item)
-        jsr     crunch_num
+        jsr     crunch_num              ; (dialect 5: cr_item runs there,
+                                        ; on its code or as typed)
         lda     #$7F                    ; a list of line numbers goes on
         trb     DATAFLG                 ; (GOTO &H10 keeps it, as GW-BASIC)
 .if DIALECT = 4
@@ -833,11 +831,7 @@ PARSE_INPUT_LINE:
 ; wants a line number finds digits there, a Syntax error (LINGET), as
 ; GW-BASIC's LINGET (GWMAIN.ASM 1985-1992) intends; after ERL it is a
 ; number. Spaces after it are kept (GW-BASIC's BAKSP).
-@linum:
-.if DIALECT = 5
-        jsr     cr_item                 ; (a digit)
-.endif
-        lda     KBUF-5,y                ; .5 is no line number
+@linum: lda     KBUF-5,y                ; .5 is no line number
         cmp     #'.'
         beq     @ltyped
         phx                             ; the first digit
@@ -862,7 +856,11 @@ PARSE_INPUT_LINE:
         lda     #3
         jsr     cn_room
         lda     #LINCON
+.if DIALECT = 5
+        jsr     cr_put                  ; (its class: LS_VAR, as a digit's)
+.else
         jsr     crunch_put
+.endif
         lda     INDEX
         jsr     crunch_put
         lda     INDEX+1
@@ -1102,23 +1100,24 @@ PARSE_INPUT_LINE:
 .if DIALECT = 5
 ; ---LIST'S SPACES, AND THE ONES THAT GO (decision "Dialect 5 drops the
 ; single space LIST puts back")------------------------------------------
-; LIST puts a space between two items as GW-BASIC's does (lst_sp), so a
+; LIST puts a space between two items as GW-BASIC's does (LS_VAR), so a
 ; space typed in just such a place is one LIST will print again: it goes
 ; when the line is crunched, and the listing is what was typed. Only a
 ; single space goes: with two or more, the item before is no longer
 ; beside the next, so LIST adds none, and all are kept as typed.
 ; cr_item — called with A = the first byte of an item about to go in at
-; Y (a keyword, a character, a function's $FF, NAMPFX, a number's first
-; typed character, a quote), by every place that stores one but the
-; bytes inside a string or a remark and a number's or a name's own.
+; Y (a keyword, a character, a function's $FF, NAMPFX, a number's code,
+; or its first character when it stays as typed, a quote), by every
+; place that stores one but the bytes inside a string or a remark and a
+; number's or a name's own.
 ; cr_prev is the last item's first byte: its class after it is LIST's
-; (lst_cls; 0 after FN, TAB( and SPC(, lst_aft). 0 when it has none: a
-; number kept as typed (crunch_typed: it may end in no letter or digit,
-; 1D+) and a byte of DATA's own of $80 or more (LIST prints it as it is,
-; and puts no space beside it). A space sets cr_pend, the class before
+; (lst_cls; 0 after FN, TAB( and SPC(, lst_aft). For a number kept as
+; typed (crunch_typed) its last character, as LIST sees it. 0 after a
+; byte of DATA's own of $80 or more (LIST prints it as it is, and puts
+; no space beside it). A space sets cr_pend, the class before
 ; it, which a second space makes 0. The item after it looks only when
 ; cr_pend is not 0: when LIST puts a space between that class and its
-; own (their sum carries, lst_sp), the space, the byte at Y-1, goes (Y
+; own (their sum carries, LS_KW), the space, the byte at Y-1, goes (Y
 ; one less). So most items cost a few compares.
 ; Also the clause words' state (cl_word): cr_ctx, set in OPEN, FIELD
 ; and NAME, ended by ":"; cr_last, the last item but spaces and the
@@ -1226,8 +1225,8 @@ cl_word:
         beq     @try
         cmp     #')'
         beq     @try
-        cmp     #'&'
-        beq     @try
+        cmp     #'&'                    ; (a & number kept as typed:
+        beq     @try                    ; &H10000, &O8; else its code)
         jsr     lst_cls
         cmp     #LS_VAR
         bne     @out
@@ -1402,7 +1401,11 @@ crunch_num:
         ply
         jsr     cn_room
         lda     cn_code
-        jsr     crunch_put
+.if DIALECT = 5
+        jsr     cr_put                  ; the code: LS_VAR, as LIST has it
+.else                                   ; (&H1F too, so a space beside it
+        jsr     crunch_put              ; and a keyword goes)
+.endif
         ldx     #0
 :       dec     cn_tmp
         beq     :+
@@ -1435,12 +1438,15 @@ cn_fail:
 ; sign and digits, or a "#" after the digits in the D builds. Returns X
 ; and Y past it.
 crunch_typed:
-.if DIALECT = 5
-        stz     cr_prev                 ; no class after it (cr_item): it
-.endif                                  ; may end in no letter or digit
-                                        ; (1D+), so a space after it is
-                                        ; kept as typed (an error line)
         lda     INBUF,x
+.if DIALECT = 5
+        jsr     cr_item                 ; its first character's class, as
+        jsr     @typed                  ; LIST's (& has none)
+        lda     KBUF-5,y                ; its last character: LIST takes
+        sta     cr_prev                 ; each as an item of its own, so
+        rts                             ; the class after it is that one's
+@typed:                                 ; (1D2: LS_VAR; 1D+: 0)
+.endif
         cmp     #'&'
         bne     @dec
         jsr     @cp
@@ -1517,8 +1523,12 @@ cn_code         = cn_end+1      ; its code
 cn_tmp          = cn_code+1
 cn_val          = cn_tmp+1      ; its bytes, BYTES_VAL
 .if DIALECT = 5
-; The cruncher's own (cr_item, cl_word), live through the whole line:
-; crunch_num's FIN and its cn_ above touch none of them.
+; The cruncher's own (cr_item, cl_word), live through the whole line.
+; The cn_ above never touch them. FIN's digits (fin_b) span all of
+; num_u, these too, but only a number of about 230 digits or more
+; reaches them (a line of over 80 columns): its bytes there then leave
+; a space kept or dropped, or a clause word cut or not, beside that
+; number, and nothing worse (cl_word sets cr_cut afresh each time).
 cr_prev         = cn_val+BYTES_VAL
 cr_pend         = cr_prev+1
 cr_ctx          = cr_pend+1
@@ -2038,25 +2048,30 @@ L25D1:
 L25E8:
         ldx     LSTATE
 .if DIALECT = 5
-        ; LIST's spaces (lst_sp): outside strings, DATA's items and
-        ; remarks each byte has its class, a keyword's at @tok. Inside
-        ; them none: only the first byte after DATA or REM can want a
-        ; space (lst_tok), and lst_ta is 0 from there on: GW-BASIC's
-        ; result, since a keyword comes after such text only past a ":"
-        ; or a quote, whose class is 0 anyway.
+        ; LIST's spaces (LS_VAR): outside strings, DATA's items and
+        ; remarks. lst_ta is the item before: LS_KW after a keyword
+        ; whose name starts with a letter, 0 after any other keyword,
+        ; else that item's first byte (a character, a number's code, a
+        ; name's prefix: all under $80), whose class lst_cls finds only
+        ; when a keyword follows it (@tok). Inside strings, DATA's items
+        ; and remarks nothing is kept: only the first byte after DATA or
+        ; REM can want a space (lst_tok), and lst_ta is 0 from there on:
+        ; GW-BASIC's result, since a keyword comes after such text only
+        ; past a ":" or a quote, whose class is 0 anyway (a string's
+        ; opening quote stays in lst_ta: the same class as its closing).
         bne     @go                     ; FLAG: N, Z from the LDX
         cmp     #$80                    ; (a keyword: @tok)
         bcs     @go
-        bit     lst_ta
-        bmi     @kwb                    ; after a keyword (few): lst_sp
-        ldx     #LS_CH                  ; a character: its class is found
-        cmp     #$20                    ; only if a keyword follows it
-        bcs     :+                      ; (lst_sp), the byte before that
-        ldx     #LS_VAR                 ; a number's code, a name's prefix
-:       stx     lst_ta
-        bra     :+
-@kwb:   jsr     lst_sp
-:       ldx     #0                      ; (LSTATE; N=0)
+        ldx     lst_ta
+        sta     lst_ta                  ; (STA keeps N from the LDX)
+        bpl     @x0                     ; no keyword before: no space
+        pha                             ; after LS_KW (most keywords: the
+        jsr     lst_cls                 ; space typed there is gone), a
+        beq     :+                      ; space before LS_VAR (a byte
+        lda     #' '                    ; under $80 is LS_VAR or 0)
+        jsr     OUTDO                   ; (Y kept)
+:       pla
+@x0:    ldx     #0                      ; (LSTATE; N=0)
 @go:
 .endif
         bmi     L25CE                   ; a remark: as typed
@@ -2101,7 +2116,23 @@ L25E8:
 @st:    stx     LSTATE
 @tok:
 .if DIALECT = 5
-        jsr     lst_sp                  ; (A kept)
+        ; A keyword: a space first when LIST puts one between the item
+        ; before (lst_ta) and it; then lst_ta = its class. A keyword's
+        ; class is LS_KW or 0 (an operator: no space either side of it);
+        ; LS_KW wants a space after LS_VAR or LS_KW, that is after any
+        ; class but 0.
+        pha
+        jsr     lst_cls
+        beq     @spd                    ; FLAG: Z from lst_cls's last LDA
+        lda     lst_ta                  ; (A = 0 there, for lst_ta)
+        bmi     @sp                     ; LS_KW
+        jsr     lst_cls                 ; an item's first byte, or 0
+        beq     @spk
+@sp:    lda     #' '
+        jsr     OUTDO                   ; (Y kept)
+@spk:   lda     #LS_KW
+@spd:   sta     lst_ta
+        pla
 .endif
         cmp     #$FF                    ; C=1: a function, its token
         bcc     :+                      ; follows
@@ -2243,16 +2274,20 @@ list_num:
 ; cruncher drops a single space typed where LIST puts one (cr_item).
 LS_VAR          = $40                   ; FLAG: bit 6 set in LS_VAR and
                                         ; LS_KW (cr_item's BIT/BVS)
-LS_CH           = $01                   ; (list_line: a character's class,
-                                        ; still to be found)
-LS_KW           = $C0                   ; FLAG: chosen so that a class
+LS_KW           = $C0                   ; FLAG: the one negative value
+                                        ; lst_ta holds (list_line's BPL
+                                        ; and BMI, lst_tok's BIT: an
+                                        ; item's byte is under $80)
+                                        ; FLAG: chosen so that a class
                                         ; plus the one before it carries
                                         ; exactly when a space goes
-                                        ; between them (lst_sp, cr_item):
+                                        ; between them (cr_item; list_line
+                                        ; tests the same in its own way):
                                         ; $40+$40 does not
 
 ; lst_tok — list_line's keyword: A the token, C=1 a function, its last
-; byte at (LOWTRX),FORPNT (lst_sp has run for it). Its name is printed.
+; byte at (LOWTRX),FORPNT (list_line's @tok has put the space before
+; it). Its name is printed.
 ; X and Y lost.
 lst_tok:
         tax                             ; X: the token, 0 for a function
@@ -2287,35 +2322,6 @@ lst_tok:
         jmp     OUTDO
 @rts:   rts
 
-; lst_sp — a space first when LIST puts one between the item before
-; (lst_ta) and this one, byte A; then lst_ta = A's class. A and Y kept
-; (list_line's), X lost.
-; (Outside strings, DATA's items and remarks: list_line.) Byte A at
-; (LOWTRX),Y. lst_ta LS_CH: the byte before it was a character, whose
-; class is found now (list_line's characters are one byte each).
-lst_sp:
-        pha
-        lda     lst_ta
-        cmp     #LS_CH
-        bne     :+
-        dey
-        lda     (LOWTRX),y
-        iny
-        jsr     lst_cls
-        sta     lst_ta
-:       pla
-        pha
-        jsr     lst_cls
-        tax
-        clc
-        adc     lst_ta                  ; FLAG: C=1, a space (LS_KW)
-        stx     lst_ta
-        bcc     :+
-        lda     #' '
-        jsr     OUTDO
-:       pla
-        rts
-
 ; lst_aft — Z=1 when A is FN, TAB( or SPC(: their class after them is
 ; 0 (GW-BASIC: FN's name and TAB('s "(" follow with no space). A kept.
 ; Below TAB( (every statement, a character) it is done at once.
@@ -2334,9 +2340,10 @@ lst_aft:
 ; a digit or "."; LS_KW for a function ($FF) and a one-byte keyword
 ; whose name starts with a letter (all but ' + - * / ^ \ > = <, the
 ; ranges the cruncher's @sttok knows); else 0. X and Y kept. FLAG: it
-; ends with the LDA of its result, so Z=1 for 0 (lst_tok's peek); the
+; ends with the LDA of its result, so Z=1 for 0 (lst_tok's peek,
+; list_line's after-keyword test and @tok); the
 ; cruncher's @sttok counts on its 0 among keywords being just those
-; operators (and '); lst_ta's LS_CH (1) is never a result.
+; operators (and ').
 lst_cls:
         cmp     #$80
         bcs     @tok
