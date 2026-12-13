@@ -186,10 +186,12 @@
         keyword_fn "MID$", MIDSTR, TOKEN_MIDSTR
         ; From INSTR on, a function reads its own arguments: UNARY jumps
         ; to it with A the character after the name. RND may have none
-        ; (decision "Remaining questions settled by the split rule").
+        ; (decision "Remaining questions settled by the split rule"),
+        ; and TIMER (decision "TIMER design").
         keyword_fn "INSTR", INSTR_FN, TOKEN_INSTR
         keyword_fn "STRING$", STRING_FN
         keyword_fn "RND", RND_FN
+        keyword_fn "TIMER", TIMER_FN            ; or alone (timer.s)
         ; ERR and ERL are read like variables, not called like the
         ; functions above (FRM_ELEMENT).
         keyword_var "ERR", TOKEN_ERR

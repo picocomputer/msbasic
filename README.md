@@ -344,6 +344,21 @@ The statement
 its length; a string that still lives in the program text (`A$="HELLO"`)
 is copied first, so the program is never changed.
 
+`TIMER` is the seconds since midnight, local time, as in GW-BASIC, in
+whole seconds: the OS gives no fraction. `TIMER(X)` times a program: for
+`X` of `.001`, `.01`, `.1` or `1` it is the milliseconds, hundredths,
+tenths or seconds since the program was started by `RUN`, `RUN n` or
+`RUN "file"` (`CLEAR`, `NEW`, `LOAD` and typed lines leave the clocks
+alone; before the first `RUN` in a dialect they count from the 6502's
+start). Any other `X` is "Illegal function call". Both dialects have
+`TIMER`, in every build, and it is always a single holding a whole
+number, so timing code runs the same everywhere. Each clock counts to
+2147483647 (2^31-1) and then from 0 again (`TIMER(.001)` after about
+24.8 days), and `TIMER(X)` is right across that; past 16777216 a single
+cannot hold every whole number, so the value rounds (`TIMER(.001)` after
+about 4.6 hours). `TIMER` is a keyword even inside a name, as every
+keyword is: `ATIMER=5` is a Syntax error.
+
 ### Doubles
 
 The D builds (4D, 5D) add GW-BASIC's double precision: 8-byte numbers

@@ -44,6 +44,7 @@
 .include "numout.s"
 .include "mathfn.s"
 .include "rnd.s"
+.include "timer.s"
 .include "trig.s"
 .include "init.s"
 .include "buffers.s"

@@ -13,6 +13,7 @@ Key changes and notes:
   Keywords and variable names may be entered in lower case.
   NEW DIALECT <label> switches dialect: 4S, 4D, 5S or 5D.
   RND is seeded with hardware entropy at cold-start.
+  TIMER is seconds since midnight; TIMER(.001) milliseconds since RUN.
 
 Launch arguments:
   -d<label>  start in dialect <label> (default 5S)
