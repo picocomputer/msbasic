@@ -22,6 +22,21 @@ NO_WANT = 19                    ; exact digits: a double's 18, and one more
 NO_WANT = 10                    ; a single's 9, and one more
 .endif
 
+; NO_BIG — the most of fin_b (num_u) no_digits uses, M's bytes as it
+; grows: PRINT USING keeps its number above them (using.s). M has no_mb
+; bytes (3, or a double's 7, NO_MB here). Shifted left (x >= 0) it has
+; FAC-$80 bits, 127 at most: 16 bytes. Multiplied (x < 0) by 10^-x,
+; -x = no_want less INT((e-1)*77/256), at most NO_WANT+39 (e-1 = -128
+; gives -39), it has under 8*NO_MB + (NO_WANT+39)*LOG2(10) bits (3.322,
+; rounded up below); big_madd keeps no 0 byte on top. Then it only
+; shrinks (big_shr, no_div). 24 bytes in the S builds, 32 in the D.
+.if DOUBLES
+NO_MB   = DMB
+.else
+NO_MB   = 3
+.endif
+NO_BIG  = .max(16, (8*NO_MB + ((NO_WANT+39)*3322+999)/1000 + 7)/8)
+
 ; ----------------------------------------------------------------------------
 ; FOUT — FAC, a single (whatever VALTYP holds), as PRINT shows it, at
 ; FOUTBUF+1, a space or "-" first, ending in a 0; returns (Y,A) at

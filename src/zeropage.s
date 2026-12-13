@@ -431,3 +431,26 @@ auto_on:        .res 1  ; AUTO: 0 off, else the mark (typed.s)
 dd_n:           .res 1  ; double.s's
 .endif
 buf_clr_end:
+
+; ----------------------------------------------------------------------------
+; Unions in BUFFERS (plain RAM). Each is one block that holds different
+; things at different times; the lifetimes never overlap.
+;
+; num_u (buffers.s), the number union, BIGLEN (136) bytes:
+; - fin_b (float.s): FIN's digits, all of it, while FIN reads a number.
+; - numout's big number: fin_b's first NO_BIG bytes (24, or 32 in the D
+;   builds; numout.s says why), while no_digits works out a number's
+;   digits (FOUT, PRINT USING's digits, LIST's num_list).
+; - the maths functions' numbers, g_sv to M_B (mathfn.s, MATH_LEN), while
+;   SQR, LOG, EXP, ^, SIN, COS, TAN or ATN runs.
+; - PRINT USING's number, pu_sign to pu_buf (using.s), from NO_BIG on,
+;   while pu_number lays out one value (and pu_k between two, across no
+;   FRMEVL).
+; Why they never meet: a maths function reads and prints no number, and
+; FIN and FOUT run no maths function; LIST's num_list reads its digits
+; back with FIN only once they are in FOUTBUF. PRINT USING's number runs
+; FOUT and no_digits but no FIN and no maths function, and lies above
+; what they use (asserted in buffers.s). An error part-way (Overflow in
+; dialect 5 prints its words and goes on: fp_report prints no number)
+; abandons whatever was using the union.
+; ----------------------------------------------------------------------------

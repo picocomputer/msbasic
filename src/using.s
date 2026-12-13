@@ -48,11 +48,13 @@ pu_ch:          .byte   0
 ; pu_cnt, pu_end, pu_flags, pu_e, pu_c and pu_w are in zeropage.s (st_u,
 ; a union with other statements' scratch).
 ; The number's, used by pu_number alone and as a scratch byte or two
-; (pu_k) between values, never across FRMEVL: they lie over the maths
-; functions' numbers (M_A on, mathfn.s), which nothing uses while PRINT
-; USING lays out a number (it runs no maths function; FOUTV, no_digits
-; and OUTDO touch no M_A).
-pu_sign = M_A                   ; its sign: "-", "+" or " "
+; (pu_k) between values, never across FRMEVL (which may run FIN, or a
+; maths function): they lie in num_u, the number union (buffers.s,
+; zeropage.s), over the maths functions' numbers, which nothing uses
+; while PRINT USING lays out a number (it runs no maths function and no
+; FIN), and above the NO_BIG bytes of fin_b that its FOUTV and
+; no_digits use (numout.s).
+pu_sign = num_u+NO_BIG           ; its sign: "-", "+" or " "
 pu_d    = pu_sign+1             ; digits after the point
 pu_al   = pu_d+1                ; its scale: the number is FAC*10^pu_al
 pu_sh   = pu_al+1               ; digits divided off before rounding
@@ -67,7 +69,7 @@ pu_nd   = pu_k+2                ; the number's digits: 7, or 16
 PU_BUF = 32
 pu_buf  = pu_nd+1               ; the part before the point, built back
                                 ; from its end, PU_BUF
-.assert pu_buf+PU_BUF <= M_B+.max(PW_LEN, TT_LEN), error, "pu_ over M_A and M_B"
+PU_END  = pu_buf+PU_BUF-num_u    ; num_u's bytes PRINT USING reaches
 
 ; TXTPTR at USING.
 prinus:
