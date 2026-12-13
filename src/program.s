@@ -1338,10 +1338,14 @@ crunch_num:
         jsr     FIN
         stz     crunch_sp
 .if !DOUBLES
+        lda     fin_dbl                 ; a "#" where GW-BASIC has a
+        bne     @typed                  ; double's suffix (FIN, float.s)
         lda     (TXTPTR)                ; after it, a D or d
         ora     #$20
         cmp     #'d'
-        jeq     cn_fail
+        bne     :+
+@typed: jmp     cn_fail
+:
 .endif
         jsr     inbuf_x
         stx     cn_end

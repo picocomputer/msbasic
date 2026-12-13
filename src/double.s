@@ -850,7 +850,8 @@ o1_dres:
         bne     o1_dovf
         lda     dd_e
         sta     FAC
-o1_dfmin:                       ; (dnorm comes here, Z from FAC)
+o1_dfmin:                       ; (dnorm and mathfn.s EXP come here, Z
+                                ; from FAC)
         bne     :+
         ldx     fp_l            ; exponent 0: 2^-128 (fac_min)
         jmp     fac_min

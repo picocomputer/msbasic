@@ -195,7 +195,8 @@ L3764:
 
 ; norm_low — the exponent came to 0 or less (A = how much less, Z set
 ; for 0): under 2^-129, 0; at exactly 0 (2^-129 up to 2^-128) the
-; nearest number is the smallest, 2^-128.
+; nearest number is the smallest, 2^-128. (mathfn.s EXP comes here
+; with Z set, from its lda FAC.)
 ; fac_min — exponent 0 (X = the last mantissa byte, FACSIGN the sign):
 ; FAC = 2^-128, but 0 for 2^-129 itself, halfway.
 norm_low:
@@ -602,7 +603,8 @@ ADD_EXPONENTS:
 .endif
 ADD_EXPONENTS1:
         beq     ZERO
-        clc
+add_exp_nz:                     ; (A = 0 not taken for a 0 ARG: EXP's
+        clc                     ; N+$81, mathfn.s)
         adc     FAC
         bcc     L393C
         bmi     JOVS
@@ -1137,7 +1139,8 @@ RTS17:
 ; numbers: always the nearest"), as GW-BASIC's FIN gets it from all the
 ; digits: worked out exactly as big integers (big_*), a halfway case
 ; going to the even one, however many digits are typed. Too big is
-; OVERFLOW; too close to zero is 0.
+; OVERFLOW; from 2^-129 up to 2^-128, 2^-128 (but 2^-129 itself 0);
+; under that, 0 (decision 191, as for any result).
 ; What it is (fin_type, for the cruncher): bit 7 set for a single (a "."
 ; or an exponent, or a "!" after it); 0 for digits alone, or a "%" after
 ; them; 4 for &H, 3 for &O or &, with the 16 bits in INDEX; and in the D
@@ -1285,15 +1288,23 @@ FIN7:
         bne     @hash
         lda     #$FF            ; "!": a single
         sta     fin_type
+.if DOUBLES
         sta     fin_dbl         ; (bit 7: not a double, even in FM_DBL)
+.endif
         bra     @eat
 @hash:
-.if DOUBLES
         cmp     #'#'
         bne     @done
+.if DOUBLES
         lda     #VT_DBL         ; "#": a double
         sta     fin_type
 .else
+        ; The S builds: a "#" where GW-BASIC takes it as a double's
+        ; suffix (no exponent, no "!" or "%" before it). The number ends
+        ; before it; fin_dbl not 0 (only here in the S builds) tells
+        ; crunch_num (program.s) to keep the number as typed, so 12345678#
+        ; lists as GW-BASIC lists it, not 1.2345678E+07# (decision 188).
+        sta     fin_dbl
         bra     @done
 .endif
 @eat:   jsr     NUMGET
@@ -1548,8 +1559,12 @@ fin_cvt:
         jsr     big_fac
         lda     SERLEN
         sta     FACSIGN
-        lda     FAC             ; under the smallest number: 0 (see
-        beq     @zero           ; above)
+        lda     FAC             ; exponent 0, 2^-129 up to 2^-128: the
+        bne     :+              ; nearest is 2^-128, sign kept, but 0
+        ldx     big_t           ; for 2^-129 itself (fac_min, as for any
+        jsr     fac_min         ; result: decision 191); X = big_fac's
+        bra     fin_typ         ; mantissa bytes, the last one's index
+:
 .if DOUBLES
         bit     fin_dbl
         bvc     :+

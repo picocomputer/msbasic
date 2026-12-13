@@ -3,6 +3,8 @@ REM LOG, EXP, SIN, COS, TAN, ATN and ^ work in doubles on a double and
 REM give a double; a single still gets a single. The S builds have no #.
 PRINT SQR(2#);SQR(1D30);SQR(26569#);LOG(2#);LOG(10#);LOG(1#)
 PRINT EXP(1#);EXP(10#);EXP(0#);EXP(-1#)
+REM EXP from 2^-129 up to 2^-128 is 2^-128 (decision 191)
+PRINT EXP(-89#);EXP(-88.73#);EXP(-89.416#);EXP(-88.72#)
 PRINT SIN(1#);COS(1#);TAN(1#);ATN(1#)*4;ATN(10#)
 PRINT SIN(1D5);COS(1D10);SIN(-2#);COS(3#)
 PRINT 2#^.5;1.5#^2.5;10#^-2;(-2#)^3;2^.5#;2#^10;(-2#)^-3

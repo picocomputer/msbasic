@@ -183,7 +183,11 @@ kept in binary stays as it was typed and lists as typed. That is a number the nu
 reader would refuse (`1E39` and `&H10000`, "Overflow"; `&O8`, "Syntax
 error"), which gives its error when the line runs, as reading it does
 anywhere; and in the S builds one with a `D` after it (`1D3`, see
-above). `DATA`'s items, strings and remarks are kept as typed; dialect 5 keeps the case of `DATA`'s items
+above), or a `#` where GW-BASIC takes it as a double's (no exponent and
+no `!` or `%` before it: `12345678#` and `1000000#` list as typed, as
+GW-BASIC lists them; the line is a "Syntax error" when it runs). After
+an exponent a `#` is not part of the number, so `1E6#` lists as
+`1000000!#`, as in GW-BASIC. `DATA`'s items, strings and remarks are kept as typed; dialect 5 keeps the case of `DATA`'s items
 too, as GW-BASIC does (`DATA abc` reads `abc`).
 
 In a program line a space ends a name or a number (GW-BASIC's name
@@ -285,8 +289,9 @@ product is exact, and a single `X^Y` is worked out in doubles and
 rounded once, with the same results. Other powers, and in the D builds
 whole ones whose products are not exact, are `EXP(LOG(X)*Y)` worked out
 with 8 bits more all the way, to within about two steps in the last bit
-for a single (`1.0001^10000` is 2.718597) and about one for a double
-(its `LOG` is good to 2^-66 there, so its error is not multiplied up).
+for a single (`1.0001^10000` is 2.718597) and about one and a half for
+a double (its `LOG` is good to 2^-66 there, so its error is not
+multiplied up).
 A negative `X` with a `Y`
 that is not whole, or of 2^24 or more (a double's 2^56), is "Illegal
 function call". As for any arithmetic, a result too close to zero is 0
@@ -303,7 +308,9 @@ singles and doubles. Either way a perfect square gives its root exactly
 (`LOG(1.001)` is 9.99547E-04, and `LOG(1)` is exactly 0), and `EXP`
 takes the whole multiples of LN 2 off exactly, so its error does not
 grow with `X`, down to the smallest number (`EXP(-88.5)` is
-3.672302E-39); both use a split LN 2, and `EXP` a split LOG2(E). Both
+3.672302E-39; from about `EXP(-88.72)` to `EXP(-89.41)` the result lies
+between half the smallest number and it, so it is the smallest,
+2.938736E-39, as for any result); both use a split LN 2, and `EXP` a split LOG2(E). Both
 work unrounded and round once at the end, doubles too. `EXP` uses GW-BASIC's coefficients
 (Hart 1302) for singles and `ATN` GW-BASIC's method (a `SQR(3)` step
 above `TAN(PI/12)`, then Hart 4940). `SIN`, `COS` and `TAN`
@@ -311,22 +318,26 @@ reduce their argument with 96 bits of 1/(2*PI), so `SIN(1E5)` is the
 sine of 100000 itself and `COS` of the single nearest PI/2 is about
 -4.37E-08, not 0. In the S builds a single then works a short series
 out at single size, with 8 bits more on the way, and rounds once (`TAN`
-has a series of its own, and past 45 degrees one divide): `SIN`, `COS`
-and `TAN` are within about one step in the last bit (`SIN(2)` is
-.9092974), every single below 2^56 (about
+has a series of its own, and past 45 degrees one divide): `SIN` and
+`COS` are within one step in the last bit and `TAN` within about one
+and a quarter (`SIN(2)` is .9092974), every single below 2^56 (about
 7.2E16), which is better than GW-BASIC (`SIN(1E10)` is -.487506, where
 GW-BASIC 3.23 gives -.487508). In the D builds a single is worked out
 as a double and rounded once, so it is the nearest single but for a
 near tie. A double works its series out in doubles, to within about
-one step and a half. From 2^56 up a single keeps no fraction of a
+two steps (`TAN` is the worst, at about 1.8; `SIN` about 1.4, `COS` and
+`ATN` about one). From 2^56 up a single keeps no fraction of a
 circle, so `SIN` is 0, `COS` 1 and `TAN` 0.
 
 A number read anywhere (a program line, `DATA`, `VAL`, `INPUT`, `INPUT
 #`) is the nearest value it can hold, rounded once from all its digits,
 however many are typed, as GW-BASIC 3.23 reads them: `16777217` is
 16777216 and `16777219` is 16777220 (halfway goes to the even one),
-`3.141593` is the single nearest 3141593/1E6. A number below the
-smallest (about 2.9E-39) is 0, as a result too close to zero is. A
+`3.141593` is the single nearest 3141593/1E6. A number from half the
+smallest (2^-129, about 1.47E-39) up to the smallest (2^-128, about
+2.9E-39) is the smallest, that being the nearest (`1.5E-39` and
+`2.9E-39` are 2.938736E-39), and one of half the smallest or below is
+0, as for a result. A
 number read for an integer variable is rounded once, by the variable's
 own rule: `INPUT A%` with 2.4999999999 is 2 in dialect 5 (not the
 single 2.5's 3), and 1.9999999999 is 1 in dialect 4.
