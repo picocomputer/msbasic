@@ -1792,29 +1792,39 @@ kbuf_fits:
 ; ----------------------------------------------------------------------------
 ; token_name — INDEX = the name of the token whose last byte is A: a
 ; function's (the byte after $FF) when C=1, else a one-byte token's.
-; X kept. FLAG: file.s's match_word passes that C from its CMP #$FF,
-; through an LDA and INC that keep it.
+; X kept, Y lost; N and Z are X's (the PLX). FLAG: file.s's match_word
+; passes that C from its CMP #$FF, through an LDA and INC that keep it;
+; the BCC below is its only reader (AND, TAX, LDY keep C).
+; LIST walks hundreds of table bytes per keyword (about a third of
+; LIST's time), so the walk counts in Y from INDEX = the list less 1,
+; 13 cycles a byte, and adds Y to INDEX once at the end.
 ; ----------------------------------------------------------------------------
 token_name:
         phx
-        ldx     #<TOKEN_NAME_TABLE
-        ldy     #>TOKEN_NAME_TABLE
+        ldx     #<(TOKEN_NAME_TABLE-1)
+        ldy     #>(TOKEN_NAME_TABLE-1)
         bcc     :+
-        ldx     #<FUNCTION_NAME_TABLE
-        ldy     #>FUNCTION_NAME_TABLE
+        ldx     #<(FUNCTION_NAME_TABLE-1)
+        ldy     #>(FUNCTION_NAME_TABLE-1)
 :       stx     INDEX
         sty     INDEX+1
+        ldy     #0
         and     #$7F                    ; its place in the list
-        tax
-        beq     @done
-@skip:  lda     (INDEX)
-        inc     INDEX                   ; inline, not o4_incidx: LIST walks
-        bne     :+                      ; hundreds of table bytes per
-        inc     INDEX+1                 ; keyword, the JSR cost 20% of LIST
-:       asl     a
-        bcc     @skip
+        tax                             ; Z: the first name
+        beq     @add
+@skip:  iny
+        bne     :+
+        inc     INDEX+1                 ; Y wrapped: on 256
+:       lda     (INDEX),y
+        bpl     @skip                   ; not a name's last letter
         dex
         bne     @skip
+@add:   tya                             ; INDEX = INDEX+Y+1: the name
+        sec
+        adc     INDEX
+        sta     INDEX
+        bcc     @done
+        inc     INDEX+1
 @done:  plx
         rts
 
