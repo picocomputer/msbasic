@@ -134,6 +134,8 @@ MAX_OUTPUT = 256 * 1024
 BASE_DIALECT = "4S"
 # Failed runs whose work folders are kept (see the top of this file).
 KEEP_FAILED = 3
+# How many of the slowest cases a run of many names at its end.
+SLOWEST = 5
 FAILED_MARK = "FAILED"
 STALE_SECONDS = 24 * 60 * 60
 
@@ -473,9 +475,26 @@ def show(data):
     return data.decode("latin-1").splitlines(keepends=True)
 
 
+def prompts(case, text):
+    """<text> with dialect 5's prompt line, Ok, read as dialect 4's OK when
+    the case starts in dialect 5, so that a .out written for 4S serves both
+    when nothing else differs. A case marked "#! banner" is compared as
+    printed: the banner cases pin each dialect's prompt."""
+    if case.banner or start_label(case)[0] != "5":
+        return text
+    return re.sub(rb"(?m)^Ok$", b"OK", text)
+
+
 def check(case, emu, rom, workdir, label=None, update=False, save_file=None,
           memseed=None):
-    """Returns (passed, report)."""
+    """Returns (passed, report, seconds)."""
+    start = time.time()
+    passed, report = _check(case, emu, rom, workdir, label, update, save_file,
+                            memseed)
+    return passed, report, time.time() - start
+
+
+def _check(case, emu, rom, workdir, label, update, save_file, memseed):
     got, problem = run_case(case, emu, rom, workdir, save_file, memseed)
     expected_path = case.expected_path(label)
     if update and not problem:
@@ -483,7 +502,7 @@ def check(case, emu, rom, workdir, label=None, update=False, save_file=None,
         if os.path.exists(expected_path):
             with open(expected_path, "rb") as f:
                 old = f.read()
-        if old != got:
+        if old is None or prompts(case, old) != prompts(case, got):
             # In another dialect, a difference goes to name.<dialect>.out
             # when the label is that dialect's S build (5S writes
             # name.5.out), else to name.<label>.out (5D, and 4D, whose
@@ -503,7 +522,8 @@ def check(case, emu, rom, workdir, label=None, update=False, save_file=None,
                        + (f"; {problem}" if problem else "")
                        + "\n" + got.decode("latin-1"))
     with open(expected_path, "rb") as f:
-        want = f.read()
+        want = prompts(case, f.read())
+    got = prompts(case, got)
     if want == got and not problem:
         return True, None
     report = [f"FAIL {case.name}" + (f": {problem}" if problem else "")]
@@ -592,8 +612,8 @@ def main():
         if case.needs_extras() and not rom_extras(args.dialect.upper()):
             print(f"{case.name}: skipped, needs the EXTRAS build")
             return 77
-        passed, report = check(case, emu, rom, os.getcwd(), args.dialect,
-                               save_file=args.save_file, memseed=args.memseed)
+        passed, report, _ = check(case, emu, rom, os.getcwd(), args.dialect,
+                                  save_file=args.save_file, memseed=args.memseed)
         if report:
             print(report, end="" if report.endswith("\n") else "\n")
         return 0 if passed else 1
@@ -617,13 +637,15 @@ def main():
     shutil.copyfile(rom, private)
     rom = private
     failed = 0
+    times = []
     start = time.time()
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         jobs = {pool.submit(check, c, emu, rom,
                             os.path.join(work, c.name.replace(os.sep, "_")),
                             args.dialect, args.update, None, args.memseed): c for c in cases}
         for job in concurrent.futures.as_completed(jobs):
-            passed, report = job.result()
+            passed, report, seconds = job.result()
+            times.append((seconds, jobs[job].name))
             if not passed:
                 failed += 1
             if report:
@@ -632,6 +654,13 @@ def main():
           f"{len(cases)} cases in {time.time() - start:.1f}s"
           + (f" ({len(skipped)} skipped: {'not ' if extras else ''}"
              "for the EXTRAS build)" if skipped else ""))
+    # The cost of the suite, so that growth shows as it happens: the cases'
+    # own times summed (the wall time above depends on -j), and the
+    # slowest few. See "Rules for tests" at the top of this file.
+    times.sort(reverse=True)
+    if times:
+        print(f"case time {sum(t for t, _ in times):.1f}s; slowest: "
+              + ", ".join(f"{n} {t:.1f}s" for t, n in times[:SLOWEST]))
     if failed:
         with open(os.path.join(work, FAILED_MARK), "w") as f:
             f.write(f"{failed} of {len(cases)} cases failed in {args.dialect}\n")
