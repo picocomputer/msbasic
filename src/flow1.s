@@ -59,12 +59,16 @@ FOR:
         ; A frame of this FOR statement goes, with all above it, so a
         ; FOR run again by GOTO does not grow the stack (GW-BASIC's
         ; LPFORM); a frame of another FOR of the same variable stays.
+        ; WHILE frames are passed (GW-BASIC's FNDFOR), and those above
+        ; the frame go with it.
         tsx
         inx                     ; over FOR's return to NEWSTT
         inx
         txa
 @frame: tax
         lda     STACK+1,x
+        cmp     #TOKEN_WHILE
+        beq     @while
         cmp     #TOKEN_FOR
         bne     @none
         lda     STACK+FR_VAR,x
@@ -84,6 +88,9 @@ FOR:
         adc     #BYTES_PER_FRAME
         tax
         bra     @drop
+@while: txa                     ; C=1 from the CMP that matched; with
+        adc     #<(WH_FRAME-BYTES_PER_FRAME-1) ; @next's ADC this passes
+        tax                     ; WH_FRAME bytes in all
 @next:  txa
         clc
         adc     #BYTES_PER_FRAME
@@ -488,26 +495,60 @@ RTS_FI:
 ; ----------------------------------------------------------------------------
 ; FOR'S LOOK FOR ITS NEXT (GW-BASIC's NXTSCN, GWMAIN.ASM 3415-3520), AND
 ; ITS FIRST PASS. The frame is pushed, less the NEXT's place; TXTPTR is
-; where the FOR statement ends, which must be there. From there to the
-; end of the program, statement by statement: a FOR counts one more, a
-; NEXT one less, and each name after the first in NEXT a,b one less
-; again; the NEXT or the name that brings the count to 0 is this FOR's.
-; A statement starts after ":", at a line's start, and after THEN and
-; ELSE, so IF ... THEN NEXT counts; strings, REM, ' and DATA are passed
-; over, as are a number's bytes (cn_skip) and a function's second byte. The names in a NEXT passed over are read as names (PTRGET), and
-; an error in them, or a missing comma, is in the NEXT's line. No NEXT
-; is FOR Without NEXT, in the FOR's line, with the variable untouched.
-; The look is by text only: a NEXT before the FOR, reached by GOTO,
-; does not count.
+; where the FOR statement ends, which must be there. blk_scan finds the
+; NEXT; the first pass runs in the NEXT's line.
 ; ----------------------------------------------------------------------------
 for_scan:
         jsr     CHKEND          ; the FOR statement must end here
+        ldx     #TOKEN_FOR
+        lda     #ERR_NONEXT
+        jsr     blk_scan
+        tsx                     ; TXTPTR is the NEXT's place
+        lda     TXTPTR
+        sta     STACK+FR_NEXT,x
+        lda     TXTPTR+1
+        sta     STACK+FR_NEXT+1,x
+        jsr     o6_forlin       ; the first pass runs in the NEXT's line
+        stz     for_first
+        jsr     next_at         ; it does not come back
+
+; ----------------------------------------------------------------------------
+; blk_scan — THE LOOK FOR THE NEXT OF A FOR, OR THE WEND OF A WHILE
+; (GW-BASIC's NXTSCN and WNDSCN, one routine there too). X = the opening
+; token, FOR or WHILE; the closing one is the next token, NEXT or WEND
+; (token.s asserts it); A = the error when there is none. TXTPTR is in
+; the opening statement: at its end (FOR), or at the condition (WHILE).
+; From there to the end of the program, statement by statement: an
+; opening token counts one more, a closing one one less, and for NEXT
+; each name after the first in NEXT a,b one less again; the one that
+; brings the count to 0 is the one wanted. A statement starts after
+; ":", at a line's start, and after THEN and ELSE, so IF ... THEN NEXT
+; counts; strings, REM, ' and DATA are passed over (GW-BASIC 3.23: a
+; WEND in them is not counted), as are a number's bytes (cn_skip) and a
+; function's second byte. The names in a NEXT passed over are read as
+; names (PTRGET), and an error in them, or a missing comma, is in the
+; NEXT's line; what follows a WEND is passed over as any statement (it
+; is a Syntax error when the WEND runs). None is the error A, in the
+; opening statement's line (CURLIN is not changed). The look is by text
+; only: a NEXT or WEND before the opening statement, reached by GOTO,
+; does not count. Returns with TXTPTR at the closing token's place (as
+; the CHRGET after the token leaves it), for_lin its line. Self-
+; modifying: the tokens and the error are patched in here, before every
+; look, so a warm start in the middle of one leaves nothing stale.
+; ----------------------------------------------------------------------------
+blk_scan:
+        stx     @open+1
+        inx
+        stx     @close+1
+        sta     @err+1
         lda     CURLIN
         sta     for_lin
         lda     CURLIN+1
         sta     for_lin+1
         lda     #$01
         sta     for_depth
+        jsr     CHRGOT          ; the rest of this statement: WHILE's
+        bne     @in             ; condition (FOR is at its end)
 @term:  lda     (TXTPTR)        ; at a ":" or a line's end
         bne     @stmt
         ldy     #$02            ; the next line's link: 0, the end
@@ -515,7 +556,7 @@ for_scan:
         dey
         ora     (TXTPTR),y
         bne     :+
-        ldx     #ERR_NONEXT
+@err:   ldx     #ERR_NONEXT     ; (patched: the error)
         jmp     ERROR
 :       ldy     #$03
         lda     (TXTPTR),y
@@ -534,9 +575,9 @@ for_scan:
         beq     @rem
         cmp     #TOKEN_DATA
         beq     @data
-        cmp     #TOKEN_NEXT
+@close: cmp     #TOKEN_NEXT     ; (patched: the closing token)
         beq     @next
-        cmp     #TOKEN_FOR
+@open:  cmp     #TOKEN_FOR      ; (patched: the opening token)
         bne     @in
         inc     for_depth
 @skip:  jsr     CHRGET          ; on through the statement
@@ -571,6 +612,9 @@ for_scan:
         beq     @found
         jsr     CHRGOT          ; a bare NEXT, or nothing after the ",":
         beq     @to_term        ; the NEXT ends
+        ldx     @open+1         ; a WEND: what follows it is passed
+        cpx     #TOKEN_FOR      ; over as any statement (A as CHRGOT
+        bne     @in             ; left it)
         lda     CURLIN+1        ; a name passed over: an error in it is
         pha                     ; in the NEXT's line
         lda     CURLIN
@@ -590,14 +634,7 @@ for_scan:
         bne     @name
 @to_term:
         jmp     @term
-@found: tsx                     ; TXTPTR is the NEXT's place
-        lda     TXTPTR
-        sta     STACK+FR_NEXT,x
-        lda     TXTPTR+1
-        sta     STACK+FR_NEXT+1,x
-        jsr     o6_forlin       ; the first pass runs in the NEXT's line
-        stz     for_first
-        jsr     next_at         ; it does not come back
+@found: rts
 
 ; o6_forlin — CURLIN = for_lin. X and Y kept.
 o6_forlin:
@@ -611,4 +648,163 @@ o6_forlin:
 ; statement's end; for_lin, the line the look is in; for_depth, the
 ; FORs it has open: in INBUF (in_u, zeropage.s). for_first (bit 7
 ; clear while NEXT runs as FOR's first pass) is in zeropage.s.
+.endif
+
+.if DIALECT = 5
+; ----------------------------------------------------------------------------
+; "WHILE" AND "WEND" STATEMENTS, AS GW-BASIC'S (FIVEO.ASM 59-130).
+;
+; WHILE c: blk_scan looks for the matching WEND first, so none is WHILE
+; without WEND in the WHILE's line, even when c is false. A frame of
+; this same WHILE still on the stack (a GOTO back to it from inside the
+; loop) goes, with all above it, so the stack does not grow. The frame
+; (WH_x, defines.s) goes on the stack in place of WHILE's return to
+; NEWSTT, and c is worked out (wh_eval).
+; WEND: nothing may follow it. The WHILE frame whose WEND is this one is
+; found (wh_find, past FOR frames, not past a GOSUB one): none is WEND
+; without WHILE. All above it go, and c is worked out again, in the
+; WHILE's line.
+; wh_eval: c true, on after c, in the WHILE's line; false, the frame
+; goes and BASIC goes on after the WEND, in its line (for_lin). A string
+; is Type mismatch, as GW-BASIC's VSIGN has it; an error in c is in the
+; WHILE's line, with the frame gone (WHILE) or kept (WEND) by SAVSTK.
+; for_end and for_lin are FOR's, in INBUF (in_u, zeropage.s): WHILE and
+; WEND set and read them in their own statement, and no expression
+; reaches them (FOR keeps for_val there over its expressions too).
+; ----------------------------------------------------------------------------
+WHILE:
+        lda     TXTPTR          ; the condition's place, kept over the
+        sta     for_end         ; look
+        lda     TXTPTR+1
+        sta     for_end+1
+        ldx     #TOKEN_WHILE
+        lda     #ERR_NOWEND
+        jsr     blk_scan        ; TXTPTR: the WEND's place; for_lin its line
+        jsr     wh_find
+        bne     @new
+        txa                     ; this WHILE's old frame goes, and all
+        adc     #WH_FRAME-1     ; above it (FLAG: C=1 from wh_find's
+        tax                     ; found, so this adds WH_FRAME)
+        txs
+        stx     SAVSTK          ; an error in c must not bring it back
+        bra     @push
+@new:   pla                     ; the return to NEWSTT: wh_eval goes on
+        pla                     ; through NEWSTT itself (SAVSTK is so)
+@push:  lda     #(WH_FRAME+1)/2
+        jsr     CHKMEM
+        lda     CURLIN+1        ; WH_LINE
+        pha
+        lda     CURLIN
+        pha
+        lda     TXTPTR+1        ; WH_WEND
+        pha
+        lda     TXTPTR
+        pha
+        lda     for_end+1       ; WH_COND, and TXTPTR back to it
+        sta     TXTPTR+1
+        pha
+        lda     for_end
+        sta     TXTPTR
+        pha
+        lda     #TOKEN_WHILE
+        pha
+wh_eval:
+        jsr     FRMNUM
+        lda     FAC
+        bne     @go             ; true: on after c
+        lda     for_lin         ; false: on after the WEND, in its line
+        sta     CURLIN
+        lda     for_lin+1
+        sta     CURLIN+1
+        pla                     ; the token
+        pla                     ; WH_COND
+        pla
+        pla                     ; WH_WEND
+        sta     TXTPTR
+        pla
+        sta     TXTPTR+1
+        pla                     ; WH_LINE
+        pla
+@go:    jmp     NEWSTT
+
+WEND:
+        bne     wo_syn          ; (Z from the CHRGET after the token)
+        jsr     wh_find
+        beq     :+
+        ldx     #ERR_NOWHILE
+        jmp     ERROR
+:       txs                     ; the frame on top: all above it go
+        stx     SAVSTK
+        lda     CURLIN          ; where to go on when c is false
+        sta     for_lin
+        lda     CURLIN+1
+        sta     for_lin+1
+        lda     STACK+WH_COND,x
+        sta     TXTPTR
+        lda     STACK+WH_COND+1,x
+        sta     TXTPTR+1
+        lda     STACK+WH_LINE,x
+        sta     CURLIN
+        lda     STACK+WH_LINE+1,x
+        sta     CURLIN+1
+        bra     wh_eval
+
+; wh_find — the WHILE frame whose WEND's place is TXTPTR, for WHILE and
+; WEND, called straight from the statement, as GW-BASIC's FNDWND: FOR
+; frames and other WHILE frames are passed, anything else (a GOSUB
+; frame) ends the look. GTFORPNT does it (memory.s), with FORPNT+1 = $FF
+; so no FOR frame matches. Z=1: found, X the frame (STACK+1,X its
+; token), and C=1 (FLAG: WHILE's ADC counts on it). Z=0: none.
+wh_find:
+        lda     #$FF
+        sta     FORPNT+1
+        jmp     GTFORPNT        ; (its look starts past this return and
+                                ; the statement's: the same depth)
+
+wo_syn: jmp     SYNERR          ; (WEND's and OPTION's)
+
+; ----------------------------------------------------------------------------
+; "OPTION BASE" STATEMENT, AS GW-BASIC 3.23 HAS IT: OPTION, the word BASE
+; (match_word, so BASE1 run together works, as there), and 0 or 1: a
+; digit as typed (BASE1), or the constant 0 or 1. Anything else is a
+; Syntax error with the base unchanged (GW-BASIC reads the first digit
+; of BASE 10, BASE 1.0 and BASE 01 and sets that base first; here those
+; are one number in binary, so the base is not changed). The base there
+; now: nothing changes, arrays or not, but an OPTION BASE has run. Another
+; base is Duplicate Definition after an OPTION BASE (even OPTION BASE 0
+; at the start), or while any array is there (ARYTAB is not STREND; none
+; after ERASE). Checked on GW-BASIC 3.23, which differs here from its
+; 1983 source (GWMAIN.ASM 3327-3367: the same base does not count as an
+; OPTION BASE run). Then on to the next byte; NEWSTT finds any junk
+; (OPTION BASE 1 2 sets 1, then Syntax error). opt_base and opt_seen
+; are cleared with DEFTBL (CLEARC), as GW-BASIC's CLEARC clears OPTVAL
+; and OPTFLG.
+; ----------------------------------------------------------------------------
+OPTION:
+        ldx     #mw_base - mw_words
+        jsr     match_word      ; file.s
+        bcs     wo_syn
+        sec                     ; '0' and '1' to 0 and 1
+        sbc     #'0'
+        cmp     #2
+        bcc     @val
+        adc     #'0'-DIGCON-1   ; (C=1) DIGCON and DIGCON+1 to 0 and 1
+        cmp     #2
+        bcs     wo_syn
+@val:   cmp     opt_base
+        beq     @set
+        ldy     opt_seen        ; another base: none set before,
+        bne     @dd
+        ldy     ARYTAB          ; and no arrays there
+        cpy     STREND
+        bne     @dd
+        ldy     ARYTAB+1
+        cpy     STREND+1
+        bne     @dd
+@set:   sta     opt_base
+        ora     #$80            ; (not 0)
+        sta     opt_seen
+        jmp     CHRGET
+@dd:    ldx     #ERR_REDIMD
+        jmp     ERROR
 .endif

@@ -53,6 +53,16 @@ BYTES_PER_FRAME     := 10 + 2*BYTES_FP
 .else
 BYTES_PER_FRAME     := 8 + 2*BYTES_FP
 .endif
+; A WHILE frame (flow1.s), dialect 5: GW-BASIC's (FIVEO.ASM 47-55), the
+; condition's place on top (WHILE pushes it as it puts TXTPTR back), as
+; STACK+WH_x,X with the WHILE token at STACK+1,X. A place is TXTPTR as
+; the CHRGET after the token leaves it. Every stack walker passes WHILE
+; frames and stops at a GOSUB one, as GW-BASIC's FNDFOR (GTFORPNT,
+; memory.s; FOR's own-frame search and wh_find, flow1.s).
+WH_COND             := 2                ; the condition's place, low first
+WH_WEND             := 4                ; the WEND's place, low first
+WH_LINE             := 6                ; the WHILE's line, low first
+WH_FRAME            := 7
 
 ; out_fd while PRINT # or WRITE # writes into a random file's record
 ; buffer (file.s), not an OS file descriptor.

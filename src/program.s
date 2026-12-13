@@ -1306,8 +1306,9 @@ CLEARC:
                                         ; record buffers still open (LOAD)
         jsr     RESTORE_ALL             ; (RND is never set back here:
                                         ; seeded once, at start-up, init.s)
-        ldx     #25             ; every letter single precision again
-:       stz     DEFTBL,x        ; (GW-BASIC's CLEARC)
+        ldx     #DEFTBL_END-DEFTBL-1 ; every letter single precision
+:       stz     DEFTBL,x        ; again, and dialect 5's OPTION BASE 0
+                                ; (opt_base, var.s; GW-BASIC's CLEARC)
         dex
         bpl     :-
         lda     clr_keep                ; a close that failed: raised now,

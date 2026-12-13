@@ -90,7 +90,15 @@
         keyword_rts "MERGE", MERGE
 .if DIALECT = 5
         keyword_rts "RANDOMIZE", RANDOMIZE      ; came with BASIC-80 5.0
+        ; WHILE/WEND and OPTION BASE came with BASIC-80 5.0 (flow1.s).
+        ; WEND must follow WHILE: for_scan takes the closing token as
+        ; the opening one + 1 (as NEXT follows FOR).
+        keyword_rts "WHILE", WHILE, TOKEN_WHILE
+        keyword_rts "WEND", WEND, TOKEN_WEND
+        keyword_rts "OPTION", OPTION
+        .assert TOKEN_WEND = TOKEN_WHILE + 1, error, "for_scan: WEND follows WHILE"
 .endif
+        .assert TOKEN_NEXT = TOKEN_FOR + 1, error, "for_scan: NEXT follows FOR"
 
 ; Syntax words and operators: one-byte tokens with no address. The run
 ; from + to < is FRMEVL's: + - * / ^ AND OR XOR EQV IMP MOD \ take

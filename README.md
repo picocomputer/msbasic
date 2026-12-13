@@ -142,6 +142,22 @@ a double. After an exponent it ends the number: `1E2%` is 100 and then
 a Syntax error in the program and in `DATA`, where `VAL` and `INPUT #`
 read 100.
 
+Dialect 5 adds `WHILE`/`WEND` and `OPTION BASE`, as GW-BASIC 3.23 has
+them. `WHILE c` ... `WEND` runs what is between while `c` is not 0 (a
+string is "Type mismatch"). `WHILE` first looks ahead for its `WEND`,
+counting the pairs inside and passing over strings, remarks and `DATA`;
+none is "WHILE without WEND" in the `WHILE`'s line, even when `c` is
+false. A `WEND` with no loop of its own open is "WEND without WHILE",
+and nothing may follow `WEND` but `:`. `NEXT` and `RETURN` end the
+loops opened after their `FOR` or `GOSUB`, and a `GOTO` back to a
+running `WHILE` starts it again without using more stack.
+`OPTION BASE 1` makes arrays start at 1: a subscript of 0 is "Subscript
+out of range", and an array used without `DIM` has 10 elements. It
+takes 0 or 1 only (`OPTION BASE1` works too); once an `OPTION BASE` has
+run, another base is "Duplicate Definition", as is a new base while any
+array exists. `RUN`, `CLEAR`, `NEW`, `LOAD` and editing the program set
+it back to 0.
+
 Numbers in a program line are kept in binary from the moment the line
 goes in (typed or loaded), in GW-BASIC's forms: integers 0 to 32767,
 `&H` and `&O` constants (16 bits), singles, and in the D builds doubles,
