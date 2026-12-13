@@ -512,8 +512,15 @@ ren_lnum        = ren_inc+2         ; the line it is in, as it was, 2
 ren_p1          = ren_lnum+2        ; ren_next_lc: the bytes before
 ren_p2          = ren_p1+1
 ren_p3          = ren_p2+1
+.if EXTRAS
+ren_end         = ren_p3+1          ; (ren_nn and ren_mm beside AUTO's
+.else                               ; words: typed.s o4_words)
+ren_nn          = ren_p3+1          ; the first new number, 2
+ren_mm          = ren_nn+2          ; lines from this one on, 2
+ren_end         = ren_mm+2
+.endif
 ; PRINT (print.s)
-pr_comma        = ren_p3+1          ; the last comma column (out_width)
+pr_comma        = ren_end           ; the last comma column (out_width)
 ; OPEN, FIELD, NAME (file.s): OPEN's file number; match_word's letter
 f_new_num       = pr_comma+1
 mw_want         = f_new_num+1
