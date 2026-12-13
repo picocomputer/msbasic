@@ -206,9 +206,12 @@ TIMER_STMT:
 ; ON TIMER(n) GOSUB line (ON, flow2.s, with TXTPTR at the $FF). n in
 ; seconds, fractions too, more than 0 and at most 86400 (GW-BASIC's
 ; most; it takes no fraction, and nothing under 1). n is made whole
-; milliseconds (rounded; under half of one is Illegal function call),
-; then kept in the coarsest clock that holds it whole: seconds, tenths,
-; hundredths or milliseconds (decision "TIMER design"). A line of 0 is
+; milliseconds (rounded; under half of one is Illegal function call)
+; and counted on the millisecond clock, so the first event comes n after
+; the count starts, as GW-BASIC's (owner, 2026-12-13: not the coarsest
+; clock, whose whole-second edges made the first event early). That
+; clock wraps at 31 bits, about 24 days; tm_late compares modulo that,
+; and n is at most a day, so a wrap does no harm. A line of 0 is
 ; no subroutine: the event is remembered but nothing runs, as in
 ; GW-BASIC. A missing line is Undefined line number, and then nothing
 ; has changed. The count starts again (as GW-BASIC 3.23's); on, off or
@@ -262,26 +265,7 @@ ON_TIMER:
         bne     @clk
         inx
         bra     :-
-@clk:   ldy     #0              ; the clock: 0 ms, 1 cs, 2 ds, 3 s
-@unit:  cpy     #3
-        beq     @line
-        ldx     #3              ; kept, in case the next unit won't do
-:       lda     fs_num,x
-        sta     tm_now,x        ; (free in a statement)
-        dex
-        bpl     :-
-        jsr     fs_div10        ; A = the remainder; Y kept (file.s)
-        tax
-        bne     :+
-        iny
-        bra     @unit
-:       ldx     #3              ; not whole: this unit
-:       lda     tm_now,x
-        sta     fs_num,x
-        dex
-        bpl     :-
-@line:  tya
-        ora     #RIA_ATTR_CLK_RUN_MS ; (a multiple of 4: timer.s)
+@clk:   lda     #RIA_ATTR_CLK_RUN_MS ; always the millisecond clock
         pha
         lda     #TOKEN_GOSUB
         jsr     SYNCHR

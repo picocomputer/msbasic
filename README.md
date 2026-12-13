@@ -469,9 +469,8 @@ TIMER OFF               : stop watching; forget an event not yet run
 
 `n` is in seconds, more than 0 and up to 86400 (a day), and may have a
 fraction (`ON TIMER(.25)`; GW-BASIC takes whole seconds only). It is
-kept to the millisecond, on the coarsest of the clocks that `TIMER(X)`
-reads that holds it exactly (whole seconds on the seconds clock, `.25`
-on the hundredths). Under half a millisecond, 0, negative or over 86400
+counted to the millisecond, so the first event comes `n` after the
+count starts, as in GW-BASIC. Under half a millisecond, 0, negative or over 86400
 is "Illegal function call"; a line that does not exist is "Undefined
 line number", and then nothing changes. `GOSUB 0` gives no subroutine:
 the event is remembered, and runs once a line is given. `ON TIMER`
