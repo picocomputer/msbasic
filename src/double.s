@@ -199,9 +199,10 @@ o1_len: sta     fp_l
         dex
         bpl     @set
 @rts:   rts
-; o1_cur (zeropage.s, cleared at a cold start): the size the code below
-; is patched for; 0, which no size is, until the first o1_len patches it
-; (it is assembled for a double).
+; o1_cur (zeropage.s): the size the code below is patched for; 0, which
+; no size is, until the first o1_len patches it (it is assembled for a
+; double). Cleared at a cold start, and by WARM_START: a reset inside the
+; loop above leaves o1_cur new and some bytes old.
 ; The patched bytes, low and high halves of their addresses, and their
 ; values for each size: a double's (as assembled), then a single's.
 .define O1_P P_ror+1, P_nl+1, P_nb+1, P_as+1, P_ss+1, P_mb+1, P_mb+2, P_dl+1, P_dl+2, P_dsh+1, P_dsh+2
@@ -770,15 +771,15 @@ o1_dshd:
 ; left over.
 o1_dbyte:
         lda     dd_top
-        cpx     fp_l
+        cpx     fp_l            ; (Z for o1_dlast's bne: X = fp_l)
         bcs     o1_dlast
         sta     DRES,x
         inx
         lda     #$01
         sta     dd_top
 P_dsh:  jmp     o1_dshd         ; (o1_len: o1_dshs for a single)
-o1_dlast:
-        bne     o1_dxtra        ; the bit more
+o1_dlast:                       ; (Z from o1_dbyte's cpx fp_l, not the
+        bne     o1_dxtra        ; lda: X = fp_l+1 is the bit more)
         sta     FACEXTENSION
         bit     DRES
         bmi     o1_dleft

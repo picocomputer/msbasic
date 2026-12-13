@@ -326,8 +326,9 @@ for_first:      .res    1       ; bit 7 clear while NEXT runs as FOR's
 dd_e:           .res    2
 dd_top:         .res    1
 ; o1_cur: the size double.s's self-modifying arithmetic is patched for
-; now (o1_len). 0 at a start, which is no size, so the first o1_len
-; patches the code whatever it was left as.
+; now (o1_len). 0 at a start, cold or warm (header.s WARM_START), which
+; is no size, so the first o1_len patches the code whatever it was left
+; as.
 o1_cur:         .res    1
 .else
 ; mul_top: bit 7, FMULX took FAC's exponent one less (float.s).

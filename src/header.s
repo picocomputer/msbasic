@@ -25,6 +25,9 @@ WARM_START:
         stz input_fin_sp          ; a reset mid-FIN must not leave INPUT armed
         stz crunch_sp             ; nor the cruncher's
         stz pw_sp                 ; nor a power
+.if DOUBLES
+        stz o1_cur                ; a reset mid-o1_len: patch again
+.endif
         stz ONEFLG                ; nor a handler running
 .if EXTRAS
         stz auto_on               ; nor AUTO

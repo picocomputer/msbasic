@@ -1,0 +1,489 @@
+# D builds: a reset (sys stop, sys run) can land inside double.s's o1_len
+# while it patches the arithmetic for the other size; the warm start must
+# clear o1_cur so the next operation patches it again. Singles and doubles
+# alternate in the loop; after each reset both must still be right.
+wait "Ok\r\n"
+type "NEW DIALECT 4D\r"
+wait "BYTES FREE\r\n"
+wait "OK\r\n"
+type "10 A=A+1:B#=B#+1#:GOTO 10\r"
+type "RUN\r"
+run 3
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 2
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 4
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 3
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 2
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 4
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 4
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 2
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 4
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 2
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 4
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 2
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 2
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 3
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 4
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 2
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 3
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 2
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 2
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 3
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 2
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 4
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 4
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 3
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 4
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 4
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 3
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 3
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 2
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 2
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 2
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 3
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 4
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 3
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 4
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 3
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 1
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 4
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1*1.3;1/7.3\r"
+wait " 1.43  .1369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 2
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#\r"
+wait " 1.43  .136986301369863 \r\n"
+wait "OK\r\n"
+type "RUN\r"
+run 3
+sys stop
+sys run
+wait "OK\r\n"
+type "PRINT 1.1#*1.3#;1#/7.3#;1.1*1.3\r"
+wait " 1.43  .136986301369863  1.43 \r\n"
+wait "OK\r\n"

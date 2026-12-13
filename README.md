@@ -229,10 +229,10 @@ bits, rounded once: a power that is a single comes out exactly (`N^2` is
 and `2^-128` 2.938736E-39) and any other as the nearest single but for
 a near tie, so every `10^N` is the single `1EN` (`10^16` is 1E+16;
 `10^28`, like `1E28`, prints as 9.999999E+27, that being the single
-nearest it). In the D builds a single's whole `Y` is multiplied out
-in doubles and rounded once, with the same results; a double's
-multiplies only while every product is exact. Other powers, and a
-double's whole ones whose products are not exact, are `EXP(LOG(X)*Y)` worked out
+nearest it). In the D builds a whole `Y` multiplies only while every
+product is exact, and a single `X^Y` is worked out in doubles and
+rounded once, with the same results. Other powers, and in the D builds
+whole ones whose products are not exact, are `EXP(LOG(X)*Y)` worked out
 with 8 bits more all the way, to within about two steps in the last bit
 for a single (`1.0001^10000` is 2.718597) and about one for a double
 (its `LOG` is good to 2^-66 there, so its error is not multiplied up).
@@ -244,10 +244,11 @@ big is "Overflow" (`.7375644^-287`, about 8.7381E+37, fits).
 
 `SQR`, `LOG` and `EXP` give the true value to within about one step in
 the last bit, singles and doubles alike, which is better than GW-BASIC.
-`SQR` uses Newton's method, `y=(y+X/y)/2` from a first guess within a
-factor of `SQR(2)` (4 rounds for a single, 5 for a double): within
-about half a step,
-and a perfect square gives its root exactly (`SQR(26569)` is 163). `LOG` works out `(m-1)/(m+1)` directly, so nothing is lost near 1
+In the S builds `SQR` uses Newton's method, `y=(y+X/y)/2` from a first
+guess within a factor of `SQR(2)`, 4 rounds: within about half a step;
+in the D builds it works the root out bit by bit and gives the nearest,
+singles and doubles. Either way a perfect square gives its root exactly
+(`SQR(26569)` is 163). `LOG` works out `(m-1)/(m+1)` directly, so nothing is lost near 1
 (`LOG(1.001)` is 9.99547E-04, and `LOG(1)` is exactly 0), and `EXP`
 takes the whole multiples of LN 2 off exactly, so its error does not
 grow with `X`, down to the smallest number (`EXP(-88.5)` is
@@ -257,14 +258,16 @@ work unrounded and round once at the end, doubles too. `EXP` uses GW-BASIC's coe
 above `TAN(PI/12)`, then Hart 4940). `SIN`, `COS` and `TAN`
 reduce their argument with 96 bits of 1/(2*PI), so `SIN(1E5)` is the
 sine of 100000 itself and `COS` of the single nearest PI/2 is about
--4.37E-08, not 0. A single then works a short series out at single
-size, with 8 bits more on the way, and rounds once: `SIN` and `COS`
-are within about one step in the last bit (`SIN(2)` is .9092974), `TAN`
-within about two, every single below 2^56 (about 7.2E16), which is
-better than GW-BASIC (`SIN(1E10)` is -.487506, where GW-BASIC 3.23
-gives -.487508). A double works its series out in doubles, to within
-about one step and a half. From 2^56 up a single keeps no fraction of
-a circle, so `SIN` is 0, `COS` 1 and `TAN` 0.
+-4.37E-08, not 0. In the S builds a single then works a short series
+out at single size, with 8 bits more on the way, and rounds once: `SIN`
+and `COS` are within about one step in the last bit (`SIN(2)` is
+.9092974), `TAN` within about two, every single below 2^56 (about
+7.2E16), which is better than GW-BASIC (`SIN(1E10)` is -.487506, where
+GW-BASIC 3.23 gives -.487508). In the D builds a single is worked out
+as a double and rounded once, so it is the nearest single but for a
+near tie. A double works its series out in doubles, to within about
+one step and a half. From 2^56 up a single keeps no fraction of a
+circle, so `SIN` is 0, `COS` 1 and `TAN` 0.
 
 A number read anywhere (a program line, `DATA`, `VAL`, `INPUT`, `INPUT
 #`) is the nearest value it can hold, rounded once from all its digits,
@@ -360,8 +363,7 @@ with a double is exactly the same number (`.1!+0#` is
 .1000000014901161). `^` works in doubles when either side is one, and
 `SQR`, `LOG`, `EXP`, `SIN`, `COS`, `TAN` and `ATN` work in doubles on a
 double and give a double, as GW-BASIC's do with its `/D` switch, by the
-same methods as for singles (a single still gets a single, the same as
-in the S builds): `SIN`, `COS` and `TAN` reduce a double with 192 bits
+same methods as for singles (a single still gets a single): `SIN`, `COS` and `TAN` reduce a double with 192 bits
 of 1/(2*PI), so `SIN(1D5)` is right to the last digit, and a double
 stays right up to the largest. `INT`, `FIX`
 and `ABS` keep a double, `CSNG` makes the nearest

@@ -7,8 +7,11 @@
 ; bit. Decision "Maths functions in double precision": in the D builds
 ; they and SIN, COS, TAN, ATN and ^ work in double precision when given
 ; a double, giving a double, by the same methods as for singles (as
-; GW-BASIC's /D switch); a single still gets a single, worked out
-; exactly as in the S builds.
+; GW-BASIC's /D switch); a single still gets a single. Decision "S
+; dialect for speed, D dialect for accuracy": in the D builds a single's
+; SIN, COS, TAN and X^Y are worked out as doubles and rounded once
+; (sng_go, trig.s), and SQR is the exact root for both sizes; the S
+; builds' are tuned for speed (Newton SQR, trig.s's single series).
 ;
 ; So the functions are written once, with the g_ primitives below: in
 ; the S builds these are the single routines themselves; in the D builds
@@ -29,8 +32,9 @@
 ; number (pu_sign to pu_buf, using.s) lies over M_A and M_B too: it runs
 ; no maths function while it lays out a number.
 ; ----------------------------------------------------------------------------
-; trig_reduce's mantissa and constant at their longest: a single's are
-; 3 bytes by 12; in the D builds a double's 7 by 24 (trig_n, trig_lc).
+; trig_reduce's mantissa and constant: a single's are 3 bytes by 12 (the
+; S builds); in the D builds a double's 7 by 24 (a single runs as a
+; double there).
 .if DOUBLES
 TRIG_N  = DMB
 TRIG_C  = 24
@@ -40,12 +44,18 @@ TRIG_C  = 12
 .endif
 TRIG_P  = TRIG_N+TRIG_C         ; the product
 TT_LEN  = 2*BYTES_VAL           ; TAN's X and SIN(X)
-SQ_LEN  = 2*BYTES_VAL+1         ; sq_x, sq_y, sq_c
-TRIG_LEN = TRIG_P+TRIG_C+TRIG_N+6
+.if DOUBLES
+SQ_N    = DMB                   ; SQR's exact root, a double's at most
+SQ_ALL  = 3*SQ_N+4 + 2*(SQ_N+2) ; sq_b, sq_t and sq_u
+SQ_LEN  = SQ_ALL+5
+.else
+SQ_LEN  = 2*BYTES_VAL+1         ; Newton's sq_x, sq_y, sq_c
+.endif
+TRIG_LEN = TRIG_P+TRIG_C+TRIG_N+3
 M_LEN   = 5*BYTES_VAL+1
 PW_LEN  = ARGSIGN-ARG+1+3*BYTES_VAL+6+XM_LEN
 .if DOUBLES
-XM_LEN  = 1                     ; pw_sng
+XM_LEN  = 0
 .else
 XM_LEN  = 30                    ; the S builds' xm_ (X^N in 48 bits)
 .endif
@@ -59,20 +69,29 @@ M_B:    .res    .max(PW_LEN, TT_LEN)
 .segment "CODE"
 
 ; SQR's
+.if DOUBLES
+sq_b    = M_A                           ; R and the radicand, 3N+4
+sq_t    = sq_b+3*SQ_N+4                 ; T (4Q), N+2
+sq_u    = sq_t+SQ_N+2                   ; R - (T+1), N+2
+sq_n    = sq_u+SQ_N+2                   ; N
+sq_l    = sq_n+1                        ; L, 3N+4
+sq_r    = sq_n+2                        ; R's bytes, N+2
+sq_e    = sq_n+3                        ; the root's exponent
+sq_c    = sq_n+4                        ; bits to go
+.else
 sq_x    = M_A                           ; X
 sq_y    = sq_x+BYTES_VAL                ; y
 sq_c    = sq_y+BYTES_VAL                ; rounds to go
+.endif
 ; trig_reduce's (trig.s)
 trig_p  = M_A                           ; the product
 trig_cc = trig_p+TRIG_P                 ; the multiplicand (the constant)
 trig_m  = trig_cc+TRIG_C                ; the multiplier (the mantissa)
 trig_add = trig_m+TRIG_N                ; A
 trig_q  = trig_add+1                    ; the quarter
-trig_n  = trig_add+2                    ; the multiplier's bytes,
-trig_lc = trig_add+3                    ; the multiplicand's,
-trig_lp = trig_add+4                    ; and the product's
-trig_t  = trig_add+5
+trig_t  = trig_add+2                    ; trig_mul's bits to go
 trig_t4 = trig_p                        ; trig_sc's number, after trig_fac
+                                        ; (S builds)
 ; LOG's and EXP's
 m_t1    = M_A
 m_t2    = m_t1+BYTES_VAL
@@ -90,8 +109,6 @@ pw_ysign = pw_xsign+1
 pw_odd  = pw_xsign+2
 pw_lim  = pw_xsign+3
 pw_n    = pw_xsign+4                    ; 2 bytes
-pw_sng  = pw_n+2                        ; D builds: bit 7, a single's X^N
-                                        ; worked out in doubles
 ; The S builds' whole powers (xm_mul): R and Z, each a 16-bit exponent e
 ; (low byte first) then a 6-byte mantissa m, its top bit set: m*2^e, m
 ; from .5 to 1.
@@ -364,13 +381,159 @@ g_sermain:
         bne     @term
         rts
 
+.if DOUBLES
 ; ----------------------------------------------------------------------------
-; "SQR" FUNCTION, by Newton's method (decision "Newton SQR"): y = (y +
-; X/y)/2, starting from X with its exponent halved (within a factor of
-; SQR(2) of the root), 4 rounds for a single, 5 for a double. Each y is
-; rounded as it is stored; X/y and the sum keep their bits more, and the
-; last y is rounded once. Within about half a step (worst 0.504 measured);
-; a perfect square gives its root exactly (SQR(26569) is 163).
+; "SQR" FUNCTION: the square root, bit by bit, exactly, then rounded to
+; the nearest (halfway to even), so a perfect square gives its root
+; exactly (SQR(26569) is 163). One routine for singles and doubles: N is
+; the mantissa's bytes, M its 8N bits as a whole number. FAC =
+; M/2^8N*2^p; for p even the root is SQR(M*2^(8N+16))/2^(8N+8)*2^(p/2),
+; for p odd SQR(M*2^(8N+15))/2^(8N+8)*2^((p+1)/2); either way the root Q
+; has 8N+8 bits, its top bit set: the mantissa, FACEXTENSION, and what
+; is left over (any) fp_sticky. The exponent, $80+p, becomes
+; ($80+p+129)/2. Q is found as on paper, two bits of the radicand at a
+; time: R = 4R + the two bits; if R >= 4Q+1, R = R-(4Q+1) and the bit is
+; 1; Q = 2Q + the bit. T holds 4Q. The D builds' (decision "S dialect
+; for speed, D dialect for accuracy": Newton's method, the S builds'
+; below, is not always the nearest, 0.504 steps worst for a single,
+; 0.502 for a double, where this one always is).
+; ----------------------------------------------------------------------------
+SQR:    lda     FAC
+        bne     :+
+        rts                     ; SQR(0) = 0
+:
+        bit     FACSIGN
+        jmi     IQERR
+        ldx     #MANTISSA_BYTES
+.if DOUBLES
+        bit     VALTYP
+        bvc     :+
+        ldx     #DMB
+:
+.endif
+        stx     sq_n
+        txa                     ; L = 3N+4 bytes of R and the radicand,
+        asl     a               ; R first: N+2 bytes
+        adc     sq_n
+        adc     #4
+        sta     sq_l
+        txa
+        inc     a
+        inc     a
+        sta     sq_r
+        ldx     #SQ_ALL-1       ; all 0, T and U too
+:       stz     sq_b,x
+        dex
+        bpl     :-
+        ldx     sq_n            ; M after R
+        txa
+        asl     a
+        tay
+        iny                     ; at 2N+1, M's last byte
+:       lda     FAC,x
+        sta     sq_b,y
+        dey
+        dex
+        bne     :-
+        lda     FAC             ; the exponent
+        clc
+        adc     #129
+        ror     a
+        sta     sq_e
+        lda     FAC
+        lsr     a
+        bcc     @even
+        ldx     sq_r            ; p odd: M*2^(8N+15)
+        ldy     sq_n
+        iny
+        clc
+:       ror     sq_b,x
+        inx
+        dey
+        bne     :-
+@even:  lda     sq_n            ; 8N+8 bits
+        inc     a
+        asl     a
+        asl     a
+        asl     a
+        sta     sq_c
+@bit:   jsr     sq_shl          ; R = 4R + the next two bits
+        jsr     sq_shl
+        ldx     sq_r            ; U = R - (T+1)
+        dex
+        clc
+:       lda     sq_b,x
+        sbc     sq_t,x
+        sta     sq_u,x
+        dex
+        bpl     :-
+        bcc     @zero           ; R < 4Q+1: the bit is 0
+        ldx     sq_r
+        dex
+:       lda     sq_u,x
+        sta     sq_b,x
+        dex
+        bpl     :-
+@zero:  php                     ; C: the bit
+        ldx     sq_r            ; T = 2T, + 4 for the bit
+        clc
+:       rol     sq_t-1,x
+        dex                     ; (dex keeps C)
+        bne     :-
+        plp
+        bcc     :+
+        ldx     sq_r
+        lda     #4
+        ora     sq_t-1,x
+        sta     sq_t-1,x
+:       dec     sq_c
+        bne     @bit
+        lda     #2              ; Q = T/4
+        sta     sq_c
+@quarter:
+        ldx     #0
+        ldy     sq_r
+        clc
+:       ror     sq_t,x
+        inx
+        dey
+        bne     :-
+        dec     sq_c
+        bne     @quarter
+        ldx     sq_n            ; Q's top N bytes, the mantissa
+:       lda     sq_t,x
+        sta     FAC,x
+        dex
+        bne     :-
+        ldx     sq_n
+        lda     sq_t+1,x        ; the next, FACEXTENSION
+        sta     FACEXTENSION
+        lda     #0              ; R not 0: fp_sticky
+        ldx     sq_r
+:       ora     sq_b-1,x
+        dex
+        bne     :-
+        sta     fp_sticky
+        lda     sq_e
+        sta     FAC
+        jmp     g_round
+; sq_shl — R and the radicand, L bytes, one bit left.
+sq_shl: ldx     sq_l
+        clc
+:       rol     sq_b-1,x
+        dex                     ; (dex keeps C)
+        bne     :-
+        rts
+
+.else
+; ----------------------------------------------------------------------------
+; "SQR" FUNCTION, the S builds', by Newton's method (decision "Newton
+; SQR"): y = (y + X/y)/2, starting from X with its exponent halved
+; (within a factor of SQR(2) of the root), 4 rounds. Each y is rounded as
+; it is stored; X/y and the sum keep their bits more, and the last y is
+; rounded once. Within about half a step (worst 0.504 measured); a
+; perfect square gives its root exactly (SQR(26569) is 163). (The bmi
+; below reaches LOGX's jmp IQERR.)
 ; ----------------------------------------------------------------------------
 SQR:    lda     FAC
         bne     :+
@@ -385,13 +548,7 @@ SQR:    lda     FAC
         adc     #129
         ror     a
         sta     FAC
-        lda     #4              ; rounds: 4, a double's 5
-.if DOUBLES
-        bit     VALTYP
-        bvc     @rounds
-        lda     #5
-@rounds:                        ; (named: a ":" here would count in the
-.endif                          ; D builds only, see tools/shorten.py)
+        lda     #4              ; rounds
         sta     sq_c
 @it:    ldx     #sq_y-o2_base   ; y, rounded
         jsr     o2_st
@@ -404,6 +561,7 @@ SQR:    lda     FAC
         dec     sq_c
         bne     @it
         jmp     g_round
+.endif
 
 ; ----------------------------------------------------------------------------
 ; "LOG" FUNCTION. LOGX: the same, not rounded (X^Y keeps a single's 8
@@ -419,7 +577,9 @@ LOG:    jsr     LOGX
 LOGX:   jsr     SIGN
         beq     @iq
         bpl     @pos
-:
+.if .not DOUBLES
+:                               ; (the S builds' SQR of X < 0 comes here)
+.endif
 @iq:    jmp     IQERR
 @pos:   lda     FAC
         sbc     #$7F            ; C=0 from SIGN: e, for m from .5 to 1
@@ -577,10 +737,9 @@ EXP:    jsr     g_save
 ; EXPONENTIATION OPERATION
 ;
 ; ARG ^ FAC (Y = 0: 1), in the precision of VALTYP (op_pwr: a double
-; when either is one). In the D builds a single X^Y runs at single size
-; (as in the S builds), but for a whole |Y| under 32768: X^|Y| is then
-; worked out in doubles, every product kept (pw_sng), and rounded to a
-; single once at the end.
+; when either is one). In the D builds a single X^Y is worked out in
+; doubles and rounded to a single once at the end, with the single's
+; rules (X < 0 and |Y| 2^24 or more is Illegal function call).
 ; ----------------------------------------------------------------------------
 FPWRT:
         jeq     EXP             ; (Z from op_pwr's lda FAC, eval.s: Y = 0)
@@ -602,12 +761,24 @@ L3DD5:
         rts
 L3DD6:
 .endif
+.if DOUBLES
+        bit     VALTYP
+        bvs     @dbl            ; a double
+        bit     ARGSIGN         ; a single: X < 0 and |Y| 2^24 or more
+        bpl     @sng
+        lda     FAC
+        cmp     #$99
+        jcs     IQERR
+@sng:   jsr     arg_dbl         ; both made doubles (exactly the same
+        jsr     sng_go          ; numbers), the rest run, and the result
+@dbl:                           ; the nearest single (trig.s)
+.endif
         ; As GW-BASIC's $FPWR (MATH1.ASM 2238-2398), ARG = X and FAC = Y,
         ; neither 0. A whole |Y| under 32768 is worked out by multiplying
         ; (XTON: Knuth's binary method): in the D builds while every
         ; product is exact, so 2^N, N^2 and 10^N are exact, then 1/X^|Y|
         ; for Y < 0, rounded once; in the S builds in 48 bits (below). Any
-        ; other Y, or (a D build's double) a product that is not exact, or one too
+        ; other Y, or (D builds) a product that is not exact, or one too
         ; big or too small, goes to EXP(LOG(|X|)*Y), Y with its sign,
         ; negated for X < 0 and Y odd: a result too close to zero is 0,
         ; one too big an overflow, as for any arithmetic. X < 0 and Y not whole, or |Y|
@@ -675,17 +846,7 @@ L3DD6:
         lda     FAC_LAST-1
         sta     pw_n+1
 .if DOUBLES
-        stz     pw_sng          ; a single: X^N worked out in doubles,
-        bit     VALTYP          ; X made one (its low bytes 0), every
-        bvs     :++             ; product kept, exact or not, and the
-        dec     pw_sng          ; result made the nearest single once
-        lda     #VT_DBL
-        sta     VALTYP
-        ldx     #DMB-MANTISSA_BYTES-1
-:       stz     pw_x+BYTES_FP,x
-        dex
-        bpl     :-
-:       bit     pw_ysign        ; Y < 0 and X a power of 2: X^Y is
+        bit     pw_ysign        ; Y < 0 and X a power of 2: X^Y is
         bpl     @mul            ; (1/X)^N, exactly (2^-128 is the
         ldx     #ARGSIGN-ARG-1  ; smallest number, not 0)
 :       lda     pw_x,x
@@ -706,20 +867,13 @@ L3DD6:
         stz     pw_ysign
 @mul:   jsr     pw_mul          ; X^N, or 0 when it is not exact
         lda     FAC
-        beq     @nox
+        beq     @log
         bit     pw_ysign
-        bpl     :+
+        bpl     @rts
         ldk     KS_ONE          ; 1/X^N
         jsr     g_ldak
         jsr     g_div
-:       jsr     g_round
-        bit     pw_sng
-        bpl     @rts
-        jmp     FRCSNG          ; a single's: the nearest single
-@nox:   bit     pw_sng          ; out of range: a single goes on as one
-        bpl     :+
-        stz     VALTYP
-:       jmp     @log
+        jmp     g_round
 @rts:   rts
 .else
         ; The S builds: X^N by Knuth's binary method in 48 bits (xm_mul),
@@ -942,19 +1096,15 @@ pw_mul: jsr     pw_arm
 @no:    stz     FAC
 @yes:   stz     pw_sp
         rts
-; pw_exact — Z set when FAC is not 0 and nothing fell off the product
-; (a single's X^N: whenever FAC is not 0).
+; pw_exact — Z set when FAC is not 0 and nothing fell off the product.
 pw_exact:
         lda     FAC
         beq     :+
-        lda     #$00
-        bit     pw_sng
-        bmi     :++
         lda     FACEXTENSION
         ora     fp_sticky
         rts
 :       lda     #$01
-:       rts
+        rts
 .endif
 
 ; pw_ly — FAC = LOG(|X|) (in FAC) times Y, with Y's sign, not rounded;
