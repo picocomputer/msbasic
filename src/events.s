@@ -62,31 +62,12 @@ ev_patch:
         rts
 
 ; ev_hook — NEWSTT's call before each statement while an event is on
-; (SAVTXT and SAVSTK already set). TIMER: when it is due, it is
-; remembered (in a program line), and the next time is n on; after a
-; wait of more than n (a typed line, INPUT), n from now. Then the first
-; event that may run runs (GW-BASIC's GOTRP). Ends in ISCNTC, by a JMP:
-; a Break there pops NEWSTT's call (END4).
+; (SAVTXT and SAVSTK already set). The timer is counted (tm_tick), then
+; the first event that may run runs (GW-BASIC's GOTRP). Ends in ISCNTC,
+; by a JMP: a Break there pops NEWSTT's call (END4).
 ev_hook:
-        lda     ev_state+EV_TIMER
-        lsr     a               ; C: on (or stopped)
-        bcc     @fire
-        lda     tm_clk
-        beq     @fire           ; no ON TIMER yet: nothing happens
-        jsr     tm_read
-        jsr     tm_late
-        bmi     @fire           ; not yet
-        jsr     ev_typed
-        beq     :+              ; a typed line: nothing remembered
-        lda     #EV_REQ
-        tsb     ev_state+EV_TIMER
-:       ldy     #tm_due-tm_now+3 ; due + n
-        jsr     tm_sum
-        jsr     tm_late
-        bmi     @fire
-        ldy     #3              ; still due: now + n
-        jsr     tm_sum
-@fire:  bit     ONEFLG
+        jsr     tm_tick
+        bit     ONEFLG
         bmi     @none           ; an ON ERROR handler runs: wait
         jsr     ev_typed
         beq     @none           ; a typed line: wait
@@ -207,15 +188,12 @@ TIMER_STMT:
 ; seconds, fractions too, more than 0 and at most 86400 (GW-BASIC's
 ; most; it takes no fraction, and nothing under 1). n is made whole
 ; milliseconds (rounded; under half of one is Illegal function call)
-; and counted on the millisecond clock, so the first event comes n after
-; the count starts, as GW-BASIC's (owner, 2026-12-13: not the coarsest
-; clock, whose whole-second edges made the first event early). That
-; clock wraps at 31 bits, about 24 days; tm_late compares modulo that,
-; and n is at most a day, so a wrap does no harm. A line of 0 is
-; no subroutine: the event is remembered but nothing runs, as in
-; GW-BASIC. A missing line is Undefined line number, and then nothing
-; has changed. The count starts again (as GW-BASIC 3.23's); on, off or
-; stopped stays as it was.
+; and counted down to the millisecond (tm_tick, owner 2026-12-13), so
+; the first event comes n after the count starts and the rest n apart,
+; as GW-BASIC's. A line of 0 is no subroutine: the event is remembered
+; but nothing runs, as in GW-BASIC. A missing line is Undefined line
+; number, and then nothing has changed. The count starts again (as
+; GW-BASIC 3.23's); on, off or stopped stays as it was.
 ; ----------------------------------------------------------------------------
 ON_TIMER:
         jsr     CHRGET          ; the TIMER token
@@ -265,9 +243,7 @@ ON_TIMER:
         bne     @clk
         inx
         bra     :-
-@clk:   lda     #RIA_ATTR_CLK_RUN_MS ; always the millisecond clock
-        pha
-        lda     #TOKEN_GOSUB
+@clk:   lda     #TOKEN_GOSUB
         jsr     SYNCHR
         cmp     #LINCON         ; as GOTO's
         jne     SYNERR
@@ -283,64 +259,113 @@ ON_TIMER:
         jsr     o6_lowm1        ; C=1
 @set:   sta     ev_lo+EV_TIMER
         sty     ev_hi+EV_TIMER
-        pla
-        sta     tm_clk
-        ldx     #3              ; n, high byte first
-        ldy     #0
+        ldx     #3              ; n in ms, low byte first
 :       lda     fs_num,x
-        sta     tm_n,y
-        iny
+        sta     tm_n,x
         dex
         bpl     :-
+        stx     tm_set          ; ($FF: an ON TIMER given)
                                 ; on into tm_start: the count starts
-; tm_start — the next time is n from now (none before any ON TIMER).
+; tm_start — the count starts again: n ms from now (none before any ON
+; TIMER). tm_left is n-1, so it goes negative when n ms have gone by.
 tm_start:
-        lda     tm_clk
+        lda     tm_set
         beq     tm_rts
+        ldx     #0
+        ldy     #4
+        clc                     ; (C=0: one less)
+:       lda     tm_n,x
+        sbc     #0
+        sta     tm_left,x
+        inx
+        dey                     ; (keeps C)
+        bne     :-
         jsr     tm_read
-        ldy     #3              ; now + n
-                                ; on into tm_sum
-; tm_sum — tm_due = n + now (Y=3) or + tm_due (Y=7). X, Y changed.
-tm_sum:
-        ldx     #3
-        clc
-:       lda     tm_now,y
-        adc     tm_n,x
-        sta     tm_due,x
-        dey
-        dex
-        bpl     :-
+        sta     tm_base
+        stx     tm_base+1
 tm_rts: rts
 
-; tm_late — N=0: now is the time due or past it, by under 2^30 (the
-; OS clocks count 31 bits; n is under 2^27 in any unit, so a time due
-; is never more than that ahead). X changed.
-tm_late:
-        ldx     #3
-        sec
-:       lda     tm_now,x
-        sbc     tm_due,x
-        dex
-        bpl     :-
-        asl     a               ; N: bit 30 of now - due
+; tm_wait — tm_tick from a loop where BASIC waits and runs no statement
+; (CHRIN's wait for a typed line, wr_wait, dev_break, WAIT, the LIST
+; pager), so the count keeps up while it waits: the 16-bit difference
+; would wrap after about 65 s without a tick. The event's GOSUB still
+; waits for the next statement, as GW-BASIC's (INPUT is not cut off).
+; A, X, Y and the flags kept.
+tm_wait:
+        php
+        pha
+        phx
+        phy
+        jsr     tm_tick
+        ply
+        plx
+        pla
+        plp
         rts
 
-; tm_read — tm_now = ON TIMER's clock now (tm_clk not 0). No OS call
-; runs on an interrupt: this runs only before a statement or in one.
+; tm_tick — while TIMER is on (or stopped) after an ON TIMER: the ms gone
+; since the last tick, from the low 16 bits of the ms clock, come off
+; tm_left. Only the low two bytes change, but for a borrow, every 65 s.
+; When tm_left goes negative the event happened (remembered only in a
+; program line, as GW-BASIC's) and n is added back, as often as it takes:
+; the next one is due n after this one was, so nothing drifts, and after
+; a long stall the event comes once. A, X, Y changed.
+tm_tick:
+        lda     ev_state+EV_TIMER
+        lsr     a               ; C: on (or stopped)
+        bcc     tm_rts
+        lda     tm_set
+        beq     tm_rts
+        jsr     tm_read         ; A, X: now
+        tay
+        sec
+        sbc     tm_base         ; the ms gone, low byte
+        sty     tm_base
+        pha
+        txa
+        sbc     tm_base+1       ; and high
+        stx     tm_base+1
+        eor     #$FF            ; tm_left - d = tm_left + ~d + 1
+        tax
+        pla
+        eor     #$FF
+        sec
+        adc     tm_left
+        sta     tm_left
+        txa
+        adc     tm_left+1
+        sta     tm_left+1
+        bcs     @sign           ; no borrow
+        lda     tm_left+2
+        bne     :+
+        dec     tm_left+3
+:       dec     tm_left+2
+@sign:  bit     tm_left+3
+        bpl     tm_rts          ; not due
+        jsr     ev_typed
+        beq     @add            ; a typed line: nothing remembered
+        lda     #EV_REQ
+        tsb     ev_state+EV_TIMER
+@add:   ldx     #0              ; tm_left + n
+        ldy     #4
+        clc
+:       lda     tm_left,x
+        adc     tm_n,x
+        sta     tm_left,x
+        inx
+        dey                     ; (keeps C)
+        bne     :-
+        tax                     ; N: still negative
+        bmi     @add
+        rts
+
+; tm_read — A, X = the ms clock's low 16 bits. No OS call runs on an
+; interrupt: this runs only before a statement or in one.
 tm_read:
-        lda     tm_clk
+        lda     #RIA_ATTR_CLK_RUN_MS
         sta     RIA_A
         lda     #RIA_OP_ATTR_GET
-        jsr     o6_call         ; A, X its low 16 bits, RIA_SREG the rest
-        sta     tm_now+3
-        stx     tm_now+2
-        lda     RIA_SREG
-        sta     tm_now+1
-        lda     RIA_SREG+1
-        sta     tm_now
-        rts
-
-.assert tm_due = tm_now + 4, error, "tm_sum: tm_due follows tm_now"
+        jmp     o6_call         ; A, X its low 16 bits
 
 tm_max:  .byte   $91,$28,$C0,$00 ; 86400, packed
 tm_1000: .byte   $8A,$7A,$00,$00 ; 1000, packed

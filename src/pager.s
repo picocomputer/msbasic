@@ -30,6 +30,7 @@ more_prompt:
         jsr     o4_more_out
 
 @wait_first:                              ; state: WAIT
+        jsr     tm_tick                   ; ON TIMER keeps counting
         jsr     ISCNTC                    ; SIGINT latched while scrolling:
                                           ; a Break
         jsr     GETIN

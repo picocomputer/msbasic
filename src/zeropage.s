@@ -430,11 +430,11 @@ timer_base:     .res 16 ; TIMER(x)'s four clocks at RUN (timer.s)
 ev_state:       .res EV_N ; each event's EV_ON, EV_STOP, EV_REQ
 ev_lo:          .res EV_N ; its subroutine's address less 1 (a TXTPTR),
 ev_hi:          .res EV_N ; high byte 0: none
-tm_clk:         .res 1  ; ON TIMER: its clock's attribute (RIA_ATTR_CLK_
-ev_end:                 ; RUN_MS to _S), 0 before any ON TIMER;
-tm_n:           .res 4  ; n in its units; when it is next due; the clock
-tm_now:         .res 4  ; now. Each high byte first (events.s). tm_due
-tm_due:         .res 4  ; must follow tm_now (tm_sum's Y)
+tm_set:         .res 1  ; ON TIMER: not 0 once one has been given
+ev_end:
+tm_n:           .res 4  ; n in ms; the ms left till the event, less 1
+tm_left:        .res 4  ; (negative: due); the ms clock's low 16 bits
+tm_base:        .res 2  ; when last read. Low byte first (events.s)
 auto_on:        .res 1  ; AUTO: 0 off, else the mark (typed.s)
 .if DOUBLES
 dd_n:           .res 1  ; double.s's

@@ -984,8 +984,10 @@ fget:
         bpl     @file
 @dev:   jsr     dev_break
         jsr     f_read1
-        bcs     @dev
-        jmp     dev_break_byte          ; a Ctrl-C typed before the read
+        bcc     :+
+        jsr     tm_wait                 ; nothing yet: ON TIMER keeps
+        bra     @dev                    ; counting (events.s)
+:       jmp     dev_break_byte          ; a Ctrl-C typed before the read
                                         ; returned: the byte may be it
 @file:  jsr     f_read1
         bcc     @rts

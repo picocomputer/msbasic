@@ -244,6 +244,7 @@ ISCNTC:
 ;   Keeps A, X, Y when there was no Ctrl-C.
 ; ------------------------------------------------------------
 wr_wait:
+        jsr tm_wait               ; ON TIMER keeps counting (events.s)
         bit RIA_IRQ               ; V = bit 6 (sigint latch); read clears
         bvs :+
         rts
@@ -288,6 +289,7 @@ CHRIN:
         phx
         phy
 @wait:
+        jsr tm_tick               ; ON TIMER keeps counting (events.s)
         ; SIGINT before anything else — once Ctrl-C has latched, we
         ; must not read another con: byte or feed one to the caller.
         bit RIA_IRQ               ; V = bit 6 (sigint latch); read clears

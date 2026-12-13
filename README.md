@@ -475,6 +475,12 @@ is "Illegal function call"; a line that does not exist is "Undefined
 line number", and then nothing changes. `GOSUB 0` gives no subroutine:
 the event is remembered, and runs once a line is given. `ON TIMER`
 starts the count again, as `TIMER ON` does; `TIMER STOP` lets it go on.
+Each event is due `n` after the one before, so the timer does not
+drift. The count goes on while BASIC waits (`INPUT`, `INPUT$`, a device
+with nothing to read or no room to write, `WAIT`, the `LIST` pager), and
+the event's `GOSUB` comes at the next statement: an `INPUT` is not cut
+off, as in GW-BASIC. After a long statement the event comes once, and
+the next ones are back on time.
 
 The event's `GOSUB` comes before the next statement, not only the next
 line: `FOR I=1 TO 9999:NEXT` on one line is trapped inside the loop. It

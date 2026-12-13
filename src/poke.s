@@ -46,6 +46,7 @@ WAIT:
 L3628:
         stx     FORPNT+1
 L362C:
+        jsr     tm_tick         ; ON TIMER keeps counting (events.s)
         jsr     ISCNTC          ; Ctrl-C breaks (GW-BASIC's POLKEY)
         lda     (LINNUM)        ; each time round, as PEEK reads it
         eor     FORPNT+1
