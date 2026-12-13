@@ -57,6 +57,19 @@ WH_WEND             := 4                ; the WEND's place, low first
 WH_LINE             := 6                ; the WHILE's line, low first
 WH_FRAME            := 7
 
+; Event trapping (events.s): an event's state bits, GW-BASIC's (T_ON,
+; T_STOP, T_REQ, BIMISC.ASM 344-350); the events, each an index into
+; the table (EV_N of them); and the token of a GOSUB frame an event's
+; trap made, EV_FRAME plus the index. It is no FOR, WHILE or GOSUB token
+; (each $80 up), so every stack walker stops at it as at a GOSUB frame,
+; and not 0, the byte at $0200 that a walk past the stack's top reads.
+EV_ON               := $01
+EV_STOP             := $02
+EV_REQ              := $04
+EV_TIMER            := 0
+EV_N                := 1
+EV_FRAME            := $01
+
 ; out_fd while PRINT # or WRITE # writes into a random file's record
 ; buffer (file.s), not an OS file descriptor.
 RB_FD               := $FF

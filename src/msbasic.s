@@ -45,6 +45,7 @@
 .include "mathfn.s"
 .include "rnd.s"
 .include "timer.s"
+.include "events.s"
 .include "trig.s"
 .include "init.s"
 .include "buffers.s"

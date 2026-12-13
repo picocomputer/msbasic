@@ -367,7 +367,7 @@ loop, so a `FOR I` inside a `FOR I` loop is a loop of its own. `STEP 0`
 loops for ever, even from past the limit. `NEXT A,` with no name after
 the comma is "NEXT without FOR".
 
-Dialect 5 also has `RETURN line` of GW-BASIC 3.23: it ends the
+Both dialects have `RETURN line` of GW-BASIC 3.23: it ends the
 `GOSUB` as `RETURN` does, then goes to the line (in the `RETURN`'s
 line, "Undefined line number" if there is none, and the `GOSUB` stays
 ended). In both dialects `GOTO` or `GOSUB` with no line number after it,
@@ -440,6 +440,47 @@ cannot hold every whole number, so the value rounds (`TIMER(.001)` after
 about 4.6 hours). In dialect 4 `TIMER` is a keyword even inside a name,
 as every keyword is: `ATIMER=5` is a Syntax error; in dialect 5 `ATIMER`
 is a name.
+
+### Event trapping
+
+Both dialects trap events as GW-BASIC 3.23 does. The one event so far
+is the timer:
+
+```basic
+ON TIMER(n) GOSUB line  : every n seconds, GOSUB line
+TIMER ON                : start watching, and start the count again
+TIMER STOP              : remember an event, but don't GOSUB yet
+TIMER OFF               : stop watching; forget an event not yet run
+```
+
+`n` is in seconds, more than 0 and up to 86400 (a day), and may have a
+fraction (`ON TIMER(.25)`; GW-BASIC takes whole seconds only). It is
+kept to the millisecond, on the coarsest of the clocks that `TIMER(X)`
+reads that holds it exactly (whole seconds on the seconds clock, `.25`
+on the hundredths). Under half a millisecond, 0, negative or over 86400
+is "Illegal function call"; a line that does not exist is "Undefined
+line number", and then nothing changes. `GOSUB 0` gives no subroutine:
+the event is remembered, and runs once a line is given. `ON TIMER`
+starts the count again, as `TIMER ON` does; `TIMER STOP` lets it go on.
+
+The event's `GOSUB` comes before the next statement, not only the next
+line: `FOR I=1 TO 9999:NEXT` on one line is trapped inside the loop. It
+waits while an `ON ERROR` handler runs (until its `RESUME`) and while
+the timer is stopped. While the event's own subroutine runs, the timer
+is stopped, and its `RETURN` starts it again (even after a `TIMER STOP`
+in the subroutine), so an event that came meanwhile runs at once: a
+subroutine that takes longer than `n` leaves no time for the rest of
+the program, as in GW-BASIC. Events that come while one waits are one
+event. In a line typed at the prompt no event runs and none is
+remembered, but the count goes on; `CONT` goes on with the timer as it
+was. `RUN`, `CLEAR`, `NEW`, `LOAD`, `MERGE`, `DELETE`, entering a
+program line and a reset (see Editor) turn the timer off and forget its
+line. `RETURN line` works from the event's subroutine too.
+
+Nothing is checked while the timer is off. While it is on or stopped,
+BASIC reads the clock before each statement, which takes about 25
+microseconds a statement. `OFF` is a keyword, in dialect 4 even inside
+a name, as every keyword is.
 
 ### Doubles
 
@@ -846,5 +887,5 @@ end of the file: reading stops there and anything after it is ignored.
    the words (GW-BASIC 3.23 takes only one in `GO SUB`). Dialect 5 keeps
    them as `GOTO` and `GOSUB`, as GW-BASIC does.
  - `RND` is seeded with hardware entropy once, at cold start, so it produces a different sequence on each boot without needing a manual seed; nothing sets it back after that (not `RUN`, `CLEAR`, `NEW`, `LOAD` or a typed line). `RND(-n)`, and in dialect 5 `RANDOMIZE n`, start a repeatable sequence.
- - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Type `RESET` at the monitor prompt to warm-start the interpreter while preserving program memory. The variables are kept too, unless the reset came while they were being changed (a variable or array being made or erased, a line being entered); then they are cleared.
+ - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Type `RESET` at the monitor prompt to warm-start the interpreter while preserving program memory. The variables are kept too, unless the reset came while they were being changed (a variable or array being made or erased, a line being entered); then they are cleared. A reset turns `ON TIMER` off (see Event trapping).
 

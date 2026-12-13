@@ -431,6 +431,16 @@ f_save:         .res 4  ; file.s: a file position kept
 dot:            .res 2  ; the current line, "." (typed.s)
 offer_len:      .res 1  ; the text at INBUF to offer (typed.s)
 timer_base:     .res 16 ; TIMER(x)'s four clocks at RUN (timer.s)
+; Event trapping (events.s). ev_init clears ev_state to ev_end (CLEARC,
+; WARM_START): every event off, with no line.
+ev_state:       .res EV_N ; each event's EV_ON, EV_STOP, EV_REQ
+ev_lo:          .res EV_N ; its subroutine's address less 1 (a TXTPTR),
+ev_hi:          .res EV_N ; high byte 0: none
+tm_clk:         .res 1  ; ON TIMER: its clock's attribute (RIA_ATTR_CLK_
+ev_end:                 ; RUN_MS to _S), 0 before any ON TIMER;
+tm_n:           .res 4  ; n in its units; when it is next due; the clock
+tm_now:         .res 4  ; now. Each high byte first (events.s). tm_due
+tm_due:         .res 4  ; must follow tm_now (tm_sum's Y)
 auto_on:        .res 1  ; AUTO: 0 off, else the mark (typed.s)
 .if DOUBLES
 dd_n:           .res 1  ; double.s's

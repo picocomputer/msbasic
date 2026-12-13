@@ -29,6 +29,9 @@ WARM_START:
         stz o1_cur                ; a reset mid-o1_len: patch again
 .endif
         stz ONEFLG                ; nor a handler running
+        jsr ev_init               ; nor an event trap: the GOSUBs it would
+                                  ; return to are gone (events.s), and
+                                  ; NEWSTT's call is patched again
         stz auto_on               ; nor AUTO
         stz offer_len             ; nor an offer, MERGE or LOAD ,R
         stz lsav_merge

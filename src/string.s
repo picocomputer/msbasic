@@ -1136,7 +1136,7 @@ MIDSTMT:
         ldy     #$01
         lda     (TXTPTR),y
         cmp     #TOKEN_MIDSTR
-        jne     SYNERR
+        jne     TIMER_STMT      ; TIMER ON/OFF/STOP (events.s), or none
         jsr     CHRGET
         jsr     CHRGET
         jsr     CHKOPN

@@ -1740,6 +1740,8 @@ clr_size:
                                 ; CLEAR took none)
 .endif
 CLEARC:
+        jsr     ev_init                 ; every event trap off (events.s;
+                                        ; GW-BASIC's CLEARC calls INITRP)
         stz     TRAPPTR+1               ; as GW-BASIC's CLEARC: no trap,
         stz     ONEFLG                  ; no handler, ERL = 0; ERR stays
         stz     ERRLIN
