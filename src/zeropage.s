@@ -436,23 +436,28 @@ buf_clr_end:
 ; Unions in BUFFERS (plain RAM). Each is one block that holds different
 ; things at different times; the lifetimes never overlap.
 ;
-; num_u (buffers.s), the number union, BIGLEN (136) bytes:
+; num_u (buffers.s), the number union: 136 bytes (fin_b's), 155 in the
+; D builds (numout's own reach further there). From its start:
 ; - fin_b (float.s): FIN's digits, all of it, while FIN reads a number.
 ; - numout's big number: fin_b's first NO_BIG bytes (24, or 32 in the D
 ;   builds; numout.s says why), while no_digits works out a number's
 ;   digits (FOUT, PRINT USING's digits, LIST's num_list).
 ; - the maths functions' numbers, g_sv to M_B (mathfn.s, MATH_LEN), while
 ;   SQR, LOG, EXP, ^, SIN, COS, TAN or ATN runs.
-; - PRINT USING's number, pu_sign to pu_buf (using.s), from NO_BIG on,
+; - PRINT USING's number, pu_sign to pu_buf (using.s), NO_BIG to PU_END,
 ;   while pu_number lays out one value (and pu_k between two, across no
 ;   FRMEVL).
+; - numout's own numbers, no_try to no_r (numout.s), PU_END to NO_END,
+;   while FOUT, num_list or pu_number makes a number's text.
 ; Why they never meet: a maths function reads and prints no number, and
-; FIN and FOUT run no maths function; LIST's num_list reads its digits
-; back with FIN only once they are in FOUTBUF. PRINT USING's number runs
-; FOUT and no_digits but no FIN and no maths function, and lies above
-; what they use (asserted in buffers.s). An error part-way (Overflow in
-; dialect 5 prints its words and goes on: fp_report prints no number)
-; abandons whatever was using the union.
+; FIN and FOUT run no maths function. PRINT USING's number runs FOUT and
+; no_digits but no FIN and no maths function. LIST's num_list (no_check)
+; reads its text back with FIN while numout's own are live: that FIN
+; uses at most LIST_FIN bytes of fin_b (numout.s works it out: 26, or
+; 33 in the D builds), below PU_END. The places are asserted (buffers.s,
+; using.s, numout.s). An error part-way (Overflow in dialect 5 prints
+; its words and goes on: fp_report prints no number) abandons whatever
+; was using the union.
 ;
 ; dfo_t (numout.s), D's digits while no_digits makes them, is also the
 ; cruncher's number (program.s crunch_num: cn_end, cn_code, cn_tmp,

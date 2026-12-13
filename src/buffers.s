@@ -8,11 +8,11 @@
 
 ; num_u — the number union (zeropage.s, "Unions in BUFFERS"): FIN's
 ; digits fin_b (float.s), numout's big number in its first NO_BIG bytes
-; (numout.s), the maths functions' numbers g_sv to M_B (mathfn.s), and
-; PRINT USING's number above NO_BIG (using.s).
-NUM_U_LEN = .max(BIGLEN, .max(MATH_LEN, PU_END))
+; (numout.s), the maths functions' numbers g_sv to M_B (mathfn.s),
+; PRINT USING's number above NO_BIG (using.s), and numout's own numbers
+; above that (PU_END to NO_END, numout.s).
+NUM_U_LEN = .max(.max(BIGLEN, MATH_LEN), .max(PU_END, NO_END))
 num_u:  .res    NUM_U_LEN
-.assert NUM_U_LEN = BIGLEN, warning, "num_u: something is now longer than fin_b"
 .assert PU_END - NO_BIG <= NUM_U_LEN - NO_BIG, error, "num_u: PRINT USING's number"
 .assert pu_sign >= fin_b + NO_BIG, error, "num_u: PRINT USING's number over numout's"
 
