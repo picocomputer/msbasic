@@ -453,14 +453,22 @@ DELETE:
         sbc     HIGHTR+1
         bcs     @fc
         jsr     CHKEND
+        lda     LOWTR                   ; the links after them change by
+        sec                             ; LOWTR - HIGHTR (ln_shift)
+        sbc     HIGHTR
+        sta     ln_dlo
+        lda     LOWTR+1
+        sbc     HIGHTR+1
+        sta     ln_dhi
+        stz     ln_hint+1               ; lines move: no hint (ln_find)
         lda     HIGHTR                  ; move the rest down over them
         sta     INDEX
         lda     HIGHTR+1
         sta     INDEX+1
         jsr     mem_down
-        jsr     setptrs_edit            ; clears variables, as an edit does
-        jsr     LE33D
-        jsr     close_raise
+        stz     EOLPNTR                 ; the links from LOWTR shifted,
+        jsr     ln_tail                 ; and variables cleared, as an
+        jsr     close_raise             ; edit does (program.s)
         jmp     RESTART
 @fc:    jmp     IQERR
 
@@ -468,11 +476,12 @@ DELETE:
 ; end of the copy. LOWTR is kept (DEST and INDEX move). X and Y changed.
 ; mem_move — the same up to the zero-page pointer at X (var.s's ERASE:
 ; STREND), which becomes the end of the copy. The copy goes up through
-; memory, so it may overlap as long as LOWTR <= INDEX. Whole pages go
+; memory, so it may overlap as long as DEST <= INDEX. Whole pages go
 ; by (zp),Y, about 2.5 times as fast as a byte loop that steps both
 ; pointers (line replace, DELETE, ERASE, and so MERGE and LOAD). The end
-; must not be below INDEX. Returns X = 0; no caller reads the flags (they
-; go on to setptrs_edit, or CHKMORE).
+; must not be below INDEX. Returns X = 0 and Z = 1 (FLAG: program.s's
+; ln_size passes that Z on to NUMBERED_LINE: the BEQ at @done is always
+; taken).
 mem_down:
         ldx     #VARTAB
 mem_move:
