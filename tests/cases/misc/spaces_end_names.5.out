@@ -15,7 +15,7 @@ Syntax error in 30
 Ok
  1  0  31 
 Ok
- 1  2  3 
+Syntax error in 50
 Ok
 50 FORI=1TO3:PRINTI;:NEXTI:PRINT
 Ok

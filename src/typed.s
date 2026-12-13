@@ -488,6 +488,11 @@ DELETE:
 ; ln_size passes that Z on to NUMBERED_LINE: the BEQ at @done is always
 ; taken).
 mem_down:
+.if DIALECT = 5
+        inc     var_busy                ; VARTAB moves: its heads are made
+                                        ; again by the CLEARC that ends the
+                                        ; edit (ln_tail; var.s)
+.endif
         ldx     #VARTAB
 mem_move:
         lda     LOWTR

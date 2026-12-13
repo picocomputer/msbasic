@@ -437,8 +437,11 @@ L2890:
         beq     L2896                   ; ":" or the end
         bcc     L2894                   ; digits kept as typed (GOTO's
         cmp     #LINCON                 ; Syntax error), or a line number
-        bne     L2895                   ; (C=1 here: A >= $3A > LINCON,
-                                        ; as EXECUTE_STATEMENT needs)
+        bne     L2895                   ; (C=1 here: A >= LINCON, as
+                                        ; EXECUTE_STATEMENT needs: a token
+                                        ; or a character is $3A up, and
+                                        ; dialect 5's NAMPFX $10, above
+                                        ; LINCON: defines.s)
 L2894:  jmp     GOTO
 L2895:
         jmp     EXECUTE_STATEMENT

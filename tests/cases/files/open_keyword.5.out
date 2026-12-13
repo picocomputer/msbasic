@@ -16,11 +16,13 @@ Illegal function call
 Ok
 LEN ON OUTPUT
 Ok
+Syntax error
 Ok
+Syntax error
 Ok
 RANDOM HOLDS AND
 Ok
-CRUNCHED APPEND HOLDS END
+Input past end
 Ok
 Syntax error
 Ok
@@ -44,14 +46,12 @@ Syntax error
 Ok
 Type mismatch
 Ok
-File not found
+File already open
 Ok
 10 OPEN "K.TXT" FOR APPEND AS #1:PRINT #1,"IN A PROGRAM":CLOSE #1
 20 OPEN "K.TXT" FOR INPUT AS #1
 30 IF EOF(1) THEN CLOSE 1:END
 40 LINE INPUT #1,A$:PRINT A$:GOTO 30
 Ok
-CRUNCHED
-APPEND HOLDS END
 IN A PROGRAM
 Ok

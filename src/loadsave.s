@@ -38,6 +38,9 @@ SAVE:
         cmp     #','
         bne     @syn
         jsr     CHRGET
+.if DIALECT = 5
+        jsr     name_step               ; A is a name in dialect 5 (var.s)
+.endif
         cmp     #'A'
         bne     @syn
         jsr     CHRGET
@@ -184,6 +187,9 @@ lsav_load:
         cmp     #','
         bne     lsav_syn
         jsr     CHRGET
+.if DIALECT = 5
+        jsr     name_step               ; R is a name in dialect 5 (var.s)
+.endif
         cmp     #'R'
         bne     lsav_syn
         jsr     CHRGET

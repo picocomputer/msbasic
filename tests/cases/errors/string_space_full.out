@@ -7,7 +7,7 @@ OK
  5 -1.5 -1 
 OK
 5 N$="FULL.BAS"
-10 DIM Q(INT((FRE(0)-12)/4)):A$="":A$=STRING$(20,"X")
+10 DIM Q(INT((FRE(0)-13)/4)):A$="":A$=STRING$(20,"X")
 OK
 OK
 ?OUT OF STRING SPACE ERROR
@@ -18,5 +18,5 @@ OK
 OK
 OK
 5 N$="FULL.BAS"
-10 DIM Q(INT((FRE(0)-12)/4)):A$="":A$=STRING$(20,"X")
+10 DIM Q(INT((FRE(0)-13)/4)):A$="":A$=STRING$(20,"X")
 OK

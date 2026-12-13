@@ -187,6 +187,16 @@ inp_check:
         lda     #>(INBUF-1)
         sta     INPTR+1
 @var:   jsr     CHRGOT                  ; the variable: its kind, then
+.if DIALECT = 5
+        cmp     #NAMPFX                 ; past it (PTRGET's own reader,
+        bne     @to_syn                 ; var.s)
+        jsr     name_scan               ; X: its type, 0 to 3
+        pha
+        lda     inp_fm,x
+        tax
+        pla
+        bra     @paren
+.else
         jsr     ISLETC                  ; past it
         bcc     @to_syn
         and     #$1F                    ; Y: the first letter, for the
@@ -222,6 +232,7 @@ inp_check:
         jsr     CHRGET                  ; past the suffix
         bra     @paren
 @def:   jsr     CHRGOT
+.endif
 @paren: cmp     #'('
         beq     :+
         cmp     #'['            ; brackets as subscripts (PTRGET)
@@ -334,6 +345,9 @@ inp_check:
         jmp     RESPERR
 @syn:   jmp     SYNERR
 @kind:  .byte   0
+.if DIALECT = 5
+inp_fm: .byte   FM_SNG, FM_DBL, FM_ODD, $FF     ; by name_scan's type
+.endif
 
 ; ----------------------------------------------------------------------------
 ; "READ" STATEMENT

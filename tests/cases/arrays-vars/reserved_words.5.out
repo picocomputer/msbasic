@@ -4,16 +4,13 @@ Syntax error
 Ok
 Syntax error
 Ok
-Syntax error
+ 0 
 Ok
-Syntax error
 Ok
-Syntax error
 Ok
-Syntax error
 Ok
 10 ATOM=1
 20 PRINT "NOT REACHED"
 Ok
-Syntax error in 10
+NOT REACHED
 Ok
