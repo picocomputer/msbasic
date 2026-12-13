@@ -1761,9 +1761,6 @@ L25D1:
 L25E8:
         ldx     LSTATE
         bmi     L25CE                   ; a remark: as typed
-.if DIALECT = 5
-        jsr     lst_space               ; X = LSTATE again
-.endif
         cmp     #'"'
         bne     @nq
         pha
@@ -1774,13 +1771,6 @@ L25E8:
         bra     L25CE
 @nq:    cpx     #$40
         bcs     L25CE                   ; in a string
-.if DIALECT = 5
-        cmp     #NAMPFX                 ; a name: its prefix and bucket
-        bne     :+                      ; print nothing, its letters
-        iny                             ; follow as typed
-        bra     L25D1
-:
-.endif
         cmp     #OCTCON
         bcc     :+
         cmp     #CON_LAST+1
@@ -1816,15 +1806,17 @@ L25E8:
         lda     (LOWTRX),y
 :       sty     FORPNT
 .if DIALECT = 5
-        jsr     lst_tok
+        jsr     lst_tok                 ; the keyword, as LIST shows it
+        ldy     FORPNT
+        bra     L25D1
 .else
         jsr     token_name
-.endif
 @name:  lda     (INDEX)
         bmi     L25CA                   ; the last letter
         jsr     OUTDO
         jsr     o4_incidx
         bra     @name
+.endif
 
 ; list_num — list_line's number in binary, code A at (LOWTRX),Y, as
 ; GW-BASIC's LIST shows it (GWLIST.ASM, NUMLIN): a line number or an
@@ -1833,6 +1825,13 @@ L25E8:
 ; that read back as exactly the same number and type, and the "!" or "#"
 ; it needs for that (num_list: 100!, 3.141593, 1.5#, 1D+16).
 list_num:
+.if DIALECT = 5
+        cmp     #NAMPFX                 ; a name: its prefix and bucket
+        bne     :+                      ; print nothing, its letters
+        iny                             ; follow as typed
+        jmp     L25D1
+:
+.endif
 .if DOUBLES
         ldx     #VT_DBL
         cmp     #DBLCON
@@ -1927,15 +1926,23 @@ list_num:
 ; comes before what follows if that starts with a letter, a digit, "."
 ; or such a keyword. ?A lists as PRINT A, which reads back the same
 ; (PRINTA would be a name); IF A THEN?B as IF A THEN PRINT B.
-; lst_tok — token_name (A the token, C=1 a function), then LSTATE =
-; LS_SPACE (1) if this keyword wants the space. X lost.
+; lst_tok — list_line's keyword: A the token, C=1 a function, its last
+; byte at (LOWTRX),FORPNT. Its name is printed, then a space if what
+; follows wants one (lst_word) and this keyword gives one. X and Y lost.
 lst_tok:
         tax                             ; X: the token, 0 for a function
         bcc     :+                      ; (TAX keeps C for token_name)
         ldx     #0
 :       jsr     token_name              ; (X kept)
         lda     LSTATE
-        bne     @rts                    ; DATA's items, a remark
+        bne     @rts                    ; DATA's items, a remark: no space
+        ldy     FORPNT                  ; what follows it
+        iny
+        lda     (LOWTRX),y
+        cmp     #' '                    ; (most often a space: at once)
+        beq     @rts
+        jsr     lst_word
+        bcc     @rts
         cpx     #TOKEN_FN
         beq     @rts
         cpx     #TOKEN_TAB
@@ -1945,39 +1952,52 @@ lst_tok:
         lda     (INDEX)
         jsr     ISLETC
         bcc     @rts
-        inc     LSTATE                  ; LS_SPACE (1)
-@rts:   rts
-
-; lst_space — X = LSTATE, the byte A at (LOWTRX),Y not in a remark. If
-; LS_SPACE: LSTATE back to 0 (tokens), and a space now if A starts with
-; a letter, a digit or ".": a name's prefix or a number's code (below
-; $20), such a character, or a keyword whose name starts with a letter.
-; Returns X = LSTATE; A and Y kept.
-lst_space:
-        dex
-        bne     @x
-        stx     LSTATE
-        pha
-        phy
-        cmp     #$20
-        bcc     @sp
-        cmp     #$80
-        bcc     @ch
-        cmp     #$FF                    ; C=1: a function, its token
-        bcc     :+                      ; follows
-        iny
-        lda     (LOWTRX),y
-:       jsr     token_name
-        lda     (INDEX)
-        and     #$7F                    ; (a one-letter name's bit 7)
-@ch:    jsr     is_namech               ; (var.s)
-        bcc     @no
-@sp:    lda     #' '
+        inc     LSTATE                  ; LS_SPACE: the space, below
+@rts:
+@name:  lda     (INDEX)                 ; the name, its last letter with
+        bmi     @last                   ; bit 7 set
         jsr     OUTDO
-@no:    ply
-        pla
-@x:     ldx     LSTATE
+        jsr     o4_incidx
+        bra     @name
+@last:  and     #$7F
+        jsr     OUTDO
+        ldx     LSTATE
+        dex
+        bne     :+
+        stx     LSTATE                  ; tokens again
+        lda     #' '
+        jmp     OUTDO
+:       rts
+LS_SPACE        := 1                    ; LSTATE: a keyword wants a space
+
+; lst_word — C=1 when A, a byte of the text outside strings and remarks,
+; starts with a letter, a digit or ".": below $20 but not 0 (a name's
+; prefix, a number's code), such a character, a function ($FF), or a
+; one-byte token whose name starts
+; with a letter (all but ' + - * / ^ \ > = <, the ranges the cruncher's
+; @sttok knows). A, X, Y kept.
+lst_word:
+        cmp     #$20
+        bcs     :+
+        cmp     #1                      ; C=1 but at the line's end (0)
         rts
+:       cmp     #$80
+        jcc     is_namech               ; (var.s)
+        cmp     #TOKEN_SQUOTE
+        beq     @no
+        cmp     #TOKEN_PLUS
+        bcc     @yes
+        cmp     #TOKEN_PLUS+5
+        bcc     @no
+        cmp     #TOKEN_BACKSLASH
+        bcc     @yes
+        cmp     #TOKEN_LESS+1           ; C=1: past them
+        rts
+@yes:   sec
+        rts
+@no:    clc
+        rts
+
 .endif
 
 ; ----------------------------------------------------------------------------

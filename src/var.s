@@ -968,7 +968,8 @@ var_fix:
         rts
 
 ; ----------------------------------------------------------------------------
-; var_clear — no variables: the 32 heads at VARTAB empty, ARYTAB and
+; var_clear — no variables: the 32 heads at VARTAB empty (their high
+; bytes 0; done twice for each line entered, so half the stores), ARYTAB and
 ; STREND past them, the table not busy. CLEARC (RUN, CLEAR, NEW, LOAD,
 ; every program edit) and prog_empty. The 64 bytes are free memory, as
 ; variables are: NUMBERED_LINE's room test keeps them below FRETOP.
@@ -977,9 +978,10 @@ var_fix:
 var_clear:
         inc     var_busy        ; (ARYTAB and STREND change a byte at a
         lda     #0              ; time: a reset here clears them again)
-        ldy     #VAR_HEADS-1
-:       sta     (VARTAB),y
-        dey
+        ldy     #VAR_HEADS-1    ; each head's high byte: 0 ends a chain,
+:       sta     (VARTAB),y      ; and no reader looks at the low byte
+        dey                     ; then (var_find, var_fix, ent_link,
+        dey                     ; ERASE's unlink)
         bpl     :-
         lda     VARTAB
         clc
