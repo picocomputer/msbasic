@@ -23,6 +23,19 @@ results. WORD-SEARCH-PUZZLE is loaded from a file rather than typed: its
 string literals hold lower case, which typing in dialect 4 would force to
 upper case.
 
+SUPERSTARTREK is Super Star Trek from *BASIC Computer Games*, with ten lines
+given the spaces GW-BASIC's reader needs (a keyword run into a name, such as
+`TOQ1`) and line 260's `REM CLEAR 600` made a plain `CLEAR`. It plays every
+command and every library-computer option, resigns, answers AYE so the game
+restarts through line 260's CLEAR, and plays a second game. It types its own
+seed, chosen per dialect so the first quadrant holds Klingons:
+`X=RND(-11)` in dialect 4 and `X=RND(-3)` in dialect 5, each with its own
+replies. The dialect 5 run matches real GW-BASIC 3.23 given the same seed and
+replies, apart from one number GW prints as .8499999 where we print .85 (the
+same single; ours rounds to 7 digits). GW's CLEAR also sets RND back to its
+start, which ours never does, so the GW check seeds the second game to the
+point our sequence has reached.
+
 Written for this suite, not from a book: CRUNCHED (a Commodore-style listing
 typed with no spaces and `?` for PRINT), LOWERCASE (a listing typed in lower
 case with caps mode on), TYPO-FIX (a listing with typing mistakes found by RUN
