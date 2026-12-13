@@ -1,5 +1,5 @@
 wait "Ok\r\n"
-type "10 X=RND(-16300056):X=RND:RANDOMIZE:PRINT RND\r20 PRINT \"DONE\"\rRUN\r"
+type "10 RANDOMIZE:PRINT RND\r20 PRINT \"DONE\"\rRUN\r"
 run 10
 wait "Random number seed (-32768 to 32767)"
 key c+ctrl

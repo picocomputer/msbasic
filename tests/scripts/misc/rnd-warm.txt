@@ -1,0 +1,19 @@
+# RANDOMIZE n and RND(-n) set RND's whole state from n alone (decision
+# "RANDOMIZE n sets the whole seed"), so they give the same numbers after
+# a warm start (sys stop, sys run) as before it, even when the reset
+# lands while RND is stepping the state.
+wait "Ok\r\n"
+type "RANDOMIZE 42:PRINT RND;RND:X=RND(-42):PRINT RND;RND\r"
+wait " 7.170653E-02  .2811994 \r\n"
+wait " 6.076777E-02  .2435811 \r\n"
+wait "Ok\r\n"
+type "10 X=RND:GOTO 10\r"
+type "RUN\r"
+run 3
+sys stop
+sys run
+wait "Ok\r\n"
+type "RANDOMIZE 42:PRINT RND;RND:X=RND(-42):PRINT RND;RND\r"
+wait " 7.170653E-02  .2811994 \r\n"
+wait " 6.076777E-02  .2435811 \r\n"
+wait "Ok\r\n"

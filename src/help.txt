@@ -15,7 +15,8 @@ Key changes and notes:
   Dialect 5 reads keywords as GW-BASIC: FORI=1TO9 holds the name FORI.
   Its names keep 40 characters; dialect 4's keep 2, and FORI=1TO9 runs.
   RND is seeded with hardware entropy once, at cold-start; RUN does
-  not set it back. RND(-n) starts a repeatable sequence.
+  not set it back. RND(-n) and RANDOMIZE n start a repeatable
+  sequence.
   TIMER is seconds since midnight; TIMER(.001) milliseconds since RUN.
 
 Launch arguments:

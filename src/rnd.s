@@ -92,17 +92,19 @@ rnd_below1:
 ;   top bit set (so RND(-1) and RND(-.5) are the same), then the next.
 ; Checked digit for digit against GW-BASIC 3.23.
 ;
-; RANDOMIZE takes a 16-bit N. It keeps only X's low byte, steps once,
-; then adds N*&H43FD00 (the model PC-BASIC worked out, which GW-BASIC
-; 3.23 matches). So two RANDOMIZE 5 in a row give different numbers,
-; as in GW-BASIC, and the numbers depend on X's low byte.
+; RANDOMIZE takes a 16-bit N and sets all of X from N alone: X = $000052,
+; one step, then + N*&H43FD00 (the model PC-BASIC worked out, which
+; GW-BASIC 3.23 matches). $52 is X's low byte in GW-BASIC after a RUN
+; (&H4FC752), so RANDOMIZE N gives GW-BASIC's numbers for N there.
+; GW-BASIC keeps X's low byte as RND has stepped it instead, so there
+; two RANDOMIZE 5 in a row differ; here they give the same numbers
+; (decision "RANDOMIZE n sets the whole seed").
 ;
-; X is seeded from the OS once, at start-up (init.s), and nothing sets it
-; back: RUN, CLEAR, NEW, LOAD and a line typed leave it where it is
-; (decision "RND seeding is once, at start-up"; GW-BASIC sets it back to
-; &H4FC752 there, which this does not copy). So RANDOMIZE N gives
-; GW-BASIC's numbers only from X's low byte as GW-BASIC has it after a
-; RUN, $52 (X=RND(-16300056):X=RND leaves X at &H4FC752).
+; X is set by exactly three things: the OS, once, at start-up (init.s),
+; RND(-n) and RANDOMIZE; RND steps it. RUN, CLEAR, NEW, LOAD, a line
+; typed and a warm start leave it where it is (decision "RND seeding is
+; once, at start-up"; GW-BASIC sets it back to &H4FC752 at RUN, which
+; this does not copy).
 
 RND_FN:
         cmp     #'('
@@ -220,7 +222,9 @@ RANDOMIZE:
         ldy     FAC_LAST-1
 @seed:  pha                             ; N
         phy
-        stz     RNDSEED+1               ; X's low byte, stepped
+        lda     #$52                    ; X = $000052, then stepped
+        sta     RNDSEED
+        stz     RNDSEED+1
         stz     RNDSEED+2
         jsr     rnd_step
         ply
