@@ -20,3 +20,19 @@ Syntax error
 Ok
 Type mismatch
 Ok
+Ok
+Illegal function call in 10
+Ok
+Overflow in 20
+Ok
+ 0 
+Syntax error in 40
+Ok
+Syntax error in 40
+Ok
+Type mismatch in 50
+Ok
+Ok
+A STRING ADDRESS IS A TYPE MISMATCH
+Type mismatch
+Ok

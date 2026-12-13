@@ -15,3 +15,77 @@ Ok
 SUB RESUMED
 END
 Ok
+Ok
+MAIN
+SUB PART 1
+Ok
+SUB PART 2
+ 1  2 
+Ok
+ 3 
+BACK IN MAIN
+Ok
+SUB PART 1
+Ok
+Ok
+30 N=N+1:PRINT "TWO";N:IF N<3 THEN CONT
+Ok
+ONE
+Break in 20
+Ok
+TWO 1 
+TWO 2 
+TWO 3 
+THREE
+Ok
+ONE
+Break in 20
+Ok
+TWO 1 
+TWO 2 
+TWO 3 
+THREE
+Ok
+ONE
+Break in 20
+Ok
+TWO 1 
+TWO 2 
+TWO 3 
+THREE
+Ok
+ONE
+Can't continue in 10
+Ok
+ONE
+Break in 20
+Ok
+X
+TWO 1 
+TWO 2 
+TWO 3 
+THREE
+Ok
+Ok
+Can't continue
+Ok
+RAN
+Ok
+Ok
+Ok
+Break in 10
+Ok
+Can't continue
+Ok
+Ok
+Missing operand in 10
+Ok
+Missing operand in 10
+Ok
+Ok
+Break in 10
+Ok
+Missing operand
+Ok
+RESUMED
+Ok

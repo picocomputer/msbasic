@@ -6,3 +6,19 @@ B$=STR$(-3.5):C$=B$+"":PRINT 123:PRINT "[";B$;"][";C$;"]"
 20 PRINT 1/0
 RUN
 PRINT "[";D$;"]"
+NEW
+PRINT STR$(12)+STR$(34)
+A$=STR$(1):B$=STR$(2):PRINT A$;B$
+PRINT STR$(5);STR$(6)
+C$=STR$(7)+"X":PRINT C$
+D$=STR$(8):PRINT D$:E$=STR$(9):PRINT D$;E$
+NEW
+10 S$=""
+20 FOR I=1 TO 5:S$=S$+STR$(I):NEXT
+30 PRINT "[";S$;"]";LEN(S$)
+40 T$=STR$(3.1415):U$=LEFT$(T$,5)
+50 PRINT T$,U$
+60 PRINT LEN(STR$(3.157))
+70 PRINT "[";MID$(STR$(-12.5),2);"]"
+80 PRINT VAL(STR$(-1E-5))
+RUN
