@@ -566,8 +566,14 @@ L2D36:                          ; a number the cruncher kept as typed: the
 .endif
 L2D39:
         beq     MOERR           ; the statement ends where an operand
-        jsr     ISLETC          ; should be (GW-BASIC's MOERR)
+.if DIALECT = 5                 ; should be (GW-BASIC's MOERR)
+        cmp     #NAMPFX         ; a name (a raw letter is none: on to
+        jeq     FRM_VARIABLE    ; PARCHK's Syntax error). Before L2D7C,
+                                ; whose code range holds NAMPFX.
+.else
+        jsr     ISLETC
         jcs     FRM_VARIABLE
+.endif
         cmp     #$2E
         beq     L2D36
         cmp     #'&'            ; &H, &O, & constants

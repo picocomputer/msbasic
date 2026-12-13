@@ -101,6 +101,22 @@ DIGCON              := $11      ; $11 to $1A: 0 to 9
 INTCON              := $1C
 SNGCON              := $1D
 DBLCON              := $1F      ; the D builds: a double, its 8 bytes
+.if DIALECT = 5
+; Dialect 5: every name in a line (a variable, an array, an FN name) is
+; NAMPFX, then its bucket byte, then its characters as typed, upper case
+; (decisions "Hash stored in the program text", "Names in program text:
+; prefix, bucket, name"): `10 A=1` holds $10, 1, "A", the = token, $12.
+; The bucket byte's bits 0-4 are the name's bucket in the variable table
+; (var.s): the sum of its characters, suffix left out, AND $1F; bits 5-7
+; are spare, written 0, and every reader masks them off. Only the
+; cruncher (program.s) works a bucket out; nothing does while a program
+; runs. The byte may be anything from 0 to $1F, so whatever walks the
+; text steps over it: NAMPFX lies between OCTCON and CON_LAST, and its
+; cn_size is 1 (program.s cn_skip). NAMPFX is above LINCON (flow2.s's
+; IF clause counts on it) and is no line end, colon or quote.
+NAMPFX              := $10
+NAMLEN              := 40       ; a name's most characters (GW-BASIC's)
+.endif
 .if DOUBLES
 CON_LAST            := DBLCON   ; the last code
 .else
@@ -121,9 +137,15 @@ BYTES_VAL           := BYTES_DBL    ; the most a value takes
 .else
 BYTES_VAL           := BYTES_FP
 .endif
+.if DIALECT = 4
 BYTES_PER_VARIABLE  := BYTES_FP + 2 ; a simple variable: its name and
                                     ; value (a double's: 4 bytes more)
 FN_ENTRY            := BYTES_VAL + 3 ; an FN parameter on the stack (misc2.s)
+.else
+FN_ENTRY            := BYTES_VAL + 4 ; an FN parameter on the stack (misc2.s):
+                                    ; a link, the name's place, its key
+VAR_HEADS           := 64           ; the 32 bucket heads at VARTAB (var.s)
+.endif
 
 ; The types. VALTYP holds an expression's: $FF a string, 0 a single,
 ; VT_DBL a double (the D builds), VT_INT an integer (decision "Integers
@@ -132,9 +154,9 @@ FN_ENTRY            := BYTES_VAL + 3 ; an FN parameter on the stack (misc2.s)
 ; FRMTYP and the places that take an integer see VT_INT: FRMEVL makes it
 ; a single (FRCFLT) before it returns (eval.s). PTRGET leaves a
 ; variable's type in VALTYP ($FF a string) and VALTYP+1: $80 an integer,
-; VN_DBL a double, 0 a single. A name's bytes show its type (var.s): an
-; integer has bit 7 set in both, a string in the second, a double VN_DBL
-; in the first.
+; VN_DBL a double, 0 a single. Dialect 4: a name's bytes show its type
+; (var.s): an integer has bit 7 set in both, a string in the second, a
+; double VN_DBL in the first. Dialect 5: an entry's key does (var.s).
 VT_DBL              := $40
 VT_INT              := $20
 VN_DBL              := $20

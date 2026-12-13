@@ -230,6 +230,13 @@ L333D:
 L3346:
         ldx     FNSTK           ; FN calls' string arguments and
         beq     @fndone         ; parameters, on the stack (misc2.s)
+.if DIALECT = 5
+@fn:    lda     $0104,x         ; the key: $C0 up, a string
+        cmp     #$C0
+        bcc     @next
+        txa                     ; its value at $0105,X
+        adc     #$04            ; (C=1 from the CMP)
+.else
 @fn:    lda     $0102,x         ; the name
         bmi     @next           ; an integer
         lda     $0103,x
@@ -237,6 +244,7 @@ L3346:
         txa
         clc
         adc     #$04
+.endif
         sta     INDEX
         lda     #>STACK
         sta     INDEX+1
@@ -248,6 +256,53 @@ L3346:
         tax
         bne     @fn
 @fndone:
+.if DIALECT = 5
+        ; Dialect 5's simple variables and FN entries (var.s), after the
+        ; heads; each entry's size from its key. A string variable's
+        ; descriptor is at var_end; an FN entry's value is no string.
+        lda     VARTAB
+        clc
+        adc     #VAR_HEADS
+        sta     INDEX
+        lda     VARTAB+1
+        adc     #0
+        sta     INDEX+1
+        tax
+        lda     INDEX
+L3352:
+        cpx     ARYTAB+1
+        bne     L335A
+        cmp     ARYTAB
+        beq     L335F
+L335A:
+        ldy     #2
+        lda     (INDEX),y       ; the key
+        pha
+        and     #$3F            ; var_end: 3 + its length
+        clc
+        adc     #3
+        tay
+        pla
+        pha
+        jsr     val_size        ; (Y kept)
+        sty     DSCLEN
+        clc
+        adc     DSCLEN
+        sta     DSCLEN          ; the entry's size
+        pla
+        cmp     #$C0
+        bcc     :+              ; not a string
+        ldy     #3
+        lda     (INDEX),y
+        bmi     :+              ; an FN's name ($80 in its first letter)
+        lda     DSCLEN          ; Y: var_end, the size less the
+        sbc     #3              ; descriptor's 3 (C=1 from the CMP)
+        tay
+        jsr     CHECK_VARIABLE
+        beq     L3352           ; (always: CHECK_BUMP's Z=1)
+:       jsr     CHECK_BUMP
+        beq     L3352           ; (always)
+.else
         lda     #BYTES_PER_VARIABLE
         sta     DSCLEN
         lda     VARTAB
@@ -267,6 +322,7 @@ L335A:
 .endif
         jsr     CHECK_SIMPLE_VARIABLE
         beq     L3352
+.endif
 L335F:
         sta     HIGHDS
         stx     HIGHDS+1
@@ -284,6 +340,43 @@ L336B:
 L3376:
         sta     INDEX
         stx     INDEX+1
+.if DIALECT = 5
+        ; Dialect 5's array entry (var.s, array.s): its size at var_end,
+        ; from its start; a string array's key is $C0 up; its number of
+        ; dimensions at var_end+2, its elements after the dimensions.
+        ; FLAG: C=0 here, from L336B's compares (an entry is below
+        ; STREND), for the ADCs (var_end is 43 at most: no carry).
+        ldy     #$02
+        lda     (INDEX),y       ; the key
+        pha
+        and     #$3F
+        adc     #$03
+        tay
+        lda     (INDEX),y
+        adc     HIGHDS          ; HIGHDS: the next entry
+        sta     HIGHDS
+        iny
+        lda     (INDEX),y
+        adc     HIGHDS+1
+        sta     HIGHDS+1
+        pla
+        cmp     #$C0
+        bcc     L3367           ; not a string array
+        iny
+        lda     (INDEX),y       ; the dimensions
+        tax
+:       iny
+        iny
+        dex
+        bne     :-
+        tya                     ; the elements, past the last one
+        sec
+        adc     INDEX
+        sta     INDEX
+        bcc     :+
+        inc     INDEX+1
+:       ldy     #$00
+.else
         ldy     #$00
         lda     (INDEX),y
         tax
@@ -311,6 +404,7 @@ L3376:
         sta     INDEX
         bcc     L33A7
         inc     INDEX+1
+.endif
 L33A7:
         ldx     INDEX+1
 L33A9:
@@ -325,6 +419,7 @@ L33B1:
 ; ----------------------------------------------------------------------------
 ; PROCESS A SIMPLE VARIABLE
 ; ----------------------------------------------------------------------------
+.if DIALECT = 4
 CHECK_SIMPLE_VARIABLE:
         lda     (INDEX),y
         bmi     CHECK_BUMP
@@ -332,6 +427,7 @@ CHECK_SIMPLE_VARIABLE:
         lda     (INDEX),y
         bpl     CHECK_BUMP
         iny
+.endif
 
 ; ----------------------------------------------------------------------------
 ; IF STRING IS NOT EMPTY, CHECK IF IT IS HIGHEST
@@ -364,8 +460,14 @@ L33DF:
         ldx     INDEX+1
         sta     FNCNAM
         stx     FNCNAM+1
+.if DIALECT = 5
+        dey                     ; Z52: the descriptor's offset at INDEX
+        dey                     ; (Y is 2 past it); dialect 5's variables
+        sty     Z52             ; have it at var_end, which varies
+.else
         lda     DSCLEN
         sta     Z52
+.endif
 
 ; ----------------------------------------------------------------------------
 ; ADD (DSCLEN) TO PNTR IN INDEX
@@ -393,11 +495,16 @@ MOVE_HIGHEST_STRING_TO_TOP:
         lda     FNCNAM+1    ; GC bugfix
         ora     FNCNAM
         beq     L33FA
-        lda     Z52
-        and     #$04
-        lsr     a
+.if DIALECT = 5
+        ldy     Z52
+        clc
+.else
+        lda     Z52             ; 6, a variable's step: the descriptor is
+        and     #$04            ; at 2; 3, the others': at 0
+        lsr     a               ; (FLAG: C=0 for the ADC)
         tay
         sta     Z52
+.endif
         lda     (FNCNAM),y
         adc     LOWTR
         sta     HIGHTR

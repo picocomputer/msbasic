@@ -6,7 +6,13 @@
 NXDIM:
         jsr     CHKCOM
 DIM:
+.if DIALECT = 5
+        ldx     #$40            ; DIMFLG: bit 6, the subscripts are the
+                                ; sizes (array.s; dialect 4's is the
+                                ; letter, which has bit 6 set)
+.else
         tax
+.endif
         jsr     PTRGET2
         jsr     CHRGOT
         bne     NXDIM
@@ -25,8 +31,187 @@ DIM:
 ;        ELSE = 0
 ;
 ;    SUBFLG -- = $00
-;        = $40 IF CALLED FROM "GETARYPT"
+;        = $80 NO ARRAYS (FOR, DEF's parameters)
+;        = $C0 AN FN NAME (FNC)
+;        = $01 THE NAME ONLY (ERASE, AN FN CALL'S PARAMETERS)
 ; ----------------------------------------------------------------------------
+.if DIALECT = 5
+; Dialect 5 (decisions "Variable storage: a chained hash table, no legacy
+; layout", "Hash stored in the program text"): names up to 40
+; characters, kept in the program text as NAMPFX, the bucket byte and
+; the characters (defines.s). The table lies from VARTAB:
+;
+;   VARTAB .. +63      the 32 bucket heads, 2 bytes each
+;   VARTAB+64 .. ARYTAB  simple variables and FN entries (they never
+;                      move while the table lives)
+;   ARYTAB .. STREND   arrays (they move up when a simple variable is
+;                      made, down when one is ERASEd)
+;
+; Each bucket is a chain, newest first: a head, or an entry's first 2
+; bytes, holds the next entry's address; a high byte of 0 ends it (no
+; entry is in zero page). Simple variables, arrays and FN entries share
+; the 32 chains. An entry:
+;
+;   [link lo][link hi][key][c1 OR kind][c2..cL][value]
+;
+; key: the type in bits 7-6 (00 single, 01 double, 10 integer, 11
+; string) and the length L, 1 to 40, in bits 5-0. kind: 0 a variable,
+; $20 an array, $80 an FN name, so A, A() and FNA never match. The value
+; starts at var_end = 3 + L: a single's 4 bytes, a double's 8, an
+; integer's 2, a string's descriptor (3); an FN entry's value holds the
+; DEF's text pointer in its first 2 bytes (0 until DEF runs); an array's
+; is its size (2 bytes, from the entry's start to the next entry), its
+; number of dimensions, the dimensions (2 bytes each, high first) and
+; the elements (array.s).
+; ----------------------------------------------------------------------------
+; name_scan — the name at TXTPTR (its NAMPFX): VARNAM 1 byte before it;
+; var_end, var_key; VALTYP and VALTYP+1 as PTRGET leaves them; X = the
+; type, 0 single, 1 double, 2 integer, 3 string; TXTPTR past the name and
+; any suffix, then CHRGOT (A and the flags its). A name longer than 40
+; characters is a Syntax error (GW-BASIC's NAMLEN, BIPTRG.ASM 124-127).
+; The type: the suffix (! $ %, and # in the D builds), else the default
+; the DEF table holds for the first letter (DEFINT, DEFSNG, DEFSTR,
+; DEFDBL; the Altair 4.0 manual and GW-BASIC). The suffix is not part of
+; the name: TOTAL and TOTAL% are two variables, one after DEFINT T.
+; PTRGET and INPUT's first pass (input.s inp_check) use it.
+; ----------------------------------------------------------------------------
+name_scan:
+        lda     TXTPTR
+        sec
+        sbc     #1
+        sta     VARNAM
+        lda     TXTPTR+1
+        sbc     #0
+        sta     VARNAM+1
+        ldy     #3
+:       lda     (VARNAM),y
+        jsr     is_namech
+        bcc     :+
+        iny
+        bra     :-
+:       cpy     #3+NAMLEN+1
+        bcs     SYNERR3
+        sty     var_end
+        jsr     sfx_idx
+        bcc     @def
+        iny                     ; past the suffix
+        bra     @typed
+@def:   phy
+        ldy     #3
+        lda     (VARNAM),y
+        tay
+        lda     DEFTBL-'A',y    ; '$', '%', '#' or 0
+        ply
+        jsr     sfx_idx
+        bcs     @typed
+        ldx     #0              ; 0: single
+@typed: stz     VALTYP
+        cpx     #3
+        bne     :+
+        dec     VALTYP          ; $FF: a string
+:       lda     vt1_tab,x
+        sta     VALTYP+1
+        lda     var_end         ; the key: the type in bits 7-6, the
+        clc                     ; length
+        adc     key3_tab,x
+        sta     var_key
+        tya                     ; TXTPTR past it all
+        clc
+        adc     VARNAM
+        sta     TXTPTR
+        lda     VARNAM+1
+        adc     #0
+        sta     TXTPTR+1
+        jmp     CHRGOT          ; (X kept)
+SYNERR3:
+        jmp     SYNERR
+
+; sfx_idx — X = 0 to 3 and C=1 when A is the suffix of that type (sfx_tab),
+; else C=0. Y kept.
+sfx_idx:
+        ldx     #3
+:       cmp     sfx_tab,x
+        beq     :+              ; (C=1)
+        dex
+        bpl     :-
+        clc
+:       rts
+; By the type: the suffix ('A' for none: no letter follows a name, and
+; the DEF table holds none), VALTYP+1, and the key's type bits less 3.
+sfx_tab:
+.if DOUBLES
+        .byte   "!#%$"
+.else
+        .byte   "!A%$"
+.endif
+vt1_tab:        .byte   0, VN_DBL, $80, 0
+key3_tab:       .byte   <-3, $40-3, $80-3, $C0-3
+
+PTRGET:
+        ldx     #$00
+        jsr     CHRGOT
+PTRGET2:
+        stx     DIMFLG
+PTRGET3:
+        jsr     CHRGOT
+        cmp     #NAMPFX         ; a raw letter is no name (as in "AS K":
+        bne     SYNERR3         ; file.s match_word)
+        jsr     name_scan       ; A: the byte after it, as CHRGOT
+        ldy     SUBFLG          ; FOR and FN names have no arrays
+        bne     o3_sub
+        ; A subscript opens with ( or [: "Brackets are interchangable
+        ; with parentheses as delimiters for array subscripts" (Altair
+        ; 4.0 manual, special characters); GW-BASIC's PTRGET takes
+        ; either (BIPTRG.ASM 181) and either closer (407).
+        cmp     #'('
+        beq     :+
+        cmp     #'['
+        bne     L2F05
+:       jmp     ARRAY
+o3_sub: dey                     ; ERASE (SUBFLG 1) wants the name only:
+        beq     L2F3C           ; A the character after it, as before
+L2F05:
+        lda     SUBFLG          ; $C0: an FN name, kind $80; else 0
+        stz     SUBFLG
+        asl     a
+        and     #$80
+        sta     var_kind
+        bne     L2F05V          ; an FN name is no parameter
+        ; The running FN call's parameters come first, and only its own:
+        ; GW-BASIC's PTRGET searches PARM1 (BIPTRG.ASM 188-196). They
+        ; are entries on the stack (misc2.s), never in the table, so a
+        ; call creates no variable and moves no array. An entry: its link
+        ; at $0101,X, the place of its name in the DEF line as VARNAM is
+        ; (DEF is refused in direct mode, so the line stays put during a
+        ; call), its key, then its value at $0105,X.
+        ldy     fn_cur
+        beq     L2F05V
+        ldx     fn_blk
+@parm:  lda     $0104,x
+        cmp     var_key
+        bne     @pnext
+        lda     $0102,x
+        sta     LOWTR
+        lda     $0103,x
+        sta     LOWTR+1
+        phy
+        jsr     var_cmp
+        beq     fn_phit
+        ply
+@pnext: txa
+        clc
+        adc     #FN_ENTRY
+        tax
+        dey
+        bne     @parm
+L2F05V:
+        jsr     var_find
+        bcc     NAMENOTFOUND    ; (at PTRGET's own stack depth)
+        jmp     SET_VARPNT_AND_YA
+fn_phit: ply
+        jmp     fn_param
+
+.else
 PTRGET:
         ldx     #$00
         jsr     CHRGOT
@@ -197,6 +382,22 @@ L2F29:
         bcc     L2F11
         inx
         bne     L2F0F
+.endif
+
+.if DIALECT = 5
+; is_namech — C=1 when A is a name's character: an upper-case letter, a
+; digit or "." (GW-BASIC's names, BIPTRG.ASM 88-127). A, X, Y kept. The
+; cruncher (program.s) uses it too.
+is_namech:
+        cmp     #'.'
+        beq     @yes
+        cmp     #'0'
+        bcc     @rts
+        cmp     #'9'+1
+        bcs     ISLETC          ; (just below)
+@yes:   sec
+@rts:   rts
+.endif
 
 ; ----------------------------------------------------------------------------
 ; CHECK IF (A) IS ASCII LETTER A-Z
@@ -236,6 +437,54 @@ LD015:
 ; MOVE ARRAYS UP 6 BYTES TO MAKE ROOM FOR NEW VARIABLE
 ; ENTER 6-BYTE VARIABLE DATA IN THE HOLE
 ; ----------------------------------------------------------------------------
+.if DIALECT = 5
+; Dialect 5: the entry (var_new bytes: the name's and the value's) goes
+; at ARYTAB, the arrays moving up to make room; the links into them then
+; move with them (var_fix); the entry is linked in at its bucket's head.
+; var_busy is set from the move to the link (ent_link clears it), after
+; REASON, the only step that can fail.
+MAKENEWVARIABLE:
+        lda     var_key
+        jsr     val_size
+        clc
+        adc     var_end
+        sta     var_new
+        lda     ARYTAB
+        ldy     ARYTAB+1
+        sta     LOWTR
+        sty     LOWTR+1
+        sta     DEST            ; the entry, and var_fix's T
+        sty     DEST+1
+        lda     STREND
+        ldy     STREND+1
+        sta     HIGHTR
+        sty     HIGHTR+1
+        clc
+        adc     var_new
+        bcc     :+
+        iny
+:       sta     HIGHDS
+        sty     HIGHDS+1
+        jsr     REASON          ; (A,Y kept; DEST too: GARBAG never uses it)
+        inc     var_busy
+        jsr     BLTU1
+        lda     HIGHDS          ; BLTU leaves HIGHDS 256 below the moved
+        ldy     HIGHDS+1        ; arrays' new start
+        iny
+        sta     ARYTAB
+        sty     ARYTAB+1
+        lda     var_new         ; links at or past T gain var_new
+        sta     INDEX
+        stz     INDEX+1
+        jsr     var_fix
+        jsr     ent_name        ; Y = var_end
+        lda     #$00            ; its value 0
+:       sta     (DEST),y
+        iny
+        cpy     var_new
+        bne     :-
+        jsr     ent_link        ; (LOWTR is the entry: SET_VARPNT_AND_YA)
+.else
 MAKENEWVARIABLE:
 .if DOUBLES
         lda     VARNAM                  ; its size: a double's is 4
@@ -287,6 +536,7 @@ L2F68:
         cpy     #BYTES_PER_VARIABLE
         bne     :-
 .endif
+.endif
 
 ; ----------------------------------------------------------------------------
 ; PUT ADDRESS OF VALUE OF VARIABLE IN VARPNT AND Y,A
@@ -294,7 +544,11 @@ L2F68:
 SET_VARPNT_AND_YA:
         lda     LOWTR
         clc
+.if DIALECT = 5
+        adc     var_end
+.else
         adc     #$02
+.endif
         ldy     LOWTR+1
         bcc     L2F9E
         iny
@@ -303,9 +557,9 @@ L2F9E:
         sty     VARPNT+1
         rts
 fn_param:
-        txa                     ; the value, at $0104,X
-        clc
-        adc     #$04
+        txa                     ; the value, at $0104,X ($0105,X in
+        clc                     ; dialect 5)
+        adc     #FN_ENTRY-BYTES_VAL+1
         ldy     #>STACK
         bra     L2F9E
 
@@ -317,7 +571,10 @@ fn_param:
 ; GW-BASIC's DEFCON, GWMAIN.ASM 1872-1920: a range that runs backward,
 ; or no letter, is a Syntax error). RUN, CLEAR, NEW and editing the
 ; program set every letter back to single precision (CLEARC, as
-; GW-BASIC's, BIMISC.ASM 205-228).
+; GW-BASIC's, BIMISC.ASM 205-228). Dialect 5: a letter is a name (NAMPFX,
+; its bucket, its letters): its first letter counts and the rest of it is
+; left to the statement's end, a Syntax error, as GW-BASIC's (it too
+; sets the first letter's type first: DEFINT AB).
 ; ----------------------------------------------------------------------------
 .if DOUBLES
 DEFDBL:
@@ -335,6 +592,9 @@ DEFSNG:
         sta     CHARAC          ; the type
 @range:
         jsr     CHRGOT
+.if DIALECT = 5
+        jsr     name_step
+.endif
         jsr     ISLETC
         bcc     @syn
         sta     ENDCHR          ; the first letter
@@ -343,6 +603,9 @@ DEFSNG:
         cmp     #TOKEN_MINUS
         bne     @set
         jsr     CHRGET
+.if DIALECT = 5
+        jsr     name_step
+.endif
         jsr     ISLETC
         bcc     @syn
         sta     EOLPNTR
@@ -359,6 +622,21 @@ DEFSNG:
         bcs     @range
         rts
 @syn:   jmp     SYNERR
+
+.if DIALECT = 5
+; name_step — at a name (A = NAMPFX, as CHRGOT leaves it): TXTPTR to its
+; first letter and A = it, read by NUMGET, which skips no space (a
+; spare bit set in the bucket byte must never make it one). Else A and
+; TXTPTR as they were. The clause letters that are no keyword (DEFINT's
+; letters, SAVE's ,A, LOAD's and RUN's ,R, DEF SEG's SEG) are names in
+; dialect 5.
+name_step:
+        cmp     #NAMPFX
+        bne     :+
+        jsr     NUMGET          ; the bucket
+        jmp     NUMGET          ; the first letter
+:       rts
+.endif
 
 ; ----------------------------------------------------------------------------
 ; "SWAP" STATEMENT: SWAP v,w exchanges two values; either may be an array
@@ -453,6 +731,62 @@ ERASE:
         stz     SUBFLG
         jsr     find_array
         bcc     @fc
+.if DIALECT = 5
+        ; Dialect 5: LOWTR is its entry. It leaves its chain (the link
+        ; that holds it takes its link), the arrays after it move down
+        ; over it, and the links to them move with them (var_fix). The
+        ; table is busy from the unlink to the end (a warm start then
+        ; clears it).
+        inc     var_busy
+        ldx     #INDEX
+        jsr     var_head        ; Y = 2
+@hold:  dey                     ; Y = 1
+        lda     (INDEX)
+        cmp     LOWTR
+        bne     :+
+        lda     (INDEX),y
+        cmp     LOWTR+1
+        beq     @unlink
+:       lda     (INDEX),y       ; on along the chain (it holds the entry)
+        tax
+        lda     (INDEX)
+        sta     INDEX
+        stx     INDEX+1
+        iny
+        bra     @hold
+@unlink:
+        lda     (LOWTR)
+        sta     (INDEX)
+        lda     (LOWTR),y
+        sta     (INDEX),y
+        ldy     var_end         ; INDEX: the next entry, LOWTR + its size
+        clc
+        lda     (LOWTR),y
+        adc     LOWTR
+        sta     INDEX
+        iny
+        lda     (LOWTR),y
+        adc     LOWTR+1
+        sta     INDEX+1
+        pha                     ; (kept for var_fix: T)
+        lda     INDEX
+        pha
+        ldx     #STREND         ; the arrays after it move down over it
+        jsr     mem_move        ; (typed.s), STREND their new end
+        pla                     ; T: the old next entry
+        sta     DEST
+        pla
+        sta     DEST+1
+        sec                     ; D: minus its size, LOWTR - T
+        lda     LOWTR
+        sbc     DEST
+        sta     INDEX
+        lda     LOWTR+1
+        sbc     DEST+1
+        sta     INDEX+1
+        jsr     var_fix
+        stz     var_busy
+.else
         ldy     #$02            ; INDEX: the next array
         lda     (LOWTR),y
         adc     LOWTR           ; FLAG: C=1 from find_array: one too many
@@ -467,11 +801,14 @@ ERASE:
 :       dec     INDEX
         ldx     #STREND         ; the arrays after it move down over it
         jsr     mem_move        ; (typed.s), STREND their new end
+.endif
         jsr     CHKMORE         ; eval.s
         bcs     ERASE
         rts
 @fc:
+.if DIALECT = 4
 hop_IQERR:
+.endif
         jmp     IQERR
 
 ; ----------------------------------------------------------------------------
@@ -499,8 +836,10 @@ trace_line:
 ; The default type of each letter: 0 single, '%' integer, '$' string,
 ; '#' double.
 DEFTBL: .res    26
-.if DOUBLES
+.if DOUBLES || DIALECT = 5
 var_new:        .res    1       ; a new simple variable's size
+.endif
+.if DOUBLES && DIALECT = 4
 
 ; o3_vsize — A: a simple variable's first name byte; A = the size of its
 ; entry, a double's 4 bytes more (MAKENEWVARIABLE, GARBAG). X, Y kept.
@@ -512,4 +851,191 @@ o3_vsize:
         rts
 :       lda     #BYTES_PER_VARIABLE+BYTES_DBL-BYTES_FP
         rts
+.endif
+
+.if DIALECT = 5
+; ----------------------------------------------------------------------------
+; val_size — A = the size of a value whose key is A: 4 a single, 8 a
+; double, 2 an integer, 3 a string (its descriptor); an array element's
+; too. X lost, Y kept.
+; ----------------------------------------------------------------------------
+val_size:
+        rol     a               ; the type bits, 7-6, to 1-0
+        rol     a
+        rol     a
+        and     #$03
+        tax
+        lda     vsz_tab,x
+        rts
+vsz_tab:        .byte   BYTES_FP, BYTES_DBL, 2, 3
+
+; ent_name — a new entry's key and name, at (DEST),2: var_key, then the
+; name at (VARNAM),3, its first letter ORed with var_kind. Y = var_end.
+ent_name:
+        ldy     #2
+        lda     var_key
+        sta     (DEST),y
+        iny
+        lda     (VARNAM),y
+        ora     var_kind
+:       sta     (DEST),y
+        iny
+        lda     (VARNAM),y
+        cpy     var_end
+        bcc     :-
+        rts
+
+; ent_link — the new entry at DEST into its chain, first: its link takes
+; the head's, the head points at it. The table's change is done:
+; var_busy = 0. INDEX is the head; X, Y lost.
+ent_link:
+        ldx     #INDEX
+        jsr     var_head
+        ldy     #1
+        lda     (INDEX),y
+        sta     (DEST),y
+        lda     (INDEX)
+        sta     (DEST)
+        lda     DEST
+        sta     (INDEX)
+        lda     DEST+1
+        sta     (INDEX),y
+        stz     var_busy
+        rts
+
+; ----------------------------------------------------------------------------
+; var_fix — every head and link whose value is DEST (T) or more gains
+; INDEX (D, 16 bits, may be negative): after the arrays at T moved by D
+; (MAKENEWVARIABLE, ERASE). Each chain is walked with HIGHTR, a link
+; mended before it is followed (the entry is already at its new place).
+; A, X, Y lost; LOWTR, DEST, INDEX kept.
+; ----------------------------------------------------------------------------
+var_fix:
+        lda     VARTAB
+        ldx     VARTAB+1
+@head:  pha
+        phx
+        sta     HIGHTR
+        stx     HIGHTR+1
+@link:  ldy     #1
+        lda     (HIGHTR),y      ; 0: the chain's end
+        beq     @next
+        tax
+        lda     (HIGHTR)
+        cmp     DEST
+        pha
+        txa
+        sbc     DEST+1
+        pla
+        bcc     @go             ; below T: as it is
+        clc
+        adc     INDEX
+        sta     (HIGHTR)
+        pha
+        txa
+        adc     INDEX+1
+        sta     (HIGHTR),y
+        tax
+        pla
+@go:    sta     HIGHTR
+        stx     HIGHTR+1
+        bra     @link
+@next:  plx
+        pla
+        clc
+        adc     #2
+        bcc     :+
+        inx
+:       pha
+        sec
+        sbc     VARTAB
+        cmp     #VAR_HEADS
+        pla
+        bcc     @head
+        rts
+
+; ----------------------------------------------------------------------------
+; var_clear — no variables: the 32 heads at VARTAB empty, ARYTAB and
+; STREND past them, the table not busy. CLEARC (RUN, CLEAR, NEW, LOAD,
+; every program edit) and prog_empty. The 64 bytes are free memory, as
+; variables are: NUMBERED_LINE's room test keeps them below FRETOP.
+; LOWTR, LINNUM and EOLPNTR are kept (NUMBERED_LINE's setptrs_edit).
+; ----------------------------------------------------------------------------
+var_clear:
+        inc     var_busy        ; (ARYTAB and STREND change a byte at a
+        lda     #0              ; time: a reset here clears them again)
+        ldy     #VAR_HEADS-1
+:       sta     (VARTAB),y
+        dey
+        bpl     :-
+        lda     VARTAB
+        clc
+        adc     #VAR_HEADS
+        sta     ARYTAB
+        sta     STREND
+        lda     VARTAB+1
+        adc     #0
+        sta     ARYTAB+1
+        sta     STREND+1
+        stz     var_busy
+        rts
+; ----------------------------------------------------------------------------
+; var_head — the zero-page pointer at X = the head of the name's bucket,
+; VARTAB + 2 * ((VARNAM),2 AND $1F). Y = 2.
+; ----------------------------------------------------------------------------
+var_head:
+        ldy     #2
+        lda     (VARNAM),y
+        and     #$1F            ; (the 3 spare bits)
+        asl     a               ; C=0: 62 at most
+        adc     VARTAB
+        sta     0,x
+        lda     VARTAB+1
+        adc     #0
+        sta     1,x
+        rts
+
+; ----------------------------------------------------------------------------
+; var_find — the walk: the entry of the name at VARNAM, of kind var_kind,
+; in its chain. C=1 found, LOWTR at it; C=0 none. A key that differs
+; costs about 36 cycles an entry passed.
+; ----------------------------------------------------------------------------
+var_find:
+        ldx     #LOWTR
+        jsr     var_head
+@next:  ldy     #1
+        lda     (LOWTR),y       ; the link's high byte
+        beq     @none
+        tax
+        lda     (LOWTR)
+        sta     LOWTR
+        stx     LOWTR+1
+        iny
+        lda     (LOWTR),y       ; the key
+        cmp     var_key
+        bne     @next
+        jsr     var_cmp
+        bne     @next
+        rts                     ; C=1 (var_cmp's CPY)
+@none:  clc
+        rts
+
+; var_cmp — Z=1 and C=1 when the name at (LOWTR),3 is the one at
+; (VARNAM),3, its first letter ORed with var_kind; else Z=0. Y lost.
+var_cmp:
+        ldy     #3
+        lda     (VARNAM),y
+        ora     var_kind
+        bra     @c
+@l:     lda     (VARNAM),y
+@c:     cmp     (LOWTR),y
+        bne     @rts
+        iny
+        cpy     var_end
+        bne     @l
+@rts:   rts
+
+
+hop_IQERR:                      ; (array.s's MKINT)
+        jmp     IQERR
 .endif

@@ -38,6 +38,13 @@ WARM_START:
         stz ln_hint+1             ; nor ln_find's hint (a reset mid-edit)
 .if DIALECT = 5
         stz ovf_mode
+        stz FNSTK                 ; nor an FN call's parameters (a reset
+        stz fn_cur                ; inside one left them for PTRGET and
+                                  ; GARBAG to read off a dead stack)
+        lda var_busy              ; a reset while the variable table's
+        beq :+                    ; shape was changing: the variables go
+        jsr var_clear             ; (var.s); else they stay, as ever
+:
 .endif
         ; The OS starts its run clocks again when the 6502 is reset
         ; (clk_run, a RUN driver hook), so TIMER(x)'s bases go back to

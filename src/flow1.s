@@ -225,7 +225,8 @@ NEWSTT2:
 ; CARRY IS SET (Flags: the SBC #$80 needs it). Callers: NEWSTT2 and
 ; typed lines (CHRGET: C=1 for a token); go_word's SEC (GO TO, GO SUB);
 ; ON (C=1 from its CMP that matched GOTO, GOSUB or ","); IF's clause
-; (C=1: not a digit, and the CMP #LINCON had A >= $3A > LINCON).
+; (C=1: not a digit, and the CMP #LINCON had A >= LINCON: A >= $3A, or
+; dialect 5's NAMPFX, $10, a name: LET).
 ; ----------------------------------------------------------------------------
 EXECUTE_STATEMENT:
         beq     RET2

@@ -393,11 +393,26 @@ match_word:
         sta     mw_want
         lda     mw_tok
         bne     @intok
-        lda     (TXTPTR)
+@rd:    lda     (TXTPTR)
         inc     TXTPTR
         bne     :+
         inc     TXTPTR+1
-:       cmp     #$80
+:
+.if DIALECT = 5
+        ; A name (dialect 5: NAMPFX, its bucket, its letters, var.s): its
+        ; letters are compared as typed, as GW-BASIC's SYNCHR compares
+        ; raw letters; the word may end inside it, the rest then read as
+        ; plain characters (AS2: AS, then 2; OUTPUTAS 2). The rest is no
+        ; name, so AS K is a Syntax error (PTRGET).
+        cmp     #NAMPFX
+        bne     :+
+        inc     TXTPTR          ; past the bucket
+        bne     @rd
+        inc     TXTPTR+1
+        bra     @rd
+:
+.endif
+        cmp     #$80
         bcc     @cmp
         cmp     #$FF                    ; C=1: a function, its token
         bcc     :+                      ; follows. C goes on to token_name

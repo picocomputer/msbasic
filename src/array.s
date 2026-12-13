@@ -185,7 +185,19 @@ L2FDE:
         pha
         lda     VARNAM
         pha
+.if DIALECT = 5
+        lda     var_key         ; a subscript may run PTRGET again
+        pha
+        lda     var_end
+        pha
+.endif
         jsr     MAKINT
+.if DIALECT = 5
+        pla
+        sta     var_end
+        pla
+        sta     var_key
+.endif
         pla
         sta     VARNAM
         pla
@@ -218,6 +230,39 @@ L2FDE:
         and     #$5F            ; (the type's bits: $80, VN_DBL)
         sta     DIMFLG
         jsr     find_array
+.if DIALECT = 5
+        bcc     MAKE_NEW_ARRAY
+        lda     LOWTR
+        ldx     LOWTR+1
+        jsr     ary_at
+        bra     USE_OLD_ARRAY
+
+; ----------------------------------------------------------------------------
+; find_array — dialect 5: the array of the name PTRGET read (var.s): C=1
+; found, LOWTR at its entry; C=0 none.
+; ary_at — LOWTR = X,A + var_end - 2: from an array's entry at X,A to
+; where the 6502 source's array header would start, so that its size
+; is at (LOWTR),2 (its own, from the entry's start), its number of
+; dimensions at (LOWTR),4, the dimensions from (LOWTR),5, and the code
+; below reads them as it always has.
+; ----------------------------------------------------------------------------
+find_array:
+        lda     #$20
+        sta     var_kind
+        jmp     var_find
+ary_at:
+        clc
+        adc     var_end
+        bcc     :+
+        inx
+:       sec
+        sbc     #2
+        bcs     :+
+        dex
+:       sta     LOWTR
+        stx     LOWTR+1
+        rts
+.else
         bcs     USE_OLD_ARRAY
         bra     MAKE_NEW_ARRAY
 
@@ -258,6 +303,7 @@ L303A:
         .byte   $24             ; BIT zp: on to SUBERR
 L3049:
         rts
+.endif
 
 ; ----------------------------------------------------------------------------
 ; ERROR:  BAD SUBSCRIPTS
@@ -291,9 +337,30 @@ USE_OLD_ARRAY:
 ; ----------------------------------------------------------------------------
 ; CREATE A NEW ARRAY, UNLESS CALLED FROM GETARYPT
 ; ----------------------------------------------------------------------------
+; Dialect 5: its entry goes at STREND (DEST), LOWTR at its header part
+; (ary_at); nothing moves. Its key and name are written once REASON has
+; made room; it is linked into its chain once it is whole (ent_link),
+; and the table is busy from STREND's move to then.
 MAKE_NEW_ARRAY:
+.if DIALECT = 5
+        lda     STREND
+        ldx     STREND+1
+        sta     DEST
+        stx     DEST+1
+        jsr     ary_at
+.endif
         jsr     GETARY
         jsr     REASON
+.if DIALECT = 5
+        jsr     ent_name
+        stz     STRNG2+1
+        lda     var_key
+        jsr     val_size
+        sta     STRNG2
+        lda     EOLPNTR
+        ldy     #$04
+        sta     (LOWTR),y
+.else
         ldy     #$00
         stz     STRNG2+1
         ; Element size: BYTES_FP for a number, one less for a
@@ -318,6 +385,7 @@ L3081:
         iny
         iny
         sta     (LOWTR),y
+.endif
 L308A:
         ldx     #$0B
         lda     #$00
@@ -352,6 +420,9 @@ L309A:
         beq     GME
 L30BD:
         jsr     REASON
+.if DIALECT = 5
+        inc     var_busy
+.endif
         sta     STREND
         sty     STREND+1
         lda     #$00
@@ -369,16 +440,29 @@ L30D1:
         inc     HIGHDS+1
         sec
         lda     STREND
+.if DIALECT = 5
+        sbc     DEST            ; the size, from the entry's start
+.else
         sbc     LOWTR
+.endif
         ldy     #$02
         sta     (LOWTR),y
         lda     STREND+1
         iny
+.if DIALECT = 5
+        sbc     DEST+1
+        sta     (LOWTR),y
+        jsr     ent_link
+        lda     DIMFLG
+        bne     RTS9
+        ldy     #$04
+.else
         sbc     LOWTR+1
         sta     (LOWTR),y
         lda     DIMFLG
         bne     RTS9
         iny
+.endif
 
 ; ----------------------------------------------------------------------------
 ; FIND SPECIFIED ARRAY ELEMENT
@@ -430,6 +514,11 @@ L3124:
         dec     EOLPNTR
         bne     L30F6
         sta     STRNG2+1
+.if DIALECT = 5
+        lda     var_key
+        jsr     val_size
+        sta     RESULT_LAST-2
+.else
         jsr     ary_size
         lda     VARNAM
         bpl     L3135
@@ -440,6 +529,7 @@ L3135:
         dex
 L313B:
         stx     RESULT_LAST-2
+.endif
         lda     #$00
         jsr     MULTIPLY_SUBS1
         txa
@@ -453,6 +543,7 @@ L313B:
 RTS9:
         rts
 
+.if DIALECT = 4
 ; ary_size — X = BYTES_FP, or a double's 8 (VN_DBL in VARNAM, not bit 7).
 ; A, Y kept.
 ary_size:
@@ -467,6 +558,7 @@ ary_size:
 :       pla
 .endif
         rts
+.endif
 
 ; ----------------------------------------------------------------------------
 ; MULTIPLY (STRNG2) BY ((LOWTR),Y)

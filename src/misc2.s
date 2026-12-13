@@ -119,6 +119,9 @@ DEF:
 ; RUN, CLEAR, NEW, LOAD, a program edit and a dialect switch all do.
 ; ----------------------------------------------------------------------------
 DEFSEG:
+.if DIALECT = 5
+        jsr     name_step       ; SEG is a name in dialect 5 (var.s)
+.endif
         lda     #'S'
         jsr     SYNCHR
         lda     #'E'
@@ -148,8 +151,10 @@ def_seg:        .byte   0       ; $FF: PEEK, POKE and WAIT reach XRAM
 ; TXTPTR at what follows the name.
 FNC:
         lda     #TOKEN_FN
-        jsr     SYNCHR
+        jsr     SYNCHR          ; (and any spaces: FN A is FNA, as GW-BASIC)
+.if DIALECT = 4
         ora     #$80
+.endif
         ldx     #$C0            ; a function's name, no arrays (PTRGET)
         stx     SUBFLG
         jsr     PTRGET3
@@ -163,7 +168,10 @@ FNC:
 ; put on the stack, FN_ENTRY bytes each (7; 11 in the D builds, for a
 ; double): a link, the parameter's name (typed by
 ; the DEF table now, as GW-BASIC's call does) and its value, laid out as
-; a variable's. Then the formula runs with those entries as the
+; a variable's. Dialect 5 (8; 12 in the D builds): a link, where the
+; parameter's name is in the DEF line (its VARNAM: misc2.s's DEF runs only
+; in a program, so the line stays put), its key, and its value. Then the
+; formula runs with those entries as the
 ; parameters: PTRGET looks there first (var.s), as GW-BASIC's looks in
 ; PARM1 (BIPTRG.ASM 188-196). So no variable is made or changed by a
 ; call, and a call inside the formula hides this one's parameters, as
@@ -175,7 +183,8 @@ FNC:
 ; Stack: the function's type (2), TEMPPT (1), the entries, the caller's
 ; TXTPTR (2), the outer call's fn_blk and fn_cur (2) and the entries'
 ; count (1). While an argument is worked out the stack also holds the
-; count, P, the parameter's name and its kind.
+; count, P, the parameter's name (and its key in dialect 5) and its
+; kind.
 ; fn_p (P): the definition's text, at the "(" or "," or ")" just read.
 ; ----------------------------------------------------------------------------
 L31F3:
@@ -223,6 +232,10 @@ L31F3:
         pha
         lda     VARNAM+1
         pha
+.if DIALECT = 5
+        lda     var_key
+        pha
+.endif
         lda     VALTYP          ; its kind: $FF string, $80 integer,
         ora     VALTYP+1        ; VN_DBL double, 0 single
         pha
@@ -232,6 +245,10 @@ L31F3:
         sta     TXTPTR+1
         jsr     FRMEVL
         plx
+.if DIALECT = 5
+        pla                     ; the key: fn_c is free now
+        sta     fn_c
+.endif
         pla
         sta     fn_a+1
         pla
@@ -312,6 +329,10 @@ L31F3:
         pha
         lda     fn_sdsc
 @push:  pha
+.if DIALECT = 5
+        lda     fn_c            ; the key
+        pha
+.endif
         lda     fn_a+1          ; the name
         pha
         lda     fn_a

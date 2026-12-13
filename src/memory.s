@@ -61,7 +61,8 @@ L22A1:
 ; ----------------------------------------------------------------------------
 BLTU:
         jsr     REASON
-        sta     STREND
+BLTU1:                                  ; (dialect 5's MAKENEWVARIABLE: its
+        sta     STREND                  ; REASON first, then var_busy)
         sty     STREND+1
 BLTU2:
         sec

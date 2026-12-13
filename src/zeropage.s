@@ -108,7 +108,8 @@ FRETOP:        .res 2
 FRESPC:        .res 2
 CURLIN:        .res 2
 INPTR:         .res 2           ; INPUT and READ: the reply or DATA
-VARNAM:        .res 2
+VARNAM:        .res 2           ; dialect 4: the name's 2 bytes; dialect 5:
+                                ; a pointer to it (var.s, name_scan)
 FORPNT:        .res 2
 CPRTYP:        .res 1
 ; TEMP3: a union. FNCNAM: FN's value pointer (misc2.s) and GARBAG's
@@ -313,7 +314,10 @@ rnd_rec:        .res    3
 strtop:         .res    2       ; string space's top; the record
                                 ; buffers lie from here to MEMTOP
 ; typed.s's and program.s's
-cr_name:        .res    1       ; bit 7: the cruncher is in a name
+.if DIALECT = 4
+cr_name:        .res    1       ; bit 7: the cruncher is in a name (dialect
+                                ; 5 copies a name whole: program.s)
+.endif
 list_cnt:       .res    2       ; list_len's count (program.s)
 crunch_sp:      .res    1       ; the stack while FIN reads for crunch_num
                                 ; or num_list; 0: not (program.s)
@@ -431,7 +435,22 @@ auto_on:        .res 1  ; AUTO: 0 off, else the mark (typed.s)
 .if DOUBLES
 dd_n:           .res 1  ; double.s's
 .endif
+.if DIALECT = 5
+var_busy:       .res 1  ; not 0 while the variable table's shape changes
+                        ; (var.s): a warm start then clears the variables
+.endif
 buf_clr_end:
+.if DIALECT = 5
+; The name PTRGET (var.s) has read: VARNAM (zero page) points 1 byte
+; before its NAMPFX, so the name is at (VARNAM),3 as an entry's is at
+; (entry),3. var_key: its type and length, as an entry keeps them;
+; var_end: 3 + its length (the value's offset in an entry); var_kind:
+; what PTRGET looks for, ORed into the first letter: 0 a variable, $20
+; an array, $80 an FN name.
+var_key:        .res 1
+var_end:        .res 1
+var_kind:       .res 1
+.endif
 
 ; ----------------------------------------------------------------------------
 ; Unions in BUFFERS (plain RAM). Each is one block that holds different
