@@ -1,6 +1,5 @@
 10 REM RANDOMIZE sees the real type: an integer seeds from its value, a
 20 REM single from its bytes (GW-BASIC 3.23's numbers)
-25 X=RND(-16300056):X=RND:REM X AS GW-BASIC'S RUN LEAVES IT, &H4FC752
 30 RANDOMIZE 1.0:PRINT RND;RND
 RUN
 30 A=1:RANDOMIZE A:PRINT RND;RND

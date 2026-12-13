@@ -18,8 +18,6 @@ concurrency:
 jobs:
   basic:
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
 
@@ -71,7 +69,6 @@ jobs:
       # Remove it at the end of 2026.
       - name: Collect and checksum
         if: startsWith(github.ref, 'refs/tags/v')
-        id: dist
         run: |
           set -euo pipefail
           v="${GITHUB_REF_NAME#v}"
@@ -80,23 +77,15 @@ jobs:
           cp build/cc65/release/basic/basic.rp6502 dist/
           ( cd dist && sha256sum "msbasic-${v}.zip" basic.rp6502 > SHA256SUMS )
           cat dist/SHA256SUMS
-          echo "version=${v}" >> "$GITHUB_OUTPUT"
 
-      - name: Publish the release
+      # The release job publishes these files, the ones built and tested
+      # here, once every test job has passed.
+      - uses: actions/upload-artifact@v7
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
         with:
-          name: Picocomputer BASIC ${{ steps.dist.outputs.version }}
-          files: |
-            dist/msbasic-${{ steps.dist.outputs.version }}.zip
-            dist/basic.rp6502
-            dist/SHA256SUMS
-          fail_on_unmatched_files: true
-          body: |
-            Microsoft BASIC for the Picocomputer 6502, built with cc65.
-
-            May be used on a standalone RP6502-PICO or with the SDK:
-            https://picocomputer.github.io/sdk.html#basic-programs
+          name: dist
+          path: dist/
+          if-no-files-found: error
 
   # The whole suite in every build, as parallel jobs. ctest above runs
   # each case in 4S only; these run tests/basic.py in 4S, 4D, 5S and 5D on
@@ -152,3 +141,37 @@ jobs:
             exit "$status"
           fi
           python3 tests/basic.py --dialect "$BUILD" -j "$(nproc)"
+
+  # A tag publishes only when every test job has passed: ctest and the
+  # branch check (in basic) and the whole suite in 4S, 4D, 5S, 5D and
+  # EXTRAS. A job this needs that fails or is skipped skips this one.
+  release:
+    needs: [basic, suite]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+
+      - name: Version
+        id: dist
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: Picocomputer BASIC ${{ steps.dist.outputs.version }}
+          files: |
+            dist/msbasic-${{ steps.dist.outputs.version }}.zip
+            dist/basic.rp6502
+            dist/SHA256SUMS
+          fail_on_unmatched_files: true
+          body: |
+            Microsoft BASIC for the Picocomputer 6502, built with cc65.
+
+            May be used on a standalone RP6502-PICO or with the SDK:
+            https://picocomputer.github.io/sdk.html#basic-programs

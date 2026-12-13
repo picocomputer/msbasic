@@ -13,7 +13,8 @@ Key changes and notes:
   Keywords and variable names may be entered in lower case.
   NEW DIALECT <label> switches dialect: 4S, 4D, 5S or 5D.
   RND is seeded with hardware entropy once, at cold-start; RUN does
-  not set it back. RND(-n) starts a repeatable sequence.
+  not set it back. RND(-n) and RANDOMIZE n start a repeatable
+  sequence.
   TIMER is seconds since midnight; TIMER(.001) milliseconds since RUN.
 
 Launch arguments:
