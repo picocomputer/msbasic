@@ -35,15 +35,12 @@ MAKINT:
 ; ----------------------------------------------------------------------------
 ; Conversion of FAC to a 16-bit integer, in FAC_LAST-1 (high) and FAC_LAST.
 ;
-; Dialect 4 floors, as Altair BASIC 4.x does (CINT(X)=INT(X), decision
-; "Floors"): AYINT gives "Illegal function call" outside -32768 to
-; 32767, as the Altair manual has it for the operators and subscripts;
-; FRCINT gives "Overflow", for assignment to an integer variable and
-; CINT.
-; Dialect 5 rounds, half away from zero, as GW-BASIC's FRCINT does
-; (MATH2.ASM): -32768.4 is -32768, and outside the range is "Overflow"
-; (an ordinary error, not the arithmetic overflow that goes on). AYINT
-; and FRCINT are the same: RNDINT.
+; Dialect 4 drops the fraction downwards, as Altair BASIC 4.x does
+; (CINT(X)=INT(X), decision "Floors"); dialect 5 rounds, half away from
+; zero, as GW-BASIC's FRCINT does (MATH2.ASM): -32768.4 is -32768.
+; Outside -32768 to 32767 is "Overflow" in both, everywhere (an ordinary
+; error, not the arithmetic overflow that goes on). AYINT and FRCINT are
+; the same: RNDINT's error with the dialect's conversion.
 ; RNDINT: the rounding conversion in both dialects; MKI$ uses it, as file
 ; I/O is one implementation in both (GW-BASIC 3.23).
 ; In the D builds a double in FAC (VALTYP VT_DBL) is first made a single
@@ -63,18 +60,11 @@ MKINT:
         lda     FAC_LAST-1
         bmi     hop_IQERR
         rts
+AYINT           := FRCINT
 .if DIALECT = 4
-AYINT:
-        ldx     #ERR_ILLQTY
-        .byte   $2C             ; BIT abs: skip the next ldx
 FRCINT:
-        ldx     #ERR_OVERFLOW
-        phx
         jsr     FITINT
-        plx
-        bcc     :+
-        jmp     ERROR
-:       rts
+        bra     fit_err         ; C=1: out of range
 FITINT:
         lda     VALTYP
         cmp     #VT_INT
@@ -96,13 +86,13 @@ FITINT:
         clc
         rts
 .else
-AYINT           := RNDINT
 FRCINT          := RNDINT
 FITINT          := FITRND
 .endif
 
 RNDINT:
         jsr     FITRND
+fit_err:                        ; FITINT's or FITRND's C: 1 out of range
         bcc     :+
         jmp     o3_iovf         ; eval.s: Overflow
 :       rts

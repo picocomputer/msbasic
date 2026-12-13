@@ -212,49 +212,33 @@ o6_names:
 ;   the read clears the latch atomically, so the SIGINT poll itself
 ;   doesn't compete with GET for tty: bytes.
 ;   V=0 → no break (rts). V=1 → break:
-;     1. Read tty: up to and including the $03 the user's Ctrl-C
-;        also queued (without this, a CONT'd GET would assign chr$(3)
-;        to its variable). Keys typed before it go too, as GW-BASIC's
-;        ITSCTC clears its keyboard queue; keys typed after it stay.
-;     2. Call lsav_abort to tear down SAVE state if LIST was mid-
+;     1. Call lsav_abort to tear down SAVE state if LIST was mid-
 ;        iteration; otherwise the BREAK message would land in the
 ;        save file (out_fd) instead of the terminal.
-;     3. Restore chrout_vec to chrout_fd via chrout_vec_reset:
+;     2. Restore chrout_vec to chrout_fd via chrout_vec_reset:
 ;        ISCNTC can fire deep inside the tab-completion or pager
 ;        L25A6X loop, and STOP unwinds the whole stack without
 ;        returning through those routines' own restore code. The
 ;        reset is unconditional/idempotent — safe in non-overlay
 ;        cases too.
-;     4. Go in at brk_end (flow1.s, past END2's prog_flush) with
-;        C=1 for "Break in n". END4's `pla; pla` pops our caller's
-;        JSR ISCNTC frame; RESTART → STKINI resets SP.
+;     3. Go in at brk_end (flow1.s) with C=1 for "Break in n". END4's
+;        `pla; pla` pops our caller's JSR ISCNTC frame; RESTART →
+;        STKINI resets SP. On the way, L2701's prog_flush drops the
+;        keys typed while a program ran, the Ctrl-C's own $03 with
+;        them (a CONT'd GET never sees it), as every way back to the
+;        prompt from a program does (decision 51).
 ; ------------------------------------------------------------
 ISCNTC:
         bit RIA_IRQ               ; V = bit 6 (sigint latch); read clears
-        bvs :+
-        rts
-:       jsr tty_drain
-        bra break_to_stop
-
-; tty_drain — read tty: up to and including the Ctrl-C: GW-BASIC's
-; ITSCTC clears its keyboard queue (KYBINI), which holds the keys typed
-; before the Ctrl-C; keys typed after it are kept.
-tty_drain:
-        lda tty_fd
-        jsr o6_read1
-        bne :+                    ; nothing left
-        lda RIA_XSTACK
-        cmp #$03
-        bne tty_drain
-:       ria_zxstack
+        bvs break_to_stop
         rts
 
 ; ------------------------------------------------------------
 ; wr_wait — a write took nothing (chrout_fd, PUT): returns when there
 ;   was no Ctrl-C, for the caller to try again. A Ctrl-C is a Break,
-;   as ISCNTC makes it (tty: drained up to the Ctrl-C, output back on
-;   the terminal, SAVE torn down), at the statement's start as a read
-;   waiting on a device makes it (dev_break), so CONT runs the
+;   as ISCNTC makes it (output back on the terminal, SAVE torn down,
+;   the program's keys dropped at L2701), at the statement's start as
+;   a read waiting on a device makes it (dev_break), so CONT runs the
 ;   statement again. The byte that was not taken is not lost: the
 ;   statement that wrote it runs again.
 ;   Keeps A, X, Y when there was no Ctrl-C.
@@ -263,15 +247,12 @@ wr_wait:
         bit RIA_IRQ               ; V = bit 6 (sigint latch); read clears
         bvs :+
         rts
-:       jsr tty_drain
-        jsr break_io
+:       jsr break_io
         sec                       ; C=1: "Break in n"
         jmp CONTROL_C_TYPED
 
 ; break_to_stop — a Break at TXTPTR: ISCNTC, and the LIST pager's q,
 ; Q or Ctrl-C.
-; It goes in past END2's prog_flush (brk_end), so the keys typed after
-; the Ctrl-C stay (decision 135); tty_drain dropped the ones before it.
 break_to_stop:
         jsr break_io
         sec                       ; C=1: "Break in n"

@@ -1,6 +1,6 @@
-# Ctrl-C drops the keys typed before it while the program ran, as
-# GW-BASIC's ITSCTC clears its keyboard queue, and keeps the keys typed
-# after it.
+# A Ctrl-C that stops a program is one more way back to the prompt: the
+# keys typed while the program ran go, before the Ctrl-C and after it
+# (decision 51). A line typed at the prompt then runs.
 wait "Ok\r\n"
 type "10 GOTO 10\rRUN\r"
 run 10
@@ -10,5 +10,8 @@ key c+ctrl
 type "PRINT 42\r"
 run 30
 wait "Break in 10\r\nOk\r\n"
-wait " 42 \r\nOk\r\n"
+run 30
 expect-not "41"
+expect-not "42"
+type "PRINT 43\r"
+wait " 43 \r\nOk\r\n"

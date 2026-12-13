@@ -31,8 +31,7 @@ more_prompt:
 
 @wait_first:                              ; state: WAIT
         jsr     ISCNTC                    ; SIGINT latched while scrolling:
-                                          ; a Break, the keys typed before
-                                          ; it dropped (decision 135)
+                                          ; a Break
         jsr     GETIN
         beq     @wait_first               ; block-spin until a byte arrives
         cmp     #$0A                      ; n

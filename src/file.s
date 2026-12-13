@@ -721,7 +721,7 @@ file_in_open:
         jmp     CHKCOM
 
 ; ------------------------------------------------------------
-; LINE INPUT [;]["prompt";]v$ and LINE INPUT #n,v$
+; LINE INPUT [;]["prompt"{;|,}]v$ and LINE INPUT #n,v$
 ; ------------------------------------------------------------
 LINE:
         lda     #TOKEN_INPUT
@@ -736,32 +736,23 @@ LINE:
         jmp     in_assign
 
 @keys:  stz     lin_semi
-.if DIALECT = 5
         ; LINE INPUT; : Enter leaves the cursor on the line (BASIC-80
-        ; 5.0, GW-BASIC's SCNSEM). Dialect 4 has LINE INPUT ["prompt";]
-        ; v$ only (Altair 4.0 manual, addenda item 1), so a ";" there,
-        ; or a "," after the prompt, is a Syntax error.
+        ; 5.0, GW-BASIC's SCNSEM), in both dialects.
         cmp     #';'
         bne     :+
         dec     lin_semi
         jsr     CHRGET
 :
-.endif
         cmp     #'"'
         bne     @var
         jsr     STRTXT                  ; FLAG: C=1 from the cmp (eval.s's
                                         ; STRTXT skips the quote with it)
-.if DIALECT = 5
         jsr     CHRGOT
         cmp     #','                    ; GW-BASIC's QTINP takes either
         beq     :+
         cmp     #';'
         jne     SYNERR
 :       jsr     CHRGET
-.else
-        lda     #';'
-        jsr     SYNCHR
-.endif
         jsr     STRPRT
 @var:   jsr     line_var
         lda     POSX

@@ -44,7 +44,6 @@ ERROR:
 ; Enter here with X = ERRNUM to raise ERR again at ERL: ON ERROR GOTO 0
 ; in a handler stops with the error that ran it.
 ERRESM:
-.if DIALECT = 5
         lda     ERRLIN                  ; an error in a program line: CONT
         and     ERRLIN+1                ; runs the failed statement again
         inc     a                       ; (GW-BASIC's ERRMOR, GWMAIN.ASM
@@ -58,7 +57,6 @@ ERRESM:
         lda     ERRLIN+1
         sta     OLDLIN+1
 :
-.endif
         lda     TRAPPTR+1
         beq     ERRFATAL                ; no trap
         lda     ERRLIN
@@ -105,39 +103,21 @@ ERRFATAL:
 .endif                                  ; and " ERROR"
         ldx     ERRNUM
         jsr     err_words
-.if DIALECT = 5
-        ; An untrapped Syntax error, ERROR 2 too, leaves ERR 0 once it is
-        ; reported, as GW-BASIC 3.23 has it (ERL is kept).
-        lda     ERRNUM
-        cmp     #ERR_SYNTAX
-        bne     :+
-        stz     ERRNUM
-:
-.endif
         ; The stack goes back to where the failed statement started, so
         ; FOR and GOSUB survive for CONT or a direct GOTO, as GW-BASIC's
         ; ERESET does (GWMAIN.ASM 487-489; BIMISC.ASM 130: "versions
         ; where stack context survives other errors"); out of memory
         ; drops it all (OMERR, BIMISC.ASM 125-135). A direct-mode error
         ; leaves CONT possible (Altair 4.0 manual, CONT: only 4K and 8K
-        ; lose it; GW-BASIC's ERRMOR, GWMAIN.ASM 494-497). In dialect 4
-        ; an error in a program line ends it ("CAN'T CONTINUE ... an
-        ; error occured", Altair 4.0 manual, error messages); dialect 5
-        ; has set CONT to run the statement again (ERRESM).
+        ; lose it; GW-BASIC's ERRMOR, GWMAIN.ASM 494-497). After an
+        ; error in a program line, ERRESM has set CONT to run the
+        ; failed statement again, in both dialects.
         ldx     SAVSTK
         lda     ERRNUM
         cmp     #ERR_MEMFULL
         bne     :+
         ldx     #STACK_TOP
 :       txs
-.if DIALECT = 4
-        lda     ERRLIN
-        and     ERRLIN+1
-        inc     a
-        beq     :+
-        stz     OLDTEXT+1
-:
-.endif
         jsr     stk_clean
         lda     ERRLIN                  ; " in" the line ERL names
         sta     CURLIN
