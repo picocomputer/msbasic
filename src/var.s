@@ -84,27 +84,37 @@ name_scan:
         sbc     #0
         sta     VARNAM+1
         ldy     #3
-:       lda     (VARNAM),y
-        jsr     is_namech
-        bcc     :+
-        iny
-        bra     :-
-:       cpy     #3+NAMLEN+1
-        bcs     SYNERR3
+        lda     (VARNAM),y      ; the first letter, for the DEF table
+        pha                     ; (the cruncher starts a name with one)
+@ch:    iny                     ; the rest: letters, digits and "."
+        lda     (VARNAM),y      ; (the line holds them in upper case)
+        cmp     #'.'
+        bcc     @end
+        cmp     #'Z'+1
+        bcs     @end
+        cmp     #'/'
+        beq     @end
+        cmp     #':'
+        bcc     @ch             ; "." or a digit
+        cmp     #'A'
+        bcs     @ch
+@end:   cpy     #3+NAMLEN+1
+        bcs     SYNERR3         ; (ERROR drops the byte pushed)
         sty     var_end
-        jsr     sfx_idx
+        cmp     #'!'            ; a suffix: ! " # $ % less the quote
         bcc     @def
+        cmp     #'%'+1
+        bcs     @def
+        tax
+        lda     sfx_map-'!',x
+        bmi     @def
+        tax
+        pla
         iny                     ; past the suffix
         bra     @typed
-@def:   phy
-        ldy     #3
-        lda     (VARNAM),y
-        tay
-        lda     DEFTBL-'A',y    ; '$', '%', '#' or 0
-        ply
-        jsr     sfx_idx
-        bcs     @typed
-        ldx     #0              ; 0: single
+@def:   plx                     ; the first letter's default: the DEF
+        lda     DEFTBL-'A',x    ; table holds the type in dialect 5
+        tax
 @typed: stz     VALTYP
         cpx     #3
         bne     :+
@@ -126,23 +136,14 @@ name_scan:
 SYNERR3:
         jmp     SYNERR
 
-; sfx_idx — X = 0 to 3 and C=1 when A is the suffix of that type (sfx_tab),
-; else C=0. Y kept.
-sfx_idx:
-        ldx     #3
-:       cmp     sfx_tab,x
-        beq     :+              ; (C=1)
-        dex
-        bpl     :-
-        clc
-:       rts
-; By the type: the suffix ('A' for none: no letter follows a name, and
-; the DEF table holds none), VALTYP+1, and the key's type bits less 3.
-sfx_tab:
+; By the type, X = 0 single, 1 double, 2 integer, 3 string: VALTYP+1,
+; and the key's type bits less 3. sfx_map: the type of each suffix from
+; "!" to "%", $FF where there is none (the quote; "#" in the S builds).
+sfx_map:
 .if DOUBLES
-        .byte   "!#%$"
+        .byte   0, $FF, 1, 3, 2
 .else
-        .byte   "!A%$"
+        .byte   0, $FF, $FF, 3, 2
 .endif
 vt1_tab:        .byte   0, VN_DBL, $80, 0
 key3_tab:       .byte   <-3, $40-3, $80-3, $C0-3
@@ -170,13 +171,14 @@ PTRGET3:
 :       jmp     ARRAY
 o3_sub: dey                     ; ERASE (SUBFLG 1) wants the name only:
         beq     L2F3C           ; A the character after it, as before
-L2F05:
-        lda     SUBFLG          ; $C0: an FN name, kind $80; else 0
-        stz     SUBFLG
+        lda     SUBFLG          ; $C0: an FN name, kind $80; $80 (FOR,
+        stz     SUBFLG          ; DEF's parameters): 0
         asl     a
-        and     #$80
         sta     var_kind
         bne     L2F05V          ; an FN name is no parameter
+        bra     L2F05P
+L2F05:  stz     var_kind        ; (SUBFLG is 0)
+L2F05P:
         ; The running FN call's parameters come first, and only its own:
         ; GW-BASIC's PTRGET searches PARM1 (BIPTRG.ASM 188-196). They
         ; are entries on the stack (misc2.s), never in the table, so a
@@ -439,22 +441,24 @@ LD015:
 ; ----------------------------------------------------------------------------
 .if DIALECT = 5
 ; Dialect 5: the entry (var_new bytes: the name's and the value's) goes
-; at ARYTAB, the arrays moving up to make room; the links into them then
-; move with them (var_fix); the entry is linked in at its bucket's head.
-; var_busy is set from the move to the link (ent_link clears it), after
-; REASON, the only step that can fail.
+; at ARYTAB, the arrays moving up to make room; the links into them move
+; with them (var_fix, just before); the entry is linked in at its
+; bucket's head. var_busy is set from the links' change to the entry's
+; link (ent_link clears it), after REASON, the only step that can fail.
 MAKENEWVARIABLE:
         lda     var_key
         jsr     val_size
         clc
         adc     var_end
         sta     var_new
+        sta     DEST            ; var_fix's D
+        stz     DEST+1
         lda     ARYTAB
         ldy     ARYTAB+1
         sta     LOWTR
         sty     LOWTR+1
-        sta     DEST            ; the entry, and var_fix's T
-        sty     DEST+1
+        sta     INDEX           ; var_fix's T
+        sty     INDEX+1
         lda     STREND
         ldy     STREND+1
         sta     HIGHTR
@@ -465,18 +469,23 @@ MAKENEWVARIABLE:
         iny
 :       sta     HIGHDS
         sty     HIGHDS+1
-        jsr     REASON          ; (A,Y kept; DEST too: GARBAG never uses it)
-        inc     var_busy
+        jsr     REASON          ; (A,Y kept; INDEX and DEST too: GARBAG
+        inc     var_busy        ; uses neither)
+        pha
+        phy
+        jsr     var_fix         ; links at or past T gain var_new
+        ply
+        pla
         jsr     BLTU1
         lda     HIGHDS          ; BLTU leaves HIGHDS 256 below the moved
         ldy     HIGHDS+1        ; arrays' new start
         iny
         sta     ARYTAB
         sty     ARYTAB+1
-        lda     var_new         ; links at or past T gain var_new
-        sta     INDEX
-        stz     INDEX+1
-        jsr     var_fix
+        lda     LOWTR           ; the entry
+        sta     DEST
+        lda     LOWTR+1
+        sta     DEST+1
         jsr     ent_name        ; Y = var_end
         lda     #$00            ; its value 0
 :       sta     (DEST),y
@@ -576,16 +585,25 @@ fn_param:
 ; left to the statement's end, a Syntax error, as GW-BASIC's (it too
 ; sets the first letter's type first: DEFINT AB).
 ; ----------------------------------------------------------------------------
+.if DIALECT = 5
+T_DEFSTR        := 3            ; the type (name_scan's sfx_map)
+T_DEFINT        := 2
+T_DEFDBL        := 1
+.else
+T_DEFSTR        := '$'
+T_DEFINT        := '%'
+T_DEFDBL        := '#'
+.endif
 .if DOUBLES
 DEFDBL:
-        lda     #'#'
+        lda     #T_DEFDBL
         .byte   $2C
 .endif
 DEFSTR:
-        lda     #'$'
+        lda     #T_DEFSTR
         .byte   $2C
 DEFINT:
-        lda     #'%'
+        lda     #T_DEFINT
         .byte   $2C
 DEFSNG:
         lda     #$00
@@ -760,7 +778,7 @@ ERASE:
         lda     (LOWTR),y
         sta     (INDEX),y
         ldy     var_end         ; INDEX: the next entry, LOWTR + its size
-        clc
+        clc                     ; (var_fix's T)
         lda     (LOWTR),y
         adc     LOWTR
         sta     INDEX
@@ -768,23 +786,16 @@ ERASE:
         lda     (LOWTR),y
         adc     LOWTR+1
         sta     INDEX+1
-        pha                     ; (kept for var_fix: T)
-        lda     INDEX
-        pha
+        sec                     ; DEST: minus its size, LOWTR - T (D)
+        lda     LOWTR
+        sbc     INDEX
+        sta     DEST
+        lda     LOWTR+1
+        sbc     INDEX+1
+        sta     DEST+1
+        jsr     var_fix
         ldx     #STREND         ; the arrays after it move down over it
         jsr     mem_move        ; (typed.s), STREND their new end
-        pla                     ; T: the old next entry
-        sta     DEST
-        pla
-        sta     DEST+1
-        sec                     ; D: minus its size, LOWTR - T
-        lda     LOWTR
-        sbc     DEST
-        sta     INDEX
-        lda     LOWTR+1
-        sbc     DEST+1
-        sta     INDEX+1
-        jsr     var_fix
         stz     var_busy
 .else
         ldy     #$02            ; INDEX: the next array
@@ -834,7 +845,8 @@ trace_line:
         jmp     OUTDO
 
 ; The default type of each letter: 0 single, '%' integer, '$' string,
-; '#' double.
+; '#' double; in dialect 5 the type as name_scan has it, 0 single, 1
+; double, 2 integer, 3 string.
 DEFTBL: .res    26
 .if DOUBLES || DIALECT = 5
 var_new:        .res    1       ; a new simple variable's size
@@ -904,41 +916,42 @@ ent_link:
         rts
 
 ; ----------------------------------------------------------------------------
-; var_fix — every head and link whose value is DEST (T) or more gains
-; INDEX (D, 16 bits, may be negative): after the arrays at T moved by D
-; (MAKENEWVARIABLE, ERASE). Each chain is walked with HIGHTR, a link
-; mended before it is followed (the entry is already at its new place).
-; A, X, Y lost; LOWTR, DEST, INDEX kept.
+; var_fix — every head and link whose value is INDEX (T) or more gains
+; DEST (D, 16 bits, may be negative): just before the arrays from T move
+; by D (MAKENEWVARIABLE up, ERASE down). Each chain is walked with TEMP3
+; (FNCNAM: FN's value pointer, set by FNC after any PTRGET it runs, and
+; GARBAG's, which runs in REASON before this), each link followed at its
+; old value, where its entry still is. A, X, Y lost; INDEX, DEST, LOWTR,
+; HIGHTR and HIGHDS kept (BLTU's).
 ; ----------------------------------------------------------------------------
 var_fix:
         lda     VARTAB
         ldx     VARTAB+1
 @head:  pha
         phx
-        sta     HIGHTR
-        stx     HIGHTR+1
+        sta     TEMP3
+        stx     TEMP3+1
 @link:  ldy     #1
-        lda     (HIGHTR),y      ; 0: the chain's end
+        lda     (TEMP3),y       ; 0: the chain's end
         beq     @next
         tax
-        lda     (HIGHTR)
-        cmp     DEST
-        pha
+        lda     (TEMP3)
+        pha                     ; (followed as it is)
+        cmp     INDEX
         txa
-        sbc     DEST+1
-        pla
+        sbc     INDEX+1
         bcc     @go             ; below T: as it is
-        clc
-        adc     INDEX
-        sta     (HIGHTR)
-        pha
-        txa
-        adc     INDEX+1
-        sta     (HIGHTR),y
-        tax
         pla
-@go:    sta     HIGHTR
-        stx     HIGHTR+1
+        pha
+        clc
+        adc     DEST
+        sta     (TEMP3)
+        txa
+        adc     DEST+1
+        sta     (TEMP3),y
+@go:    pla
+        sta     TEMP3
+        stx     TEMP3+1
         bra     @link
 @next:  plx
         pla
@@ -1001,8 +1014,15 @@ var_head:
 ; costs about 36 cycles an entry passed.
 ; ----------------------------------------------------------------------------
 var_find:
-        ldx     #LOWTR
-        jsr     var_head
+        ldy     #2              ; LOWTR: the head (var_head, inline: the
+        lda     (VARNAM),y      ; busiest path)
+        and     #$1F
+        asl     a
+        adc     VARTAB
+        sta     LOWTR
+        lda     VARTAB+1
+        adc     #0
+        sta     LOWTR+1
 @next:  ldy     #1
         lda     (LOWTR),y       ; the link's high byte
         beq     @none
