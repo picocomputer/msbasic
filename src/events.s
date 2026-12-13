@@ -1,0 +1,357 @@
+; ----------------------------------------------------------------------------
+; EVENT TRAPPING (decision "Event trapping"), both dialects: ON event GOSUB
+; line and event ON / OFF / STOP, checked before each statement, as
+; GW-BASIC 3.23's traps (BIMISC.ASM 344-541, GOTRP; GWSTS.ASM 935-1290;
+; GWMAIN.ASM 1670-1676 NEWSTT, 2154-2180 RETURN). The one event so far is
+; TIMER (decisions "TIMER design", "ON TIMER in dialect 4"); the table
+; (zeropage.s) has a state byte and a line for each of EV_N events.
+;
+; The state bits (defines.s), as GW-BASIC's:
+;   EV_ON    on: the event is watched (ON; STOP keeps the bit)
+;   EV_STOP  stopped: an event is remembered, not run (STOP, and while
+;            its own subroutine runs, until that GOSUB's RETURN)
+;   EV_REQ   it happened, and its subroutine has not run yet
+; event ON keeps a remembered event and ends a stop; OFF forgets
+; everything; STOP adds the stop. An event is remembered only while on,
+; and only while a program line runs (none in a typed line). It runs as
+; a GOSUB before the next statement, when it is on, not stopped and has
+; a line, unless an ON ERROR handler is running or the statement is in a
+; typed line; then it waits. Its GOSUB stops it until the RETURN, which
+; ends the stop if the event is still on (so a STOP in the subroutine
+; lasts only to its RETURN, as in GW-BASIC).
+; CLEARC (RUN, CLEAR, NEW, LOAD, a line typed, ...) turns every event
+; off and forgets its line (GW-BASIC's INITRP); so does a warm start
+; (header.s), as the GOSUB frames it would return to are gone. CONT keeps
+; them.
+;
+; The check costs nothing while no event is on: NEWSTT calls ISCNTC
+; through ev_jsr (flow1.s), and ev_patch points that call at ev_hook only
+; while an event is on. Self-modifying: every change of state ends in
+; ev_patch, and ev_init (CLEARC, WARM_START) patches again, so a reset
+; between the patch's two stores leaves nothing stale.
+;
+; It lives in HEADER, below the interpreter: the image is placed by its
+; top, so code added low moves none of the busy code above it.
+; ----------------------------------------------------------------------------
+
+.segment "HEADER"
+
+; ev_init — every event off, with no line and no ON TIMER; NEWSTT back
+; to ISCNTC.
+ev_init:
+        ldx     #ev_end-ev_state-1
+:       stz     ev_state,x
+        dex
+        bpl     :-
+                                ; on into ev_patch
+; ev_patch — NEWSTT calls ev_hook while some event is on, else ISCNTC.
+ev_patch:
+        lda     #0
+        ldx     #EV_N-1
+:       ora     ev_state,x
+        dex
+        bpl     :-
+        ldx     #<ISCNTC
+        ldy     #>ISCNTC
+        lsr     a               ; C: EV_ON (bit 0) in some event
+        bcc     :+
+        ldx     #<ev_hook
+        ldy     #>ev_hook
+:       stx     ev_jsr+1
+        sty     ev_jsr+2
+        rts
+
+; ev_hook — NEWSTT's call before each statement while an event is on
+; (SAVTXT and SAVSTK already set). TIMER: when it is due, it is
+; remembered (in a program line), and the next time is n on; after a
+; wait of more than n (a typed line, INPUT), n from now. Then the first
+; event that may run runs (GW-BASIC's GOTRP). Ends in ISCNTC, by a JMP:
+; a Break there pops NEWSTT's call (END4).
+ev_hook:
+        lda     ev_state+EV_TIMER
+        lsr     a               ; C: on (or stopped)
+        bcc     @fire
+        lda     tm_clk
+        beq     @fire           ; no ON TIMER yet: nothing happens
+        jsr     tm_read
+        jsr     tm_late
+        bmi     @fire           ; not yet
+        jsr     ev_typed
+        beq     :+              ; a typed line: nothing remembered
+        lda     #EV_REQ
+        tsb     ev_state+EV_TIMER
+:       ldy     #tm_due-tm_now+3 ; due + n
+        jsr     tm_sum
+        jsr     tm_late
+        bmi     @fire
+        ldy     #3              ; still due: now + n
+        jsr     tm_sum
+@fire:  bit     ONEFLG
+        bmi     @none           ; an ON ERROR handler runs: wait
+        jsr     ev_typed
+        beq     @none           ; a typed line: wait
+        ldx     #EV_N-1
+@ev:    lda     ev_state,x
+        cmp     #EV_ON|EV_REQ   ; on, happened, not stopped
+        bne     @next
+        lda     ev_hi,x
+        bne     @gosub
+@next:  dex
+        bpl     @ev
+@none:  jmp     ISCNTC
+
+; The event's GOSUB, as GOSUB makes it, with its own token: the return
+; that NEWSTT2's call pushes (NEWSTT_RET), TXTPTR (at this statement's
+; ":" or line end), CURLIN, then EV_FRAME + the event. RETURN (flow2.s)
+; puts TXTPTR and CURLIN back, so this statement runs next.
+@gosub: phx
+        lda     #$03            ; room for it, as GOSUB's (an error is
+        jsr     CHKMEM          ; this statement's, before any change)
+        plx
+        lda     #EV_REQ|EV_STOP ; happened -> stopped (GW-BASIC's FRETRP,
+        eor     ev_state,x      ; STPTRP)
+        sta     ev_state,x
+        pla                     ; NEWSTT's call
+        pla
+        lda     #>NEWSTT_RET
+        pha
+        lda     #<NEWSTT_RET
+        pha
+        lda     TXTPTR+1
+        pha
+        lda     TXTPTR
+        pha
+        lda     CURLIN+1
+        pha
+        lda     CURLIN
+        pha
+        txa
+        clc
+        adc     #EV_FRAME
+        pha
+        lda     ev_lo,x
+        sta     TXTPTR
+        lda     ev_hi,x
+        sta     TXTPTR+1
+        jmp     NEWSTT
+
+; ev_typed — Z=1: CURLIN is 65535, a typed line. A changed.
+ev_typed:
+        lda     CURLIN
+        and     CURLIN+1
+        inc     a
+        rts
+
+; ev_ret — RETURN (flow2.s) found a frame that is not a GOSUB's, token A,
+; X its place for RETURN's TXS (kept; called before the TXS, so its call
+; writes below the frames): an event's GOSUB ends its event's stop if the
+; event is still on (GW-BASIC's RSTTRP); anything else is RETURN without
+; GOSUB. Y changed.
+ev_ret:
+        sec
+        sbc     #EV_FRAME
+        cmp     #EV_N
+        bcs     @none
+        tay
+        lda     ev_state,y
+        lsr     a               ; C: on
+        bcc     @rts
+        rol     a
+        and     #<~EV_STOP
+        sta     ev_state,y
+@rts:   rts
+@none:  ldx     #ERR_NOGOSUB
+        jmp     ERROR
+
+; ----------------------------------------------------------------------------
+; TIMER ON / OFF / STOP. MIDSTMT (string.s) comes here with TXTPTR at the
+; $FF and A the token after it. Nothing may follow (GW-BASIC's EOSCH1).
+; TIMER ON starts the count again, as GW-BASIC 3.23's (measured: the
+; event comes n after it, whatever ran before); STOP lets it go on.
+; ----------------------------------------------------------------------------
+TIMER_STMT:
+        cmp     #TOKEN_TIMER
+        jne     SYNERR
+        jsr     CHRGET          ; the TIMER token
+        jsr     CHRGET          ; ON, OFF or STOP
+        tax
+        jsr     CHRGET
+        jne     SYNERR
+        ldy     #EV_TIMER
+        cpx     #TOKEN_STOP
+        beq     @stop
+        cpx     #TOKEN_OFF
+        beq     @off
+        cpx     #TOKEN_ON
+        jne     SYNERR
+        jsr     tm_start
+        ldy     #EV_TIMER
+        lda     #EV_REQ         ; ON: a remembered event stays, a stop
+        and     ev_state,y      ; goes (GW-BASIC's ONTRP)
+        ora     #EV_ON
+        bra     @set
+@stop:  lda     #EV_STOP        ; (GW-BASIC's STPTRP: on or not)
+        ora     ev_state,y
+        .byte   $2C             ; BIT abs: skip the lda
+@off:   lda     #0
+@set:   sta     ev_state,y
+        jmp     ev_patch
+
+; ----------------------------------------------------------------------------
+; ON TIMER(n) GOSUB line (ON, flow2.s, with TXTPTR at the $FF). n in
+; seconds, fractions too, more than 0 and at most 86400 (GW-BASIC's
+; most; it takes no fraction, and nothing under 1). n is made whole
+; milliseconds (rounded; under half of one is Illegal function call),
+; then kept in the coarsest clock that holds it whole: seconds, tenths,
+; hundredths or milliseconds (decision "TIMER design"). A line of 0 is
+; no subroutine: the event is remembered but nothing runs, as in
+; GW-BASIC. A missing line is Undefined line number, and then nothing
+; has changed. The count starts again (as GW-BASIC 3.23's); on, off or
+; stopped stays as it was.
+; ----------------------------------------------------------------------------
+ON_TIMER:
+        jsr     CHRGET          ; the TIMER token
+        jsr     CHRGET          ; "("
+        jsr     PARCHK
+        jsr     CHKNUM
+        jsr     FRCFLT          ; a single
+.if DOUBLES
+        jsr     FRCSNG
+.endif
+        lda     FACSIGN
+        bmi     @fc
+        lda     #<tm_max
+        ldy     #>tm_max
+        jsr     FCOMP           ; A = 1: 86400 < n
+        dec     a
+        beq     @fc
+        lda     #<tm_1000
+        ldy     #>tm_1000
+        jsr     LOAD_ARG_FROM_YA ; (Z from FAC, for FMULTT)
+        jsr     FMULTT          ; n * 1000, under 2^27
+        lda     FAC
+        cmp     #$80
+        bcs     :+              ; a half or more
+@fc:    jmp     IQERR
+:       lda     FAC+1           ; the mantissa, in fs_num's top 3 bytes
+        sta     fs_num+4        ; of 5 (FILES's, idle in a statement)
+        lda     FAC+2
+        sta     fs_num+3
+        lda     FAC+3
+        sta     fs_num+2
+        stz     fs_num+1
+        stz     fs_num
+        lda     #$A8            ; shifted right till only the whole
+        sec                     ; part is left: 13 to 40 places
+        sbc     FAC
+        tax
+:       lsr     fs_num+4
+        ror     fs_num+3
+        ror     fs_num+2
+        ror     fs_num+1
+        ror     fs_num
+        dex
+        bne     :-
+        bcc     @clk            ; C: the half's bit, rounds up (X=0)
+:       inc     fs_num,x
+        bne     @clk
+        inx
+        bra     :-
+@clk:   ldy     #0              ; the clock: 0 ms, 1 cs, 2 ds, 3 s
+@unit:  cpy     #3
+        beq     @line
+        ldx     #3              ; kept, in case the next unit won't do
+:       lda     fs_num,x
+        sta     tm_now,x        ; (free in a statement)
+        dex
+        bpl     :-
+        jsr     fs_div10        ; A = the remainder; Y kept (file.s)
+        tax
+        bne     :+
+        iny
+        bra     @unit
+:       ldx     #3              ; not whole: this unit
+:       lda     tm_now,x
+        sta     fs_num,x
+        dex
+        bpl     :-
+@line:  tya
+        ora     #RIA_ATTR_CLK_RUN_MS ; (a multiple of 4: timer.s)
+        pha
+        lda     #TOKEN_GOSUB
+        jsr     SYNCHR
+        cmp     #LINCON         ; as GOTO's
+        jne     SYNERR
+        jsr     LINGET
+        lda     #0              ; GOSUB 0: no subroutine
+        tay
+        ldx     LINNUM
+        bne     :+
+        ldx     LINNUM+1
+        beq     @set
+:       jsr     FNDLIN
+        jcc     UNDERR
+        jsr     o6_lowm1        ; C=1
+@set:   sta     ev_lo+EV_TIMER
+        sty     ev_hi+EV_TIMER
+        pla
+        sta     tm_clk
+        ldx     #3              ; n, high byte first
+        ldy     #0
+:       lda     fs_num,x
+        sta     tm_n,y
+        iny
+        dex
+        bpl     :-
+                                ; on into tm_start: the count starts
+; tm_start — the next time is n from now (none before any ON TIMER).
+tm_start:
+        lda     tm_clk
+        beq     tm_rts
+        jsr     tm_read
+        ldy     #3              ; now + n
+                                ; on into tm_sum
+; tm_sum — tm_due = n + now (Y=3) or + tm_due (Y=7). X, Y changed.
+tm_sum:
+        ldx     #3
+        clc
+:       lda     tm_now,y
+        adc     tm_n,x
+        sta     tm_due,x
+        dey
+        dex
+        bpl     :-
+tm_rts: rts
+
+; tm_late — N=0: now is the time due or past it, by under 2^30 (the
+; OS clocks count 31 bits; n is under 2^27 in any unit, so a time due
+; is never more than that ahead). X changed.
+tm_late:
+        ldx     #3
+        sec
+:       lda     tm_now,x
+        sbc     tm_due,x
+        dex
+        bpl     :-
+        asl     a               ; N: bit 30 of now - due
+        rts
+
+; tm_read — tm_now = ON TIMER's clock now (tm_clk not 0). No OS call
+; runs on an interrupt: this runs only before a statement or in one.
+tm_read:
+        lda     tm_clk
+        sta     RIA_A
+        lda     #RIA_OP_ATTR_GET
+        jsr     o6_call         ; A, X its low 16 bits, RIA_SREG the rest
+        sta     tm_now+3
+        stx     tm_now+2
+        lda     RIA_SREG
+        sta     tm_now+1
+        lda     RIA_SREG+1
+        sta     tm_now
+        rts
+
+.assert tm_due = tm_now + 4, error, "tm_sum: tm_due follows tm_now"
+
+tm_max:  .byte   $91,$28,$C0,$00 ; 86400, packed
+tm_1000: .byte   $8A,$7A,$00,$00 ; 1000, packed

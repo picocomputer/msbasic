@@ -25,8 +25,8 @@
         keyword_rts "GOSUB", GOSUB, TOKEN_GOSUB
         keyword_rts "RETURN", POP, TOKEN_RETURN
         keyword_rts "REM", REM, TOKEN_REM
-        keyword_rts "STOP", STOP
-        keyword_rts "ON", ON
+        keyword_rts "STOP", STOP, TOKEN_STOP
+        keyword_rts "ON", ON, TOKEN_ON
         keyword_rts "LOAD", LOAD
         keyword_rts "SAVE", SAVE
         ; DEFDBL is a Syntax error in the S builds, which have no doubles.
@@ -122,6 +122,7 @@
         keyword "<", TOKEN_LESS
         keyword "USING", TOKEN_USING
         keyword "GO", TOKEN_GO                  ; GO TO and GO SUB
+        keyword "OFF", TOKEN_OFF                ; TIMER OFF (events.s)
         .assert TOKEN_GREATER = TOKEN_BACKSLASH + 1, error, "FRMEVL: > follows the backslash"
         .assert TOKEN_BACKSLASH - TOKEN_PLUS = 11, error, "FRMEVL: + - * / ^ AND OR XOR EQV IMP MOD backslash"
 
@@ -192,7 +193,8 @@
         keyword_fn "INSTR", INSTR_FN, TOKEN_INSTR
         keyword_fn "STRING$", STRING_FN
         keyword_fn "RND", RND_FN
-        keyword_fn "TIMER", TIMER_FN            ; or alone (timer.s)
+        keyword_fn "TIMER", TIMER_FN, TOKEN_TIMER ; or alone (timer.s);
+                                                ; ON TIMER, TIMER ON (events.s)
         ; ERR and ERL are read like variables, not called like the
         ; functions above (FRM_ELEMENT).
         keyword_var "ERR", TOKEN_ERR

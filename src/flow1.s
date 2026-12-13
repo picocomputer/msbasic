@@ -189,7 +189,6 @@ L2665:
 ; PERFORM NEXT STATEMENT
 ; ----------------------------------------------------------------------------
 NEWSTT:
-        jsr     ISCNTC
         lda     TXTPTR          ; where this statement starts and the
         sta     SAVTXT          ; stack it starts with (GW-BASIC's
         lda     TXTPTR+1        ; SAVTXT, SAVSTK): for a trapped error,
@@ -199,6 +198,14 @@ NEWSTT:
                                 ; Ctrl-C and the program's end, as in
                                 ; GW-BASIC, never by program text a
                                 ; typed line runs (GOSUB, a handler).
+; Self-modifying: ev_patch (events.s) points this call at ev_hook while
+; an event trap is on, and back at ISCNTC when none is, so the check
+; before each statement costs nothing while no trap is on. It comes after
+; SAVTXT and SAVSTK, so an error ev_hook raises (Out of memory for the
+; trap's GOSUB) is the statement's own, with the stack it starts with.
+; ISCNTC's Break pops this call's return (END4): ev_hook therefore
+; jumps to ISCNTC, never calls it.
+ev_jsr: jsr     ISCNTC
         ldy     #$00
 L2683:
         lda     (TXTPTR),y
@@ -225,6 +232,9 @@ L2683:
 NEWSTT2:
         jsr     CHRGET
         jsr     EXECUTE_STATEMENT
+; The return address that call pushes: below every GOSUB frame, so an
+; event trap's GOSUB (ev_hook, events.s) puts it below its own frame.
+NEWSTT_RET := * - 1
         bra     NEWSTT
 
 ; ----------------------------------------------------------------------------

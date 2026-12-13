@@ -1,0 +1,32 @@
+# ON TIMER and a reset (events.s). The reset lands while the timer runs
+# its GOSUB again and again; the warm start turns the timer off (the
+# GOSUBs it would return to are gone) and patches NEWSTT's call back, so
+# the program, run again from line 30 with its variables kept, counts no
+# more events. Then a Break while the timer is on, and CONT: the events
+# go on, and their GOSUBs come back each time (the stack does not grow).
+wait "Ok\r\n"
+type "10 ON TIMER(.01) GOSUB 100:TIMER ON\r"
+type "20 GOTO 20\r"
+type "30 FOR I=1 TO 2000:NEXT:PRINT \"W\";C>0;C=D:END\r"
+type "100 C=C+1:RETURN\r"
+type "RUN\r"
+run 10
+sys stop
+sys run
+wait "Ok\r\n"
+type "D=C:GOTO 30\r"
+wait "W-1 -1 \r\n"
+wait "Ok\r\n"
+type "RUN\r"
+run 10
+key c+ctrl
+wait "Break in "
+wait "Ok\r\n"
+type "D=C:CONT\r"
+run 10
+key c+ctrl
+wait "Break in "
+wait "Ok\r\n"
+type "PRINT \"B\";C>D;FRE(0)>30000\r"
+wait "B-1 -1 \r\n"
+expect "Ok\r\n"

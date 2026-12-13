@@ -214,31 +214,20 @@ L281E:
 ; ----------------------------------------------------------------------------
 ; "POP" AND "RETURN" STATEMENTS
 ; ----------------------------------------------------------------------------
-POP:
-.if DIALECT = 4
-        bne     L281E           ; RETURN, nothing after it
-.endif
+; RETURN line, as GW-BASIC's RETURN (GWMAIN.ASM 2154-2210), both
+; dialects: the GOSUB frame goes, with any FOR frames above it, as for
+; RETURN, then GOTO line, in the RETURN's line. They are gone for good:
+; after a trapped error in the GOTO (no such line), a RETURN is RETURN
+; without GOSUB, as GW-BASIC 3.23 has it. (Its own copy of the frame
+; search, so a plain RETURN tests nothing more than it did.)
+ret_line:
         lda     #$FF
-        sta     FORPNT+1 ; bugfix, wrong in AppleSoft II
+        sta     FORPNT+1
         jsr     GTFORPNT
-        txs
         cmp     #TOKEN_GOSUB
-        beq     RETURN
-        ldx     #ERR_NOGOSUB
-        .byte   $2C
-UNDERR:
-        ldx     #ERR_UNDEFSTAT
-        jmp     ERROR
-; ----------------------------------------------------------------------------
-RETURN:
-.if DIALECT = 5
-        ; RETURN line, as GW-BASIC's RETURN (GWMAIN.ASM 2154-2210): the
-        ; GOSUB frame goes, with any FOR frames above it, as for RETURN,
-        ; then GOTO line, in the RETURN's line. They are gone for good:
-        ; after a trapped error in the GOTO (no such line), a RETURN is
-        ; RETURN without GOSUB, as GW-BASIC 3.23 has it.
-        jsr     CHRGOT
-        beq     @plain
+        beq     :+
+        jsr     ev_ret
+:       txs
         pla
         pla
         pla
@@ -250,8 +239,25 @@ RETURN:
         stx     SAVSTK
         jsr     CHRGOT
         bra     GOTO
-@plain:
-.endif
+
+UNDERR:
+        ldx     #ERR_UNDEFSTAT
+        jmp     ERROR
+
+; A frame an event trap's GOSUB made (EV_FRAME up, events.s) is ended as
+; a GOSUB's is, after ev_ret ends the event's stop; any other is RETURN
+; without GOSUB (ev_ret raises it).
+POP:
+        bne     ret_line        ; Flags: CHRGET's (EXECUTE_STATEMENT): Z,
+        lda     #$FF            ; RETURN alone
+        sta     FORPNT+1 ; bugfix, wrong in AppleSoft II
+        jsr     GTFORPNT
+        cmp     #TOKEN_GOSUB
+        beq     :+
+        jsr     ev_ret          ; (before the TXS: it may push nothing
+:       txs                     ; over the frames above the stack's top)
+                                ; on into RETURN
+RETURN:
         pla
         pla
         sta     CURLIN
@@ -458,9 +464,13 @@ L2896:
 ; ON <EXP> GOTO <LIST>
 ; ON <EXP> GOSUB <LIST>
 ; ----------------------------------------------------------------------------
+; ON ERROR GOTO, and ON TIMER(n) GOSUB (events.s). Both tokens are at
+; least TOKEN_ERROR, so an expression that starts lower (a name, a
+; number, a bracket) tests nothing more.
 ON:
         cmp     #TOKEN_ERROR
-        jeq     ON_ERROR
+        bcs     on_word         ; (Flags: on_word's JEQ reads this Z)
+ON_EXPR:
         jsr     GETBYT                  ; A: the next character; the count
 .if DIALECT = 4                         ; is left in FAC_LAST (CONINT)
         cmp     #TOKEN_GO
@@ -487,4 +497,13 @@ L28AC:
         pla
 L28B7:
         rts
+on_word:
+        jeq     ON_ERROR                ; Z: ON's CMP #TOKEN_ERROR
+        cmp     #$FF                    ; a function: TIMER, or one that
+        bne     ON_EXPR                 ; starts an expression
+        ldy     #$01
+        lda     (TXTPTR),y
+        cmp     #TOKEN_TIMER
+        bne     ON_EXPR
+        jmp     ON_TIMER
 

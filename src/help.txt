@@ -18,6 +18,7 @@ Key changes and notes:
   not set it back. RND(-n) and RANDOMIZE n start a repeatable
   sequence.
   TIMER is seconds since midnight; TIMER(.001) milliseconds since RUN.
+  ON TIMER(n) GOSUB line and TIMER ON/OFF/STOP, as GW-BASIC.
 
 Launch arguments:
   -d<label>  start in dialect <label> (default 5S)
