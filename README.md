@@ -324,9 +324,11 @@ start-up, and nothing sets it back: `RUN`, `CLEAR`, `NEW`, `LOAD` and
 entering a program line leave the sequence where it is (GW-BASIC sets it
 back to one start value there). So a program that never seeds differs
 from one start-up to the next, and `RUN` twice gives two different runs.
-`RANDOMIZE n` starts from `n` and from where the sequence stands, so it
-too differs from one start-up to the next; `RND(-n)` starts the same
-sequence every time. Dialect 4 keeps the Altair
+`RANDOMIZE n` starts from `n` and from where the sequence stands (it
+keeps the seed's low byte, which every `RND` moves), so it too differs
+from one start-up to the next and from one `RUN` to the next; `RND(-n)`
+starts the same sequence every time, and `RND(-n)` then `RANDOMIZE n`
+does too. Dialect 4 keeps the Altair
 `RND` and has no `RANDOMIZE`; its `RND` never gives exactly 1: where the
 Altair generator's rounding comes to 1 it gives the largest number below
 1 (.9999999), and the sequence goes on as the Altair's.

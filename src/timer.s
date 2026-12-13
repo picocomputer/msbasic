@@ -12,8 +12,9 @@
 ;               call.
 ;
 ; timer_base (zeropage.s, in BUFFERS) holds the four clocks' values at
-; RUN: byte k of clock c at timer_base+4*k+c. COLD_START clears it, so
-; before any RUN a clock counts from the 6502's start. No OS call runs
+; RUN: byte k of clock c at timer_base+4*k+c. COLD_START clears it, and
+; so does WARM_START (header.s: a reset starts the OS run clocks again),
+; so before any RUN a clock counts from the 6502's start. No OS call runs
 ; on an interrupt: these run only as BASIC evaluates or RUNs.
 
 .segment "CODE"

@@ -39,4 +39,13 @@ WARM_START:
 .if DIALECT = 5
         stz ovf_mode
 .endif
+        ; The OS starts its run clocks again when the 6502 is reset
+        ; (clk_run, a RUN driver hook), so TIMER(x)'s bases go back to
+        ; 0 as at a cold start: TIMER(x) counts from the 6502's start
+        ; until the next RUN, never (small - old base). X is not read
+        ; after this (RESTART sets what it uses).
+        ldx #15
+@timer: stz timer_base,x
+        dex
+        bpl @timer
         jmp RESTART

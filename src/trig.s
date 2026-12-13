@@ -149,9 +149,13 @@ trig_sc:
         sta     FAC
         jsr     trig_norm
         bcc     :+
-        stz     FAC             ; 0 (COS(0), or X from 2^56 up): x is
-:       jsr     trig_fac        ; 0, and the series give SIN 0, COS 1
-                                ; and TAN 0. F made FAC
+        lda     trig_t          ; F is 0 (COS(0), or X from 2^56 up):
+        jeq     ZERO_FAC        ; SIN and TAN 0 (trig_t is non-zero
+        lda     #<KS_ONE        ; only for COS here), COS 1, without
+        ldy     #>KS_ONE        ; running a series on 0 (as at 037dc55)
+        jsr     g_ldf
+        bra     @round
+:       jsr     trig_fac        ; F made FAC
         jsr     g_save          ; x = 2*PI*F, 32 bits: F*TRIG_2PILO,
         lda     #<TRIG_2PILO    ; then + F*TRIG_2PI
         ldy     #>TRIG_2PILO
