@@ -1,6 +1,4 @@
-#! extras 5
 X=RND(-1)
-#! only 5 POKE {{rnd_start}},&HC7:POKE {{rnd_start+1}},&H4F
 10 REM TYPE IT IN ONCE, SAVE IT, GET IT BACK
 20 DATA 3,"RED","GREEN","BLUE"
 30 READ N:FOR I=1 TO N:READ C$:PRINT I;C$;TAB(12);LEN(C$):NEXT
@@ -11,5 +9,6 @@ LIST
 LOAD "TYPEIN.BAS"
 LIST
 X=RND(-1)
-#! only 5 POKE {{rnd_start}},&HC7:POKE {{rnd_start+1}},&H4F
-RUN
+#! only 4 RUN
+#! only 5 PRINT RND(-16300056);RND
+#! only 5 GOTO 10

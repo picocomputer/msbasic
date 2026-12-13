@@ -1,6 +1,4 @@
-#! extras 5
 X=RND(-1)
-#! only 5 POKE {{rnd_start}},&HC7:POKE {{rnd_start+1}},&H4F
 10 PRINT TAB(25);"CONCENTRATION"
 20 PRINT TAB(15);"CREATIVE COMPUTING  MORRISTOWN NEW JERSEY"
 30 PRINT
@@ -86,7 +84,9 @@ X=RND(-1)
 900 DATA "AC","2C","3C","4C","5C","6C","7C","8C","9C","10C","JC","QC"
 905 DATA "KC"
 910 END
-RUN
+#! only 4 RUN
+#! only 5 PRINT RND(-16300056);RND
+#! only 5 GOTO 10
 1
 2
 3

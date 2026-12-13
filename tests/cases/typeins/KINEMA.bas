@@ -1,7 +1,5 @@
-#! extras 5
 #! until (IN METERS)? ?R
 X=RND(-1)
-#! only 5 POKE {{rnd_start}},&HC7:POKE {{rnd_start+1}},&H4F
 10 PRINT TAB(33);"KINEMA"
 20 PRINT TAB(15);"CREATIVE COMPUTING  MORRISTOWN, NEW JERSEY"
 30 PRINT: PRINT: PRINT
@@ -36,7 +34,9 @@ X=RND(-1)
 520 PRINT
 530 RETURN
 999 END
-RUN
+#! only 4 RUN
+#! only 5 PRINT RND(-16300056);RND
+#! only 5 GOTO 10
 5
 2
 0

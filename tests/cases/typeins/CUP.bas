@@ -1,7 +1,5 @@
-#! extras 5
 #! timeout 60
 X=RND(-1)
-#! only 5 POKE {{rnd_start}},&HC7:POKE {{rnd_start+1}},&H4F
 1 PRINT TAB(27);"CUP"
 2 PRINT TAB(20);"CREATIVE COMPUTING"
 3 PRINT TAB(18);"MORRISTOWN, NEW JERSEY"
@@ -71,7 +69,9 @@ X=RND(-1)
 610 INPUT A$
 620 IF LEFT$(A$,1)="Y" THEN 30
 630 END
-RUN
+#! only 4 RUN
+#! only 5 PRINT RND(-16300056);RND
+#! only 5 GOTO 1
 10
 1.6
 NO
