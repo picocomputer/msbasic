@@ -1,8 +1,12 @@
 .segment "CODE"
 
-.if EXTRAS
 ; ----------------------------------------------------------------------------
-; "PEEK" FUNCTION (EXTRAS, as POKE, WAIT, DEF SEG and xram_addr)
+; PEEK, POKE and WAIT reach the 6502's memory only, in every build: DEF
+; SEG selects nothing else (misc2.s; decisions 239, 240). The RIA's
+; registers are in that memory.
+; ----------------------------------------------------------------------------
+; "PEEK" FUNCTION. LINNUM is kept: POKE and WAIT hold their address
+; there while their next number is worked out (POKE A,PEEK(B)).
 ; ----------------------------------------------------------------------------
 PEEK:
         lda     LINNUM+1
@@ -10,49 +14,27 @@ PEEK:
         lda     LINNUM
         pha
         jsr     GETADR
-        bit     def_seg
-        bpl     :+
-        jsr     xram_addr
-        ldy     RIA_RW0
-        bra     @got
-:       lda     (LINNUM)
+        lda     (LINNUM)
         tay
-@got:
         pla
         sta     LINNUM
         pla
         sta     LINNUM+1
-        jmp     SNGFLT
+        jmp     SNGFLT          ; Y: the byte
 
 ; ----------------------------------------------------------------------------
 ; "POKE" STATEMENT
 ; ----------------------------------------------------------------------------
 POKE:
         jsr     GTNUM
-        bit     def_seg
-        bpl     :+
-        jsr     xram_addr
-        stx     RIA_RW0
-        rts
-:       txa
+        txa
         sta     (LINNUM)
         rts
 
-; xram_addr — portal 0 at LINNUM in XRAM, for DEF SEG=1 (RIA registers
-; ADDR0 and RW0: ria.rst, "XRAM Portals"). No OS call. X and Y kept; A
-; lost (PEEK, POKE and WAIT read none after; it was kept once).
-xram_addr:
-        lda     LINNUM
-        sta     RIA_ADDR0
-        lda     LINNUM+1
-        sta     RIA_ADDR0+1
-        rts
-
 ; ----------------------------------------------------------------------------
-; "WAIT" STATEMENT (EXTRAS): WAIT I,J[,K] reads the byte at I (as PEEK
-; does: XRAM under DEF SEG=1), until (byte XOR K) AND J is not 0. Ctrl-C
-; breaks the wait, as GW-BASIC's FNWAIT (GWEVAL.ASM 1570-1595) polls the
-; keyboard.
+; "WAIT" STATEMENT: WAIT I,J[,K] reads the byte at I (as PEEK does),
+; until (byte XOR K) AND J is not 0. Ctrl-C breaks the wait, as
+; GW-BASIC's FNWAIT (GWEVAL.ASM 1570-1595) polls the keyboard.
 ; ----------------------------------------------------------------------------
 WAIT:
         jsr     GTNUM
@@ -65,19 +47,14 @@ L3628:
         stx     FORPNT+1
 L362C:
         jsr     ISCNTC          ; Ctrl-C breaks (GW-BASIC's POLKEY)
-        bit     def_seg
-        bpl     :+
-        jsr     xram_addr       ; each time round, as PEEK reads it
-        lda     RIA_RW0
-        bra     @got
-:       lda     (LINNUM)
-@got:   eor     FORPNT+1
+        lda     (LINNUM)        ; each time round, as PEEK reads it
+        eor     FORPNT+1
         and     FORPNT
         beq     L362C
         rts
 
 ; ----------------------------------------------------------------------------
-; EVALUATE "EXP1,EXP2" (EXTRAS: POKE and WAIT)
+; EVALUATE "EXP1,EXP2" (POKE and WAIT)
 ;
 ; CONVERT EXP1 TO 16-BIT NUMBER IN LINNUM
 ; CONVERT EXP2 TO 8-BIT NUMBER IN X-REG
@@ -85,7 +62,6 @@ L362C:
 GTNUM:
         jsr     FRMNUMT
         jsr     GETADR
-.endif
 
 ; ----------------------------------------------------------------------------
 ; EVALUATE ",EXPRESSION"
@@ -103,9 +79,8 @@ COMBYTE:
 ; Dialect 5, as GW-BASIC's FRQINT (GWMAIN.ASM): 32768 to 65535.x less
 ; 65536, then FRCINT: rounded; Overflow outside -32768 to 65535.
 ; An integer (VT_INT) is its 16 bits (dialect 4: -32768 itself FC).
-; WAIT's, PEEK's and POKE's address (EXTRAS). FRMADR evaluates the
-; number first (FRMNUM: never VT_INT): TAB/SPC, CLEAR's sizes, DEF SEG
-; (EXTRAS).
+; WAIT's, PEEK's and POKE's address. FRMADR evaluates the
+; number first (FRMNUM: never VT_INT): TAB/SPC, CLEAR's sizes, DEF SEG.
 ; ----------------------------------------------------------------------------
 FRMADR:
         jsr     FRMNUM

@@ -1,7 +1,6 @@
 ; The keywords and their tokens (macros.s has the layout and the
 ; rules). Token numbers live only in memory: SAVE writes text, so each
-; build numbers its own (the EXTRAS keywords WAIT, PEEK, POKE and AUTO shift
-; the tokens after them, harmlessly). The tokenizer takes the first name that
+; build numbers its own. The tokenizer takes the first name that
 ; matches, so a keyword comes before any shorter keyword that begins it
 ; (kw_order checks).
 ; Size: compressing the keyword names (and error.s's texts) is a
@@ -28,9 +27,6 @@
         keyword_rts "REM", REM, TOKEN_REM
         keyword_rts "STOP", STOP
         keyword_rts "ON", ON
-.if EXTRAS
-        keyword_rts "WAIT", WAIT                ; EXTRAS (poke.s)
-.endif
         keyword_rts "LOAD", LOAD
         keyword_rts "SAVE", SAVE
         ; DEFDBL is a Syntax error in the S builds, which have no doubles.
@@ -43,9 +39,6 @@
         keyword_rts "DEFDBL", SYNERR
 .endif
         keyword_rts "DEF", DEF
-.if EXTRAS
-        keyword_rts "POKE", POKE                ; EXTRAS (poke.s)
-.endif
         keyword_rts "PRINT", PRINT, TOKEN_PRINT
         keyword_rts "LIST", LIST, TOKEN_LIST
         keyword_rts "CLEAR", CLEAR
@@ -81,9 +74,6 @@
         keyword_rts "ERASE", ERASE
         ; Program commands (typed.s): statements, in a program too, as
         ; GW-BASIC 3.23 has them (decision 151 item 12).
-.if EXTRAS
-        keyword_rts "AUTO", AUTO, TOKEN_AUTO    ; EXTRAS
-.endif
         keyword_rts "RENUM", RENUM, TOKEN_RENUM
         keyword_rts "DELETE", DELETE, TOKEN_DELETE
         keyword_rts "CONT", CONT
@@ -98,6 +88,12 @@
         keyword_rts "OPTION", OPTION
         .assert TOKEN_WEND = TOKEN_WHILE + 1, error, "for_scan: WEND follows WHILE"
 .endif
+        ; Last: the statements above keep the tokens they had before
+        ; these came back (decision 239), and the cruncher, which tries
+        ; the names in order, reaches them sooner.
+        keyword_rts "AUTO", AUTO, TOKEN_AUTO    ; typed.s
+        keyword_rts "WAIT", WAIT                ; poke.s
+        keyword_rts "POKE", POKE                ; poke.s
         .assert TOKEN_NEXT = TOKEN_FOR + 1, error, "for_scan: NEXT follows FOR"
 
 ; Syntax words and operators: one-byte tokens with no address. The run
@@ -167,9 +163,6 @@
         keyword_fn "SGN", SGN, TOKEN_SGN
         keyword_fn "FRE", FRE, TOKEN_FRE
         keyword_fn "POS", POS, TOKEN_POS
-.if EXTRAS
-        keyword_fn "PEEK", PEEK                 ; EXTRAS (poke.s)
-.endif
         keyword_fn "LEN", LEN, TOKEN_LEN
         keyword_fn "VAL", VAL
         keyword_fn "ASC", ASC, TOKEN_ASC
@@ -189,6 +182,7 @@
         keyword_fn "HEX$", HEX_FN
         keyword_fn "OCT$", OCT_FN
         keyword_fn "SPACE$", SPACE_FN
+        keyword_fn "PEEK", PEEK                 ; poke.s
         keyword_fn "LEFT$", LEFTSTR, TOKEN_LEFTSTR
         keyword_fn "RIGHT$", RIGHTSTR
         keyword_fn "MID$", MIDSTR, TOKEN_MIDSTR

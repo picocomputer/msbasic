@@ -67,7 +67,8 @@ The top of RAM is shared by every dialect:
 
 The loader's code sits directly below its entry, so its lowest address,
 which is the top of each image, moves when the loader changes; each
-dialect is built to end there. A switch reads the new image over the old one, so nothing but
+dialect is built to end there. `PEEK(&HFEFE)+256*PEEK(&HFEFF)` is that
+address. A switch reads the new image over the old one, so nothing but
 the loader is kept.
 
 ## Errors
@@ -105,13 +106,14 @@ ordinary errors, except in a reply to `INPUT` (see Printing).
 Where BASIC needs an integer (an integer variable, `CINT`, a subscript,
 `ON`, the operators `AND` `OR` `NOT` `XOR` `EQV` `IMP` `\` `MOD`, an
 integer `FOR` variable's limit and step, `CHR$`, `MID$` and the like,
-file numbers), dialect 4 drops the fraction downwards, as
+file numbers, `POKE`, `PEEK` and `WAIT`), dialect 4 drops the fraction downwards, as
 `INT` does (Altair BASIC: `CINT(X)=INT(X)`), and dialect 5 rounds half
 away from zero, as GW-BASIC does (`A%=2.5` is 3). Outside -32768 to
 32767 an assignment or `CINT` is "Overflow" in both; dialect 5 gives
 "Overflow" there everywhere, dialect 4 "Illegal function call" where the
 Altair manual says so. `MKI$` and an `OPEN` record length round in
-both dialects, as file I/O is the same in both.
+both dialects, as file I/O is the same in both. `POKE`, `PEEK` and
+`WAIT` take a negative address as 65536 plus it.
 
 ## Language
 
@@ -247,7 +249,7 @@ Integers stay integers in a formula, as in GW-BASIC 3.23, in both
 dialects, which makes them much faster than singles. An integer is a
 constant 0 to 32767, an `&H` or `&O` constant, a `%` variable, or what
 gives one: the relations, `AND` `OR` `XOR` `EQV` `IMP` `NOT` `\` and
-`MOD`, `CINT`, `SGN`, `ASC`, `LEN`, `INSTR`, `POS`, `CVI`,
+`MOD`, `CINT`, `SGN`, `ASC`, `LEN`, `INSTR`, `PEEK`, `POS`, `CVI`,
 `EOF`, `LOC`, `ERR`, `INT`, `FIX` and `ABS` of an integer, and a `DEF
 FN` whose name has a `%`. `+`, `-`, `*` and unary minus of integers give
 an integer; when the result is outside -32768 to 32767 it is worked out
@@ -402,6 +404,12 @@ The statement
 `MID$(A$,I[,J])=B$` puts `B$` over `A$` from character `I`, `A$` keeping
 its length; a string that still lives in the program text (`A$="HELLO"`)
 is copied first, so the program is never changed.
+
+`PEEK(I)`, `POKE I,J` and `WAIT I,J[,K]` reach the 6502's memory, the
+RIA's registers too. `WAIT` waits until the byte at `I`, XORed with `K`
+(0 if not given), has a bit of `J` set; `CTRL-C` breaks it. `DEF SEG`
+and `DEF SEG=0` select the 6502's memory, the only one there is: any
+other number is "Illegal function call", and a string "Type mismatch".
 
 `TIMER` is the seconds since midnight, local time, as in GW-BASIC, in
 whole seconds: the OS gives no fraction. `TIMER(X)` times a program: for
@@ -711,18 +719,25 @@ statement in file".
 
 ## Program commands
 
-`RENUM`, `DELETE`, `CONT` and `MERGE` are statements, as in
+`AUTO`, `RENUM`, `DELETE`, `CONT` and `MERGE` are statements, as in
 GW-BASIC 3.23: they can follow other statements on a typed line, and a
-program can use them. In a program, `RENUM`, `DELETE` and
+program can use them. In a program, `AUTO`, `RENUM`, `DELETE` and
 `MERGE` end it, and `CONT` can't continue after them; `CONT` goes on
 where the last `STOP`, `END` or `CTRL-C` left off ("Can't continue"
 when nothing stopped since `RUN`). Their names are keywords, so
 `RENUMBER=5` is `RENUM` and `BER=5`.
 
+ - `AUTO [line][,[increment]]` numbers the lines as they are typed, from
+   10 by 10 unless given (`AUTO ,20` starts at 10); `AUTO 100,` keeps
+   the last increment, 10 before any `AUTO`. Each
+   number is offered in the line editor, followed by a space, or by `*`
+   when the line exists (what is typed replaces it; Enter alone keeps
+   it). The number can be edited; AUTO goes on from the line entered.
+   `CTRL-C` ends it, and AUTO stops by itself past 65529.
  - `RENUM [new][,[old][,increment]]` renumbers the lines from `old` (the
    first line if not given) as `new` (10), `new`+`increment` (10), and so
    on. The line numbers after `GOTO`, `GOSUB`, `THEN`, `ELSE`,
-   `RESTORE`, `RESUME`, `RUN`, `LIST`, `RETURN`, `RENUM` and
+   `RESTORE`, `RESUME`, `RUN`, `LIST`, `RETURN`, `AUTO`, `RENUM` and
    `DELETE` and in `ON ... GOTO`/`GOSUB` lists change with them, and so
    does every number 0 to 65529 after `ERL` up to the next name, keyword
    or `:`, through operators, brackets, commas and strings, as GW-BASIC
@@ -746,7 +761,7 @@ when nothing stopped since `RUN`). Their names are keywords, so
    last line named must exist, else Illegal function call. `DELETE`
    alone is Illegal function call, as the GW-BASIC manual says; `DELETE
    -` removes every line.
- - `.` is the current line in `LIST`, `DELETE` and `RENUM`: the
+ - `.` is the current line in `LIST`, `DELETE`, `AUTO` and `RENUM`: the
    last line typed or listed, or where an error stopped the program.
  - `CONT` goes on after `STOP`, `END` or `CTRL-C`. An error in a direct
    statement during the break does not stop it, and `FOR` and `GOSUB`
@@ -812,20 +827,3 @@ end of the file: reading stops there and anything after it is ignored.
  - `RND` is seeded with hardware entropy once, at cold start, so it produces a different sequence on each boot without needing a manual seed; nothing sets it back after that (not `RUN`, `CLEAR`, `NEW`, `LOAD` or a typed line). `RND(-n)`, and in dialect 5 `RANDOMIZE n`, start a repeatable sequence.
  - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Type `RESET` at the monitor prompt to warm-start the interpreter while preserving program memory. The variables are kept too, unless the reset came while they were being changed (a variable or array being made or erased, a line being entered); then they are cleared.
 
-## The EXTRAS build (unofficial)
-
-The source has a build option, `EXTRAS`, for experiments on new
-hardware. It is off in every build that ships (`basic.rp6502`, all four
-dialects), and it is not an official dialect: what it holds may change
-or go. It adds `PEEK(I)`, `POKE I,J`, `WAIT I,J[,K]` (waits until the
-byte at address `I`, XORed with `K`, 0 if not given, has a bit of `J`
-set; `CTRL-C` breaks it), `DEF SEG[=n]` (`DEF SEG=1` makes
-`PEEK`, `POKE` and `WAIT` reach the RIA's extended RAM, XRAM; `DEF SEG`
-or `DEF SEG=0` goes back to the 6502's RAM, as do `RUN`, `CLEAR`, `NEW`,
-`LOAD` and any program edit) and `AUTO [line][,[increment]]` (line
-numbers offered in the line editor as lines are typed; `CTRL-C` ends
-it). `PEEK`, `POKE` and `WAIT` take a negative address as 65536 plus
-it. Without `EXTRAS` these words are names like any other. The build makes
-`basic-extras.rp6502` beside the shipped ROM, in its own folder, for the
-tests (`#! extras` cases and `tests/scripts/extras`); it is never
-packaged or published.

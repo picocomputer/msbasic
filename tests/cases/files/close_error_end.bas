@@ -1,4 +1,3 @@
-#! extras
 10 PRINT "RAN"
 SAVE "prog"
 15 REM KEPT

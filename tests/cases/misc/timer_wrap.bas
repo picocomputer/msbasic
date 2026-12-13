@@ -1,4 +1,3 @@
-#! extras
 REM TIMER(x) is the clock less its value at RUN, modulo 2^31 (the OS
 REM clocks wrap at 31 bits). A value at RUN past the clock stands in
 REM for a clock that has wrapped since: here ms at RUN = &H7FFFFF00.

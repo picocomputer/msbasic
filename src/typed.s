@@ -1,5 +1,5 @@
-; The program commands CONT, RENUM, DELETE and MERGE, and AUTO in the
-; EXTRAS build: tokenized statements, which a program may use too, as
+; The program commands AUTO, CONT, RENUM, DELETE and MERGE: tokenized
+; statements, which a program may use too, as
 ; GW-BASIC 3.23 has them (decision 151 item 12; they were typed-only
 ; before). Each one that ends at the prompt does so as LIST does: from a
 ; program, the program ends and CONT can't continue (prog_stop). Also
@@ -14,11 +14,8 @@
 ; GWLIST.ASM 331).
 ; dot is in zeropage.s.
 
-; o4_words: o4_linx's words, from here: RENUM's ren_nn and ren_mm,
-; and in the EXTRAS build AUTO's auto_line and auto_inc, which last from
-; one AUTO to the next. Without AUTO, RENUM's alone are in INBUF (in_u,
-; zeropage.s): RENUM's own, like ren_inc.
-.if EXTRAS
+; o4_words: o4_linx's words, from here: RENUM's ren_nn and ren_mm, and
+; AUTO's auto_line and auto_inc, which last from one AUTO to the next.
 o4_words:
 ren_nn:         .word   0       ; the first new number
 ren_mm:         .word   0       ; lines from this one are renumbered
@@ -30,12 +27,9 @@ ren_mm:         .word   0       ; lines from this one are renumbered
 ; auto_on is in zeropage.s (BUFFERS, cleared at a cold start).
 auto_line:      .word   0
 auto_inc:       .word   10
-.else
-o4_words        = ren_nn
-.endif
 ; The length of the text at INBUF to offer in the line editor at the
 ; prompt (offer_poke): a typed line refused with Line buffer overflow,
-; or AUTO's number and mark (EXTRAS). Not 0 while the offer waits for
+; or AUTO's number and mark. Not 0 while the offer waits for
 ; CHRIN.
 ; offer_len is in zeropage.s.
 offer_nd:       .byte   0       ; its digits, in numbuf, for CSI n @
@@ -169,7 +163,6 @@ num_digits:
         sty     offer_nd
 .endmacro
 
-.if EXTRAS
 ; ------------------------------------------------------------
 ; AUTO [line][,[increment]] (Altair 4.0 manual, 1-3a; GW-BASIC's AUTO,
 ; GWMAIN.ASM 2539-2575): line 10 and increment 10 when not given; a
@@ -250,7 +243,6 @@ auto_prompt:
 offer_set:
         offer_set_
         rts
-.endif
 
 ; ------------------------------------------------------------
 ; line_lbo — Line buffer overflow for the line the main loop read. A line
@@ -297,10 +289,11 @@ offer_poke:
         ldx     #4                      ; ESC [ H ESC [: the first 5 bytes
         jmp     o4_poke                 ; of tab completion's (tabcomp.s)
 
-.if EXTRAS
 ; ------------------------------------------------------------
 ; auto_typed — the main loop calls this after INLIN, A = its signal (3
-; for Ctrl-C). Any offer is made or moot by now. Ctrl-C ends AUTO:
+; for Ctrl-C). Any offer is made or moot by now, so it is dropped (one
+; left by a Ctrl-C before the line editor started must not go to the
+; next INPUT). Ctrl-C ends AUTO:
 ; dialect 4 goes back to OK, as the Altair 4.0 manual's example shows
 ; ("120 ^C" / "OK"); dialect 5 reads the next line with no Ok, as
 ; GW-BASIC's MAIN does (GWMAIN.ASM 624-629). (The offer always lands:
@@ -386,7 +379,6 @@ auto_next:
         rts
 @stop:  stz     auto_on
 @rts:   rts
-.endif
 
 ; ------------------------------------------------------------
 ; DELETE n, DELETE -n, DELETE n-m, DELETE n- (Altair 4.0 manual, DELETE;
@@ -553,9 +545,7 @@ MERGE:
         lda     #$01
         sta     lsav_merge
         stz     auto_run
-.if EXTRAS
         stz     auto_on
-.endif
         jsr     prog_stop
         jmp     lsav_go                 ; the rest as LOAD
 

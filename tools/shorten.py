@@ -6,8 +6,8 @@ a 2-byte branch only when the target is behind them and in reach; a
 forward one is always an inverted branch over a JMP, 5 bytes. A plain
 JMP is 3 bytes; a BRA is 2 and, like JMP, sets no flags. This tool
 finds every jxx and JMP whose target is in reach (-128..+127 from the
-end of a 2-byte branch) in all eight builds (the four dialects, plain
-and EXTRAS), since one source serves them all, and rewrites it as the
+end of a 2-byte branch) in all four builds (4S, 4D, 5S, 5D), since one
+source serves them all, and rewrites it as the
 matching bxx or BRA. Shortening one can bring another in reach, so it
 repeats until nothing changes.
 
@@ -153,14 +153,11 @@ def builds(build):
         argv = shlex.split(e["command"])
         if not e["file"].endswith("msbasic.s"):
             continue
-        # basic-extras-dialect-<label>: the EXTRAS build (label X<label>)
-        m = re.search(r"(basic-extras-)?dialect-(\w+)\.dir", e["command"])
-        result.append((("X" if m.group(1) else "") + m.group(2), argv,
-                       e.get("directory", build)))
-    if len(result) != 8:
-        raise SystemExit("shorten.py: expected 8 dialect builds (4 plain, "
-                         "4 EXTRAS) in compile_commands.json, found %d"
-                         % len(result))
+        m = re.search(r"dialect-(\w+)\.dir", e["command"])
+        result.append((m.group(1), argv, e.get("directory", build)))
+    if len(result) != 4:
+        raise SystemExit("shorten.py: expected 4 dialect builds in "
+                         "compile_commands.json, found %d" % len(result))
     ld65 = None
     with open(os.path.join(build, "CMakeCache.txt")) as f:
         for line in f:
@@ -280,8 +277,8 @@ def one_pass(build):
 # the two, a new @ label (@to_T); else an unnamed label (":", reached as
 # :+ / :- with a sign for each unnamed label passed, those in macros
 # too). A new ":" changes what every :+ / :- across it means: those get
-# one sign more. Unnamed labels are counted in each of the eight builds
-# (.if DIALECT, DOUBLES, EXTRAS), and an edit is made only if it is
+# one sign more. Unnamed labels are counted in each of the four builds
+# (.if DIALECT, DOUBLES), and an edit is made only if it is
 # right in every build that assembles the line; :+++ at most, and a new
 # ":" only where the branch to it is in every build the ":" is (ca65
 # warns of a ":" nothing refers to). Else, for a plain JMP, a new normal
@@ -299,8 +296,8 @@ ID = re.compile(r"\s*;@@H(\d+)$")
 REPEAT = re.compile(r"^\s*\.(?:include|repeat|endrep\w*)\b", re.IGNORECASE)
 IFLINE = re.compile(r"^\s*\.(if|ifdef|ifndef|elseif|else|endif)\b\s*(.*)$",
                     re.IGNORECASE)
-BUILDS = [{"DIALECT": d, "DOUBLES": x, "EXTRAS": e}
-          for d in (4, 5) for x in (0, 1) for e in (0, 1)]
+BUILDS = [{"DIALECT": d, "DOUBLES": x}
+          for d in (4, 5) for x in (0, 1)]
 MACRO_ON = re.compile(r"^\s*\.macro\s+(\w+)", re.IGNORECASE)
 MACRO_OFF = re.compile(r"^\s*\.endmacro\b", re.IGNORECASE)
 UDEF = re.compile(r"^\s*:(?=\s|$)")
@@ -342,7 +339,7 @@ class Text:
         self.sm = symbol_macros
 
     def scan(self):
-        """Per line: in a macro's body; the builds (a tuple of eight
+        """Per line: in a macro's body; the builds (a tuple of four
         flags, BUILDS' order) assembling the place before it. Unnamed
         definitions as (line, count per build) and references as
         (line, sign, count, match on the code)."""
@@ -350,7 +347,7 @@ class Text:
         m = False
         stack = []                      # [taken so far, on now] per .if
         for i, line in enumerate(self.lines):
-            on = tuple(all(s[1][b] for s in stack) for b in range(8))
+            on = tuple(all(s[1][b] for s in stack) for b in range(len(BUILDS)))
             act.append(on)
             if MACRO_ON.match(line):
                 m = True
@@ -374,7 +371,7 @@ class Text:
                 elif kind == "else":
                     top = stack[-1]
                     top[1] = [not t for t in top[0]]
-                    top[0] = [True] * 8
+                    top[0] = [True] * len(BUILDS)
                 else:
                     stack.pop()
                 continue
@@ -385,13 +382,13 @@ class Text:
                 w = w[1:]
             if w and w[0] in self.um:
                 defs.append((i, tuple(self.um[w[0]][b] if on[b] else 0
-                                      for b in range(8))))
+                                      for b in range(len(BUILDS)))))
             cc = code(line)
             if UDEF.match(cc):
                 cc = cc[cc.index(":") + 1:]
             for r in UREF.finditer(cc):
                 refs.append((i, r.group(1)[0], len(r.group(1)), r))
-        act.append(tuple(all(s[1][b] for s in stack) for b in range(8)))
+        act.append(tuple(all(s[1][b] for s in stack) for b in range(len(BUILDS))))
         return inmac, act, defs, refs
 
     @staticmethod
@@ -421,7 +418,7 @@ class Text:
         fix = []
         for i, sign, n, m in refs:
             need = set()
-            for b in range(8):
+            for b in range(len(BUILDS)):
                 if not act[i][b]:
                     continue
                 d = self.target(defs, i, sign, n, b)
@@ -453,7 +450,7 @@ class Text:
             if REPEAT.match(self.lines[k]):
                 return None
         counts = set()
-        for x in range(8):
+        for x in range(len(BUILDS)):
             if not act[b][x]:
                 continue
             if not act[q][x]:
@@ -682,7 +679,7 @@ def hop_apply(t, b, q, qop):
         """Line b is there in every build the new ":" on line d is: a
         ":" nothing refers to is a warning."""
         act = t.scan()[1]
-        return all(act[b][x] or not act[d][x] for x in range(8))
+        return all(act[b][x] or not act[d][x] for x in range(len(BUILDS)))
 
     if qop != "jmp":
         # [label] jxx T  ->  [label] binv past / to: jmp T / past:
