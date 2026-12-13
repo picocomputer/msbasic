@@ -4,6 +4,7 @@
 40 PRINT "GONE"
 40      
 45    
+#! prompt
 50    DATA 7
 60 A=1:   DATA 8:  DATA 9
 70 READ X,Y,Z:PRINT X;Y;Z

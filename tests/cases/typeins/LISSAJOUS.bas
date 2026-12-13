@@ -44,5 +44,7 @@ X=RND(-1)
 2040 END
 RUN
 3
+#! prompt 5
 2
+#! prompt 5
 .5

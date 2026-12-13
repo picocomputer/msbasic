@@ -12,5 +12,4 @@ RUN
 xy
 #! wait THREE
 abc
-#! wait DONE
 PRINT "TYPING GOES TO BASIC AGAIN"

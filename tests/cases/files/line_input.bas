@@ -2,9 +2,12 @@
 20 LINE INPUT "PROMPT> ";B$:PRINT "[";B$;"]"
 50 LINE INPUT X:PRINT "NOT REACHED"
 RUN
+#! ahead
   leading, "quoted", trailing  
+#! ahead
 a,b,c
 LINE INPUT A$:PRINT "{";A$;"}"
+#! ahead
 typed, direct
 LINE A$
 LINE

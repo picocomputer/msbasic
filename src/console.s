@@ -69,7 +69,9 @@ o6_isterm:
 ; o6_read1 — read one byte from fd A onto the XSTACK. o6_readx
 ;   reads up to X bytes (X one count byte: the high byte short-stacks
 ;   to 0). Out: A = the bytes read (RIA_SPIN's A, low byte), Z=1 and
-;   C=1 when exactly one (CMP #1). X changed, Y kept.
+;   C=1 when exactly one (CMP #1). X changed, Y kept. Flags: tty_flush
+;   (header.s) reads this CMP's C (one or more) and N (-1, $FF:
+;   failed).
 ; ------------------------------------------------------------
 o6_read1:
         ldx #$01
@@ -223,10 +225,9 @@ o6_names:
 ;        returning through those routines' own restore code. The
 ;        reset is unconditional/idempotent — safe in non-overlay
 ;        cases too.
-;     4. Set up STOP entry: A=0, C=1, Z=1 so `bcs END2` is taken
-;        and END2's `bne RET1` falls through into the BREAK path.
-;        END4's `pla; pla` pops our caller's JSR ISCNTC frame;
-;        RESTART → STKINI resets SP.
+;     4. Go in at brk_end (flow1.s, past END2's prog_flush) with
+;        C=1 for "Break in n". END4's `pla; pla` pops our caller's
+;        JSR ISCNTC frame; RESTART → STKINI resets SP.
 ; ------------------------------------------------------------
 ISCNTC:
         bit RIA_IRQ               ; V = bit 6 (sigint latch); read clears
@@ -269,14 +270,12 @@ wr_wait:
 
 ; break_to_stop — a Break at TXTPTR: ISCNTC, and the LIST pager's q,
 ; Q or Ctrl-C.
+; It goes in past END2's prog_flush (brk_end), so the keys typed after
+; the Ctrl-C stay (decision 135); tty_drain dropped the ones before it.
 break_to_stop:
         jsr break_io
-        lda #$00                  ; Z=1 for STOP entry (the jsr above
-                                  ; clobbered Z via lda #>chrout_fd, and
-                                  ; STOP→END2's `bne RET1` would otherwise
-                                  ; short-circuit out of the BREAK path).
-        sec                       ; C=1 for STOP entry
-        jmp STOP
+        sec                       ; C=1: "Break in n"
+        jmp brk_end
 
 ; break_io — before a Break prints: output back on the terminal.
 break_io:

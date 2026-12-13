@@ -2,4 +2,5 @@
    
 20      PRINT "B"
 30 
+#! prompt
 LIST

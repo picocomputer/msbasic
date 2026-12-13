@@ -8,5 +8,4 @@
 RUN
 #! wait READY
 xy
-#! wait DONE
 PRINT "TYPING GOES TO BASIC AGAIN"

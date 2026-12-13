@@ -10,6 +10,6 @@ OPEN "R",1,"TTY:":PRINT "RANDOM TTY: LOF";LOF(1):CLOSE 1
 RUN
 #! wait WAITING
 hello, world
+#! wait [hello, world]
 42,"quoted, yes"
-#! wait DONE
 PRINT "TYPING GOES TO BASIC AGAIN"
