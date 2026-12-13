@@ -1,6 +1,6 @@
 ; The keywords and their tokens (macros.s has the layout and the
 ; rules). Token numbers live only in memory: SAVE writes text, so each
-; build numbers its own (the EXTRAS keywords PEEK, POKE and AUTO shift
+; build numbers its own (the EXTRAS keywords WAIT, PEEK, POKE and AUTO shift
 ; the tokens after them, harmlessly). The tokenizer takes the first name that
 ; matches, so a keyword comes before any shorter keyword that begins it
 ; (kw_order checks).
@@ -28,7 +28,9 @@
         keyword_rts "REM", REM, TOKEN_REM
         keyword_rts "STOP", STOP
         keyword_rts "ON", ON
-        keyword_rts "WAIT", WAIT
+.if EXTRAS
+        keyword_rts "WAIT", WAIT                ; EXTRAS (poke.s)
+.endif
         keyword_rts "LOAD", LOAD
         keyword_rts "SAVE", SAVE
         ; DEFDBL is a Syntax error in the S builds, which have no doubles.

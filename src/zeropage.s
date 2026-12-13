@@ -60,7 +60,7 @@ RNDSEED:       .res 3
 RNDSEED:       .res BYTES_FP
 .endif
 ; LINNUM: a line number or a 16-bit argument (GETADR, LINGET), and a
-; pointer ((LINNUM): WAIT, and PEEK and POKE in EXTRAS). Its address
+; pointer ((LINNUM): WAIT, PEEK and POKE in EXTRAS). Its address
 ; goes in X to the line-number readers (misc1.s, tabcomp.s: ldx #LINNUM).
 LINNUM:        .res 2
 ; CHARAC, ENDCHR: the two characters that end a string being scanned
