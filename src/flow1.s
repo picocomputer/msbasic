@@ -607,11 +607,8 @@ o6_forlin:
         sta     CURLIN+1
         rts
 
-; The start value, kept till the first pass; the FOR statement's end;
-; the line the look is in; the FORs it has open. for_first (bit 7 clear
-; while NEXT runs as FOR's first pass) is in zeropage.s.
-for_val:        .res    BYTES_FP
-for_end:        .res    2
-for_lin:        .res    2
-for_depth:      .res    1
+; for_val, the start value, kept till the first pass; for_end, the FOR
+; statement's end; for_lin, the line the look is in; for_depth, the
+; FORs it has open: in INBUF (in_u, zeropage.s). for_first (bit 7
+; clear while NEXT runs as FOR's first pass) is in zeropage.s.
 .endif

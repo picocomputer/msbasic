@@ -181,8 +181,8 @@ tty_width_get:
 :       sta tty_width
         rts
 
-; tty_width and pr_width are in zeropage.s.
-pr_comma:       .byte 0
+; tty_width and pr_width are in zeropage.s; pr_comma in INBUF (in_u,
+; zeropage.s).
 
 .if DIALECT = 4
 ; TAB(n) and SPC(n), as Altair BASIC 4.x: n is 0 to 255, else FC; TAB

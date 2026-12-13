@@ -96,26 +96,19 @@ o5_fzero_n      = (f_la - f_reclo) / F_MAX + 1
 ; lset_len, fs_c and fs_dlen share st_u, the statements' union.
 f_in:           .byte 0                 ; the file INPUT # reads: a subscript
                                         ; may call EOF, which moves f_cur
-f_rnd:          .byte 0                 ; the file of FIELD, GET or PUT
 f_err:          .byte 0                 ; a close failed, not yet raised:
 f_errno:        .res 2                  ;  its RIA_ERRNO (close_raise)
 clr_keep:       .byte 0                 ; CLEARC keeps a close error (edit)
 tty_posx:       .byte 0                 ; terminal column during PRINT #
-; OPEN's arguments while it reads them
-f_new_num:      .byte 0
-mw_want:        .byte 0
 ; Random files
 gc_reloc:       .byte 0                 ; bit 7: GARBAG's walk relocates
-rnd_put:        .byte 0                 ; bit 7: PUT, else GET
 .if DOUBLES
 REC_BYTES       = 4                     ; a record number's bytes
 .else
 REC_BYTES       = 3
 .endif
-rnd_eof:        .byte 0                 ; GET: bit 7 when EOF is to be true
-fld_used:       .byte 0                 ; FIELD: bytes given out so far
-lset_flag:      .byte 0                 ; bit 7: LSET, else RSET
-lset_pad:       .byte 0                 ; spaces to add
+; f_rnd, f_new_num, mw_want, rnd_put, rnd_eof, fld_used, lset_flag and
+; lset_pad are statements' own, in INBUF (in_u, zeropage.s).
 cv_num:         .res BYTES_VAL          ; MKS$, CVS, MKD$, CVD: a packed number
 
 ; ============================================================
@@ -2220,26 +2213,8 @@ FA_HIDSYS       = $06                   ; fattrib: Hidden, System
 FA_DIR          = $10                   ; fattrib: Directory
 
 dir_fd:         .byte $FF               ; the open directory, $FF none
-fs_desc:        .word 0                 ; a name's string descriptor
-fs_len:         .byte 0                 ; a name: its length and text
-fs_ptr:         .word 0
-fs_len2:        .byte 0                 ; NAME's new name
-fs_ptr2:        .word 0
-fs_nlen:        .byte 0                 ; the entry's name length
-fs_attr:        .byte 0                 ; the entry's attributes
-fs_found:       .byte 0                 ; entries matched
-fs_spec:        .byte 0                 ; bit 7: there is a spec
-fs_tmp:         .res 5
-fs_unit:        .byte 0                 ; 0 K, 1 M, 2 G
-fs_tenth:       .byte 0
-fs_olen:        .byte 0                 ; the current directory's length
-fs_ylen:        .byte 0                 ; the named drive's folder's
-fs_w:           .byte 0
-fs_ok:          .byte 0
-fs_neg:         .byte 0
-fs_nm:          .byte 0                 ; a name's most characters
-fs_lp:          .byte 0
-fs_cnt:         .byte 0
+; fs_desc to fs_cnt, and fs_star, fs_starn and fs_ch, are the directory
+; statements' and OPEN's own, in INBUF (in_u, zeropage.s).
 
 ; fs_eval — a string expression at TXTPTR: its descriptor in fs_desc,
 ; still a temporary.
@@ -3058,10 +3033,6 @@ fs_match:
         rts
 @no:    sec
         rts
-
-fs_star:        .byte 0
-fs_starn:       .byte 0
-fs_ch:          .byte 0
 
 ; dir_close — close the directory FILES or KILL has open, if any. Also
 ; called after an error or a break (io_restore).

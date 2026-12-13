@@ -563,13 +563,9 @@ MERGE:
 ; the break", Altair 4.0 manual, CONT). From a program the program
 ; ends, and CONT can't continue, as GW-BASIC 3.23.
 ; ------------------------------------------------------------
-ren_inc:        .word   0
 ; ren_cur, ren_val and ren_new are in zeropage.s (st_u, a union with
-; other statements' scratch).
-ren_lnum:       .word   0       ; the line it is in, as it was
-ren_p1:         .byte   0       ; ren_next_lc: the bytes before
-ren_p2:         .byte   0
-ren_p3:         .byte   0
+; other statements' scratch); ren_inc, ren_lnum and ren_p1 to ren_p3 in
+; INBUF (in_u, zeropage.s).
 
 RENUM:
         php

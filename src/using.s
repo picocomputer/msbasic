@@ -39,12 +39,8 @@
 ; ----------------------------------------------------------------------------
 
 PU_DIGITS = 7                   ; a single's digits
-pu_desc:        .word   0       ; f$'s descriptor
-pu_len:         .byte   0       ; LEN(f$)
-pu_crlf:        .byte   0       ; bit 7: a new line when done
-pu_any:         .byte   0       ; a value printed in this pass
-pu_plus:        .byte   0       ; a + waits: printed unless a number follows
-pu_ch:          .byte   0
+; pu_desc, pu_len, pu_crlf, pu_any, pu_plus and pu_ch are in INBUF
+; (in_u, zeropage.s).
 ; pu_cnt, pu_end, pu_flags, pu_e, pu_c and pu_w are in zeropage.s (st_u,
 ; a union with other statements' scratch).
 ; The number's, used by pu_number alone and as a scratch byte or two
