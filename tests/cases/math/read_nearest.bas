@@ -1,7 +1,8 @@
 REM Reading a number gives the nearest value, rounded once from all its
 REM digits; halfway goes to the even one (decision "Reading numbers:
-REM always the nearest"); under the smallest number is 0, as a result
-REM too close to zero is. The bytes are MKS$'s.
+REM always the nearest"); from half the smallest number up to it is the
+REM smallest, half or under is 0, as for a result (decision 191). The
+REM bytes are MKS$'s.
 10 READ A$:IF A$="END" THEN 100
 20 A=VAL(A$+"!"):B$=MKS$(A)
 30 PRINT A$;":";:FOR I=1 TO 4:PRINT ASC(MID$(B$,I,1));:NEXT:PRINT

@@ -671,19 +671,21 @@ ld_d:   ldx     #m_t1-o2_base
 ; LOG: X - N*LN2HI is exact, so the error does not grow with X. LOG2(E)
 ; is split in two too (the number in use, and what it leaves), so Z is
 ; good to the 8 bits more. X may come with those 8 bits more (from X^Y),
-; which are kept; only 2^Z is rounded.
+; which are kept; only 2^Z is rounded. A result from 2^-129 up to 2^-128
+; (X from about -89.416 to -88.723) is 2^-128, the nearest (decision 191).
 ; ----------------------------------------------------------------------------
 EXP:    jsr     g_save
         ldk     KS_LOG2E
         jsr     g_mulk
         jsr     g_round
         lda     FAC
-        cmp     #$88
+        cmp     #$89
         bcc     :+
-        jsr     OUTOFRNG        ; X*LOG2(E) 128 or more: overflow, or 0
+        jsr     OUTOFRNG        ; X*LOG2(E) 256 or more: overflow, or 0
 :                               ; (OUTOFRNG drops its own return and
                                 ; returns from EXP: the stack holds
-                                ; nothing more of EXP's here)
+                                ; nothing more of EXP's here); 128 to
+                                ; 255 are taken by N below
 .if DOUBLES
         lda     VALTYP          ; N from the single (it only sets where
         pha                     ; Z starts)
@@ -694,12 +696,20 @@ EXP:    jsr     g_save
         pla
         sta     VALTYP
 .endif
+        ; N from -256 to 255 (FACSIGN its sign, CHARAC its low byte).
+        ; N+$81 carries for N from -129 to -1 and from 127 up, so a carry
+        ; that is not the sign is out of range: N of 127 or more,
+        ; overflow; -130 or less, 0 (X*LOG2(E) under -129: E^X is under
+        ; 2^-129, nearer 0 than the smallest number).
         lda     CHARAC
         clc
         adc     #$81
-        bne     :+
-        jsr     OUTOFRNG        ; N = 127: overflow
-:       sta     m_e             ; N+$81, 1 to 255
+        sta     m_e             ; N+$81: 0 (N = -129) to 255
+        ror     a               ; bit 7: the carry, against the sign
+        eor     FACSIGN
+        bpl     :+
+        jsr     OUTOFRNG        ; (FACSIGN: overflow, or 0)
+:
         ldx     #m_t1-o2_base
         jsr     o2_st
         ldk     KS_LN2LO        ; N*LN2LO
@@ -730,11 +740,20 @@ EXP:    jsr     g_save
         jsr     o2_ladd
         ldpoly  POLY_EXP, POLY_EXP_D
         jsr     g_poly          ; 2^Z, 1 to 2
-        dec     FAC             ; times 2^N: halved, and N+$81 added, so
-        stz     SGNCPR          ; N = -128 (m_e 1) is not taken for a 0
-        lda     m_e             ; (EXP(-88.5) is 3.672E-39)
-        jsr     ADD_EXPONENTS1  ; jsr, not jmp: its ZERO and JOVS drop
-        rts                     ; this return (float.s), so return from EXP
+        dec     FAC             ; times 2^N: halved, and N+$81 added
+        stz     SGNCPR          ; past ADD_EXPONENTS1's test for a 0 ARG,
+        lda     m_e             ; so N = -129 (m_e 0) is not taken for a
+        jsr     add_exp_nz      ; 0 (EXP(-88.5) is 3.672E-39). jsr, not
+                                ; jmp: its ZERO and JOVS drop this
+                                ; return (float.s), so return from EXP.
+        lda     FAC             ; exponent 0, 2^-129 up to 2^-128: the
+.if DOUBLES                     ; nearest, 2^-128 (fac_min; decision
+        jmp     o1_dfmin        ; 191: EXP(-89) is 2.938736E-39). FLAG:
+.else                           ; Z from FAC; o1_dfmin takes fp_l, the
+        bne     :+              ; size g_poly's last g_add set, and the
+        jmp     norm_low        ; S builds' norm_low a single's (Z set:
+:       rts                     ; exponent 0, not under it)
+.endif
 
 ; ----------------------------------------------------------------------------
 ; EXPONENTIATION OPERATION
