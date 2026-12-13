@@ -65,7 +65,8 @@ dialect_load_line:
 @switch:
         ldx     #ERR_BADMODE            ; MERGE and ,R can't switch: Bad
         lda     lsav_merge              ; file mode (decision 75: a mismatch
-        ora     lsav_keep               ; during MERGE is an error; ,R keeps
+        ora     lsav_chain              ; during MERGE or CHAIN is an error;
+        ora     lsav_keep               ; ,R keeps
         bne     @to_error               ; files, which a switch can't)
         lda     auto_run                ; 1: RUN after the load
         and     #$01

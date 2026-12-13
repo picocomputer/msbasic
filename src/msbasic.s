@@ -18,6 +18,11 @@
 .include "tabcomp.s"
 .include "token.s"
 .include "error.s"
+; New code goes low in CODE: the image is placed by its top, so code
+; added here moves none of the busy code above it (header.s).
+.include "inputs.s"
+.include "clock.s"
+.include "chain.s"
 .include "message.s"
 .include "memory.s"
 .include "program.s"

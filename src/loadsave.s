@@ -134,6 +134,15 @@ lsav_panic:
         cmp     #>lsav_load_chrin
         bne     :+
         jsr     prog_empty             ; then no program
+:       lda     lsav_chain             ; a CHAIN: what it kept is lost;
+        beq     :+                     ; string space as it was
+        stz     lsav_chain             ; (chain.s), with no string (the
+        lda     chn_strtop             ; variables are cleared)
+        sta     strtop
+        sta     FRETOP
+        lda     chn_strtop+1
+        sta     strtop+1
+        sta     FRETOP+1
 :       lda     tty_fd
         sta     out_fd
         sta     in_fd
@@ -345,6 +354,8 @@ lsav_load_chrin:
         jsr     ria_close
         stz     lsav_fd                ; clear LOAD-active flag
         stz     lsav_merge
+        lda     lsav_chain             ; CHAIN's file: its variables
+        jne     chn_ret                ; back, and run (chain.s)
 
         lda     auto_run
         cmp     #$01

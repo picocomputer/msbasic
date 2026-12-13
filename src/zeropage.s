@@ -435,10 +435,9 @@ auto_on:        .res 1  ; AUTO: 0 off, else the mark (typed.s)
 .if DOUBLES
 dd_n:           .res 1  ; double.s's
 .endif
-.if DIALECT = 5
 var_busy:       .res 1  ; not 0 while the variable table's shape changes
-                        ; (var.s): a warm start then clears the variables
-.endif
+                        ; (var.s; dialect 4: only CHAIN's, chain.s): a
+                        ; warm start then clears the variables
 buf_clr_end:
 .if DIALECT = 5
 ; The name PTRGET (var.s) has read: VARNAM (zero page) points 1 byte
@@ -585,5 +584,29 @@ fs_cnt          = fs_lp+1
 fs_star         = fs_cnt+1          ; fs_match's
 fs_starn        = fs_star+1
 fs_ch           = fs_starn+1
-in_u_end        = fs_ch+1
+; DATE$= and TIME$= (timer.s): the text left, a number read, the values
+; (clk_v-1 takes TIME$'s hundredths), and the struct tm.
+clk_len         = fs_ch+1
+clk_acc         = clk_len+1         ; 2
+clk_hund        = clk_acc+2
+clk_v           = clk_hund+1        ; 3
+clk_tm          = clk_v+3           ; 18
+; CHAIN (chain.s), until it starts reading the file (chn_t: chn_esize's,
+; at the file's end too, when INBUF is idle again).
+chn_mode        = clk_tm+18         ; 1 CHAIN, $81 CHAIN MERGE
+chn_all         = chn_mode+1        ; bit 7: ALL
+chn_del         = chn_all+1         ; bit 7: DELETE
+chn_ph          = chn_del+1         ; bit 7: the scan's second pass
+chn_dl          = chn_ph+1          ; DELETE's LOWTR and HIGHTR, 2 each
+chn_dh          = chn_dl+2
+chn_k           = chn_dh+2          ; the kept simple variables' end, 2,
+chn_ka          = chn_k+2           ; and the kept arrays' (chn_k,Y)
+chn_nx          = chn_ka+2          ; the entry after this one, 2
+chn_ae          = chn_nx+2          ; an array's end, 2
+rot_p           = chn_ae+2          ; chn_rot: the place, the entry, its
+rot_e           = rot_p+2           ; size and its end, 2 each
+rot_s           = rot_e+2
+rot_c           = rot_s+2
+chn_t           = rot_c+2
+in_u_end        = chn_t+1
 .assert in_u_end <= INBUF+256, error, "in_u: more than INBUF"

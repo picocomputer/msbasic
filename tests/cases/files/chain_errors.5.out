@@ -1,0 +1,67 @@
+Ok
+File not found
+Ok
+Overflow
+Ok
+Type mismatch
+Ok
+Missing operand
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Type mismatch
+Ok
+Syntax error
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+ 0 
+Ok
+P2 10 0  5  0 
+P2 200 0 
+Ok
+Illegal function call
+Ok
+ 0 
+Ok
+10 PRINT "P2 10";A;ERR;ERL
+200 PRINT "P2 200";A
+Ok
+P2 200 7 
+Ok
+Syntax error in 10
+Ok
+ 10 
+Ok
+Missing operand in 10
+Ok
+Illegal function call in 10
+Ok
+Syntax error in 10
+Ok
+Syntax error in 10
+Ok
+Syntax error in 10
+Ok
+P2 10 9  0  0 
+P2 200 9 
+Ok
+Bad file mode
+Ok
+10 PRINT "MINE"
+200 PRINT "P2 200";A
+Ok
+Bad file mode
+Ok
+Ok
+Ok
+Ok
+Ok

@@ -77,7 +77,7 @@
         keyword_rts "RENUM", RENUM, TOKEN_RENUM
         keyword_rts "DELETE", DELETE, TOKEN_DELETE
         keyword_rts "CONT", CONT
-        keyword_rts "MERGE", MERGE
+        keyword_rts "MERGE", MERGE, TOKEN_MERGE
 .if DIALECT = 5
         keyword_rts "RANDOMIZE", RANDOMIZE      ; came with BASIC-80 5.0
         ; WHILE/WEND and OPTION BASE came with BASIC-80 5.0 (flow1.s).
@@ -94,6 +94,10 @@
         keyword_rts "AUTO", AUTO, TOKEN_AUTO    ; typed.s
         keyword_rts "WAIT", WAIT                ; poke.s
         keyword_rts "POKE", POKE                ; poke.s
+        ; CHAIN and COMMON (chain.s): batch M, both dialects.
+        keyword_rts "CHAIN", CHAIN
+        keyword_rts "COMMON", DATA, TOKEN_COMMON ; CHAIN reads it; run,
+                                                ; it is passed over
         .assert TOKEN_NEXT = TOKEN_FOR + 1, error, "for_scan: NEXT follows FOR"
 
 ; Syntax words and operators: one-byte tokens with no address. The run
@@ -189,11 +193,14 @@
         ; From INSTR on, a function reads its own arguments: UNARY jumps
         ; to it with A the character after the name. RND may have none
         ; (decision "Remaining questions settled by the split rule"),
-        ; and TIMER (decision "TIMER design").
+        ; and TIMER (decision "TIMER design"); DATE$ and TIME$ take none,
+        ; and are statements too (DATE$=, TIME$=: string.s MIDSTMT).
         keyword_fn "INSTR", INSTR_FN, TOKEN_INSTR
         keyword_fn "STRING$", STRING_FN
         keyword_fn "RND", RND_FN
         keyword_fn "TIMER", TIMER_FN            ; or alone (timer.s)
+        keyword_fn "DATE$", DATE_FN, TOKEN_DATE ; timer.s
+        keyword_fn "TIME$", TIME_FN, TOKEN_TIME
         ; ERR and ERL are read like variables, not called like the
         ; functions above (FRM_ELEMENT).
         keyword_var "ERR", TOKEN_ERR

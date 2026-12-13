@@ -1136,7 +1136,7 @@ MIDSTMT:
         ldy     #$01
         lda     (TXTPTR),y
         cmp     #TOKEN_MIDSTR
-        jne     SYNERR
+        jne     clk_stmt        ; DATE$=, TIME$= (timer.s), else Syntax
         jsr     CHRGET
         jsr     CHRGET
         jsr     CHKOPN

@@ -18,6 +18,8 @@ Key changes and notes:
   not set it back. RND(-n) and RANDOMIZE n start a repeatable
   sequence.
   TIMER is seconds since midnight; TIMER(.001) milliseconds since RUN.
+  DATE$ and TIME$ read and set the local date and time.
+  A$=INPUT$(1) waits for one key. CHAIN and COMMON pass variables on.
 
 Launch arguments:
   -d<label>  start in dialect <label> (default 5S)

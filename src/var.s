@@ -1076,4 +1076,17 @@ var_cmp:
 
 hop_IQERR:                      ; (array.s's MKINT)
         jmp     IQERR
+.else
+; var_clear — no variables: ARYTAB and STREND at VARTAB; the table is
+; not busy (dialect 5's, with its heads, is above). CLEARC, prog_empty,
+; a warm start in the middle of CHAIN's moves (header.s).
+var_clear:
+        lda     VARTAB
+        ldy     VARTAB+1
+        sta     ARYTAB
+        sty     ARYTAB+1
+        sta     STREND
+        sty     STREND+1
+        stz     var_busy
+        rts
 .endif
