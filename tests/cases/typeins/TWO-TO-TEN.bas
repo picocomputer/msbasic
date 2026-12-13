@@ -87,9 +87,9 @@ Y
 Y
 Y
 Y
-#! only 5 Y
-#! only 5 Y
-#! only 5 Y
+Y
+Y
+Y
 N
 YES
 100

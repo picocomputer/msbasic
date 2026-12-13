@@ -77,36 +77,12 @@ COLD_START:
         lda #RIA_OP_ATTR_GET
         sta RIA_OP
         jsr RIA_SPIN
-.if DIALECT = 5
         ; All of X, GW-BASIC's 24-bit state (rnd.s): any value is one of
         ; its states, so no step is needed. The low 24 of the 31 bits.
         sta RNDSEED
         stx RNDSEED+1
         lda RIA_SREG
         sta RNDSEED+2
-.else
-        ; RNDSEED is 4 bytes of FP: exponent + 3-byte mantissa. Set
-        ; exponent $80 for a well-formed value; the RND step below
-        ; normalizes. Bit 7 of mantissa byte 1 is the sign bit in
-        ; storage, so use RIA_SREG+1 there: lrand masks 0x7FFFFFFF, so
-        ; that byte's high bit is zero (positive). The other two bytes
-        ; carry random bits with no sign-position constraint.
-        sta RNDSEED+2
-        stx RNDSEED+3
-        lda RIA_SREG+1
-        sta RNDSEED+1
-        lda #$80
-        sta RNDSEED
-
-        ; Step the generator once (RND with a positive argument) so
-        ; RNDSEED holds normalized algorithm output rather than raw
-        ; entropy bits. Needs SHIFTSIGNEXT = 0 (set above; FADD's
-        ; shift path sign-extends from it); only FAC's sign matters.
-        lda #$80
-        sta FAC
-        stz FACSIGN
-        jsr RND
-.endif
 
         stz __TXTTAB_START__  ;synthetic "previous-line terminator"
         jsr SCRTCH            ; falls through to CLEARC, which sets FRETOP

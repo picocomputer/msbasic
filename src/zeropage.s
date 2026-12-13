@@ -49,15 +49,9 @@
 
 .zeropage
 
-; RNDSEED: RND's state. Dialect 5: GW-BASIC's 24-bit X (rnd.s), 3 bytes.
-; Dialect 4: a packed single (exponent, then 3 mantissa bytes; init.s
-; writes RNDSEED+1..+3 one by one). Kept at $00: PEEK(0) and POKE 0
-; reach it.
-.if DIALECT = 5
+; RNDSEED: RND's state, GW-BASIC's 24-bit X (rnd.s), 3 bytes. Kept at
+; $00: PEEK(0) and POKE 0 reach it.
 RNDSEED:       .res 3
-.else
-RNDSEED:       .res BYTES_FP
-.endif
 ; LINNUM: a line number or a 16-bit argument (GETADR, LINGET), and a
 ; pointer ((LINNUM): WAIT, PEEK and POKE). Its address
 ; goes in X to the line-number readers (misc1.s, tabcomp.s: ldx #LINNUM).
@@ -546,7 +540,8 @@ lset_flag       = fld_used+1        ; bit 7: LSET, else RSET
 lset_pad        = lset_flag+1       ; spaces to add
 rnd_put         = lset_pad+1        ; bit 7: PUT, else GET
 rnd_eof         = rnd_put+1         ; GET: bit 7 when EOF is to be true
-; FOR's look for its NEXT (flow1.s), dialect 5
+; FOR's look for its NEXT (flow1.s, dialect 5) and WHILE's for its WEND
+; (both dialects)
 for_val         = rnd_eof+1         ; the start value, BYTES_FP
 for_end         = for_val+BYTES_FP  ; the FOR statement's end, 2
 for_lin         = for_end+2         ; the line the look is in, 2

@@ -1,63 +1,45 @@
-ERR 2 
-ERR 2 
-ERR 2 
-ERR 2 
-ERR 2 
-ERR 2 
-ERR 2 
-ERR 2 
-ERR 2 
+Random number seed (-32768 to 32767)X 144  3676 
+Random number seed (-32768 to 32767)?REDO FROM START
+Random number seed (-32768 to 32767)X 3474  92 
+Random number seed (-32768 to 32767)?REDO FROM START
+Random number seed (-32768 to 32767)X 3343  860 
+Random number seed (-32768 to 32767)X 911  3164 
+Random number seed (-32768 to 32767)X 14  348 
+Random number seed (-32768 to 32767)X 2062  348 
+Random number seed (-32768 to 32767)X 1600  2396 
+Random number seed (-32768 to 32767)X 3604  3420 
+Random number seed (-32768 to 32767)?REDO FROM START
+Random number seed (-32768 to 32767)X 911  3164 
+Random number seed (-32768 to 32767)?REDO FROM START
+Random number seed (-32768 to 32767)X 2071  348 
+Random number seed (-32768 to 32767)?REDO FROM START
+Random number seed (-32768 to 32767)X 1809  1884 
+Random number seed (-32768 to 32767)?REDO FROM START
+Random number seed (-32768 to 32767)X 2576  1372 
+Random number seed (-32768 to 32767)?REDO FROM START
+Random number seed (-32768 to 32767)X 3117  2396 
+Random number seed (-32768 to 32767)X 1678  2652 
+Random number seed (-32768 to 32767)ERR 6 
+Random number seed (-32768 to 32767)ERR 6 
+Random number seed (-32768 to 32767)ERR 2 
+Random number seed (-32768 to 32767)?REDO FROM START
+Random number seed (-32768 to 32767)X 3474  92 
+Random number seed (-32768 to 32767)X 2445  2140 
+Random number seed (-32768 to 32767)X 144  3676 
+Random number seed (-32768 to 32767)?REDO FROM START
+Random number seed (-32768 to 32767)X 2576  1372 
+Random number seed (-32768 to 32767)X 2630  1372 
+Random number seed (-32768 to 32767)X 2445  2140 
+OK
+OK
+Random number seed (-32768 to 32767)?OVERFLOW ERROR IN 10
 OK
 ?SYNTAX ERROR
 OK
-?UNDEFINED LINE NUMBER ERROR
+Random number seed (-32768 to 32767)?REDO FROM START
+Random number seed (-32768 to 32767)?REDO FROM START
+Random number seed (-32768 to 32767)DONE
 OK
-?UNDEFINED LINE NUMBER ERROR
-OK
-?SYNTAX ERROR
-OK
-?UNDEFINED LINE NUMBER ERROR
-OK
-?UNDEFINED LINE NUMBER ERROR
-OK
-?SYNTAX ERROR
-OK
-?SYNTAX ERROR
-OK
-?SYNTAX ERROR
-OK
-?UNDEFINED LINE NUMBER ERROR
-OK
-?UNDEFINED LINE NUMBER ERROR
-OK
-?SYNTAX ERROR
-OK
-?SYNTAX ERROR
-OK
-?SYNTAX ERROR
-OK
-?UNDEFINED LINE NUMBER ERROR
-OK
-?SYNTAX ERROR
-OK
-?UNDEFINED LINE NUMBER ERROR
-OK
-?SYNTAX ERROR
-OK
-OK
-?SYNTAX ERROR IN 10
-OK
-?SYNTAX ERROR
-OK
-?SYNTAX ERROR IN 1
-OK
-?UNDEFINED LINE NUMBER ERROR
-OK
-?SYNTAX ERROR
-OK
-?UNDEFINED LINE NUMBER ERROR
-OK
-?SYNTAX ERROR IN 1
-OK
-?UNDEFINED LINE NUMBER ERROR
+Random number seed (-32768 to 32767)?REDO FROM START
+Random number seed (-32768 to 32767)DONE
 OK

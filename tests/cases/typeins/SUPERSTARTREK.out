@@ -4,6 +4,7 @@ OK
 OK
 OK
 OK
+OK
 
 
 
@@ -28,36 +29,36 @@ OK
 
 
 YOUR ORDERS ARE AS FOLLOWS:
-     DESTROY THE 15 KLINGON WARSHIPS WHICH HAVE INVADED
+     DESTROY THE 17 KLINGON WARSHIPS WHICH HAVE INVADED
    THE GALAXY BEFORE THEY CAN ATTACK FEDERATION HEADQUARTERS
-   ON STARDATE 2125   THIS GIVES YOU 25 DAYS.  THERE ARE 
-   6 STARBASES IN THE GALAXY FOR RESUPPLYING YOUR SHIP
+   ON STARDATE 3832   THIS GIVES YOU 32 DAYS.  THERE ARE 
+   3 STARBASES IN THE GALAXY FOR RESUPPLYING YOUR SHIP
 
 
 YOUR MISSION BEGINS WITH YOUR STARSHIP LOCATED
-IN THE GALACTIC QUADRANT, 'ARCTURUS III'.
+IN THE GALACTIC QUADRANT, 'PROCYON III'.
 
 COMBAT AREA      CONDITION RED
    SHIELDS DANGEROUSLY LOW
 ---------------------------------
-                                        STARDATE           2100 
-          *                             CONDITION          *RED*
-                                        QUADRANT           7 , 7 
-                  *                     SECTOR             7 , 8 
-                                        PHOTON TORPEDOES   10 
+                         +K+            STARDATE           3800 
+                                        CONDITION          *RED*
+                 +K+                    QUADRANT           3 , 3 
+                                        SECTOR             7 , 4 
+                      *                 PHOTON TORPEDOES   10 
                                         TOTAL ENERGY       3000 
-                         +K+ <*>        SHIELDS            0 
-                                        KLINGONS REMAINING 15 
+             <*>                        SHIELDS            0 
+                                        KLINGONS REMAINING 17 
 ---------------------------------
 COMMAND? ---------------------------------
-                                        STARDATE           2100 
-          *                             CONDITION          *RED*
-                                        QUADRANT           7 , 7 
-                  *                     SECTOR             7 , 8 
-                                        PHOTON TORPEDOES   10 
+                         +K+            STARDATE           3800 
+                                        CONDITION          *RED*
+                 +K+                    QUADRANT           3 , 3 
+                                        SECTOR             7 , 4 
+                      *                 PHOTON TORPEDOES   10 
                                         TOTAL ENERGY       3000 
-                         +K+ <*>        SHIELDS            0 
-                                        KLINGONS REMAINING 15 
+             <*>                        SHIELDS            0 
+                                        KLINGONS REMAINING 17 
 ---------------------------------
 COMMAND? ENTER ONE OF THE FOLLOWING:
   NAV  (TO SET COURSE)
@@ -85,42 +86,42 @@ DAMAGE CONTROL            0
 SHIELD CONTROL            0 
 LIBRARY-COMPUTER          0 
 
-COMMAND? LONG RANGE SCAN FOR QUADRANT 7 , 7 
+COMMAND? LONG RANGE SCAN FOR QUADRANT 3 , 3 
 -------------------
-: 004 : 106 : 008 :
+: 008 : 002 : 008 :
 -------------------
-: 003 : 102 : 002 :
+: 102 : 201 : 007 :
 -------------------
-: 005 : 001 : 002 :
+: 106 : 007 : 008 :
 -------------------
 COMMAND? COMPUTER ACTIVE AND AWAITING COMMAND? 
 
-        COMPUTER RECORD OF GALAXY FOR QUADRANT 7 , 7 
+        COMPUTER RECORD OF GALAXY FOR QUADRANT 3 , 3 
 
        1     2     3     4     5     6     7     8
      ----- ----- ----- ----- ----- ----- ----- -----
  1    ***   ***   ***   ***   ***   ***   ***   ***
      ----- ----- ----- ----- ----- ----- ----- -----
- 2    ***   ***   ***   ***   ***   ***   ***   ***
+ 2    ***   008   002   008   ***   ***   ***   ***
      ----- ----- ----- ----- ----- ----- ----- -----
- 3    ***   ***   ***   ***   ***   ***   ***   ***
+ 3    ***   102   201   007   ***   ***   ***   ***
      ----- ----- ----- ----- ----- ----- ----- -----
- 4    ***   ***   ***   ***   ***   ***   ***   ***
+ 4    ***   106   007   008   ***   ***   ***   ***
      ----- ----- ----- ----- ----- ----- ----- -----
  5    ***   ***   ***   ***   ***   ***   ***   ***
      ----- ----- ----- ----- ----- ----- ----- -----
- 6    ***   ***   ***   ***   ***   004   106   008
+ 6    ***   ***   ***   ***   ***   ***   ***   ***
      ----- ----- ----- ----- ----- ----- ----- -----
- 7    ***   ***   ***   ***   ***   003   102   002
+ 7    ***   ***   ***   ***   ***   ***   ***   ***
      ----- ----- ----- ----- ----- ----- ----- -----
- 8    ***   ***   ***   ***   ***   005   001   002
+ 8    ***   ***   ***   ***   ***   ***   ***   ***
      ----- ----- ----- ----- ----- ----- ----- -----
 
 COMMAND? COMPUTER ACTIVE AND AWAITING COMMAND? 
    STATUS REPORT:
-KLINGONS LEFT:  15 
-MISSION MUST BE COMPLETED IN 25 STARDATES
-THE FEDERATION IS MAINTAINING 6 STARBASES IN THE GALAXY
+KLINGONS LEFT:  17 
+MISSION MUST BE COMPLETED IN 32 STARDATES
+THE FEDERATION IS MAINTAINING 3 STARBASES IN THE GALAXY
 
 DEVICE             STATE OF REPAIR
 WARP ENGINES              0 
@@ -133,14 +134,16 @@ SHIELD CONTROL            0
 LIBRARY-COMPUTER          0 
 
 COMMAND? COMPUTER ACTIVE AND AWAITING COMMAND? 
-FROM ENTERPRISE TO KLINGON BATTLE CRUSER
-DIRECTION = 5 
-DISTANCE = 1 
+FROM ENTERPRISE TO KLINGON BATTLE CRUSERS
+DIRECTION = 2.5 
+DISTANCE = 6.708204 
+DIRECTION = 2.75 
+DISTANCE = 4.123106 
 COMMAND? COMPUTER ACTIVE AND AWAITING COMMAND? 
 MR. SPOCK REPORTS,  'SENSORS SHOW NO STARBASES IN THIS QUADRANT.'
 COMMAND? COMPUTER ACTIVE AND AWAITING COMMAND? 
 DIRECTION/DISTANCE CALCULATOR:
-YOU ARE AT QUADRANT  7 , 7  SECTOR  7 , 8 
+YOU ARE AT QUADRANT  3 , 3  SECTOR  7 , 4 
 PLEASE ENTER
   INITIAL COORDINATES (X,Y)?   FINAL COORDINATES (X,Y)? DIRECTION = 8 
 DISTANCE = 5.656854 
@@ -177,53 +180,69 @@ FUNCTIONS AVAILABLE FROM LIBRARY-COMPUTER:
 COMPUTER ACTIVE AND AWAITING COMMAND? COMMAND? COURSE (0-9)?    LT. SULU REPORTS, 'INCORRECT COURSE DATA, SIR!'
 COMMAND? COURSE (0-9)? WARP FACTOR (0-8)?    CHIEF ENGINEER SCOTT REPORTS 'THE ENGINES WON'T TAKE WARP  9 !'
 COMMAND? PHOTON TORPEDO COURSE (1-9)? TORPEDO TRACK:
-                7 , 7 
+                6 , 4 
+                5 , 5 
+                4 , 5 
+                3 , 5 
 *** KLINGON DESTROYED ***
-COMMAND? COURSE (0-9)? WARP FACTOR (0-8)? 
-NOW ENTERING REGULUS III QUADRANT . . .
+ 67 UNIT HIT ON ENTERPRISE FROM SECTOR 1 , 7 
+      <SHIELDS DOWN TO 933 UNITS>
+DAMAGE CONTROL REPORTS LONG RANGE SENSORS DAMAGED BY THE HIT'
+COMMAND? PHASERS LOCKED ON TARGET;  ENERGY AVAILABLE = 1998 UNITS
+NUMBER OF UNITS TO FIRE?  166 UNIT HIT ON KLINGON AT SECTOR 1 , 7 
+*** KLINGON DESTROYED ***
+COMMAND? COURSE (0-9)? WARP FACTOR (0-8)? DAMAGE CONTROL REPORT:  LONG RANGE SENSORS REPAIR COMPLETED.
+
+NOW ENTERING PROCYON II QUADRANT . . .
 
 COMBAT AREA      CONDITION RED
 ---------------------------------
-                 +K+                    STARDATE           2101 
-                              *         CONDITION          *RED*
-                                        QUADRANT           6 , 7 
-                                        SECTOR             7 , 8 
+                                        STARDATE           3801 
+          *                  +K+        CONDITION          *RED*
+                                        QUADRANT           3 , 2 
+      *                                 SECTOR             7 , 4 
                                         PHOTON TORPEDOES   9 
-      *                   *             TOTAL ENERGY       2980 
-                      *      <*>        SHIELDS            1000 
-      *           *                     KLINGONS REMAINING 14 
+                                        TOTAL ENERGY       2413 
+             <*>                        SHIELDS            933 
+                                        KLINGONS REMAINING 15 
 ---------------------------------
+COMMAND? COMPUTER ACTIVE AND AWAITING COMMAND? 
+MR. SPOCK REPORTS,  'SENSORS SHOW NO STARBASES IN THIS QUADRANT.'
 COMMAND? ---------------------------------
-                 +K+                    STARDATE           2101 
-                              *         CONDITION          *RED*
-                                        QUADRANT           6 , 7 
-                                        SECTOR             7 , 8 
+                                        STARDATE           3801 
+          *                  +K+        CONDITION          *RED*
+                                        QUADRANT           3 , 2 
+      *                                 SECTOR             7 , 4 
                                         PHOTON TORPEDOES   9 
-      *                   *             TOTAL ENERGY       2980 
-                      *      <*>        SHIELDS            1000 
-      *           *                     KLINGONS REMAINING 14 
+                                        TOTAL ENERGY       2413 
+             <*>                        SHIELDS            933 
+                                        KLINGONS REMAINING 15 
 ---------------------------------
 COMMAND? COMPUTER ACTIVE AND AWAITING COMMAND? 
 FROM ENTERPRISE TO KLINGON BATTLE CRUSER
-DIRECTION = 3.5 
-DISTANCE = 6.708204 
-COMMAND? PHASERS LOCKED ON TARGET;  ENERGY AVAILABLE = 1980 UNITS
-NUMBER OF UNITS TO FIRE?  219 UNIT HIT ON KLINGON AT SECTOR 1 , 5 
+DIRECTION = 2.2 
+DISTANCE = 6.403124 
+COMMAND? PHOTON TORPEDO COURSE (1-9)? TORPEDO TRACK:
+                6 , 5 
+                5 , 6 
+                4 , 6 
+                3 , 7 
+                2 , 8 
 *** KLINGON DESTROYED ***
-COMMAND? COMPUTER ACTIVE AND AWAITING COMMAND? 
-MR. SPOCK REPORTS,  'SENSORS SHOW NO STARBASES IN THIS QUADRANT.'
+COMMAND? SCIENCE OFFICER SPOCK REPORTS  'SENSORS SHOW NO ENEMY SHIPS
+                                IN THIS QUADRANT'
 COMMAND? 
 DEVICE             STATE OF REPAIR
 WARP ENGINES              0 
 SHORT RANGE SENSORS       0 
-LONG RANGE SENSORS        0 
+LONG RANGE SENSORS        .85 
 PHASER CONTROL            0 
 PHOTON TUBES              0 
 DAMAGE CONTROL            0 
 SHIELD CONTROL            0 
 LIBRARY-COMPUTER          0 
 
-COMMAND? THERE WERE 13 KLINGON BATTLE CRUISERS LEFT AT
+COMMAND? THERE WERE 14 KLINGON BATTLE CRUISERS LEFT AT
 THE END OF YOUR MISSION.
 
 
@@ -253,36 +272,38 @@ LET HIM STEP FORWARD AND ENTER 'AYE'?
 
 
 YOUR ORDERS ARE AS FOLLOWS:
-     DESTROY THE 26 KLINGON WARSHIPS WHICH HAVE INVADED
+     DESTROY THE 25 KLINGON WARSHIPS WHICH HAVE INVADED
    THE GALAXY BEFORE THEY CAN ATTACK FEDERATION HEADQUARTERS
-   ON STARDATE 3927   THIS GIVES YOU 27 DAYS.  THERE ARE 
+   ON STARDATE 2229   THIS GIVES YOU 29 DAYS.  THERE ARE 
    6 STARBASES IN THE GALAXY FOR RESUPPLYING YOUR SHIP
 
 
 YOUR MISSION BEGINS WITH YOUR STARSHIP LOCATED
-IN THE GALACTIC QUADRANT, 'SPICA III'.
+IN THE GALACTIC QUADRANT, 'CANOPUS I'.
 
+COMBAT AREA      CONDITION RED
+   SHIELDS DANGEROUSLY LOW
 ---------------------------------
-                             <*>        STARDATE           3900 
-                                        CONDITION          GREEN
-              *                         QUADRANT           8 , 7 
-                                        SECTOR             1 , 8 
+                                        STARDATE           2200 
+             <*>                        CONDITION          *RED*
+                                        QUADRANT           5 , 1 
+          *                             SECTOR             2 , 4 
                                         PHOTON TORPEDOES   10 
-                                        TOTAL ENERGY       3000 
-                                        SHIELDS            0 
-                                        KLINGONS REMAINING 26 
+          *                             TOTAL ENERGY       3000 
+                             +K+        SHIELDS            0 
+          *                             KLINGONS REMAINING 25 
 ---------------------------------
 COMMAND? ---------------------------------
-                             <*>        STARDATE           3900 
-                                        CONDITION          GREEN
-              *                         QUADRANT           8 , 7 
-                                        SECTOR             1 , 8 
+                                        STARDATE           2200 
+             <*>                        CONDITION          *RED*
+                                        QUADRANT           5 , 1 
+          *                             SECTOR             2 , 4 
                                         PHOTON TORPEDOES   10 
-                                        TOTAL ENERGY       3000 
-                                        SHIELDS            0 
-                                        KLINGONS REMAINING 26 
+          *                             TOTAL ENERGY       3000 
+                             +K+        SHIELDS            0 
+          *                             KLINGONS REMAINING 25 
 ---------------------------------
-COMMAND? THERE WERE 26 KLINGON BATTLE CRUISERS LEFT AT
+COMMAND? THERE WERE 25 KLINGON BATTLE CRUISERS LEFT AT
 THE END OF YOUR MISSION.
 
 

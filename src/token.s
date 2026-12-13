@@ -78,16 +78,15 @@
         keyword_rts "DELETE", DELETE, TOKEN_DELETE
         keyword_rts "CONT", CONT
         keyword_rts "MERGE", MERGE
-.if DIALECT = 5
-        keyword_rts "RANDOMIZE", RANDOMIZE      ; came with BASIC-80 5.0
-        ; WHILE/WEND and OPTION BASE came with BASIC-80 5.0 (flow1.s).
-        ; WEND must follow WHILE: for_scan takes the closing token as
+        ; RANDOMIZE, WHILE/WEND and OPTION BASE came with BASIC-80 5.0
+        ; (rnd.s, flow1.s); both dialects have them (batch M).
+        ; WEND must follow WHILE: blk_scan takes the closing token as
         ; the opening one + 1 (as NEXT follows FOR).
+        keyword_rts "RANDOMIZE", RANDOMIZE
         keyword_rts "WHILE", WHILE, TOKEN_WHILE
         keyword_rts "WEND", WEND, TOKEN_WEND
         keyword_rts "OPTION", OPTION
-        .assert TOKEN_WEND = TOKEN_WHILE + 1, error, "for_scan: WEND follows WHILE"
-.endif
+        .assert TOKEN_WEND = TOKEN_WHILE + 1, error, "blk_scan: WEND follows WHILE"
         ; Last: the statements above keep the tokens they had before
         ; these came back (decision 239), and the cruncher, which tries
         ; the names in order, reaches those older words before these.

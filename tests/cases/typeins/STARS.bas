@@ -57,9 +57,7 @@ X=RND(-1)
 RUN
 YES
 50
-#! only 4 23
-#! only 4 17
-#! only 5 70
-#! only 5 66
+70
+66
 50
 X

@@ -140,8 +140,8 @@ a double. After an exponent it ends the number: `1E2%` is 100 and then
 a Syntax error in the program and in `DATA`, where `VAL` and `INPUT #`
 read 100.
 
-Dialect 5 adds `WHILE`/`WEND` and `OPTION BASE`, as GW-BASIC 3.23 has
-them. `WHILE c` ... `WEND` runs what is between while `c` is not 0 (a
+Both dialects have `WHILE`/`WEND` and `OPTION BASE`, as GW-BASIC 3.23
+has them. `WHILE c` ... `WEND` runs what is between while `c` is not 0 (a
 string is "Type mismatch"). `WHILE` first looks ahead for its `WEND`,
 counting the pairs inside and passing over strings, remarks and `DATA`;
 none is "WHILE without WEND" in the `WHILE`'s line, even when `c` is
@@ -237,8 +237,8 @@ Keywords and names are read differently in the two dialects:
 A space ends a number in data too, so `1 2` is never 12: a keyboard
 `INPUT` reply of `1 2` for a number is "?Redo from start", `READ` of
 `DATA 1 2` is a Syntax error in the `DATA` line, `VAL("1 2")` is 1 (VAL
-stops where the number stops), and a reply of `5 6` to dialect 5's `RANDOMIZE` prompt
-is asked for again. `INPUT #` ends the number at the space and reads the
+stops where the number stops), and a reply of `5 6` to `RANDOMIZE`'s
+prompt is "?Redo from start". `INPUT #` ends the number at the space and reads the
 next item after it, as GW-BASIC 3.23 does (`1 2` is two items). A sign
 is part of the number, so `- 5` is a minus alone, 0, and then a 5.
 Spaces before a number and after it, before the comma or the end, are
@@ -372,18 +372,22 @@ or an `ON ... GOTO`/`GOSUB` whose chosen place has none (`ON 2 GOTO
 `IF c GOTO` followed by anything but a line number (`IF A GOTO PRINT
 "YES"`; GW-BASIC 3.23 takes that `GOTO` as `THEN`, which nobody means).
 
-Dialect 5's `RND` and `RANDOMIZE` are GW-BASIC 3.23's and give its
-numbers bit for bit: `RND(n)` for `n` above 0, and `RND` alone, is the
+`RND` and `RANDOMIZE` are GW-BASIC 3.23's, in both dialects, and give
+its numbers bit for bit: `RND(n)` for `n` above 0, and `RND` alone, is the
 next number; `RND(0)` is the last one again; `RND(-n)` starts the
 sequence that `n` picks. `RANDOMIZE n` starts a new sequence (a string
 is "Illegal function call"), from `n` as it is held, as GW-BASIC 3.23
 takes it: an integer from its value, a single (or a double) from its
 bytes, so `RANDOMIZE 5` and `B%=5:RANDOMIZE B%` seed alike, and
 `RANDOMIZE 5!`, `RANDOMIZE 2.5*2` and `A=5:RANDOMIZE A` alike, but not as `RANDOMIZE 5`. `RANDOMIZE` alone prints `Random number
-seed (-32768 to 32767)` and reads a number, rounded to a whole number:
-a reply that is not one number or is out of range (`40000`) is asked
-again, an empty one is 0, and Ctrl-C is a Break that `CONT` asks
-again after. In both dialects `RND` is seeded from the hardware once, at
+seed (-32768 to 32767)` and reads a number, rounded to a whole number
+(half away from zero in both dialects): a reply that is not one number
+or is out of range (`40000`) is "?Redo from start" (dialect 4: `?REDO
+FROM START`) and is asked again, an empty one is 0, and Ctrl-C is a
+Break that `CONT` asks again after. A number too big for a single
+(`1E39`) is "Overflow": dialect 5 then says "?Redo from start" and asks
+again, dialect 4 stops, as for any overflow (see Errors); `ON ERROR`
+traps it in both. `RND` is seeded from the hardware once, at
 start-up, and nothing sets it back: `RUN`, `CLEAR`, `NEW`, `LOAD` and
 entering a program line leave the sequence where it is (GW-BASIC sets it
 back to one start value there). So a program that never seeds differs
@@ -392,11 +396,7 @@ from one start-up to the next, and `RUN` twice gives two different runs.
 starts the same sequence every time, whatever came before:
 `RANDOMIZE n` gives GW-BASIC 3.23's numbers for `n` as they come after
 a `RUN` there (GW-BASIC keeps part of the seed as `RND` has moved it,
-so there two `RANDOMIZE 5` in a row differ; here they do not). Dialect
-4 keeps the Altair
-`RND` and has no `RANDOMIZE`; its `RND` never gives exactly 1: where the
-Altair generator's rounding comes to 1 it gives the largest number below
-1 (.9999999), and the sequence goes on as the Altair's.
+so there two `RANDOMIZE 5` in a row differ; here they do not).
 
 The functions `FIX`, `CSNG`, `INSTR([I,]X$,Y$)`, `STRING$(I,J)` and
 `STRING$(I,X$)`, `SPACE$`, `HEX$` and `OCT$` are as the Altair manual
@@ -779,7 +779,7 @@ continue" when nothing stopped since `RUN`). Their names are keywords, so
  - `LIST n` lists line n alone, line 0 too.
  - `LIST` goes back to the prompt when it is done, as GW-BASIC and the
    6502 releases do: the rest of its line does not run, and from a
-   program the program ends and `CONT` can't continue. In dialect 5,
+   program the program ends and `CONT` can't continue. In both dialects
    `LIST [range],file$` writes the listing to a file, as `SAVE` writes
    it (`LIST ,"all.txt"`); a comma with nothing after it is "Missing
    operand".
@@ -841,6 +841,6 @@ end of the file: reading stops there and anything after it is ignored.
  - `GO TO` and `GO SUB` may be written with any number of spaces between
    the words (GW-BASIC 3.23 takes only one in `GO SUB`). Dialect 5 keeps
    them as `GOTO` and `GOSUB`, as GW-BASIC does.
- - `RND` is seeded with hardware entropy once, at cold start, so it produces a different sequence on each boot without needing a manual seed; nothing sets it back after that (not `RUN`, `CLEAR`, `NEW`, `LOAD` or a typed line). `RND(-n)`, and in dialect 5 `RANDOMIZE n`, start a repeatable sequence.
+ - `RND` is seeded with hardware entropy once, at cold start, so it produces a different sequence on each boot without needing a manual seed; nothing sets it back after that (not `RUN`, `CLEAR`, `NEW`, `LOAD` or a typed line). `RND(-n)` and `RANDOMIZE n` start a repeatable sequence.
  - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Type `RESET` at the monitor prompt to warm-start the interpreter while preserving program memory. The variables are kept too, unless the reset came while they were being changed (a variable or array being made or erased, a line being entered); then they are cleared.
 

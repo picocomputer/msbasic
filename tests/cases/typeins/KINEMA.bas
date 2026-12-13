@@ -35,10 +35,8 @@ X=RND(-1)
 530 RETURN
 999 END
 RUN
-#! only 4 5
-#! only 4 2
-#! only 5 36
-#! only 5 5
+36
+5
 0
 100
 1

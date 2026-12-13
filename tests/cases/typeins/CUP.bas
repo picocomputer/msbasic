@@ -71,6 +71,5 @@ X=RND(-1)
 630 END
 RUN
 10
-#! only 4 1.6
-#! only 5 5.9
+5.9
 NO

@@ -453,9 +453,7 @@ match_word:
 
 mw_words:
 mw_as:          .byte   "AS", 0         ; FLAG: first (o5_mw_offs-1)
-.if DIALECT = 5
 mw_base:        .byte   "BASE", 0       ; OPTION BASE (flow1.s)
-.endif
 mw_output:      .byte   "OUTPUT", 0
 mw_append:      .byte   "APPEND", 0
 mw_random:      .byte   "RANDOM", 0     ; FLAG: this 0 is also AS's

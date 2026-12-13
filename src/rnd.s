@@ -5,83 +5,12 @@
 ; "Remaining questions settled by the split rule": both dialects).
 ; A: the character after the name.
 ;
-; Dialect 4 keeps the Altair generator. Dialect 5 has GW-BASIC 3.23's,
-; with RANDOMIZE (decision 151, item 14). Both are seeded from the OS
-; once, at start-up (init.s), so a program that never seeds does not
+; Both dialects have GW-BASIC 3.23's generator and its RANDOMIZE
+; (decision 151, item 14; the owner's batch M decision "one random
+; number generator" gave it to dialect 4 too, in place of the Altair
+; one, which repeated after 279 or 1861 numbers). It is seeded from the
+; OS once, at start-up (init.s), so a program that never seeds does not
 ; repeat, and nothing sets the sequence back after that.
-
-.if DIALECT = 4
-
-CONRND1:
-        .byte   $98,$35,$44,$7A
-CONRND2:
-        .byte   $68,$28,$B1,$46
-
-RND_FN:
-        cmp     #'('
-        beq     :+
-        lda     #<CON_ONE
-        ldy     #>CON_ONE
-        jsr     LOAD_FAC_FROM_YA
-        bra     RND
-:       jsr     PARCHK
-        jsr     CHKNUM
-        jsr     FRCFLT          ; RND(X%): as a single
-.if DOUBLES
-        jsr     FRCSNG          ; RND(X#): the nearest single
-.endif
-RND:
-        jsr     SIGN
-        tax
-        bmi     L3F01
-        lda     #<RNDSEED
-        ldy     #>RNDSEED
-        jsr     LOAD_FAC_FROM_YA
-        txa
-        beq     rnd_below1      ; RND(0): the last number again
-        ; The sequence is Altair BASIC's: the product is not rounded
-        ; before the add, nor the sum before the bytes are moved, and the
-        ; seed is rounded half up (fp_sticky set: a half bit always counts
-        ; as more than half), not to even as arithmetic is.
-        lda     #<CONRND1       ; (FLAGS: LOAD_ARG_FROM_YA ends with lda
-        ldy     #>CONRND1       ; FAC, the Z that FMULX and FADDX test)
-        jsr     LOAD_ARG_FROM_YA
-        jsr     FMULX
-        lda     #<CONRND2
-        ldy     #>CONRND2
-        jsr     LOAD_ARG_FROM_YA
-        jsr     FADDX
-L3F01:
-        ldx     FAC_LAST
-        lda     FAC+1
-        sta     FAC_LAST
-        stx     FAC+1
-        stz     FACSIGN
-        lda     FAC
-        sta     FACEXTENSION
-        lda     #$80
-        sta     FAC
-        jsr     NORMALIZE_FAC2
-        lda     #$01            ; round half up
-        sta     fp_sticky
-        ldx     #<RNDSEED
-        ldy     #>RNDSEED
-        jsr     STORE_FAC_AT_YX_ROUNDED
-        ; The rounding can carry up to exactly 1 (decision "Maths audit
-        ; fixes"): RND then gives the largest single below 1, and the
-        ; seed stays 1, so the sequence is still Altair BASIC's.
-rnd_below1:
-        lda     FAC
-        cmp     #$81
-        bne     @rts            ; below 1 (a seed is never above)
-        dec     FAC
-        lda     #$FF
-        sta     FAC+1
-        sta     FAC+2
-        sta     FAC+3
-@rts:   rts
-
-.else
 
 ; GW-BASIC 3.23's generator ($RND, MATH2.ASM 1654-1735): a 24-bit
 ; linear congruential one, X = (X*214013 + 2531011) mod 2^24, and the
@@ -151,10 +80,13 @@ RND_FN:
 ;                 a single's.
 ;   RANDOMIZE     prints "Random number seed (-32768 to 32767)", with no
 ;                 "?", and reads a line. A reply that is not one number
-;                 (abc, 5,6, 12abc) asks again with no message; an empty
-;                 one is 0. The number is rounded to an integer; one
-;                 outside the range (40000) asks again with no message,
-;                 as keyboard INPUT asks again (batch F).
+;                 (abc, 5,6, 12abc) is "?Redo from start" (dialect 4:
+;                 ?REDO FROM START) and asks again; an empty one is 0.
+;                 The number is rounded to an integer; one outside the
+;                 range (40000) is ?Redo from start too (the owner's
+;                 batch M decision: no bad reply asks again silently).
+;                 A reply the number reader refuses (1E39: Overflow)
+;                 is reported as the reader reports it, as before.
 ;                 Ctrl-C is a Break, and CONT asks again.
 ; ----------------------------------------------------------------------------
 RANDOMIZE:
@@ -183,6 +115,8 @@ RANDOMIZE:
         beq     @seed
         jsr     rnd_bytes
         bra     @seed
+@redo:  lda     #ERRREENTRY-msgs        ; ?Redo from start, then again
+        jsr     msg_out
 @ask:   lda     #<QT_RND_SEED
         ldy     #>QT_RND_SEED
         jsr     STROUT
@@ -215,9 +149,9 @@ RANDOMIZE:
         pla
         sta     TXTPTR+1
         txa
-        bne     @ask
+        bne     @redo
         jsr     FITRND                  ; out of range (40000): asked again
-        bcs     @ask
+        bcs     @redo
         lda     FAC_LAST
         ldy     FAC_LAST-1
 @seed:  pha                             ; N
@@ -321,5 +255,3 @@ rnd_k_mul:
         .faraddr 214013
 rnd_k_step:
         .faraddr $43FD00
-
-.endif
