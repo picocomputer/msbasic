@@ -265,65 +265,92 @@ NUMBERED_LINE:
         lda     LINNUM+1
         sta     dot+1
 .endif
-        jsr     FNDLIN
-        bcs     @found
-        jsr     kbuf_blank              ; a bare number for a line that
-        bne     PUT_NEW_LINE            ; does not exist: GW-BASIC's
-.if EXTRAS
-        lda     auto_on                 ; USERR, except in AUTO (GWMAIN.ASM
-        bne     FIX_LINKS               ; 700-712)
-.endif
-        jmp     UNDERR                  ; flow2.s: Undefined line number
-@found:
+        jsr     ln_find
+        ldx     #0                      ; OLD, the old line's length: 0,
+        bcc     @none                   ; no line has this number
 .if EXTRAS
         jsr     kbuf_blank              ; in AUTO, a bare number keeps
         bne     :+                      ; its line (GW-BASIC: "Don't erase
         lda     auto_on                 ; line on null input when in AUTO
-        bne     FIX_LINKS               ; mode")
+        jne     FIX_LINKS               ; mode")
 :
 .endif
-        lda     (LOWTR)                 ; the old line goes: the rest,
-        sta     INDEX                   ; from the line its link names,
-        ldy     #$01                    ; moves down over it (mem_down,
-        lda     (LOWTR),y               ; as DELETE does)
-        sta     INDEX+1
-        jsr     mem_down                ; to LOWTR
-; ----------------------------------------------------------------------------
-PUT_NEW_LINE:
-        jsr     setptrs_edit
-        jsr     LE33D
-        jsr     kbuf_blank
-        beq     :+
-        clc
-        lda     VARTAB
-        sta     HIGHTR
-        adc     EOLPNTR
-        sta     HIGHDS
-        ldy     VARTAB+1
-        sty     HIGHTR+1
-        bcc     L23D6
-        iny
-L23D6:
+        lda     (LOWTR)                 ; else its link - LOWTR (a line is
+        sec                             ; under 256 bytes: EOLPNTR is a
+        sbc     LOWTR                   ; byte)
+        tax
+        bra     @edit
+@none:  jsr     kbuf_blank              ; a bare number for a line that
+        bne     @edit                   ; does not exist: GW-BASIC's
+.if EXTRAS
+        lda     auto_on                 ; USERR, except in AUTO (GWMAIN.ASM
+        jne     FIX_LINKS               ; 700-712)
+.endif
+        jmp     UNDERR                  ; flow2.s: Undefined line number
+; The edit: the old line (OLD bytes at LOWTR, none for a new line) gives
+; way to the new one (NEW = EOLPNTR bytes; none for a bare number, which
+; deletes the line), with one move of the rest of the program by the
+; size change NEW - OLD, none when the sizes are equal. The line's own
+; link is LOWTR + NEW, and the links after it are shifted by the change
+; (ln_shift walks the links, not the bytes). The line before still links
+; to LOWTR. So a line added at the end touches only itself and the end
+; marker, and LOAD and MERGE are linear.
+@edit:  stx     ln_old                  ; (a patched operand: kept over
+        jsr     kbuf_blank              ; setptrs_edit's stack reset)
+        bne     :+
+        stz     EOLPNTR                 ; a bare number: NEW = 0
+:       stz     ln_hint+1               ; no hint while lines move (an Out
+                                        ; of memory leaves none)
+        jsr     setptrs_edit            ; (keeps LOWTR, LINNUM, EOLPNTR)
+        jsr     ln_size                 ; FLAG: Z=1 when nothing more
+        beq     @copy                   ; moves, else A = the growth
+        clc                             ; it grows: the new end, VARTAB +
+        adc     VARTAB                  ; the growth, in Y,X
+        tax
+        lda     VARTAB+1
+        adc     #0
+        tay
+        cpx     FRETOP                  ; REASON's test (C=1: no room),
+        sbc     FRETOP+1                ; made here so that no room can
+        bcs     @full                   ; delete the old line first (as
+                                        ; GW-BASIC's DEL comes before its
+                                        ; BLTU). After CLEARC no string is
+                                        ; left, so REASON's garbage
+                                        ; collection could free nothing.
+        lda     VARTAB                  ; BLTU moves LOWTR up to the end
+        sta     HIGHTR                  ; (the old line too, which the new
+        lda     VARTAB+1                ; one then covers: it is longer)
+        sta     HIGHTR+1
+        stx     HIGHDS
         sty     HIGHDS+1
-        jsr     BLTU
-        lda     STREND
-        ldy     STREND+1
-        sta     VARTAB
+        stx     VARTAB
         sty     VARTAB+1
-
+        txa
+        jsr     BLTU                    ; (A,Y = HIGHDS; REASON passes)
+        bra     @copy
+@full:  ldx     ln_old                  ; no room: a new line changes
+        jeq     MEMERR                  ; nothing; a line replaced is
+        stz     EOLPNTR                 ; deleted (NEW = 0), and then Out
+        jsr     ln_size                 ; of memory, as GW-BASIC. No hint
+        jsr     ln_tail                 ; is left.
+        jmp     MEMERR
+@copy:
 ; ---COPY LINE INTO PROGRAM-------
 ; Tokenized-line format at (LOWTR):
-;   +0..+1   link to next line ($0101 placeholder; FIX_LINKS rewrites)
+;   +0..+1   link to next line (LOWTR + EOLPNTR)
 ;   +2..+3   line number (LINNUM)
 ;   +4..     tokenized text plus trailing $00 terminator
-; EOLPNTR is the total length (header + text + null). The link
-; placeholder just needs link-high ≠ 0 so FIX_LINKS doesn't treat
-; the new line as end-of-program before patching.
-L23E6:
-        lda     #$01
-        sta     (LOWTR)                   ; link low (placeholder)
+; EOLPNTR is the total length (header + text + null), 0 for none.
+        ldy     EOLPNTR
+        beq     @tail                   ; deleted: nothing to copy
+        tya
+        clc
+        adc     LOWTR
+        sta     (LOWTR)                 ; the link: the line after it
+        lda     LOWTR+1
+        adc     #0
         ldy     #$01
-        sta     (LOWTR),y                 ; link high (placeholder, A=$01)
+        sta     (LOWTR),y
         iny
         lda     LINNUM
         sta     (LOWTR),y
@@ -338,64 +365,129 @@ L23E6:
 @txt:
         dey
         cpy     #$04
-        bcc     @done
+        bcc     @tail
         lda     KBUF-4,y
         sta     (LOWTR),y
         bra     @txt
-@done:
+@tail:  jsr     ln_tail
+        lda     LOWTR                   ; the next line entered searches
+        sta     ln_hint                 ; from here (ln_find)
+        lda     LOWTR+1
+        sta     ln_hint+1
+        jmp     L2351
 
+.if EXTRAS
 ; ----------------------------------------------------------------------------
-; CLEAR ALL VARIABLES
-; RE-ESTABLISH THE FORWARD LINKS FROM THE LINE AT LOWTR
+; CLEAR ALL VARIABLES (AUTO's bare number, which changes no line)
 ; ----------------------------------------------------------------------------
 FIX_LINKS:
         jsr     setptrs_edit
-        jsr     LE33D
-:
         jmp     L2351
-; LE33D — the links from the line at LOWTR to the end. An edit (line
-; entry, DELETE) changes nothing before LOWTR: the lines there stay
-; where they were, and the one before still links to LOWTR, where the
-; first line after the change now starts. So only the rest is relinked,
-; which makes LOAD and MERGE linear: a line added at the end relinks
-; one line, not the whole program. LOWTR must be where the change is
-; (FNDLIN's place, kept by mem_down, setptrs_edit and BLTU's callers).
-LE33D:
+.endif
+
+; ln_size — the size change, NEW - OLD (NEW = EOLPNTR, OLD patched in
+; at ln_old), into ln_shift. When the line shrinks, the rest of the
+; program moves down by it at once: from LOWTR + OLD - NEW to LOWTR
+; (mem_down), its first NEW bytes, the old line's, covered by the new
+; one. FLAG: returns Z=1 when nothing more moves (no change, or it
+; shrank: mem_move's Z=1), else Z=0 and A = the growth (NUMBERED_LINE).
+ln_size:
+        lda     EOLPNTR
+        sec
+ln_old := * + 1
+        sbc     #$00                    ; OLD (patched by NUMBERED_LINE)
+        sta     ln_dlo
+        lda     #0
+        sbc     #0                      ; $FF when the line shrinks
+        sta     ln_dhi                  ; FLAG: N from the SBC (STA keeps
+        bmi     :+                      ; it)
+        lda     ln_dlo                  ; Z=1: the same size
+        rts
+:       sec                             ; INDEX = LOWTR - the change
         lda     LOWTR
-        ldy     LOWTR+1
+        sbc     ln_dlo
         sta     INDEX
-        sty     INDEX+1
-L23FA:
-        ldy     #$01
-        lda     (INDEX),y
-        beq     RET3
-        ldy     #$03                    ; from the text's first byte (a
-L2405:                                  ; number may be there)
-        iny
-        lda     (INDEX),y
-        beq     :+
-        iny                             ; over a number's bytes
-        jsr     cn_skip
-        dey
-        bra     L2405
-:       iny
-        tya
-        clc
-        adc     INDEX
-        tax
-        sta     (INDEX)
-        lda     INDEX+1
-        adc     #$00                    ; (C from the ADC above)
-        ldy     #$01
-        sta     (INDEX),y
-        stx     INDEX
+        lda     LOWTR+1
+        sbc     ln_dhi
         sta     INDEX+1
-        bra     L23FA
+        jmp     mem_down                ; FLAG: returns Z=1
+
+; ln_tail — the end of an edit (NUMBERED_LINE, DELETE): the links after
+; the line at LOWTR (NEW = EOLPNTR bytes) shifted by the change
+; (ln_shift), then the variables cleared again for the program's new end
+; (setptrs_edit, a tail call: its STKINI keeps only the return to
+; ln_tail's caller, and resets the stack below it).
+ln_tail:
+        clc
+        lda     LOWTR
+        adc     EOLPNTR
+        sta     INDEX
+        lda     LOWTR+1
+        adc     #0
+        sta     INDEX+1
+        jsr     ln_shift
+        jmp     setptrs_edit
+
+; ln_shift — every link from the line at INDEX to the end gains the
+; change at ln_dlo/ln_dhi (patched operands; -255 to 255 for a line
+; entered, any size for DELETE). Its lines have moved by that much, so
+; each link, shifted, is where the next line now is. Nothing to do when
+; the change is 0. The end is a link whose high byte is 0 (no line is in
+; zero page). X and Y changed.
+ln_shift:
+        lda     ln_dlo
+        ora     ln_dhi
+        beq     ln_sh_rts
+ln_sh_line:  ldy     #$01
+        lda     (INDEX),y
+        beq     ln_sh_rts
+        lda     (INDEX)
+        clc
+ln_dlo := * + 1
+        adc     #$00                    ; (patched)
+        sta     (INDEX)
+        tax
+        lda     (INDEX),y
+ln_dhi := * + 1
+        adc     #$00                    ; (patched)
+        sta     (INDEX),y
+        sta     INDEX+1
+        stx     INDEX
+        bra     ln_sh_line
+ln_sh_rts:   rts
+
+; ln_find — FNDLIN for a line being entered (NUMBERED_LINE), the same
+; result, but started at ln_hint, the place of the last line entered,
+; when that is a line numbered no higher (every line before it is lower,
+; so FNDLIN from it finds what FNDLIN from the start does). LOAD, MERGE
+; and lines typed in order so find their place in a step or two. The
+; hint is a line's start or 0 (high byte, none): set after each line is
+; entered, cleared by any other change to where lines are (prog_empty,
+; DELETE, WARM_START, an edit until it is done); RENUM moves no line.
+ln_find:
+        ldx     ln_hint+1
+        beq     @all
+        lda     ln_hint
+        sta     LOWTR
+        stx     LOWTR+1
+        ldy     #$01
+        lda     (LOWTR),y
+        beq     @all                    ; the end: no number to compare
+        iny
+        lda     LINNUM
+        cmp     (LOWTR),y
+        iny
+        lda     LINNUM+1
+        sbc     (LOWTR),y
+        bcc     @all                    ; below the hint's number
+        lda     LOWTR                   ; (X = its high byte)
+        jmp     FL1
+@all:   jmp     FNDLIN
+
+ln_hint:        .word   0               ; ln_find's line (in the image: 0
+                                        ; when a dialect is loaded)
 
 ; ----------------------------------------------------------------------------
-
-RET3:
-        rts
 
 .include "inline.s"
 
@@ -1126,8 +1218,9 @@ SETPTRS:
         bra     CLEARC
 ; setptrs_edit — SETPTRS for a program edit: a close that fails is
 ; raised at L2351, once the edit is whole, not part-way through it.
-; LOWTR is kept (nothing in SETPTRS or CLEARC writes it): LE33D, after
-; it, relinks from LOWTR (PUT_NEW_LINE, FIX_LINKS, DELETE).
+; LOWTR is kept (nothing in SETPTRS or CLEARC writes it), and so are
+; LINNUM, EOLPNTR and VARTAB: NUMBERED_LINE and DELETE move the lines
+; after it.
 setptrs_edit:
         lda     #1
         sta     clr_keep
@@ -1254,6 +1347,7 @@ o4_fretop:
 ; fails part-way (lsav_panic).
 ; ----------------------------------------------------------------------------
 prog_empty:
+        stz     ln_hint+1               ; no line: no hint (ln_find)
         stz     __TXTTAB_START__+1
         stz     __TXTTAB_START__+2
         lda     #<(__TXTTAB_START__+3)

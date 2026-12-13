@@ -35,6 +35,7 @@ WARM_START:
         stz offer_len             ; nor an offer, MERGE or LOAD ,R
         stz lsav_merge
         stz lsav_keep
+        stz ln_hint+1             ; nor ln_find's hint (a reset mid-edit)
 .if DIALECT = 5
         stz ovf_mode
 .endif
