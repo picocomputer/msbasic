@@ -212,16 +212,22 @@ Keywords and names are read differently in the two dialects:
   `COUNTER` are two variables, `B`, `B.`, `B.1` and `B1` four. One of 41
   characters or more is a Syntax error when the line runs. The suffix
   (`$`, `%`, `!`, `#`) is not part of the name: `TOTAL` and `TOTAL$` are
-  two variables. A clause word that is no keyword (`AS`, `OUTPUT`,
-  `APPEND`) may run into what follows it when that is a number (`OPEN
-  "F" FOR OUTPUT AS2`), but not into a name: `FIELD #1,10 ASA$` is a
-  Syntax error (write `AS A$`). In a program line each name takes 2
-  bytes more than its letters (a 1-letter name 3), and the variables
-  take 64 bytes for their table besides themselves. `LIST` puts a space
-  after a keyword before a name, a number or another keyword, so what
-  it shows reads back the same: `?A` lists as `PRINT A`, `IF A
-  THEN?B` as `IF A THEN PRINT B`. Old listings typed without spaces run
-  in dialect 4.
+  two variables. A clause word that is no keyword (`AS` in `OPEN`,
+  `FIELD` and `NAME`; `OUTPUT`, `APPEND` and `RANDOM` in `OPEN`) may run
+  into what follows it, as in GW-BASIC: `OPEN "F" FOR OUTPUTAS2`,
+  `FIELD #1,10 ASA$` and `NAME A$ ASB$` work. Where an expression may
+  start, a name is a name: `NAME "A" AS ASX$` renames to `ASX$`. In a
+  program line each name takes 2 bytes more than its letters (a 1-letter
+  name 3), and the variables take 64 bytes for their table besides
+  themselves. `LIST` spaces keywords as GW-BASIC does: a space goes
+  between a keyword and a name, a number or another keyword beside it,
+  so what it shows reads back the same: `?A` lists as `PRINT A`, `IF A
+  THEN?B` as `IF A THEN PRINT B`, `IF X>1GOTO 30` as `IF X>1 GOTO 30`;
+  `A$THEN`, `(A)THEN` and `"A"AND` stay as they are. A single space
+  typed in such a place is not kept in memory, since `LIST` puts it
+  back: a line typed with ordinary spacing lists exactly as typed, and
+  takes less memory. Two or more spaces are all kept. Old listings
+  typed without spaces run in dialect 4.
 
 A space ends a number in data too, so `1 2` is never 12: a keyboard
 `INPUT` reply of `1 2` for a number is "?Redo from start", `READ` of
