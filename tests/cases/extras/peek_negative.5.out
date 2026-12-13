@@ -1,12 +1,17 @@
- 0  0 
 Ok
--1 
+-32767 58 32769 58 
+Ok
+-32767 IS 32769-1 
+Ok
+-32766.6 58 
+Ok
+-32766.4 147 
 Ok
  147 
 Ok
 Overflow
 Ok
-POKE BELOW ZERO
+Overflow
 Ok
--1 
+POKE BELOW ZERO
 Ok

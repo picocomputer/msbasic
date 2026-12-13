@@ -11,6 +11,14 @@ IN EXPRESSION
 Division by zero
  1.701412E+38 
 Ok
+NEGATIVE
+Division by zero
+-1.701412E+38 
+Ok
+TINY
+Division by zero
+ 1.701412E+38 
+Ok
  5 
  10 
 Division by zero

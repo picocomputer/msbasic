@@ -34,5 +34,11 @@ Ok
 ARRAY
 Type mismatch
 Ok
+NUMBER ARRAY
+Type mismatch
+Ok
+STRING SUBSCRIPT
+Type mismatch
+Ok
 Type mismatch in 20
 Ok

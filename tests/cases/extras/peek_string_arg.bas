@@ -1,2 +1,0 @@
-#! extras
-X=PEEK("A"):PRINT "PEEK STRING ACCEPTED"

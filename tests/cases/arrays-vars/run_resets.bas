@@ -3,3 +3,9 @@
 RUN
 RUN
 PRINT A;B$
+NEW
+10 PRINT A;B$;C(1)
+20 A=7:B$="S":C(1)=9
+RUN
+RUN
+A=1:B$="KEPT":GOTO 10

@@ -1,7 +1,5 @@
-#! extras 5
 #! until ? ?R
 X=RND(-1)
-#! only 5 POKE {{rnd_start}},&HC7:POKE {{rnd_start+1}},&H4F
 10 PRINT TAB(33);"HURKLE"
 20 PRINT TAB(15);"CREATIVE COMPUTING  MORRISTOWN, NEW JERSEY"
 30 PRINT:PRINT:PRINT
@@ -53,7 +51,9 @@ X=RND(-1)
 720 PRINT
 730 RETURN
 999 END
-RUN
+#! only 4 RUN
+#! only 5 PRINT RND(-16300056);RND
+#! only 5 GOTO 10
 5,5
 2,8
 1,1

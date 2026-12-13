@@ -11,7 +11,12 @@ to the console as typed, then the runner types PRINT "<sentinel>" and reads
 what BASIC prints until the sentinel appears. What BASIC printed up to the
 first OK (the banner) is dropped, as is everything from the sentinel on.
 Line endings are compared as \\n. In a banner, the version line reads as
-VERSION and the number that starts a "<n> BYTES FREE" line as N.
+VERSION and the number that starts a "<n> BYTES FREE" line as N. In a case
+that starts in dialect 5, a line that is just "Ok" (dialect 5's prompt)
+reads as "OK" (dialect 4's), in what BASIC printed and in the .out, so
+that one .out serves both when nothing else differs; a case marked
+"#! banner" is compared as printed, and the banner cases pin each
+dialect's prompt.
 
 Lines at the top of name.bas that start with "#!" are directions to the
 runner, not typed:
@@ -29,8 +34,8 @@ runner, not typed:
                          (for a program left waiting for input)
   #! extras [4|5]        the case needs the EXTRAS build (PEEK, POKE, DEF
                          SEG, AUTO), always, or only when it starts in that
-                         dialect (the type-ins POKE RND's start value in
-                         dialect 5; see #! only)
+                         dialect (WORD-SEARCH-PUZZLE POKEs RND's start
+                         value in dialect 5; see #! only)
   #! file <name> [crlf|cr] [noend] [escapes]
                          the lines that follow, up to "#! endfile", are
                          written to the file <name> in the folder BASIC
@@ -48,12 +53,15 @@ Two directions may also stand between typed lines, anywhere in the file:
                          where the last wait matched)
   #! only <4|5> <line>   type <line> only when the case starts in that
                          dialect (for the replies to a game, which depend on
-                         the dialect's RND). The type-ins use it to POKE
-                         dialect 5's RND start value ({{rnd_start}}, from
-                         the hardware) to GW-BASIC's, &H4FC7, so that a
-                         RUN starts GW-BASIC 3.23's sequence every time;
-                         POKE is in the EXTRAS build only, so those that
-                         call RND say "#! extras 5".
+                         the dialect's RND). RUN sets dialect 5's RND
+                         back to a start value whose top bytes come from
+                         the OS, so the type-ins that call RND type, in
+                         dialect 5, PRINT RND(-16300056);RND (which leaves
+                         it at GW-BASIC 3.23's start value, &H4FC752) and
+                         GOTO their first line in place of RUN (entering a
+                         line clears as RUN does). One whose program does
+                         CLEAR (WORD-SEARCH-PUZZLE) POKEs the start value
+                         ({{rnd_start}}) instead, and says "#! extras 5".
 
 Everything typed is queued at once unless a wait holds it back.
 
@@ -90,7 +98,10 @@ Two ways to run it:
       In a dialect other than 4S, a difference goes to name.<dialect>.out
       from that dialect's S build (5S writes name.5.out), else to
       name.<label>.out (5D writes name.5D.out, as name.5.out is 5S's
-      too; 4D writes name.4D.out).
+      too; 4D writes name.4D.out). Nothing is written when the output
+      matches the file it was compared with. A run ends with the cases'
+      own times summed (the wall time depends on -j) and the slowest
+      five, so growth shows as it happens.
 
   tests/basic.py --case path [--save-file F] rom.rp6502
       Runs one case. This is the form rp6502_test() runs under ctest.
@@ -105,6 +116,32 @@ old (a run that was killed), and anything else there (folders from older
 versions of this runner). A run still in progress has no mark and is
 never touched, so runs may share test-basic. To clear them all, remove
 test-basic.
+
+CI (.github/workflows/ci.yml) runs this for 4S, 4D, 5S and 5D, and the
+EXTRAS ROM in each dialect, as parallel jobs, besides ctest.
+
+Rules for tests (owner, from the test audit of 2026-12-12):
+
+ 1. One behaviour per case. The name says what it guards, and every line
+    of output has a label (PRINT "NEG GT";1>-1, not PRINT 1>-1), so a
+    diff says what broke.
+ 2. Put a case where its feature is. errors/ holds only what cuts across
+    features: the message format, the error line, the state after an
+    error, CONT.
+ 3. Small value tables: one value per edge or region, never all 256
+    bytes or all N.
+ 4. Time: under 1 s per build per case. Over 2 s needs a reason in a
+    REM. A timeout over 20 s means memory is filled by brute force: fill
+    it with DIM instead (only a program filling memory needs lines).
+ 5. Before adding a case, look for one to extend; a batch adds few.
+ 6. No name.<dialect>.out unless that dialect really prints something
+    else, and never one that is the same as its fallback.
+ 7. Read every --update diff, and check a new value against GW-BASIC
+    3.23 where it runs. A wrong answer blessed by --update stays hidden.
+ 8. No layout trivia: no PEEKs of system areas, no byte counts or
+    overhead constants (print a check such as FRE(0)=F0), no lines of
+    255 characters.
+ 9. Events, timers, sound: wait for printed text, never for wall time.
 """
 
 import argparse
@@ -134,6 +171,8 @@ MAX_OUTPUT = 256 * 1024
 BASE_DIALECT = "4S"
 # Failed runs whose work folders are kept (see the top of this file).
 KEEP_FAILED = 3
+# How many of the slowest cases a run of many names at its end.
+SLOWEST = 5
 FAILED_MARK = "FAILED"
 STALE_SECONDS = 24 * 60 * 60
 
@@ -473,9 +512,26 @@ def show(data):
     return data.decode("latin-1").splitlines(keepends=True)
 
 
+def prompts(case, text):
+    """<text> with dialect 5's prompt line, Ok, read as dialect 4's OK when
+    the case starts in dialect 5, so that a .out written for 4S serves both
+    when nothing else differs. A case marked "#! banner" is compared as
+    printed: the banner cases pin each dialect's prompt."""
+    if case.banner or start_label(case)[0] != "5":
+        return text
+    return re.sub(rb"(?m)^Ok$", b"OK", text)
+
+
 def check(case, emu, rom, workdir, label=None, update=False, save_file=None,
           memseed=None):
-    """Returns (passed, report)."""
+    """Returns (passed, report, seconds)."""
+    start = time.time()
+    passed, report = _check(case, emu, rom, workdir, label, update, save_file,
+                            memseed)
+    return passed, report, time.time() - start
+
+
+def _check(case, emu, rom, workdir, label, update, save_file, memseed):
     got, problem = run_case(case, emu, rom, workdir, save_file, memseed)
     expected_path = case.expected_path(label)
     if update and not problem:
@@ -483,7 +539,7 @@ def check(case, emu, rom, workdir, label=None, update=False, save_file=None,
         if os.path.exists(expected_path):
             with open(expected_path, "rb") as f:
                 old = f.read()
-        if old != got:
+        if old is None or prompts(case, old) != prompts(case, got):
             # In another dialect, a difference goes to name.<dialect>.out
             # when the label is that dialect's S build (5S writes
             # name.5.out), else to name.<label>.out (5D, and 4D, whose
@@ -503,7 +559,8 @@ def check(case, emu, rom, workdir, label=None, update=False, save_file=None,
                        + (f"; {problem}" if problem else "")
                        + "\n" + got.decode("latin-1"))
     with open(expected_path, "rb") as f:
-        want = f.read()
+        want = prompts(case, f.read())
+    got = prompts(case, got)
     if want == got and not problem:
         return True, None
     report = [f"FAIL {case.name}" + (f": {problem}" if problem else "")]
@@ -592,8 +649,8 @@ def main():
         if case.needs_extras() and not rom_extras(args.dialect.upper()):
             print(f"{case.name}: skipped, needs the EXTRAS build")
             return 77
-        passed, report = check(case, emu, rom, os.getcwd(), args.dialect,
-                               save_file=args.save_file, memseed=args.memseed)
+        passed, report, _ = check(case, emu, rom, os.getcwd(), args.dialect,
+                                  save_file=args.save_file, memseed=args.memseed)
         if report:
             print(report, end="" if report.endswith("\n") else "\n")
         return 0 if passed else 1
@@ -617,13 +674,15 @@ def main():
     shutil.copyfile(rom, private)
     rom = private
     failed = 0
+    times = []
     start = time.time()
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         jobs = {pool.submit(check, c, emu, rom,
                             os.path.join(work, c.name.replace(os.sep, "_")),
                             args.dialect, args.update, None, args.memseed): c for c in cases}
         for job in concurrent.futures.as_completed(jobs):
-            passed, report = job.result()
+            passed, report, seconds = job.result()
+            times.append((seconds, jobs[job].name))
             if not passed:
                 failed += 1
             if report:
@@ -632,6 +691,13 @@ def main():
           f"{len(cases)} cases in {time.time() - start:.1f}s"
           + (f" ({len(skipped)} skipped: {'not ' if extras else ''}"
              "for the EXTRAS build)" if skipped else ""))
+    # The cost of the suite, so that growth shows as it happens: the cases'
+    # own times summed (the wall time above depends on -j), and the
+    # slowest few. See "Rules for tests" at the top of this file.
+    times.sort(reverse=True)
+    if times:
+        print(f"case time {sum(t for t, _ in times):.1f}s; slowest: "
+              + ", ".join(f"{n} {t:.1f}s" for t, n in times[:SLOWEST]))
     if failed:
         with open(os.path.join(work, FAILED_MARK), "w") as f:
             f.write(f"{failed} of {len(cases)} cases failed in {args.dialect}\n")

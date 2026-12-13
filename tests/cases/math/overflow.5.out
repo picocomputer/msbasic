@@ -15,6 +15,12 @@ Overflow
 Ok
 OK 1.7E+38 
 Ok
+Overflow
+ 1.701412E+38 
+Ok
+Overflow
+-1.701412E+38 
+Ok
  1E+31 
  1E+32 
  1E+33 

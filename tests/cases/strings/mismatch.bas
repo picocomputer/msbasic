@@ -10,6 +10,7 @@ PRINT "A" AND "B"
 PRINT "A"-"B"
 PRINT "A"/"B"
 IF "A" THEN PRINT "YES"
+PRINT "A" AND 1
 10 A$="X"
 20 B=A$
 RUN

@@ -1,5 +1,7 @@
 10 REM RND and RANDOMIZE: every number is X*2^24, printed as its top 12
-20 REM bits and its low 12; each line's X values are GW-BASIC 3.23's
+20 REM bits and its low 12. Dialect 5: each line's X values are GW-BASIC
+25 REM 3.23's. Dialect 4: Altair BASIC's generator, and no RANDOMIZE
+26 REM (Syntax error)
 30 DEF FNH(X)=INT(X*4096):DEF FNL(X)=X*16777216-FNH(X)*4096
 40 ON ERROR GOTO 800:X=RND(-3)
 50 RANDOMIZE 5:R=RND:GOSUB 900:R=RND:GOSUB 900:R=RND(0):GOSUB 900:R=RND(7):GOSUB 900:PRINT

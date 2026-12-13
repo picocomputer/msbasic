@@ -1,6 +1,4 @@
-#! extras 5
 X=RND(-1)
-#! only 5 POKE {{rnd_start}},&HC7:POKE {{rnd_start+1}},&H4F
 100 PRINT TAB(26);"INKBLOT"
 105 PRINT TAB(20);"CREATIVE COMPUTING"
 110 PRINT TAB(18);"MORRISTOWN, NEW JERSEY"
@@ -74,4 +72,6 @@ X=RND(-1)
 770 PRINT B$;B$
 780 PRINT B$;B$
 790 END
-RUN
+#! only 4 RUN
+#! only 5 PRINT RND(-16300056);RND
+#! only 5 GOTO 100
