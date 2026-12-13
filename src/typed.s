@@ -735,6 +735,7 @@ RENUM:
 
 ; ren_lc_line — ren_next_lc is to look at a new line: no words before.
 ren_lc_line:
+        stz     ren_tm
         stz     ren_p1
         stz     ren_p2
         stz     ren_p3
@@ -744,9 +745,10 @@ ren_lc_line:
 ; HIGHTR, from (HIGHTR),Y+1: C=1, ren_val = it and Y at its high byte;
 ; C=0 at the line's end. Other numbers' bytes are stepped over
 ; (cn_skip). A 0 that does not mean line 0 is passed over: the 0 of ON
-; ERROR GOTO 0 or GO TO 0 (trapping off, GW-BASIC's own exception) and
-; of RESUME 0 (the failed statement again; GW-BASIC's RENUM misses it),
-; by decision "Line number 0 as a sentinel". ren_p1 to ren_p3 keep the
+; ERROR GOTO 0 or GO TO 0 (trapping off, GW-BASIC's own exception), of
+; RESUME 0 (the failed statement again; GW-BASIC's RENUM misses it) and
+; of ON TIMER(n) GOSUB 0 (no subroutine), by decision "Line number 0 as
+; a sentinel". ren_p1 to ren_p3 keep the
 ; bytes before, spaces left out, the nearest first.
 ren_next_lc:
 @byte:  iny
@@ -755,12 +757,21 @@ ren_next_lc:
         cmp     #' '
         beq     @byte
         cmp     #$FF                    ; a function: its token is no word
-        bne     :+                      ; here (a $FF in a string or a
+        bne     @nofn                   ; here (a $FF in a string or a
         iny                             ; remark, kept as typed, may be
         lda     (HIGHTR),y              ; the line's last byte)
         beq     @end
-        lda     #$FF
+        cmp     #TOKEN_TIMER            ; ON TIMER: its GOSUB 0 is none
+        bne     @fn
+        ldx     ren_p1
+        cpx     #TOKEN_ON
+        bne     @fn
+        stx     ren_tm                  ; (bit 7 set: a token)
+@fn:    lda     #$FF
         bra     @prev
+@nofn:  cmp     #':'                    ; a new statement
+        bne     :+
+        stz     ren_tm
 :       cmp     #LINCON
         beq     @lc
         iny                             ; over another number's bytes
@@ -779,7 +790,11 @@ ren_next_lc:
         lda     ren_p1
         cmp     #TOKEN_RESUME
         beq     @keep
-        ldx     ren_p2
+        cmp     #TOKEN_GOSUB            ; ON TIMER(n) GOSUB 0: no
+        bne     :+                      ; subroutine, as ON ERROR GOTO 0
+        bit     ren_tm
+        bmi     @keep
+:       ldx     ren_p2
         cmp     #TOKEN_GOTO
 .if DIALECT = 4
         beq     :+

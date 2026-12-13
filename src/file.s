@@ -616,19 +616,13 @@ io_restore:
 
 ; ------------------------------------------------------------
 ; WRITE [#n,] list — items separated by commas, strings in quotes,
-; numbers without the space for a plus sign, then a new line. Dialect 4
-; has WRITE # only: file I/O is one implementation in both dialects, but
-; WRITE to the screen came with BASIC-80 5.0.
+; numbers without the space for a plus sign, then a new line. Both
+; dialects, to the screen too.
 ; ------------------------------------------------------------
 WRITE:
-.if DIALECT = 4
-        cmp     #'#'
-        bne     hop_SYNERR
-.else
         beq     hop_CRDO                ; Z: the statement's CHRGET
         cmp     #'#'
         bne     write_item
-.endif
         jsr     file_out_open
         jsr     write_go
         bra     io_restore

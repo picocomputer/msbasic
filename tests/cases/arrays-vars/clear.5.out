@@ -8,16 +8,14 @@ PROG KEPT
 Ok
  0 
 Ok
- 0 
+Syntax error
 Ok
-Type mismatch
+Syntax error
 Ok
-Ok
- 0 []
-DIM AGAIN OK
- 0 
 Ok
  0 []
 DIM AGAIN OK
  0 
+Ok
+Syntax error in 20
 Ok

@@ -123,11 +123,11 @@ Both dialects have the Altair BASIC 4.x Extended language: the `!` and
 stand before `THEN`), integer `FOR` variables, brackets around array
 subscripts (`A[2]` is `A(2)`), `SWAP`, `ERASE`, `TRON`
 and `TROFF`, `DEF FN` with any number of parameters (none, too) of any
-type, `RESTORE <line>`, and `CLEAR` with arguments, which are ignored
-(dialect 5 checks them as GW-BASIC 3.23 does: `CLEAR [n][,[m][,k]]`, `n`
-0 to 32767, `m` and `k` 1 to 65535, else "Illegal function call" or
-"Overflow"; a comma with nothing after it is a Syntax error; the files
-are closed first, even when an argument is wrong). `E` or `e` is an
+type, and `RESTORE <line>`. `CLEAR` takes no arguments: the sizes
+GW-BASIC's `CLEAR [n][,[m][,k]]` and the older BASICs' `CLEAR n` set
+(string space, memory top, stack) do not exist here, so any argument is
+a Syntax error, and a program that gives one must be changed (`CLEAR
+3000` to `CLEAR`). `E` or `e` is an
 exponent wherever a number is read. The builds without doubles (4S, 5S)
 read a `D` exponent nowhere: `VAL("2d2")` is 2, and `2d2` is not a
 number in `DATA`, `INPUT` or `INPUT #`; `DEFDBL`, `#`, `CDBL`, `MKD$`
@@ -381,14 +381,13 @@ is "Illegal function call"), from `n` as it is held, as GW-BASIC 3.23
 takes it: an integer from its value, a single (or a double) from its
 bytes, so `RANDOMIZE 5` and `B%=5:RANDOMIZE B%` seed alike, and
 `RANDOMIZE 5!`, `RANDOMIZE 2.5*2` and `A=5:RANDOMIZE A` alike, but not as `RANDOMIZE 5`. `RANDOMIZE` alone prints `Random number
-seed (-32768 to 32767)` and reads a number, rounded to a whole number
+seed (-32768 to 32767)` (dialect 4: in upper case) and reads a number, rounded to a whole number
 (half away from zero in both dialects): a reply that is not one number
 or is out of range (`40000`) is "?Redo from start" (dialect 4: `?REDO
 FROM START`) and is asked again, an empty one is 0, and Ctrl-C is a
 Break that `CONT` asks again after. A number too big for a single
-(`1E39`) is "Overflow": dialect 5 then says "?Redo from start" and asks
-again, dialect 4 stops, as for any overflow (see Errors); `ON ERROR`
-traps it in both. `RND` is seeded from the hardware once, at
+(`1E39`) is "Overflow", then "?Redo from start", and is asked again,
+as a reply to `INPUT` is (see Printing). `RND` is seeded from the hardware once, at
 start-up, and nothing sets it back: `RUN`, `CLEAR`, `NEW`, `LOAD` and
 entering a program line leave the sequence where it is (GW-BASIC sets it
 back to one start value there). So a program that never seeds differs
@@ -447,10 +446,11 @@ by `/` or `-` (`12/25/26`, `12-25-2026`); a year below 100 is 19yy from
 78 up, else 20yy, and the date must be a real one from 1980 to 2099.
 `TIME$` takes the hours, then as far as `s$` goes the minutes, the
 seconds and hundredths, each after `:` or `.` (`TIME$="9"` is
-09:00:00); the hundredths are not used. As in GW-BASIC 3.23, text
-after the year or after the hundredths is ignored (`DATE$="1-1-80XYZ"`
-sets 01-01-1980), and a missing year is 0 (2000). Anything else, an
-empty string too, is "Illegal function call"; a number is "Type mismatch". Only a
+09:00:00); the hundredths are not used. Anything that is not exactly
+such a date or time is "Illegal function call": text after it
+(`DATE$="1-1-80XYZ"`, which GW-BASIC takes), a missing number
+(`DATE$="1-1-"`, `TIME$="12:"`) and an empty string too; a number is
+"Type mismatch". Only a
 Picocomputer can set its clock: elsewhere, the emulator included, the
 OS refuses with "Path/File Access Error", through the one table of OS
 errors.
@@ -634,8 +634,7 @@ OPEN name$ [FOR INPUT|OUTPUT|APPEND|RANDOM] AS [#]n [LEN=reclen]
 CLOSE [[#]n [, [#]n ...]]               : no number closes every file
 RESET                                   : closes every file
 PRINT #n, list                          : as PRINT, with the file's own column
-WRITE [#n,] list                        : commas, strings in quotes; dialect 4
-                                          has WRITE # only
+WRITE [#n,] list                        : commas, strings in quotes
 INPUT #n, variables                     : items as GW-BASIC reads them
 LINE INPUT [;]["prompt"{;|,}] v$        : a whole line from the keyboard
 LINE INPUT #n, v$                       : a whole line from a file

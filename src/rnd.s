@@ -78,7 +78,8 @@ RND_FN:
 ;                 (exp xor m2); 0 is 0. A string is Illegal function
 ;                 call. A double (5D) gives N from its first 4 bytes as
 ;                 a single's.
-;   RANDOMIZE     prints "Random number seed (-32768 to 32767)", with no
+;   RANDOMIZE     prints "Random number seed (-32768 to 32767)" (dialect
+;                 4: in upper case), with no
 ;                 "?", and reads a line. A reply that is not one number
 ;                 (abc, 5,6, 12abc) is "?Redo from start" (dialect 4:
 ;                 ?REDO FROM START) and asks again; an empty one is 0.
@@ -86,7 +87,8 @@ RND_FN:
 ;                 range (40000) is ?Redo from start too (the owner's
 ;                 batch M decision: no bad reply asks again silently).
 ;                 A reply the number reader refuses (1E39: Overflow)
-;                 is reported as the reader reports it, as before.
+;                 gives that error, then ?Redo from start, in both
+;                 dialects, as INPUT's reply does.
 ;                 Ctrl-C is a Break, and CONT asks again.
 ; ----------------------------------------------------------------------------
 RANDOMIZE:
@@ -132,8 +134,13 @@ RANDOMIZE:
         stx     TXTPTR
         sty     TXTPTR+1
         jsr     CHRGET
-        ldx     #FM_ODD                 ; to be rounded to an integer
+        tsx                             ; FIN's Overflow (1E39) or a bad
+        inx                             ; &H or &O: the error, then ?Redo
+        inx                             ; from start, as INPUT's (RESPERR
+        stx     input_fin_sp            ; runs RANDOMIZE again); SP as at
+        ldx     #FM_ODD                 ; entry. To be rounded to an integer
         jsr     FIN
+        stz     input_fin_sp
 .if !DOUBLES
         ; FLAG: FITRND below reads VALTYP (VT_INT: FAC an integer). The S
         ; builds' FIN leaves VALTYP as it was (the D builds' sets it, 0
@@ -177,7 +184,11 @@ RANDOMIZE:
         rts
 
 QT_RND_SEED:
+.if DIALECT = 4
+        .byte   "RANDOM NUMBER SEED (-32768 TO 32767)",0
+.else
         .byte   "Random number seed (-32768 to 32767)",0
+.endif
 
 ; rnd_bytes — RANDOMIZE n's N for the single (or double) in FAC, not 0:
 ; A low, Y high.

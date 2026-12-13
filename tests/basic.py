@@ -197,7 +197,7 @@ STALE_SECONDS = 24 * 60 * 60
 PROMPT = re.compile(rb"(?m)(?:^|(?<=\? ))O[Kk]\r?\n")
 # The ends of what a program prints when it asks for a line: INPUT's
 # "? ", and RANDOMIZE's question, which ends with no "? " today.
-ASKS = (b"? ", b"(-32768 to 32767)")
+ASKS = (b"? ", b"(-32768 to 32767)", b"(-32768 TO 32767)")
 
 
 def typed_direct(line):

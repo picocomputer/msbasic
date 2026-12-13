@@ -21,7 +21,9 @@ BOUNCE, BLACKBOX, CONCENTRATION and CUP turn fractions into whole numbers
 (TAB, ON...GOTO, subscripts), so dialect 4 and dialect 5 print different
 results. WORD-SEARCH-PUZZLE is loaded from a file rather than typed: its
 string literals hold lower case, which typing in dialect 4 would force to
-upper case.
+upper case. Its line 280 `CLEAR 3000` is made a plain `CLEAR`: the 3000
+sized the string space of the BASICs it was written for, which this
+BASIC does not have, so `CLEAR` with a number is a Syntax error here.
 
 SUPERSTARTREK is Super Star Trek from *BASIC Computer Games*, with ten lines
 given the spaces GW-BASIC's reader needs (a keyword run into a name, such as

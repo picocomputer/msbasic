@@ -1693,55 +1693,16 @@ setptrs_edit:
         bra     SETPTRS
 
 ; ----------------------------------------------------------------------------
-; "CLEAR" STATEMENT
+; "CLEAR" STATEMENT: CLEAR alone. GW-BASIC's CLEAR [n][,[m][,k]] sets
+; sizes this BASIC does not have, so a program that gives them must be
+; changed when it is ported.
 ; ----------------------------------------------------------------------------
 CLEAR:
         beq     CLEARC
-.if DIALECT = 5
-        ; CLEAR [n][,[m][,k]], as GW-BASIC 3.23 (BIMISC.ASM, CLEAR): the
-        ; files are closed first, even when an argument is wrong. The
-        ; arguments are checked and then ignored (decision "CLEAR
-        ; arguments ignored"; GW-BASIC's Out of memory for its PC's sizes
-        ; is not copied): n an integer, -32768 to 32767 or Overflow, and
-        ; not negative (Illegal function call); m and k 16 bits unsigned,
-        ; as an address (GETADR), and not 0 (Illegal function call).
-        ; A "," with nothing after it, or a fourth argument, is a Syntax
-        ; error.
-        pha
-        jsr     close_all_files
-        pla
-        cmp     #','
-        beq     @m
-        jsr     FRMNUM
-        jsr     FRCINT
-        lda     FAC_LAST-1
-        jmi     IQERR
-        jsr     CHRGOT
-        beq     CLEARC
-@m:     jsr     clr_comma
-        cmp     #','
-        beq     @k
-        jsr     clr_size
-        beq     CLEARC
-@k:     jsr     clr_comma
-        jsr     clr_size
-        beq     CLEARC
-:
-        jmp     SYNERR
-clr_comma:
-        lda     #','
-        jsr     SYNCHR
-        beq     :-
-        rts
-clr_size:
-        jsr     FRMADR
-        jsr     o4_nzlin
-        jmp     CHRGOT
-.else
-        jsr     DATA            ; arguments are taken and ignored (decision
-                                ; "CLEAR arguments ignored"; release 4's
-                                ; CLEAR took none)
-.endif
+        jmp     SYNERR          ; any argument: there is nothing to set it
+                                ; to (no string space size, memory top or
+                                ; stack size here), so it is a Syntax error
+                                ; in both dialects (owner, 2026-12-13)
 CLEARC:
         jsr     ev_init                 ; every event trap off (events.s;
                                         ; GW-BASIC's CLEARC calls INITRP)

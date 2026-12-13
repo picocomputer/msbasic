@@ -7,16 +7,18 @@
 ; from TIME_GET and LOCALTIME. DATE$=s$ and TIME$=s$ (MIDSTMT, string.s,
 ; sends them here) read s$ as PRSDAT and PRSTIM do: an empty one is
 ; Illegal function call, and so is anything they refuse.
-;   DATE$: m, "/" or "-", d, "/" or "-", y, then anything. A number is
-;     digits, none being 0; m and d past 255 are wrong. A year below
+;   DATE$: m, "/" or "-", d, "/" or "-", y, and nothing more (owner,
+;     2026-12-13: GW-BASIC takes anything after y). A number is one
+;     digit or more; m and d past 255 are wrong. A year below
 ;     100 is 19yy from 78, else 20yy; 100 to 1977 or past 2099 is wrong.
 ;     Then the date must be a real one, 1980 or later, as MS-DOS's set
 ;     date call checks it under GW-BASIC (GW-BASIC 3.23 refuses 1978 and
 ;     1979 there; DOSBox's lets 4-31 through, MS-DOS does not).
 ;   TIME$: h, then each of ":" or "." and m, s and hundredths, as far as
-;     s$ goes (TIME$="12" is 12:00:00); anything else after a number is
-;     wrong, but after the hundredths, which are not used. h below 24,
-;     m and s below 60, hundredths below 100.
+;     s$ goes (TIME$="12" is 12:00:00); a separator must have a number
+;     after it, and nothing may follow the last number (owner,
+;     2026-12-13: GW-BASIC takes anything after the hundredths, which are
+;     not used). h below 24, m and s below 60, hundredths below 100.
 ; The rest of the local time is kept: LOCALTIME's struct tm with the new
 ; date or time, tm_isdst -1 (not known), goes through MKTIME to
 ; TIME_SET. A call that fails is an OS error, through the one table:
@@ -56,10 +58,12 @@ clk_ft:         .byte   0, "%m-%d-%Y"
 clk_fd:         .byte   0
 
 ; clk_num — the number of the digits at (INDEX),Y, up to clk_len: clk_acc
-; and A its low byte; Y past them; no digit: 0. Past 65535 while it is
+; and A its low byte; Y past them. No digit, or past 65535 while it is
 ; multiplied by 10: Illegal function call (the digit added after that
 ; wraps, as GW-BASIC's GNUM16 adds it). X kept.
 clk_num:
+        phx
+        ldx     #0              ; the digits taken
         stz     clk_acc
         stz     clk_acc+1
 @d:     cpy     clk_len
@@ -94,8 +98,12 @@ clk_num:
         bcc     :+
         inc     clk_acc+1
 :       iny
+        inx
         bra     @d
-@rts:   lda     clk_acc
+@rts:   txa
+        beq     clk_iq          ; no digit (ERROR drops what is pushed)
+        plx
+        lda     clk_acc
         rts
 ; clk_num8 — clk_num, past 255 Illegal function call. A = it; X kept.
 clk_num8:
@@ -117,10 +125,9 @@ clk_dsep:
         bne     clk_iq
 clk_rts:
         rts
-; clk_tsep — a time's ":" or ".", or the end, must come next; Y past it.
+; clk_tsep — a time's ":" or "." must come next (not at the end); Y past
+; it.
 clk_tsep:
-        cpy     clk_len
-        bcs     clk_rts
         lda     (INDEX),y
         iny
         cmp     #':'
@@ -155,7 +162,9 @@ clk_stmt:
         jsr     clk_num8        ; the day
         sta     clk_v
         jsr     clk_dsep
-        jsr     clk_num         ; the year
+        jsr     clk_num         ; the year, which must end it
+        cpy     clk_len
+        bne     @iq
         ldx     clk_acc+1
         bne     @full
         cmp     #100
@@ -206,9 +215,16 @@ clk_stmt:
         bcs     @iq
         sta     clk_v-1,x
         dex
-        bmi     @tdone
+        bmi     @tend
+        cpy     clk_len         ; the end: the rest are 0
+        bcs     @zero
         jsr     clk_tsep
         bra     @tl
+@zero:  stz     clk_v-1,x
+        dex
+        bpl     @zero
+@tend:  cpy     clk_len         ; nothing may follow
+        bne     @iq
 @tdone: ldy     #0              ; tm_sec, tm_min, tm_hour
 ; clk_set — the local time now with clk_v's three values in the struct
 ; tm's fields from Y (0: tm_sec on, 6: tm_mday on), tm_isdst -1, set.

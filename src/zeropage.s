@@ -535,7 +535,8 @@ ren_lnum        = ren_inc+2         ; the line it is in, as it was, 2
 ren_p1          = ren_lnum+2        ; ren_next_lc: the bytes before
 ren_p2          = ren_p1+1
 ren_p3          = ren_p2+1
-ren_end         = ren_p3+1          ; (ren_nn and ren_mm beside AUTO's
+ren_tm          = ren_p3+1          ; bit 7: in ON TIMER's statement
+ren_end         = ren_tm+1          ; (ren_nn and ren_mm beside AUTO's
                                     ; words: typed.s o4_words)
 ; PRINT (print.s)
 pr_comma        = ren_end           ; the last comma column (out_width)
