@@ -5,7 +5,7 @@
  50 :<T>FRE,ELSE,'Q
  60 :<T>$<T>"N":<N 24 >X<T><F><T><F>
  70 :<T><L 10 >:<T><L 10 >
- 80 :<T><T><D 1 >)<N 12 >CLOCK <N 15 >TIME$ <T>
+ 80 :<T><T><D 1 >)<N 12 >CLOCK<F><T>
  90 :<T><N 24 >X<T><H 255 ><T><L 10 >:<N 24 >X<T><D 1 ><T><O 7 ><T><D 2 >:<T><H
  31 >
 Ok

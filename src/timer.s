@@ -34,15 +34,10 @@ TIMER_FN:
 ; timer_now — bare TIMER: TIME_GET leaves the time on the XSTACK and
 ; LOCALTIME turns it into a struct tm there (api.rst, "Chaining API
 ; Calls"), its int16 fields from the top: tm_sec, tm_min, tm_hour, ...
-; Then tm_sec + 60*tm_min + 3600*tm_hour. A failure (no clock on the
-; machine: EIO) is an OS error, as a file's.
+; Then tm_sec + 60*tm_min + 3600*tm_hour. A call that fails is an OS
+; error, as a file's (tm_get).
 timer_now:
-        lda     #RIA_OP_TIME_GET
-        jsr     o6_call
-        bmi     @err            ; N: RIA_SPIN's LDX, -1 on failure
-        lda     #RIA_OP_LOCALTIME
-        jsr     o6_call
-        bmi     @err
+        jsr     tm_get
         lda     RIA_XSTACK      ; tm_sec
         sta     fs_num
         stz     fs_num+1
@@ -62,7 +57,22 @@ timer_now:
         jsr     tm_add
         stz     fs_num+3        ; (tm_add's K)
         jmp     float_pos
-@err:   jmp     os_error
+
+; tm_get — TIME_GET, then LOCALTIME: the local time's struct tm on the
+; XSTACK, its int16 fields from the top (api.rst, "Chaining API Calls";
+; LOCALTIME). A call that fails is an OS error, through the one table.
+; Y kept.
+tm_get:
+        lda     #RIA_OP_TIME_GET
+        jsr     o6_call
+        bmi     tm_err          ; N: RIA_SPIN's LDX, -1 on failure
+        lda     #RIA_OP_LOCALTIME
+; tm_call — OS call A; one that fails is an OS error. Y kept.
+tm_call:
+        jsr     o6_call
+        bmi     tm_err
+        rts
+tm_err: jmp     os_error
 
 ; tm_add — fs_num (3 bytes) += K * X, K = A (low) and Y (high), kept in
 ; fs_num+3 and +4. X 0 to 127.

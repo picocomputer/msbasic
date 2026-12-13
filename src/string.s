@@ -1136,7 +1136,8 @@ MIDSTMT:
         ldy     #$01
         lda     (TXTPTR),y
         cmp     #TOKEN_MIDSTR
-        jne     TIMER_STMT      ; TIMER ON/OFF/STOP (events.s), or none
+        jne     TIMER_STMT      ; TIMER ON/OFF/STOP (events.s), DATE$=,
+                                ; TIME$= (clock.s), else Syntax error
         jsr     CHRGET
         jsr     CHRGET
         jsr     CHKOPN

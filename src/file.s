@@ -454,6 +454,7 @@ match_word:
 mw_words:
 mw_as:          .byte   "AS", 0         ; FLAG: first (o5_mw_offs-1)
 mw_base:        .byte   "BASE", 0       ; OPTION BASE (flow1.s)
+mw_all:         .byte   "ALL", 0        ; CHAIN ...,ALL (chain.s)
 mw_output:      .byte   "OUTPUT", 0
 mw_append:      .byte   "APPEND", 0
 mw_random:      .byte   "RANDOM", 0     ; FLAG: this 0 is also AS's
@@ -527,8 +528,10 @@ close_file:
 ; 2812). The file MERGE reads is not one of the numbered files.
 ; ------------------------------------------------------------
 close_all_files:
-        clc                             ; C=0 for both early returns (LDA
-        lda     lsav_fd                 ; and STZ keep it): LOAD reads C
+        clc                             ; C=0 for the early returns (LDA
+        lda     lsav_chain              ; and STZ keep it): LOAD reads C.
+        bne     @done                   ; CHAIN leaves them open (chain.s)
+        lda     lsav_fd
         beq     :+
         lda     lsav_merge
         beq     @done

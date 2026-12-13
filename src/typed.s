@@ -393,6 +393,17 @@ auto_next:
 ; goes back to OK, from a program too (GW-BASIC 3.23).
 ; ------------------------------------------------------------
 DELETE:
+        jsr     dl_range                ; (A and Z: the dispatch's CHRGET)
+        jsr     dl_do                   ; variables cleared, as an edit
+        jsr     close_raise             ; does (program.s)
+        jsr     prog_flush              ; from a program it ends: its
+        jmp     RESTART                 ; keys go (decision 51)
+
+; dl_range — DELETE's range, entered as DELETE is (A and Z from CHRGET):
+; LOWTR the first line in it, HIGHTR the line after its last; then the
+; statement must end. Illegal function call for a wrong range (above).
+; CHAIN's DELETE too (chain.s).
+dl_range:
         beq     @to_fc                  ; DELETE alone: an error (manual)
         cmp     #','
         bne     @past_fc
@@ -449,7 +460,14 @@ DELETE:
         lda     LOWTR+1
         sbc     HIGHTR+1
         bcs     @fc
-        jsr     CHKEND
+        jmp     CHKEND
+@fc:    jmp     IQERR
+
+; dl_do — remove the lines from LOWTR up to HIGHTR (dl_range's): the
+; rest of the program moves down over them, and the variables are
+; cleared, as an edit clears them (ln_tail, a tail call: its STKINI
+; resets the stack below the return to dl_do's caller).
+dl_do:
         lda     LOWTR                   ; the links after them change by
         sec                             ; LOWTR - HIGHTR (ln_shift)
         sbc     HIGHTR
@@ -464,11 +482,7 @@ DELETE:
         sta     INDEX+1
         jsr     mem_down
         stz     EOLPNTR                 ; the links from LOWTR shifted,
-        jsr     ln_tail                 ; and variables cleared, as an
-        jsr     close_raise             ; edit does (program.s)
-        jsr     prog_flush              ; from a program it ends: its
-        jmp     RESTART                 ; keys go (decision 51)
-@fc:    jmp     IQERR
+        jmp     ln_tail                 ; and the variables cleared
 
 ; mem_down — copy (INDEX) up to VARTAB down to (LOWTR); VARTAB = the
 ; end of the copy. LOWTR is kept (DEST and INDEX move). X and Y changed.

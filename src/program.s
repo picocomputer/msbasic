@@ -251,7 +251,10 @@ NUMBERED_LINE:
 ; to LOWTR. So a line added at the end touches only itself and the end
 ; marker, and LOAD and MERGE are linear.
 @edit:  stx     ln_old                  ; (a patched operand: kept over
-        jsr     kbuf_blank              ; setptrs_edit's stack reset)
+        jsr     chn_lowtr               ; setptrs_edit's stack reset);
+                                        ; CHAIN MERGE's first change
+                                        ; (chain.s)
+        jsr     kbuf_blank
         bne     :+
         stz     EOLPNTR                 ; a bare number: NEW = 0
 :       stz     ln_hint+1               ; no hint while lines move (an Out
@@ -1726,18 +1729,9 @@ CLEARC:
         stz     ONEFLG                  ; no handler, ERL = 0; ERR stays
         stz     ERRLIN
         stz     ERRLIN+1
-.if DIALECT = 5
         jsr     var_clear               ; no variables, temporaries or
                                         ; strings now, so closing a random
                                         ; file has nothing to move (var.s)
-.else
-        lda     VARTAB                  ; no variables, temporaries or
-        ldy     VARTAB+1                ; strings now, so closing a random
-        sta     ARYTAB                  ; file has nothing to move (NEW
-        sty     ARYTAB+1                ; has already dropped the
-        sta     STREND                  ; variables, leaving ARYTAB stale)
-        sty     STREND+1
-.endif
         ldx     #TEMPST
         stx     TEMPPT
         jsr     o4_fretop
@@ -1799,21 +1793,13 @@ prog_empty:
         stz     __TXTTAB_START__+2
         lda     #<(__TXTTAB_START__+3)
         ldy     #>(__TXTTAB_START__+3)
-.if DIALECT = 5
         inc     var_busy                ; VARTAB moves: a reset from here
-.endif                                  ; on makes the heads again (var.s)
+                                        ; on makes the table again (var.s)
         sta     VARTAB
         sty     VARTAB+1
-.if DIALECT = 5
-        jsr     var_clear               ; the heads too (a LOAD that fails
-                                        ; part-way runs no CLEARC); it
-                                        ; clears var_busy
-.else
-        sta     ARYTAB
-        sty     ARYTAB+1
-        sta     STREND
-        sty     STREND+1
-.endif
+        jsr     var_clear               ; (dialect 5's heads too: a LOAD
+                                        ; that fails part-way runs no
+                                        ; CLEARC); it clears var_busy
         jmp     RESTORE_ALL
 
 ; ----------------------------------------------------------------------------

@@ -1,17 +1,17 @@
-NOW
+Illegal function call
 Ok
 Syntax error
 Ok
-D
+Illegal function call
 Ok
 Ok
  0 
 Ok
 10 CL=7:PRINT CLOCK
-20 TIME$="X":PRINT TIME$("%Y")
+20 X$=TIME$("%Y")
 Ok
  0 
-Type mismatch in 20
+Syntax error in 20
 Ok
-Type mismatch in 20
+Syntax error in 20
 Ok

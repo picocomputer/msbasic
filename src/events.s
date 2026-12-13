@@ -165,13 +165,15 @@ ev_ret:
 
 ; ----------------------------------------------------------------------------
 ; TIMER ON / OFF / STOP. MIDSTMT (string.s) comes here with TXTPTR at the
-; $FF and A the token after it. Nothing may follow (GW-BASIC's EOSCH1).
+; $FF and A the token after it; any token but TIMER goes on to clk_stmt
+; (clock.s: DATE$=, TIME$=, else Syntax error) with A and TXTPTR as they
+; came. Nothing may follow (GW-BASIC's EOSCH1).
 ; TIMER ON starts the count again, as GW-BASIC 3.23's (measured: the
 ; event comes n after it, whatever ran before); STOP lets it go on.
 ; ----------------------------------------------------------------------------
 TIMER_STMT:
         cmp     #TOKEN_TIMER
-        jne     SYNERR
+        jne     clk_stmt        ; A = the token, TXTPTR at the $FF
         jsr     CHRGET          ; the TIMER token
         jsr     CHRGET          ; ON, OFF or STOP
         tax

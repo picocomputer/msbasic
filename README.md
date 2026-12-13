@@ -437,6 +437,21 @@ about 4.6 hours). In dialect 4 `TIMER` is a keyword even inside a name,
 as every keyword is: `ATIMER=5` is a Syntax error; in dialect 5 `ATIMER`
 is a name.
 
+`DATE$` and `TIME$` are the local date and time, as in GW-BASIC, in
+both dialects: `DATE$` is `mm-dd-yyyy` (`12-25-2026`) and `TIME$` is
+`hh:mm:ss` (`09:05:00`, 24 hours). `DATE$=s$` and `TIME$=s$` set the
+clock, keeping the rest of the local time, and read `s$` as GW-BASIC
+3.23 does: `DATE$` takes the month, the day and the year, each separated
+by `/` or `-` (`12/25/26`, `12-25-2026`); a year below 100 is 19yy from
+78 up, else 20yy, and the date must be a real one from 1980 to 2099.
+`TIME$` takes the hours, then as far as `s$` goes the minutes, the
+seconds and hundredths, each after `:` or `.` (`TIME$="9"` is
+09:00:00); the hundredths are not used. Anything else, an empty string
+too, is "Illegal function call"; a number is "Type mismatch". Only a
+Picocomputer can set its clock: elsewhere, the emulator included, the
+OS refuses with "Path/File Access Error", through the one table of OS
+errors.
+
 ### Event trapping
 
 Both dialects trap events as GW-BASIC 3.23 does. The one event so far
@@ -469,9 +484,9 @@ subroutine that takes longer than `n` leaves no time for the rest of
 the program, as in GW-BASIC. Events that come while one waits are one
 event. In a line typed at the prompt no event runs and none is
 remembered, but the count goes on; `CONT` goes on with the timer as it
-was. `RUN`, `CLEAR`, `NEW`, `LOAD`, `MERGE`, `DELETE`, entering a
-program line and a reset (see Editor) turn the timer off and forget its
-line. `RETURN line` works from the event's subroutine too.
+was. `RUN`, `CLEAR`, `NEW`, `LOAD`, `MERGE`, `DELETE`, `CHAIN`,
+entering a program line and a reset (see Editor) turn the timer off and
+forget its line. `RETURN line` works from the event's subroutine too.
 
 Nothing is checked while the timer is off. While it is on or stopped,
 BASIC reads the clock before each statement, which takes about 25
@@ -616,6 +631,8 @@ WRITE [#n,] list                        : commas, strings in quotes; dialect 4
 INPUT #n, variables                     : items as GW-BASIC reads them
 LINE INPUT [;]["prompt"{;|,}] v$        : a whole line from the keyboard
 LINE INPUT #n, v$                       : a whole line from a file
+INPUT$(n [, [#]f])                      : n characters, 1 to 255, as they
+                                          come, from file f or the keyboard
 EOF(n)  LOC(n)  LOF(n)
 FIELD [#]n, width AS v$ [, width AS v$ ...]
 LSET v$ = x$    RSET v$ = x$            : into v$'s own bytes, space filled
@@ -629,6 +646,12 @@ reading. Reading past the end is "Input past end". As in GW-BASIC,
 an empty item (0 or ""). `INPUT #` and `LINE INPUT #` read each item
 whole before storing it: a string too long for the string space left
 is "Out of string space", and the file goes on after that item.
+`INPUT$(n,f)` reads n bytes as they are, line ends too, and running out
+of them is "Input past end". `INPUT$(n)` reads n keys from the
+keyboard, with no echo and no line editing, waiting for each:
+`A$=INPUT$(1)` is "press any key". Ctrl-C while it waits is a Break,
+and `CONT` asks again; the keys read before it are lost, as in
+GW-BASIC. As in GW-BASIC, INPUT$ is the `INPUT` keyword and a `$`.
 `MKD$` and `CVD` are a Syntax error in the S builds, which have no
 doubles. `EOF` on a device is
 true when nothing is waiting, and `EOF(0)` is 0. `LOC` works as in
@@ -766,6 +789,40 @@ line replaces the line with its number, others are added; in a program,
 the program ends first. A first line naming this dialect is skipped; one naming another
 dialect is "Bad file mode"; any other line without a number is "Direct
 statement in file".
+
+`CHAIN` runs another program and passes it variables, as in GW-BASIC
+3.23, in both dialects:
+
+```basic
+CHAIN [MERGE] file$ [,[line] [,ALL] [,DELETE range]]
+COMMON name [, name ...]     : a variable, or an array as name() or name(n)
+```
+
+`CHAIN` reads the file as `LOAD` does (with `MERGE`, as `MERGE` does,
+into the program there, after `DELETE` has removed its range, as the
+`DELETE` statement does), then runs it from `line`, an expression (none,
+or 0: the first line); the files stay open. The variables passed are
+those that the `COMMON` statements in the program name (CHAIN looks for
+them all, wherever they are, before it changes anything), or with `ALL`
+every one; the others are gone. A `COMMON` name with no variable yet
+passes 0 or "", an array that does not exist is passed over, and `(n)`
+after an array's name must be a number. `COMMON` does nothing when it
+runs, and its errors are reported by `CHAIN`, in the `COMMON`'s line.
+`ALL` right after the name is the line, a variable, as in GW-BASIC
+(`CHAIN "next",ALL` starts at line `ALL`); `CHAIN "next",,ALL` passes
+everything. Without `MERGE` the `DEFINT` letters go back to
+single, as after `NEW`; with `MERGE` they stay. `OPTION BASE` stays in
+both, as in GW-BASIC 3.23. `ON ERROR` is off afterwards, `READ` starts
+from the first `DATA`, `FOR` and `GOSUB` are gone and `CONT` can't
+continue. A `DEF FN` survives only where its text does: with `MERGE`,
+one in the lines before the first line the merge or `DELETE` changes;
+any other is "Undefined user function" until its `DEF` runs again
+(GW-BASIC 3.23 runs whatever text is there by then). A `line` that is
+not in the new program is "Illegal function call", as in GW-BASIC 3.23,
+once the program is in. A file whose first line names another dialect
+is "Bad file mode". An error once the file is being read (that one, or
+a bad line in the file, or memory running out) loses the variables
+passed and, without `MERGE`, the program too, as `LOAD` does.
 
 ## Program commands
 

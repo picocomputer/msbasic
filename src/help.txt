@@ -19,6 +19,8 @@ Key changes and notes:
   sequence.
   TIMER is seconds since midnight; TIMER(.001) milliseconds since RUN.
   ON TIMER(n) GOSUB line and TIMER ON/OFF/STOP, as GW-BASIC.
+  DATE$ and TIME$ read and set the local date and time.
+  A$=INPUT$(1) waits for one key. CHAIN and COMMON pass variables on.
 
 Launch arguments:
   -d<label>  start in dialect <label> (default 5S)

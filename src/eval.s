@@ -744,7 +744,7 @@ L2D7C:
         cmp     #OCTCON         ; a number in binary (defines.s), or a
         bcc     PARCHK          ; line number (IF ERL=100)
         cmp     #CON_LAST+1
-        bcs     PARCHK
+        bcs     el_tok
 ; CONST_EL — the number whose code is A, at TXTPTR: into FAC, then
 ; CHRGET after its bytes.
 CONST_EL:
@@ -813,6 +813,13 @@ ERL_FN:
 uint_el:                        ; A,Y (high, low) as a number; CHRGET
         jsr     o3_uflt
         jmp     CHRGET
+; el_tok — an element that is no number's code (L2D7C): INPUT$ (the INPUT
+; token, then "$", as GW-BASIC's EVAL reads it: inputs.s), else a formula
+; in parentheses. Here, past CONST_EL, so a constant pays nothing for it.
+el_tok:
+        cmp     #TOKEN_INPUT
+        jne     PARCHK
+        jmp     INPUTS_FN
 
 ; ----------------------------------------------------------------------------
 UNARY:
