@@ -314,16 +314,19 @@ next number; `RND(0)` is the last one again; `RND(-n)` starts the
 sequence that `n` picks. `RANDOMIZE n` starts a new sequence (a string
 is "Illegal function call"), from `n` as it is held, as GW-BASIC 3.23
 takes it: an integer from its value, a single (or a double) from its
-bytes, so `RANDOMIZE 5` and `B%=5:RANDOMIZE B%` give one sequence, and
-`RANDOMIZE 5!`, `RANDOMIZE 2.5*2` and `A=5:RANDOMIZE A` another. `RANDOMIZE` alone prints `Random number
+bytes, so `RANDOMIZE 5` and `B%=5:RANDOMIZE B%` seed alike, and
+`RANDOMIZE 5!`, `RANDOMIZE 2.5*2` and `A=5:RANDOMIZE A` alike, but not as `RANDOMIZE 5`. `RANDOMIZE` alone prints `Random number
 seed (-32768 to 32767)` and reads a number, rounded to a whole number:
 a reply that is not one number or is out of range (`40000`) is asked
 again, an empty one is 0, and Ctrl-C is a Break that `CONT` asks
-again after. `RUN`, `CLEAR`, `NEW`, `LOAD` and entering a program line
-set the sequence back to where it started, as GW-BASIC does, so
-`RANDOMIZE n` then gives GW-BASIC's numbers for `n`; where it starts is
-taken from the hardware at every start-up, so a program that never
-seeds differs from one start-up to the next. Dialect 4 keeps the Altair
+again after. In both dialects `RND` is seeded from the hardware once, at
+start-up, and nothing sets it back: `RUN`, `CLEAR`, `NEW`, `LOAD` and
+entering a program line leave the sequence where it is (GW-BASIC sets it
+back to one start value there). So a program that never seeds differs
+from one start-up to the next, and `RUN` twice gives two different runs.
+`RANDOMIZE n` starts from `n` and from where the sequence stands, so it
+too differs from one start-up to the next; `RND(-n)` starts the same
+sequence every time. Dialect 4 keeps the Altair
 `RND` and has no `RANDOMIZE`; its `RND` never gives exactly 1: where the
 Altair generator's rounding comes to 1 it gives the largest number below
 1 (.9999999), and the sequence goes on as the Altair's.
@@ -737,7 +740,7 @@ end of the file: reading stops there and anything after it is ignored.
  - `'` starts a remark at the end of a statement (`10 PRINT A 'TOTAL`), as `REM` does.
  - `GO TO` and `GO SUB` may be written with any number of spaces between
    the words (GW-BASIC 3.23 takes only one in `GO SUB`).
- - `RND` is seeded with hardware entropy at cold start, so it produces a different sequence on each boot without needing a manual seed; `RND(-n)` (and in dialect 5 `RANDOMIZE n`) starts a repeatable one.
+ - `RND` is seeded with hardware entropy once, at cold start, so it produces a different sequence on each boot without needing a manual seed; nothing sets it back after that (not `RUN`, `CLEAR`, `NEW`, `LOAD` or a typed line). `RND(-n)` starts a repeatable sequence.
  - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Type `RESET` at the monitor prompt to warm-start the interpreter while preserving program memory.
 
 ## The EXTRAS build (unofficial)

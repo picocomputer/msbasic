@@ -72,6 +72,4 @@ X=RND(-1)
 770 PRINT B$;B$
 780 PRINT B$;B$
 790 END
-#! only 4 RUN
-#! only 5 PRINT RND(-16300056);RND
-#! only 5 GOTO 100
+RUN

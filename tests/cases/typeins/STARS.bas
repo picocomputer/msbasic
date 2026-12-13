@@ -54,12 +54,12 @@ X=RND(-1)
 640 PRINT "YOU GOT IT IN";K;"GUESSES!!!  LET'S PLAY AGAIN..."
 650 GOTO 280
 660 END
-#! only 4 RUN
-#! only 5 PRINT RND(-16300056);RND
-#! only 5 GOTO 10
+RUN
 YES
 50
-23
-17
+#! only 4 23
+#! only 4 17
+#! only 5 70
+#! only 5 66
 50
 X

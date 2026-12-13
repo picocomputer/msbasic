@@ -80,9 +80,7 @@ X=RND(-1)
 740 PRINT:PRINT "A";Y;"POINT BAGELS BUFF!!"
 750 PRINT "HOPE YOU HAD FUN.  BYE."
 999 END
-#! only 4 RUN
-#! only 5 PRINT RND(-16300056);RND
-#! only 5 GOTO 5
+RUN
 YES
 123
 345
@@ -91,5 +89,6 @@ YES
 112
 234
 #! only 4 158
-#! only 5 168
+#! only 5 540
+#! only 5 640
 NO

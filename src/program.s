@@ -1304,10 +1304,8 @@ CLEARC:
         jsr     close_all_files
         jsr     o4_fretop               ; string space ends below any
                                         ; record buffers still open (LOAD)
-        jsr     RESTORE_ALL
-.if DIALECT = 5
-        jsr     rnd_clear               ; RND's start value (rnd.s)
-.endif
+        jsr     RESTORE_ALL             ; (RND is never set back here:
+                                        ; seeded once, at start-up, init.s)
         ldx     #25             ; every letter single precision again
 :       stz     DEFTBL,x        ; (GW-BASIC's CLEARC)
         dex

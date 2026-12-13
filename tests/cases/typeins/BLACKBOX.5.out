@@ -1,26 +1,28 @@
 Ok
- .4173352  .3116351 
-Ok
                         BLACKBOX
                    CREATIVE COMPUTING
                  MORRISTOWN, NEW JERSEY
 
 
 
-NO. OF ATOMS? RAY? TO 24 
-RAY? Illegal function call in 310
-Ok
-Undefined line number
-Ok
-Undefined line number
-Ok
-Undefined line number
-Ok
-Undefined line number
-Ok
-Undefined line number
-Ok
-Undefined line number
-Ok
-Syntax error
-Ok
+NO. OF ATOMS? RAY? ABSORBED
+RAY? REFLECTED
+RAY? REFLECTED
+RAY? TO 24 
+RAY? ERROR
+RAY? ABSORBED
+RAY? NOW TELL ME, WHERE DO YOU THINK THE ATOMS ARE?
+(IN ROW,COLUMN FORMAT PLEASE.)
+ATOM #  1 ? ATOM #  2 ? ATOM #  3 ? ATOM #  4 ? 
+ * . . . . . . .
+ . . . . * . . .
+ . . . . * . . .
+ . . . . . * . .
+ . . . . . . . .
+ . . . . . . . .
+ . . . . . . . .
+ . . . . . . . .
+
+ YOU GUESSED  1  OUT OF  4  ATOMS CORRECTLY!!
+ YOUR SCORE FOR THIS ROUND WAS  21  POINTS.
+ CARE TO TRY AGAIN? Ok

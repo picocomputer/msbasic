@@ -7,7 +7,8 @@
 ;
 ; Dialect 4 keeps the Altair generator. Dialect 5 has GW-BASIC 3.23's,
 ; with RANDOMIZE (decision 151, item 14). Both are seeded from the OS
-; at start-up (init.s), so a program that never seeds does not repeat.
+; once, at start-up (init.s), so a program that never seeds does not
+; repeat, and nothing sets the sequence back after that.
 
 .if DIALECT = 4
 
@@ -96,26 +97,12 @@ rnd_below1:
 ; 3.23 matches). So two RANDOMIZE 5 in a row give different numbers,
 ; as in GW-BASIC, and the numbers depend on X's low byte.
 ;
-; GW-BASIC sets X back to its start value, &H4FC752, whenever the
-; variables are cleared (CLEARC: RUN, CLEAR, NEW, LOAD, a line typed).
-; So does CLEARC here (rnd_clear), but the start value's top two bytes
-; come from the OS at start-up (init.s); its low byte is GW-BASIC's, so
-; RANDOMIZE N after a RUN gives GW-BASIC's numbers.
-
-RND_LOW         = $52                   ; the low byte of GW-BASIC's
-                                        ; start value, &H4FC752
-rnd_start:      .res 2                  ; the start value's top two
-                                        ; bytes, from the OS (init.s)
-
-; rnd_clear — X = the start value (CLEARC).
-rnd_clear:
-        lda     #RND_LOW
-        sta     RNDSEED
-        lda     rnd_start
-        sta     RNDSEED+1
-        lda     rnd_start+1
-        sta     RNDSEED+2
-        rts
+; X is seeded from the OS once, at start-up (init.s), and nothing sets it
+; back: RUN, CLEAR, NEW, LOAD and a line typed leave it where it is
+; (decision "RND seeding is once, at start-up"; GW-BASIC sets it back to
+; &H4FC752 there, which this does not copy). So RANDOMIZE N gives
+; GW-BASIC's numbers only from X's low byte as GW-BASIC has it after a
+; RUN, $52 (X=RND(-16300056):X=RND leaves X at &H4FC752).
 
 RND_FN:
         cmp     #'('

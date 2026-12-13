@@ -51,15 +51,14 @@ X=RND(-1)
 720 PRINT
 730 RETURN
 999 END
-#! only 4 RUN
-#! only 5 PRINT RND(-16300056);RND
-#! only 5 GOTO 10
+RUN
 5,5
 2,8
 1,1
 9,9
 0,0
 5,5
-8,3
+#! only 4 8,3
+#! only 5 0,0
 3,3
 X

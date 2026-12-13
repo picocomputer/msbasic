@@ -69,9 +69,8 @@ X=RND(-1)
 610 INPUT A$
 620 IF LEFT$(A$,1)="Y" THEN 30
 630 END
-#! only 4 RUN
-#! only 5 PRINT RND(-16300056);RND
-#! only 5 GOTO 1
+RUN
 10
-1.6
+#! only 4 1.6
+#! only 5 5.9
 NO

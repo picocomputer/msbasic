@@ -103,9 +103,7 @@ basic_rom(basic-extras 1)
 # name.txt is an emulator script, for what typed lines can't do, such as
 # Ctrl-C. Run them with ctest, or all at once with tests/basic.py. A case
 # marked "#! extras" and the scripts in tests/scripts/extras run on
-# basic-extras.rp6502; a case marked "#! extras 4" or "#! extras 5" runs
-# on basic.rp6502 and is skipped (exit code 77) when it starts in that
-# dialect.
+# basic-extras.rp6502.
 file(GLOB_RECURSE basic_cases CONFIGURE_DEPENDS tests/cases/*.bas)
 foreach(case IN LISTS basic_cases)
     file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests/cases ${case})

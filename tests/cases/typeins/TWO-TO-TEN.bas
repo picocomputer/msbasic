@@ -79,9 +79,7 @@ X=RND(-1)
 655 PRINT CHR$(7);
 660 PRINT "YOU ARE BROKE!! YOU MAY NOT PLAY ANYMORE!!"
 999 END
-#! only 4 RUN
-#! only 5 PRINT RND(-16300056);RND
-#! only 5 GOTO 10
+RUN
 -5
 300
 50
@@ -89,6 +87,9 @@ Y
 Y
 Y
 Y
+#! only 5 Y
+#! only 5 Y
+#! only 5 Y
 N
 YES
 100
