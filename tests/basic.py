@@ -32,10 +32,8 @@ runner, not typed:
   #! until <text>        type nothing extra; stop once <text> has been
                          printed, and keep the output up to and including it
                          (for a program left waiting for input)
-  #! extras [4|5]        the case needs the EXTRAS build (PEEK, POKE, DEF
-                         SEG, AUTO), always, or only when it starts in that
-                         dialect (WORD-SEARCH-PUZZLE POKEs RND's start
-                         value in dialect 5; see #! only)
+  #! extras              the case needs the EXTRAS build (PEEK, POKE, DEF
+                         SEG, AUTO)
   #! file <name> [crlf|cr] [noend] [escapes]
                          the lines that follow, up to "#! endfile", are
                          written to the file <name> in the folder BASIC
@@ -53,15 +51,15 @@ Two directions may also stand between typed lines, anywhere in the file:
                          where the last wait matched)
   #! only <4|5> <line>   type <line> only when the case starts in that
                          dialect (for the replies to a game, which depend on
-                         the dialect's RND). RUN sets dialect 5's RND
-                         back to a start value whose top bytes come from
-                         the OS, so the type-ins that call RND type, in
-                         dialect 5, PRINT RND(-16300056);RND (which leaves
-                         it at GW-BASIC 3.23's start value, &H4FC752) and
-                         GOTO their first line in place of RUN (entering a
-                         line clears as RUN does). One whose program does
-                         CLEAR (WORD-SEARCH-PUZZLE) POKEs the start value
-                         ({{rnd_start}}) instead, and says "#! extras 5".
+                         the dialect's RND). The type-ins that call RND
+                         type X=RND(-1) first, in both dialects: RND is
+                         seeded once, at start-up, from the OS, and
+                         nothing sets it back (not RUN, CLEAR, NEW, LOAD
+                         or a line typed), so the RND(-1) holds through
+                         the lines typed and RUN. The emulator's --memseed
+                         seeds the memory fill only, not the OS's random
+                         source (only a --script's seed command does, and
+                         this runner does not use --script).
 
 Everything typed is queued at once unless a wait holds it back.
 
@@ -79,10 +77,10 @@ in tests/scripts, which type Ctrl-C as a key.
 The EXTRAS build: a ROM whose dialects have EXTRAS=1 (the symbol EXTRAS
 in their .dbg files), such as build/cc65/release/basic-extras/
 basic-extras.rp6502. On it, a run of many cases runs only the cases that
-need it in the run's dialect; on any other ROM it skips them. One case
+need it; on any other ROM it skips them. One case
 (--case) that needs it on another ROM is skipped with exit code 77, which
-ctest counts as skipped. CMakeLists.txt runs the cases marked "#! extras"
-with no dialect, and tests/scripts/extras, on basic-extras.rp6502:
+ctest counts as skipped. CMakeLists.txt runs the cases marked "#! extras",
+and tests/scripts/extras, on basic-extras.rp6502:
 
   tests/basic.py --dialect 5S --rom build/cc65/release/basic-extras/basic-extras.rp6502
 
@@ -189,8 +187,7 @@ class Case:
         self.sentinel = True
         self.until = None
         self.default = False
-        self.extras = None   # None, or the dialects ("45", "4", "5") that
-                             # need the EXTRAS build
+        self.extras = False  # True: the case needs the EXTRAS build
         self.steps = []   # ("type", bytes, dialect or None), ("wait", bytes)
         self.files = []   # (name, bytes): made before BASIC starts
         with open(path, "rb") as f:
@@ -270,9 +267,9 @@ class Case:
             self.sentinel = False
             self.until = " ".join(rest).encode("latin-1")
         elif key == "extras":
-            if rest and rest[0] not in ("4", "5"):
-                raise ValueError(f"{self.path}: #! extras takes 4, 5 or nothing")
-            self.extras = rest[0] if rest else "45"
+            if rest:
+                raise ValueError(f"{self.path}: #! extras takes nothing")
+            self.extras = True
         else:
             raise ValueError(f"{self.path}: unknown direction #! {key}")
 
@@ -298,9 +295,8 @@ class Case:
         return self.expected_paths(label)[-1]
 
     def needs_extras(self):
-        """True when the case, in the dialect it starts in, needs the
-        EXTRAS build."""
-        return self.extras is not None and start_label(self)[0] in self.extras
+        """True when the case needs the EXTRAS build."""
+        return self.extras
 
     def plan(self):
         """The steps, with the sentinel line typed last when there is one."""
