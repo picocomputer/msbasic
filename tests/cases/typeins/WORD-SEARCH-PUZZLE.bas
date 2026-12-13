@@ -150,5 +150,6 @@ CHERRY
 GRAPE
 .
 1
+#! prompt 5
 
 

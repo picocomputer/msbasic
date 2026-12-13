@@ -793,6 +793,12 @@ end of the file: reading stops there and anything after it is ignored.
 
 ## Editor and runtime conveniences
 
+ - When a program ends (at its last line, `END`, `STOP`, an error, or a
+   statement that ends it, such as `LIST`, `DELETE` or `LOAD`), the keys
+   typed while it ran and not read by it are dropped, so they never turn
+   into lines at the prompt. Lines typed at the prompt drop nothing, so a
+   program pasted in goes in whole, and so do lines typed while a typed
+   line (not a program) runs.
  - `CTRL-C` interrupts a running program or `LIST`. Keys typed before it
    while the program ran are dropped, as GW-BASIC does; keys typed after it
    are kept. A long `LIST` stops

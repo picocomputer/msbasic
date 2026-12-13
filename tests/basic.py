@@ -45,10 +45,26 @@ runner, not typed:
                          make any number of files; lines between are not
                          typed, and no direction inside is read.
 
-Two directions may also stand between typed lines, anywhere in the file:
+These directions may also stand between typed lines, anywhere in the
+file:
 
-  #! wait <text>         stop typing until BASIC prints <text> (searched from
-                         where the last wait matched)
+  #! wait <text>         type the next line once BASIC has printed <text>
+                         (searched from where the last wait matched), as a
+                         reply to a program
+  #! ahead [<dialect>]   type the next line at once, owing no prompt: a
+                         reply typed ahead of a program's question (one
+                         that does not end in "? ", or none, as LINE INPUT
+                         with no prompt asks), or a line typed ahead of the
+                         line editor's offer of a refused line (Line buffer
+                         overflow), which a line typed later would be added
+                         to; follow that one with #! prompt. With a dialect
+                         (4, 5, 5D, ...), only in that one
+  #! prompt [<dialect>]  the line before is answered with a prompt (Ok) the
+                         runner can't foresee: a numbered line that is
+                         refused (a number past 65529, a missing line to
+                         delete, Line buffer overflow, out of memory) or
+                         whose error runs an ON ERROR handler, or a line
+                         typed ahead with #! ahead that runs as a statement
   #! only <4|5> <line>   type <line> only when the case starts in that
                          dialect (for the replies to a game, which depend on
                          the dialect's RND). The type-ins that call RND
@@ -61,7 +77,20 @@ Two directions may also stand between typed lines, anywhere in the file:
                          source (only a --script's seed command does, and
                          this runner does not use --script).
 
-Everything typed is queued at once unless a wait holds it back.
+BASIC drops the keys typed while a program ran when the program ends
+(decision 51), so the runner types as a person does: a line is typed once
+BASIC has asked for it. It counts the prompts BASIC owes: one at the start
+(the banner's, or the end of the program a file named in #! args runs),
+one for each typed line without a number (a direct statement, which may
+run a program) and one for each #! prompt; numbered lines owe none, so a
+program goes in as fast as it is pasted. A line is typed once every prompt
+owed has been printed, or, as a reply, once all but the last have been and
+BASIC ends with a question ("? ", or RANDOMIZE's). A line after #! wait or
+#! ahead is a reply and owes none. Once AUTO has been typed, whose numbered
+lines print nothing, the rest of the case is typed as written. At the end,
+the prompts BASIC printed must be the prompts the runner counted: one more
+means a #! prompt is missing (the lines after it could reach a program
+before it ends, and be dropped), one fewer that a typed line was lost.
 
 In a typed line, {{<name>}}, {{<name>+<n>}} or {{<name>-<n>}} is the
 address of the symbol <name> in the dialect the case starts in, in
@@ -173,6 +202,25 @@ KEEP_FAILED = 3
 SLOWEST = 5
 FAILED_MARK = "FAILED"
 STALE_SECONDS = 24 * 60 * 60
+# The prompt: dialect 4's OK or dialect 5's Ok, at the start of a line,
+# or after a question's "? " (stdout shows no echo of the reply, nor of
+# the Enter that ended it).
+PROMPT = re.compile(rb"(?m)(?:^|(?<=\? ))O[Kk]\r?\n")
+# The ends of what a program prints when it asks for a line: INPUT's
+# "? ", and RANDOMIZE's question, which ends with no "? " today.
+ASKS = (b"? ", b"(-32768 to 32767)")
+
+
+def typed_direct(line):
+    """True when the typed <line> runs as a direct statement, which ends
+    with a prompt: not blank, and no line number first."""
+    line = line.strip()
+    return line != b"" and not line[:1].isdigit()
+
+
+def typed_auto(line):
+    """True when the typed <line> is an AUTO statement."""
+    return line.lstrip().upper().startswith(b"AUTO")
 
 
 class Case:
@@ -188,7 +236,8 @@ class Case:
         self.until = None
         self.default = False
         self.extras = False  # True: the case needs the EXTRAS build
-        self.steps = []   # ("type", bytes, dialect or None), ("wait", bytes)
+        self.steps = []   # (kind, bytes, dialect or None): kind "type",
+                          # "wait" or "prompt"
         self.files = []   # (name, bytes): made before BASIC starts
         with open(path, "rb") as f:
             raw = f.read()
@@ -217,7 +266,11 @@ class Case:
                 continue
             directives = False
             if line.startswith(b"#! wait ") or line == b"#! wait":
-                self.steps.append(("wait", line[8:]))
+                self.steps.append(("wait", line[8:], None))
+            elif re.fullmatch(rb"#! ahead( [45][SD]?)?", line):
+                self.steps.append(("wait", b"", line[9:].decode() or None))
+            elif re.fullmatch(rb"#! prompt( [45][SD]?)?", line):
+                self.steps.append(("prompt", b"", line[10:].decode() or None))
             elif line.startswith(b"#! only "):
                 m = re.match(rb"#! only ([45]) (.*)", line)
                 if not m:
@@ -300,11 +353,11 @@ class Case:
 
     def plan(self):
         """The steps, with the sentinel line typed last when there is one."""
-        dialect = start_label(self)[0]
-        steps = [step[:2] for step in self.steps
-                 if step[0] != "type" or step[2] in (None, dialect)]
+        label = start_label(self)
+        steps = [step[:2] + (False,) for step in self.steps
+                 if step[2] is None or label.startswith(step[2])]
         if self.sentinel:
-            steps.append(("type", b'PRINT "' + SENTINEL + b'"\n'))
+            steps.append(("type", b'PRINT "' + SENTINEL + b'"\n', True))
         return steps
 
 
@@ -378,8 +431,8 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     emulator runs in <workdir>/files, emptied first, so the files a case
     writes with SAVE or OPEN start from nothing on every run."""
     try:
-        plan = [(kind, with_symbols(case, data) if kind == "type" else data)
-                for kind, data in case.plan()]
+        plan = [(kind, with_symbols(case, data) if kind == "type" else data, last)
+                for kind, data, last in case.plan()]
     except ValueError as e:
         return b"", str(e)
     workdir = os.path.join(workdir, "files")
@@ -428,13 +481,69 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
         with grew:
             grew.notify_all()
 
+    # BASIC drops the keys typed while a program ran when it ends
+    # (decision 51), so a line waits until BASIC has asked for it, as a
+    # person waits. The runner counts the prompts (Ok) BASIC owes: one
+    # for the banner (or for the end of the program a file named in
+    # #! args runs), one for each typed line without a number (a direct
+    # statement, which may run a program), and one for each #! prompt.
+    # A line is typed once every prompt owed has been printed, or all but
+    # the last when a program asks for a line (ASKS last); that line is
+    # its reply and owes none. A line after #! wait or #! ahead is typed
+    # at once, as a reply, and owes none. After AUTO, whose numbered
+    # lines print nothing, the rest of the case is typed as written.
+    # tally: [the prompts owed in all, the prompts the waits saw, where
+    # the last wait ended, False once AUTO was typed].
+    tally = [1, 0, 0, True]
+
+    def prompt(base, owed, typed):
+        """Waits for the prompts owed after <base> in the output, or all but
+        the last and a question printed after <typed> (where the output
+        ended when the last line was typed: a question before it is the
+        one that line answers). Returns (where the next wait counts from,
+        the prompts still owed), or None when BASIC has stopped printing
+        for good."""
+        with grew:
+            while True:
+                found = list(PROMPT.finditer(bytes(out[base:])))
+                if len(found) >= owed:
+                    return base + found[owed - 1].end(), 0
+                if len(found) == owed - 1 and len(out) > typed and out.endswith(ASKS):
+                    return len(out), 1
+                if done.is_set():
+                    return None
+                grew.wait(0.5)
+
     def writer():
         seek = 0
+        base = 0
+        typed = 0
+        owed = 1
+        held = False
+        auto = False
         try:
-            for kind, data in plan:
+            for kind, data, sentinel in plan:
                 if kind == "type":
+                    reply = held
+                    if owed and not held and not auto:
+                        got = prompt(base, owed, typed)
+                        if got is None:
+                            return
+                        reply = got[1] == 1
+                        tally[1] += owed - got[1]
+                        base, owed = got
+                        tally[2] = base
+                    with grew:
+                        typed = len(out)
                     proc.stdin.write(data)
                     proc.stdin.flush()
+                    auto = auto or typed_auto(data)
+                    if not reply and typed_direct(data):
+                        owed += 1
+                        if not sentinel:
+                            tally[0] += 1
+                    tally[3] = tally[3] and not auto
+                    held = False
                     continue
                 with grew:
                     while True:
@@ -445,6 +554,11 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
                         if done.is_set():
                             return
                         grew.wait(0.5)
+                if kind == "prompt":
+                    owed += 1
+                    tally[0] += 1
+                else:
+                    held = True
             if not case.sentinel and not case.until:
                 proc.stdin.close()
         except (BrokenPipeError, ValueError, OSError):
@@ -467,6 +581,18 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
         problem = f"BASIC exited (code {proc.poll()}) before the end of the test (memseed {memseed})"
     elif case.until and case.until not in after_banner(out):
         problem = f"BASIC exited (code {proc.poll()}) before it printed {case.until!r} (memseed {memseed})"
+    elif case.sentinel and tally[3]:
+        # Every prompt BASIC printed was one the runner counted on: a
+        # numbered line that BASIC answers with a prompt (an error as it
+        # goes in, or a handler that runs for it) needs a #! prompt after
+        # it, else the lines after it may be typed before a program ends,
+        # and dropped; fewer means a typed line was lost.
+        cut = bytes(out).find(SENTINEL)
+        printed = tally[1] + len(PROMPT.findall(bytes(out[tally[2]:cut])))
+        if printed != tally[0]:
+            problem = (f"BASIC printed {printed} prompts where the runner counted "
+                       f"{tally[0]}: a numbered line answered with a prompt needs "
+                       f"#! prompt after it (memseed {memseed})")
     if proc.poll() is None:
         proc.kill()
     proc.wait()

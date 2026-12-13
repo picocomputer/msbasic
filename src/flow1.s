@@ -292,6 +292,7 @@ PRGEND:
         bit     ONEFLG
         bmi     @noresume
 @end:
+        jsr     tty_flush       ; a program's keys go (decision 51)
         lda     TXTPTR          ; CONT here ends again (GW-BASIC's
         ldy     TXTPTR+1        ; ENDCON)
         jsr     o6_old
@@ -344,6 +345,12 @@ END:
         clc
 END2:
         bne     RET1
+        php                     ; C: "in n" wanted (STOP), or not (END)
+        jsr     prog_flush      ; a program's keys go (decision 51)
+        plp
+; break_to_stop (a Ctrl-C) comes in here with C=1, past the flush: the
+; keys typed after a Ctrl-C stay (decision 135).
+brk_end:
         ldx     #TEMPST         ; STOP, END and Ctrl-C free the string
         stx     TEMPPT          ; temporaries (GW-BASIC's CONSTP,
                                 ; BIMISC.ASM 583-586: "RESET STRING
@@ -355,7 +362,8 @@ END2:
 ; Ctrl-C at INPUT's prompt (C=1): CONT runs the INPUT again.
 ; Flags: C here (from STOP, END or CONTROL_C_TYPED's callers) is not
 ; touched on the way to L2701's PHP, which keeps it as "in n wanted":
-; nothing between may change C (o6_old does not).
+; nothing between may change C (o6_old does not; END2's PHP/PLP keeps
+; it round prog_flush).
 CONTROL_C_TYPED:
         lda     SAVTXT
         ldy     SAVTXT+1

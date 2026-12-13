@@ -1,0 +1,53 @@
+# AUTO run from a program ends the program (the keys typed while it ran
+# go, decision 51) and reads numbered lines from its number, 65529 here,
+# in every build. A typed case can't do this: AUTO's number shows only in
+# the line editor, so the line for it can only be typed once the console
+# shows it. (These were tests/cases/extras/auto_in_program and the end of
+# auto_errors.)
+wait "Ok\r\n"
+type "10 PRINT \"D\":AUTO 65529\rRUN\r"
+wait "D\r\n"
+wait console "65529 "
+type "REM TYPED IN AUTO, FROM THE PROGRAM\rLIST\r"
+wait "10 PRINT \"D\":AUTO 65529\r\n65529 REM TYPED IN AUTO, FROM THE PROGRAM\r\nOk\r\n"
+type "NEW\r"
+wait "Ok\r\n"
+discard console
+type "10 AUTO 65529\r20 AUTO\rRUN\r"
+wait console "65529 "
+type "REM AUTO RAN IN THE PROGRAM: THIS IS LINE 65529\rLIST\r"
+wait "10 AUTO 65529\r\n20 AUTO\r\n65529 REM AUTO RAN IN THE PROGRAM: THIS IS LINE 65529\r\nOk\r\n"
+type "NEW DIALECT 5D\r"
+wait "Bytes free\r\n"
+wait "Ok\r\n"
+discard console
+type "10 PRINT \"D\":AUTO 65529\rRUN\r"
+wait "D\r\n"
+wait console "65529 "
+type "REM TYPED IN AUTO, FROM THE PROGRAM\rLIST\r"
+wait "10 PRINT \"D\":AUTO 65529\r\n65529 REM TYPED IN AUTO, FROM THE PROGRAM\r\nOk\r\n"
+type "NEW DIALECT 4S\r"
+wait "BYTES FREE\r\n"
+wait "OK\r\n"
+discard console
+type "10 PRINT \"D\":AUTO 65529\rRUN\r"
+wait "D\r\n"
+wait console "65529 "
+type "REM TYPED IN AUTO, FROM THE PROGRAM\rLIST\r"
+wait "10 PRINT \"D\":AUTO 65529\r\n65529 REM TYPED IN AUTO, FROM THE PROGRAM\r\nOK\r\n"
+type "NEW\r"
+wait "OK\r\n"
+discard console
+type "10 AUTO 65529\r20 AUTO\rRUN\r"
+wait console "65529 "
+type "REM AUTO RAN IN THE PROGRAM: THIS IS LINE 65529\rLIST\r"
+wait "10 AUTO 65529\r\n20 AUTO\r\n65529 REM AUTO RAN IN THE PROGRAM: THIS IS LINE 65529\r\nOK\r\n"
+type "NEW DIALECT 4D\r"
+wait "BYTES FREE\r\n"
+wait "OK\r\n"
+discard console
+type "10 PRINT \"D\":AUTO 65529\rRUN\r"
+wait "D\r\n"
+wait console "65529 "
+type "REM TYPED IN AUTO, FROM THE PROGRAM\rLIST\r"
+wait "10 PRINT \"D\":AUTO 65529\r\n65529 REM TYPED IN AUTO, FROM THE PROGRAM\r\nOK\r\n"

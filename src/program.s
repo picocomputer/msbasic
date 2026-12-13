@@ -91,7 +91,8 @@ ERRESM:
         jmp     NEWSTT
 
 ERRFATAL:
-        stz     ONEFLG
+        jsr     prog_flush              ; a program's keys go (decision
+        stz     ONEFLG                  ; 51; X is set again below)
         ldx     #TEMPST                 ; free the string temporaries the
         stx     TEMPPT                  ; failed statement left
         jsr     err_clean
@@ -1890,6 +1891,7 @@ prog_stop:
         inc     a
         beq     :+
         stz     OLDTEXT+1
+        jsr     tty_flush               ; a program's keys go (decision 51)
 :       ply                             ; this call's return
         pla
         ldx     SAVSTK

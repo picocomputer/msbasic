@@ -90,7 +90,7 @@ lsav_close:
 ; message goes there (not into the save file), closes the file
 ; fd, and clears the LOAD-active flag. A no-op when out_fd is
 ; already tty (the only redirector is SAVE). Called from
-; ISCNTC before jmp STOP; STKINI in the STOP→ERROR→RESTART
+; ISCNTC before the Break (brk_end); STKINI in the Break→RESTART
 ; path resets SP, so we don't preserve registers.
 ; Flags out: N=1 when the close failed (RIA_SPIN's LDX of the result's
 ; high byte; the STZ after it keeps N), N=0 when no file was open.
@@ -209,8 +209,10 @@ lsav_load:
 @open:  pla
         sta     lsav_fd
         pla
-        sta     auto_run
-        stz     lsav_merge
+        sta     auto_run                ; Z=1: no RUN after it (STA keeps Z)
+        bne     :+
+        jsr     prog_flush              ; from a program it ends: its keys
+:       stz     lsav_merge              ; go (decision 51); ,R runs on
         jsr     SCRTCH                 ; clear current program
 ; lsav_go — the end of LOAD and MERGE (typed.s): the file's lines go in
 ; through GETLN, from the interpreter's input loop.

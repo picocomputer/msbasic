@@ -56,3 +56,39 @@ WARM_START:
         dex
         bpl @timer
         jmp RESTART
+
+; ------------------------------------------------------------
+; prog_flush — decision 51: when a program ends, the keys typed while
+;   it ran are dropped before the editor reads its next line, in both
+;   dialects. The callers are the ends: END and STOP (END2), running
+;   off the end (PRGEND), an error (ERRFATAL), and the statements that
+;   end a program and go back to the editor (prog_stop: LIST, RENUM,
+;   SAVE ,A, AUTO, MERGE; DELETE; LOAD without ,R). Each flushes before
+;   anything is printed, so a prompt is never shown with old keys still
+;   queued behind it. A typed line (CURLIN 65535) drops nothing, so a
+;   program pasted in, line by line, goes in as before.
+;   A Ctrl-C does not come here: tty_drain drops the keys typed before
+;   it and keeps those typed after it (decision 135).
+;   It lives here, below the interpreter, because the image is placed by
+;   its top: code added low moves none of the busy code above it.
+; tty_flush — the same with no check: the caller knows a program line
+;   ran. Reads tty: until a read finds nothing.
+;   Both: A, X, Y changed; C changed too (END2 keeps it round the
+;   call). Flags: the loop reads o6_readx's CMP #1.
+; ------------------------------------------------------------
+prog_flush:
+        lda CURLIN
+        and CURLIN+1
+        inc a
+        beq flush_rts             ; a typed line
+tty_flush:
+        ldx #$7F                  ; up to 127 bytes a read
+        lda tty_fd
+        jsr o6_readx              ; flags: CMP #1 of the count
+        stz RIA_OP                ; drop them: ria_zxstack (extra.s,
+                                  ; not yet defined here); STZ keeps
+                                  ; the flags
+        bcc flush_rts             ; C=0: nothing read, done
+        bpl tty_flush             ; N=0: 1-127 read; N=1 is -1 ($FF),
+flush_rts:                        ; a failed read: stop, never hang
+        rts

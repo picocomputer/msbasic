@@ -474,7 +474,8 @@ DELETE:
         stz     EOLPNTR                 ; the links from LOWTR shifted,
         jsr     ln_tail                 ; and variables cleared, as an
         jsr     close_raise             ; edit does (program.s)
-        jmp     RESTART
+        jsr     prog_flush              ; from a program it ends: its
+        jmp     RESTART                 ; keys go (decision 51)
 @fc:    jmp     IQERR
 
 ; mem_down — copy (INDEX) up to VARTAB down to (LOWTR); VARTAB = the
