@@ -332,10 +332,10 @@ L3367:
         lda     HIGHDS
         ldx     HIGHDS+1
 L336B:
-        cpx     STREND+1
-        bne     L3376
-        cmp     STREND
-        bne     L3376
+        cpx     STREND+1        ; FLAG: an array is below STREND, so on to
+        bne     L3376           ; L3376 with C=0 from these compares: its
+        cmp     STREND          ; ADCs (the size into HIGHDS, both
+        bne     L3376           ; dialects) count on it
         jmp     MOVE_HIGHEST_STRING_TO_TOP
 L3376:
         sta     INDEX

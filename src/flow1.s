@@ -424,7 +424,7 @@ go_peek:
         rts
 @to:    lda     #TOKEN_GOTO
         rts
-o6_sub: .byte   "SUB"
+o6_sub: .byte   "SUB"         ; (the dialect 5 cruncher's too: program.s)
 
 ; ----------------------------------------------------------------------------
 ; AN INTEGER FOR VARIABLE (Altair 3.2 supplement, "FOR LOOPS (Integer)";

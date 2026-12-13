@@ -1829,7 +1829,7 @@ list_num:
         cmp     #NAMPFX                 ; a name: its prefix and bucket
         bne     :+                      ; print nothing, its letters
         iny                             ; follow as typed
-        jmp     L25D1
+        bra     L25D1
 :
 .endif
 .if DOUBLES
