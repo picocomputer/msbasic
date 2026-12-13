@@ -1765,7 +1765,7 @@ CLEARC:
         jsr     RESTORE_ALL             ; (RND is never set back here:
                                         ; seeded once, at start-up, init.s)
         ldx     #DEFTBL_END-DEFTBL-1 ; every letter single precision
-:       stz     DEFTBL,x        ; again, and dialect 5's OPTION BASE 0
+:       stz     DEFTBL,x        ; again, and OPTION BASE 0
                                 ; (opt_base, var.s; GW-BASIC's CLEARC)
         dex
         bpl     :-
@@ -1855,13 +1855,12 @@ STXTPT:
 ; a program too: the rest of the line does not run, and after a program
 ; CONT can't continue (list_stop; GW-BASIC's LIST ends at STPRDY,
 ; GWLIST.ASM 323, and the 6502 releases' at RESTART).
-; Dialect 5 also takes LIST [range],file$ (GW-BASIC's LIST, GWLIST.ASM
+; Both dialects also take LIST [range],file$ (GW-BASIC's LIST, GWLIST.ASM
 ; 279-294): the listing goes to the file, as SAVE writes it, and then
 ; to Ok; a "," with nothing after it is Missing operand, and what
 ; follows the name is not read, as GW-BASIC 3.23 has it.
 LIST:
         jsr     list_scan
-.if DIALECT = 5
         beq     @list                   ; no file
         jsr     CHRGET                  ; past the ","
         bne     :+
@@ -1888,7 +1887,6 @@ LIST:
         jsr     lsav_close
         bra     list_stop
 @list:
-.endif
         jsr     L25A6
 ; list_stop — back to Ok, as after END (LIST, RENUM; SAVE ,A in dialect
 ; 5). prog_stop: the same, without the Ok, for the caller to go on to
@@ -1916,8 +1914,8 @@ prog_stop:
 
 ; list_scan — LIST's range: LOWTR the first line to list, LINNUM the
 ; last number. Returns A and Z from CHRGOT at its end (Z=1: the end of
-; the statement); after the range there may be nothing else, but in
-; dialect 5 a "," (Z=0).
+; the statement); after the range there may be nothing else, but a ","
+; (Z=0).
 list_scan:
         bcc     @range
         beq     list_all
@@ -1926,14 +1924,10 @@ list_scan:
         cmp     #'.'                    ; the current line
         beq     @range
         cmp     #TOKEN_MINUS
-.if DIALECT = 5
         beq     @range
         cmp     #','
         beq     list_all
         jmp     SYNERR
-.else
-        bne     @to_SYNERR
-.endif
 @range: jsr     LINSPC
         jsr     FNDLIN
         jsr     CHRGOT
@@ -1941,25 +1935,15 @@ list_scan:
         bne     @end                    ; one line
         jsr     CHRGET
         beq     list_tail               ; n-: to the end
-.if DIALECT = 5
         cmp     #','
         beq     list_tail
-.endif
         jsr     LINSPC
 @end:   jsr     CHRGOT
-.if DIALECT = 5
         beq     @rts
         cmp     #','
         beq     hop_CHRGOT              ; Z=0
         jmp     SYNERR
 @rts:   rts
-.else
-        beq     @past_SYNERR
-@to_SYNERR:
-        jmp     SYNERR
-@past_SYNERR:
-        rts                             ; Z=1: the end
-.endif
 list_all:
         stz     LINNUM
         stz     LINNUM+1

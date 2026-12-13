@@ -478,8 +478,7 @@ SHIFT_RIGHT5:
 ; FAC = ARG * FAC
 ; FLAG: FMULTT and FMULX are entered with Z set from FAC: eval.s op_mul
 ; (op_flt's lda FAC, kept by its clc and the jcc), mathfn.s's g_mul and
-; o2_lmul (their lda FAC), rnd.s's dialect 4 RND (LOAD_ARG_FROM_YA's last
-; lda FAC).
+; o2_lmul (their lda FAC).
 ; ----------------------------------------------------------------------------
 FMULTT:
         jsr     FMULX
@@ -526,8 +525,7 @@ FMULX:
 ; ----------------------------------------------------------------------------
 ; UNPACK NUMBER AT (Y,A) INTO ARG
 ; FLAGS: it ends with lda FAC, so Z is set from FAC for FADDX, FMULX and
-; FDIVX, which test it first (FADD falls into FADDT; rnd.s's dialect 4
-; RND calls FMULX and FADDX straight after it).
+; FDIVX, which test it first (FADD falls into FADDT).
 ; ----------------------------------------------------------------------------
 LOAD_ARG_FROM_YA:
         sta     INDEX

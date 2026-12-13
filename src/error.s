@@ -39,10 +39,8 @@ define_error ERR_UNPRINT,    21, "Unprintable", " error"
 define_error ERR_MISSOP,     22, "Missing operand"
 define_error ERR_LBO,        23, "Line buffer overflow"
 define_error ERR_NONEXT,     26, "FOR Without NEXT"
-.if DIALECT = 5                 ; WHILE and WEND are dialect 5's only
 define_error ERR_NOWEND,     29, "WHILE without WEND"
 define_error ERR_NOWHILE,    30, "WEND without WHILE"
-.endif
 define_error ERR_FIELDOV,    50, "FIELD overflow"
 define_error ERR_BADFILENUM, 52, "Bad file number"
 define_error ERR_NOTFOUND,   53, "File not found"

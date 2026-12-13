@@ -64,8 +64,9 @@ file:
                          whose error runs an ON ERROR handler, or a line
                          typed ahead with #! ahead that runs as a statement
   #! only <4|5> <line>   type <line> only when the case starts in that
-                         dialect (for the replies to a game, which depend on
-                         the dialect's RND). The type-ins that call RND
+                         dialect (for the replies to a game that plays
+                         differently there, as dialect 4 drops fractions
+                         where dialect 5 rounds). The type-ins that call RND
                          type X=RND(-1) first, in both dialects: RND is
                          seeded once, at start-up, from the OS, and
                          nothing sets it back (not RUN, CLEAR, NEW, LOAD

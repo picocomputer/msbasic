@@ -20,3 +20,8 @@ DONE
 Ok
 ERR 29 ERL 65535 
 Ok
+Ok
+WEND without WHILE
+Ok
+WHILE without WEND
+Ok

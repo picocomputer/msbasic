@@ -1,4 +1,4 @@
-1 REM Dialect 5: as GW-BASIC 3.23 runs it (checked there; it differs from its source: OPTION BASE 0 at the start then 1 is ERR 10)
+1 REM Both dialects: as GW-BASIC 3.23 runs it (checked there; it differs from its source: OPTION BASE 0 at the start then 1 is ERR 10)
 5 ON ERROR GOTO 900
 10 DIM Z(1):Z(0)=7:PRINT "BASE 0";Z(0):ERASE Z
 20 OPTION BASE 1:PRINT "SET 1 AFTER ERASE"

@@ -9,41 +9,33 @@ RUN
 5
 abc
 7
-#! prompt 4
 40000
-#! prompt 4
 1.5
 2.5
 
 -32768
 1e3
  12
-#! prompt 4
 12abc
 3
-#! prompt 4
 -32769
 &H10
 "x"
 6
 5,6
 4
-#! prompt 4
 5 6
 56
-#! prompt 4
 .5
 1e39
 &H10000
 &O8
 32767.5
 	7
-#! prompt 4
 &HFFFF
 5%
 1e2%
 4
-#! prompt 4
 1e2
 -.5
 NEW
@@ -53,12 +45,10 @@ RUN
 -7
 RUN
 40000
-#! prompt 4
 -32769
 7
-#! prompt 4
 RUN
 1d2
 7
-#! prompt 4
+#! prompt 4D
 #! prompt 5D

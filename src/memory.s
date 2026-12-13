@@ -20,14 +20,18 @@
 ; FLAG: found (Z=1) always comes with C=1, from the CMP that matched;
 ; flow1.s's dialect 4 FOR adds that 1 in its ADC #(BYTES_PER_FRAME-3).
 ; Not found: Z=0 and A = the token of the frame it stopped at (RETURN
-; tests it for GOSUB, flow2.s POP). Dialect 5 passes WHILE frames, as
+; tests it for GOSUB, flow2.s POP). It passes WHILE frames, as
 ; GW-BASIC's FNDFOR (GWMAIN.ASM 306-321): NEXT and RETURN drop them.
-; Dialect 5 also finds a WHILE frame whose WEND's place is TXTPTR, for
-; WHILE and WEND (wh_find, flow1.s; GW-BASIC's FNDWND), with Z=1, C=1
-; as above. FLAG: NEXT and RETURN never find one so: their TXTPTR is
-; past a NEXT, a name or a RETURN, never where the CHRGET after a WEND
-; token leaves it. wh_find sets FORPNT+1 to $FF, as RETURN does, so no
-; FOR frame matches there.
+; It also finds a WHILE frame whose WEND's place is TXTPTR, for WHILE
+; and WEND (wh_find, flow1.s; GW-BASIC's FNDWND), with Z=1, C=1 as
+; above. FLAG: NEXT, RETURN and dialect 4's FOR never find one so:
+; their TXTPTR is past a NEXT, a name or a RETURN, or (FOR) at the end
+; of the start value's expression, never where the CHRGET after a WEND
+; token leaves it (a WEND token ends an expression with TXTPTR at the
+; token itself). So dialect 4's FOR, which takes a found frame as a FOR
+; one (its ADC #(BYTES_PER_FRAME-3)), only ever finds a FOR frame.
+; wh_find sets FORPNT+1 to $FF, as RETURN does, so no FOR frame matches
+; there.
 ; ----------------------------------------------------------------------------
 GTFORPNT:
         tsx
@@ -38,11 +42,7 @@ GTFORPNT:
 L2279:
         lda     STACK+1,x
         cmp     #TOKEN_FOR
-.if DIALECT = 5
         bne     gtf_while
-.else
-        bne     L22A1
-.endif
         lda     FORPNT+1
         bne     L228E
         lda     STACK+2,x
@@ -64,7 +64,6 @@ gtf_add:
         bne     L2279
 L22A1:
         rts
-.if DIALECT = 5
 gtf_while:
         cmp     #TOKEN_WHILE
         bne     L22A1           ; Z=0, A the token: not found
@@ -78,7 +77,6 @@ gtf_while:
         clc
         adc     #WH_FRAME
         bra     gtf_add
-.endif
 
 ; ----------------------------------------------------------------------------
 ; MOVE BLOCK OF MEMORY UP

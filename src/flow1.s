@@ -545,6 +545,7 @@ for_scan:
         jsr     o6_forlin       ; the first pass runs in the NEXT's line
         stz     for_first
         jsr     next_at         ; it does not come back
+.endif
 
 ; ----------------------------------------------------------------------------
 ; blk_scan — THE LOOK FOR THE NEXT OF A FOR, OR THE WEND OF A WHILE
@@ -569,6 +570,9 @@ for_scan:
 ; the CHRGET after the token leaves it), for_lin its line. Self-
 ; modifying: the tokens and the error are patched in here, before every
 ; look, so a warm start in the middle of one leaves nothing stale.
+; Dialect 4's FOR does not look ahead (its NEXT finds the frame), so
+; there only WHILE calls it, and the part that reads NEXT's names is
+; left out.
 ; ----------------------------------------------------------------------------
 blk_scan:
         stx     @open+1
@@ -646,6 +650,9 @@ blk_scan:
         beq     @found
         jsr     CHRGOT          ; a bare NEXT, or nothing after the ",":
         beq     @to_term        ; the NEXT ends
+.if DIALECT = 4
+        bra     @in             ; a WEND: what follows it is passed over
+.else                           ; as any statement (A as CHRGOT left it)
         ldx     @open+1         ; a WEND: what follows it is passed
         cpx     #TOKEN_FOR      ; over as any statement (A as CHRGOT
         bne     @in             ; left it)
@@ -666,10 +673,12 @@ blk_scan:
         sta     CURLIN+1
         txa
         bne     @name
+.endif
 @to_term:
         jmp     @term
 @found: rts
 
+.if DIALECT = 5
 ; o6_forlin — CURLIN = for_lin. X and Y kept.
 o6_forlin:
         lda     for_lin
@@ -677,16 +686,17 @@ o6_forlin:
         lda     for_lin+1
         sta     CURLIN+1
         rts
-
-; for_val, the start value, kept till the first pass; for_end, the FOR
-; statement's end; for_lin, the line the look is in; for_depth, the
-; FORs it has open: in INBUF (in_u, zeropage.s). for_first (bit 7
-; clear while NEXT runs as FOR's first pass) is in zeropage.s.
 .endif
 
-.if DIALECT = 5
+; for_val, the start value, kept till the first pass (dialect 5); for_end,
+; the FOR statement's end (dialect 5) or WHILE's condition; for_lin, the
+; line the look is in; for_depth, the FORs or WHILEs it has open: in
+; INBUF (in_u, zeropage.s). for_first (bit 7 clear while NEXT runs as
+; FOR's first pass, dialect 5) is in zeropage.s.
+
 ; ----------------------------------------------------------------------------
-; "WHILE" AND "WEND" STATEMENTS, AS GW-BASIC'S (FIVEO.ASM 59-130).
+; "WHILE" AND "WEND" STATEMENTS, AS GW-BASIC'S (FIVEO.ASM 59-130), IN
+; BOTH DIALECTS (BATCH M).
 ;
 ; WHILE c: blk_scan looks for the matching WEND first, so none is WHILE
 ; without WEND in the WHILE's line, even when c is false. A frame of
@@ -798,7 +808,8 @@ wh_find:
 wo_syn: jmp     SYNERR          ; (WEND's and OPTION's)
 
 ; ----------------------------------------------------------------------------
-; "OPTION BASE" STATEMENT, AS GW-BASIC 3.23 HAS IT: OPTION, the word BASE
+; "OPTION BASE" STATEMENT, AS GW-BASIC 3.23 HAS IT, IN BOTH DIALECTS
+; (BATCH M): OPTION, the word BASE
 ; (match_word, so BASE1 run together works, as there), and 0 or 1: a
 ; digit as typed (BASE1), or the constant 0 or 1. Anything else is a
 ; Syntax error with the base unchanged (GW-BASIC reads the first digit
@@ -841,4 +852,3 @@ OPTION:
         jmp     CHRGET
 @dd:    ldx     #ERR_REDIMD
         jmp     ERROR
-.endif

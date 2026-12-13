@@ -46,7 +46,7 @@ BYTES_PER_FRAME     := 10 + 2*BYTES_FP
 .else
 BYTES_PER_FRAME     := 8 + 2*BYTES_FP
 .endif
-; A WHILE frame (flow1.s), dialect 5: GW-BASIC's (FIVEO.ASM 47-55), the
+; A WHILE frame (flow1.s), both dialects: GW-BASIC's (FIVEO.ASM 47-55), the
 ; condition's place on top (WHILE pushes it as it puts TXTPTR back), as
 ; STACK+WH_x,X with the WHILE token at STACK+1,X. A place is TXTPTR as
 ; the CHRGET after the token leaves it. Every stack walker passes WHILE

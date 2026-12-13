@@ -28,9 +28,10 @@ given the spaces GW-BASIC's reader needs (a keyword run into a name, such as
 `TOQ1`) and line 260's `REM CLEAR 600` made a plain `CLEAR`. It plays every
 command and every library-computer option, resigns, answers AYE so the game
 restarts through line 260's CLEAR, and plays a second game. It types its own
-seed, chosen per dialect so the first quadrant holds Klingons:
-`X=RND(-11)` in dialect 4 and `X=RND(-3)` in dialect 5, each with its own
-replies. The dialect 5 run matches real GW-BASIC 3.23 given the same seed and
+seed, `X=RND(-3)`, chosen so the first quadrant holds Klingons; both dialects
+have the same RND, but dialect 4 drops fractions where dialect 5 rounds, so
+the games part at the first torpedo and one torpedo course is typed per
+dialect. The dialect 5 run matches real GW-BASIC 3.23 given the same seed and
 replies, apart from one number GW prints as .8499999 where we print .85 (the
 same single; ours rounds to 7 digits). GW's CLEAR also sets RND back to its
 start, which ours never does, so the GW check seeds the second game to the

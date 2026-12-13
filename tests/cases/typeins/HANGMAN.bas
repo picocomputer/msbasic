@@ -81,14 +81,10 @@ X=RND(-1)
 990 PRINT "BYE NOW"
 999 END
 RUN
-#! only 4 E
-#! only 5 L
+L
 SEQUENCE
 Z
-#! only 4 E
-#! only 5 L
-#! only 4 A
-#! only 5 E
-#! only 4 EACH
-#! only 5 SLEEPER
+L
+E
+SLEEPER
 NO
