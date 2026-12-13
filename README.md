@@ -259,9 +259,10 @@ above `TAN(PI/12)`, then Hart 4940). `SIN`, `COS` and `TAN`
 reduce their argument with 96 bits of 1/(2*PI), so `SIN(1E5)` is the
 sine of 100000 itself and `COS` of the single nearest PI/2 is about
 -4.37E-08, not 0. In the S builds a single then works a short series
-out at single size, with 8 bits more on the way, and rounds once: `SIN`
-and `COS` are within about one step in the last bit (`SIN(2)` is
-.9092974), `TAN` within about two, every single below 2^56 (about
+out at single size, with 8 bits more on the way, and rounds once (`TAN`
+has a series of its own, and past 45 degrees one divide): `SIN`, `COS`
+and `TAN` are within about one step in the last bit (`SIN(2)` is
+.9092974), every single below 2^56 (about
 7.2E16), which is better than GW-BASIC (`SIN(1E10)` is -.487506, where
 GW-BASIC 3.23 gives -.487508). In the D builds a single is worked out
 as a double and rounded once, so it is the nearest single but for a
