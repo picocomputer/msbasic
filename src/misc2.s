@@ -97,8 +97,16 @@ DEF:
         cmp     #'('
         bne     @end
         jsr     CHRGET
+.if DIALECT = 5
+@param: stz     SUBFLG          ; any name, an array element too: GW-BASIC's
+                                ; DEF takes A(1) (and makes the array A)
+                                ; with its PTRGET (GWEVAL.ASM 1238-1246);
+                                ; a call of the function is then a Syntax
+                                ; error (fn_call reads names only)
+.else
 @param: lda     #$80            ; no arrays
         sta     SUBFLG
+.endif
         jsr     PTRGET
         jsr     CHRGOT
         cmp     #')'

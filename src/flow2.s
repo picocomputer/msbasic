@@ -8,9 +8,11 @@
 ; ----------------------------------------------------------------------------
 ON_ERROR:
         jsr     CHRGET
+.if DIALECT = 4
         cmp     #TOKEN_GO
         bne     @goto
         jsr     go_word
+.endif
 @goto:
         cmp     #TOKEN_GOTO
         jne     SYNERR
@@ -328,12 +330,14 @@ IF:
         jsr     CHRGET
 :       cmp     #TOKEN_GOTO             ; IF c GOTO: the GOTO runs as the
         beq     L2884                   ; clause, so a line number must
-        cmp     #TOKEN_GO               ; follow it (decision "IF c GOTO
-        bne     L287F                   ; followed by a statement"). GO
-        jsr     go_peek                 ; TO, not GO SUB (GW-BASIC crunches
-        cmp     #TOKEN_GOTO             ; GO SUB to GOSUB, which IF does
-        beq     L2884                   ; not take)
+.if DIALECT = 4                         ; follow it (decision "IF c GOTO
+        cmp     #TOKEN_GO               ; followed by a statement"). GO
+        bne     L287F                   ; TO, not GO SUB (GW-BASIC crunches
+        jsr     go_peek                 ; GO SUB to GOSUB, which IF does
+        cmp     #TOKEN_GOTO             ; not take; so does dialect 5's
+        beq     L2884                   ; cruncher, GO TO to GOTO too)
         jmp     SYNERR
+.endif
 L287F:
         lda     #TOKEN_THEN
         jsr     SYNCHR
@@ -458,10 +462,13 @@ ON:
         cmp     #TOKEN_ERROR
         jeq     ON_ERROR
         jsr     GETBYT                  ; A: the next character; the count
-        cmp     #TOKEN_GO               ; is left in FAC_LAST (CONINT)
+.if DIALECT = 4                         ; is left in FAC_LAST (CONINT)
+        cmp     #TOKEN_GO
         bne     :+
         jsr     go_word
-:       pha
+:
+.endif
+        pha
         cmp     #TOKEN_GOSUB
         beq     L28A4
 L28A0:

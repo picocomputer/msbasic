@@ -556,10 +556,18 @@ for_val         = rnd_eof+1         ; the start value, BYTES_FP
 for_end         = for_val+BYTES_FP  ; the FOR statement's end, 2
 for_lin         = for_end+2         ; the line the look is in, 2
 for_depth       = for_lin+2         ; the FORs it has open
+.if DIALECT = 5
+for_typ         = for_depth+1       ; bit 7: FOR's or NEXT's variable is
+                                    ; an integer (for_isint)
+.endif
 ; FILES, KILL, NAME, CHDIR, MKDIR, RMDIR and OPEN's name (file.s). IN
 ; THIS ORDER: fs_len, fs_ptr and fs_len2, fs_ptr2, 3 bytes each (fs_swap
 ; swaps them as fs_len,x and fs_len2,x).
-fs_desc         = for_depth+1       ; a name's string descriptor, 2
+.if DIALECT = 5
+fs_desc         = for_typ+1         ; a name's string descriptor, 2
+.else
+fs_desc         = for_depth+1
+.endif
 fs_len          = fs_desc+2         ; a name: its length and text (2)
 fs_ptr          = fs_len+1
 fs_len2         = fs_ptr+2          ; NAME's new name, the same

@@ -593,7 +593,24 @@ PARSE_INPUT_LINE:
         cmp     #'.'
         beq     @dot
         cmp     #'0'
+.if DIALECT = 5
+        bcs     :+
+        ; No keyword starts with ! # $ % ( ) or ",": stored as they are,
+        ; as a failed search would store them, without the walk through
+        ; the whole table (LOAD's speed: A$, X(1), every comma).
+        cmp     #'&'            ; (the space and the quote are taken above)
+        bcc     @put
+        cmp     #'('
+        beq     @put
+        cmp     #')'
+        beq     @put
+        cmp     #','
+        beq     @put
+        bra     @to_search
+:
+.else
         bcc     @to_search
+.endif
         cmp     #';'+1
         bcc     @past_search
 @to_search:
@@ -679,12 +696,13 @@ PARSE_INPUT_LINE:
 ; GOTO a,b; LIST a-b; IF ERL=100) until a word, a name or a ":"; spaces,
 ; strings, punctuation and the operators + - * / ^ \ > = < keep it.
 ; DATAFLG holds the state between bytes: bit 7 a number is a line
-; number, bit 6 DATA's items, bit 5 after GO (GO TO, GO SUB). Dialect 4:
+; number, bit 6 DATA's items, bit 5 after GO (GO TO, GO SUB; dialect 4
+; only: dialect 5 crunches them to GOTO and GOSUB, @go). Dialect 4:
 ; cr_name bit 7: in a name, where digits and "." are its letters.
 ; @state: A = the byte just stored, not in DATA or a remark.
 .if DIALECT = 5
 ; Dialect 5: no letter is stored by @put outside DATA and remarks (a name
-; goes in whole at @name5, GO SUB's letters at @search), so after the
+; goes in whole at @name5), so after the
 ; spaces, strings and words what is left is punctuation (@op). A space
 ; or a string keeps DATAFLG as it is.
 @state: cmp     #' '
@@ -759,6 +777,7 @@ PARSE_INPUT_LINE:
         bcc     @op
 @word:  phx
         tax                             ; X = the word
+.if DIALECT = 4
         lda     DATAFLG
         and     #$20
         beq     :+
@@ -770,6 +789,9 @@ PARSE_INPUT_LINE:
         bne     :+
         lda     #$20
 :       sta     DATAFLG
+.else
+        stz     DATAFLG                 ; (no GO token: @go)
+.endif
         txa
         ldx     #crunch_lintoks_end-crunch_lintoks-1
 :       cmp     crunch_lintoks,x
@@ -832,8 +854,8 @@ PARSE_INPUT_LINE:
 ; ($FF: the functions).
 ; Dialect 5 reads as GW-BASIC 3.23's KRUNCH (GWMAIN.ASM 1068-1136, 1376-
 ; 1395; decision "Dialect 5 reads keywords as GW-BASIC"). Only at a run's
-; start, and a run starts after anything that is no name: GO SUB first,
-; then the first keyword that matches, which counts only when no letter,
+; start, and a run starts after anything that is no name: the first
+; keyword that matches, which counts only when no letter,
 ; digit or "." follows it (FN, and the keywords that end in "(", TAB( and
 ; SPC(, excepted; the keywords that start with no letter, + - * / ^ \ >
 ; = < ', never wait); otherwise, and when no keyword matches a run that
@@ -843,33 +865,6 @@ PARSE_INPUT_LINE:
 @search:
         stx     TXTPTR
         sty     STRNG2
-.if DIALECT = 5
-        ; GO SUB: after GO (and any spaces), S U B in any case are stored
-        ; as letters and a line number follows; go_peek (flow1.s) reads
-        ; them. Ahead of the search, which would take SUB1000 for a name.
-        lda     #$20
-        and     DATAFLG
-        beq     @kws
-        ldy     #0
-:       lda     INBUF,x
-        jsr     dialect_upper
-        cmp     o6_sub,y        ; (flow1.s: "SUB")
-        bne     @nosub
-        inx
-        iny
-        cpy     #3
-        bne     :-
-        ldx     TXTPTR
-        ldy     STRNG2
-        jsr     o4_cpup
-        jsr     o4_cpup
-        jsr     o4_cpup
-        lda     #$80            ; a line number follows
-        sta     DATAFLG
-        jmp     @loop
-@nosub: ldx     TXTPTR
-@kws:
-.endif
         lda     #<TOKEN_NAME_TABLE
         sta     TOKBASE
         lda     #>TOKEN_NAME_TABLE
@@ -930,10 +925,12 @@ PARSE_INPUT_LINE:
         jsr     ISLETC
         bcc     @take
         bit     TOKBASE_TOKEN
-        bmi     :+              ; a function: never FN
+        bmi     :+              ; a function: never FN or GO
         lda     EOLPNTR
         cmp     #TOKEN_FN & $7F
         beq     @take
+        cmp     #TOKEN_GO & $7F
+        jeq     @go
 :       lda     INBUF+1,x       ; what follows it
         jsr     dialect_upper
         jsr     is_namech       ; (var.s)
@@ -1008,6 +1005,54 @@ PARSE_INPUT_LINE:
         ply
         stz     DATAFLG
         jmp     @loop
+
+        ; GO TO and GO SUB, as GW-BASIC's KRUNCH (GWMAIN.ASM 1043-1060):
+        ; GO, a space and any more, then TO with no letter, digit or "."
+        ; after it (GW-BASIC 3.23 takes GO TO20 for names), or SUB, are
+        ; the one token GOTO or GOSUB, and LIST shows them so; the spaces
+        ; between go. Any number of spaces before SUB too (decision "GO TO
+        ; and GO SUB spacing"; GW-BASIC 3.23 takes one). Anything else: GO
+        ; is a name, as GW-BASIC has no GO keyword. The GO token is never
+        ; stored in dialect 5. X ends at the word's last letter, as @take
+        ; wants it.
+@goname:
+        ldx     TXTPTR          ; GO is a name, from the run's start
+        ldy     STRNG2
+        bra     @name5
+@go:    lda     INBUF+1,x
+        cmp     #' '
+        bne     @goname
+:       inx
+        lda     INBUF+1,x
+        cmp     #' '
+        beq     :-
+        jsr     dialect_upper
+        cmp     #'T'
+        beq     @gto
+        ldy     #0
+@gsub:  lda     INBUF+1,x
+        jsr     dialect_upper
+        cmp     o6_sub,y        ; "SUB"
+        bne     @goname
+        inx
+        iny
+        cpy     #3
+        bne     @gsub
+        lda     #TOKEN_GOSUB & $7F
+        bra     @gtok
+@gto:   lda     INBUF+2,x
+        jsr     dialect_upper
+        cmp     #'O'
+        bne     @goname
+        lda     INBUF+3,x
+        jsr     dialect_upper
+        jsr     is_namech
+        bcs     @goname
+        inx
+        inx
+        lda     #TOKEN_GOTO & $7F
+@gtok:  sta     EOLPNTR
+        jmp     @take
 .endif
 
 ; cr_name — bit 7: the cruncher is in a name (PARSE_INPUT_LINE); in zero
@@ -1523,11 +1568,15 @@ prog_empty:
         stz     __TXTTAB_START__+2
         lda     #<(__TXTTAB_START__+3)
         ldy     #>(__TXTTAB_START__+3)
+.if DIALECT = 5
+        inc     var_busy                ; VARTAB moves: a reset from here
+.endif                                  ; on makes the heads again (var.s)
         sta     VARTAB
         sty     VARTAB+1
 .if DIALECT = 5
         jsr     var_clear               ; the heads too (a LOAD that fails
-                                        ; part-way runs no CLEARC)
+                                        ; part-way runs no CLEARC); it
+                                        ; clears var_busy
 .else
         sta     ARYTAB
         sty     ARYTAB+1
@@ -2056,10 +2105,12 @@ kbuf_fits:
 ; function's (the byte after $FF) when C=1, else a one-byte token's.
 ; X kept, Y lost; N and Z are X's (the PLX). FLAG: file.s's match_word
 ; passes that C from its CMP #$FF, through an LDA and INC that keep it;
-; the BCC below is its only reader (AND, TAX, LDY keep C).
+; the BCC below and dialect 5's BCS read it (AND, TAX, LDY keep C).
 ; LIST walks hundreds of table bytes per keyword (about a third of
 ; LIST's time), so the walk counts in Y from INDEX = the list less 1,
-; 13 cycles a byte, and adds Y to INDEX once at the end.
+; 13 cycles a byte, and adds Y to INDEX once at the end. Dialect 5 starts
+; a syntax word's walk (THEN, TO, = ...) at the first of them
+; (SYNTAX_NAME_TABLE, macros.s), past the statements.
 ; ----------------------------------------------------------------------------
 token_name:
         phx
@@ -2072,6 +2123,17 @@ token_name:
         sty     INDEX+1
         ldy     #0
         and     #$7F                    ; its place in the list
+.if DIALECT = 5
+        bcs     :+                      ; a function (C as given)
+        cmp     #NUM_TOKENS
+        bcc     :+                      ; a statement
+        sbc     #NUM_TOKENS             ; (C=1) a syntax word: its place
+        ldx     #<(SYNTAX_NAME_TABLE-1) ; among them
+        stx     INDEX
+        ldx     #>(SYNTAX_NAME_TABLE-1)
+        stx     INDEX+1
+:
+.endif
         tax                             ; Z: the first name
         beq     @add
 @skip:  iny

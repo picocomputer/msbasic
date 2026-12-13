@@ -37,6 +37,8 @@ FOR:
         jeq     L2C43
 .endif
 .if DIALECT = 5
+        lda     VALTYP+1        ; bit 7: an integer variable (for_isint;
+        sta     for_typ         ; NEXT finds it in the step: for_lim)
         jsr     CHKEQ
         lda     VALTYP          ; the start value must have the
         pha                     ; variable's type, as for LET
@@ -230,7 +232,8 @@ NEWSTT2:
 ;
 ; (A) IS FIRST CHAR OF STATEMENT
 ; CARRY IS SET (Flags: the SBC #$80 needs it). Callers: NEWSTT2 and
-; typed lines (CHRGET: C=1 for a token); go_word's SEC (GO TO, GO SUB);
+; typed lines (CHRGET: C=1 for a token); go_word's SEC (dialect 4's GO
+; TO, GO SUB);
 ; ON (C=1 from its CMP that matched GOTO, GOSUB or ","); IF's clause
 ; (C=1: not a digit, and the CMP #LINCON had A >= LINCON: A >= $3A, or
 ; dialect 5's NAMPFX, $10, a name: LET).
@@ -260,15 +263,21 @@ COLON:
 SYNERR1:
         jmp     SYNERR
 
-; GO TO, GO SUB; MID$(...)=, the one function that starts a statement
-; (Altair 4.0 manual, MID$; decision "Function tokens as statements").
+; GO TO, GO SUB (dialect 4: dialect 5 stores no GO, program.s @go);
+; MID$(...)=, the one function that starts a statement (Altair 4.0
+; manual, MID$; decision "Function tokens as statements").
 LC721:
         cmp     #$FF-$80
+.if DIALECT = 4
         jeq     MIDSTMT
         cmp     #TOKEN_GO-$80
         bne     SYNERR1
         jsr     go_word
         bra     EXECUTE_STATEMENT1
+.else
+        bne     SYNERR1
+        jmp     MIDSTMT
+.endif
 
 ; ----------------------------------------------------------------------------
 ; END OF THE PROGRAM (OR OF A TYPED LINE), C=0. A handler that runs off
@@ -398,7 +407,9 @@ o6_lowm1:
 ; ----------------------------------------------------------------------------
 ; GO TO AND GO SUB WITH ANY NUMBER OF SPACES BETWEEN (DECISION "GO TO AND
 ; GO SUB SPACING"; GW-BASIC 3.23'S ONE-SPACE LIMIT FOR GO SUB IS NOT
-; KEPT). TXTPTR IS AT A GO TOKEN.
+; KEPT). TXTPTR IS AT A GO TOKEN. DIALECT 4 ONLY: DIALECT 5'S CRUNCHER
+; STORES GO TO AND GO SUB AS GOTO AND GOSUB, AS GW-BASIC'S (program.s).
+.if DIALECT = 4
 ; go_peek: A = TOKEN_GOTO, Y = THE TO TOKEN'S OFFSET, OR A = TOKEN_GOSUB,
 ; Y = THE B'S OFFSET; TXTPTR STAYS. go_word: THE SAME, WITH TXTPTR MOVED
 ; THERE, SO THE NEXT CHRGET READS WHAT FOLLOWS, AND C=1. ANYTHING ELSE
@@ -431,6 +442,7 @@ go_peek:
         rts
 @to:    lda     #TOKEN_GOTO
         rts
+.endif
 o6_sub: .byte   "SUB"         ; (the dialect 5 cruncher's too: program.s)
 
 ; ----------------------------------------------------------------------------
@@ -445,8 +457,8 @@ o6_sub: .byte   "SUB"         ; (the dialect 5 cruncher's too: program.s)
 ; are kept as integers, as NEXT counts in them (eval.s, next_int): their
 ; 16 bits at FAC+2, FAC+3 and FAC 0, so FRM_STACK3 rounds nothing. A =
 ; the sign, 1, 0 or $FF (SIGN), Z set for 0.
-; for_isint: N=1 when it is (bit 7 of its name's first byte). X, Y and
-; INDEX are changed.
+; for_isint: N=1 when it is (dialect 4: bit 7 of its name's first byte;
+; dialect 5: for_typ). X, Y and INDEX are changed.
 ; ----------------------------------------------------------------------------
 .if DIALECT = 5
 for_int:
@@ -469,9 +481,18 @@ for_lim:
 .if DOUBLES
         jsr     FRCSNG
 .endif
-        jmp     SIGN
+.if DIALECT = 5
+        lda     #$80            ; FLAG: bit 7 of the step's FAC+1 (at
+        tsb     FAC+1           ; FR_STEP+1) is 1 for a single variable,
+.endif                          ; 0 for an integer one (@int): NEXT reads
+        jmp     SIGN            ; the type there (eval.s). A single's
+                                ; mantissa has it set, but for 0; the
+                                ; loads and FCOMP never read it.
 @int:   jsr     FRCINT
         stz     FAC
+.if DIALECT = 5
+        stz     FAC+1           ; (the type, above)
+.endif
         lda     FAC_LAST-1
         bmi     @neg
         ora     FAC_LAST
@@ -481,13 +502,17 @@ for_lim:
 @neg:   lda     #$FF
         rts
 for_isint:
-        lda     FORPNT
+.if DIALECT = 5
+        lda     for_typ         ; (FOR sets it, NEXT from the frame's
+.else                           ; step: a name's first letter is not
+        lda     FORPNT          ; always 2 bytes before its value)
         sta     INDEX
         ldx     FORPNT+1
         dex
         stx     INDEX+1
         ldy     #$FE
         lda     (INDEX),y
+.endif
 RTS_FI:
         rts
 

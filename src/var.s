@@ -87,13 +87,11 @@ name_scan:
         lda     (VARNAM),y      ; the first letter, for the DEF table
         pha                     ; (the cruncher starts a name with one)
 @ch:    iny                     ; the rest: letters, digits and "."
-        lda     (VARNAM),y      ; (the line holds them in upper case)
-        cmp     #'.'
-        bcc     @end
+        lda     (VARNAM),y      ; (the line holds them in upper case; a
+        cmp     #'.'            ; "/" is never there as it is: the
+        bcc     @end            ; cruncher makes it a token)
         cmp     #'Z'+1
         bcs     @end
-        cmp     #'/'
-        beq     @end
         cmp     #':'
         bcc     @ch             ; "." or a digit
         cmp     #'A'
@@ -125,14 +123,14 @@ name_scan:
         clc                     ; length
         adc     key3_tab,x
         sta     var_key
-        tya                     ; TXTPTR past it all
+        dey                     ; TXTPTR (VARNAM+1) past it all
+        tya
         clc
-        adc     VARNAM
+        adc     TXTPTR
         sta     TXTPTR
-        lda     VARNAM+1
-        adc     #0
-        sta     TXTPTR+1
-        jmp     CHRGOT          ; (X kept)
+        bcc     :+
+        inc     TXTPTR+1
+:       jmp     CHRGOT          ; (X kept)
 SYNERR3:
         jmp     SYNERR
 
@@ -149,8 +147,7 @@ vt1_tab:        .byte   0, VN_DBL, $80, 0
 key3_tab:       .byte   <-3, $40-3, $80-3, $C0-3
 
 PTRGET:
-        ldx     #$00
-        jsr     CHRGOT
+        ldx     #$00            ; (no CHRGOT: PTRGET3 has it)
 PTRGET2:
         stx     DIMFLG
 PTRGET3:
@@ -457,8 +454,6 @@ MAKENEWVARIABLE:
         ldy     ARYTAB+1
         sta     LOWTR
         sty     LOWTR+1
-        sta     INDEX           ; var_fix's T
-        sty     INDEX+1
         lda     STREND
         ldy     STREND+1
         sta     HIGHTR
@@ -469,10 +464,14 @@ MAKENEWVARIABLE:
         iny
 :       sta     HIGHDS
         sty     HIGHDS+1
-        jsr     REASON          ; (A,Y kept; INDEX and DEST too: GARBAG
-        inc     var_busy        ; uses neither)
+        jsr     REASON          ; FLAG: keeps A,Y, LOWTR and DEST (GARBAG
+        inc     var_busy        ; never writes DEST), not INDEX (memory.s)
         pha
         phy
+        lda     LOWTR           ; var_fix's T: ARYTAB, set only now, as
+        sta     INDEX           ; GARBAG in REASON walks with INDEX
+        lda     LOWTR+1
+        sta     INDEX+1
         jsr     var_fix         ; links at or past T gain var_new
         ply
         pla
@@ -1021,7 +1020,8 @@ var_head:
 
 ; ----------------------------------------------------------------------------
 ; var_find — the walk: the entry of the name at VARNAM, of kind var_kind,
-; in its chain. C=1 found, LOWTR at it; C=0 none. A key that differs
+; in its chain. C=1 found, LOWTR at it (FLAG: array.s's ARRAY adds
+; with that C, through find_array); C=0 none. A key that differs
 ; costs about 36 cycles an entry passed.
 ; ----------------------------------------------------------------------------
 var_find:
@@ -1045,11 +1045,18 @@ var_find:
         lda     (LOWTR),y       ; the key
         cmp     var_key
         bne     @next
-        jsr     var_cmp
+        iny                     ; the name: var_cmp, inline (the
+        lda     (VARNAM),y      ; busiest path)
+        ora     var_kind
+@c:     cmp     (LOWTR),y
         bne     @next
-        rts                     ; C=1 (var_cmp's CPY)
+        iny
+        cpy     var_end
+        beq     @rts            ; C=1 (the CPY)
+        lda     (VARNAM),y
+        bra     @c
 @none:  clc
-        rts
+@rts:   rts
 
 ; var_cmp — Z=1 and C=1 when the name at (LOWTR),3 is the one at
 ; (VARNAM),3, its first letter ORed with var_kind; else Z=0. Y lost.

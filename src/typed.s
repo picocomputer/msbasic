@@ -780,13 +780,18 @@ ren_next_lc:
         beq     @keep
         ldx     ren_p2
         cmp     #TOKEN_GOTO
+.if DIALECT = 4
         beq     :+
-        cmp     #TOKEN_TO
+        cmp     #TOKEN_TO               ; GO TO (dialect 5 stores GOTO)
         bne     @found
         cpx     #TOKEN_GO
         bne     @found
         ldx     ren_p3
-:       cpx     #TOKEN_ERROR
+:
+.else
+        bne     @found
+.endif
+        cpx     #TOKEN_ERROR
         bne     @found
 @keep:  lda     #LINCON
         bra     @prev

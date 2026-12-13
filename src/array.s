@@ -245,9 +245,12 @@ L2FDE:
         jsr     find_array
 .if DIALECT = 5
         bcc     MAKE_NEW_ARRAY
-        lda     LOWTR
-        ldx     LOWTR+1
-        jsr     ary_at
+        lda     var_end         ; ary_at at LOWTR, inline: LOWTR +
+        sbc     #3              ; var_end - 2 is LOWTR + L + C, the
+        adc     LOWTR           ; length L = var_end - 3 (FLAG: C=1 from
+        sta     LOWTR           ; var_find's found, kept by the SBC: no
+        bcc     USE_OLD_ARRAY   ; borrow, var_end is 4 or more)
+        inc     LOWTR+1
         bra     USE_OLD_ARRAY
 
 ; ----------------------------------------------------------------------------
@@ -363,7 +366,7 @@ MAKE_NEW_ARRAY:
         jsr     ary_at
 .endif
         jsr     GETARY
-        jsr     REASON
+        jsr     REASON          ; FLAG: keeps DEST and LOWTR (memory.s)
 .if DIALECT = 5
         jsr     ent_name
         stz     STRNG2+1
@@ -534,9 +537,38 @@ L3124:
         bne     L30F6
         sta     STRNG2+1
 .if DIALECT = 5
-        lda     var_key
-        jsr     val_size
-        sta     RESULT_LAST-2
+        ; The element's offset, STRNG2 (X its low byte, A its high), times
+        ; its size, by shifts (the type in var_key's bits 7-6: a single 4,
+        ; a double 8, an integer 2, a string 3), not MULTIPLY_SUBS1's 16
+        ; rounds. No carry out: the subscripts are in range, and the
+        ; array's size, made when it was, fits (MAKE_NEW_ARRAY's GME). So
+        ; every ROL leaves C=0, and so does the ADC for 3 (FLAG: for the
+        ; ADCs at @add).
+        tay                     ; (the offset's high byte, for 3)
+        bit     var_key
+        bpl     @num
+        asl     STRNG2          ; an integer or a string: 2
+        rol     STRNG2+1
+        bvc     @add            ; an integer
+        txa                     ; a string: 3, the offset once more
+        adc     STRNG2
+        sta     STRNG2
+        tya
+        adc     STRNG2+1
+        sta     STRNG2+1
+        bra     @add
+@num:   asl     STRNG2          ; a single: 4
+        rol     STRNG2+1
+        asl     STRNG2
+        rol     STRNG2+1
+        bvc     @add
+        asl     STRNG2          ; a double: 8
+        rol     STRNG2+1
+@add:   lda     STRNG2
+        adc     HIGHDS          ; (C=0, above)
+        sta     VARPNT
+        lda     STRNG2+1
+        adc     HIGHDS+1
 .else
         jsr     ary_size
         lda     VARNAM
@@ -548,7 +580,6 @@ L3135:
         dex
 L313B:
         stx     RESULT_LAST-2
-.endif
         lda     #$00
         jsr     MULTIPLY_SUBS1
         txa
@@ -556,6 +587,7 @@ L313B:
         sta     VARPNT
         tya
         adc     HIGHDS+1
+.endif
         sta     VARPNT+1
         tay
         lda     VARPNT
@@ -584,7 +616,7 @@ ary_size:
 ; LEAVING PRODUCT IN A,X.  (HI-BYTE ALSO IN Y.)
 ; USED ONLY BY ARRAY SUBSCRIPT ROUTINES
 ; FLAG: returns C=0 (every carry out goes to GME): MAKE_NEW_ARRAY's
-; adc HIGHDS+1 and FIND_ARRAY_ELEMENT's two adc count on it.
+; adc HIGHDS+1 and FIND_ARRAY_ELEMENT's two adc (dialect 4's) count on it.
 ; ----------------------------------------------------------------------------
 MULTIPLY_SUBSCRIPT:
         sty     INDEX
@@ -605,7 +637,7 @@ L3163:
         tya
         rol     a
         tay
-        bcs     GME
+@gme:   bcs     GME
         asl     STRNG2
         rol     STRNG2+1
         bcc     L317C
@@ -616,7 +648,11 @@ L3163:
         tya
         adc     RESULT_LAST-1
         tay
+.if DIALECT = 5
+        bcs     @gme            ; (GME is out of reach: the BCS there)
+.else
         bcs     GME
+.endif
 L317C:
         dec     INDX
         bne     L3163

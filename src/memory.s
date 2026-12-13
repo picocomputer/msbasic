@@ -151,6 +151,11 @@ CHKMEM:
 ; ----------------------------------------------------------------------------
 ; CHECK IF ENOUGH ROOM BETWEEN ARRAYS AND STRINGS
 ; (Y,A) = ADDR ARRAYS NEED TO GROW TO
+; FLAG: keeps A, Y and TEMP1..FAC-1 (LOWTR, HIGHDS, HIGHTR among them)
+; and DEST, which GARBAG never writes. It does not keep INDEX,
+; FNCNAM/TEMP3 or Z52: GARBAG walks with them (string.s). Callers that
+; count on this: dialect 5's MAKENEWVARIABLE and MAKE_NEW_ARRAY (var.s,
+; array.s).
 ; ----------------------------------------------------------------------------
 REASON:
         cpy     FRETOP+1

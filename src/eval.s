@@ -49,6 +49,9 @@ NEXT3:
         txs
         stx     SAVSTK          ; inner FOR frames are gone for good
 .if DIALECT = 5
+        lda     STACK+FR_STEP+1,x ; the variable's type (for_isint): bit
+        eor     #$80            ; 7 clear there for an integer (FLAG:
+        sta     for_typ         ; flow1.s's for_lim)
         bit     for_first
         bmi     @step
         lda     #<for_val       ; the first pass: the start value (an

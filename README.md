@@ -205,7 +205,9 @@ Keywords and names are read differently in the two dialects:
   letters, digits and `.` is one name. So `FORI=1TO9`, `GOTO100` and
   `NEXTI` hold the names `FORI`, `TO9`, `GOTO100` and `NEXTI` and are
   Syntax errors when they run, and `TOTAL`, `FORMAT` and `PRINT1` are
-  names. `GO SUB1000` still works. A name is a letter, then letters,
+  names. `GO TO` and `GO SUB` become `GOTO` and `GOSUB`, and list so,
+  as in GW-BASIC (`GO SUB1000` works; `GO TO100` is a Syntax error, as
+  `TO100` is a name), and `GO` alone is a name. A name is a letter, then letters,
   digits and `.`, and all of it counts up to 40 characters: `COUNT` and
   `COUNTER` are two variables, `B`, `B.`, `B.1` and `B1` four. One of 41
   characters or more is a Syntax error when the line runs. The suffix
@@ -799,7 +801,8 @@ end of the file: reading stops there and anything after it is ignored.
    GW-BASIC does, so an indented listing lists back as it was typed.
  - `'` starts a remark at the end of a statement (`10 PRINT A 'TOTAL`), as `REM` does.
  - `GO TO` and `GO SUB` may be written with any number of spaces between
-   the words (GW-BASIC 3.23 takes only one in `GO SUB`).
+   the words (GW-BASIC 3.23 takes only one in `GO SUB`). Dialect 5 keeps
+   them as `GOTO` and `GOSUB`, as GW-BASIC does.
  - `RND` is seeded with hardware entropy once, at cold start, so it produces a different sequence on each boot without needing a manual seed; nothing sets it back after that (not `RUN`, `CLEAR`, `NEW`, `LOAD` or a typed line). `RND(-n)`, and in dialect 5 `RANDOMIZE n`, start a repeatable sequence.
  - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Type `RESET` at the monitor prompt to warm-start the interpreter while preserving program memory. The variables are kept too, unless the reset came while they were being changed (a variable or array being made or erased, a line being entered); then they are cleared.
 
