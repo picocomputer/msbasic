@@ -848,6 +848,15 @@ trace_line:
 ; '#' double; in dialect 5 the type as name_scan has it, 0 single, 1
 ; double, 2 integer, 3 string.
 DEFTBL: .res    26
+.if DIALECT = 5
+; OPTION BASE (flow1.s): opt_base 0 or 1, opt_seen not 0 once one has
+; run. FLAG: they follow DEFTBL, so CLEARC's loop that clears DEFTBL
+; clears them too (to DEFTBL_END), as GW-BASIC's CLEARC clears OPTVAL and
+; OPTFLG beside DEFTBL.
+opt_base:       .res    1
+opt_seen:       .res    1
+.endif
+DEFTBL_END:
 .if DOUBLES || DIALECT = 5
 var_new:        .res    1       ; a new simple variable's size
 .endif

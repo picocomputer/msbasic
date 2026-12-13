@@ -197,6 +197,19 @@ L2FDE:
         sta     var_end
         pla
         sta     var_key
+        ; OPTION BASE 1: a subscript of 0 is Subscript out of range, and
+        ; the others count from 1 (GW-BASIC's PTRGET, BIPTRG.ASM 376-385);
+        ; DIM's too, so DIM A(10) holds 10. (Base 0 costs only the test.)
+        lda     opt_base
+        beq     @base0
+        lda     FAC_LAST
+        bne     :+
+        lda     FAC_LAST-1
+        beq     SUBERR          ; (the subscripts on the stack go with
+                                ; the error's stack reset)
+        dec     FAC_LAST-1
+:       dec     FAC_LAST
+@base0:
 .endif
         pla
         sta     VARNAM
@@ -387,7 +400,13 @@ L3081:
         sta     (LOWTR),y
 .endif
 L308A:
+.if DIALECT = 5
+        lda     opt_base        ; a dimension not given: 10, as GW-
+        eor     #$0B            ; BASIC's (0 to 10, or 1 to 10 with
+        tax                     ; OPTION BASE 1: BIPTRG.ASM 527-533)
+.else
         ldx     #$0B
+.endif
         lda     #$00
         bit     DIMFLG
         bvc     L309A
