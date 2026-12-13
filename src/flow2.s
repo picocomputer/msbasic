@@ -125,14 +125,20 @@ ERRSTMT:
 ; ----------------------------------------------------------------------------
 ; "RUN" COMMAND
 ; ----------------------------------------------------------------------------
+; RUN and RUN n record TIMER(x)'s clocks (timer_run, timer.s, then
+; CLEARC); RUN "file" does when the RUN it types after the load runs.
+; FLAGS: Z and C from CHRGET (EXECUTE_STATEMENT's): Z the statement's
+; end, C=0 a digit.
+; ----------------------------------------------------------------------------
 RUN:
         bne     L27CF
-        jmp     SETPTRS
+        jsr     STXTPT          ; SETPTRS, with the clocks recorded
+        jmp     timer_run
 L27CF:
         bcc     JSYNERR         ; digits kept as typed: no line number
         cmp     #LINCON
         jne     RUNFILE         ; not a line number, so a file name
-        jsr     CLEARC
+        jsr     timer_run       ; and CLEARC
         bra     L27E9
 
 ; ----------------------------------------------------------------------------

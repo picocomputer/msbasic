@@ -105,14 +105,13 @@ ordinary errors, except in a reply to `INPUT` (see Printing).
 Where BASIC needs an integer (an integer variable, `CINT`, a subscript,
 `ON`, the operators `AND` `OR` `NOT` `XOR` `EQV` `IMP` `\` `MOD`, an
 integer `FOR` variable's limit and step, `CHR$`, `MID$` and the like,
-file numbers, `WAIT`), dialect 4 drops the fraction downwards, as
+file numbers), dialect 4 drops the fraction downwards, as
 `INT` does (Altair BASIC: `CINT(X)=INT(X)`), and dialect 5 rounds half
 away from zero, as GW-BASIC does (`A%=2.5` is 3). Outside -32768 to
 32767 an assignment or `CINT` is "Overflow" in both; dialect 5 gives
 "Overflow" there everywhere, dialect 4 "Illegal function call" where the
 Altair manual says so. `MKI$` and an `OPEN` record length round in
-both dialects, as file I/O is the same in both. `WAIT` takes a
-negative address as 65536 plus it.
+both dialects, as file I/O is the same in both.
 
 ## Language
 
@@ -348,8 +347,20 @@ The statement
 its length; a string that still lives in the program text (`A$="HELLO"`)
 is copied first, so the program is never changed.
 
-`WAIT I,J[,K]` waits until the byte at address `I`, XORed with `K`
-(0 if not given), has a bit of `J` set. Ctrl-C breaks a `WAIT`.
+`TIMER` is the seconds since midnight, local time, as in GW-BASIC, in
+whole seconds: the OS gives no fraction. `TIMER(X)` times a program: for
+`X` of `.001`, `.01`, `.1` or `1` it is the milliseconds, hundredths,
+tenths or seconds since the program was started by `RUN`, `RUN n` or
+`RUN "file"` (`CLEAR`, `NEW`, `LOAD` and typed lines leave the clocks
+alone; before the first `RUN` in a dialect they count from the 6502's
+start). Any other `X` is "Illegal function call". Both dialects have
+`TIMER`, in every build, and it is always a single holding a whole
+number, so timing code runs the same everywhere. Each clock counts to
+2147483647 (2^31-1) and then from 0 again (`TIMER(.001)` after about
+24.8 days), and `TIMER(X)` is right across that; past 16777216 a single
+cannot hold every whole number, so the value rounds (`TIMER(.001)` after
+about 4.6 hours). `TIMER` is a keyword even inside a name, as every
+keyword is: `ATIMER=5` is a Syntax error.
 
 ### Doubles
 
@@ -748,12 +759,15 @@ end of the file: reading stops there and anything after it is ignored.
 The source has a build option, `EXTRAS`, for experiments on new
 hardware. It is off in every build that ships (`basic.rp6502`, all four
 dialects), and it is not an official dialect: what it holds may change
-or go. It adds `PEEK(I)`, `POKE I,J`, `DEF SEG[=n]` (`DEF SEG=1` makes
+or go. It adds `PEEK(I)`, `POKE I,J`, `WAIT I,J[,K]` (waits until the
+byte at address `I`, XORed with `K`, 0 if not given, has a bit of `J`
+set; `CTRL-C` breaks it), `DEF SEG[=n]` (`DEF SEG=1` makes
 `PEEK`, `POKE` and `WAIT` reach the RIA's extended RAM, XRAM; `DEF SEG`
 or `DEF SEG=0` goes back to the 6502's RAM, as do `RUN`, `CLEAR`, `NEW`,
 `LOAD` and any program edit) and `AUTO [line][,[increment]]` (line
 numbers offered in the line editor as lines are typed; `CTRL-C` ends
-it). Without it these words are names like any other. The build makes
+it). `PEEK`, `POKE` and `WAIT` take a negative address as 65536 plus
+it. Without `EXTRAS` these words are names like any other. The build makes
 `basic-extras.rp6502` beside the shipped ROM, in its own folder, for the
 tests (`#! extras` cases and `tests/scripts/extras`); it is never
 packaged or published.

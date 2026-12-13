@@ -60,7 +60,7 @@ RNDSEED:       .res 3
 RNDSEED:       .res BYTES_FP
 .endif
 ; LINNUM: a line number or a 16-bit argument (GETADR, LINGET), and a
-; pointer ((LINNUM): WAIT, and PEEK and POKE in EXTRAS). Its address
+; pointer ((LINNUM): WAIT, PEEK and POKE in EXTRAS). Its address
 ; goes in X to the line-number readers (misc1.s, tabcomp.s: ldx #LINNUM).
 LINNUM:        .res 2
 ; CHARAC, ENDCHR: the two characters that end a string being scanned
@@ -424,6 +424,7 @@ buf_clr:
 f_save:         .res 4  ; file.s: a file position kept
 dot:            .res 2  ; the current line, "." (typed.s)
 offer_len:      .res 1  ; the text at INBUF to offer (typed.s)
+timer_base:     .res 16 ; TIMER(x)'s four clocks at RUN (timer.s)
 .if EXTRAS
 auto_on:        .res 1  ; AUTO: 0 off, else the mark (typed.s)
 .endif

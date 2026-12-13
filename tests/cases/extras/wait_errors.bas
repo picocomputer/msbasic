@@ -1,3 +1,4 @@
+#! extras
 WAIT 40960
 WAIT
 WAIT 65536,1
