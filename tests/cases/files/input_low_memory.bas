@@ -4,7 +4,7 @@ REM whole, and a string that does not fit is Out of string space; it is
 REM never cut short with the rest read as the next item. A number takes
 REM no string space at all.
 A$=STRING$(100,"A")+STRING$(100,"B"):OPEN "O",1,"L.TXT":PRINT #1,A$:PRINT #1,"NEXT LINE":CLOSE:A$=""
-OPEN "O",1,"N.TXT":PRINT #1,"123456,7":PRINT #1,"ABC":CLOSE
+OPEN "O",1,"N.TXT":PRINT #1,"123456,7":PRINT #1,STRING$(40,"C"):CLOSE
 10 X$="":N=0:M=0:Y$="":DIM Q(INT((FRE(0)-80)/4))
 20 PRINT "LOW";FRE(0)<90
 30 OPEN "I",1,"L.TXT"

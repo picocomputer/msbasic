@@ -211,6 +211,14 @@ RANDOMIZE:
         jsr     CHRGET
         ldx     #FM_ODD                 ; to be rounded to an integer
         jsr     FIN
+.if !DOUBLES
+        ; FLAG: FITRND below reads VALTYP (VT_INT: FAC an integer). The S
+        ; builds' FIN leaves VALTYP as it was (the D builds' sets it, 0
+        ; here); this STROUT used to make it $FF (a string temporary),
+        ; but STROUT takes none now, so a comparison's VT_INT before the
+        ; prompt (IF N<3 THEN, back to RANDOMIZE) would reach FITRND.
+        stz     VALTYP                  ; FIN made a single
+.endif
         jsr     CHRGOT
         tax                             ; 0: the reply ended there
         pla
