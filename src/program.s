@@ -570,6 +570,10 @@ PARSE_INPUT_LINE:
         stz     DATAFLG                 ; bit 6: in DATA's items
 .if DIALECT = 4
         stz     cr_name
+.else
+        stz     cr_prev                 ; LIST's spacing: the line's start
+        stz     cr_pend
+        stz     cr_ctx                  ; clause words: no statement yet
 .endif
 @loop:  lda     INBUF,x
         cmp     #' '
@@ -593,7 +597,6 @@ PARSE_INPUT_LINE:
         cmp     #'.'
         beq     @dot
         cmp     #'0'
-.if DIALECT = 5
         bcs     :+
         ; No keyword starts with ! # $ % ( ) or ",": stored as they are,
         ; as a failed search would store them, without the walk through
@@ -608,9 +611,6 @@ PARSE_INPUT_LINE:
         beq     @put
         bra     @to_search
 :
-.else
-        bcc     @to_search
-.endif
         cmp     #';'+1
         bcc     @past_search
 @to_search:
@@ -634,7 +634,12 @@ PARSE_INPUT_LINE:
         bvs     @case                   ; as GW-BASIC's cruncher copies
 .endif                                  ; them (dialect 4 types in caps)
         jsr     dialect_upper
-@case:  jsr     crunch_put
+@case:
+.if DIALECT = 5
+        jsr     cr_put                  ; (a space before it may go)
+.else
+        jsr     crunch_put
+.endif
         cmp     #$00
         beq     @end
         cmp     #':'
@@ -651,7 +656,11 @@ PARSE_INPUT_LINE:
         beq     @rem
         cmp     #TOKEN_SQUOTE
         bne     @state
-@rem:   stz     ENDCHR                  ; the rest of the line
+@rem:
+.if DIALECT = 5
+        jsr     cr_rem                  ; (REM's one space)
+.endif
+        stz     ENDCHR                  ; the rest of the line
 @lit:   lda     INBUF,x       ; as typed, to ENDCHR or the end
         beq     @put
         cmp     ENDCHR
@@ -660,7 +669,11 @@ PARSE_INPUT_LINE:
         jsr     crunch_put
         bra     @lit
 @quote: inx
+.if DIALECT = 5
+        jsr     cr_put                  ; (the string's own bytes are not
+.else                                   ; items: no space in it goes)
         jsr     crunch_put
+.endif
         bra     @lit
 
 ; ---END OF LINE: the 0 is at KBUF[Y-5]. NEWSTT reads a typed line's end
@@ -680,6 +693,9 @@ PARSE_INPUT_LINE:
         bmi     @put
 .endif
 @number:
+.if DIALECT = 5
+        jsr     cr_item                 ; its first character: a digit or
+.endif                                  ; "." (& is no class: cr_item)
         jsr     crunch_num
         lda     #$7F                    ; a list of line numbers goes on
         trb     DATAFLG                 ; (GOTO &H10 keeps it, as GW-BASIC)
@@ -766,7 +782,6 @@ PARSE_INPUT_LINE:
 @sttok:
 .if DIALECT = 4
         stz     cr_name
-.endif
         cmp     #TOKEN_PLUS             ; + - * / ^
         bcc     @word
         cmp     #TOKEN_PLUS+5
@@ -775,6 +790,13 @@ PARSE_INPUT_LINE:
         bcc     @word
         cmp     #TOKEN_LESS+1
         bcc     @op
+.else
+        pha                             ; FLAG: lst_cls's class 0 among
+        jsr     lst_cls                 ; the keywords is + - * / ^ \ > =
+        cmp     #1                      ; < and ' (not here: @rem), the
+        pla                             ; operators (C=0; PLA keeps C)
+        bcc     @op
+.endif
 @word:  phx
         tax                             ; X = the word
 .if DIALECT = 4
@@ -811,7 +833,11 @@ PARSE_INPUT_LINE:
 ; wants a line number finds digits there, a Syntax error (LINGET), as
 ; GW-BASIC's LINGET (GWMAIN.ASM 1985-1992) intends; after ERL it is a
 ; number. Spaces after it are kept (GW-BASIC's BAKSP).
-@linum: lda     KBUF-5,y                ; .5 is no line number
+@linum:
+.if DIALECT = 5
+        jsr     cr_item                 ; (a digit)
+.endif
+        lda     KBUF-5,y                ; .5 is no line number
         cmp     #'.'
         beq     @ltyped
         phx                             ; the first digit
@@ -947,7 +973,11 @@ PARSE_INPUT_LINE:
         bpl     @one
         pha                             ; a function: $FF, then its token
         lda     #$FF                    ; (which the tests after @put must
-        jsr     crunch_put              ; not see: it can equal DATA's or
+.if DIALECT = 5
+        jsr     cr_put                  ; not see: it can equal DATA's or
+.else
+        jsr     crunch_put
+.endif
         pla                             ; REM's)
         inx
         jsr     crunch_put
@@ -967,7 +997,11 @@ PARSE_INPUT_LINE:
         bne     @put2
 @colon: pha                             ; a hidden ":" before ELSE and '
         lda     #':'
+.if DIALECT = 5
+        jsr     cr_put                  ; (ends OPEN's, FIELD's or NAME's
+.else                                   ; clause words, as any ":")
         jsr     crunch_put
+.endif
         pla
 @put2:  jmp     @put
 
@@ -982,8 +1016,12 @@ PARSE_INPUT_LINE:
 ; (cn_room's) are free: crunch_num is not under way.
 @name5: lda     #2
         jsr     cn_room
+        lda     cr_last         ; what came before it, for cl_word
+        pha
         lda     #NAMPFX
-        jsr     crunch_put
+        jsr     cr_put          ; (cr_last = NAMPFX: an operand ends)
+        pla
+        jsr     cl_word         ; cr_cut: a clause word's end, or 0
         jsr     crunch_put      ; (its place)
         sty     cn_code
         stz     cn_tmp          ; the sum
@@ -996,7 +1034,8 @@ PARSE_INPUT_LINE:
         clc
         adc     cn_tmp
         sta     cn_tmp
-        bra     @nc
+        cpx     cr_cut          ; (never 0 here: X is past a letter)
+        bne     @nc
 @ne:    phy
         ldy     cn_code
         lda     cn_tmp
@@ -1004,7 +1043,9 @@ PARSE_INPUT_LINE:
         sta     KBUF-5,y
         ply
         stz     DATAFLG
-        jmp     @loop
+        cpx     cr_cut          ; cl_word cut it here (a name's own end
+        beq     @name5          ; never is a cut): the rest is a name
+        jmp     @loop           ; of its own, its bucket its own
 
         ; GO TO and GO SUB, as GW-BASIC's KRUNCH (GWMAIN.ASM 1043-1060):
         ; GO, a space and any more, then TO with no letter, digit or "."
@@ -1058,6 +1099,173 @@ PARSE_INPUT_LINE:
 ; cr_name — bit 7: the cruncher is in a name (PARSE_INPUT_LINE); in zero
 ; page (zeropage.s).
 
+.if DIALECT = 5
+; ---LIST'S SPACES, AND THE ONES THAT GO (decision "Dialect 5 drops the
+; single space LIST puts back")------------------------------------------
+; LIST puts a space between two items as GW-BASIC's does (lst_sp), so a
+; space typed in just such a place is one LIST will print again: it goes
+; when the line is crunched, and the listing is what was typed. Only a
+; single space goes: with two or more, the item before is no longer
+; beside the next, so LIST adds none, and all are kept as typed.
+; cr_item — called with A = the first byte of an item about to go in at
+; Y (a keyword, a character, a function's $FF, NAMPFX, a number's first
+; typed character, a quote), by every place that stores one but the
+; bytes inside a string or a remark and a number's or a name's own.
+; cr_prev is the last item's first byte: its class after it is LIST's
+; (lst_cls; 0 after FN, TAB( and SPC(, lst_aft). 0 when it has none: a
+; number kept as typed (crunch_typed: it may end in no letter or digit,
+; 1D+) and a byte of DATA's own of $80 or more (LIST prints it as it is,
+; and puts no space beside it). A space sets cr_pend, the class before
+; it, which a second space makes 0. The item after it looks only when
+; cr_pend is not 0: when LIST puts a space between that class and its
+; own (their sum carries, lst_sp), the space, the byte at Y-1, goes (Y
+; one less). So most items cost a few compares.
+; Also the clause words' state (cl_word): cr_ctx, set in OPEN, FIELD
+; and NAME, ended by ":"; cr_last, the last item but spaces and the
+; type suffixes $ % ! #, which leave it as it was (A$ ends an operand as
+; A does; FIELD #1's # does not).
+; A and X kept; Y one less when the space goes.
+cr_item:
+        cmp     #' '
+        beq     @sp
+        bit     DATAFLG
+        bvc     @nd
+        cmp     #$80
+        bcc     @nd
+        stz     cr_prev                 ; DATA's own byte: no class
+        stz     cr_pend
+        rts
+@nd:    sta     cr_prev
+        cmp     #':'
+        bne     :+
+        stz     cr_ctx
+:       cmp     #TOKEN_OPEN
+        beq     @ctx
+        cmp     #TOKEN_FIELD
+        beq     @ctx
+        cmp     #TOKEN_NAME
+        bne     :+
+@ctx:   sta     cr_ctx                  ; (not 0)
+:       cmp     #'!'                    ; ! " # $ %: only the quote is
+        bcc     @last                   ; kept as cr_last
+        cmp     #'%'+1
+        bcs     @last
+        cmp     #'"'
+        bne     :+
+@last:  sta     cr_last
+:       bit     cr_pend                 ; FLAG: V=1 for LS_VAR and LS_KW
+        bvs     @one
+        rts
+@one:   pha                             ; one space before it
+        phx
+        jsr     lst_cls
+        clc
+        adc     cr_pend
+        bcc     :+
+        dey                             ; it goes: LIST puts it back
+:       stz     cr_pend
+        plx
+        pla
+        rts
+@sp:    phx
+        ldx     #0
+        lda     cr_prev
+        cmp     #' '
+        beq     :+                      ; a second space: none goes
+        jsr     lst_aft
+        beq     :+                      ; (A kept)
+        jsr     lst_cls
+        tax
+:       stx     cr_pend
+        plx
+        lda     #' '
+        sta     cr_prev
+        rts
+
+; cr_rem — after REM or ': REM's one space before an upper-case letter,
+; a digit or "." goes (X past it), as cr_item's rule has it; LIST puts
+; it back. The text after them is copied as it is, past cr_item. ' is
+; no letter keyword: no space comes after it, and none goes.
+cr_rem:
+        lda     cr_prev
+        cmp     #TOKEN_REM
+        bne     :+
+        lda     INBUF,x
+        cmp     #' '
+        bne     :+
+        lda     INBUF+1,x
+        jsr     is_namech
+        bcc     :+
+        inx
+:       rts
+
+; cl_word — the clause word that starts a name, cut off it (decision
+; "Clause words run into a name are split by the tokenizer"): where
+; OPEN, FIELD or NAME reads AS (after an operand: a name, a number, a
+; string, ")"), or OPEN its mode (after FOR: OUTPUT, APPEND, RANDOM; and
+; AS, which there is the Syntax error it is either way), and the name at
+; INBUF+X starts with that word and a letter follows it, cr_cut = X past
+; the word, where @name5 ends the name: the word is a name of its own,
+; which match_word reads (file.s), and the rest another. Else cr_cut = 0.
+; As GW-BASIC's SYNCHR reads the letters of the word and its PTRGET the
+; rest: FIELD #1,10 ASA$ is AS and A$; OUTPUTASF is OUTPUT, AS and F.
+; After AS an expression starts, so the rest, or the next name, is never
+; cut (cr_last = 0): NAME "A" AS ASX$ names ASX$. A = cr_last before
+; the name. X and Y kept.
+cl_word:
+        phy
+        phx
+        stz     cr_cut
+        ldy     cr_ctx
+        beq     @out
+        ldy     #3                      ; after FOR: the modes, then AS
+        cmp     #TOKEN_FOR
+        beq     @try
+        ldy     #0                      ; AS, after an operand
+        cmp     #'"'
+        beq     @try
+        cmp     #')'
+        beq     @try
+        cmp     #'&'
+        beq     @try
+        jsr     lst_cls
+        cmp     #LS_VAR
+        bne     @out
+@try:   lda     o5_mw_offs-1,y          ; the word's letters (file.s: AS
+        phy                             ; first, then the modes)
+        tay
+@cmp:   lda     INBUF,x
+        jsr     dialect_upper
+        cmp     mw_words,y
+        bne     @no
+        inx
+        iny
+        lda     mw_words,y
+        bne     @cmp
+        ply                             ; the word is there; X past it
+        bne     :+                      ; (Z from the PLY: word 0 is AS)
+        stz     cr_last                 ; AS: an expression follows
+:       lda     INBUF,x
+        jsr     dialect_upper
+        jsr     ISLETC
+        bcc     @out                    ; no letter follows (AS2, AS)
+        stx     cr_cut
+        bra     @out
+@no:    ply
+        plx
+        phx
+        dey
+        bpl     @try
+@out:   plx
+        ply
+        rts
+.endif
+
+.if DIALECT = 5
+; cr_put — cr_item, then crunch_put: an item's first byte, A, stored.
+cr_put:
+        jsr     cr_item
+.endif
 ; crunch_put — store A at KBUF[Y-4], Y+1. Line buffer overflow when a
 ; byte that is not the line's ending 0 would not fit in a program line.
 crunch_put:
@@ -1227,6 +1435,11 @@ cn_fail:
 ; sign and digits, or a "#" after the digits in the D builds. Returns X
 ; and Y past it.
 crunch_typed:
+.if DIALECT = 5
+        stz     cr_prev                 ; no class after it (cr_item): it
+.endif                                  ; may end in no letter or digit
+                                        ; (1D+), so a space after it is
+                                        ; kept as typed (an error line)
         lda     INBUF,x
         cmp     #'&'
         bne     @dec
@@ -1303,7 +1516,18 @@ cn_end          = dfo_t         ; past the number, in INBUF
 cn_code         = cn_end+1      ; its code
 cn_tmp          = cn_code+1
 cn_val          = cn_tmp+1      ; its bytes, BYTES_VAL
+.if DIALECT = 5
+; The cruncher's own (cr_item, cl_word), live through the whole line:
+; crunch_num's FIN and its cn_ above touch none of them.
+cr_prev         = cn_val+BYTES_VAL
+cr_pend         = cr_prev+1
+cr_ctx          = cr_pend+1
+cr_last         = cr_ctx+1
+cr_cut          = cr_last+1
+.assert cr_cut < dfo_t+NO_WANT+3, error, "cr_ over dfo_t"
+.else
 .assert cn_val+BYTES_VAL <= dfo_t+NO_WANT+3, error, "cn_ over dfo_t"
+.endif
 
 ; ----------------------------------------------------------------------------
 ; cn_skip — Y past the bytes of the number whose code is A, the byte
@@ -1795,6 +2019,9 @@ list_line:
         ldy     #3
         sty     FORPNT
         stz     LSTATE
+.if DIALECT = 5
+        stz     lst_ta                  ; a line starts with no space
+.endif
         jsr     LINPRTNS
         lda     #$20
 L25CA:
@@ -1810,6 +2037,28 @@ L25D1:
 @rts:   rts
 L25E8:
         ldx     LSTATE
+.if DIALECT = 5
+        ; LIST's spaces (lst_sp): outside strings, DATA's items and
+        ; remarks each byte has its class, a keyword's at @tok. Inside
+        ; them none: only the first byte after DATA or REM can want a
+        ; space (lst_tok), and lst_ta is 0 from there on: GW-BASIC's
+        ; result, since a keyword comes after such text only past a ":"
+        ; or a quote, whose class is 0 anyway.
+        bne     @go                     ; FLAG: N, Z from the LDX
+        cmp     #$80                    ; (a keyword: @tok)
+        bcs     @go
+        bit     lst_ta
+        bmi     @kwb                    ; after a keyword (few): lst_sp
+        ldx     #LS_CH                  ; a character: its class is found
+        cmp     #$20                    ; only if a keyword follows it
+        bcs     :+                      ; (lst_sp), the byte before that
+        ldx     #LS_VAR                 ; a number's code, a name's prefix
+:       stx     lst_ta
+        bra     :+
+@kwb:   jsr     lst_sp
+:       ldx     #0                      ; (LSTATE; N=0)
+@go:
+.endif
         bmi     L25CE                   ; a remark: as typed
         cmp     #'"'
         bne     @nq
@@ -1850,7 +2099,11 @@ L25E8:
         cmp     #TOKEN_DATA
         bne     @tok
 @st:    stx     LSTATE
-@tok:   cmp     #$FF                    ; C=1: a function, its token
+@tok:
+.if DIALECT = 5
+        jsr     lst_sp                  ; (A kept)
+.endif
+        cmp     #$FF                    ; C=1: a function, its token
         bcc     :+                      ; follows
         iny
         lda     (LOWTRX),y
@@ -1858,7 +2111,7 @@ L25E8:
 .if DIALECT = 5
         jsr     lst_tok                 ; the keyword, as LIST shows it
         ldy     FORPNT
-        bra     L25D1
+        jmp     L25D1
 .else
         jsr     token_name
 @name:  lda     (INDEX)
@@ -1877,10 +2130,17 @@ L25E8:
 list_num:
 .if DIALECT = 5
         cmp     #NAMPFX                 ; a name: its prefix and bucket
-        bne     :+                      ; print nothing, its letters
-        iny                             ; follow as typed
-        bra     L25D1
-:
+        bne     @nnam                   ; print nothing, its letters are
+        iny                             ; printed here, at once (lst_ta
+@nlet:  iny                             ; is LS_VAR: none wants a space)
+        lda     (LOWTRX),y
+        jsr     is_namech
+        bcc     @nend
+        jsr     OUTDO
+        bra     @nlet
+@nend:  dey                             ; the byte after it, as any
+        jmp     L25D1
+@nnam:
 .endif
 .if DOUBLES
         ldx     #VT_DBL
@@ -1970,40 +2230,39 @@ list_num:
         jmp     L25D1
 
 .if DIALECT = 5
-; LIST's space after a keyword (dialect 5), as GW-BASIC's LIST puts it
-; (GWLIST.ASM 404-470, 600-640): after a keyword whose name starts with
-; a letter (not FN, TAB( or SPC(), outside DATA and remarks, a space
-; comes before what follows if that starts with a letter, a digit, "."
-; or such a keyword. ?A lists as PRINT A, which reads back the same
-; (PRINTA would be a name); IF A THEN?B as IF A THEN PRINT B.
+; LIST's spaces (dialect 5; decision "Dialect 5 LIST spaces keywords as
+; GW"), as GW-BASIC 3.23's LIST puts them (GWLIST.ASM 404-470, 548-660,
+; its TEMPA): each item has a class (lst_cls): a name, a number, an
+; upper-case letter, a digit or "." is LS_VAR; a keyword whose name
+; starts with a letter (a function too) is LS_KW; anything else, a space
+; too, is 0. A space goes between two items when a keyword stands
+; beside a name or another keyword: after LS_KW before LS_VAR or LS_KW,
+; and after LS_VAR before LS_KW. FN, TAB( and SPC( have their class
+; before them but 0 after (lst_aft). ?A lists as PRINT A, IF X>1GOTO 30
+; as IF X>1 GOTO 30; X$THEN, (X)THEN and "A"AND stay as they are. The
+; cruncher drops a single space typed where LIST puts one (cr_item).
+LS_VAR          = $40                   ; FLAG: bit 6 set in LS_VAR and
+                                        ; LS_KW (cr_item's BIT/BVS)
+LS_CH           = $01                   ; (list_line: a character's class,
+                                        ; still to be found)
+LS_KW           = $C0                   ; FLAG: chosen so that a class
+                                        ; plus the one before it carries
+                                        ; exactly when a space goes
+                                        ; between them (lst_sp, cr_item):
+                                        ; $40+$40 does not
+
 ; lst_tok — list_line's keyword: A the token, C=1 a function, its last
-; byte at (LOWTRX),FORPNT. Its name is printed, then a space if what
-; follows wants one (lst_word) and this keyword gives one. X and Y lost.
+; byte at (LOWTRX),FORPNT (lst_sp has run for it). Its name is printed.
+; X and Y lost.
 lst_tok:
         tax                             ; X: the token, 0 for a function
         bcc     :+                      ; (TAX keeps C for token_name)
         ldx     #0
 :       jsr     token_name              ; (X kept)
-        lda     LSTATE
-        bne     @rts                    ; DATA's items, a remark: no space
-        ldy     FORPNT                  ; what follows it
-        iny
-        lda     (LOWTRX),y
-        cmp     #' '                    ; (most often a space: at once)
-        beq     @rts
-        jsr     lst_word
-        bcc     @rts
-        cpx     #TOKEN_FN
-        beq     @rts
-        cpx     #TOKEN_TAB
-        beq     @rts
-        cpx     #TOKEN_SPC
-        beq     @rts
-        lda     (INDEX)
-        jsr     ISLETC
-        bcc     @rts
-        inc     LSTATE                  ; LS_SPACE: the space, below
-@rts:
+        txa
+        jsr     lst_aft
+        bne     @name
+        stz     lst_ta                  ; FN, TAB(, SPC(: none after them
 @name:  lda     (INDEX)                 ; the name, its last letter with
         bmi     @last                   ; bit 7 set
         jsr     OUTDO
@@ -2011,41 +2270,106 @@ lst_tok:
         bra     @name
 @last:  and     #$7F
         jsr     OUTDO
-        ldx     LSTATE
-        dex
-        bne     :+
-        stx     LSTATE                  ; tokens again
+        bit     lst_ta                  ; DATA and REM (LS_KW, and LSTATE
+        bpl     @rts                    ; set): a space before their text
+        lda     LSTATE                  ; if its first byte under $80
+        beq     @rts                    ; starts with a letter, a digit or
+        stz     lst_ta                  ; "." (bytes of $80 or more have
+        ldy     FORPNT                  ; no class, GW-BASIC)
+@peek:  iny
+        lda     (LOWTRX),y
+        beq     @rts
+        cmp     #$80
+        bcs     @peek
+        jsr     lst_cls
+        beq     @rts
         lda     #' '
         jmp     OUTDO
-:       rts
-LS_SPACE        := 1                    ; LSTATE: a keyword wants a space
+@rts:   rts
 
-; lst_word — C=1 when A, a byte of the text outside strings and remarks,
-; starts with a letter, a digit or ".": below $20 but not 0 (a name's
-; prefix, a number's code), such a character, a function ($FF), or a
-; one-byte token whose name starts
-; with a letter (all but ' + - * / ^ \ > = <, the ranges the cruncher's
-; @sttok knows). A, X, Y kept.
-lst_word:
-        cmp     #$20
-        bcs     :+
-        cmp     #1                      ; C=1 but at the line's end (0)
+; lst_sp — a space first when LIST puts one between the item before
+; (lst_ta) and this one, byte A; then lst_ta = A's class. A and Y kept
+; (list_line's), X lost.
+; (Outside strings, DATA's items and remarks: list_line.) Byte A at
+; (LOWTRX),Y. lst_ta LS_CH: the byte before it was a character, whose
+; class is found now (list_line's characters are one byte each).
+lst_sp:
+        pha
+        lda     lst_ta
+        cmp     #LS_CH
+        bne     :+
+        dey
+        lda     (LOWTRX),y
+        iny
+        jsr     lst_cls
+        sta     lst_ta
+:       pla
+        pha
+        jsr     lst_cls
+        tax
+        clc
+        adc     lst_ta                  ; FLAG: C=1, a space (LS_KW)
+        stx     lst_ta
+        bcc     :+
+        lda     #' '
+        jsr     OUTDO
+:       pla
         rts
-:       cmp     #$80
-        jcc     is_namech               ; (var.s)
-        cmp     #TOKEN_SQUOTE
+
+; lst_aft — Z=1 when A is FN, TAB( or SPC(: their class after them is
+; 0 (GW-BASIC: FN's name and TAB('s "(" follow with no space). A kept.
+; Below TAB( (every statement, a character) it is done at once.
+lst_aft:
+        cmp     #TOKEN_TAB
+        bcc     :+                      ; (Z=0)
+        beq     :+
+        cmp     #TOKEN_FN
+        beq     :+
+        cmp     #TOKEN_SPC
+:       rts
+.assert TOKEN_TAB < TOKEN_FN && TOKEN_TAB < TOKEN_SPC, error, "lst_aft"
+
+; lst_cls — A = the class of byte A (above): LS_VAR for a number's code
+; or a name's prefix (below $20 but not 0) and for an upper-case letter,
+; a digit or "."; LS_KW for a function ($FF) and a one-byte keyword
+; whose name starts with a letter (all but ' + - * / ^ \ > = <, the
+; ranges the cruncher's @sttok knows); else 0. X and Y kept. FLAG: it
+; ends with the LDA of its result, so Z=1 for 0 (lst_tok's peek); the
+; cruncher's @sttok counts on its 0 among keywords being just those
+; operators (and '); lst_ta's LS_CH (1) is never a result.
+lst_cls:
+        cmp     #$80
+        bcs     @tok
+        cmp     #'0'                    ; (is_namech's test, inline: LIST
+        bcs     @hi                     ; and the cruncher run it a lot)
+        cmp     #'.'
+        beq     @var
+        cmp     #$20
+        bcs     @no                     ; punctuation
+        cmp     #1                      ; a code; 0, the line's end, none
+        bcc     @no
+@var:   lda     #LS_VAR
+        rts
+@hi:    cmp     #'9'+1
+        bcc     @var
+        cmp     #'A'
+        bcc     @no
+        cmp     #'Z'+1
+        bcc     @var
+        bra     @no
+@tok:   cmp     #TOKEN_SQUOTE
         beq     @no
         cmp     #TOKEN_PLUS
-        bcc     @yes
+        bcc     @kw
         cmp     #TOKEN_PLUS+5
         bcc     @no
         cmp     #TOKEN_BACKSLASH
-        bcc     @yes
-        cmp     #TOKEN_LESS+1           ; C=1: past them
+        bcc     @kw
+        cmp     #TOKEN_LESS+1
+        bcs     @kw
+@no:    lda     #0
         rts
-@yes:   sec
-        rts
-@no:    clc
+@kw:    lda     #LS_KW
         rts
 
 .endif
@@ -2108,8 +2432,8 @@ kbuf_fits:
 ; the BCC below and dialect 5's BCS read it (AND, TAX, LDY keep C).
 ; LIST walks hundreds of table bytes per keyword (about a third of
 ; LIST's time), so the walk counts in Y from INDEX = the list less 1,
-; 13 cycles a byte, and adds Y to INDEX once at the end. Dialect 5 starts
-; a syntax word's walk (THEN, TO, = ...) at the first of them
+; 13 cycles a byte, and adds Y to INDEX once at the end. A syntax
+; word's walk (THEN, TO, = ...) starts at the first of them
 ; (SYNTAX_NAME_TABLE, macros.s), past the statements.
 ; ----------------------------------------------------------------------------
 token_name:
@@ -2123,7 +2447,6 @@ token_name:
         sty     INDEX+1
         ldy     #0
         and     #$7F                    ; its place in the list
-.if DIALECT = 5
         bcs     :+                      ; a function (C as given)
         cmp     #NUM_TOKENS
         bcc     :+                      ; a statement
@@ -2133,7 +2456,6 @@ token_name:
         ldx     #>(SYNTAX_NAME_TABLE-1)
         stx     INDEX+1
 :
-.endif
         tax                             ; Z: the first name
         beq     @add
 @skip:  iny

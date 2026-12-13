@@ -49,7 +49,7 @@
         keyword_rts "PRINT", PRINT, TOKEN_PRINT
         keyword_rts "LIST", LIST, TOKEN_LIST
         keyword_rts "CLEAR", CLEAR
-        keyword_rts "OPEN", OPEN
+        keyword_rts "OPEN", OPEN, TOKEN_OPEN
         keyword_rts "CLOSE", CLOSE
         keyword_rts "GET", GET
         keyword_rts "NEW", NEW
@@ -59,12 +59,12 @@
         keyword_rts "LINE", LINE
         keyword_rts "RESET", RESET
         keyword_rts "WRITE", WRITE
-        keyword_rts "FIELD", FIELD
+        keyword_rts "FIELD", FIELD, TOKEN_FIELD
         keyword_rts "LSET", LSET
         keyword_rts "RSET", RSET
         keyword_rts "PUT", PUT
         keyword_rts "KILL", KILL
-        keyword_rts "NAME", NAME
+        keyword_rts "NAME", NAME, TOKEN_NAME
         keyword_rts "FILES", FILES
         keyword_rts "CHDIR", CHDIR
         keyword_rts "MKDIR", MKDIR

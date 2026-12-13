@@ -114,12 +114,15 @@ FORPNT:        .res 2
 CPRTYP:        .res 1
 ; TEMP3: a union. FNCNAM: FN's value pointer (misc2.s) and GARBAG's
 ; highest-string pointer (string.s); TOKBASE: the tokenizer's keyword
-; name (program.s). FN and GARBAG run inside FRMEVL; the tokenizer
-; (PARSE_INPUT_LINE) and LIST run none of them, and LIST's numbers go
-; through FOUT and FIN, which touch neither.
+; name (program.s); lst_ta: dialect 5's LIST, the class of the item
+; before (program.s lst_sp). FN and GARBAG run inside FRMEVL; the
+; tokenizer (PARSE_INPUT_LINE) and LIST run none of them, and LIST's
+; numbers go through FOUT and FIN, which touch neither. LIST never runs
+; inside the tokenizer (kbuf_fits lists the line once it is crunched).
 FNCNAM:
 TEMP3:         .res 2
 TOKBASE      = TEMP3
+lst_ta       = TEMP3
 DSCPTR:        .res 2
 ; DSCLEN: GARBAG's step between descriptors (3, or a variable's size).
 ; It was 2 bytes, the second the JMPADRS trampoline's opcode: dead since
