@@ -9,10 +9,8 @@ Ok
 40 PRINT "ROLL";INT(6*RND(1)+1)
 Ok
 Ok
- .4173352  .3116351 
-Ok
  1 RED      3 
  2 GREEN    5 
  3 BLUE     4 
-ROLL 1 
+ROLL 4 
 Ok

@@ -12,7 +12,8 @@ Key changes and notes:
   RENUM, DELETE, MERGE and CONT are statements, as in GW-BASIC.
   Keywords and variable names may be entered in lower case.
   NEW DIALECT <label> switches dialect: 4S, 4D, 5S or 5D.
-  RND is seeded with hardware entropy at cold-start.
+  RND is seeded with hardware entropy once, at cold-start; RUN does
+  not set it back. RND(-n) starts a repeatable sequence.
 
 Launch arguments:
   -d<label>  start in dialect <label> (default 5S)

@@ -69,17 +69,21 @@ COLD_START:
         jsr ria_attr_set
 
         ; Seed RND from the OS (RIA_ATTR_LRAND, 31 random bits), so a
-        ; program that never seeds does not repeat (rnd.s).
+        ; program that never seeds does not repeat (rnd.s). This is the
+        ; only seeding: nothing sets RND back after start-up (decision
+        ; "RND seeding is once, at start-up"), and WARM_START keeps it.
         lda #RIA_ATTR_LRAND
         sta RIA_A
         lda #RIA_OP_ATTR_GET
         sta RIA_OP
         jsr RIA_SPIN
 .if DIALECT = 5
-        ; The top two bytes of RND's start value, which CLEARC (from
-        ; SCRTCH) puts in RNDSEED.
-        sta rnd_start
-        stx rnd_start+1
+        ; All of X, GW-BASIC's 24-bit state (rnd.s): any value is one of
+        ; its states, so no step is needed. The low 24 of the 31 bits.
+        sta RNDSEED
+        stx RNDSEED+1
+        lda RIA_SREG
+        sta RNDSEED+2
 .else
         ; RNDSEED is 4 bytes of FP: exponent + 3-byte mantissa. Set
         ; exponent $80 for a well-formed value; the RND step below

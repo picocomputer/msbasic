@@ -80,17 +80,15 @@ X=RND(-1)
 780 DATA "MATRIMONIAL","PARASYMPATHOMIMETIC","THIGMOTROPISM"
 990 PRINT "BYE NOW"
 999 END
-#! only 4 RUN
-#! only 5 PRINT RND(-16300056);RND
-#! only 5 GOTO 10
+RUN
 #! only 4 E
-#! only 5 F
+#! only 5 L
 SEQUENCE
 Z
 #! only 4 E
-#! only 5 F
-#! only 4 A
 #! only 5 L
+#! only 4 A
+#! only 5 E
 #! only 4 EACH
-#! only 5 FLY
+#! only 5 SLEEPER
 NO

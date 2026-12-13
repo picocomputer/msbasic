@@ -55,17 +55,16 @@ X=RND(-1)
 600 PRINT " YOUR SCORE FOR THIS ROUND WAS ";S;" POINTS."
 610 INPUT " CARE TO TRY AGAIN";A$
 620 IF LEFT$(A$,1)="Y" THEN PRINT:GOTO 150
-#! only 4 RUN
-#! only 5 PRINT RND(-16300056);RND
-#! only 5 GOTO 50
+RUN
 4
 1
-5
+#! only 4 5
 9
-13
+#! only 4 13
 20
 28
 32
+#! only 5 3
 0
 1,1
 2,2

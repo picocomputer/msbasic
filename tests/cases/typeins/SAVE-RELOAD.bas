@@ -9,6 +9,4 @@ LIST
 LOAD "TYPEIN.BAS"
 LIST
 X=RND(-1)
-#! only 4 RUN
-#! only 5 PRINT RND(-16300056);RND
-#! only 5 GOTO 10
+RUN

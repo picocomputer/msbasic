@@ -99,11 +99,11 @@ X=RND(-1)
 1030 IF A$="YES" THEN 110
 1040 PRINT"O.K., HOPE YOU HAD FUN!"
 1050 END
-#! only 4 RUN
-#! only 5 PRINT RND(-16300056);RND
-#! only 5 GOTO 10
+RUN
 0
 150
 50
-150
+#! only 4 150
+#! only 5 0
+#! only 5 150
 NO
