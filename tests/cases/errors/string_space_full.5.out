@@ -1,0 +1,22 @@
+Ok
+Ok
+Ok
+Ok
+Out of memory in 10
+Ok
+ 5 -1.5 -1 
+Ok
+5 N$="FULL.BAS"
+10 DIM Q(INT((FRE(0)-12)/4)):A$="":A$=STRING$(20,"X")
+Ok
+Ok
+Out of string space
+Ok
+Ok
+ROOM AGAIN
+Ok
+Ok
+Ok
+5 N$="FULL.BAS"
+10 DIM Q(INT((FRE(0)-12)/4)):A$="":A$=STRING$(20,"X")
+Ok

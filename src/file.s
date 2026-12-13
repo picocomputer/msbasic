@@ -74,7 +74,6 @@ o5_fzero_n      = (f_la - f_reclo) / (F_MAX+1) + 1
 f_in:           .byte 0                 ; the file INPUT # reads: a subscript
                                         ; may call EOF, which moves f_cur
 f_rnd:          .byte 0                 ; the file of FIELD, GET or PUT
-f_cap:          .byte 0                 ; most bytes the item may have
 f_err:          .byte 0                 ; a close failed, not yet raised:
 f_errno:        .res 2                  ;  its RIA_ERRNO (close_raise)
 clr_keep:       .byte 0                 ; CLEARC keeps a close error (edit)
@@ -731,11 +730,7 @@ LINE:
         bne     :+                      ; Ctrl-C: Break, CONT asks again
         sec
         jmp     CONTROL_C_TYPED
-:       stz     CHARAC
-        stz     ENDCHR
-        lda     #<INBUF
-        ldy     #>INBUF
-        jsr     STRLT2                  ; copies the line out of INBUF
+:       jsr     inbuf_str
         pla
         bit     lin_semi
         bpl     :+
@@ -743,6 +738,17 @@ LINE:
         adc     FAC
         sta     POSX
 :       jmp     PUTSTR
+
+; inbuf_str — the text in INBUF, to its 0, made a new string (STRLT2
+; copies a buffer's text into string space; Out of string space when it
+; does not fit): a temporary, its descriptor's address in FAC_LAST-1.
+; LINE INPUT's line, and INPUT #'s and LINE INPUT #'s string items.
+inbuf_str:
+        stz     CHARAC
+        stz     ENDCHR
+        lda     #<INBUF
+        ldy     #>INBUF
+        jmp     STRLT2
 
 ; inlin_nl — INLIN with the line editor's newline suppressed when
 ; lin_semi says so (INPUT; and LINE INPUT;), then turned back on.
@@ -866,34 +872,24 @@ in_line:
         bra     in_end
 
 ; ------------------------------------------------------------
-; scratch_setup — the item is read into the free memory between the
-; arrays and the strings: DEST = STREND, f_cap = room for up to 255
-; bytes and the 0 after them. Nothing makes a variable or a string
-; while an item is read.
+; scratch_setup — the item is read into INBUF: DEST = INBUF, room for up
+; to 255 bytes and the 0 after them. INBUF holds no line now: INPUT #
+; and LINE INPUT # are statements, and no statement runs while a line
+; read into INBUF is still wanted (zeropage.s, INBUF's users). A
+; number's text then takes no string space at all, and a string only
+; its own length, when in_assign makes it: a string that does not fit
+; is "Out of string space" there, never a line cut short.
 ; ------------------------------------------------------------
 scratch_setup:
         stz     f_cnt
-        lda     STREND
+        lda     #<INBUF
         sta     DEST
-        lda     STREND+1
+        lda     #>INBUF
         sta     DEST+1
-        lda     #<256
-        ldy     #>256
-        jsr     o5_room                 ; X = the free bytes' low byte
-        bcs     @full
-        cpx     #2
-        bcs     :+
-        ldx     #ERR_STRSPACE
-        jmp     ERROR
-:       dex
-        txa
-        bra     @cap
-@full:  lda     #255
-@cap:   sta     f_cap
         rts
 
 ; put — add A to the item (a 0 byte is dropped, as GW-BASIC does).
-; C=1 when the item is full.
+; C=1 when the item is full: 255 bytes, INBUF less the 0 after them.
 put:
         ora     #0
         beq     @nul
@@ -901,7 +897,7 @@ put:
         sta     (DEST),y
         iny
         sty     f_cnt
-        cpy     f_cap
+        cpy     #255
         rts
 @nul:   clc
         rts
@@ -931,13 +927,8 @@ in_assign:
         jsr     POINT
         lda     VALTYP+1
         jmp     LET2
-@str:   lda     f_cnt                   ; a new string, then the item
-        jsr     STRSPA                  ; copied into it (PUTSTR would
-        ldx     DEST                    ; take a string below FRETOP as
-        ldy     DEST+1                  ; program text, and not copy it).
-        jsr     MOVSTR                  ; The copy runs down, so it may
-        jsr     PUTNEW                  ; overlap the item; GARBAG moves
-        jmp     PUTSTR                  ; nothing below FRETOP.
+@str:   jsr     inbuf_str               ; the item, a string in INBUF
+        jmp     PUTSTR
 
 ; ============================================================
 ; Byte input with look-ahead, for file f_cur.

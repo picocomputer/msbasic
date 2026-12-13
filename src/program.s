@@ -92,8 +92,8 @@ ERRESM:
 
 ERRFATAL:
         stz     ONEFLG
-        ldx     #TEMPST                 ; free the string temporaries: " ERROR"
-        stx     TEMPPT                  ; is printed with STROUT, which needs one
+        ldx     #TEMPST                 ; free the string temporaries the
+        stx     TEMPPT                  ; failed statement left
         jsr     err_clean
         jsr     CRDONZ                  ; (io_restore in err_clean put
                                         ; the terminal's column in POSX)

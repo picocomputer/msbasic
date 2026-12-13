@@ -32,19 +32,19 @@ print_dispatch:
         cmp #TOKEN_USING          ; PRINT USING (using.s) ends the PRINT
         jeq prinus
         jsr FRMEVL                ; evaluate expression
-        ldy #0                    ; a string: no columns after it
         bit VALTYP
-        bmi @item                 ; type bit 7 set → string
-        jsr FOUTV                 ; format number into string buffer
-        jsr STRLIT                ; load descriptor for FOUT result
+        bpl @num                  ; type bit 7 set → string
+        jsr FREFAC                ; A = length, INDEX = the bytes
+        ldy #0                    ; a string: no columns after it
+        bra @item
+@num:   jsr FOUTV                 ; format number into string buffer
+        jsr str_len               ; printed from FOUTBUF itself: no
+                                  ; string space (STROUT)
         ; A number always gets a space after it, even when a comma
         ; follows (GW-BASIC 3.23: "ABCDEFGHI";123,"X" puts X at column
         ; 29, not 15), and the space counts in the fit check.
         ldy #1
-@item:  phy
-        jsr FREFAC                ; A = length, INDEX = the bytes
-        ply
-        phy                       ; Y again, for after the item
+@item:  phy                       ; Y, for after the item
         jsr print_fit
         jsr strprt_a
         pla
@@ -317,13 +317,29 @@ msg_out:
         bcc STROUT
         iny
 ; ----------------------------------------------------------
-; STROUT(Y:A) — print null-terminated string at Y:A.
-; Goes through STRLIT/FREFAC so temporary BASIC strings get
-; freed correctly (matches upstream contract).
+; STROUT(Y:A) — print the text at Y:A, up to a 0 or a quote (STRLIT's
+; ends), straight from where it lies: nothing goes into string space,
+; so a message or a number (FOUTBUF) prints with string space full,
+; and the " in N" of an Out of string space error can't raise it
+; again. Y = the length, X = 0, Z=1 on return (strprt_a's).
 ; ----------------------------------------------------------
 STROUT:
-        jsr STRLIT
-        ; falls into STRPRT
+        jsr str_len
+        bra strprt_a
+
+; str_len — INDEX = Y:A, A = the length of the text there, up to a 0
+; or a quote.
+str_len:
+        sta INDEX
+        sty INDEX+1
+        ldy #$FF
+:       iny
+        lda (INDEX),y
+        beq :+
+        cmp #'"'
+        bne :-
+:       tya
+        rts
 
 ; ----------------------------------------------------------
 ; STRPRT — print BASIC string (descriptor in FAC).

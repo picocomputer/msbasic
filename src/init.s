@@ -116,18 +116,18 @@ COLD_START:
 
         ; The banner: what this is, which build, which dialect, and the
         ; memory free.
-        ; init_puts, not STROUT: these texts lie where KBUF will be, and
-        ; STROUT would copy them into string space, which starts just
-        ; below KBUF, over this code. Nothing here may take string space.
+        ; STROUT prints them where they lie (over where KBUF will be):
+        ; nothing here may take string space, which starts just below
+        ; KBUF, over this code, and STROUT takes none.
         lda #<QT_BANNER
         ldy #>QT_BANNER
-        jsr init_puts
+        jsr STROUT
         lda #<dialect_self
         ldy #>dialect_self
-        jsr init_puts
+        jsr STROUT
         lda #<QT_BANNER_END
         ldy #>QT_BANNER_END
-        jsr init_puts
+        jsr STROUT
 
         lda #>(MEMTOP - __TXTTAB_START__ - 3)
         sta FAC+1
@@ -137,11 +137,11 @@ COLD_START:
         sec
         jsr FLOAT2
         ldy #$00
-        jsr FOUT1                 ; no STROUT: it would copy FOUTBUF into
-        jsr init_puts             ; string space, over this code
+        jsr FOUT1
+        jsr STROUT
         lda #<QT_BYTES_FREE
         ldy #>QT_BYTES_FREE
-        jsr init_puts
+        jsr STROUT
 
         ; Started by a switch: NEW DIALECT starts empty, and a LOAD or RUN
         ; that met another dialect's line goes on reading its file here.
@@ -294,19 +294,6 @@ COLD_START:
         lda DEST+1                ; no autorun asset is not an error
         beq @argv_skip_load
         jmp os_error              ; the file named to run won't open
-
-; init_puts — print the text at (A,Y), ended by a NUL, with no string
-; descriptor.
-init_puts:
-        sta INDEX
-        sty INDEX+1
-        ldy #0
-:       lda (INDEX),y
-        beq :+
-        jsr OUTDO
-        iny
-        bne :-
-:       rts
 
 QT_AUTORUN:
         .byte   "ROM:AUTORUN.BAS", 0
