@@ -58,20 +58,21 @@ WARM_START:
 ; ------------------------------------------------------------
 ; prog_flush — decision 51: when a program ends, the keys typed while
 ;   it ran are dropped before the editor reads its next line, in both
-;   dialects. The callers are the ends: END and STOP (END2), running
-;   off the end (PRGEND), an error (ERRFATAL), and the statements that
-;   end a program and go back to the editor (prog_stop: LIST, RENUM,
-;   SAVE ,A, AUTO, MERGE; DELETE; LOAD without ,R). Each flushes before
-;   anything is printed, so a prompt is never shown with old keys still
-;   queued behind it. A typed line (CURLIN 65535) drops nothing, so a
-;   program pasted in, line by line, goes in as before.
-;   A Ctrl-C does not come here: tty_drain drops the keys typed before
-;   it and keeps those typed after it (decision 135).
+;   dialects. The callers are the ends: L2701 (flow1.s: END, STOP,
+;   running off the end, and every Break: Ctrl-C, INPUT's Ctrl-C, the
+;   LIST pager's Q), an error (ERRFATAL), and the statements that end a
+;   program and go back to the editor (prog_stop: LIST, RENUM, SAVE ,A,
+;   AUTO, MERGE; DELETE; LOAD without ,R). Each flushes before anything
+;   is printed, so a prompt is never shown with old keys still queued
+;   behind it. A Ctrl-C is one more way back: its own $03, queued in
+;   tty: with the keys, goes with them. A typed line (CURLIN 65535)
+;   drops nothing, so a program pasted in, line by line, goes in as
+;   before.
 ;   It lives here, below the interpreter, because the image is placed by
 ;   its top: code added low moves none of the busy code above it.
 ; tty_flush — the same with no check: the caller knows a program line
 ;   ran. Reads tty: until a read finds nothing.
-;   Both: A, X, Y changed; C changed too (END2 keeps it round the
+;   Both: A, X, Y changed; C changed too (L2701 keeps it round the
 ;   call). Flags: the loop reads o6_readx's CMP #1.
 ; ------------------------------------------------------------
 prog_flush:

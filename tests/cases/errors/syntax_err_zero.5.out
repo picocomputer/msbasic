@@ -1,14 +1,14 @@
 Syntax error in 20
 Ok
- 0  20 
+ 2  20 
 Ok
 Syntax error
 Ok
- 0  65535 
+ 2  65535 
 Ok
 Syntax error
 Ok
- 0  65535 
+ 2  65535 
 Ok
 Illegal function call
 Ok

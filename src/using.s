@@ -20,8 +20,8 @@
 ; line unless the list ended with ";" or ",".
 ;
 ; String fields: ! (the first character), \ n spaces \ (2+n characters),
-; and in dialect 5 & (the whole string; BASIC-80 5.0). A number there is
-; Type mismatch.
+; and & (the whole string; BASIC-80 5.0). A number there is Type
+; mismatch.
 ; Numeric fields: # digit places, one . anywhere, ** (asterisk fill, two
 ; places), $$ (a floating $, two places, one for the $), **$ (both, three
 ; places), commas left of the point (a place each; every three digits get
@@ -29,8 +29,7 @@
 ; E+nn. More than 24 places with the point is Illegal function call; a
 ; string there is Type mismatch. A number too big for its field is
 ; printed whole after a %.
-; In dialect 5, _ prints the next character as it is (BASIC-80 5.0). In
-; dialect 4, & and _ are ordinary characters (decision "USING ! \ \ &").
+; _ prints the next character as it is (BASIC-80 5.0).
 ;
 ; Numbers show at most PRINT's digits, 7 for a single and 16 for a
 ; double (the D builds; D in place of E), as GW-BASIC has them (decision
@@ -95,20 +94,16 @@ pu_scan:
         jeq     @bang
         cmp     #'#'
         beq     @hash
-.if DIALECT = 5
         cmp     #'&'
         jeq     @amp
-.endif
         ldx     pu_cnt
         jeq     @last
         cmp     #'+'
         jeq     @plusc
         cmp     #'.'
         beq     @dot
-.if DIALECT = 5
         cmp     #'_'
         jeq     @under
-.endif
         cmp     #'\'
         jeq     @bslash
         sta     pu_ch           ; $$ or ** (**$)?
@@ -164,13 +159,11 @@ pu_scan:
 @plusc: jsr     pu_flush        ; another + before: that one prints
         dec     pu_plus
         jmp     @disp
-.if DIALECT = 5
 @under: jsr     pu_getc         ; _x: x as it is
         jsr     pu_lit
         jmp     pu_scan
 @amp:   lda     #0
         bra     @strf
-.endif
 @bang:  lda     #1
         bra     @strf
 @bslash:

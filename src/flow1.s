@@ -291,10 +291,8 @@ PRGEND:
                                 ; resumes at
         bit     ONEFLG
         bmi     @noresume
-@end:
-        jsr     tty_flush       ; a program's keys go (decision 51)
         lda     TXTPTR          ; CONT here ends again (GW-BASIC's
-        ldy     TXTPTR+1        ; ENDCON)
+        ldy     TXTPTR+1        ; ENDCON); L2701 drops the program's keys
         jsr     o6_old
 @done:
         clc
@@ -345,11 +343,7 @@ END:
         clc
 END2:
         bne     RET1
-        php                     ; C: "in n" wanted (STOP), or not (END)
-        jsr     prog_flush      ; a program's keys go (decision 51)
-        plp
-; break_to_stop (a Ctrl-C) comes in here with C=1, past the flush: the
-; keys typed after a Ctrl-C stay (decision 135).
+; break_to_stop (a Ctrl-C) comes in here too, with C=1.
 brk_end:
         ldx     #TEMPST         ; STOP, END and Ctrl-C free the string
         stx     TEMPPT          ; temporaries (GW-BASIC's CONSTP,
@@ -362,8 +356,7 @@ brk_end:
 ; Ctrl-C at INPUT's prompt (C=1): CONT runs the INPUT again.
 ; Flags: C here (from STOP, END or CONTROL_C_TYPED's callers) is not
 ; touched on the way to L2701's PHP, which keeps it as "in n wanted":
-; nothing between may change C (o6_old does not; END2's PHP/PLP keeps
-; it round prog_flush).
+; nothing between may change C (o6_old does not).
 CONTROL_C_TYPED:
         lda     SAVTXT
         ldy     SAVTXT+1
@@ -375,10 +368,17 @@ L26F0:
 END4:
         pla
         pla
+; Every way back to the prompt from a program but an error (ERRFATAL)
+; and the statements that end it (prog_stop) comes here: the program's
+; end, END, STOP and every Break (Ctrl-C, the LIST pager's Q). prog_flush
+; drops the keys typed while the program ran, a Ctrl-C's own $03 with
+; them (decision 51); a typed line (CURLIN 65535) drops none. CURLIN is
+; still the program's line here. PHP/PLP keep C round it.
 L2701:
         ldx     #$00
         stx     Z14
         php                     ; C: "in n" wanted
+        jsr     prog_flush
         jsr     CRDONZ          ; Break starts a new line only if needed
         plp
         lda     #<QT_BREAK

@@ -717,11 +717,7 @@ RENUM:
         jsr     ren_step
 @nexth: jsr     ren_next
         bra     @hdr
-@done:
-.if DIALECT = 4
-        stz     OLDTEXT+1               ; Altair: no CONT after a change
-.endif
-        jmp     list_stop               ; from a program it ends
+@done:  jmp     list_stop               ; from a program it ends
 
 ; ren_lc_line — ren_next_lc is to look at a new line: no words before.
 ren_lc_line:

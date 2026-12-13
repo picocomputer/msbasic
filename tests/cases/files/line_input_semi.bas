@@ -1,18 +1,18 @@
 10 LINE INPUT;"SEMI> ";C$:PRINT "<POS";POS(0);">"
 20 PRINT "[";C$;"]"
 RUN
-#! ahead 5
+#! ahead
 xyz
 10 LINE INPUT "COMMA",D$:PRINT "[";D$;"]"
 RUN
-#! ahead 5
+#! ahead
 d
 10 LINE INPUT "SEMI";D$:PRINT "[";D$;"]"
 RUN
 #! ahead
 e
 LINE INPUT;A$
-#! ahead 5
+#! ahead
 f
 PRINT "[";A$;"]"
 LIST

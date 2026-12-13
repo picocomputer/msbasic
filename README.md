@@ -92,9 +92,7 @@ prompt. Typing the number of a line that does not exist is "Undefined
 line number". Only errors BASIC can raise have words; `ERROR n` for any
 other number prints "Unprintable error". `RESUME` outside a handler
 first turns the trap off, as GW-BASIC 3.23 does, so its "RESUME without
-error" is never trapped and later errors are not either. In dialect 5 an
-untrapped Syntax error (`ERROR 2` too) leaves `ERR` 0 once it is
-reported, as GW-BASIC 3.23 does; `ERL` keeps its line.
+error" is never trapped and later errors are not either.
 
 In dialect 5, as in GW-BASIC, division by zero and overflow are trapped
 when `ON ERROR` is set; otherwise BASIC prints the message, uses the
@@ -109,9 +107,7 @@ integer `FOR` variable's limit and step, `CHR$`, `MID$` and the like,
 file numbers, `POKE`, `PEEK` and `WAIT`), dialect 4 drops the fraction downwards, as
 `INT` does (Altair BASIC: `CINT(X)=INT(X)`), and dialect 5 rounds half
 away from zero, as GW-BASIC does (`A%=2.5` is 3). Outside -32768 to
-32767 an assignment or `CINT` is "Overflow" in both; dialect 5 gives
-"Overflow" there everywhere, dialect 4 "Illegal function call" where the
-Altair manual says so. `MKI$` and an `OPEN` record length round in
+32767 is "Overflow" in both dialects, everywhere. `MKI$` and an `OPEN` record length round in
 both dialects, as file I/O is the same in both. `POKE`, `PEEK` and
 `WAIT` take a negative address as 65536 plus it.
 
@@ -508,9 +504,8 @@ does not.
 `PRINT USING f$;list` (and `PRINT #n, USING`) has the Altair 4.x
 fields in both dialects: `!` and `\ \` for strings; `#`, `.`, a leading
 `+` or a trailing `+` or `-`, `**`, `$$`, `**$`, `,` and `^^^^` for
-numbers; `%` before a number too wide for its field. Dialect 5 adds
-BASIC-80 5.0's `&` (the whole string) and `_` (the next character as it
-is); in dialect 4 those are ordinary characters. A field shows at most
+numbers; `%` before a number too wide for its field; and BASIC-80 5.0's
+`&` (the whole string) and `_` (the next character as it is). A field shows at most
 the digits `PRINT` shows, 7 for a single and 16 for a double, rounded
 once from the number's exact value where the field ends (or at the 7th
 or 16th digit); places past them are 0. Numbers are laid
@@ -557,9 +552,9 @@ the dialect's `CINT` does: 2.7 is 2 in dialect 4 and 3 in dialect 5.
 `INPUT [;]["prompt"{;|,}] variables` has BASIC-80 5.0's forms in both
 dialects: a `;` after the prompt prints `? ` after it, a `,` prints
 nothing, and a `;` straight after `INPUT` leaves the cursor on the line
-after Enter. `LINE INPUT;` and a comma after `LINE INPUT`'s prompt are
-dialect 5's (BASIC-80 5.0, GW-BASIC); dialect 4 has `LINE INPUT
-["prompt";] v$`, as the Altair manual does.
+after Enter. `LINE INPUT [;]["prompt"{;|,}] v$` has the same forms in
+both dialects (BASIC-80 5.0, GW-BASIC), and prints no `? ` after
+either.
 
 ## File I/O
 
@@ -578,7 +573,7 @@ PRINT #n, list                          : as PRINT, with the file's own column
 WRITE [#n,] list                        : commas, strings in quotes; dialect 4
                                           has WRITE # only
 INPUT #n, variables                     : items as GW-BASIC reads them
-LINE INPUT [;]["prompt";] v$            : a whole line from the keyboard
+LINE INPUT [;]["prompt"{;|,}] v$        : a whole line from the keyboard
 LINE INPUT #n, v$                       : a whole line from a file
 EOF(n)  LOC(n)  LOF(n)
 FIELD [#]n, width AS v$ [, width AS v$ ...]
@@ -737,8 +732,8 @@ statement in file".
 GW-BASIC 3.23: they can follow other statements on a typed line, and a
 program can use them. In a program, `AUTO`, `RENUM`, `DELETE` and
 `MERGE` end it, and `CONT` can't continue after them; `CONT` goes on
-where the last `STOP`, `END` or `CTRL-C` left off ("Can't continue"
-when nothing stopped since `RUN`). Their names are keywords, so
+where the last `STOP`, `END`, `CTRL-C` or error left off ("Can't
+continue" when nothing stopped since `RUN`). Their names are keywords, so
 `RENUMBER=5` is `RENUM` and `BER=5`.
 
  - `AUTO [line][,[increment]]` numbers the lines as they are typed, from
@@ -779,9 +774,8 @@ when nothing stopped since `RUN`). Their names are keywords, so
    last line typed or listed, or where an error stopped the program.
  - `CONT` goes on after `STOP`, `END` or `CTRL-C`. An error in a direct
    statement during the break does not stop it, and `FOR` and `GOSUB`
-   survive any error. After an error in a program line, dialect 4 says
-   "Can't continue" (Altair BASIC); dialect 5 runs the failed statement
-   again (GW-BASIC).
+   survive any error. After an error in a program line, `CONT` runs the
+   failed statement again (GW-BASIC).
  - `LIST n` lists line n alone, line 0 too.
  - `LIST` goes back to the prompt when it is done, as GW-BASIC and the
    6502 releases do: the rest of its line does not run, and from a
@@ -792,9 +786,9 @@ when nothing stopped since `RUN`). Their names are keywords, so
 
 `DELETE` and `MERGE` clear the variables, as entering a line does.
 `RENUM` keeps them, and open files, `FOR` and `GOSUB`, the `READ` place
-and `ON ERROR`, as GW-BASIC's does. After `RENUM`, `CONT` goes on
-in dialect 5 (GW-BASIC) and is "Can't continue" in dialect 4 (the Altair
-manual: no `CONT` after the program is changed).
+and `ON ERROR`, as GW-BASIC's does. After a typed `RENUM`, `CONT` goes
+on (GW-BASIC), though the line number it keeps for messages is the old
+one.
 
 ## Line length
 
@@ -822,16 +816,18 @@ end of the file: reading stops there and anything after it is ignored.
 
 ## Editor and runtime conveniences
 
- - When a program ends (at its last line, `END`, `STOP`, an error, or a
-   statement that ends it, such as `LIST`, `DELETE` or `LOAD`), the keys
+ - When a program ends (at its last line, `END`, `STOP`, `CTRL-C`, an
+   error, or a statement that ends it, such as `LIST`, `DELETE` or
+   `LOAD`), the keys
    typed while it ran and not read by it are dropped, so they never turn
    into lines at the prompt. Lines typed at the prompt drop nothing, so a
    program pasted in goes in whole, and so do lines typed while a typed
    line (not a program) runs. But a `RUN` inside the paste (or in text
    piped in) is a program that ends: the lines after it are dropped.
- - `CTRL-C` interrupts a running program or `LIST`. Keys typed before it
-   while the program ran are dropped, as GW-BASIC does; keys typed after it
-   are kept. A long `LIST` stops
+ - `CTRL-C` interrupts a running program or `LIST`. A program it stops
+   drops its keys as above, those typed after the `CTRL-C` too. At the
+   prompt, `CTRL-C` gives a fresh line and keeps what is typed after it.
+   A long `LIST` stops
    at `--MORE--` each screenful; any key goes on, `Q` or `CTRL-C` stops.
  - Type a line number then press `TAB` to recall that line into the editor for in-place editing.
  - Keywords and variable names may be entered in lower case; they are normalized for tokenization and listing.
