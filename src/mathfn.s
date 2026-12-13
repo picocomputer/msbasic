@@ -90,7 +90,8 @@ trig_cc = trig_p+TRIG_P                 ; the multiplicand (the constant)
 trig_m  = trig_cc+TRIG_C                ; the multiplier (the mantissa)
 trig_add = trig_m+TRIG_N                ; A
 trig_q  = trig_add+1                    ; the quarter
-trig_t  = trig_add+2                    ; trig_mul's bits to go
+trig_t  = trig_add+2                    ; trig_mul's bits to go; then
+                                        ; (S builds) trig_sc's choice
 trig_t4 = trig_p                        ; trig_sc's number, after trig_fac
                                         ; (S builds)
 ; LOG's and EXP's
@@ -329,7 +330,8 @@ o2_z4:  ldx     #3
 ; coefficients, packed, highest power first. Horner's way; for singles
 ; the sums and products keep their 8 bits more all the way (only X, X^2
 ; and the coefficients are rounded, being in memory), as the Microsoft
-; 6502 source's SERMAIN.
+; 6502 source's SERMAIN. Both leave poly_w holding P's X, packed (X^2
+; for g_polyodd): the S builds' TAN (trig.s trig_sc) reads it there.
 ; ----------------------------------------------------------------------------
 g_polyodd:
         sta     STRNG2

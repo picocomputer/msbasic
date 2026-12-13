@@ -15,11 +15,12 @@ SIN_COS_TAN_ATN:
 ;
 ; Then SIN(2*PI*F). S builds (decision "Maths libraries", batch G: the
 ; S builds are for speed, within about 2 steps): a single's series at
-; single size (trig_sc), TAN = SIN/COS. D builds (decision "S dialect for
-; speed, D dialect for accuracy": no D result less accurate than at
-; 94fcc9f): a single is worked out as a double and rounded once to a
-; single (trig_dbl); a double rounds F and each step of the series (a
-; minimax POLY_SIN_D; below 2^-30 F is just times 2*PI), TAN = SIN/COS.
+; single size (trig_sc), TAN with a series of its own. D builds
+; (decision "S dialect for speed, D dialect for accuracy": no D result
+; less accurate than at 94fcc9f): a single is worked out as a double
+; and rounded once to a single (trig_dbl); a double rounds F and each
+; step of the series (a minimax POLY_SIN_D; below 2^-30 F is just times
+; 2*PI), TAN = SIN/COS.
 ; SIN of X below 2^-12 (a double's 2^-27) is X. The numbers are in
 ; mathfn.s's g_ primitives (see there).
 ; ----------------------------------------------------------------------------
@@ -64,6 +65,16 @@ COS:
         lda     #$40            ; a quarter circle on
         bra     trig_sc
 
+.if .not DOUBLES
+; ----------------------------------------------------------------------------
+; "TAN" FUNCTION (S builds): SIN's way in with A = $80 for trig_sc, half
+; a circle on, TAN's period, so the same TAN (trig_sc tells TAN by it).
+; X below 2^-12 is X, as SIN: TAN(X)-X is under X^3/3, a third of a step.
+; ----------------------------------------------------------------------------
+TAN:    ldx     #$80
+        bra     sin_go
+.endif
+
 ; ----------------------------------------------------------------------------
 ; "SIN" FUNCTION
 ; ----------------------------------------------------------------------------
@@ -72,27 +83,31 @@ SIN:
         jsr     trig_dbl
         lda     #$66            ; X below 2^-27 (or 0): X
 .else
-        lda     #$75            ; X below 2^-12 (or 0): X
+        ldx     #$00            ; trig_sc's A (kept in X to the txa)
+sin_go: lda     #$75            ; X below 2^-12 (or 0): X
 .endif
         cmp     FAC
         beq     :+
         bcs     @rts
 :       lda     FACSIGN
         pha
+.if DOUBLES
         lda     #$00
+.else
+        txa                     ; 0 SIN, $80 TAN
+.endif
         jsr     trig_sc
         pla
         bpl     @rts
         jmp     NEGOP           ; SIN(-X) = -SIN(X)
 @rts:   rts
 
+.if DOUBLES
 ; ----------------------------------------------------------------------------
-; "TAN" FUNCTION: SIN(X) / COS(X)
+; "TAN" FUNCTION (D builds): SIN(X) / COS(X)
 ; ----------------------------------------------------------------------------
 TAN:
-.if DOUBLES
         jsr     trig_dbl
-.endif
         ldx     #trig_x-o2_base
         jsr     o2_st
         jsr     SIN
@@ -104,34 +119,39 @@ TAN:
         ldx     #trig_s-o2_base
         jsr     o2_ldiv
         jmp     g_round
+.endif
 
 ; trig_sc — FAC = SIN(2*PI*(F + A/256)), F the fraction of |FAC| / (2*PI):
-; A = 0 for SIN, $40 (a quarter) for COS.
+; A = 0 for SIN, $40 (a quarter) for COS; in the S builds $80 for TAN,
+; FAC = TAN(2*PI*(F + 1/2)).
 .if .not DOUBLES
 ; A single (the S builds): folded again at 1/8, so the series run only
 ; to PI/4: F under 1/8, x = 2*PI*F and SIN(x) = x + x*u*Q(u); from 1/8,
 ; x = 2*PI*(1/4-F) and SIN = COS(x) = 1 + u*R(u); u = x^2. x is kept to
 ; 32 bits in FAC (2*PI in two parts) and only the small part is worked
 ; out from it rounded, so the big part is never rounded: SIN and COS
-; within about 1.2 steps, TAN about 2.
+; within about 1.2 steps. TAN (decision "Faster TAN in the S builds"):
+; the same x, TAN(x) = x + x*u*P(u)/Q(u) (POLY_TANP, POLY_TANQ), the
+; small part from x rounded as SIN's; from 1/8 (TAN(PI/2-x) =
+; 1/TAN(x)) one divide, made good to TAN(x)'s 32 bits by a Newton step:
+; TAN within about 1.2 steps. Quarters 1 and 3 negative. The fold leaves
+; 1/4-F 0 only for F = 0, never from a flip (the fraction is that of a
+; 120-bit product whose low bits are never all 0), so TAN never divides
+; by 0 here.
 trig_sc:
-        jsr     trig_reduce
-        lda     trig_p          ; from F = 1/8: COS's series on 1/4-F
-        and     #$60            ; (1/4 itself is $40)
-        sta     trig_add        ; (not 0: COS's series)
-        beq     :+
+        jsr     trig_reduce     ; (trig_add = A, kept: bit 7, TAN)
+        lda     trig_p          ; from F = 1/8: COS's series on 1/4-F,
+        and     #$60            ; TAN's 1/TAN (1/4 itself is $40). Kept
+        sta     trig_t          ; in trig_t, trig_mul's count till now
+        beq     :+              ; (not 0: COS's series, or 1/TAN)
         jsr     trig_flip
 :       lda     #$80            ; F made FAC
         sta     FAC
         jsr     trig_norm
         bcc     :+
-        lda     trig_add        ; it is 0: SIN's series, SIN 0
-        jeq     ZERO_FAC
-        lda     #<KS_ONE        ; COS's, COS 1
-        ldy     #>KS_ONE
-        jsr     g_ldf
-        bra     @sign
-:       jsr     trig_fac        ; F
+        stz     FAC             ; 0 (COS(0), or X from 2^56 up): x is
+:       jsr     trig_fac        ; 0, and the series give SIN 0, COS 1
+                                ; and TAN 0. F made FAC
         jsr     g_save          ; x = 2*PI*F, 32 bits: F*TRIG_2PILO,
         lda     #<TRIG_2PILO    ; then + F*TRIG_2PI
         ldy     #>TRIG_2PILO
@@ -146,19 +166,54 @@ trig_sc:
         jsr     g_mul
         ldx     #trig_t4-o2_base
         jsr     o2_ladd
-        lda     trig_add
+        bit     trig_add        ; TAN
+        bmi     @tan
+        lda     trig_t
         bne     @cos
         jsr     g_save          ; SIN(x) = x + x*u*Q(u): x*u*Q(u) from
         lda     #<POLY_SIN      ; x rounded, then x itself added
         ldy     #>POLY_SIN
         jsr     g_polyodd
-        ldx     #trig_t4-o2_base
+@add:   ldx     #trig_t4-o2_base
         jsr     o2_st
         jsr     g_restore
         ldx     #trig_t4-o2_base
         jsr     o2_ladd
-        jsr     g_round
+        lda     trig_t          ; TAN from 1/8: 1/TAN(x) (SIN comes
+        beq     @round          ; here only with trig_t 0)
+        jsr     g_save          ; T = TAN(x), 32 bits
+        ldk     KS_ONE          ; q = 1/T: FDIVX divides by FAC's 24
+        jsr     g_ldak          ; bits only, so q is within 2^-23,
+        jsr     g_div           ; then one Newton step, q + q*(1-T*q),
+        ldx     #trig_s-o2_base ; with T's 32 bits: under 2^-30
+        jsr     o2_st           ; q (rounded: exact from here)
+        jsr     g_restore
+        ldx     #trig_s-o2_base
+        jsr     o2_lmul         ; T*q
+        ldk     KS_MONE
+        jsr     g_addk          ; T*q-1, exact
+        ldx     #trig_s-o2_base
+        jsr     o2_lmul         ; -q*(1-T*q)
+        ldx     #trig_s-o2_base
+        jsr     o2_lsub         ; q + q*(1-T*q)
+@round: jsr     g_round
         bra     @sign
+@tan:   asl     trig_q          ; TAN's sign: quarters 1 and 3 (bit 6)
+        jsr     g_save          ; negative, made bit 7 for @sign. TAN(x)
+        lda     #<POLY_TANP     ; = x + x*u*P(u)/Q(u), as SIN's: N =
+        ldy     #>POLY_TANP     ; x*u*P(u) from x rounded
+        jsr     g_polyodd
+        ldx     #trig_s-o2_base
+        jsr     o2_st           ; N
+        lda     #<poly_w        ; u, g_sermain's X, still there
+        ldy     #>poly_w
+        jsr     g_ldf
+        lda     #<POLY_TANQ
+        ldy     #>POLY_TANQ
+        jsr     g_poly          ; Q(u), rounded
+        ldx     #trig_s-o2_base
+        jsr     o2_ldiv         ; N/Q
+        bra     @add
 @cos:   ldx     #trig_t4-o2_base ; COS(x) = 1 + u*R(u), u = x^2, x
         jsr     o2_st           ; rounded
         ldx     #trig_t4-o2_base
@@ -256,8 +311,8 @@ trig_reduce:
         dex
         bpl     :-
 @frac:  lda     trig_p          ; F + A/256, its quarter (bits 7 and 6)
-        clc
-        adc     trig_add
+        clc                     ; (trig_add kept: trig_sc reads A
+        adc     trig_add        ; there, S builds, $80 for TAN)
         sta     trig_q
         and     #$3F
         sta     trig_p
@@ -396,6 +451,19 @@ POLY_COS:
         .byte   $77,$B6,$03,$F9         ; -.001388668
         .byte   $7C,$2A,$AA,$9E         ; .04166662
         .byte   $80,$80,$00,$00         ; -.5
+        .byte   $81,$00,$00,$00         ; 1
+; TAN(x) = x + x*u*P(u)/Q(u), x up to PI/4: P/Q minimax for TAN's
+; relative error, each coefficient rounded in turn and the rest fitted
+; again; the error under 2^-31. (The tables end in 0 and 1.)
+POLY_TANP:
+        .byte   $03
+        .byte   $73,$8C,$91,$EF         ; -6.702902E-05
+        .byte   $77,$E5,$A3,$46         ; -.001751997
+        .byte   $7F,$2A,$AA,$AA         ; .3333333
+        .byte   $00,$00,$00,$00         ; 0
+POLY_TANQ:
+        .byte   $01
+        .byte   $7F,$CF,$7D,$D1         ; -.4052568
         .byte   $81,$00,$00,$00         ; 1
 TRIG_2PI:
         .byte   $83,$49,$0F,$DB         ; 6.283185 (2*PI)
