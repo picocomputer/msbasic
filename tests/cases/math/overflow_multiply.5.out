@@ -12,6 +12,10 @@ Ok
 Ok
  1.53E+38 
 Ok
+1*1E38 1E+38 
+Ok
+1E38*.5 5E+37 
+Ok
 SUM 1E+38 
 PRODUCT 1E+38 
 Ok
