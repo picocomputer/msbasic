@@ -608,11 +608,10 @@ o6_forlin:
         rts
 
 ; The start value, kept till the first pass; the FOR statement's end;
-; the line the look is in; the FORs it has open; for_first: bit 7 clear
-; while NEXT runs as FOR's first pass.
+; the line the look is in; the FORs it has open. for_first (bit 7 clear
+; while NEXT runs as FOR's first pass) is in zeropage.s.
 for_val:        .res    BYTES_FP
 for_end:        .res    2
 for_lin:        .res    2
 for_depth:      .res    1
-for_first:      .res    1
 .endif

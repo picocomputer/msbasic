@@ -23,10 +23,15 @@ COLD_START:
         bpl :-
 
         ; The zero-page variables that were 0 in the loaded image start
-        ; at 0, as they did there (zeropage.s); before ria_init_io,
-        ; which sets strtop.
+        ; at 0, as they did there, and so do buf_clr's in BUFFERS
+        ; (zeropage.s); before ria_init_io, which sets strtop and
+        ; tty_width.
         ldx #zp_clr_end-zp_clr
 :       stz zp_clr-1,x
+        dex
+        bne :-
+        ldx #buf_clr_end-buf_clr  ; and their colder fellows, moved out
+:       stz buf_clr-1,x           ; to BUFFERS
         dex
         bne :-
 

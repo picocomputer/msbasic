@@ -156,9 +156,7 @@ o3_iovf:                        ; Overflow (also array.s, float.s, string.s)
         ldx     #ERR_OVERFLOW
         jmp     ERROR
 
-.if DIALECT = 5
-next_txt:       .res    2       ; this NEXT's place
-.endif
+; next_txt, this NEXT's place, is in zeropage.s.
 
 ; ----------------------------------------------------------------------------
 ; EVALUATE EXPRESSION, MAKE SURE IT IS NUMERIC

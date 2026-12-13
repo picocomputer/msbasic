@@ -517,7 +517,8 @@ FMULX:
         jmp     o1_mtop         ; (FDIVX's end: a half or more is too big
                                 ; after all; div_ovf's FACSIGN = SGNCPR is
                                 ; what ADD_EXPONENTS left in it already)
-mul_top:        .byte   0       ; bit 7: FMULX took FAC's exponent one less
+; mul_top (zeropage.s; 0 at a cold start): bit 7, FMULX took FAC's
+; exponent one less.
 
 ; ----------------------------------------------------------------------------
 ; MULTIPLY ARG BY (A) INTO RESULT

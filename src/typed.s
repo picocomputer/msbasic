@@ -24,7 +24,7 @@ ren_mm:         .word   0       ; lines from this one are renumbered
 ; increment, which starts at 10 (owner decision: AUTO 100, with no AUTO
 ; before it counts by 10; GW-BASIC's AUTINC is not set before, GWDATA.ASM
 ; 1224-1226).
-; auto_on is in zero page (zeropage.s).
+; auto_on is in zeropage.s (BUFFERS, cleared at a cold start).
 auto_line:      .word   0
 auto_inc:       .word   10
 .endif
@@ -564,7 +564,8 @@ MERGE:
 ; ends, and CONT can't continue, as GW-BASIC 3.23.
 ; ------------------------------------------------------------
 ren_inc:        .word   0
-; ren_cur, ren_val and ren_new are in zeropage.s.
+; ren_cur, ren_val and ren_new are in zeropage.s (st_u, a union with
+; other statements' scratch).
 ren_lnum:       .word   0       ; the line it is in, as it was
 ren_p1:         .byte   0       ; ren_next_lc: the bytes before
 ren_p2:         .byte   0

@@ -68,7 +68,9 @@ o5_fzero_n      = (f_la - f_reclo) / (F_MAX+1) + 1
 
 ; f_cur, f_pos, f_save, f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok,
 ; rnd_cnt, rl_lo, rl_mid, rl_hi, rl_d, rl_p, rnd_rec, lset_len, strtop,
-; fs_num, fs_c and fs_dlen are in zeropage.s.
+; fs_num, fs_c and fs_dlen are in zeropage.s: in zero page but f_save
+; (BUFFERS). f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok, the rl_,
+; lset_len, fs_c and fs_dlen share st_u, the statements' union.
 f_in:           .byte 0                 ; the file INPUT # reads: a subscript
                                         ; may call EOF, which moves f_cur
 f_rnd:          .byte 0                 ; the file of FIELD, GET or PUT
@@ -239,10 +241,10 @@ open_go:
         lda     #FM_OUTPUT
 :       ora     mw_want
         sta     f_mode,x
-        lda     f_new_mode
-        cmp     #FM_RANDOM
-        jeq     rb_take
-        rts
+        lda     f_new_mode              ; ORDER: f_new_mode's and
+        cmp     #FM_RANDOM              ; f_new_len's last use; rb_take
+        jeq     rb_take                 ; writes rl_, the same bytes (st_u,
+        rts                             ; zeropage.s)
 
 open_flags:
         .byte   O_RDONLY                        ; FM_INPUT
@@ -359,6 +361,8 @@ o5x_as:
         jsr     match_word
         jcs     SYNERR
         rts
+; mw_tok is st_u+3 (zeropage.s), clear of st_u to st_u+2: OPEN's
+; f_new_mode and f_new_len live there across its calls.
 match_word:
         jsr     CHRGOT
         lda     TXTPTR
@@ -1460,8 +1464,8 @@ o5_room:
 ; record length, and the room freed at the top is its buffer, all
 ; zeros. rb_room has made sure the room is there.
 ; ------------------------------------------------------------
-rb_take:
-        ldx     f_cur
+rb_take:                                ; (rl_ share st_u with OPEN's
+        ldx     f_cur                   ; f_new_, dead by now: zeropage.s)
         lda     f_reclen,x
         sta     rl_p                    ; n
         lda     FRETOP                  ; strings in [FRETOP, strtop) move

@@ -7,11 +7,27 @@
 ; machine code to change (decision: this BASIC is not mixed with machine
 ; code), so what lives here is only what pays for itself.
 ;
-; A variable here costs 1 byte less per reference than one in plain RAM
-; (and a cycle less), so zero page holds the busiest variables; the
-; rarely used ones are in BUFFERS (the end of this file). The 5D build
-; fills zero page to the last byte, the others have room to spare:
-; before adding a variable here, move a colder one out.
+; A variable here costs 1 byte less per reference than one in plain RAM,
+; and a cycle less per plain access (lda, sta, inc, bit and the like;
+; an indexed load costs the same either way). So zero page holds what
+; the speed benchmark (/home/rumble/scratch/opt/speed) runs most, then
+; what the most instructions name; the rest is in BUFFERS (the end of
+; this file). In order of what it buys: the maths' work areas (FAC, ARG,
+; RESULT, DRES and the arithmetic's scratch); the interpreter's main
+; loop (TXTPTR in CHRGET, CURLIN, SAVTXT, SAVSTK), variable lookup
+; (VARNAM, VARPNT, VARTAB, ARYTAB, SUBFLG), FOR/NEXT and GOSUB (FORPNT,
+; next_txt, for_first), the expression evaluator (LASTOP, CPRTYP,
+; CPRMASK, ARGTYP); PRINT's and numout.s's busiest; then use count.
+;
+; One layout for every build (decision, batch G): the same variables
+; are here in 4S, 4D, 5S and 5D; one that only a build's own code has
+; (the D builds' DRES and o1_cur, the S builds' mul_top, dialect 5's
+; ovf_mode, next_txt and for_first) is only in that build. 5D fills zero
+; page to the last byte; the other builds have room left over, which
+; nothing takes. Before adding a variable here, move a colder one out
+; to BUFFERS (or share a union): what the benchmark never runs and few
+; instructions name (the error trap's line, file positions, the pager's
+; counters) is out there already.
 ;
 ; What must stay in zero page, whatever its use count:
 ; - anything used as a pointer, (zp),y or (zp): LINNUM, INDEX, DEST,
@@ -23,28 +39,13 @@
 ; - the string temporaries TEMPST and FN's fn_sdsc: a descriptor's address
 ;   is kept as one byte with a high byte of 0 (TEMPPT, LASTPT, FAC_LAST-1
 ;   with FAC_LAST = 0, FORPNT+1 = 0 in misc2.s FN).
+; A variable moved out must have no instruction in a mode only zero page
+; has ((zp),y, (zp), stx zp,y, sty zp,x): the assembler stops on one.
 ;
 ; The order matters in the blocks marked "IN THIS ORDER"; each says why.
 ; Elsewhere a variable may move freely. Several bytes have two or more
 ; users at different times (unions); each union says who and when.
 ; ----------------------------------------------------------------------------
-
-; zp_roomy: zero page in every build but 5D, which has no room left;
-; there they are in CODE, 0 in the image as they were.
-ZP_ROOMY = !(DIALECT = 5 && DOUBLES)
-.macro zp_roomy
-f_cnt:          .res    1       ; bytes in the item being read (file.s)
-f_new_len:      .res    2       ; OPEN's record length, as given
-rl_lo:          .res    2       ; rb_desc: strings in [rl_lo,
-rl_mid:         .res    2       ;  rl_mid) move by rl_d; those in
-rl_hi:          .res    2       ;  [rl_mid, rl_hi) are emptied
-rl_d:           .res    2
-pr_width:       .res    1       ; print.s
-pu_end:         .res    1       ; PRINT USING: bit 7, the list has ended
-pu_w:           .res    1       ; a string field's width (0: all)
-dot:            .res    2       ; the current line, "." (typed.s)
-ren_new:        .res    2       ; RENUM: what ren_val becomes
-.endmacro
 
 .zeropage
 
@@ -192,8 +193,6 @@ FACEXTENSION = STRNG1+1
 STRNG2:        .res 2
 fp_sticky:     .res 1   ; not 0: bits fell off below FACEXTENSION in the
                         ; arithmetic now under way (float.s, ROUND_FAC)
-pw_sp:         .res 1   ; X^Y: the SP OVERFLOW unwinds to (pw_arm, an
-                        ; overflow part-way is not the answer); 0 = not armed
 
 ARGTYP:        .res 1   ; the left operand's VALTYP, with ARG (eval.s)
 .if DOUBLES
@@ -203,6 +202,19 @@ fp_l:          .res 1   ; the mantissa bytes of the arithmetic under way:
                         ; 3 single, 7 double (double.s; every entry sets it)
 .endif
 
+; The interpreter's busiest, moved in from plain RAM (batch G).
+VARPNT:        .res 2   ; PTRGET: the variable found or made
+LASTOP:        .res 2   ; FRMEVL: the pending operator (eval.s)
+CPRMASK:       .res 1   ; the relation's mask (eval.s)
+trcflg:        .res 1   ; bit 7: TRON's trace is on
+.if DIALECT = 5
+next_txt:      .res 2   ; NEXT's place (eval.s; flow1.s FOR's first pass)
+.endif
+; PRINT's: the output's width (out_width) and the terminal's
+; (tty_width_get sets it at every start, cold or warm; print.s).
+pr_width:      .res 1
+tty_width:     .res 1
+
 tty_fd:        .res 1   ; fd for RP6502 tty: device
 out_fd:        .res 1   ; current output fd; tty_fd by default
 lsav_fd:       .res 1   ; SAVE/LOAD active fd
@@ -211,8 +223,6 @@ lsav_fd:       .res 1   ; SAVE/LOAD active fd
 getln_vec:     .res 2   ; GETLN indirection; CHRIN by default, swapped by LOAD
 chrout_vec:    .res 2   ; CHROUT dispatch target: chrout_fd (default), chrout_buf
                         ; (tab completion), or chrout_pager (LIST --More-- hook).
-more_rows_left:.res 1   ; LIST pager: rows of headroom before next --More--
-more_col:      .res 1   ; LIST pager: tracked column 0..more_width
 input_fin_sp:  .res 1   ; INPUT's SP while FIN parses a reply, so OVERFLOW
                         ; can unwind to ?REDO FROM START; 0 = not armed
 auto_run:      .res 1   ; cold-boot auto-load + RUN state machine
@@ -232,10 +242,8 @@ ONEFLG:        .res 1   ; bit 7 set while a trap's handler runs
 ERRNUM:        .res 1   ; ERR
 ERRLIN:        .res 2   ; ERL; $FFFF for a direct statement
 fn_p:          .res 2   ; FN calls (misc2.s): the definition's text,
-fn_n:          .res 1   ; the arguments counted,
 fn_cur:        .res 1   ; the running call's parameters: how many
-FNSTK:         .res 1   ; every FN entry on the stack, linked, newest
-                        ; first, 0 = none: GARBAG's roots
+more_rows_left:.res 1   ; LIST pager: rows of headroom before next --More--
 ; fn_sdsc: a string argument's descriptor, made its own. Must stay in
 ; zero page: misc2.s points FORPNT at it with lda #<fn_sdsc / stz
 ; FORPNT+1, a high byte of 0.
@@ -282,6 +290,11 @@ no_n:           .res    1       ; no_r's digits, less the 0s at the end
 no_rk:          .res    1       ; no_r is .ddd*10^no_rk
 no_form:        .res    1       ; what num_text wrote (bit 7 E, bit 6 .)
 dfo_y:          .res    1       ; FOUTBUF's last
+no_lst:         .res    1       ; bit 7: LIST's digits
+no_pd:          .res    1       ; PRINT's digits: 7, or 16
+no_want:        .res    1       ; the exact digits worked out: 10, or 19
+dfo_x:          .res    1
+dfo_k:          .res    1       ; the number is .ddd*10^dfo_k
 
 ; These had the value 0 in the loaded image (they were .byte, .word or
 ; .res in CODE): COLD_START (init.s) clears zp_clr..zp_clr_end, so each
@@ -290,12 +303,8 @@ zp_clr:
 ; file.s's
 f_cur:          .res    1       ; the file being read or measured
 f_pos:          .res    4       ; a file position, low byte first
-f_save:         .res    4
 fs_num:         .res    5       ; FILES: a number to print
-fs_c:           .res    1
-fs_dlen:        .res    1       ; FILES/KILL: the directory part
 rnd_cnt:        .res    1       ; GET/PUT/LSET/RSET: bytes moved so far
-rl_p:           .res    2       ; rb_desc's string pointer
 .if DOUBLES
 rnd_rec:        .res    4       ; the record number (REC_BYTES, file.s)
 .else
@@ -303,65 +312,121 @@ rnd_rec:        .res    3
 .endif
 strtop:         .res    2       ; string space's top; the record
                                 ; buffers lie from here to MEMTOP
-; using.s's (PRINT USING)
-pu_cnt:         .res    1       ; characters of f$ still to scan
-pu_flags:       .res    1       ; as PUFOUT's: $40 commas, $20 asterisks,
-                                ; $10 $, $08 sign + or -, $04 sign after,
-                                ; $01 E form
-pu_e:           .res    1       ; places before the point (a + included)
-pu_c:           .res    1       ; places after it, the point included
 ; typed.s's and program.s's
-.if EXTRAS
-auto_on:        .res    1       ; AUTO: 0 off, else the mark (typed.s)
-.endif
 cr_name:        .res    1       ; bit 7: the cruncher is in a name
 list_cnt:       .res    2       ; list_len's count (program.s)
-ren_cur:        .res    2       ; RENUM: ren_find's new number so far
-ren_val:        .res    2       ; RENUM: a line number in the text
-f_new_mode:     .res    1       ; OPEN's mode, as given (file.s)
-lin_semi:       .res    1       ; LINE INPUT; keeps the cursor
-mw_tok:         .res    1       ; match_word: inside a token's name
-lset_len:       .res    1       ; LSET/RSET: the variable's length
 crunch_sp:      .res    1       ; the stack while FIN reads for crunch_num
                                 ; or num_list; 0: not (program.s)
-offer_len:      .res    1       ; the text at INBUF to offer (typed.s)
+.if DIALECT = 5
+for_first:      .res    1       ; bit 7 clear while NEXT runs as FOR's
+                                ; first pass (eval.s, flow1.s)
+.endif
 .if DOUBLES
 ; double.s's
 dd_e:           .res    2
 dd_top:         .res    1
-dd_n:           .res    1
+; o1_cur: the size double.s's self-modifying arithmetic is patched for
+; now (o1_len). 0 at a start, which is no size, so the first o1_len
+; patches the code whatever it was left as.
+o1_cur:         .res    1
+.else
+; mul_top: bit 7, FMULX took FAC's exponent one less (float.s).
+mul_top:        .res    1
 .endif
-.if ZP_ROOMY
-        zp_roomy
-.endif
+
+; st_u: a union of statements' own scratch. Each group is used by one
+; statement (or its own routines) while it runs and is dead when it
+; ends; none of these statements runs inside another, and no function
+; that an expression can call touches any of them (LOF and LOC use
+; fs_num and f_pos, not this). Every group sets its bytes before it
+; reads them. Offsets from st_u:
+; - RENUM (typed.s): ren_cur 0-1, ren_val 2-3, ren_new 4-5.
+; - PRINT USING (using.s): pu_cnt 0, pu_flags 1, pu_e 2, pu_c 3,
+;   pu_end 4, pu_w 5.
+; - FILES and KILL (file.s): fs_c 0, fs_dlen 1.
+; - LSET, RSET and FIELD (file.s): lset_len 0.
+; - INPUT # and LINE INPUT # (file.s): f_cnt 0.
+; - INPUT and LINE INPUT from the console (input.s, file.s): lin_semi 1.
+;   (?Redo from start, and CONT after a Break while the reply is typed,
+;   run the statement again from its start, which sets it again.)
+; - OPEN (file.s): f_new_mode 0, f_new_len 1-2.
+; - match_word (file.s: OPEN's mode words, and AS in OPEN, FIELD and
+;   NAME): mw_tok 3, clear on entry, dead on return. Not 0 to 2, which
+;   OPEN's f_new_mode (set in the loop around match_word) and f_new_len
+;   hold across its calls.
+; - The random-file buffers (file.s rb_take, rb_free, and rb_desc from
+;   GARBAG's walk while gc_reloc is set): rl_lo 0-1, rl_mid 2-3, rl_hi
+;   4-5, rl_d 6-7, rl_p 8-9. rb_free runs in CLOSE and wherever every
+;   file closes (END, RUN, NEW, CLEAR, LOAD, a typed program line),
+;   none inside the statements above. rb_take is OPEN's own tail call:
+;   ORDER: open_go reads f_new_mode for the last time just before it
+;   (jeq rb_take), and rb_take's first store (rl_p) is after that, so
+;   OPEN's f_new_mode and f_new_len are dead by the time rl_ is written.
+st_u:           .res    10
+ren_cur         = st_u              ; RENUM: ren_find's new number so far
+ren_val         = st_u+2            ; RENUM: a line number in the text
+ren_new         = st_u+4            ; RENUM: what ren_val becomes
+pu_cnt          = st_u              ; characters of f$ still to scan
+pu_flags        = st_u+1            ; as PUFOUT's: $40 commas, $20
+                                    ; asterisks, $10 $, $08 sign + or -,
+                                    ; $04 sign after, $01 E form
+pu_e            = st_u+2            ; places before the point (a + included)
+pu_c            = st_u+3            ; places after it, the point included
+pu_end          = st_u+4            ; PRINT USING: bit 7, the list has ended
+pu_w            = st_u+5            ; a string field's width (0: all)
+fs_c            = st_u
+fs_dlen         = st_u+1            ; FILES/KILL: the directory part
+lset_len        = st_u              ; LSET/RSET: the variable's length
+f_cnt           = st_u              ; bytes in the item being read
+f_new_mode      = st_u              ; OPEN's mode, as given
+f_new_len       = st_u+1            ; OPEN's record length, as given
+lin_semi        = st_u+1            ; INPUT; and LINE INPUT; keep the cursor
+mw_tok          = st_u+3            ; match_word: inside a token's name
+rl_lo           = st_u              ; rb_desc: strings in [rl_lo,
+rl_mid          = st_u+2            ;  rl_mid) move by rl_d; those in
+rl_hi           = st_u+4            ;  [rl_mid, rl_hi) are emptied
+rl_d            = st_u+6
+rl_p            = st_u+8            ; rb_desc's string pointer
 zp_clr_end:
 
 ; ----------------------------------------------------------------------------
-; Cold variables, moved out of zero page to make room: a handful of uses
-; each, none hot. Plain RAM at the top of the image (no file bytes); like
-; zero page they hold whatever was there until BASIC sets them.
+; Cold variables, moved out of zero page to make room: few references
+; each, and none the speed benchmark runs. Plain RAM at the top of the
+; image (no file bytes); like zero page they hold whatever was there
+; until BASIC sets them, except buf_clr..buf_clr_end, which COLD_START
+; clears as it clears zp_clr (these were 0 in zero page's zp_clr, or in
+; the image).
 ; ----------------------------------------------------------------------------
 .segment "BUFFERS"
 INPUTFLG:       .res 1  ; $00 INPUT, $98 READ (input.s)
-CPRMASK:        .res 1  ; the relation's mask (eval.s)
 Z8C:            .res 2  ; INPUT/READ: where the reply is (input.s)
 DATPTR:         .res 2  ; READ's place in the DATA
-LASTOP:         .res 2  ; FRMEVL: the pending operator (eval.s)
 TXPSV:          .res 2  ; INPUT/READ: the variable list's place
 con_fd:         .res 1  ; fd for RP6502 con: device
 in_fd:          .res 1  ; current input fd; tty_fd by default
 more_height:    .res 1  ; LIST pager: terminal rows
 more_width:     .res 1  ; LIST pager: terminal cols
+FNSTK:          .res 1  ; every FN entry on the stack, linked, newest
+                        ; first, 0 = none: GARBAG's roots
+more_col:       .res 1  ; LIST pager: tracked column 0..more_width
 ERRTXT:         .res 2  ; SAVTXT of the statement that failed, for RESUME
-trcflg:         .res 1  ; bit 7: TRON's trace is on
 fn_c:           .res 2  ; FN calls (misc2.s): the caller's text,
 fn_a:           .res 2  ; a parameter's name,
+fn_n:           .res 1  ; the arguments counted,
 fn_blk:         .res 1  ; and where the running call's first is (SP-1)
 val_byte:       .res 1  ; the byte VAL zeroed (val_end)
 OLDLIN:         .res 2  ; CONT's line and text
 OLDTEXT:        .res 2
-VARPNT:         .res 2  ; PTRGET: the variable found or made
-.if !ZP_ROOMY
-.segment "CODE"
-        zp_roomy
+pw_sp:          .res 1  ; X^Y: the SP OVERFLOW unwinds to (pw_arm, an
+                        ; overflow part-way is not the answer); 0 = not armed
+buf_clr:
+f_save:         .res 4  ; file.s: a file position kept
+dot:            .res 2  ; the current line, "." (typed.s)
+offer_len:      .res 1  ; the text at INBUF to offer (typed.s)
+.if EXTRAS
+auto_on:        .res 1  ; AUTO: 0 off, else the mark (typed.s)
 .endif
+.if DOUBLES
+dd_n:           .res 1  ; double.s's
+.endif
+buf_clr_end:

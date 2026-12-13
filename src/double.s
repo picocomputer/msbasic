@@ -199,7 +199,9 @@ o1_len: sta     fp_l
         dex
         bpl     @set
 @rts:   rts
-o1_cur: .byte   DMB             ; the code below is patched for a double
+; o1_cur (zeropage.s, cleared at a cold start): the size the code below
+; is patched for; 0, which no size is, until the first o1_len patches it
+; (it is assembled for a double).
 ; The patched bytes, low and high halves of their addresses, and their
 ; values for each size: a double's (as assembled), then a single's.
 .define O1_P P_ror+1, P_nl+1, P_nb+1, P_as+1, P_ss+1, P_mb+1, P_mb+2, P_dl+1, P_dl+2, P_dsh+1, P_dsh+2
@@ -931,7 +933,7 @@ o1_ndone:
 .assert o1_nl3 - (P_nl+2) = 4*2, error, "P_nl: 4 steps of 2 bytes"
 
 
-; dd_e, dd_top and dd_n are in zero page (zeropage.s).
+; dd_e and dd_top are in zero page, dd_n in BUFFERS (zeropage.s).
 
 ; ----------------------------------------------------------------------------
 ; dcmp — compare ARG with FAC, two doubles: A = 1 when ARG < FAC, 0 when

@@ -660,17 +660,12 @@ dfo_put:
         rts
 
 .segment "BUFFERS"
-; no_type, no_mb, no_n, no_rk, no_form and dfo_y are in zero page
-; (zeropage.s).
-no_lst:         .res    1       ; bit 7: LIST's digits
-no_pd:          .res    1       ; PRINT's digits: 7, or 16
-no_want:        .res    1       ; the exact digits worked out: 10, or 19
+; no_type, no_mb, no_n, no_rk, no_form, dfo_y, no_lst, no_pd, no_want,
+; dfo_x and dfo_k are in zero page (zeropage.s).
 no_try:         .res    1       ; LIST: the digits tried
 no_p2:          .res    1       ; LIST: bit 7, a power of two
 no_v:           .res    BYTES_VAL ; LIST: the number, packed
 no_t:           .res    BYTES_VAL ; and what its text reads back as
-dfo_x:          .res    1
-dfo_k:          .res    1       ; the number is .ddd*10^dfo_k
 dfo_d:          .res    NO_WANT ; its exact digits
 dfo_t:          .res    NO_WANT+3 ; D's digits, the last first
 no_r:           .res    NO_WANT ; rounded, and a 0 after them

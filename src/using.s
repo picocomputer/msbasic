@@ -45,7 +45,8 @@ pu_crlf:        .byte   0       ; bit 7: a new line when done
 pu_any:         .byte   0       ; a value printed in this pass
 pu_plus:        .byte   0       ; a + waits: printed unless a number follows
 pu_ch:          .byte   0
-; pu_cnt, pu_end, pu_flags, pu_e, pu_c and pu_w are in zeropage.s.
+; pu_cnt, pu_end, pu_flags, pu_e, pu_c and pu_w are in zeropage.s (st_u,
+; a union with other statements' scratch).
 ; The number's, used by pu_number alone and as a scratch byte or two
 ; (pu_k) between values, never across FRMEVL: they lie over the maths
 ; functions' numbers (M_A on, mathfn.s), which nothing uses while PRINT
