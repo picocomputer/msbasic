@@ -98,8 +98,8 @@ ERRFATAL:
         jsr     CRDONZ                  ; (io_restore in err_clean put
                                         ; the terminal's column in POSX)
 .if DIALECT = 4
-        jsr     OUTQUES
-.endif
+        jsr     OUTQUES                 ; "?", then err_words's words
+.endif                                  ; and " ERROR"
         ldx     ERRNUM
         jsr     err_words
 .if DIALECT = 5
@@ -1717,13 +1717,13 @@ token_name:
         rts
 
 ; ----------------------------------------------------------------------------
-; err_words — print the words of error X: dialect 5 as the table has
-; them, dialect 4 in upper case followed by " ERROR" unless they end in
-; "error". A number with no words prints as "Unprintable error". Nothing
-; on the output path uses INDEX.
+; err_words — print the words of error X as the table has them (built
+; per dialect by define_error, macros.s); dialect 4 then prints " ERROR",
+; for every error (ERRFATAL, its only caller there, prints the "?"). A
+; number with no words (0, or one the table lacks, 128-255 too: every
+; number byte is under $80) prints as "Unprintable error". Nothing on
+; the output path uses INDEX.
 err_words:
-        txa
-        bmi     @unprintable            ; no number above 127 has words
 @search:
         lda     #<ERROR_MESSAGES
         sta     INDEX
@@ -1733,9 +1733,8 @@ err_words:
         lda     (INDEX)                 ; the number byte
         beq     @unprintable            ; end of the table
         txa
-        eor     (INDEX)
-        asl     a                       ; drop the "ends in error" bit
-        beq     @found
+        cmp     (INDEX)
+        beq     @char
 @skip:
         jsr     o4_incidx               ; past the number, then the words
         lda     (INDEX)
@@ -1745,27 +1744,19 @@ err_words:
 @unprintable:
         ldx     #ERR_UNPRINT
         bra     @search
-@found:
-        lda     (INDEX)
-        pha                             ; bit 7: the words end in "error"
 @char:
         jsr     o4_incidx
         lda     (INDEX)
         and     #$7F
-.if DIALECT = 4
-        jsr     dialect_upper
-.endif
         jsr     OUTDO
         lda     (INDEX)
         bpl     @char
-        pla
 .if DIALECT = 4
-        bmi     @done
         lda     #QT_ERROR-msgs
         jmp     msg_out
-.endif
-@done:
+.else
         rts
+.endif
 
 ; o4_incidx — INDEX + 1. A, X, Y and C kept.
 o4_incidx:
