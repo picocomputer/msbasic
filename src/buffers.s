@@ -16,7 +16,8 @@ num_u:  .res    NUM_U_LEN
 .assert PU_END - NO_BIG <= NUM_U_LEN - NO_BIG, error, "num_u: PRINT USING's number"
 .assert pu_sign >= fin_b + NO_BIG, error, "num_u: PRINT USING's number over numout's"
 
-LFTAB:  .res    16                      ; per file number, its OS fd (file.s)
+LFTAB:  .res    15                      ; per file number 1 to 15, its OS fd
+                                        ; (file.s f_fd, F_MAX)
 FOUTBUF:                                ; a number's text (numout.s): PRINT's,
 .if DOUBLES                             ; STR$'s and LIST's; in the D builds
         .res    52                      ; LIST's single of 8 or 9 digits is

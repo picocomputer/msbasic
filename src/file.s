@@ -29,8 +29,11 @@
 .segment "CODE"
 
 ; ------------------------------------------------------------
-; The file table: one array per field, indexed by file number. Entry 0
-; is never used, so a file number indexes it directly.
+; The file table: one array per field, a byte for each file number, 1
+; to F_MAX. Each name is the byte before its array (there is no file 0),
+; so a file number in X indexes it directly: name,x. Every index is a
+; file number checked to be 1 to F_MAX (fnum_check, o5_fnum_nz and GET's
+; test, close_file's own, EOF(0)'s), or a loop from F_MAX down to 1.
 ; ------------------------------------------------------------
 F_MAX           = 15
 
@@ -40,31 +43,51 @@ FM_RANDOM       = 3
 FM_APPEND       = 4                     ; OPEN only: becomes FM_OUTPUT
 FM_DEVICE       = $80                   ; bit 7: a device, not a file
 
-f_fd            = LFTAB       ; the OS file descriptor
-.assert FOUTBUF - LFTAB >= F_MAX+1, error, "LFTAB too small for the file table"
-f_mode:         .res F_MAX+1            ; 0 closed, else FM_* | FM_DEVICE
-f_reclen:       .res F_MAX+1            ; record length, 1-255
-f_buflo:        .res F_MAX+1            ; random: the record buffer
-f_bufhi:        .res F_MAX+1
-f_lab:          .res F_MAX+1            ; the look-ahead byte (f_la)
+f_fd            = LFTAB-1     ; the OS file descriptor (buffers.s)
+.assert FOUTBUF - LFTAB >= F_MAX, error, "LFTAB too small for the file table"
+f_mode_t:       .res F_MAX              ; 0 closed, else FM_* | FM_DEVICE
+f_mode          = f_mode_t-1
+f_reclen_t:     .res F_MAX              ; record length, 1-255
+f_reclen        = f_reclen_t-1
+f_buflo_t:      .res F_MAX              ; random: the record buffer
+f_buflo         = f_buflo_t-1
+f_bufhi_t:      .res F_MAX
+f_bufhi         = f_bufhi_t-1
 ; OPEN zeroes the arrays from f_reclo to f_la in one loop: keep them
 ; together, in any order.
-f_reclo:        .res F_MAX+1            ; random: record last read/written,
-f_rechi:        .res F_MAX+1            ;  low byte first (LOC). Sequential
-f_recbk:        .res F_MAX+1            ;  output: the OPEN's position, its
-                                        ;  low 24 bits (LOC)
+f_reclo_t:      .res F_MAX              ; random: record last read/written,
+f_reclo         = f_reclo_t-1           ;  low byte first (LOC). Sequential
+f_rechi_t:      .res F_MAX              ;  output: the OPEN's position, its
+f_rechi         = f_rechi_t-1           ;  low 24 bits (LOC)
+f_recbk_t:      .res F_MAX
+f_recbk         = f_recbk_t-1
 .if DOUBLES
-f_rec4:         .res F_MAX+1            ; random: the record's top byte
+f_rec4_t:       .res F_MAX              ; random: the record's top byte
+f_rec4          = f_rec4_t-1
 .endif
-f_bpos:         .res F_MAX+1            ; random: where PRINT # and INPUT #
-                                        ;  are in it; OPEN, GET, PUT zero it
-f_col:          .res F_MAX+1            ; PRINT # column
-f_la:           .res F_MAX+1            ; look-ahead: 0 none, 1 f_lab holds
-                                        ;  a byte, $FF end of file seen.
+; f_bpos and f_lab: one array, a union by the file's mode.
+; - f_bpos: a random file's place in its record buffer, where PRINT #
+;   and INPUT # are (rb_next, write_end, unget); OPEN zeroes it, and GET
+;   and PUT on a file (not a device). Read only where f_mode is exactly
+;   FM_RANDOM: fget, unget and in_peek test that first, rb_put is
+;   reached only with out_fd RB_FD (file_out_open: exactly FM_RANDOM),
+;   and write_end tests out_fd.
+; - f_lab: the look-ahead byte (f_la 1) of any other file, a random
+;   device too (FM_RANDOM|FM_DEVICE reads as a stream: fget, unget and
+;   in_peek take it by its whole f_mode, not FM_RANDOM). So GET and PUT
+;   zero f_bpos only for a file, never a device, whose f_lab may hold a
+;   byte. OPEN's zero is moot for f_lab: f_la is 0 then.
+f_bpos_t:       .res F_MAX
+f_bpos          = f_bpos_t-1
+f_lab           = f_bpos
+f_col_t:        .res F_MAX              ; PRINT # column
+f_col           = f_col_t-1
+f_la_t:         .res F_MAX              ; look-ahead: 0 none, 1 f_lab holds
+f_la            = f_la_t-1              ;  a byte, $FF end of file seen.
                                         ;  A random file: $FF when the
                                         ;  last GET's record did not lie
                                         ;  wholly inside the file (EOF)
-o5_fzero_n      = (f_la - f_reclo) / (F_MAX+1) + 1
+o5_fzero_n      = (f_la - f_reclo) / F_MAX + 1
 
 ; f_cur, f_pos, f_save, f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok,
 ; rnd_cnt, rl_lo, rl_mid, rl_hi, rl_d, rl_p, rnd_rec, lset_len, strtop,
@@ -215,7 +238,7 @@ open_go:
         clc                             ; among them, all 0
 :       stz     f_reclo,x
         txa
-        adc     #F_MAX+1                ; (C stays 0: under 256)
+        adc     #F_MAX                  ; (C stays 0: under 256)
         tax
         dey
         bne     :-
@@ -455,7 +478,9 @@ RESET:
 ; C=1 when the OS reported an error closing it (RIA_ERRNO). X kept.
 ; ------------------------------------------------------------
 close_file:
-        cpx     #F_MAX+1
+        dex                             ; 1 to F_MAX: 0 to F_MAX-1 (and
+        cpx     #F_MAX                  ; file 0 is $FF): C=1 for no file
+        inx                             ; (INX keeps C)
         bcs     @none
         lda     f_mode,x
         beq     @none
@@ -1844,9 +1869,9 @@ PUT:    sec
 .endif
         jcs     bad_rec
 @have:  ldx     f_cur
-        stz     f_bpos,x                ; PRINT # and INPUT # start again
         lda     f_mode,x
-        bmi     :+
+        bmi     :+                      ; a device: f_bpos is its f_lab
+        stz     f_bpos,x                ; PRINT # and INPUT # start again
         jsr     rec_offset              ; f_pos = where the record starts
         ldx     f_cur                   ; (checked before LOC moves)
 :       lda     rnd_rec
