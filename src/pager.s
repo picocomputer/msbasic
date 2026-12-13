@@ -30,8 +30,9 @@ more_prompt:
         jsr     o4_more_out
 
 @wait_first:                              ; state: WAIT
-        bit     RIA_IRQ                   ; SIGINT latched while scrolling?
-        bvs     @break
+        jsr     ISCNTC                    ; SIGINT latched while scrolling:
+                                          ; a Break, the keys typed before
+                                          ; it dropped (decision 135)
         jsr     GETIN
         beq     @wait_first               ; block-spin until a byte arrives
         cmp     #$0A                      ; n

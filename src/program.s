@@ -91,11 +91,13 @@ ERRESM:
         jmp     NEWSTT
 
 ERRFATAL:
-        jsr     prog_flush              ; a program's keys go (decision
-        stz     ONEFLG                  ; 51; X is set again below)
+        stz     ONEFLG
         ldx     #TEMPST                 ; free the string temporaries the
         stx     TEMPPT                  ; failed statement left
         jsr     err_clean
+        jsr     prog_flush              ; a program's keys go (decision
+                                        ; 51): after err_clean, which
+                                        ; empties the XSTACK its read needs
         jsr     CRDONZ                  ; (io_restore in err_clean put
                                         ; the terminal's column in POSX)
 .if DIALECT = 4
@@ -1091,7 +1093,9 @@ PARSE_INPUT_LINE:
 ; and NAME, ended by ":"; cr_last, the last item but spaces and the
 ; type suffixes $ % ! #, which leave it as it was (A$ ends an operand as
 ; A does; FIELD #1's # does not).
-; A and X kept; Y one less when the space goes.
+; A and X kept; Y one less when the space goes. A second call for the
+; same item drops nothing more (cr_pend is 0 after the first): cn_dbl
+; relies on it.
 cr_item:
         cmp     #' '
         beq     @sp
@@ -1276,6 +1280,52 @@ kbuf_blank:
         cmp     #$00
         rts
 
+.if !DOUBLES
+; cn_dbl — the S builds: a number with a "#" after it where GW-BASIC
+; takes it as a double's suffix (FIN's fin_dbl), with crunch_num's X and
+; Y on the stack. It goes in as typed, digits and a point (decision
+; 188: 12345678# is no single), but in the form GW-BASIC 3.23 lists the
+; double in: no leading zeros, no zeros ending the fraction, no point at
+; the end, and 0 for nothing left (0.50# lists as .5#, 1.# as 1#, 007#
+; as 7#, 0.0# as 0#). The "#" stays for the cruncher. Returns X and Y
+; past it, as crunch_typed.
+cn_dbl:
+        plx
+        ply
+.if DIALECT = 5
+        lda     #'0'                    ; its class (a digit's or the
+        jsr     cr_item                 ; point's): the space before it
+.endif                                  ; goes now, if it goes, so cn_tmp
+        dex                             ; is right (crunch_typed's own
+                                        ; cr_item then finds none to drop)
+:       inx                             ; leading zeros go
+        lda     INBUF,x
+        cmp     #'0'
+        beq     :-
+        cmp     #'.'                    ; but when no digit or point is
+        beq     :+                      ; left, the last one stays, for
+        eor     #'0'                    ; crunch_typed (0# and 00#: 0);
+        cmp     #10                     ; (a digit: 0 to 9)
+        bcc     :+
+        dex
+:       sty     cn_tmp                  ; where it starts in KBUF (above)
+        jsr     crunch_typed            ; the digits and the point
+        bit     fin_type                ; FLAG: bit 7, a point (no exponent
+        bpl     @rts                    ; or "!" here: FIN, float.s)
+:       lda     KBUF-5,y                ; zeros ending the fraction go (the
+        dey                             ; point stops it), then the point
+        cmp     #'0'                    ; when nothing is after it
+        beq     :-
+        cmp     #'.'
+        beq     :+
+        iny
+:       cpy     cn_tmp
+        bne     @rts
+        lda     #'0'                    ; nothing left (0.0#, .#): 0, its
+        bra     crunch_put              ; class as the point's (cr_prev)
+@rts:   rts
+.endif
+
 ; ----------------------------------------------------------------------------
 ; crunch_num — the number at INBUF+X (a digit, "." or "&") into KBUF at Y
 ; in binary, in GW-BASIC's forms (GWMAIN.ASM 1292-1350): read by FIN as
@@ -1290,7 +1340,8 @@ kbuf_blank:
 ; &O8 Syntax error: FIN's error, through ERROR or OVERFLOW, comes back
 ; here by crunch_unwind, with nothing printed and ERR as it was), and in
 ; the S builds when a D follows it (1D3: no D exponents there, so it runs
-; as the Syntax error it is).
+; as the Syntax error it is). In the S builds a double's "#" after it
+; keeps its digits too, in GW-BASIC's form (cn_dbl).
 crunch_num:
         phy
         phx
@@ -1307,13 +1358,11 @@ crunch_num:
         stz     crunch_sp
 .if !DOUBLES
         lda     fin_dbl                 ; a "#" where GW-BASIC has a
-        bne     @typed                  ; double's suffix (FIN, float.s)
+        bne     cn_dbl                  ; double's suffix (FIN, float.s)
         lda     (TXTPTR)                ; after it, a D or d
         ora     #$20
         cmp     #'d'
-        bne     :+
-@typed: jmp     cn_fail
-:
+        jeq     cn_fail
 .endif
         jsr     inbuf_x
         stx     cn_end
@@ -1562,15 +1611,6 @@ NUMGOT:
         sbc     #$D0
 @rts:   rts
 
-; The words a line number follows (GW-BASIC's LINRES; EDIT and LLIST are
-; not here).
-crunch_lintoks:
-        .byte   TOKEN_GOTO, TOKEN_GOSUB, TOKEN_THEN, TOKEN_ELSE
-        .byte   TOKEN_RESTORE, TOKEN_RESUME, TOKEN_RUN, TOKEN_LIST
-        .byte   TOKEN_RETURN, TOKEN_RENUM, TOKEN_DELETE
-        .byte   TOKEN_AUTO
-crunch_lintoks_end:
-
 ; ----------------------------------------------------------------------------
 ; SEARCH FOR LINE
 ;
@@ -1614,6 +1654,16 @@ L251F:
         clc
 L2520:
         rts
+
+; The words a line number follows (GW-BASIC's LINRES; EDIT and LLIST are
+; not here). After FNDLIN, not before it, for speed: FNDLIN's loop then
+; stays on one page in 4D.
+crunch_lintoks:
+        .byte   TOKEN_GOTO, TOKEN_GOSUB, TOKEN_THEN, TOKEN_ELSE
+        .byte   TOKEN_RESTORE, TOKEN_RESUME, TOKEN_RUN, TOKEN_LIST
+        .byte   TOKEN_RETURN, TOKEN_RENUM, TOKEN_DELETE
+        .byte   TOKEN_AUTO
+crunch_lintoks_end:
 
 ; ----------------------------------------------------------------------------
 ; "NEW" STATEMENT

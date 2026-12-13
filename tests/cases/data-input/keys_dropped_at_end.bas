@@ -1,7 +1,7 @@
 1 REM When a program ends, the keys typed while it ran are dropped before
 2 REM the next line is read (decision 51): at its last line, END, STOP, an
 3 REM error, and the statements that end one: LIST, DELETE, LOAD (AUTO's
-4 REM is in tests/scripts/extras). Each program waits for a key (EOF of a
+4 REM is in the script editor/auto-in-program). Each program waits for a key (EOF of a
 5 REM random TTY: file looks ahead one byte, which CLOSE drops), so the
 6 REM line typed ahead is waiting when it ends. A typed line drops nothing,
 7 REM so a program pasted in goes in whole.

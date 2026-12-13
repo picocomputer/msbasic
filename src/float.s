@@ -493,7 +493,7 @@ FMULTT:
 ; (mul_top).
 FMULX:
         stz     fp_sticky       ; nothing has fallen off yet (FLAGS: stz
-        beq     L3903           ; keeps the caller's Z from FAC)
+        beq     fmul_rts        ; keeps the caller's Z from FAC)
         stz     mul_top
         lda     ARG
         clc
@@ -521,45 +521,6 @@ FMULX:
 ; mul_top (zeropage.s; 0 at a cold start): bit 7, FMULX took FAC's
 ; exponent one less.
 
-; ----------------------------------------------------------------------------
-; MULTIPLY ARG BY (A) INTO RESULT
-; ----------------------------------------------------------------------------
-; FLAGS: a 0 byte goes to SHIFT_RIGHT1, whose adc #$08 adds C: C=1, as
-; MULTIPLY2 leaves it (its last lsr shifts out the end marker), makes it
-; a shift of 8. Only the first call (FACEXTENSION) can come with C=0,
-; from ADD_EXPONENTS; RESULT is still 0 then, so the shift of 9 that
-; makes changes nothing.
-MULTIPLY1:
-        bne     MULTIPLY2
-        bra     SHIFT_RIGHT1
-MULTIPLY2:
-        lsr     a
-        ora     #$80
-L38A7:
-        tay
-        bcc     L38C3
-        clc                     ; (left unrolled: a loop here makes the
-        lda     RESULT+2        ; maths functions a quarter slower)
-        adc     ARG+3
-        sta     RESULT+2
-        lda     RESULT+1
-        adc     ARG+2
-        sta     RESULT+1
-        lda     RESULT
-        adc     ARG+1
-        sta     RESULT
-L38C3:
-        ror     RESULT
-        ror     RESULT+1
-        ror     RESULT+2
-        ror     FACEXTENSION
-        bcc     :+
-        rol     fp_sticky       ; C=1: a bit fell off the end
-:       tya
-        lsr     a
-        bne     L38A7           ; (C=1 at the end: see MULTIPLY1)
-L3903:
-        rts
 .endif
 
 ; ----------------------------------------------------------------------------
@@ -589,7 +550,55 @@ LOAD_ARG_FROM_YA:
         lda     (INDEX),y
         sta     ARG
         lda     FAC
+fmul_rts:                       ; (FMULX's 0 * ARG)
         rts
+
+.if !DOUBLES
+; MULTIPLY1 and its loop are placed after LOAD_ARG_FROM_YA, not beside
+; FMULX, for speed: the loop from L38A7 to its bne stays on one page in
+; 4S and 5S. Each taken branch that crosses a page costs a cycle, 24 or
+; more to a multiply.
+; ----------------------------------------------------------------------------
+; MULTIPLY ARG BY (A) INTO RESULT
+; ----------------------------------------------------------------------------
+; FLAGS: a 0 byte goes to SHIFT_RIGHT1, whose adc #$08 adds C: C=1, as
+; MULTIPLY2 leaves it (its last lsr shifts out the end marker), makes it
+; a shift of 8. Only the first call (FACEXTENSION) can come with C=0,
+; from ADD_EXPONENTS; RESULT is still 0 then, so the shift of 9 that
+; makes changes nothing.
+MULTIPLY1:
+        beq     mul_zero        ; (falls into MULTIPLY2: a byte is
+                                ; seldom 0)
+MULTIPLY2:
+        lsr     a
+        ora     #$80
+L38A7:
+        tay
+        bcc     L38C3
+        clc                     ; (left unrolled: a loop here makes the
+        lda     RESULT+2        ; maths functions a quarter slower)
+        adc     ARG+3
+        sta     RESULT+2
+        lda     RESULT+1
+        adc     ARG+2
+        sta     RESULT+1
+        lda     RESULT
+        adc     ARG+1
+        sta     RESULT
+L38C3:
+        ror     RESULT
+        ror     RESULT+1
+        ror     RESULT+2
+        ror     FACEXTENSION
+        bcc     :+
+        rol     fp_sticky       ; C=1: a bit fell off the end
+:       tya
+        lsr     a
+        bne     L38A7           ; (C=1 at the end: see MULTIPLY1)
+        rts
+mul_zero:                       ; (C as it came: see above)
+        jmp     SHIFT_RIGHT1
+.endif
 
 ; ----------------------------------------------------------------------------
 ; ADD EXPONENTS OF ARG AND FAC
@@ -597,14 +606,16 @@ LOAD_ARG_FROM_YA:
 ;
 ; ALSO CHECK FOR OVERFLOW, AND SET RESULT SIGN
 ; ----------------------------------------------------------------------------
+; add_exp_nz — the same with A = ARG's exponent and no test for a 0 ARG
+; (A = 0 is not taken for one): EXP's N+$81 (mathfn.s). The only entry
+; in the D builds, which multiply in double.s.
 .if !DOUBLES
 ADD_EXPONENTS:
         lda     ARG
-.endif
-ADD_EXPONENTS1:
         beq     ZERO
-add_exp_nz:                     ; (A = 0 not taken for a 0 ARG: EXP's
-        clc                     ; N+$81, mathfn.s)
+.endif
+add_exp_nz:
+        clc
         adc     FAC
         bcc     L393C
         bmi     JOVS
@@ -1302,7 +1313,7 @@ FIN7:
         ; The S builds: a "#" where GW-BASIC takes it as a double's
         ; suffix (no exponent, no "!" or "%" before it). The number ends
         ; before it; fin_dbl not 0 (only here in the S builds) tells
-        ; crunch_num (program.s) to keep the number as typed, so 12345678#
+        ; crunch_num (program.s) to keep its digits (cn_dbl), so 12345678#
         ; lists as GW-BASIC lists it, not 1.2345678E+07# (decision 188).
         sta     fin_dbl
         bra     @done
@@ -1647,6 +1658,34 @@ fin_skip:
 ; Big integers, for FIN and numbers as text (numout.s): fin_b, low byte first,
 ; fin_bl bytes long (0 is 0 bytes; the top byte is never 0).
 ; ----------------------------------------------------------------------------
+; big_bits — A (low), X (high) = the bits fin_b takes (it is not 0).
+big_bits:
+        ldx     fin_bl
+        lda     fin_b-1,x
+        ldy     #8
+:       asl     a
+        bcs     :+
+        dey
+        bra     :-
+:       dex                     ; 8*(fin_bl-1) + Y
+        stz     big_h
+        txa
+        asl     a
+        rol     big_h
+        asl     a
+        rol     big_h
+        asl     a
+        rol     big_h
+        sty     big_t
+        clc
+        adc     big_t
+        ldx     big_h
+        bcc     :+
+        inx
+:       rts
+
+; (big_bits comes before big_madd for speed: big_madd's loop then stays on
+; one page in every build, for PRINT's numbers.)
 ; big_madd — fin_b = fin_b*10 + A (A < 10). Y kept.
 big_madd:
         sta     big_c
@@ -1677,32 +1716,6 @@ big_madd:
         sta     fin_b,x
         inc     fin_bl
 @rts:   rts
-
-; big_bits — A (low), X (high) = the bits fin_b takes (it is not 0).
-big_bits:
-        ldx     fin_bl
-        lda     fin_b-1,x
-        ldy     #8
-:       asl     a
-        bcs     :+
-        dey
-        bra     :-
-:       dex                     ; 8*(fin_bl-1) + Y
-        stz     big_h
-        txa
-        asl     a
-        rol     big_h
-        asl     a
-        rol     big_h
-        asl     a
-        rol     big_h
-        sty     big_t
-        clc
-        adc     big_t
-        ldx     big_h
-        bcc     :+
-        inx
-:       rts
 
 ; big_shl1 — fin_b = fin_b*2 within its bytes: C = the bit out of the
 ; top. Y kept.

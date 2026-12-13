@@ -186,8 +186,11 @@ reader would refuse (`1E39` and `&H10000`, "Overflow"; `&O8`, "Syntax
 error"), which gives its error when the line runs, as reading it does
 anywhere; and in the S builds one with a `D` after it (`1D3`, see
 above), or a `#` where GW-BASIC takes it as a double's (no exponent and
-no `!` or `%` before it: `12345678#` and `1000000#` list as typed, as
-GW-BASIC lists them; the line is a "Syntax error" when it runs). After
+no `!` or `%` before it). That one keeps its digits but lists in
+GW-BASIC's form for the double: no leading zeros, no zeros ending the
+fraction and no point at the end, so `12345678#` and `1000000#` list as
+typed, `0.50#` as `.5#` and `1.#` as `1#`, as GW-BASIC lists them; the
+line is a "Syntax error" when it runs. After
 an exponent a `#` is not part of the number, so `1E6#` lists as
 `1000000!#`, as in GW-BASIC. `DATA`'s items, strings and remarks are kept as typed; dialect 5 keeps the case of `DATA`'s items
 too, as GW-BASIC does (`DATA abc` reads `abc`).
@@ -824,7 +827,8 @@ end of the file: reading stops there and anything after it is ignored.
    typed while it ran and not read by it are dropped, so they never turn
    into lines at the prompt. Lines typed at the prompt drop nothing, so a
    program pasted in goes in whole, and so do lines typed while a typed
-   line (not a program) runs.
+   line (not a program) runs. But a `RUN` inside the paste (or in text
+   piped in) is a program that ends: the lines after it are dropped.
  - `CTRL-C` interrupts a running program or `LIST`. Keys typed before it
    while the program ran are dropped, as GW-BASIC does; keys typed after it
    are kept. A long `LIST` stops

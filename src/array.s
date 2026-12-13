@@ -612,6 +612,21 @@ ary_size:
 .endif
 
 ; ----------------------------------------------------------------------------
+; FLOAT THE SIGNED INTEGER IN A,Y
+; o3_uflt (misc2.s): the same for 0 to 65535 (FRE, ERL, a line number,
+; 32768).
+; Both make VALTYP a single (0); X is lost. (GIVAYF is here, not in
+; misc2.s with the rest, for speed: it puts MULTIPLY_SUBSCRIPT's loop,
+; 16 passes a subscript, on one page in every build.)
+; ----------------------------------------------------------------------------
+GIVAYF:
+        pha
+        eor     #$FF            ; C = positive, as FLOAT1 works it out
+        asl     a
+        pla
+        bra     o3_flt2
+
+; ----------------------------------------------------------------------------
 ; MULTIPLY (STRNG2) BY ((LOWTR),Y)
 ; LEAVING PRODUCT IN A,X.  (HI-BYTE ALSO IN Y.)
 ; USED ONLY BY ARRAY SUBSCRIPT ROUTINES
@@ -648,11 +663,7 @@ L3163:
         tya
         adc     RESULT_LAST-1
         tay
-.if DIALECT = 5
         bcs     @gme            ; (GME is out of reach: the BCS there)
-.else
-        bcs     GME
-.endif
 L317C:
         dec     INDX
         bne     L3163

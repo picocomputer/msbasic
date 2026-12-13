@@ -175,57 +175,6 @@ dstore:
 ; statement) and a double faster than its old loops did.
 ; ----------------------------------------------------------------------------
 
-; o1_len — A = the size: fp_l = A, and the code patched for it (only
-; when the size changes: o1_cur is what it is patched for now): the bra
-; offsets (skip4) and the jmp targets (P_mb, P_dl, P_dsh) in o1_pa, each
-; set to its value in o1_pd (a double's) or o1_ps (a single's). X and Y
-; are lost.
-o1_len: sta     fp_l
-        cmp     o1_cur
-        beq     @rts
-        sta     o1_cur
-        ldy     #2*O1_N-1       ; a single's values: o1_ps
-        cmp     #DMB
-        bne     :+
-        ldy     #O1_N-1         ; a double's: o1_pd
-:       ldx     #O1_N-1
-@set:   lda     o1_pa,x         ; (self-modifying: @st's address)
-        sta     @st+1
-        lda     o1_pah,x
-        sta     @st+2
-        lda     o1_pd,y
-@st:    sta     $FFFF
-        dey
-        dex
-        bpl     @set
-@rts:   rts
-; o1_cur (zeropage.s): the size the code below is patched for; 0, which
-; no size is, until the first o1_len patches it (it is assembled for a
-; double). Cleared at a cold start, and by WARM_START: a reset inside the
-; loop above leaves o1_cur new and some bytes old.
-; The patched bytes, low and high halves of their addresses, and their
-; values for each size: a double's (as assembled), then a single's.
-.define O1_P P_ror+1, P_nl+1, P_nb+1, P_as+1, P_ss+1, P_mb+1, P_mb+2, P_dl+1, P_dl+2, P_dsh+1, P_dsh+2
-O1_N    = 11
-o1_pa:  .lobytes O1_P
-o1_pah: .hibytes O1_P
-o1_pd:  .byte   0, 0, 0, 0, 0
-        .lobytes o1_mbd
-        .hibytes o1_mbd
-        .lobytes o1_dld
-        .hibytes o1_dld
-        .lobytes o1_dshd
-        .hibytes o1_dshd
-o1_ps:  .byte   4*2, 4*2, 4*4, 4*6, 4*6
-        .lobytes o1_mbs
-        .hibytes o1_mbs
-        .lobytes o1_dls
-        .hibytes o1_dls
-        .lobytes o1_dshs
-        .hibytes o1_dshs
-.assert o1_ps-o1_pd = O1_N, error, "o1_len: O1_N values a size"
-.assert o1_pah-o1_pa = O1_N, error, "o1_len: O1_N patched bytes"
-
 ; skip4 — a bra over the next 4 steps, its offset patched by o1_len (0 to
 ; run them, a double's).
 .macro skip4 name
@@ -303,6 +252,60 @@ dmul:   stz     FACEXTENSION
         bra     o1_rnd
 ddiv:   jsr     ddivx
         bra     o1_rnd
+
+; (o1_len and its tables come after the rounded operations, not before
+; ROUND_FAC, for speed: o1_rnd, its branches and the bra to it from
+; each operation then stay on one page in 4D and 5D.)
+; o1_len — A = the size: fp_l = A, and the code patched for it (only
+; when the size changes: o1_cur is what it is patched for now): the bra
+; offsets (skip4) and the jmp targets (P_mb, P_dl, P_dsh) in o1_pa, each
+; set to its value in o1_pd (a double's) or o1_ps (a single's). X and Y
+; are lost.
+o1_len: sta     fp_l
+        cmp     o1_cur
+        beq     @rts
+        sta     o1_cur
+        ldy     #2*O1_N-1       ; a single's values: o1_ps
+        cmp     #DMB
+        bne     :+
+        ldy     #O1_N-1         ; a double's: o1_pd
+:       ldx     #O1_N-1
+@set:   lda     o1_pa,x         ; (self-modifying: @st's address)
+        sta     @st+1
+        lda     o1_pah,x
+        sta     @st+2
+        lda     o1_pd,y
+@st:    sta     $FFFF
+        dey
+        dex
+        bpl     @set
+@rts:   rts
+; o1_cur (zeropage.s): the size the code below is patched for; 0, which
+; no size is, until the first o1_len patches it (it is assembled for a
+; double). Cleared at a cold start, and by WARM_START: a reset inside the
+; loop above leaves o1_cur new and some bytes old.
+; The patched bytes, low and high halves of their addresses, and their
+; values for each size: a double's (as assembled), then a single's.
+.define O1_P P_ror+1, P_nl+1, P_nb+1, P_as+1, P_ss+1, P_mb+1, P_mb+2, P_dl+1, P_dl+2, P_dsh+1, P_dsh+2
+O1_N    = 11
+o1_pa:  .lobytes O1_P
+o1_pah: .hibytes O1_P
+o1_pd:  .byte   0, 0, 0, 0, 0
+        .lobytes o1_mbd
+        .hibytes o1_mbd
+        .lobytes o1_dld
+        .hibytes o1_dld
+        .lobytes o1_dshd
+        .hibytes o1_dshd
+o1_ps:  .byte   4*2, 4*2, 4*4, 4*6, 4*6
+        .lobytes o1_mbs
+        .hibytes o1_mbs
+        .lobytes o1_dls
+        .hibytes o1_dls
+        .lobytes o1_dshs
+        .hibytes o1_dshs
+.assert o1_ps-o1_pd = O1_N, error, "o1_len: O1_N values a size"
+.assert o1_pah-o1_pa = O1_N, error, "o1_len: O1_N patched bytes"
 
 ; darg_fac — FAC = ARG, its size, FACEXTENSION 0.
 darg_fac:
@@ -505,6 +508,46 @@ o1_drts:
 .assert o1_dror_x - (P_ror+2) = 4*2, error, "P_ror: 4 steps of 2 bytes"
 
 ; ----------------------------------------------------------------------------
+; dcmp and MKD$ sit here, not with the other double functions below, for
+; speed: they put the arithmetic from FMULX to o1_ndone 44 bytes higher,
+; where fewer of its busy branches cross a page in 4D and 5D (each that
+; does costs a cycle when taken: the multiply's bit loop o1_mbd and
+; dnorm's o1_nbit, in 5D, cost 3% of a multiply).
+; ----------------------------------------------------------------------------
+; dcmp — compare ARG with FAC, two doubles: A = 1 when ARG < FAC, 0 when
+; they are the same, $FF when ARG > FAC (as FCOMP gives): ARG packed in
+; place (its sign into ARG+1, as RELOPS does for a single) and compared
+; by FCOMP at a double's size (float.s o1_cmp). dcmpm — FAC compared with
+; the packed double at (Y,A) (mathfn.s g_cmp, using.s).
+; ----------------------------------------------------------------------------
+dcmp:
+        lda     ARGSIGN
+        ora     #$7F
+        and     ARG+1
+        sta     ARG+1
+        lda     #<ARG
+        ldy     #>ARG
+dcmpm:  sta     DEST
+        sty     DEST+1
+        ldx     #DMB
+        jmp     o1_cmp
+
+; ----------------------------------------------------------------------------
+; MKD$(n): the 8 bytes of the double n, GW-BASIC's Microsoft Binary
+; Format: the lowest mantissa byte first and the exponent last, so its
+; packed number reversed. CVD(s$), below with CDBL: back again, exactly.
+MKD_FN:
+        jsr     CHKNUM
+        jsr     CDBLF
+        ldx     #<cv_num
+        ldy     #>cv_num
+        jsr     dstore
+        lda     #BYTES_DBL
+        jsr     STRSPA
+        ldy     #BYTES_DBL-1
+        jmp     mk_copy         ; file.s
+
+; ----------------------------------------------------------------------------
 ; FMULX (single), dmulx (double), o1_mul (A = the size) — FAC = ARG *
 ; FAC, not rounded (mathfn.s): FAC's FACEXTENSION is part of it, and the
 ; product keeps FACEXTENSION and fp_sticky. For each bit of FAC's
@@ -643,6 +686,25 @@ o1_mbs: tay
         lsr     a
         bne     o1_mbs
         rts
+
+; ----------------------------------------------------------------------------
+; The doubles' functions: INT_FN and FIX_FN's double (dint, dfix), ABS
+; (as for singles), CDBL, MKD$ (with dcmp, above), CVD; UNARY passes them
+; the double as it is.
+; ----------------------------------------------------------------------------
+; CDBL and CVD sit here, not with the other double functions, for speed:
+; they put the division and dnorm higher, where its bit loop and dnorm's
+; stay off page edges in 4D and 5D.
+CDBL_FN:
+        jmp     CDBLF
+
+CVD_FN:
+        jsr     GETSTR
+        cpy     #BYTES_DBL
+        jcc     IQERR
+        ldy     #BYTES_DBL-1
+        jsr     cv_copy         ; file.s
+        jmp     dload_fac
 
 ; o1_dsgn — the start of the product and the quotient: ARG = 0, FAC = 0
 ; and back from the caller (ZERO drops its return); else FACSIGN = the
@@ -938,25 +1000,6 @@ o1_ndone:
 ; dd_e and dd_top are in zero page, dd_n in BUFFERS (zeropage.s).
 
 ; ----------------------------------------------------------------------------
-; dcmp — compare ARG with FAC, two doubles: A = 1 when ARG < FAC, 0 when
-; they are the same, $FF when ARG > FAC (as FCOMP gives): ARG packed in
-; place (its sign into ARG+1, as RELOPS does for a single) and compared
-; by FCOMP at a double's size (float.s o1_cmp). dcmpm — FAC compared with
-; the packed double at (Y,A) (mathfn.s g_cmp, using.s).
-; ----------------------------------------------------------------------------
-dcmp:
-        lda     ARGSIGN
-        ora     #$7F
-        and     ARG+1
-        sta     ARG+1
-        lda     #<ARG
-        ldy     #>ARG
-dcmpm:  sta     DEST
-        sty     DEST+1
-        ldx     #DMB
-        jmp     o1_cmp
-
-; ----------------------------------------------------------------------------
 ; dint — FAC's whole part, rounded down (INT); dfix — toward 0 (FIX). A
 ; double stays one.
 ; ----------------------------------------------------------------------------
@@ -1036,32 +1079,3 @@ dfix:
         sta     FAC+1           ; as much
         inc     FAC
 @rts:   rts
-
-; ----------------------------------------------------------------------------
-; The doubles' functions. INT_FN and FIX_FN's double (eval.s, float.s),
-; ABS (as for singles), CDBL, MKD$, CVD; UNARY passes them the double as
-; it is.
-; ----------------------------------------------------------------------------
-CDBL_FN:
-        jmp     CDBLF
-
-; MKD$(n): the 8 bytes of the double n, GW-BASIC's Microsoft Binary
-; Format: the lowest mantissa byte first and the exponent last, so its
-; packed number reversed. CVD(s$): back again, exactly.
-MKD_FN:
-        jsr     CHKNUM
-        jsr     CDBLF
-        ldx     #<cv_num
-        ldy     #>cv_num
-        jsr     dstore
-        lda     #BYTES_DBL
-        jsr     STRSPA
-        ldy     #BYTES_DBL-1
-        jmp     mk_copy         ; file.s
-CVD_FN:
-        jsr     GETSTR
-        cpy     #BYTES_DBL
-        jcc     IQERR
-        ldy     #BYTES_DBL-1
-        jsr     cv_copy         ; file.s
-        jmp     dload_fac

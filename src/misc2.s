@@ -1,18 +1,6 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
-; FLOAT THE SIGNED INTEGER IN A,Y
-; o3_uflt: the same for 0 to 65535 (FRE, ERL, a line number, 32768).
-; Both make VALTYP a single (0); X is lost.
-; ----------------------------------------------------------------------------
-GIVAYF:
-        pha
-        eor     #$FF            ; C = positive, as FLOAT1 works it out
-        asl     a
-        pla
-        bra     o3_flt2
-
-; ----------------------------------------------------------------------------
 ; "FRE" FUNCTION: the bytes free, 0 to 65535, as GW-BASIC's FRE
 ; (BISTRS.ASM): a string argument collects the garbage first, a number
 ; does not.

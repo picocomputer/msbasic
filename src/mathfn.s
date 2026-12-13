@@ -741,8 +741,8 @@ EXP:    jsr     g_save
         ldpoly  POLY_EXP, POLY_EXP_D
         jsr     g_poly          ; 2^Z, 1 to 2
         dec     FAC             ; times 2^N: halved, and N+$81 added
-        stz     SGNCPR          ; past ADD_EXPONENTS1's test for a 0 ARG,
-        lda     m_e             ; so N = -129 (m_e 0) is not taken for a
+        stz     SGNCPR          ; add_exp_nz: no test for a 0 ARG, so
+        lda     m_e             ; N = -129 (m_e 0) is not taken for a
         jsr     add_exp_nz      ; 0 (EXP(-88.5) is 3.672E-39). jsr, not
                                 ; jmp: its ZERO and JOVS drop this
                                 ; return (float.s), so return from EXP.

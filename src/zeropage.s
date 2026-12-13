@@ -52,7 +52,7 @@
 ; RNDSEED: RND's state. Dialect 5: GW-BASIC's 24-bit X (rnd.s), 3 bytes.
 ; Dialect 4: a packed single (exponent, then 3 mantissa bytes; init.s
 ; writes RNDSEED+1..+3 one by one). Kept at $00: PEEK(0) and POKE 0
-; reach it (tests/cases/misc/peek_negative and def_seg read it).
+; reach it.
 .if DIALECT = 5
 RNDSEED:       .res 3
 .else

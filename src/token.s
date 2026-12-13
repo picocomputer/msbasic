@@ -90,7 +90,7 @@
 .endif
         ; Last: the statements above keep the tokens they had before
         ; these came back (decision 239), and the cruncher, which tries
-        ; the names in order, reaches them sooner.
+        ; the names in order, reaches those older words before these.
         keyword_rts "AUTO", AUTO, TOKEN_AUTO    ; typed.s
         keyword_rts "WAIT", WAIT                ; poke.s
         keyword_rts "POKE", POKE                ; poke.s
