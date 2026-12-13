@@ -100,13 +100,16 @@ CHAIN:
         beq     @del
         ldx     #mw_all-mw_words ; ALL (file.s), a word, not a keyword
         jsr     match_word
-        jcs     SYNERR
+        bcs     @to_SYNERR
         dec     chn_all
         jsr     CHRGOT
         beq     @parsed
         jsr     CHKCOM
         cmp     #TOKEN_DELETE
-        jne     SYNERR
+        beq     @past_SYNERR
+@to_SYNERR:
+        jmp     SYNERR
+@past_SYNERR:
 @del:   jsr     CHRGET
         jsr     dl_range        ; typed.s: LOWTR, HIGHTR; the end
         dec     chn_del
@@ -345,10 +348,11 @@ chn_ret:
         lda     (DEST)          ; an FN name: bit 7 in the first byte,
         bpl     @fnext          ; and not an integer's (bit 7 in both;
         ldy     #1              ; an integer or string FN has bit 5 in
-        lda     (DEST),y        ; the first)
-        bpl     :+
+        lda     (DEST),y        ; the first, a double FN bit 6 clear
+        bpl     :+              ; there: var.s)
         lda     (DEST)
-        and     #$20
+        and     #$60
+        cmp     #$40            ; bit 6 alone: an integer variable
         beq     @fnext
 :       ldy     #2
 .endif
@@ -620,7 +624,7 @@ chn_liftent:
         bpl     @rts
         iny
 .endif
-        jmp     chn_lift1
+        bra     chn_lift1
 @arr:   jsr     chn_esize       ; chn_ae: the array's end
         clc
         adc     DEST

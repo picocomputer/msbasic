@@ -250,8 +250,10 @@ L2ED8:
         ; bytes, a string in the second, a double VN_DBL in the first. A
         ; function's name (SUBFLG bit 6, from FNC) has bit 7 set in the
         ; first byte, and bit 5 there for a string or integer function,
-        ; bit 7 in the second for a string or double one, so it is never
-        ; taken for a variable, and GARBAG passes it by.
+        ; bit 7 in the second for a string or double one, and bit 6
+        ; (always set in a letter) clear in the first for a double one,
+        ; so it is never taken for a variable (an integer's bytes are a
+        ; double function's but for bit 6), and GARBAG passes it by.
         ldy     #$00            ; Y=0: a suffix to step over
         cmp     #'!'
         beq     @single
@@ -276,9 +278,12 @@ L2ED8:
         lda     #VN_DBL
         sta     VALTYP+1
         bit     SUBFLG
-        bvs     @second         ; a double function
+        bvs     @dfn            ; a double function
         tsb     VARNAM          ; a double variable
         bra     @single
+@dfn:   lda     #$40            ; a double function: bit 6 of its first
+        trb     VARNAM          ; letter clear, so it is not an integer
+        bra     @second         ; variable's name (chain.s's FN walk)
 @notdbl:
 .endif
         cmp     #'%'

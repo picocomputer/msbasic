@@ -139,6 +139,48 @@ num_list:
         bcc     @try
 @rts:   bra     no_ptr
 
+; ----------------------------------------------------------------------------
+; num_round — no_r = the first Y digits of dfo_d (Y from 0, PRINT
+; USING's, to no_want-1), plus one in the last place when C=1; no_r+Y is
+; 0. no_n = how many, less the 0s at the end; no_rk = dfo_k, one more when
+; it carries out (99.96 to 100.0; with Y = 0, a 1). X = no_n; Y kept.
+; ----------------------------------------------------------------------------
+num_round:
+        php
+        sty     no_n
+        lda     dfo_k
+        sta     no_rk
+        ldx     #0
+@cp:    cpx     no_n
+        beq     :+
+        lda     dfo_d,x
+        sta     no_r,x
+        inx
+        bra     @cp
+:       stz     no_r,x
+        plp
+        bcc     @trim
+@up:    dex
+        bmi     @carry
+        lda     no_r,x
+        inc     a
+        sta     no_r,x
+        cmp     #10
+        bcc     @trim
+        stz     no_r,x
+        bra     @up
+@carry: inc     no_r            ; all 9s: a 1 and 0s, ten times as much
+        inc     no_rk
+        inc     no_n            ; (for Y = 0: the 1)
+@trim:  ldx     no_n
+        beq     @rts            ; (Y = 0, not rounded up: none)
+:       dex
+        lda     no_r,x
+        beq     :-
+        inx
+        stx     no_n
+@rts:   rts
+
 ; no_check — no_r as LIST shows it, at FOUTBUF+1; C=1 when it reads back
 ; as no_v and no_type. What FIN changes that LIST needs is kept: TXTPTR
 ; and LOWTRX (list_line's line). A number too big (a try rounded up past
@@ -503,48 +545,6 @@ big_shr:
         beq     @rts
 :       dec     big_t
         bne     @bit
-@rts:   rts
-
-; ----------------------------------------------------------------------------
-; num_round — no_r = the first Y digits of dfo_d (Y from 0, PRINT
-; USING's, to no_want-1), plus one in the last place when C=1; no_r+Y is
-; 0. no_n = how many, less the 0s at the end; no_rk = dfo_k, one more when
-; it carries out (99.96 to 100.0; with Y = 0, a 1). X = no_n; Y kept.
-; ----------------------------------------------------------------------------
-num_round:
-        php
-        sty     no_n
-        lda     dfo_k
-        sta     no_rk
-        ldx     #0
-@cp:    cpx     no_n
-        beq     :+
-        lda     dfo_d,x
-        sta     no_r,x
-        inx
-        bra     @cp
-:       stz     no_r,x
-        plp
-        bcc     @trim
-@up:    dex
-        bmi     @carry
-        lda     no_r,x
-        inc     a
-        sta     no_r,x
-        cmp     #10
-        bcc     @trim
-        stz     no_r,x
-        bra     @up
-@carry: inc     no_r            ; all 9s: a 1 and 0s, ten times as much
-        inc     no_rk
-        inc     no_n            ; (for Y = 0: the 1)
-@trim:  ldx     no_n
-        beq     @rts            ; (Y = 0, not rounded up: none)
-:       dex
-        lda     no_r,x
-        beq     :-
-        inx
-        stx     no_n
 @rts:   rts
 
 ; ----------------------------------------------------------------------------

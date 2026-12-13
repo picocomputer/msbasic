@@ -337,6 +337,32 @@ L336B:
         cmp     STREND          ; ADCs (the size into HIGHDS, both
         bne     L3376           ; dialects) count on it
         jmp     MOVE_HIGHEST_STRING_TO_TOP
+; ----------------------------------------------------------------------------
+; "HEX$" AND "OCT$" FUNCTIONS: the number in hexadecimal or octal, as an
+; unsigned 16-bit value (Altair 4.0 manual, HEX$ and OCT$). The argument
+; is -32768 to 65535, a negative one taken as 65536 more (GW-BASIC's
+; FOUTH and FOUTO, MATH1.ASM 2541-2545, FRQINT); outside it, Overflow.
+; Read as an address is (GETADR): dialect 4 floors, dialect 5 rounds.
+; ----------------------------------------------------------------------------
+HEX_FN:
+        ldy     #4              ; bits a digit
+        .byte   $2C             ; BIT abs: skip the next ldy
+OCT_FN:
+        ldy     #3
+        phy                     ; (UNARY has checked it is a number)
+        lda     LINNUM+1        ; LINNUM kept, as PEEK keeps it: POKE and
+        pha                     ; WAIT hold their address there while
+        lda     LINNUM          ; their next number is worked out
+        pha                     ; (POKE A,LEN(HEX$(B)))
+        jsr     GETADR          ; FAC_LAST-1 and FAC_LAST: the 16 bits
+        pla
+        sta     LINNUM
+        pla
+        sta     LINNUM+1
+        ply
+        jsr     fout_base
+        jmp     LD353
+
 L3376:
         sta     INDEX
         stx     INDEX+1
@@ -950,40 +976,6 @@ str_fill:
         sta     (FAC+1),y
         bne     :-
 @done:  jmp     PUTNEW
-
-; ----------------------------------------------------------------------------
-; "HEX$" AND "OCT$" FUNCTIONS: the number in hexadecimal or octal, as an
-; unsigned 16-bit value (Altair 4.0 manual, HEX$ and OCT$). The argument
-; is -32768 to 65535, a negative one taken as 65536 more (GW-BASIC's
-; FOUTH and FOUTO, MATH1.ASM 2541-2545, FRQINT); outside it, Overflow.
-; Dialect 4 takes the whole part (INT), dialect 5 rounds (FRQINT).
-; ----------------------------------------------------------------------------
-HEX_FN:
-        ldy     #4              ; bits a digit
-        .byte   $2C             ; BIT abs: skip the next ldy
-OCT_FN:
-        ldy     #3
-        phy                     ; (UNARY has checked it is a number)
-.if DIALECT = 4
-        lda     VALTYP
-        cmp     #VT_INT
-        beq     @int            ; an integer as it is
-        lda     FACSIGN
-        bpl     @pos
-        jsr     FRCINT          ; floored; Overflow below -32768
-        bra     @int
-@pos:   lda     FAC
-        cmp     #$91
-        bcc     :+
-        jmp     o3_iovf         ; eval.s: Overflow
-:       jsr     QINT
-@int:
-.else
-        jsr     GETADR
-.endif
-        ply
-        jsr     fout_base
-        jmp     LD353
 
 ; fout_base — the 16 bits in FAC_LAST-1 (high) and FAC_LAST (low) as
 ; digits of Y bits each (4 hexadecimal, 3 octal), upper case, with no

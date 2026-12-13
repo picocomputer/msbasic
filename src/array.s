@@ -602,8 +602,8 @@ ary_size:
 ; o3_uflt (misc2.s): the same for 0 to 65535 (FRE, ERL, a line number,
 ; 32768).
 ; Both make VALTYP a single (0); X is lost. (GIVAYF is here, not in
-; misc2.s with the rest, for speed: it puts MULTIPLY_SUBSCRIPT's loop,
-; 16 passes a subscript, on one page in every build.)
+; misc2.s with the rest, for speed: where it sits moves the code around
+; it, and so which busy branches cross a page; see msbasic.s.)
 ; ----------------------------------------------------------------------------
 GIVAYF:
         pha

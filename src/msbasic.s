@@ -20,10 +20,15 @@
 .include "error.s"
 ; New code goes low in CODE: the image is placed by its top, so code
 ; added here moves none of the busy code above it (header.s).
-.include "inputs.s"
+; Where code sits is chosen for speed: a taken branch that crosses a
+; 256-byte page costs a cycle, so any code moved or resized moves the
+; busy loops above it. The layout was last chosen in batch M by counting,
+; from profiles of the speed tests, the taken branches that cross a page
+; in each build, and checked with the speed tests; when code changes,
+; measure again.
 .include "clock.s"
 .include "chain.s"
-.include "message.s"
+.include "timer.s"
 .include "memory.s"
 .include "program.s"
 .include "flow1.s"
@@ -34,7 +39,6 @@
 .include "flow2.s"
 .include "misc1.s"
 .include "print.s"
-.include "using.s"
 .include "input.s"
 .include "eval.s"
 .include "var.s"
@@ -49,8 +53,12 @@
 .include "numout.s"
 .include "mathfn.s"
 .include "rnd.s"
-.include "timer.s"
 .include "events.s"
 .include "trig.s"
+; Settled, cold code, after the busy code for speed: placed here, it
+; moves the busy code to where fewer of its taken branches cross a page.
+.include "inputs.s"
+.include "message.s"
+.include "using.s"
 .include "init.s"
 .include "buffers.s"

@@ -7,7 +7,7 @@
 ;
 ; Both dialects have GW-BASIC 3.23's generator and its RANDOMIZE
 ; (decision 151, item 14; the owner's batch M decision "one random
-; number generator" gave it to dialect 4 too, in place of the Altair
+; number generator" gave it to dialect 4 too, in place of dialect 4's old
 ; one, which repeated after 279 or 1861 numbers). It is seeded from the
 ; OS once, at start-up (init.s), so a program that never seeds does not
 ; repeat, and nothing sets the sequence back after that.

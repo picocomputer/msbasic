@@ -73,45 +73,23 @@ COMBYTE:
 
 ; ----------------------------------------------------------------------------
 ; CONVERT (FAC) TO A 16-BIT VALUE IN LINNUM: an address. A negative one
-; counts back from 65536.
-; Dialect 4, as the Altair BASIC 4.0 manual has POKE ("-32768<I<65536.
-; If I is negative, address is 65536+I"): floored; FC outside that.
-; Dialect 5, as GW-BASIC's FRQINT (GWMAIN.ASM): 32768 to 65535.x less
-; 65536, then FRCINT: rounded; Overflow outside -32768 to 65535.
-; An integer (VT_INT) is its 16 bits (dialect 4: -32768 itself FC).
-; WAIT's, PEEK's and POKE's address. FRMADR evaluates the
-; number first (FRMNUM: never VT_INT): TAB/SPC, CLEAR's sizes, DEF SEG.
+; counts back from 65536, as GW-BASIC's FRQINT (GWMAIN.ASM): 32768 to
+; 65535.x less 65536, then FRCINT, which keeps each dialect's rule for a
+; fraction (dialect 4 floors, dialect 5 rounds); Overflow outside -32768
+; to 65535 (batch M: Overflow in both dialects). An integer (VT_INT) is
+; its 16 bits. WAIT's, PEEK's and POKE's address. FRMADR evaluates the
+; number first (FRMNUM: never VT_INT): TAB/SPC, CLEAR's sizes, DEF SEG,
+; CHAIN's line.
 ; ----------------------------------------------------------------------------
 FRMADR:
         jsr     FRMNUM
 GETADR:
         lda     VALTYP
         cmp     #VT_INT
-.if DIALECT = 4
-        beq     @chk            ; an integer: its 16 bits; -32768 FC
-.else
         beq     @done           ; an integer: its 16 bits
-.endif
 .if DOUBLES
         jsr     FRCSNGI         ; a double: as its single rounded to odd
 .endif
-.if DIALECT = 4
-        lda     FACSIGN
-        bpl     @pos
-        jsr     AYINT           ; floored; FC below -32768
-@chk:   lda     FAC_LAST-1
-        cmp     #$80
-        bne     @done
-        lda     FAC_LAST
-        beq     @to_iqerr       ; -32768 itself
-        bra     @done
-@pos:   lda     FAC
-        cmp     #$91
-        bcc     @past_iqerr
-@to_iqerr: jmp     IQERR
-@past_iqerr:
-        jsr     QINT
-.else
         lda     FACSIGN
         bmi     @int
         lda     FAC
@@ -121,7 +99,6 @@ GETADR:
         ldy     #>NEG65536
         jsr     FADD
 @int:   jsr     FRCINT
-.endif
 @done:  lda     FAC_LAST-1
         ldy     FAC_LAST
         sty     LINNUM
@@ -129,7 +106,5 @@ GETADR:
 RTS3:                           ; float.s's FADD2 branches here
         rts
 
-.if DIALECT = 5
 NEG65536:
         .byte   $91,$80,$00,$00
-.endif

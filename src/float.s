@@ -553,9 +553,9 @@ fmul_rts:                       ; (FMULX's 0 * ARG)
 
 .if !DOUBLES
 ; MULTIPLY1 and its loop are placed after LOAD_ARG_FROM_YA, not beside
-; FMULX, for speed: the loop from L38A7 to its bne stays on one page in
-; 4S and 5S. Each taken branch that crosses a page costs a cycle, 24 or
-; more to a multiply.
+; FMULX, for speed (see msbasic.s on where code sits): the loop from
+; L38A7 to its bne stays on one page in 4S and 5S. Each taken branch that
+; crosses a page costs a cycle, 24 or more to a multiply.
 ; ----------------------------------------------------------------------------
 ; MULTIPLY ARG BY (A) INTO RESULT
 ; ----------------------------------------------------------------------------
@@ -824,6 +824,25 @@ LOAD_FAC_FROM_YA:
         sta     FAC
         sty     FACEXTENSION
         rts
+
+; ----------------------------------------------------------------------------
+; fin_skip — before the number, past a tab or line feed at A (and the
+; spaces after it), in VAL only (FM_VAL), as past a space (GW-BASIC's
+; CHRGTR skips them). Inside the number they end it, as a space does.
+; Return as CHRGET: C=0 for a digit. X and Y kept.
+; ----------------------------------------------------------------------------
+fin_skip:
+        bcc     @rts            ; a digit
+        bit     fin_mode
+        bpl     @rts
+        cmp     #9
+        beq     :+
+        cmp     #10
+        sec
+        bne     @rts
+:       jsr     CHRGET
+        bra     fin_skip
+@rts:   rts
 
 ; ----------------------------------------------------------------------------
 ; ROUND FAC, AND STORE WHERE FORPNT POINTS
@@ -1634,25 +1653,6 @@ var_fin:
         jmp     FIN
 
 ; ----------------------------------------------------------------------------
-; fin_skip — before the number, past a tab or line feed at A (and the
-; spaces after it), in VAL only (FM_VAL), as past a space (GW-BASIC's
-; CHRGTR skips them). Inside the number they end it, as a space does.
-; Return as CHRGET: C=0 for a digit. X and Y kept.
-; ----------------------------------------------------------------------------
-fin_skip:
-        bcc     @rts            ; a digit
-        bit     fin_mode
-        bpl     @rts
-        cmp     #9
-        beq     :+
-        cmp     #10
-        sec
-        bne     @rts
-:       jsr     CHRGET
-        bra     fin_skip
-@rts:   rts
-
-; ----------------------------------------------------------------------------
 ; Big integers, for FIN and numbers as text (numout.s): fin_b, low byte first,
 ; fin_bl bytes long (0 is 0 bytes; the top byte is never 0).
 ; ----------------------------------------------------------------------------
@@ -1682,8 +1682,8 @@ big_bits:
         inx
 :       rts
 
-; (big_bits comes before big_madd for speed: big_madd's loop then stays on
-; one page in every build, for PRINT's numbers.)
+; (big_bits comes before big_madd for speed, for PRINT's numbers: see
+; msbasic.s on where code sits.)
 ; big_madd — fin_b = fin_b*10 + A (A < 10). Y kept.
 big_madd:
         sta     big_c

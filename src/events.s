@@ -178,14 +178,17 @@ TIMER_STMT:
         jsr     CHRGET          ; ON, OFF or STOP
         tax
         jsr     CHRGET
-        jne     SYNERR
+        bne     @to_SYNERR
         ldy     #EV_TIMER
         cpx     #TOKEN_STOP
         beq     @stop
         cpx     #TOKEN_OFF
         beq     @off
         cpx     #TOKEN_ON
-        jne     SYNERR
+        beq     @past_SYNERR
+@to_SYNERR:
+        jmp     SYNERR
+@past_SYNERR:
         jsr     tm_start
         ldy     #EV_TIMER
         lda     #EV_REQ         ; ON: a remembered event stays, a stop

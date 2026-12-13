@@ -108,8 +108,9 @@ file numbers, `POKE`, `PEEK` and `WAIT`), dialect 4 drops the fraction downwards
 `INT` does (Altair BASIC: `CINT(X)=INT(X)`), and dialect 5 rounds half
 away from zero, as GW-BASIC does (`A%=2.5` is 3). Outside -32768 to
 32767 is "Overflow" in both dialects, everywhere. `MKI$` and an `OPEN` record length round in
-both dialects, as file I/O is the same in both. `POKE`, `PEEK` and
-`WAIT` take a negative address as 65536 plus it.
+both dialects, as file I/O is the same in both. An address (`POKE`,
+`PEEK`, `WAIT`, and `HEX$` and `OCT$`) is -32768 to 65535, a negative
+one taken as 65536 plus it; outside that is "Overflow".
 
 ## Language
 
@@ -446,8 +447,10 @@ by `/` or `-` (`12/25/26`, `12-25-2026`); a year below 100 is 19yy from
 78 up, else 20yy, and the date must be a real one from 1980 to 2099.
 `TIME$` takes the hours, then as far as `s$` goes the minutes, the
 seconds and hundredths, each after `:` or `.` (`TIME$="9"` is
-09:00:00); the hundredths are not used. Anything else, an empty string
-too, is "Illegal function call"; a number is "Type mismatch". Only a
+09:00:00); the hundredths are not used. As in GW-BASIC 3.23, text
+after the year or after the hundredths is ignored (`DATE$="1-1-80XYZ"`
+sets 01-01-1980), and a missing year is 0 (2000). Anything else, an
+empty string too, is "Illegal function call"; a number is "Type mismatch". Only a
 Picocomputer can set its clock: elsewhere, the emulator included, the
 OS refuses with "Path/File Access Error", through the one table of OS
 errors.

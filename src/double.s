@@ -34,6 +34,46 @@ FRCSNG:
         bne     frc_rts
         jsr     dbl_low
         jmp     ROUND_FAC
+; o1_mbd, o1_mbs — the bits of A (C the first) at a double's size and a
+; single's: written out for each, as the busiest loop of the arithmetic.
+o1_mbd: tay
+        bcc     :+
+        clc                     ; + ARG, from the bottom
+        lda     DRES+6
+        adc     ARG+7
+        sta     DRES+6
+        lda     DRES+5
+        adc     ARG+6
+        sta     DRES+5
+        lda     DRES+4
+        adc     ARG+5
+        sta     DRES+4
+        lda     DRES+3
+        adc     ARG+4
+        sta     DRES+3
+        lda     DRES+2
+        adc     ARG+3
+        sta     DRES+2
+        lda     DRES+1
+        adc     ARG+2
+        sta     DRES+1
+        lda     DRES
+        adc     ARG+1
+        sta     DRES
+:       ror     DRES            ; C: the carry out of the top
+        ror     DRES+1
+        ror     DRES+2
+        ror     DRES+3
+        ror     DRES+4
+        ror     DRES+5
+        ror     DRES+6
+        ror     FACEXTENSION
+        bcc     :+
+        rol     fp_sticky       ; C=1: a bit fell off the end
+:       tya
+        lsr     a
+        bne     o1_mbd
+        rts
 FRCSNGI:
         lda     VALTYP
         cmp     #VT_DBL
@@ -254,8 +294,7 @@ ddiv:   jsr     ddivx
         bra     o1_rnd
 
 ; (o1_len and its tables come after the rounded operations, not before
-; ROUND_FAC, for speed: o1_rnd, its branches and the bra to it from
-; each operation then stay on one page in 4D and 5D.)
+; ROUND_FAC, for speed: see msbasic.s on where code sits.)
 ; o1_len — A = the size: fp_l = A, and the code patched for it (only
 ; when the size changes: o1_cur is what it is patched for now): the bra
 ; offsets (skip4) and the jmp targets (P_mb, P_dl, P_dsh) in o1_pa, each
@@ -509,10 +548,9 @@ o1_drts:
 
 ; ----------------------------------------------------------------------------
 ; dcmp and MKD$ sit here, not with the other double functions below, for
-; speed: they put the arithmetic from FMULX to o1_ndone 44 bytes higher,
-; where fewer of its busy branches cross a page in 4D and 5D (each that
-; does costs a cycle when taken: the multiply's bit loop o1_mbd and
-; dnorm's o1_nbit, in 5D, cost 3% of a multiply).
+; speed: see msbasic.s on where code sits (a taken branch that crosses a
+; page costs a cycle: the multiply's bit loop o1_mbd and dnorm's o1_nbit
+; can cost 3% of a multiply).
 ; ----------------------------------------------------------------------------
 ; dcmp — compare ARG with FAC, two doubles: A = 1 when ARG < FAC, 0 when
 ; they are the same, $FF when ARG > FAC (as FCOMP gives): ARG packed in
@@ -546,6 +584,89 @@ MKD_FN:
         jsr     STRSPA
         ldy     #BYTES_DBL-1
         jmp     mk_copy         ; file.s
+
+; o1_mby — one byte of the multiplier, A: for each of its bits, from the
+; bottom, ARG's mantissa added to DRES when it is set, then DRES and
+; FACEXTENSION shifted right one bit. A 0 byte: 8 bits right at once. X
+; kept.
+o1_mby: tay
+        bne     o1_mbits
+        lda     FACEXTENSION    ; a 0 byte: 8 bits right at once
+        ora     fp_sticky
+        sta     fp_sticky
+        ldy     fp_l
+        lda     DRES-1,y
+        sta     FACEXTENSION
+        dey
+:       lda     DRES-1,y
+        sta     DRES,y
+        dey
+        bne     :-
+        stz     DRES
+        rts
+o1_mbits:
+        lsr     a               ; the bits, the bottom first; a 1 above
+        ora     #$80            ; them marks the end
+P_mb:   jmp     o1_mbd          ; (o1_len: o1_mbs for a single)
+o1_mbs: tay
+        bcc     :+
+        clc
+        lda     DRES+2
+        adc     ARG+3
+        sta     DRES+2
+        lda     DRES+1
+        adc     ARG+2
+        sta     DRES+1
+        lda     DRES
+        adc     ARG+1
+        sta     DRES
+:       ror     DRES
+        ror     DRES+1
+        ror     DRES+2
+        ror     FACEXTENSION
+        bcc     :+
+        rol     fp_sticky
+:       tya
+        lsr     a
+        bne     o1_mbs
+        rts
+
+; ----------------------------------------------------------------------------
+; The doubles' functions: INT_FN and FIX_FN's double (dint, dfix), ABS
+; (as for singles), CDBL, MKD$ (with dcmp, above), CVD; UNARY passes them
+; the double as it is.
+; ----------------------------------------------------------------------------
+; CDBL and CVD sit here, not with the other double functions, for speed:
+; see msbasic.s on where code sits.
+CDBL_FN:
+        jmp     CDBLF
+
+CVD_FN:
+        jsr     GETSTR
+        cpy     #BYTES_DBL
+        jcc     IQERR
+        ldy     #BYTES_DBL-1
+        jsr     cv_copy         ; file.s
+        jmp     dload_fac
+
+; o1_dsgn — the start of the product and the quotient: ARG = 0, FAC = 0
+; and back from the caller (ZERO drops its return); else FACSIGN = the
+; result's sign.
+o1_dsgn:
+        lda     ARG
+        jeq     ZERO
+        lda     ARGSIGN
+        eor     FACSIGN
+        sta     FACSIGN
+        rts
+
+; o1_dde — dd_e, 16 bits, one less.
+o1_dde:
+        lda     dd_e
+        bne     :+
+        dec     dd_e+1
+:       dec     dd_e
+        rts
 
 ; ----------------------------------------------------------------------------
 ; FMULX (single), dmulx (double), o1_mul (A = the size) — FAC = ARG *
@@ -600,130 +721,6 @@ o1_mul: jsr     o1_len
         jsr     o1_dde
 @norm:  jmp     o1_dres
 @rts:   rts
-
-; o1_mby — one byte of the multiplier, A: for each of its bits, from the
-; bottom, ARG's mantissa added to DRES when it is set, then DRES and
-; FACEXTENSION shifted right one bit. A 0 byte: 8 bits right at once. X
-; kept.
-o1_mby: tay
-        bne     o1_mbits
-        lda     FACEXTENSION    ; a 0 byte: 8 bits right at once
-        ora     fp_sticky
-        sta     fp_sticky
-        ldy     fp_l
-        lda     DRES-1,y
-        sta     FACEXTENSION
-        dey
-:       lda     DRES-1,y
-        sta     DRES,y
-        dey
-        bne     :-
-        stz     DRES
-        rts
-o1_mbits:
-        lsr     a               ; the bits, the bottom first; a 1 above
-        ora     #$80            ; them marks the end
-P_mb:   jmp     o1_mbd          ; (o1_len: o1_mbs for a single)
-; o1_mbd, o1_mbs — the bits of A (C the first) at a double's size and a
-; single's: written out for each, as the busiest loop of the arithmetic.
-o1_mbd: tay
-        bcc     :+
-        clc                     ; + ARG, from the bottom
-        lda     DRES+6
-        adc     ARG+7
-        sta     DRES+6
-        lda     DRES+5
-        adc     ARG+6
-        sta     DRES+5
-        lda     DRES+4
-        adc     ARG+5
-        sta     DRES+4
-        lda     DRES+3
-        adc     ARG+4
-        sta     DRES+3
-        lda     DRES+2
-        adc     ARG+3
-        sta     DRES+2
-        lda     DRES+1
-        adc     ARG+2
-        sta     DRES+1
-        lda     DRES
-        adc     ARG+1
-        sta     DRES
-:       ror     DRES            ; C: the carry out of the top
-        ror     DRES+1
-        ror     DRES+2
-        ror     DRES+3
-        ror     DRES+4
-        ror     DRES+5
-        ror     DRES+6
-        ror     FACEXTENSION
-        bcc     :+
-        rol     fp_sticky       ; C=1: a bit fell off the end
-:       tya
-        lsr     a
-        bne     o1_mbd
-        rts
-o1_mbs: tay
-        bcc     :+
-        clc
-        lda     DRES+2
-        adc     ARG+3
-        sta     DRES+2
-        lda     DRES+1
-        adc     ARG+2
-        sta     DRES+1
-        lda     DRES
-        adc     ARG+1
-        sta     DRES
-:       ror     DRES
-        ror     DRES+1
-        ror     DRES+2
-        ror     FACEXTENSION
-        bcc     :+
-        rol     fp_sticky
-:       tya
-        lsr     a
-        bne     o1_mbs
-        rts
-
-; ----------------------------------------------------------------------------
-; The doubles' functions: INT_FN and FIX_FN's double (dint, dfix), ABS
-; (as for singles), CDBL, MKD$ (with dcmp, above), CVD; UNARY passes them
-; the double as it is.
-; ----------------------------------------------------------------------------
-; CDBL and CVD sit here, not with the other double functions, for speed:
-; they put the division and dnorm higher, where its bit loop and dnorm's
-; stay off page edges in 4D and 5D.
-CDBL_FN:
-        jmp     CDBLF
-
-CVD_FN:
-        jsr     GETSTR
-        cpy     #BYTES_DBL
-        jcc     IQERR
-        ldy     #BYTES_DBL-1
-        jsr     cv_copy         ; file.s
-        jmp     dload_fac
-
-; o1_dsgn — the start of the product and the quotient: ARG = 0, FAC = 0
-; and back from the caller (ZERO drops its return); else FACSIGN = the
-; result's sign.
-o1_dsgn:
-        lda     ARG
-        jeq     ZERO
-        lda     ARGSIGN
-        eor     FACSIGN
-        sta     FACSIGN
-        rts
-
-; o1_dde — dd_e, 16 bits, one less.
-o1_dde:
-        lda     dd_e
-        bne     :+
-        dec     dd_e+1
-:       dec     dd_e
-        rts
 
 ; ----------------------------------------------------------------------------
 ; FDIVX (single), ddivx (double), o1_div (A = the size) — FAC = ARG /
@@ -822,24 +819,6 @@ o1_dshd:
         rol     ARG+2
         rol     ARG+1
         bra     o1_dld
-; o1_dbyte — a byte of the quotient made (dd_top), X the bytes before it:
-; to DRES, or the last one (the fp_l+1st) to FACEXTENSION, then the
-; next (P_dsh: o1_dshd or o1_dshs). When the quotient's first bit is 0,
-; a double's one bit more is made (X fp_l+1, the marker at the top of
-; dd_top, so it comes as a byte at once) and added at the bottom, the
-; quotient shifted up for it and the exponent one less; a single's last
-; bit is 0 then, as the S builds' FDIVX (24 bits and 7 more are plenty
-; to round by). ARG, no bit above it after a compare, is then what is
-; left over.
-o1_dbyte:
-        lda     dd_top
-        cpx     fp_l            ; (Z for o1_dlast's bne: X = fp_l)
-        bcs     o1_dlast
-        sta     DRES,x
-        inx
-        lda     #$01
-        sta     dd_top
-P_dsh:  jmp     o1_dshd         ; (o1_len: o1_dshs for a single)
 o1_dlast:                       ; (Z from o1_dbyte's cpx fp_l, not the
         bne     o1_dxtra        ; lda: X = fp_l+1 is the bit more)
         sta     FACEXTENSION
@@ -858,6 +837,24 @@ o1_dlast:                       ; (Z from o1_dbyte's cpx fp_l, not the
         lda     #$80
         sta     dd_top
         bra     o1_dshd
+; o1_dbyte — a byte of the quotient made (dd_top), X the bytes before it:
+; to DRES, or the last one (the fp_l+1st) to FACEXTENSION, then the
+; next (P_dsh: o1_dshd or o1_dshs). When the quotient's first bit is 0,
+; a double's one bit more is made (X fp_l+1, the marker at the top of
+; dd_top, so it comes as a byte at once) and added at the bottom, the
+; quotient shifted up for it and the exponent one less; a single's last
+; bit is 0 then, as the S builds' FDIVX (24 bits and 7 more are plenty
+; to round by). ARG, no bit above it after a compare, is then what is
+; left over.
+o1_dbyte:
+        lda     dd_top
+        cpx     fp_l            ; (Z for o1_dlast's bne: X = fp_l)
+        bcs     o1_dlast
+        sta     DRES,x
+        inx
+        lda     #$01
+        sta     dd_top
+P_dsh:  jmp     o1_dshd         ; (o1_len: o1_dshs for a single)
 o1_dxtra:
         ora     FACEXTENSION
         sta     FACEXTENSION

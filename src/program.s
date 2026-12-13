@@ -88,6 +88,26 @@ ERRESM:
         sta     TXTPTR+1
         jmp     NEWSTT
 
+; ----------------------------------------------------------------------------
+; prog_empty — no program and no variables: the program's end at its
+; start, and READ from the start. NEW's first step, and a LOAD that
+; fails part-way (lsav_panic).
+; ----------------------------------------------------------------------------
+prog_empty:
+        stz     ln_hint+1               ; no line: no hint (ln_find)
+        stz     __TXTTAB_START__+1
+        stz     __TXTTAB_START__+2
+        lda     #<(__TXTTAB_START__+3)
+        ldy     #>(__TXTTAB_START__+3)
+        inc     var_busy                ; VARTAB moves: a reset from here
+                                        ; on makes the table again (var.s)
+        sta     VARTAB
+        sty     VARTAB+1
+        jsr     var_clear               ; (dialect 5's heads too: a LOAD
+                                        ; that fails part-way runs no
+                                        ; CLEARC); it clears var_busy
+        jmp     RESTORE_ALL
+
 ERRFATAL:
         stz     ONEFLG
         ldx     #TEMPST                 ; free the string temporaries the
@@ -1639,8 +1659,8 @@ L2520:
         rts
 
 ; The words a line number follows (GW-BASIC's LINRES; EDIT and LLIST are
-; not here). After FNDLIN, not before it, for speed: FNDLIN's loop then
-; stays on one page in 4D.
+; not here). After FNDLIN, not before it, for speed: see msbasic.s on
+; where code sits.
 crunch_lintoks:
         .byte   TOKEN_GOTO, TOKEN_GOSUB, TOKEN_THEN, TOKEN_ELSE
         .byte   TOKEN_RESTORE, TOKEN_RESUME, TOKEN_RUN, TOKEN_LIST
@@ -1781,26 +1801,6 @@ o4_fretop:
         sta     FRETOP
         sty     FRETOP+1
         rts
-
-; ----------------------------------------------------------------------------
-; prog_empty — no program and no variables: the program's end at its
-; start, and READ from the start. NEW's first step, and a LOAD that
-; fails part-way (lsav_panic).
-; ----------------------------------------------------------------------------
-prog_empty:
-        stz     ln_hint+1               ; no line: no hint (ln_find)
-        stz     __TXTTAB_START__+1
-        stz     __TXTTAB_START__+2
-        lda     #<(__TXTTAB_START__+3)
-        ldy     #>(__TXTTAB_START__+3)
-        inc     var_busy                ; VARTAB moves: a reset from here
-                                        ; on makes the table again (var.s)
-        sta     VARTAB
-        sty     VARTAB+1
-        jsr     var_clear               ; (dialect 5's heads too: a LOAD
-                                        ; that fails part-way runs no
-                                        ; CLEARC); it clears var_busy
-        jmp     RESTORE_ALL
 
 ; ----------------------------------------------------------------------------
 ; SET TXTPTR TO BEGINNING OF PROGRAM

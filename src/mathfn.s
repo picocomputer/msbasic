@@ -253,6 +253,33 @@ o2_base = g_sv
 o2_st:  jsr     o2_ya
         tax
         jmp     g_st
+; pw_par — pw_odd bit 0 = the units bit of FAC, a whole number of 1 or
+; more; past the mantissa (FAC above pw_lim) it is 0, even.
+pw_par: stz     pw_odd
+        lda     pw_lim
+        cmp     FAC
+        bcc     @rts            ; past the mantissa
+        lda     FAC
+        sec
+        sbc     #$81            ; the units bit's place from the top
+        pha
+        lsr     a
+        lsr     a
+        lsr     a
+        tax                     ; its byte
+        pla
+        and     #$07
+        tay
+        lda     #$80
+:       dey
+        bmi     :+
+        lsr     a
+        bra     :-
+:       and     FAC+1,x
+        beq     @rts
+        inc     pw_odd
+@rts:   rts
+
 o2_lda: jsr     o2_ya
         jmp     g_lda
 o2_ldf: jsr     o2_ya
@@ -1153,33 +1180,6 @@ pw_fsign:
         lda     #$FF
 :       sta     FACSIGN
         rts
-
-; pw_par — pw_odd bit 0 = the units bit of FAC, a whole number of 1 or
-; more; past the mantissa (FAC above pw_lim) it is 0, even.
-pw_par: stz     pw_odd
-        lda     pw_lim
-        cmp     FAC
-        bcc     @rts            ; past the mantissa
-        lda     FAC
-        sec
-        sbc     #$81            ; the units bit's place from the top
-        pha
-        lsr     a
-        lsr     a
-        lsr     a
-        tax                     ; its byte
-        pla
-        and     #$07
-        tay
-        lda     #$80
-:       dey
-        bmi     :+
-        lsr     a
-        bra     :-
-:       and     FAC+1,x
-        beq     @rts
-        inc     pw_odd
-@rts:   rts
 
 ; pw_getx — FAC = X.
 pw_getx:

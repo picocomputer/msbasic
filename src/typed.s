@@ -407,7 +407,7 @@ dl_range:
         beq     @to_fc                  ; DELETE alone: an error (manual)
         cmp     #','
         bne     @past_fc
-@to_fc: jmp     @fc
+@to_fc: bra     @fc
 @past_fc:
         jsr     linspc_end              ; "-": no first number, 0
         php
