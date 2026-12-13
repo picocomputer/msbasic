@@ -29,9 +29,7 @@ WARM_START:
         stz o1_cur                ; a reset mid-o1_len: patch again
 .endif
         stz ONEFLG                ; nor a handler running
-.if EXTRAS
         stz auto_on               ; nor AUTO
-.endif
         stz offer_len             ; nor an offer, MERGE or LOAD ,R
         stz lsav_merge
         stz lsav_keep

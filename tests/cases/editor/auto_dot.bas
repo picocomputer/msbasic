@@ -1,4 +1,3 @@
-#! extras
 60 REM SIXTY
 65000 REM
 AUTO .,1000

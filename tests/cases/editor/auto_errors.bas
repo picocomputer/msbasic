@@ -1,4 +1,3 @@
-#! extras
 AUTO 10,0
 AUTO ,0
 AUTO 10,X

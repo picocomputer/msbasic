@@ -21,21 +21,15 @@ add_custom_target(basic_version ALL COMMAND ${version_cmd}
     BYPRODUCTS ${version_inc} VERBATIM)
 set_source_files_properties(src/msbasic.s PROPERTIES OBJECT_DEPENDS ${version_inc})
 
-# The ROMs. basic_rom(<target> <extras>) makes <target>.rp6502: start-up
+# The ROM. basic_rom(<target>) makes <target>.rp6502: start-up
 # code at $0200 that reads -d<label>, the loader in the system page
 # (src/system.inc), and the four dialect images as named assets,
 # dialect-<label>.bin. The default dialect, 5S, comes first, since the
 # RIA searches named assets in order. Each dialect is assembled from the
-# same source with three switches, then linked by tools/link_dialect.py
+# same source with two switches, then linked by tools/link_dialect.py
 # so that it ends at the system page.
-#
-# basic.rp6502 is the one that ships (EXTRAS=0). basic-extras.rp6502 has
-# EXTRAS=1: PEEK, POKE, DEF SEG and AUTO, an unofficial build for
-# experiments. It is built and tested (ctest), but never packaged: no web
-# page, no release file. Its images, .dbg and .map are in its own folder,
-# build/.../basic-extras, beside its ROM.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-function(basic_rom target extras)
+function(basic_rom target)
     add_executable(${target})
     target_link_options(${target} PRIVATE
         -C ${CMAKE_CURRENT_SOURCE_DIR}/src/boot.cfg
@@ -46,13 +40,7 @@ function(basic_rom target extras)
     target_sources(${target} PRIVATE
         src/boot.s
     )
-    if(extras)
-        set(out ${CMAKE_CURRENT_BINARY_DIR}/${target})
-        set(prefix ${target}-)
-    else()
-        set(out ${CMAKE_CURRENT_BINARY_DIR})
-        set(prefix "")
-    endif()
+    set(out ${CMAKE_CURRENT_BINARY_DIR})
     foreach(label 5S 5D 4S 4D)
         string(SUBSTRING ${label} 0 1 dialect)
         if(label MATCHES "D$")
@@ -60,12 +48,11 @@ function(basic_rom target extras)
         else()
             set(doubles 0)
         endif()
-        set(lib ${prefix}dialect-${label})
+        set(lib dialect-${label})
         add_library(${lib} OBJECT src/msbasic.s)
         target_compile_options(${lib} PRIVATE
             "SHELL:--asm-define DIALECT=${dialect}"
             "SHELL:--asm-define DOUBLES=${doubles}"
-            "SHELL:--asm-define EXTRAS=${extras}"
             "SHELL:--asm-include-dir ${CMAKE_CURRENT_BINARY_DIR}"
         )
         add_dependencies(${lib} basic_version)
@@ -95,42 +82,27 @@ function(basic_rom target extras)
     rp6502_executable(${target} RESET 0x0200)
 endfunction()
 
-basic_rom(basic 0)
-basic_rom(basic-extras 1)
+basic_rom(basic)
 
 # Tests: each tests/cases/**/name.bas (typed input) with name.out (what
 # BASIC prints) is one test, run by tests/basic.py. Each tests/scripts/**/
 # name.txt is an emulator script, for what typed lines can't do, such as
-# Ctrl-C. Run them with ctest, or all at once with tests/basic.py. A case
-# marked "#! extras" and the scripts in tests/scripts/extras run on
-# basic-extras.rp6502.
+# Ctrl-C. Run them with ctest, or all at once with tests/basic.py.
 file(GLOB_RECURSE basic_cases CONFIGURE_DEPENDS tests/cases/*.bas)
 foreach(case IN LISTS basic_cases)
     file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests/cases ${case})
     string(REGEX REPLACE "\\.bas$" "" name ${name})
     string(REPLACE "/" "." name ${name})
-    file(STRINGS ${case} extras REGEX "^#! extras$")
-    if(extras)
-        set(rom basic-extras)
-    else()
-        set(rom basic)
-    endif()
     rp6502_test(NAME basic.${name} COMMAND tests/basic.py --case ${case}
-        $<TARGET_PROPERTY:${rom},RP6502_ROM>)
-    set_tests_properties(basic.${name} PROPERTIES SKIP_RETURN_CODE 77)
+        $<TARGET_PROPERTY:basic,RP6502_ROM>)
 endforeach()
 file(GLOB_RECURSE basic_scripts CONFIGURE_DEPENDS tests/scripts/*.txt)
 foreach(script IN LISTS basic_scripts)
     file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts ${script})
     string(REGEX REPLACE "\\.txt$" "" name ${name})
     string(REPLACE "/" "." name ${name})
-    if(name MATCHES "^extras\\.")
-        set(rom basic-extras)
-    else()
-        set(rom basic)
-    endif()
     rp6502_test(NAME script.${name} COMMAND ${script}
-        $<TARGET_PROPERTY:${rom},RP6502_ROM>)
+        $<TARGET_PROPERTY:basic,RP6502_ROM>)
 endforeach()
 
 rp6502_web(basic CONFIG [[

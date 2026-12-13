@@ -1,0 +1,23 @@
+Ok
+Ok
+Ok
+Ok
+Syntax error
+Ok
+Ok
+PEEK( 7 
+Ok
+Syntax error
+Ok
+POKER 5 
+Ok
+WAITING 3 
+Ok
+AUTOX 4 
+Ok
+PEEKA 6 
+Ok
+DEFSEG 1 
+Ok
+10 POKE 30000,1:X=PEEK(30000):WAIT 30000,1:AUTO 10
+Ok

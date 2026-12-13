@@ -51,16 +51,15 @@
 
 ; RNDSEED: RND's state. Dialect 5: GW-BASIC's 24-bit X (rnd.s), 3 bytes.
 ; Dialect 4: a packed single (exponent, then 3 mantissa bytes; init.s
-; writes RNDSEED+1..+3 one by one). Kept at $00: in the EXTRAS build
-; PEEK(0) and POKE 0 reach it (tests/cases/extras/peek_negative and
-; def_seg read it).
+; writes RNDSEED+1..+3 one by one). Kept at $00: PEEK(0) and POKE 0
+; reach it (tests/cases/misc/peek_negative and def_seg read it).
 .if DIALECT = 5
 RNDSEED:       .res 3
 .else
 RNDSEED:       .res BYTES_FP
 .endif
 ; LINNUM: a line number or a 16-bit argument (GETADR, LINGET), and a
-; pointer ((LINNUM): WAIT, PEEK and POKE in EXTRAS). Its address
+; pointer ((LINNUM): WAIT, PEEK and POKE). Its address
 ; goes in X to the line-number readers (misc1.s, tabcomp.s: ldx #LINNUM).
 LINNUM:        .res 2
 ; CHARAC, ENDCHR: the two characters that end a string being scanned
@@ -432,9 +431,7 @@ f_save:         .res 4  ; file.s: a file position kept
 dot:            .res 2  ; the current line, "." (typed.s)
 offer_len:      .res 1  ; the text at INBUF to offer (typed.s)
 timer_base:     .res 16 ; TIMER(x)'s four clocks at RUN (timer.s)
-.if EXTRAS
 auto_on:        .res 1  ; AUTO: 0 off, else the mark (typed.s)
-.endif
 .if DOUBLES
 dd_n:           .res 1  ; double.s's
 .endif
@@ -496,7 +493,7 @@ var_kind:       .res 1
 ;   program; tab completion (tabcomp.s) LISTs a line into it, inside
 ;   INLIN. A typed line runs from KBUF, so INBUF is idle while it runs.
 ; - the line offer (typed.s): a line refused with Line buffer overflow,
-;   or AUTO's number (EXTRAS), waits there from the error or AUTO's
+;   or AUTO's number, waits there from the error or AUTO's
 ;   prompt to the next INLIN at the prompt (offer_poke). No statement
 ;   runs between (a trapped error drops the offer).
 ; - keyboard INPUT and LINE INPUT (input.s, file.s), RANDOMIZE's prompt
@@ -535,13 +532,8 @@ ren_lnum        = ren_inc+2         ; the line it is in, as it was, 2
 ren_p1          = ren_lnum+2        ; ren_next_lc: the bytes before
 ren_p2          = ren_p1+1
 ren_p3          = ren_p2+1
-.if EXTRAS
 ren_end         = ren_p3+1          ; (ren_nn and ren_mm beside AUTO's
-.else                               ; words: typed.s o4_words)
-ren_nn          = ren_p3+1          ; the first new number, 2
-ren_mm          = ren_nn+2          ; lines from this one on, 2
-ren_end         = ren_mm+2
-.endif
+                                    ; words: typed.s o4_words)
 ; PRINT (print.s)
 pr_comma        = ren_end           ; the last comma column (out_width)
 ; OPEN, FIELD, NAME (file.s): OPEN's file number; match_word's letter

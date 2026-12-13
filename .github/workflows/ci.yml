@@ -42,7 +42,7 @@ jobs:
           cmake --build --preset cc65/Release
 
       # Fails when a long branch (jeq etc.) or a JMP could be a 2-byte
-      # branch in all eight builds (plain and EXTRAS), or a long branch
+      # branch in all four builds, or a long branch
       # could be a 2-byte branch to a JMP nearby (a hop); tools/shorten.py
       # fixes them.
       - name: Check branches
@@ -88,16 +88,15 @@ jobs:
           if-no-files-found: error
 
   # The whole suite in every build, as parallel jobs. ctest above runs
-  # each case in 4S only; these run tests/basic.py in 4S, 4D, 5S and 5D on
-  # basic.rp6502, and the cases marked "#! extras" in each dialect on
-  # basic-extras.rp6502. A failure in one build does not stop the others.
+  # each case in 4S only; these run tests/basic.py in 4S, 4D, 5S and 5D.
+  # A failure in one build does not stop the others.
   suite:
     name: suite ${{ matrix.build }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        build: [4S, 4D, 5S, 5D, EXTRAS]
+        build: [4S, 4D, 5S, 5D]
     steps:
       - uses: actions/checkout@v7
 
@@ -120,31 +119,16 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libegl1 libgles2 libx11-6 libxi6 libxcursor1 libpulse0 >/dev/null
 
-      # The emulator is configured beside basic.rp6502 only, so the EXTRAS
-      # run names it, with a full path: each case runs in a folder of its
-      # own.
       - name: Test
         env:
           BUILD: ${{ matrix.build }}
         run: |
           set -euo pipefail
-          release="$PWD/build/cc65/release"
-          if [[ "$BUILD" == EXTRAS ]]; then
-            status=0
-            for label in 4S 4D 5S 5D; do
-              echo "::group::EXTRAS $label"
-              python3 tests/basic.py --dialect "$label" -j "$(nproc)" \
-                --emu "$release/basic/rp6502-emu" \
-                --rom "$release/basic-extras/basic-extras.rp6502" || status=1
-              echo "::endgroup::"
-            done
-            exit "$status"
-          fi
           python3 tests/basic.py --dialect "$BUILD" -j "$(nproc)"
 
   # A tag publishes only when every test job has passed: ctest and the
-  # branch check (in basic) and the whole suite in 4S, 4D, 5S, 5D and
-  # EXTRAS. A job this needs that fails or is skipped skips this one.
+  # branch check (in basic) and the whole suite in 4S, 4D, 5S and 5D. A
+  # job this needs that fails or is skipped skips this one.
   release:
     needs: [basic, suite]
     if: startsWith(github.ref, 'refs/tags/v')

@@ -176,17 +176,9 @@ L2351:
         stx     SAVSTK                  ; runs (a line typed, a command)
                                         ; keeps the stack as it is here
         jsr     close_raise             ; a close an edit's CLEARC kept
-.if EXTRAS
         jsr     auto_prompt             ; AUTO's next number (typed.s)
         jsr     INLIN
         jsr     auto_typed              ; Ctrl-C ends AUTO
-.else
-        jsr     INLIN
-        stz     offer_len               ; any offer is made or moot now
-                                        ; (one left by a Ctrl-C before the
-                                        ; line editor started must not go
-                                        ; to the next INPUT; typed.s)
-.endif
         stx     TXTPTR
         sty     TXTPTR+1
         jsr     CHRGET                  ; C=0: a digit, read below at
@@ -241,40 +233,19 @@ fake_end:
 NUMBERED_LINE:
         stz     lsav_first              ; a file's dialect line comes first
         jsr     linget_digits
-.if EXTRAS
         jsr     auto_star               ; not the "*" AUTO showed
-.else
-        cmp     #' '                    ; FLAG: A = the byte after the
-        bne     :+                      ; digits (NUMGOT; a space ends a
-        jsr     NUMGET                  ; line's number). One space after
-:                                       ; it is eaten, as GW-BASIC's MAIN
-                                        ; (GWMAIN.ASM 641-663); any more
-                                        ; are kept as typed, and LIST shows
-                                        ; them after the one space it
-                                        ; prints, so an indented listing
-                                        ; lists back as it was typed
-.endif
         jsr     PARSE_INPUT_LINE
         sty     EOLPNTR
         jsr     kbuf_fits               ; it lists in 255 characters
-.if EXTRAS
         jsr     auto_next               ; the current line; AUTO's next
-.else
-        lda     LINNUM                  ; it is the current line, "."
-        sta     dot                     ; (GW-BASIC's DOT)
-        lda     LINNUM+1
-        sta     dot+1
-.endif
         jsr     ln_find
         ldx     #0                      ; OLD, the old line's length: 0,
         bcc     @none                   ; no line has this number
-.if EXTRAS
         jsr     kbuf_blank              ; in AUTO, a bare number keeps
         bne     :+                      ; its line (GW-BASIC: "Don't erase
         lda     auto_on                 ; line on null input when in AUTO
         bne     @to_FIX_LINKS           ; mode")
 :
-.endif
         lda     (LOWTR)                 ; else its link - LOWTR (a line is
         sec                             ; under 256 bytes: EOLPNTR is a
         sbc     LOWTR                   ; byte)
@@ -282,13 +253,11 @@ NUMBERED_LINE:
         bra     @edit
 @none:  jsr     kbuf_blank              ; a bare number for a line that
         bne     @edit                   ; does not exist: GW-BASIC's
-.if EXTRAS
         lda     auto_on                 ; USERR, except in AUTO (GWMAIN.ASM
         beq     @past_FIX_LINKS
 @to_FIX_LINKS:
         jmp     FIX_LINKS               ; 700-712)
 @past_FIX_LINKS:
-.endif
         jmp     UNDERR                  ; flow2.s: Undefined line number
 ; The edit: the old line (OLD bytes at LOWTR, none for a new line) gives
 ; way to the new one (NEW = EOLPNTR bytes; none for a bare number, which
@@ -394,14 +363,12 @@ NUMBERED_LINE:
         sta     ln_hint+1
         jmp     L2351
 
-.if EXTRAS
 ; ----------------------------------------------------------------------------
 ; CLEAR ALL VARIABLES (AUTO's bare number, which changes no line)
 ; ----------------------------------------------------------------------------
 FIX_LINKS:
         jsr     setptrs_edit
         jmp     L2351
-.endif
 
 ; ln_size — the size change, NEW - OLD (NEW = EOLPNTR, OLD patched in
 ; at ln_old), into ln_shift. When the line shrinks, the rest of the
@@ -705,7 +672,7 @@ PARSE_INPUT_LINE:
 ; ---WHERE A NUMBER IS A LINE NUMBER------------------------------------
 ; As GW-BASIC's cruncher (DONUM, LINRES: GWMAIN.ASM 1189-1213, 1243-
 ; 1290, 1396-1409): after GOTO, GOSUB, THEN, ELSE, RESTORE, RESUME, RUN,
-; LIST, RETURN, RENUM, DELETE, AUTO (EXTRAS) and ERL, and on through a
+; LIST, RETURN, RENUM, DELETE, AUTO and ERL, and on through a
 ; list (ON n
 ; GOTO a,b; LIST a-b; IF ERL=100) until a word, a name or a ":"; spaces,
 ; strings, punctuation and the operators + - * / ^ \ > = < keep it.
@@ -1596,9 +1563,7 @@ crunch_lintoks:
         .byte   TOKEN_GOTO, TOKEN_GOSUB, TOKEN_THEN, TOKEN_ELSE
         .byte   TOKEN_RESTORE, TOKEN_RESUME, TOKEN_RUN, TOKEN_LIST
         .byte   TOKEN_RETURN, TOKEN_RENUM, TOKEN_DELETE
-.if EXTRAS
         .byte   TOKEN_AUTO
-.endif
 crunch_lintoks_end:
 
 ; ----------------------------------------------------------------------------
@@ -1653,9 +1618,7 @@ NEW:
 SCRTCH:
         stz     trcflg                  ; NEW turns the trace off (Altair
                                         ; 4.0 manual, TRON)
-.if EXTRAS
         stz     auto_on                 ; and AUTO (GW-BASIC's SCRTCH)
-.endif
         jsr     prog_empty
 ; ----------------------------------------------------------------------------
 SETPTRS:
@@ -1722,9 +1685,6 @@ clr_size:
                                 ; CLEAR took none)
 .endif
 CLEARC:
-.if EXTRAS
-        stz     def_seg                 ; DEF SEG back to RAM
-.endif
         stz     TRAPPTR+1               ; as GW-BASIC's CLEARC: no trap,
         stz     ONEFLG                  ; no handler, ERL = 0; ERR stays
         stz     ERRLIN

@@ -82,11 +82,9 @@ L31AF:
 ; has run.
 ; ----------------------------------------------------------------------------
 DEF:
-.if EXTRAS
         cmp     #TOKEN_FN
         bne     DEFSEG
-.endif
-        jsr     FNC             ; not FN: Syntax error (no DEF SEG)
+        jsr     FNC
         jsr     ERRDIR
         lda     TXTPTR
         sta     (FNCNAM)
@@ -115,16 +113,16 @@ DEF:
         bra     @param
 @end:   jmp     DATA
 
-.if EXTRAS
 ; ----------------------------------------------------------------------------
-; DEF SEG [=n] (EXTRAS): which memory PEEK, POKE and WAIT reach (decisions
-; "Extended RAM", "Dialect 4 and XRAM", "Dialects are self-contained").
-; DEF SEG=1 is XRAM, through the RIA's portal 0; DEF SEG=0, or DEF SEG
-; alone, is the 6502's RAM; any other n is Illegal function call. As
-; GW-BASIC's DEF (GWEVAL.ASM 1208-1226): SEG is the letters S, E, G after
-; DEF, not a keyword; it may be typed; n is read as an address is
-; (GETADR: FRMQNT, GWMAIN.ASM 3076-3082). CLEARC sets it back to RAM, so
-; RUN, CLEAR, NEW, LOAD, a program edit and a dialect switch all do.
+; DEF SEG [=n]: which memory PEEK, POKE and WAIT reach. Every build has
+; only the 6502's memory (decision 240): DEF SEG and DEF SEG=0 select it
+; and change nothing. Any other number, 1 included, is Illegal function
+; call: numbers are kept for real segments on a future machine (decision
+; 239). A string (DEF SEG="X", XRAM in the G builds only) is Type
+; mismatch, as GW-BASIC gives for one (FRMADR's FRMNUM). As GW-BASIC's
+; DEF (GWEVAL.ASM 1208-1226): SEG is the letters S, E, G after DEF, not
+; a keyword; it may be typed; n is read as an address is (GETADR:
+; FRMQNT, GWMAIN.ASM 3076-3082).
 ; ----------------------------------------------------------------------------
 ; Dialect 5: SEG is a name (var.s name_step), and so is each letter of
 ; DEF S E G, which GW-BASIC also takes (its SYNCHR skips spaces).
@@ -144,24 +142,13 @@ DEFSEG:
 .endif
         lda     #'G'
         jsr     SYNCHR
-        beq     @ram            ; DEF SEG alone (FLAG: Z from CHRGET)
+        beq     @rts            ; DEF SEG alone (FLAG: Z from CHRGET)
         jsr     CHKEQ
-        jsr     FRMADR
-        lda     LINNUM          ; 0 or 1 only
-        lsr     a
+        jsr     FRMADR          ; a string: Type mismatch
+        lda     LINNUM          ; 0 only
         ora     LINNUM+1
         jne     IQERR
-        bcc     @set            ; 0 (A = 0)
-        lda     #$FF
-        .byte   $2C             ; BIT abs: skip the next lda (it reads
-                                ; zero page $A9; nothing reads its
-                                ; flags: DEF SEG returns to NEWSTT)
-@ram:   lda     #0
-@set:   sta     def_seg
-        rts
-
-def_seg:        .byte   0       ; $FF: PEEK, POKE and WAIT reach XRAM
-.endif
+@rts:   rts
 
 ; FNC — FN and a name: FNCNAM = the function's value, VALTYP its type,
 ; TXTPTR at what follows the name.

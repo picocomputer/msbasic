@@ -1,4 +1,4 @@
-# WAIT (EXTRAS) polls Ctrl-C each time round its loop (GW-BASIC's FNWAIT calls
+# WAIT polls Ctrl-C each time round its loop (GW-BASIC's FNWAIT calls
 # POLKEY). With J=0, (byte XOR K) AND J is always 0: it waits for ever.
 wait "Ok\r\n"
 type "10 WAIT 30000,0:PRINT \"NEVER\"\rRUN\r"

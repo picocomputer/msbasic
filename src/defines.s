@@ -10,14 +10,7 @@ DIALECT = 4
 .ifndef DOUBLES
 DOUBLES = 0
 .endif
-; EXTRAS 1 adds PEEK, POKE, WAIT, DEF SEG and AUTO: an unofficial build for
-; experiments on new hardware, never shipped (CMakeLists.txt builds it
-; as basic-extras.rp6502 for the tests only). Off in every shipped build.
-.ifndef EXTRAS
-EXTRAS = 0
-.endif
 .assert DIALECT = 4 || DIALECT = 5, error, "DIALECT must be 4 or 5"
-.assert EXTRAS = 0 || EXTRAS = 1, error, "EXTRAS must be 0 or 1"
 .assert DOUBLES = 0 || DOUBLES = 1, error, "DOUBLES must be 0 or 1"
 
 ; --- 6502 STACK ---
