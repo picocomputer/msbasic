@@ -6,10 +6,7 @@
 60 PRINT "GO TO"
 70 ST=1:PRINT ST
 Ok
-Syntax error in 10
+Syntax error in 20
 Ok
- 1  2 
-IFX
-GO TO
- 1 
+Syntax error in 20
 Ok

@@ -118,14 +118,22 @@ DEF:
 ; (GETADR: FRMQNT, GWMAIN.ASM 3076-3082). CLEARC sets it back to RAM, so
 ; RUN, CLEAR, NEW, LOAD, a program edit and a dialect switch all do.
 ; ----------------------------------------------------------------------------
+; Dialect 5: SEG is a name (var.s name_step), and so is each letter of
+; DEF S E G, which GW-BASIC also takes (its SYNCHR skips spaces).
 DEFSEG:
 .if DIALECT = 5
-        jsr     name_step       ; SEG is a name in dialect 5 (var.s)
+        jsr     name_step
 .endif
         lda     #'S'
         jsr     SYNCHR
+.if DIALECT = 5
+        jsr     name_step
+.endif
         lda     #'E'
         jsr     SYNCHR
+.if DIALECT = 5
+        jsr     name_step
+.endif
         lda     #'G'
         jsr     SYNCHR
         beq     @ram            ; DEF SEG alone (FLAG: Z from CHRGET)

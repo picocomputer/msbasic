@@ -175,7 +175,35 @@ reader takes its letters straight from the text): `NEXT T U` is `NEXT
 T` and then a stray `U`, a Syntax error; `A=1 0` is a Syntax error;
 `PRINT 1 0` prints 1 and then 0, as `PRINT 1;0` does; and `1 0 PRINT`
 is line 1, with the text `0 PRINT`, a Syntax error when it runs.
-Keywords still need no spaces around them (`FORI=1TO9`).
+
+Keywords and names are read differently in the two dialects:
+
+- Dialect 4 reads as the Altair releases do: a keyword is found wherever
+  it starts, so keywords need no spaces around them (`FORI=1TO9`), and a
+  name is known by its first two characters (`COUNT` and `COUNTER` are
+  one variable; a name may not hold a keyword: `TOTAL=5` is a Syntax
+  error, `TO` being inside it).
+- Dialect 5 reads as GW-BASIC 3.23 does: a keyword counts only when no
+  letter, digit or `.` follows it (`FN`, `TAB(` and `SPC(` excepted, and
+  the operators such as `+` and `=`); otherwise the whole run of
+  letters, digits and `.` is one name. So `FORI=1TO9`, `GOTO100` and
+  `NEXTI` hold the names `FORI`, `TO9`, `GOTO100` and `NEXTI` and are
+  Syntax errors when they run, and `TOTAL`, `FORMAT` and `PRINT1` are
+  names. `GO SUB1000` still works. A name is a letter, then letters,
+  digits and `.`, and all of it counts up to 40 characters: `COUNT` and
+  `COUNTER` are two variables, `B`, `B.`, `B.1` and `B1` four. One of 41
+  characters or more is a Syntax error when the line runs. The suffix
+  (`$`, `%`, `!`, `#`) is not part of the name: `TOTAL` and `TOTAL$` are
+  two variables. A clause word that is no keyword (`AS`, `OUTPUT`,
+  `APPEND`) may run into what follows it when that is a number (`OPEN
+  "F" FOR OUTPUT AS2`), but not into a name: `FIELD #1,10 ASA$` is a
+  Syntax error (write `AS A$`). In a program line each name takes 2
+  bytes more than its letters (a 1-letter name 3), and the variables
+  take 64 bytes for their table besides themselves. `LIST` puts a space
+  after a keyword before a name, a number or another keyword, so what
+  it shows reads back the same: `?A` lists as `PRINT A`, `IF A
+  THEN?B` as `IF A THEN PRINT B`. Old listings typed without spaces run
+  in dialect 4.
 
 A space ends a number in data too, so `1 2` is never 12: a keyboard
 `INPUT` reply of `1 2` for a number is "?Redo from start", `READ` of
@@ -362,8 +390,9 @@ number, so timing code runs the same everywhere. Each clock counts to
 2147483647 (2^31-1) and then from 0 again (`TIMER(.001)` after about
 24.8 days), and `TIMER(X)` is right across that; past 16777216 a single
 cannot hold every whole number, so the value rounds (`TIMER(.001)` after
-about 4.6 hours). `TIMER` is a keyword even inside a name, as every
-keyword is: `ATIMER=5` is a Syntax error.
+about 4.6 hours). In dialect 4 `TIMER` is a keyword even inside a name,
+as every keyword is: `ATIMER=5` is a Syntax error; in dialect 5 `ATIMER`
+is a name.
 
 ### Doubles
 
@@ -755,7 +784,7 @@ end of the file: reading stops there and anything after it is ignored.
  - `GO TO` and `GO SUB` may be written with any number of spaces between
    the words (GW-BASIC 3.23 takes only one in `GO SUB`).
  - `RND` is seeded with hardware entropy once, at cold start, so it produces a different sequence on each boot without needing a manual seed; nothing sets it back after that (not `RUN`, `CLEAR`, `NEW`, `LOAD` or a typed line). `RND(-n)` starts a repeatable sequence.
- - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Type `RESET` at the monitor prompt to warm-start the interpreter while preserving program memory.
+ - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Type `RESET` at the monitor prompt to warm-start the interpreter while preserving program memory. The variables are kept too, unless the reset came while they were being changed (a variable or array being made or erased, a line being entered); then they are cleared.
 
 ## The EXTRAS build (unofficial)
 
