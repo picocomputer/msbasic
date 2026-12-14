@@ -79,7 +79,7 @@ NEXT3:
         eor     #$80            ; 7 clear there for an integer (FLAG:
         sta     for_typ         ; flow1.s's for_lim)
         lda     FORPNT+1
-        jsr     pg_vw
+        FP_MAPW                 ; (macros.s: pg_vw inline)
         sta     FORPNT+1
         bit     for_first
         bmi     @step
@@ -101,7 +101,7 @@ NEXT3:
         jsr     for_isint
         pha
         lda     FORPNT+1
-        jsr     pg_vw
+        FP_MAPW                 ; (macros.s: pg_vw inline)
         sta     FORPNT+1
         pla                     ; (N: for_isint's)
 .endif
