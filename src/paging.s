@@ -35,11 +35,12 @@
 ; bug: with at least 4 frames and 3 pins, one is always there unless
 ; frames are lent.
 ;
-; For now (stage 2 of the paged memory), the identity map: each page of
-; program memory, TXTTAB to MEMTOP, is in the frame of the same number,
-; so a 64 KB address is the same RAM address and the code that does no
-; lookup yet works as before. Only the test build's PGT (pgtest.s) looks
-; anything up.
+; For now (while the paged memory is built), the identity map: each page
+; of program memory, TXTTAB to MEMTOP, is in the frame of the same
+; number, so a 64 KB address is the same RAM address and the code that
+; does no lookup yet works as before. Program text (text.s) looks its
+; pages up; nothing may look up a page outside program memory (or 0 and
+; 1), which would take a frame from the identity map.
 ; ----------------------------------------------------------------------------
 
 ; pg_r — MAPR as a subroutine; pg_w — MAPW. pg_vr and pg_vw — the same
@@ -403,7 +404,7 @@ pg_init:
         stz     PIN2
         stz     swap_pos          ; not known
 .if PAGER_TEST
-        ldx     #pgt_writes - pgt_lo
+        ldx     #pgt_cross - pgt_lo
 :       stz     pgt_lo,x
         dex
         bpl     :-

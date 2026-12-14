@@ -142,9 +142,9 @@ ria_init_io:
         stz lsav_fd
         stz f_err                 ; no close error kept
         stz clr_keep
-        lda #<MEMTOP              ; no record buffers: string space
+        lda #<MEMSIZ              ; no record buffers: string space
         sta strtop                ; reaches the top
-        lda #>MEMTOP
+        lda #>MEMSIZ
         sta strtop+1
         lda #$FF
         sta CURDVC                ; no PRINT # under way

@@ -17,11 +17,11 @@ LINGET:
         stz     LINNUM+1
         sec
         rts
-:       ldy     #1
-        lda     (TXTPTR),y
+:       ldy     #1              ; its 2 bytes, the next page's when
+        jsr     txt_pk          ; they cross (text.s)
         sta     LINNUM
         iny
-        lda     (TXTPTR),y
+        jsr     txt_pk
         sta     LINNUM+1
         jsr     ADDON           ; at the number's last byte
         jmp     CHRGET

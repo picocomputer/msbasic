@@ -223,20 +223,34 @@ ERROR_MESSAGES:
 ; Both store the frame, which is never 0, as the mark.
 ; ----------------------------------------------------------------------------
 .macro MAPR
-    .local hit
         tax
         lda     PG2FR,x
-        bne     hit
-        jsr     pg_miss
-hit:    sta     PGUSED,x
+        bne     *+5             ; (no label: it would end the caller's
+        jsr     pg_miss         ; @ labels' scope)
+        sta     PGUSED,x
 .endmacro
 
 .macro MAPW
-    .local hit
         tax
         lda     PG2FR,x
-        bne     hit
+        bne     *+5
         jsr     pg_miss
-hit:    sta     PGUSED,x
+        sta     PGUSED,x
         sta     PGSTATE,x
+.endmacro
+
+; SCN_INY — the next byte of a scan in SCN (text.s): iny, and on a page's
+; end SCN goes to the next page (scn_next), Y 0. SCN_INYW: the same in a
+; scan that writes (scn_nextw). A, X and Y as iny leaves them; Z=0 only
+; when Y is not 0 (do not branch on the flags after it).
+.macro SCN_INY
+        iny
+        bne     *+5             ; (no label: it would end the caller's
+        jsr     scn_next        ; @ labels' scope)
+.endmacro
+
+.macro SCN_INYW
+        iny
+        bne     *+5
+        jsr     scn_nextw
 .endmacro

@@ -68,10 +68,10 @@ gtf_while:
         cmp     #TOKEN_WHILE
         bne     L22A1           ; Z=0, A the token: not found
         lda     STACK+WH_WEND,x ; wh_find's WHILE frame? (see above)
-        cmp     TXTPTR
-        bne     :+
+        cmp     TXTPTR          ; (a 64 KB place: TXTPTR's low byte,
+        bne     :+              ; TXTPG)
         lda     STACK+WH_WEND+1,x
-        cmp     TXTPTR+1
+        cmp     TXTPG
         beq     L22A1           ; Z=1, C=1: found
 :       txa
         clc

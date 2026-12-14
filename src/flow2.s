@@ -92,9 +92,8 @@ resume_ok:                      ; (named: the JMP above can then take a
 @again:
         stz     ONEFLG
         lda     ERRTXT
-        sta     TXTPTR
-        lda     ERRTXT+1
-        sta     TXTPTR+1
+        ldy     ERRTXT+1
+        jsr     txt_set
         lda     ERRLIN          ; as GW-BASIC: CURLIN = ERL
         sta     CURLIN
         lda     ERRLIN+1
@@ -155,7 +154,7 @@ L27CF:
 GOSUB:
         lda     #$03
         jsr     CHKMEM
-        lda     TXTPTR+1
+        lda     TXTPG           ; TXTPTR's 64 KB place
         pha
         lda     TXTPTR
         pha
@@ -182,14 +181,14 @@ GOTO:
                                 ; with no line number")
         jsr     LINGET
 GOTO_LINNUM:
-        jsr     REMN
+        jsr     REMN            ; the line's end: Y in page SCNPG
         lda     CURLIN+1
         cmp     LINNUM+1
         bcs     L2809
-        tya
+        tya                     ; the next line, from the 0 past it
         sec
-        adc     TXTPTR
-        ldx     TXTPTR+1
+        adc     #0
+        ldx     SCNPG
         bcc     L280D
         inx
         bcs     L280D
@@ -206,8 +205,7 @@ L280D:
                                 ; RENUM
 @found:
         jsr     o6_lowm1        ; C=1; no caller of GOTO reads the
-        sta     TXTPTR          ; flags it returns
-        sty     TXTPTR+1
+        jsr     txt_set         ; flags it returns
 L281E:
         rts
 
@@ -264,9 +262,8 @@ RETURN:
         pla
         sta     CURLIN+1
         pla
-        sta     TXTPTR
-        pla
-        sta     TXTPTR+1
+        ply
+        jsr     txt_set
 
 ; ----------------------------------------------------------------------------
 ; "DATA" STATEMENT
@@ -274,9 +271,11 @@ RETURN:
 ; ----------------------------------------------------------------------------
 DATA:
         jsr     DATAN
+        jmp     scn_go          ; TXTPTR at its end (text.s)
 
 ; ----------------------------------------------------------------------------
-; ADD (Y) TO TXTPTR
+; ADD (Y) TO TXTPTR, ONTO THE NEXT PAGE WHEN IT CROSSES ONE (Y up to 255)
+; A changed; X and Y kept.
 ; ----------------------------------------------------------------------------
 ADDON:
         tya
@@ -284,13 +283,15 @@ ADDON:
         adc     TXTPTR
         sta     TXTPTR
         bcc     L2852
-        inc     TXTPTR+1
+        jmp     chr_page        ; text.s
 L2852:
         rts
 
 ; ----------------------------------------------------------------------------
 ; SCAN AHEAD TO NEXT ":" OR EOL, OUTSIDE QUOTES; A LINE NUMBER'S 2
-; BYTES (LINCON) ARE STEPPED OVER. Y = THE OFFSET OF THE ":" OR THE 0.
+; BYTES (LINCON) ARE STEPPED OVER. A scan (text.s): it ends with Y THE
+; PLACE OF THE ":" OR THE 0 IN PAGE SCNPG (SCN at its frame), and A that
+; byte; TXTPTR stays. X changed.
 ; ----------------------------------------------------------------------------
 DATAN:
         ldx     #$3A
@@ -298,24 +299,24 @@ DATAN:
 REMN:
         ldx     #$00
         stx     CHARAC
-        ldy     #$00
-        sty     ENDCHR
+        jsr     scn_txt
+        stz     ENDCHR
 L285E:
         lda     ENDCHR
         ldx     CHARAC
         sta     CHARAC
         stx     ENDCHR
 L2866:
-        lda     (TXTPTR),y
+        lda     (SCN),y
         beq     L2852
         cmp     ENDCHR
         beq     L2852
-        iny
+        SCN_INY
         cmp     #$22
         beq     L285E
         cmp     #' '            ; over a number's bytes (REM's and a
         bcs     L2866           ; string's text hold no code byte)
-        jsr     cn_skip
+        jsr     scn_skip
         bra     L2866
 
 ; ----------------------------------------------------------------------------
@@ -364,7 +365,7 @@ L2884:
         ora     FAC_LAST
         bra     :++
 :       lda     FAC
-:       bne     L288D
+:       jne     L288D
 
 ; ----------------------------------------------------------------------------
 ; FALSE "IF": ON AFTER THE ELSE THAT MATCHES THIS IF, OR THE NEXT LINE.
@@ -376,11 +377,11 @@ L2884:
 ; DATA's items, which hold bytes as typed.
 ; ----------------------------------------------------------------------------
         ldx     #$01            ; the ELSEs to pass, the last one ours
-        ldy     #$00
-@scan:  lda     (TXTPTR),y
-        beq     @eol
-        iny
-        jsr     cn_skip
+        jsr     scn_txt         ; a scan (text.s), from TXTPTR
+@scan:  lda     (SCN),y
+        jeq     @eol
+        SCN_INY
+        jsr     scn_skip
         cmp     #':'
         beq     @colon
         cmp     #'"'
@@ -395,51 +396,51 @@ L2884:
         beq     @rem
         cmp     #TOKEN_SQUOTE
         bne     @scan
-@rem:   lda     (TXTPTR),y      ; the rest of the line
+@rem:   lda     (SCN),y         ; the rest of the line
         beq     @eol
-        iny
+        SCN_INY
         bra     @rem
-@fn:    iny
+@fn:    SCN_INY
         bra     @scan
 @if:    inx
         bra     @scan
-@quote: lda     (TXTPTR),y
+@quote: lda     (SCN),y
         beq     @eol
-        iny
+        SCN_INY
         cmp     #'"'
         bne     @quote
         bra     @scan
-@data:  lda     (TXTPTR),y      ; to the ":" that ends DATA
+@data:  lda     (SCN),y         ; to the ":" that ends DATA
         beq     @eol
-        iny
+        SCN_INY
         cmp     #':'
         beq     @colon
         cmp     #'"'
         bne     @data
-@dq:    lda     (TXTPTR),y
+@dq:    lda     (SCN),y
         beq     @eol
-        iny
+        SCN_INY
         cmp     #'"'
         bne     @dq
         bra     @data
-@colon: lda     (TXTPTR),y
+@colon: lda     (SCN),y
         cmp     #TOKEN_ELSE
         bne     @scan
         dex
         beq     @else
-        iny
-        bra     @scan
-@else:  jsr     ADDON           ; at the ELSE
+        SCN_INY
+        jmp     @scan
+@else:  jsr     scn_go          ; at the ELSE
         jsr     CHRGET
         bra     L2890
-@eol:   jmp     ADDON           ; at the line's end
+@eol:   jmp     scn_go          ; at the line's end
 
 ; ----------------------------------------------------------------------------
 ; "REM" STATEMENT, AND "ELSE" REACHED BY RUNNING A THEN CLAUSE
 ; ----------------------------------------------------------------------------
 REM:
         jsr     REMN
-        jmp     ADDON
+        jmp     scn_go
 ; THE CLAUSE TO RUN: A LINE NUMBER, STATEMENTS, OR NOTHING (THEN :)
 L288D:
         jsr     CHRGOT
@@ -502,7 +503,7 @@ on_word:
         cmp     #$FF                    ; a function: TIMER, or one that
         bne     ON_EXPR                 ; starts an expression
         ldy     #$01
-        lda     (TXTPTR),y
+        jsr     txt_pk
         cmp     #TOKEN_TIMER
         bne     ON_EXPR
         jmp     ON_TIMER

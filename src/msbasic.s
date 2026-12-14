@@ -19,6 +19,7 @@
 .include "token.s"
 .include "error.s"
 .include "paging.s"
+.include "text.s"
 ; New code goes low in CODE: the image is placed by its top, so code
 ; added here moves none of the busy code above it (header.s).
 ; Where code sits is chosen for speed: a taken branch that crosses a

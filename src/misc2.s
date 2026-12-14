@@ -74,10 +74,10 @@ DEF:
         bne     DEFSEG
         jsr     FNC
         jsr     ERRDIR
-        lda     TXTPTR
+        lda     TXTPTR          ; the text after the name: a 64 KB place
         sta     (FNCNAM)
         ldy     #$01
-        lda     TXTPTR+1
+        lda     TXTPG
         sta     (FNCNAM),y
         jsr     CHRGOT
         cmp     #'('
@@ -154,8 +154,9 @@ FNC:
 ; double): a link, the parameter's name (typed by
 ; the DEF table now, as GW-BASIC's call does) and its value, laid out as
 ; a variable's. Dialect 5 (8; 12 in the D builds): a link, where the
-; parameter's name is in the DEF line (its VARNAM: misc2.s's DEF runs only
-; in a program, so the line stays put), its key, and its value. Then the
+; parameter's name is in the DEF line (its 64 KB place, nam_at, var.s:
+; DEF runs only in a program, so the line stays put), its key, and its
+; value. Then the
 ; formula runs with those entries as the
 ; parameters: PTRGET looks there first (var.s), as GW-BASIC's looks in
 ; PARM1 (BIPTRG.ASM 188-196). So no variable is made or changed by a
@@ -188,20 +189,19 @@ L31F3:
         lda     TEMPPT
         pha
         stz     fn_n
-        lda     (fn_p)
+        jsr     fn_pk           ; (fn_p): a 64 KB place
         cmp     #'('
         jne     @bind           ; no parameters
         jsr     SYNCHR          ; the caller's "("
 @arg:   lda     #FN_ENTRY
         jsr     CHKMEM
-        lda     TXTPTR          ; the parameter
-        sta     fn_c
-        lda     TXTPTR+1
+        lda     TXTPTR          ; the parameter (64 KB places: fn_c,
+        sta     fn_c            ; fn_p)
+        lda     TXTPG
         sta     fn_c+1
         lda     fn_p
-        sta     TXTPTR
-        lda     fn_p+1
-        sta     TXTPTR+1
+        ldy     fn_p+1
+        jsr     txt_set
         jsr     CHRGET          ; past the "(" or ","
         lda     #$01            ; its name and type only
         sta     SUBFLG
@@ -209,14 +209,21 @@ L31F3:
         stz     SUBFLG
         ldx     fn_n
         phx
-        ldx     TXTPTR+1
+        ldx     TXTPG
         phx
         ldx     TXTPTR
         phx
+.if DIALECT = 5
+        lda     nam_at          ; the name's 64 KB place (var.s)
+        pha
+        lda     nam_at+1
+        pha
+.else
         lda     VARNAM
         pha
         lda     VARNAM+1
         pha
+.endif
 .if DIALECT = 5
         lda     var_key
         pha
@@ -225,9 +232,8 @@ L31F3:
         ora     VALTYP+1        ; VN_DBL double, 0 single
         pha
         lda     fn_c            ; the argument
-        sta     TXTPTR
-        lda     fn_c+1
-        sta     TXTPTR+1
+        ldy     fn_c+1
+        jsr     txt_set
         jsr     FRMEVL
         plx
 .if DIALECT = 5
@@ -330,20 +336,20 @@ L31F3:
         jsr     CHRGOT          ; "," in both lists, or ")" in both
         cmp     #','
         bne     @close
-        lda     (fn_p)
+        jsr     fn_pk
         cmp     #','
         bne     @syn
         jsr     CHRGET
         jmp     @arg
 @close: lda     #')'
         jsr     SYNCHR
-        lda     (fn_p)
+        jsr     fn_pk
         cmp     #')'
         beq     @bind
 @syn:   jmp     SYNERR
-@bind:  lda     TXTPTR          ; the caller's place
+@bind:  lda     TXTPTR          ; the caller's place (64 KB)
         pha
-        lda     TXTPTR+1
+        lda     TXTPG
         pha
         lda     fn_blk          ; the outer call's parameters, hidden
         pha
@@ -373,10 +379,9 @@ L31F3:
         sbc     #$03
         sta     LASTPT
         lda     fn_p            ; the formula, after the "=" (GW-BASIC's
-        sta     TXTPTR          ; FRMEQL)
-        lda     fn_p+1
-        sta     TXTPTR+1
-        lda     (fn_p)
+        ldy     fn_p+1          ; FRMEQL)
+        jsr     txt_set
+        lda     (TXTPTR)
         cmp     #')'
         bne     :+
         jsr     CHRGET
@@ -392,15 +397,16 @@ L31F3:
         jsr     o3_strcpy
         jsr     PUTNEW
 @unbind:
-        ply                     ; the count
+        pla                     ; the count (fn_n is free now: an
+        sta     fn_n            ; outer call keeps its own on the stack)
         pla                     ; the outer call's parameters shown
         sta     fn_cur          ; again
         pla
         sta     fn_blk
+        ply                     ; the caller's place
         pla
-        sta     TXTPTR+1
-        pla
-        sta     TXTPTR
+        jsr     txt_set
+        ldy     fn_n
         tsx                     ; drop the entries; FNSTK as before the
         tya                     ; call: the oldest one's link
         beq     @dropped

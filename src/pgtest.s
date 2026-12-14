@@ -18,6 +18,10 @@
 ;              again (read back from basic.tmp), no pins, and the clock
 ;              has its own frames again.
 ;   11         close basic.tmp, so the next read, write or seek fails.
+;   12,f       f 128: text.s ln_ram copies every line that crosses a
+;              page into a borrowed frame, as if the next page's frame
+;              did not follow (under the identity map it always does);
+;              f 0: as it is. With a sandbox, the frame comes from it.
 ; ----------------------------------------------------------------------------
 PGT:
         jsr     GETBYT
@@ -42,6 +46,7 @@ PGT:
 pgt_ops:
         .addr   pgt_box, pgt_r, pgt_w, pgt_vr, pgt_pin, pgt_borrow
         .addr   pgt_give, pgt_up, pgt_down, pgt_free, pgt_end, pgt_close
+        .addr   pgt_copy
 
 pgt_box:
         ldx     pgt_lo
@@ -95,6 +100,10 @@ pgt_free:
 pgt_close:
         lda     swap_fd
         jmp     ria_close
+
+pgt_copy:
+        sta     pgt_cross
+        rts
 
 ; Every frame of the sandbox gives up what it holds (pages written out
 ; when stale; lent frames back), then takes its own page back.

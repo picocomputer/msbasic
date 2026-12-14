@@ -85,9 +85,8 @@ ERRESM:
         lda     SAVTXT+1
         sta     ERRTXT+1
         lda     TRAPPTR
-        sta     TXTPTR
-        lda     TRAPPTR+1
-        sta     TXTPTR+1
+        ldy     TRAPPTR+1
+        jsr     txt_set
         jmp     NEWSTT
 
 ; ----------------------------------------------------------------------------
@@ -97,8 +96,15 @@ ERRESM:
 ; ----------------------------------------------------------------------------
 prog_empty:
         stz     ln_hint+1               ; no line: no hint (ln_find)
-        stz     TXTTAB+1
-        stz     TXTTAB+2
+        lda     #>TXTTAB                ; the 0 before line 1, and a zero
+        jsr     scn_atw                 ; link: TXTTAB to TXTTAB+2, in
+        ldy     #<TXTTAB                ; one page (ram.s)
+        lda     #0
+        sta     (SCN),y
+        iny
+        sta     (SCN),y
+        iny
+        sta     (SCN),y
         lda     #<(TXTTAB+3)
         ldy     #>(TXTTAB+3)
         sta     VARTAB
@@ -179,11 +185,14 @@ L2351:
         stx     SAVSTK                  ; runs (a line typed, a command)
                                         ; keeps the stack as it is here
         jsr     close_raise             ; a close an edit's CLEARC kept
+        jsr     ln_free                 ; no line held (text.s: a Break
+                                        ; in LIST leaves its pins)
         jsr     auto_prompt             ; AUTO's next number (typed.s)
         jsr     INLIN
         jsr     auto_typed              ; Ctrl-C ends AUTO
-        stx     TXTPTR
-        sty     TXTPTR+1
+        lda     #<INBUF1                ; (INLIN's X,Y: INBUF-1) the line
+        ldy     #PG_INBUF               ; in INBUF, page 0
+        jsr     txt_set
         jsr     CHRGET                  ; C=0: a digit, read below at
         tax                             ; "bcc NUMBERED_LINE" (TAX, LDX
         bne     :+                      ; and STX keep C)
@@ -192,9 +201,9 @@ L2351:
 :       ldx     #$FF
         stx     CURLIN
         stx     CURLIN+1
-        ldx     #<fake_end              ; an error before the line runs
+        ldx     #<FAKE_END              ; an error before the line runs
         stx     SAVTXT                  ; (a bad numbered line) resumes
-        ldx     #>fake_end              ; at an end of program, as
+        ldx     #>FAKE_END              ; at an end of program, as
         stx     SAVTXT+1                ; GW-BASIC's MAIN sets ENDPRG
         bcc     NUMBERED_LINE           ; (C from the CHRGET above)
         ; First non-space char isn't a digit. If LOAD is feeding lines,
@@ -209,22 +218,20 @@ L2351:
                                         ; into INBUF, leaves it alone
                                         ; (GW-BASIC's KBUF and BUF)
         lda     #':'                    ; KBUF-1 is $0300, the page's
-        sta     KBUF-1                  ; first byte (ram.s)
-        lda     #<(KBUF-1)              ; the first statement of a typed
-        sta     TXTPTR                  ; line skips NEWSTT, so note its
-        sta     SAVTXT                  ; start here (see NEWSTT)
-        lda     #>(KBUF-1)
-        sta     TXTPTR+1
-        sta     SAVTXT+1
+        sta     KBUF-1                  ; first byte (ram.s): page 1 of
+        lda     #<(KBUF-1)              ; the 64 KB. The first statement
+        sta     SAVTXT                  ; of a typed line skips NEWSTT,
+        ldy     #PG_KBUF                ; so note its start here (see
+        sty     SAVTXT+1                ; NEWSTT)
+        jsr     txt_set
         tsx
         stx     SAVSTK
         jmp     NEWSTT2
 
-; A fake end of program (GW-BASIC's ENDPRG): ":", then a line end and a
-; zero link. RESUME and RESUME NEXT after a trapped error in a typed line
-; that never ran come here, and the program ends.
-fake_end:
-        .byte   ':', 0, 0, 0
+; A fake end of program (GW-BASIC's ENDPRG) is at FAKE_END in the 64 KB
+; (ram.s, text.s fake_put): ":", then a line end and a zero link. RESUME
+; and RESUME NEXT after a trapped error in a typed line that never ran
+; come there, and the program ends.
 
 ; ----------------------------------------------------------------------------
 ; HANDLE NUMBERED LINE
@@ -249,9 +256,12 @@ NUMBERED_LINE:
         lda     auto_on                 ; line on null input when in AUTO
         bne     @to_FIX_LINKS           ; mode")
 :
-        lda     (LOWTR)                 ; else its link - LOWTR (a line is
-        sec                             ; under 256 bytes: EOLPNTR is a
-        sbc     LOWTR                   ; byte)
+        lda     LOWTR                   ; else its link - LOWTR (a line is
+        ldx     LOWTR+1                 ; under 256 bytes: EOLPNTR is a
+        jsr     hdr_rd                  ; byte)
+        lda     ln_h
+        sec
+        sbc     LOWTR
         tax
         bra     @edit
 @none:  jsr     kbuf_blank              ; a bare number for a line that
@@ -306,7 +316,7 @@ NUMBERED_LINE:
                                         ; BLTU). After CLEARC no string is
                                         ; left, so REASON's garbage
                                         ; collection could free nothing.
-        lda     VARTAB                  ; BLTU moves LOWTR up to the end
+        lda     VARTAB                  ; mv_up moves LOWTR up to the end
         sta     HIGHTR                  ; (the old line too, which the new
         lda     VARTAB+1                ; one then covers: it is longer)
         sta     HIGHTR+1
@@ -314,8 +324,9 @@ NUMBERED_LINE:
         sty     HIGHDS+1
         stx     VARTAB
         sty     VARTAB+1
-        txa
-        jsr     BLTU                    ; (A,Y = HIGHDS; REASON passes)
+        stx     STREND                  ; (as BLTU1 has it)
+        sty     STREND+1
+        jsr     mv_up                   ; text.s
         bra     @copy
 @full:  ldx     ln_old                  ; no room: a new line changes
         beq     @oom                    ; nothing; a line replaced is
@@ -325,39 +336,26 @@ NUMBERED_LINE:
 @oom:   jmp     MEMERR
 @copy:
 ; ---COPY LINE INTO PROGRAM-------
-; Tokenized-line format at (LOWTR):
+; Tokenized-line format at LOWTR (a 64 KB address; the line may cross a
+; page: ln_put writes it in up to two pieces):
 ;   +0..+1   link to next line (LOWTR + EOLPNTR)
 ;   +2..+3   line number (LINNUM)
-;   +4..     tokenized text plus trailing $00 terminator
+;   +4..     tokenized text plus trailing $00 terminator (KBUF's)
 ; EOLPNTR is the total length (header + text + null), 0 for none.
         ldy     EOLPNTR
         beq     @tail                   ; deleted: nothing to copy
         tya
         clc
         adc     LOWTR
-        sta     (LOWTR)                 ; the link: the line after it
+        sta     ln_h                    ; the link: the line after it
         lda     LOWTR+1
         adc     #0
-        ldy     #$01
-        sta     (LOWTR),y
-        iny
+        sta     ln_h+1
         lda     LINNUM
-        sta     (LOWTR),y
-        iny
+        sta     ln_h+2
         lda     LINNUM+1
-        sta     (LOWTR),y
-
-        ; Text-copy loop: walks Y from EOLPNTR-1 down to 4. KBUF
-        ; offset 0 lines up with (LOWTR) offset 4, so the `-4` on the
-        ; src keeps src and dest sharing Y.
-        ldy     EOLPNTR
-@txt:
-        dey
-        cpy     #$04
-        bcc     @tail
-        lda     KBUF-4,y
-        sta     (LOWTR),y
-        bra     @txt
+        sta     ln_h+3
+        jsr     ln_put                  ; text.s
 @tail:  jsr     ln_tail
         lda     LOWTR                   ; the next line entered searches
         sta     ln_hint                 ; from here (ln_find)
@@ -415,32 +413,39 @@ ln_tail:
         jsr     ln_shift
         jmp     setptrs_edit
 
-; ln_shift — every link from the line at INDEX to the end gains the
-; change at ln_dlo/ln_dhi (patched operands; -255 to 255 for a line
-; entered, any size for DELETE). Its lines have moved by that much, so
-; each link, shifted, is where the next line now is. Nothing to do when
-; the change is 0. The end is a link whose high byte is 0 (no line is in
-; zero page). X and Y changed.
+; ln_shift — every link from the line at INDEX (a 64 KB address) to the
+; end gains the change at ln_dlo/ln_dhi (patched operands; -255 to 255
+; for a line entered, any size for DELETE). Its lines have moved by that
+; much, so each link, shifted, is where the next line now is. Nothing to
+; do when the change is 0. The end is a link whose high byte is 0 (no
+; line is in page 0 of the 64 KB). A header may cross a page: hdr_rd and
+; hdr_wr (text.s). A, X and Y changed.
 ln_shift:
         lda     ln_dlo
         ora     ln_dhi
         beq     ln_sh_rts
 ln_sh_line:
-        ldy     #$01
-        lda     (INDEX),y
+        lda     INDEX
+        ldx     INDEX+1
+        jsr     hdr_rd
+        lda     ln_h+1
         beq     ln_sh_rts               ; the end
-        lda     (INDEX)
+        lda     ln_h
         clc
 ln_dlo := * + 1
         adc     #$00                    ; (patched)
-        sta     (INDEX)
-        tax
-        lda     (INDEX),y
+        sta     ln_h
+        lda     ln_h+1
 ln_dhi := * + 1
         adc     #$00                    ; (patched)
-        sta     (INDEX),y
+        sta     ln_h+1
+        lda     INDEX
+        ldx     INDEX+1
+        jsr     hdr_wr
+        lda     ln_h
+        sta     INDEX
+        lda     ln_h+1
         sta     INDEX+1
-        stx     INDEX
         bra     ln_sh_line
 ln_sh_rts:
         rts
@@ -457,19 +462,16 @@ ln_find:
         ldx     ln_hint+1
         beq     @all
         lda     ln_hint
-        sta     LOWTR
-        stx     LOWTR+1
-        ldy     #$01
-        lda     (LOWTR),y
+        jsr     hdr_rd                  ; its header (text.s)
+        lda     ln_h+1
         beq     @all                    ; the end: no number to compare
-        iny
         lda     LINNUM
-        cmp     (LOWTR),y
-        iny
+        cmp     ln_h+2
         lda     LINNUM+1
-        sbc     (LOWTR),y
+        sbc     ln_h+3
         bcc     @all                    ; below the hint's number
-        lda     LOWTR                   ; (X = its high byte)
+        lda     ln_hint
+        ldx     ln_hint+1
         jmp     FL1
 @all:   jmp     FNDLIN
 
@@ -488,16 +490,14 @@ inbuf_x:
         tax
         rts
 
-; inbuf_set — TXTPTR = INBUF + X.
+; inbuf_set — TXTPTR = INBUF + X (X under 255: INBUF's page). A and Y
+; changed; X kept.
 inbuf_set:
         txa
         clc
         adc     #<INBUF
-        sta     TXTPTR
-        lda     #>INBUF
-        adc     #0
-        sta     TXTPTR+1
-        rts
+        ldy     #PG_INBUF
+        jmp     txt_set
 
 ; ----------------------------------------------------------------------------
 ; TOKENIZE THE INPUT LINE
@@ -1562,13 +1562,14 @@ cr_cut          = cr_last+1
 ; ----------------------------------------------------------------------------
 ; cn_skip — Y past the bytes of the number whose code is A, the byte
 ; before (Y): a program walker reads a byte, steps Y over it, and calls
-; this, which leaves any other byte alone. A and X are kept.
+; this, which leaves any other byte alone. A and X are kept; C=1 when Y
+; went past $FF (a scan's next page: text.s scn_skip), else C=0.
 ; ----------------------------------------------------------------------------
 cn_skip:
         cmp     #OCTCON
-        bcc     @rts
+        bcc     @no
         cmp     #CON_LAST+1
-        bcs     @rts
+        bcs     @no
         phx
         tax
         tya
@@ -1577,7 +1578,9 @@ cn_skip:
         tay
         txa
         plx
-@rts:   rts
+        rts                             ; C=1: Y went past $FF
+@no:    clc
+        rts
 cn_size:        ; the bytes after each code, OCTCON to CON_LAST
 .if DIALECT = 5
         .byte   2, 2, 0, 2, 1, 1                ; OCTCON to NAMPFX ($10):
@@ -1599,7 +1602,7 @@ cn_size:        ; the bytes after each code, OCTCON to CON_LAST
 NUMGET:
         inc     TXTPTR
         bne     NUMGOT
-        inc     TXTPTR+1
+        jsr     chr_page                ; on to the next page (text.s)
 NUMGOT:
         lda     (TXTPTR)
         cmp     #':'
@@ -1618,41 +1621,72 @@ NUMGOT:
 ;    LOWTR POINTS AT NEXT LINE
 ; IF FOUND:      CARRY = 1
 ;    LOWTR POINTS AT LINE
+; FL1: FROM THE LINE AT A (LOW), X (PAGE).
+; LOWTR is a 64 KB address. Each line's header is read through SCN, its
+; page's frame, looked up only when the walk reaches a new page; a header
+; that crosses a page is read by hdr_rd (text.s). A, X and Y changed.
 ; ----------------------------------------------------------------------------
 FNDLIN:
         lda     #<(TXTTAB+1)
         ldx     #>(TXTTAB+1)
 FL1:
-        ldy     #$01
+        stz     SCNPG                   ; no page looked up yet (page 0
+        stz     SCN                     ; holds no line)
+L2502:
         sta     LOWTR
         stx     LOWTR+1
-        lda     (LOWTR),y
+        cpx     SCNPG
+        beq     :+
+        stx     SCNPG
+        txa
+        MAPR
+        sta     SCN+1
+:       ldy     LOWTR
+        cpy     #$FD                    ; the header on this page: LOWTR
+        bcs     fl_far                  ; low $FC or less
+        iny
+        lda     (SCN),y
         beq     L251F
         iny
         iny
         lda     LINNUM+1
-        cmp     (LOWTR),y
+        cmp     (SCN),y
         bcc     L2520
         beq     L250D
         dey
-        bne     L2516
+        bne     L2516                   ; (always: Y is 2 or more)
 L250D:
         lda     LINNUM
         dey
-        cmp     (LOWTR),y
+        cmp     (SCN),y
         bcc     L2520
         beq     L2520
 L2516:
         dey
-        lda     (LOWTR),y
+        lda     (SCN),y
         tax
         dey
-        lda     (LOWTR),y
-        bcs     FL1
+        lda     (SCN),y
+        bcs     L2502
 L251F:
         clc
 L2520:
         rts
+fl_far: lda     LOWTR                   ; a header that crosses a page
+        jsr     hdr_rd                  ; (X = LOWTR+1 still)
+        lda     ln_h+1
+        beq     L251F
+        lda     LINNUM+1
+        cmp     ln_h+3
+        bcc     L2520
+        bne     :+
+        lda     LINNUM
+        cmp     ln_h+2
+        bcc     L2520
+        beq     L2520
+:       lda     ln_h
+        ldx     ln_h+1
+        bra     L2502
 
 ; The words a line number follows (GW-BASIC's LINRES; EDIT and LLIST are
 ; not here). After FNDLIN, not before it, for speed: see msbasic.s on
@@ -1764,10 +1798,8 @@ o4_fretop:
 ; ----------------------------------------------------------------------------
 STXTPT:
         lda     #<TXTTAB
-        sta     TXTPTR
-        lda     #>TXTTAB
-        sta     TXTPTR+1
-        rts
+        ldy     #>TXTTAB
+        jmp     txt_set
 
 ; ----------------------------------------------------------------------------
 
@@ -1897,16 +1929,22 @@ L25A6:
                                         ; at RESTART (after QT_OK), so the
                                         ; trailing CR/LF still flow through
                                         ; the pager's row counter.
+; From the line at LOWTRX (a 64 KB address), each line in turn: its
+; header is read (hdr_rd), and then the line, whole, through a RAM
+; pointer in LOWTRX (ln_ram, text.s), for list_line; lst_at keeps the
+; line's 64 KB address.
 L25A6X:
-        ldy     #$01
-        lda     (LOWTRX),y
+        lda     LOWTRX
+        ldx     LOWTRX+1
+L25A6L:
+        sta     lst_at
+        stx     lst_at+1
+        jsr     hdr_rd
+        lda     ln_h+1
         beq     L25E5
         jsr     ISCNTC
-        iny
-        lda     (LOWTRX),y
-        tax
-        iny
-        lda     (LOWTRX),y
+        ldx     ln_h+2
+        lda     ln_h+3
         cmp     LINNUM+1
         bne     L25C1
         cpx     LINNUM
@@ -1923,6 +1961,11 @@ L25C1:
 L25C3:
         stx     dot                     ; the line listed is the current
         sta     dot+1                   ; line (GWLIST.ASM 331)
+        lda     lst_at                  ; LOWTRX = the line in RAM
+        ldx     lst_at+1
+        jsr     ln_ram
+        ldx     dot
+        lda     dot+1
         jsr     list_line
         ; End of line: emit a trailing LF and advance to next line.
         ; Putting CRDO here (rather than at L25A6X's top) keeps the
@@ -1935,13 +1978,15 @@ L25C3:
         tax
         iny
         lda     (LOWTRX),y
-        stx     LOWTRX
-        sta     LOWTRX+1
-        bne     L25A6X                  ; per-line loop top; skip pager_arm
+        phx                             ; the next line (its link: not 0
+        tax                             ; here)
+        pla
+        bra     L25A6L                  ; per-line loop top; skip pager_arm
                                         ; which is one-shot per LIST and lives
                                         ; in the L25A6 entry prologue.
 L25E5:
-        rts
+        jmp     ln_free                 ; the line's pins and any borrowed
+                                        ; frame go (text.s)
 
 ; ----------------------------------------------------------------------------
 ; list_line — print one line as LIST shows it: its number X (low) and A
@@ -2469,6 +2514,7 @@ o4_incidx:
 err_clean:
         ria_zxstack                     ; bytes pushed for an OS call the
                                         ; error cut short (OPEN's name)
+        jsr     ln_free                 ; a line LIST or RENUM held (text.s)
         jsr     lsav_panic
         lsr     Z14
         jmp     io_restore

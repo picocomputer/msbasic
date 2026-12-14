@@ -162,23 +162,47 @@ CINT_FN:
 ; ----------------------------------------------------------------------------
 ; LOCATE ARRAY ELEMENT OR CREATE AN ARRAY
 ; ----------------------------------------------------------------------------
+; Dialect 5: the name is in NAMBUF (var.s name_scan), which a subscript's
+; own names change: the array is looked for first. Over each subscript
+; LOWTR is kept, in VARNAM's place on the stack: its entry when it is
+; found (bit 7 of var_end set, which is never past 43 otherwise), else
+; nam_at, the name's place in the text, from which it is copied back
+; (nam_copy) to look again, and to make it. So the stack holds no more
+; than before.
 ARRAY:
         lda     DIMFLG
         ora     VALTYP+1
         pha
         lda     VALTYP
         pha
+.if DIALECT = 5
+        jsr     find_array      ; C=1: LOWTR at it
+        bcc     :+
+        lda     #$80            ; found
+        tsb     var_end
+        bra     :++
+:       lda     nam_at          ; none (yet)
+        sta     LOWTR
+        lda     nam_at+1
+        sta     LOWTR+1
+:
+.endif
         ldy     #$00
 L2FDE:
         phy
-        lda     VARNAM+1
-        pha
-        lda     VARNAM
-        pha
 .if DIALECT = 5
+        lda     LOWTR+1
+        pha
+        lda     LOWTR
+        pha
         lda     var_key         ; a subscript may run PTRGET again
         pha
         lda     var_end
+        pha
+.else
+        lda     VARNAM+1
+        pha
+        lda     VARNAM
         pha
 .endif
         jsr     MAKINT
@@ -196,15 +220,22 @@ L2FDE:
         lda     FAC_LAST
         bne     :+
         lda     FAC_LAST-1
-        beq     SUBERR          ; (the subscripts on the stack go with
+        jeq     SUBERR          ; (the subscripts on the stack go with
                                 ; the error's stack reset)
         dec     FAC_LAST-1
 :       dec     FAC_LAST
 @base0:
+.if DIALECT = 5
+        pla
+        sta     LOWTR
+        pla
+        sta     LOWTR+1
+.else
         pla
         sta     VARNAM
         pla
         sta     VARNAM+1
+.endif
         ply
         tsx
         lda     STACK+2,x
@@ -232,10 +263,19 @@ L2FDE:
         sta     VALTYP+1
         and     #$5F            ; (the type's bits: $80, VN_DBL)
         sta     DIMFLG
-        jsr     find_array
 .if DIALECT = 5
+        lda     #$80            ; found before the subscripts: C=1
+        trb     var_end         ; (TRB: Z=0 when bit 7 was set)
+        sec
+        bne     :+
+        lda     LOWTR           ; else its name back, and look again
+        sta     nam_at          ; (a subscript may have made it)
+        lda     LOWTR+1
+        sta     nam_at+1
+        jsr     nam_copy
+        jsr     find_array
         bcc     MAKE_NEW_ARRAY
-        lda     var_end         ; ary_at at LOWTR, inline: LOWTR +
+:       lda     var_end         ; ary_at at LOWTR, inline: LOWTR +
         sbc     #3              ; var_end - 2 is LOWTR + L + C, the
         adc     LOWTR           ; length L = var_end - 3 (FLAG: C=1 from
         sta     LOWTR           ; var_find's found, kept by the SBC: no
@@ -269,6 +309,7 @@ ary_at:
         stx     LOWTR+1
         rts
 .else
+        jsr     find_array
         bcs     USE_OLD_ARRAY
         bra     MAKE_NEW_ARRAY
 

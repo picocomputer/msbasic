@@ -26,6 +26,8 @@ COLD_START:
         sta CHRGET,x
         dex
         bpl :-
+        stz TXTPG                 ; its cursor in page 0 (INBUF1's,
+                                  ; frame $02: chrget.s), as TXTPTR+1 says
 
         ; The clock's frames (paging.s): from TXTTAB up to the image
         ; while INIT runs; init_done adds INIT's pages. (swap_open, from
@@ -99,13 +101,13 @@ COLD_START:
         lda RIA_SREG
         sta RNDSEED+2
 
-        stz TXTTAB            ;synthetic "previous-line terminator"
-        jsr SCRTCH            ; falls through to CLEARC, which sets FRETOP
+        jsr SCRTCH            ; the 0 before line 1 (prog_empty), then
+                              ; CLEARC, which sets FRETOP
 
         ; The banner: what this is, which build, which dialect, and the
         ; memory free.
         ; STROUT prints them where they lie: nothing here may take
-        ; string space, which starts at MEMTOP, over this code, and
+        ; string space, which starts below MEMSIZ, over this code, and
         ; STROUT takes none.
         lda #<QT_BANNER
         ldy #>QT_BANNER
@@ -117,9 +119,9 @@ COLD_START:
         ldy #>QT_BANNER_END
         jsr STROUT
 
-        lda #>(MEMTOP - TXTTAB - 3)
+        lda #>(MEMSIZ - TXTTAB - 3)
         sta FAC+1
-        lda #<(MEMTOP - TXTTAB - 3)
+        lda #<(MEMSIZ - TXTTAB - 3)
         sta FAC+2
         ldx #$90
         sec

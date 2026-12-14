@@ -10,7 +10,7 @@
 ; ZERO PAGE
 ;
 ; $00 up to $E6 is ours (the ZP memory area in dialect.cfg); CHRGET runs at
-; $E8-$FF (chrget.s). The loader and the OS use no zero page. Nothing
+; $E7-$FF (chrget.s). The loader and the OS use no zero page. Nothing
 ; outside BASIC reads or patches any of it: there are no vectors here for
 ; machine code to change (decision: this BASIC is not mixed with machine
 ; code), so what lives here is only what pays for itself.
@@ -30,10 +30,11 @@
 ; One layout for every build (decision, batch G): the same variables
 ; are here in 4S, 4D, 5S and 5D; one that only a build's own code has
 ; (the D builds' DRES and o1_cur, the S builds' mul_top, dialect 5's
-; ovf_mode, next_txt and for_first) is only in that build. 5D has about
-; 12 bytes free, made for the paging's own (the error trap's number and
-; line, the cruncher's and INPUT's saved stack, LIST's counters and the
-; like went out to BUFFERS for it); the other builds have more. Before
+; ovf_mode, next_txt and for_first) is only in that build. 5D has 9
+; bytes free ($DE-$E6), kept for the paging's own (the error trap's
+; number and line, the cruncher's and INPUT's saved stack, LIST's
+; counters and the like went out to BUFFERS for it; program text took
+; 4: TXTPG, SCN, SCNPG); the other builds have more. Before
 ; adding a variable here, move a colder one out to BUFFERS (or share a
 ; union): what the benchmark never runs and few instructions name is
 ; out there already.
@@ -213,6 +214,14 @@ VARPNT:        .res 2   ; PTRGET: the variable found or made
 LASTOP:        .res 2   ; FRMEVL: the pending operator (eval.s)
 CPRMASK:       .res 1   ; the relation's mask (eval.s)
 trcflg:        .res 1   ; bit 7: TRON's trace is on
+; Program text in the 64 KB (text.s). TXTPG: the page TXTPTR (CHRGET's
+; cursor, a RAM address) is in; TXTPTR+1 is always that page's frame.
+; SCN: a RAM pointer for a scan of the text or a walk over line headers,
+; (SCN),Y: its low byte is 0 for a scan (Y is then the place in the
+; page), its high byte a frame; SCNPG: that frame's page.
+TXTPG:         .res 1
+SCN:           .res 2
+SCNPG:         .res 1
 .if DIALECT = 5
 next_txt:      .res 2   ; NEXT's place (eval.s; flow1.s FOR's first pass)
 .endif
@@ -534,6 +543,13 @@ in_u_end        = chn_t+1
 KBUF            = $0301
 .assert KBUF + 252 < PG2FR, error, "KBUF: past its page"
 
+; INBUF1's and KBUF-1's pages in the 64 KB, kept in frames $02 and $03
+; (paging.s): a text address in INBUF is (offset, PG_INBUF), one in KBUF
+; (offset, PG_KBUF). So INBUF1 is the 64 KB address $0000, KBUF-1 $0100.
+PG_INBUF        = 0
+PG_KBUF         = 1
+.assert <INBUF1 = 0 .and <(KBUF-1) = 0, error, "INBUF1, KBUF-1: page starts"
+
 ; The paging tables, a page each (paging.s; pg_init sets them up). A
 ; frame is a RAM page that holds a 64 KB page; it is named by its high
 ; byte, never 0.
@@ -554,6 +570,14 @@ PG_FRESH        = $40               ; PGSTATE of a page never written (any
 TXTTAB          = $0900
 .assert <TXTTAB = 0, error, "TXTTAB: on a page boundary (string.s STRLT2)"
 FR_FIRST        = >TXTTAB           ; the clock's first frame
+
+; FAKE_END: the fake end of program (program.s fake_end, text.s
+; fake_put), ":" and three 0s, a text address at the top of the 64 KB;
+; strings grow down from below it (MEMSIZ, the first byte above string
+; space). While the identity map lasts (paging.s) it is the top 4 bytes
+; of program memory, MEMTOP-3 to MEMTOP.
+FAKE_END        = MEMTOP - 3
+MEMSIZ          = FAKE_END
 
 ; ----------------------------------------------------------------------------
 ; Cold variables, moved out of zero page to make room: few references
@@ -583,7 +607,7 @@ pm_keep:        .res 4  ; a page's entries, as the run turns
 .if PAGER_TEST
 ; The test build's (pgtest.s): PGT's operation and arguments, its answer,
 ; the clock range a sandbox saved, and counts of the pager's seeks, reads
-; and writes of basic.tmp (they wrap). pg_init zeroes pgt_lo and the counts.
+; and writes of basic.tmp (they wrap). pg_init zeroes pgt_lo to pgt_cross.
 pgt_op:         .res 1
 pgt_a:          .res 3
 pgt_res:        .res 1
@@ -592,6 +616,7 @@ pgt_hi:         .res 1
 pgt_seeks:      .res 1
 pgt_reads:      .res 1
 pgt_writes:     .res 1
+pgt_cross:      .res 1  ; bit 7: ln_ram copies every line that crosses
 .endif
 input_fin_sp:   .res 1  ; INPUT's SP while FIN parses a reply, so OVERFLOW
                         ; can unwind to ?REDO FROM START; 0 = not armed
@@ -604,6 +629,18 @@ auto_run:       .res 1  ; cold-boot auto-load + RUN state machine
 ERRNUM:         .res 1  ; ERR
 ERRLIN:         .res 2  ; ERL; $FFFF for a direct statement
 more_rows_left: .res 1  ; LIST pager: rows of headroom before next --More--
+; Program text's (text.s): a line's header (hdr_rd, hdr_wr), and
+; ln_ram's line: its address and its length (bnc_w and bnc_fr are
+; below, in buf_clr).
+ln_h:           .res 4
+bnc_at:         .res 2
+bnc_len:        .res 1
+lst_at:         .res 2      ; LIST's line (program.s L25A6X)
+ren_at          = lst_at    ; RENUM's (typed.s), which runs no LIST
+mv_cnt:         .res 2      ; mv_up's and mv_down's bytes left,
+mv_k:           .res 1      ; and their part's size less 1
+cst_b:          .res BYTES_VAL ; a constant's bytes, copied when they
+                            ; cross a page (eval.s CONST_EL)
 INPUTFLG:       .res 1  ; $00 INPUT, $98 READ (input.s)
 Z8C:            .res 2  ; INPUT/READ: where the reply is (input.s)
 DATPTR:         .res 2  ; READ's place in the DATA
@@ -626,6 +663,9 @@ OLDTEXT:        .res 2
 pw_sp:          .res 1  ; X^Y: the SP OVERFLOW unwinds to (pw_arm, an
                         ; overflow part-way is not the answer); 0 = not armed
 buf_clr:
+bnc_w:          .res 1  ; ln_ram's line: bit 7 to be written, bit 0 a copy
+bnc_fr:         .res 1  ; the frame ln_ram borrowed for a copy; 0: none
+txt_raw:        .res 1  ; bit 7: TXTPTR is plain RAM (text.s chr_page)
 f_save:         .res 4  ; file.s: a file position kept
 rnd_cnt:        .res 1  ; GET/PUT/LSET/RSET: bytes moved so far (file.s)
 strtop:         .res 2  ; string space's top; the record buffers lie
@@ -652,15 +692,21 @@ dd_n:           .res 1  ; double.s's
 .endif
 buf_clr_end:
 .if DIALECT = 5
-; The name PTRGET (var.s) has read: VARNAM (zero page) points 1 byte
-; before its NAMPFX, so the name is at (VARNAM),3 as an entry's is at
-; (entry),3. var_key: its type and length, as an entry keeps them;
+; The name PTRGET (var.s) has read: VARNAM (zero page) points at NAMBUF
+; (below), 1 byte before its NAMPFX, so the name is at (VARNAM),3 as an
+; entry's is at (entry),3. var_key: its type and length, as an entry keeps them;
 ; var_end: 3 + its length (the value's offset in an entry); var_kind:
 ; what PTRGET looks for, ORed into the first letter: 0 a variable, $20
 ; an array, $80 an FN name.
 var_key:        .res 1
 var_end:        .res 1
 var_kind:       .res 1
+; NAMBUF: the name name_scan read, copied from the text: NAMPFX at +1,
+; the bucket at +2, the letters from +3, and the byte after them (up to
+; +3+NAMLEN, where a name too long is found). VARNAM points at NAMBUF.
+; nam_at: where it is in the text, a 64 KB place laid out as VARNAM.
+NAMBUF:         .res 3+NAMLEN+1
+nam_at:         .res 2
 .endif
 
 ; tools/link_dialect.py reads these: the image must end at SYS_LOADER

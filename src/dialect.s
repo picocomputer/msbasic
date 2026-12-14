@@ -127,7 +127,8 @@ o6_matched:
         rts
 
 ; o6_index — INDEX = TXTPTR, Y = 0: the line, for dialect_match and
-; dialect_shebang.
+; dialect_shebang. A RAM pointer: the line is in INBUF or KBUF, which
+; are always in RAM (text.s).
 o6_index:
         lda     TXTPTR
         sta     INDEX

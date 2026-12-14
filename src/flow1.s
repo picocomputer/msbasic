@@ -50,13 +50,9 @@ FOR:
         ldx     #<for_val
         ldy     #>for_val
         jsr     STORE_FAC_AT_YX_ROUNDED
-        jsr     DATAN           ; the FOR statement's end
-        clc
-        tya
-        adc     TXTPTR
-        sta     for_end
-        lda     TXTPTR+1
-        adc     #$00
+        jsr     DATAN           ; the FOR statement's end, a 64 KB
+        sty     for_end         ; address: Y in page SCNPG
+        lda     SCNPG
         sta     for_end+1
         ; A frame of this FOR statement goes, with all above it, so a
         ; FOR run again by GOTO does not grow the stack (GW-BASIC's
@@ -127,13 +123,9 @@ L2619:
                                 ; BASIC's FOR updates SAVSTK the same)
         lda     #BYTES_PER_FRAME / 2
         jsr     CHKMEM
-        jsr     DATAN
-        clc
-        tya
-        adc     TXTPTR
-        pha
-        lda     TXTPTR+1
-        adc     #$00
+        jsr     DATAN           ; the FOR statement's end, a 64 KB
+        phy                     ; address: Y in page SCNPG
+        lda     SCNPG
         pha
 .endif
         lda     CURLIN+1
@@ -191,7 +183,7 @@ L2665:
 NEWSTT:
         lda     TXTPTR          ; where this statement starts and the
         sta     SAVTXT          ; stack it starts with (GW-BASIC's
-        lda     TXTPTR+1        ; SAVTXT, SAVSTK): for a trapped error,
+        lda     TXTPG           ; SAVTXT, SAVSTK): for a trapped error,
         sta     SAVTXT+1        ; INPUT's ?REDO, and CONT after INPUT's
         tsx                     ; Ctrl-C. CONT's own place (OLDTEXT,
         stx     SAVSTK          ; OLDLIN) is set only by STOP, END,
@@ -206,10 +198,14 @@ NEWSTT:
 ; ISCNTC's Break pops this call's return (END4): ev_hook therefore
 ; jumps to ISCNTC, never calls it.
 ev_jsr: jsr     ISCNTC
-        ldy     #$00
-L2683:
-        lda     (TXTPTR),y
+        lda     (TXTPTR)
         bne     COLON; new: 1 cycle more on ":" case
+        ; A line's end: the next line's link and number follow. Read here
+        ; when all 4 are on this page (TXTPTR low $FB or less), else by
+        ; nst_far, a byte at a time (txt_pk).
+        lda     TXTPTR
+        cmp     #$FC
+        bcs     nst_far
         ldy     #$02
         lda     (TXTPTR),y
         clc                     ; Flags: C=0 for PRGEND, and for the
@@ -223,10 +219,9 @@ L2683:
         sta     CURLIN+1
         tya
         adc     TXTPTR
-        sta     TXTPTR
-        bcc     :+
-        inc     TXTPTR+1
-:       bit     trcflg
+        sta     TXTPTR          ; (no carry: on this page)
+nst_trace:
+        bit     trcflg
         bpl     NEWSTT2
         jsr     trace_line
 NEWSTT2:
@@ -273,6 +268,21 @@ COLON:
 SYNERR1:
         jmp     SYNERR
 
+; nst_far — NEWSTT at a line's end whose next header crosses a page.
+nst_far:
+        ldy     #$02
+        jsr     txt_pk
+        clc                     ; C=0 for PRGEND
+        beq     PRGEND
+        iny
+        jsr     txt_pk
+        sta     CURLIN
+        iny
+        jsr     txt_pk
+        sta     CURLIN+1
+        jsr     ADDON           ; TXTPTR on by 4, to the next page
+        bra     nst_trace
+
 ; GO TO, GO SUB (dialect 4: dialect 5 stores no GO, program.s @go);
 ; MID$(...)=, the one function that starts a statement (Altair 4.0
 ; manual, MID$; decision "Function tokens as statements").
@@ -302,7 +312,7 @@ PRGEND:
         bit     ONEFLG
         bmi     @noresume
         lda     TXTPTR          ; CONT here ends again (GW-BASIC's
-        ldy     TXTPTR+1        ; ENDCON); L2701 drops the program's keys
+        ldy     TXTPG           ; ENDCON); L2701 drops the program's keys
         jsr     o6_old
 @done:
         clc
@@ -361,7 +371,7 @@ brk_end:
                                 ; TEMP POINTER"; the program's end and a
                                 ; typed line's end, ENDCON, do not)
         lda     TXTPTR
-        ldy     TXTPTR+1
+        ldy     TXTPG
         bra     L26F0
 ; Ctrl-C at INPUT's prompt (C=1): CONT runs the INPUT again.
 ; Flags: C here (from STOP, END or CONTROL_C_TYPED's callers) is not
@@ -433,17 +443,18 @@ o6_lowm1:
 ; THERE, SO THE NEXT CHRGET READS WHAT FOLLOWS, AND C=1. ANYTHING ELSE
 ; AFTER GO IS A SYNTAX ERROR. X IS CHANGED (NO CALLER KEEPS ANYTHING IN X).
 ; ----------------------------------------------------------------------------
+; (The place is a scan's, text.s: Y in page SCNPG.)
 go_word:
         jsr     go_peek
         pha
-        jsr     ADDON
+        jsr     scn_go
         pla
         sec
         rts
 go_peek:
-        ldy     #$00
-:       iny
-        lda     (TXTPTR),y
+        jsr     scn_txt
+:       SCN_INY
+        lda     (SCN),y
         cmp     #' '
         beq     :-
         cmp     #TOKEN_TO
@@ -453,8 +464,8 @@ go_peek:
         jne     SYNERR
         inx
         beq     @gosub          ; Y at the B, C=1 (CMP's equal)
-        iny
-        lda     (TXTPTR),y
+        SCN_INY
+        lda     (SCN),y
         bra     @sub
 @gosub: lda     #TOKEN_GOSUB
         rts
@@ -547,10 +558,10 @@ for_scan:
         ldx     #TOKEN_FOR
         lda     #ERR_NONEXT
         jsr     blk_scan
-        tsx                     ; TXTPTR is the NEXT's place
+        tsx                     ; TXTPTR is the NEXT's place (64 KB)
         lda     TXTPTR
         sta     STACK+FR_NEXT,x
-        lda     TXTPTR+1
+        lda     TXTPG
         sta     STACK+FR_NEXT+1,x
         jsr     o6_forlin       ; the first pass runs in the NEXT's line
         stz     for_first
@@ -599,18 +610,20 @@ blk_scan:
         bne     @in             ; condition (FOR is at its end)
 @term:  lda     (TXTPTR)        ; at a ":" or a line's end
         bne     @stmt
-        ldy     #$02            ; the next line's link: 0, the end
-        lda     (TXTPTR),y
-        dey
-        ora     (TXTPTR),y
+        ldy     #$01            ; the next line's link: 0, the end (its
+        jsr     txt_pk          ; bytes may be on the next page)
+        sta     for_lin
+        iny
+        jsr     txt_pk
+        ora     for_lin
         bne     :+
 @err:   ldx     #ERR_NONEXT     ; (patched: the error)
         jmp     ERROR
-:       ldy     #$03
-        lda     (TXTPTR),y
+:       iny
+        jsr     txt_pk
         sta     for_lin
         iny
-        lda     (TXTPTR),y
+        jsr     txt_pk
         sta     for_lin+1
         jsr     ADDON           ; at the number's last byte
 @stmt:  jsr     CHRGET          ; a statement's first byte
@@ -654,7 +667,7 @@ blk_scan:
 @rem:   jsr     REM             ; to the line's end
         bra     @term
 @data:  jsr     DATA            ; to the ":" or the line's end
-        bra     @term
+        jmp     @term
 @next:  jsr     CHRGET          ; past NEXT: its first name, or the end
 @name:  dec     for_depth
         beq     @found
@@ -728,8 +741,8 @@ o6_forlin:
 ; ----------------------------------------------------------------------------
 WHILE:
         lda     TXTPTR          ; the condition's place, kept over the
-        sta     for_end         ; look
-        lda     TXTPTR+1
+        sta     for_end         ; look (64 KB)
+        lda     TXTPG
         sta     for_end+1
         ldx     #TOKEN_WHILE
         lda     #ERR_NOWEND
@@ -750,18 +763,19 @@ WHILE:
         pha
         lda     CURLIN
         pha
-        lda     TXTPTR+1        ; WH_WEND
+        lda     TXTPG           ; WH_WEND
         pha
         lda     TXTPTR
         pha
         lda     for_end+1       ; WH_COND, and TXTPTR back to it
-        sta     TXTPTR+1
         pha
         lda     for_end
-        sta     TXTPTR
         pha
         lda     #TOKEN_WHILE
         pha
+        lda     for_end
+        ldy     for_end+1
+        jsr     txt_set
 wh_eval:
         jsr     FRMNUM
         lda     FAC
@@ -774,9 +788,8 @@ wh_eval:
         pla                     ; WH_COND
         pla
         pla                     ; WH_WEND
-        sta     TXTPTR
-        pla
-        sta     TXTPTR+1
+        ply
+        jsr     txt_set
         pla                     ; WH_LINE
         pla
 @go:    jmp     NEWSTT
@@ -794,9 +807,8 @@ WEND:
         lda     CURLIN+1
         sta     for_lin+1
         lda     STACK+WH_COND,x
-        sta     TXTPTR
-        lda     STACK+WH_COND+1,x
-        sta     TXTPTR+1
+        ldy     STACK+WH_COND+1,x
+        jsr     txt_set         ; (X kept)
         lda     STACK+WH_LINE,x
         sta     CURLIN
         lda     STACK+WH_LINE+1,x

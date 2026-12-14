@@ -127,12 +127,13 @@ RANDOMIZE:
         bne     :+
         sec
         jmp     CONTROL_C_TYPED
-:       lda     TXTPTR+1                ; read the reply as a number
+:       lda     TXTPG                   ; read the reply as a number:
+        pha                             ; TXTPTR's 64 KB place kept, and
+        lda     TXTPTR                  ; TXTPTR at INBUF-1 (page 0)
         pha
-        lda     TXTPTR
-        pha
-        stx     TXTPTR
-        sty     TXTPTR+1
+        lda     #<INBUF1
+        ldy     #PG_INBUF
+        jsr     txt_set
         jsr     CHRGET
         tsx                             ; FIN's Overflow (1E39) or a bad
         inx                             ; &H or &O: the error, then ?Redo
@@ -152,9 +153,8 @@ RANDOMIZE:
         jsr     CHRGOT
         tax                             ; 0: the reply ended there
         pla
-        sta     TXTPTR
-        pla
-        sta     TXTPTR+1
+        ply
+        jsr     txt_set                 ; (X kept)
         txa
         bne     @redo
         jsr     FITRND                  ; out of range (40000): asked again

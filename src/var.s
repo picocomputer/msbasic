@@ -64,41 +64,60 @@ DIM:
 ; number of dimensions, the dimensions (2 bytes each, high first) and
 ; the elements (array.s).
 ; ----------------------------------------------------------------------------
-; name_scan — the name at TXTPTR (its NAMPFX): VARNAM 1 byte before it;
-; var_end, var_key; VALTYP and VALTYP+1 as PTRGET leaves them; X = the
-; type, 0 single, 1 double, 2 integer, 3 string; TXTPTR past the name and
-; any suffix, then CHRGOT (A and the flags its). A name longer than 40
-; characters is a Syntax error (GW-BASIC's NAMLEN, BIPTRG.ASM 124-127).
-; The type: the suffix (! $ %, and # in the D builds), else the default
-; the DEF table holds for the first letter (DEFINT, DEFSNG, DEFSTR,
-; DEFDBL; the Altair 4.0 manual and GW-BASIC). The suffix is not part of
-; the name: TOTAL and TOTAL% are two variables, one after DEFINT T.
-; PTRGET and INPUT's first pass (input.s inp_check) use it.
+; name_scan — the name at TXTPTR (its NAMPFX), copied to NAMBUF (ram.s),
+; VARNAM pointing 1 byte before it there (the text may be on two pages,
+; and the lookups that follow may take its frame: text.s); nam_at = the
+; 64 KB place in the text 1 byte before its NAMPFX, laid out as VARNAM
+; is (FN's parameters, misc2.s; ARRAY copies the name back from there,
+; nam_copy); var_end, var_key; VALTYP and VALTYP+1 as PTRGET leaves
+; them; X = the type, 0 single, 1 double, 2 integer, 3 string; TXTPTR
+; past the name and any suffix, then CHRGOT (A and the flags its). A
+; name longer than 40 characters is a Syntax error (GW-BASIC's NAMLEN,
+; BIPTRG.ASM 124-127). The type: the suffix (! $ %, and # in the D
+; builds), else the default the DEF table holds for the first letter
+; (DEFINT, DEFSNG, DEFSTR, DEFDBL; the Altair 4.0 manual and GW-BASIC).
+; The suffix is not part of the name: TOTAL and TOTAL% are two
+; variables, one after DEFINT T. PTRGET and INPUT's first pass
+; (input.s inp_check) use it. The text is read as a scan (SCN, text.s).
 ; ----------------------------------------------------------------------------
 name_scan:
-        lda     TXTPTR
+        lda     #<NAMBUF
+        sta     VARNAM
+        lda     #>NAMBUF
+        sta     VARNAM+1
+        lda     TXTPTR          ; nam_at: TXTPTR - 1, in the 64 KB
         sec
         sbc     #1
-        sta     VARNAM
-        lda     TXTPTR+1
+        sta     nam_at
+        lda     TXTPG
         sbc     #0
-        sta     VARNAM+1
-        ldy     #3
-        lda     (VARNAM),y      ; the first letter, for the DEF table
-        pha                     ; (the cruncher starts a name with one)
-@ch:    iny                     ; the rest: letters, digits and "."
-        lda     (VARNAM),y      ; (the line holds them in upper case; a
-        cmp     #'.'            ; "/" is never there as it is: the
-        bcc     @end            ; cruncher makes it a token)
+        sta     nam_at+1
+        jsr     scn_txt         ; Y: TXTPTR's place in SCN
+        lda     (SCN),y         ; NAMPFX, the bucket, the first letter
+        sta     NAMBUF+1
+        SCN_INY
+        lda     (SCN),y
+        sta     NAMBUF+2
+        SCN_INY
+        lda     (SCN),y         ; the first letter, for the DEF table
+        sta     NAMBUF+3        ; (the cruncher starts a name with one)
+        pha
+        ldx     #3
+@ch:    inx                     ; the rest: letters, digits and "."
+        SCN_INY                 ; (the line holds them in upper case; a
+        lda     (SCN),y         ; "/" is never there as it is: the
+        sta     NAMBUF,x        ; cruncher makes it a token)
+        cmp     #'.'
+        bcc     @end
         cmp     #'Z'+1
         bcs     @end
         cmp     #':'
         bcc     @ch             ; "." or a digit
         cmp     #'A'
         bcs     @ch
-@end:   cpy     #3+NAMLEN+1
+@end:   cpx     #3+NAMLEN+1
         bcs     SYNERR3         ; (ERROR drops the byte pushed)
-        sty     var_end
+        stx     var_end
         cmp     #'!'            ; a suffix: ! " # $ % less the quote
         bcc     @def
         cmp     #'%'+1
@@ -108,7 +127,7 @@ name_scan:
         bmi     @def
         tax
         pla
-        iny                     ; past the suffix
+        SCN_INY                 ; past the suffix
         bra     @typed
 @def:   plx                     ; the first letter's default: the DEF
         lda     DEFTBL-'A',x    ; table holds the type in dialect 5
@@ -123,16 +142,45 @@ name_scan:
         clc                     ; length
         adc     key3_tab,x
         sta     var_key
-        dey                     ; TXTPTR (VARNAM+1) past it all
-        tya
-        clc
-        adc     TXTPTR
-        sta     TXTPTR
-        bcc     :+
-        inc     TXTPTR+1
-:       jmp     CHRGOT          ; (X kept)
+        jsr     scn_go          ; TXTPTR past it all (X kept)
+        jmp     CHRGOT          ; (X kept)
 SYNERR3:
         jmp     SYNERR
+
+; nam_copy — the name at nam_at (name_scan's) copied to NAMBUF again,
+; var_end bytes from 1 on (ARRAY: a subscript may have read another).
+; A, X and Y changed.
+nam_copy:
+        lda     nam_at+1
+        jsr     scn_at
+        ldy     nam_at
+        ldx     #1
+:       SCN_INY
+        lda     (SCN),y
+        sta     NAMBUF,x
+        inx
+        cpx     var_end
+        bcc     :-
+        rts
+
+; fn_cmp — Z=1 when the name of an FN call's parameter, at the 64 KB
+; place LOWTR in the DEF line (laid out as VARNAM is: its letters from
+; +3), is the one in NAMBUF; else Z=0. A, X and Y changed.
+fn_cmp:
+        lda     LOWTR+1
+        jsr     scn_at
+        ldy     LOWTR
+        SCN_INY
+        SCN_INY
+        ldx     #3
+@c:     SCN_INY
+        lda     NAMBUF,x
+        cmp     (SCN),y
+        bne     @rts
+        inx
+        cpx     var_end
+        bne     @c
+@rts:   rts
 
 ; By the type, X = 0 single, 1 double, 2 integer, 3 string: VALTYP+1,
 ; and the key's type bits less 3. sfx_map: the type of each suffix from
@@ -180,9 +228,9 @@ L2F05P:
         ; GW-BASIC's PTRGET searches PARM1 (BIPTRG.ASM 188-196). They
         ; are entries on the stack (misc2.s), never in the table, so a
         ; call creates no variable and moves no array. An entry: its link
-        ; at $0101,X, the place of its name in the DEF line as VARNAM is
-        ; (DEF is refused in direct mode, so the line stays put during a
-        ; call), its key, then its value at $0105,X.
+        ; at $0101,X, the 64 KB place of its name in the DEF line as
+        ; nam_at is (DEF is refused in direct mode, so the line stays put
+        ; during a call), its key, then its value at $0105,X.
         ldy     fn_cur
         beq     L2F05V
         ldx     fn_blk
@@ -194,8 +242,12 @@ L2F05P:
         lda     $0103,x
         sta     LOWTR+1
         phy
-        jsr     var_cmp
-        beq     fn_phit
+        phx
+        jsr     fn_cmp          ; (X changed)
+        bne     @miss
+        plx
+        bra     fn_phit
+@miss:  plx
         ply
 @pnext: txa
         clc

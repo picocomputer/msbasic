@@ -882,21 +882,21 @@ VAL:
         bne     L35AC
         jmp     ZERO_FAC
 L35AC:
-        ldx     TXTPTR
-        ldy     TXTPTR+1
+        ldx     TXTPTR          ; TXTPTR's 64 KB place, kept
+        ldy     TXTPG
         stx     STRNG2
         sty     STRNG2+1
-        ldx     INDEX
-        stx     TXTPTR
-        clc
+        clc                     ; DEST: the byte after the string
         adc     INDEX
         sta     DEST
         ldx     INDEX+1
-        stx     TXTPTR+1
         bcc     L35C4
         inx
 L35C4:
         stx     DEST+1
+        lda     INDEX           ; TXTPTR at the string (a 64 KB
+        ldy     INDEX+1         ; address)
+        jsr     txt_set
         lda     (DEST)
         sta     val_byte        ; kept where ERROR can put it back
         lda     #$00
@@ -911,16 +911,24 @@ L35C4:
         lda     val_byte
         sta     (val_end)
         stz     val_end+1
+        lda     STRNG2          ; TXTPTR back
+        ldy     STRNG2+1
+        jmp     txt_set
 
 ; ----------------------------------------------------------------------------
-; COPY STRNG2 INTO TXTPTR
+; COPY STRNG2 INTO TXTPTR: after STRLIT or STRLT2 (STRTXT, INPUT's and
+; READ's INSTART) read a string in the text from TXTPTR, STRNG2 is the
+; RAM address of its end; on TXTPTR's page, or, past its end, on the
+; next one (chr_page). X and Y kept.
 ; ----------------------------------------------------------------------------
 POINT:
-        ldx     STRNG2
-        ldy     STRNG2+1
-        stx     TXTPTR
-        sty     TXTPTR+1
-        rts
+        lda     STRNG2
+        sta     TXTPTR
+        lda     STRNG2+1
+        cmp     TXTPTR+1
+        beq     :+
+        jmp     chr_page
+:       rts
 
 ; ----------------------------------------------------------------------------
 ; "SPACE$" FUNCTION: SPACE$(I), I spaces, 0 <= I <= 255 (Altair 4.0
@@ -1119,7 +1127,7 @@ INSTR_FN:
 ; ----------------------------------------------------------------------------
 MIDSTMT:
         ldy     #$01
-        lda     (TXTPTR),y
+        jsr     txt_pk          ; (the next page's when it crosses)
         cmp     #TOKEN_MIDSTR
         jne     TIMER_STMT      ; TIMER ON/OFF/STOP (events.s), DATE$=,
                                 ; TIME$= (clock.s), else Syntax error

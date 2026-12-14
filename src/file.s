@@ -183,7 +183,7 @@ open_keyword:
         cmp     #$FF                    ; LEN is a function: $FF, its token
         bne     open_go
         ldy     #1
-        lda     (TXTPTR),y
+        jsr     txt_pk                  ; (the next page's, if it crosses)
         cmp     #TOKEN_LEN
         bne     open_go
         jsr     CHRGET
@@ -383,9 +383,9 @@ o5x_as:
 ; f_new_mode and f_new_len live there across its calls.
 match_word:
         jsr     CHRGOT
-        lda     TXTPTR
+        lda     TXTPTR          ; its 64 KB place, for @fail
         pha
-        lda     TXTPTR+1
+        lda     TXTPG
         pha
         stz     mw_tok
 @next:  lda     mw_words,x
@@ -394,10 +394,7 @@ match_word:
         lda     mw_tok
         bne     @intok
 @rd:    lda     (TXTPTR)
-        inc     TXTPTR
-        bne     :+
-        inc     TXTPTR+1
-:
+        jsr     txt_inc         ; text.s
 .if DIALECT = 5
         ; A name (dialect 5: NAMPFX, its bucket, its letters, var.s): its
         ; letters are compared as typed, as GW-BASIC's SYNCHR compares
@@ -406,9 +403,7 @@ match_word:
         ; name, so AS K is a Syntax error (PTRGET).
         cmp     #NAMPFX
         bne     :+
-        inc     TXTPTR          ; past the bucket
-        bne     @rd
-        inc     TXTPTR+1
+        jsr     txt_inc         ; past the bucket
         bra     @rd
 :
 .endif
@@ -420,9 +415,7 @@ match_word:
                                         ; function names): LDA and INC
                                         ; keep it
         lda     (TXTPTR)
-        inc     TXTPTR
-        bne     :+
-        inc     TXTPTR+1
+        jsr     txt_inc
 :       jsr     token_name              ; INDEX = its name
 @intok: lda     (INDEX)
         jsr     o4_incidx               ; program.s; keeps A
@@ -444,10 +437,9 @@ match_word:
         jsr     CHRGOT
         clc
         rts
-@fail:  pla
-        sta     TXTPTR+1
-        pla
-        sta     TXTPTR
+@fail:  ply                     ; back to where it was (its page
+        pla                     ; may have gone from RAM: txt_set)
+        jsr     txt_set
         sec
         rts
 
@@ -936,21 +928,25 @@ put:
 in_assign:
         bit     VALTYP
         bmi     @str
-        lda     TXTPTR                  ; FIN reads at TXTPTR
-        sta     STRNG2
-        lda     TXTPTR+1
+        lda     TXTPTR                  ; FIN reads at TXTPTR: kept, as
+        sta     STRNG2                  ; a 64 KB place
+        lda     TXTPG
         sta     STRNG2+1
-        lda     DEST
-        bne     :+
-        dec     DEST+1
-:       dec     a
-        sta     TXTPTR
+        lda     DEST                    ; TXTPTR at DEST-1, in INBUF
+        sec                             ; (page 0 of the 64 KB, PG_INBUF,
+        sbc     #1                      ; is RAM page >INBUF1)
+        tax
         lda     DEST+1
-        sta     TXTPTR+1
+        sbc     #>INBUF1 - PG_INBUF
+        tay
+        txa
+        jsr     txt_set
         jsr     CHRGET                  ; read as the variable takes it
         jsr     var_fin                 ; (3d2 is 300 in the D builds);
                                         ; FLAG: A and C as CHRGET left them
-        jsr     POINT
+        lda     STRNG2
+        ldy     STRNG2+1
+        jsr     txt_set
         lda     VALTYP+1
         jmp     LET2
 @str:   jsr     inbuf_str               ; the item, a string in INBUF

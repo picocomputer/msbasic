@@ -96,7 +96,7 @@ ev_hook:
         pha
         lda     #<NEWSTT_RET
         pha
-        lda     TXTPTR+1
+        lda     TXTPG           ; TXTPTR's 64 KB place
         pha
         lda     TXTPTR
         pha
@@ -109,9 +109,8 @@ ev_hook:
         adc     #EV_FRAME
         pha
         lda     ev_lo,x
-        sta     TXTPTR
-        lda     ev_hi,x
-        sta     TXTPTR+1
+        ldy     ev_hi,x
+        jsr     txt_set
         jmp     NEWSTT
 
 ; ev_typed — Z=1: CURLIN is 65535, a typed line. A changed.

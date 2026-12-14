@@ -16,10 +16,10 @@ NEXT:
 .if DIALECT = 5
         lda     #$80
         sta     for_first
-next_at:                        ; TXTPTR at the NEXT's place
+next_at:                        ; TXTPTR at the NEXT's place (64 KB)
         lda     TXTPTR
         sta     next_txt
-        lda     TXTPTR+1
+        lda     TXTPG
         sta     next_txt+1
         jsr     CHRGOT
 .endif
@@ -118,9 +118,8 @@ next_cmp:                       ; A: 1, 0 or $FF as the variable is past,
         lda     STACK+FR_LINE+1,x
         sta     CURLIN+1
         lda     STACK+FR_TEXT+1,x
-        sta     TXTPTR
-        lda     STACK+FR_TEXT,x
-        sta     TXTPTR+1
+        ldy     STACK+FR_TEXT,x
+        jsr     txt_set
 L2C1F:
         jmp     NEWSTT
 L2C22:                          ; C=1: the sbc above came out 0
@@ -407,7 +406,7 @@ FRMEVL:
 FRMTYP:
         ldx     TXTPTR
         bne     L2C4E
-        dec     TXTPTR+1
+        jsr     txt_prev        ; back onto the page before (text.s)
 L2C4E:
         dec     TXTPTR
         ldx     #$00
@@ -487,7 +486,7 @@ FRM_RELATIONAL:
         rol     a
         ldx     TXTPTR
         bne     L2CBB
-        dec     TXTPTR+1
+        jsr     txt_prev        ; (keeps A)
 L2CBB:
         dec     TXTPTR
         ldy     #MATH_REL
@@ -826,7 +825,12 @@ CONST_EL:
         bcs     @digit
         cmp     #INT1CON
         beq     @one
+; Its bytes follow the code; when they cross onto the next page, txt_pk
+; reads them there (@far, text.s).
 @two:   pha                     ; OCTCON, HEXCON, LINCON, INTCON
+        ldy     TXTPTR
+        cpy     #$FE
+        bcs     @far2
         ldy     #1
         lda     (TXTPTR),y
         pha
@@ -834,9 +838,16 @@ CONST_EL:
         lda     (TXTPTR),y
         tax
         bra     @add
+@far2:  ldy     #1
+        jsr     txt_pk
+        pha
+        iny
+        jsr     txt_pk
+        tax
+        bra     @add
 @one:   pha
         ldy     #1
-        lda     (TXTPTR),y
+        jsr     txt_pk
         pha
 @add:   jsr     ADDON           ; at the number's last byte
         ply                     ; Y = the low byte
@@ -851,15 +862,29 @@ CONST_EL:
         txa
         bra     @give
 @sng:
-.if DOUBLES
-        tax                     ; SNGCON or DBLCON
-.endif
-        lda     TXTPTR          ; its 4 bytes (a double's 8), packed
-        ldy     TXTPTR+1
-        inc     a
+        ldy     #4              ; its 4 bytes (a double's 8), packed: in
+.if DOUBLES                     ; place, or copied to cst_b when they
+        tax                     ; cross onto the next page
+        cpx     #DBLCON         ; SNGCON or DBLCON
         bne     :+
-        iny
+        ldy     #BYTES_DBL
 :
+.endif
+        tya
+        clc
+        adc     TXTPTR
+        bcs     @far
+        lda     TXTPTR
+        ldy     TXTPTR+1
+        inc     a               ; (no carry: on this page)
+        bra     @load
+@far:   jsr     txt_pk          ; Y down to 1
+        sta     cst_b-1,y
+        dey
+        bne     @far
+        lda     #<cst_b
+        ldy     #>cst_b
+@load:
 .if DOUBLES
         cpx     #DBLCON
         bne     :+

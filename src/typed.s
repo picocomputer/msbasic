@@ -50,9 +50,8 @@ CONT:
         ldy     OLDTEXT+1
         bne     :+
         jmp     ERROR
-:       lda     OLDTEXT
-        sta     TXTPTR
-        sty     TXTPTR+1
+:       lda     OLDTEXT                 ; (Y = OLDTEXT+1: a 64 KB place,
+        jsr     txt_set                 ; program text, never page 0)
         lda     OLDLIN
         ldy     OLDLIN+1
         sta     CURLIN
@@ -445,10 +444,12 @@ dl_range:
         sta     LINNUM+1
 @last:  jsr     FNDLIN                  ; the last line must be there
         bcc     @fc
-        lda     (LOWTR)                 ; HIGHTR = the line after it
+        lda     LOWTR                   ; HIGHTR = the line after it (its
+        ldx     LOWTR+1                 ; header: text.s)
+        jsr     hdr_rd
+        lda     ln_h
         sta     HIGHTR
-        ldy     #1
-        lda     (LOWTR),y
+        lda     ln_h+1
         sta     HIGHTR+1
 @first: lda     HIGHDS
         sta     LINNUM
@@ -485,15 +486,14 @@ dl_do:
         jmp     ln_tail                 ; and the variables cleared
 
 ; mem_down — copy (INDEX) up to VARTAB down to (LOWTR); VARTAB = the
-; end of the copy. LOWTR is kept (DEST and INDEX move). X and Y changed.
+; end of the copy. LOWTR is kept (DEST and INDEX move). A and Y changed.
 ; mem_move — the same up to the zero-page pointer at X (var.s's ERASE:
 ; STREND), which becomes the end of the copy. The copy goes up through
-; memory, so it may overlap as long as DEST <= INDEX. Whole pages go
-; by (zp),Y, about 2.5 times as fast as a byte loop that steps both
-; pointers (line replace, DELETE, ERASE, and so MERGE and LOAD). The end
-; must not be below INDEX. Returns X = 0 and Z = 1 (FLAG: program.s's
-; ln_size passes that Z on to NUMBERED_LINE: the BEQ at @done is always
-; taken).
+; memory, so it may overlap as long as DEST <= INDEX. All are 64 KB
+; addresses: the copy is text.s's mv_down, a page's part at a time (line
+; replace, DELETE, ERASE, and so MERGE and LOAD). The end must not be
+; below INDEX. Returns X = 0 and Z = 1 (FLAG: program.s's ln_size passes
+; that Z on to NUMBERED_LINE).
 mem_down:
         ldx     #VARTAB
 mem_move:
@@ -504,36 +504,20 @@ mem_move:
         sec                             ; the count: the end - INDEX
         lda     0,x
         sbc     INDEX
-        sta     @part+1                 ; (patched: the last part's bytes)
+        sta     mv_cnt
         lda     1,x
         sbc     INDEX+1
-        tay                             ; its whole pages
+        sta     mv_cnt+1
         clc                             ; the new end: DEST + the count
-        lda     @part+1
+        lda     mv_cnt
         adc     DEST
         sta     0,x
-        tya
+        lda     mv_cnt+1
         adc     DEST+1
         sta     1,x
-        tya
-        ldy     #0
-        tax                             ; X = the pages (Z from TAX)
-        beq     @part
-@page:  lda     (INDEX),y
-        sta     (DEST),y
-        iny
-        bne     @page
-        inc     INDEX+1
-        inc     DEST+1
-        dex
-        bne     @page
-@part:  cpy     #$00                    ; patched; Y = 0 here
-        beq     @done
-        lda     (INDEX),y
-        sta     (DEST),y
-        iny
-        bra     @part
-@done:  rts
+        jsr     mv_down
+        ldx     #0
+        rts
 
 ; ------------------------------------------------------------
 ; MERGE "name" (Altair 4.0 manual 2-5e; GW-BASIC's MERGE, DSKCOM.ASM
@@ -627,14 +611,17 @@ RENUM:
         sbc     HIGHDS+1
         bcc     @fc
         jsr     o4_ren_top              ; the last new number <= 65529
-@count: ldy     #1
-        lda     (HIGHDS),y
+@count: lda     HIGHDS                  ; (the headers: text.s)
+        ldx     HIGHDS+1
+        jsr     hdr_rd
+        lda     ln_h+1
         beq     @chk                    ; no lines
         tax
-        lda     (HIGHDS)
+        lda     ln_h
         sta     HIGHDS
         stx     HIGHDS+1
-        lda     (HIGHDS),y
+        jsr     hdr_rd
+        lda     ln_h+1
         beq     @chk                    ; that was the last
         jsr     ren_step                ; C=1: past 65535
         bcs     @fc
@@ -645,17 +632,15 @@ RENUM:
         bcc     @count
 @fc:    jmp     IQERR
 
+; Each line is read whole through a RAM pointer, HIGHTR (text.s ln_ram:
+; its frames pinned, or a copy), while ren_find walks the headers; ren_at
+; is the line's 64 KB address.
 @chk:   lda     #<(TXTTAB+1)            ; no line may list past 254
-        sta     HIGHTR                  ; characters after it
+        sta     ren_at                  ; characters after it
         lda     #>(TXTTAB+1)
-        sta     HIGHTR+1
-@cl:    ldy     #1
-        lda     (HIGHTR),y
+        sta     ren_at+1
+@cl:    jsr     ren_line                ; LOWTRX = HIGHTR = it, in RAM
         beq     @go
-        lda     HIGHTR                  ; list_cnt = its listed length now
-        sta     LOWTRX
-        lda     HIGHTR+1
-        sta     LOWTRX+1
         ldy     #2                      ; ren_val = the line's own number
         lda     (HIGHTR),y
         sta     ren_val
@@ -663,10 +648,10 @@ RENUM:
         iny
         lda     (HIGHTR),y
         sta     ren_val+1
-        jsr     list_len                ; (keeps ren_val)
-        ldy     #3                      ; ren_next_lc reads from Y+1: the
-        jsr     ren_lc_line             ; text (ren_lc_line keeps Y)
-@cs:    phy
+        jsr     list_len                ; (keeps ren_val; list_cnt = its
+        ldy     #3                      ; listed length now) ren_next_lc
+        jsr     ren_lc_line             ; reads from Y+1: the text
+@cs:    phy                             ; (ren_lc_line keeps Y)
         jsr     ren_grow
         ply
         jsr     ren_next_lc
@@ -679,13 +664,13 @@ RENUM:
         bra     @cl
 
 @go:    lda     #<(TXTTAB+1)            ; every line number in the text
-        sta     HIGHTR
+        sta     ren_at
         lda     #>(TXTTAB+1)
-        sta     HIGHTR+1
-@line:  ldy     #1
-        lda     (HIGHTR),y
+        sta     ren_at+1
+@line:  lda     #$80                    ; to be changed (ln_ramw)
+        jsr     ren_linew
         beq     @hdrs
-        iny
+        ldy     #2
         lda     (HIGHTR),y
         sta     ren_lnum
         iny
@@ -708,25 +693,53 @@ RENUM:
 @undef: jsr     ren_undef
         ply
         bra     @scan
-@nextl: jsr     ren_nextl
+@nextl: jsr     ren_nextl               ; (its write-back: ren_nextl)
         bra     @line
 
 @hdrs:  jsr     o4_ren_top              ; then the lines' own numbers
-@hdr:   ldy     #1
-        lda     (LOWTR),y
+@hdr:   jsr     ren_hdr
         beq     @done
         jsr     ren_ge_mm
         bcc     @nexth
-        ldy     #2
         lda     ren_cur
-        sta     (LOWTR),y
-        iny
+        sta     ln_h+2
         lda     ren_cur+1
-        sta     (LOWTR),y
+        sta     ln_h+3
+        lda     LOWTR
+        ldx     LOWTR+1
+        jsr     hdr_wr
         jsr     ren_step
 @nexth: jsr     ren_next
         bra     @hdr
-@done:  jmp     list_stop               ; from a program it ends
+@done:  jsr     ln_free                 ; (text.s)
+        jmp     list_stop               ; from a program it ends
+
+; ren_line — the line at ren_at, whole, in RAM (text.s ln_ram): LOWTRX
+; and HIGHTR point at it. Z=1 at the end of the program, where there is
+; no line. ren_linew: the same, A = $80, for a line to be changed
+; (ln_ramw). A, X and Y changed.
+ren_line:
+        lda     #0
+ren_linew:
+        pha
+        lda     ren_at
+        ldx     ren_at+1
+        jsr     hdr_rd
+        pla
+        ldx     ln_h+1
+        beq     @rts                    ; the end
+        asl     a
+        lda     ren_at
+        ldx     ren_at+1
+        bcs     :+
+        jsr     ln_ram
+        bra     @set
+:       jsr     ln_ramw
+@set:   lda     LOWTRX
+        sta     HIGHTR
+        lda     LOWTRX+1
+        sta     HIGHTR+1                ; (not 0: Z=0)
+@rts:   rts
 
 ; ren_lc_line — ren_next_lc is to look at a new line: no words before.
 ren_lc_line:
@@ -819,15 +832,16 @@ ren_next_lc:
         sta     ren_p1
         rts
 
-; ren_nextl — HIGHTR to the next line.
+; ren_nextl — ren_at to the next line, from the link in the line at
+; HIGHTR (in RAM); then the line is done with (ln_done: a copy that is
+; changed goes back to the 64 KB).
 ren_nextl:
         lda     (HIGHTR)
-        tax
+        sta     ren_at
         ldy     #1
         lda     (HIGHTR),y
-        stx     HIGHTR
-        sta     HIGHTR+1
-        rts
+        sta     ren_at+1
+        jmp     ln_done
 
 ; ren_grow — list_cnt += the digits line ren_val's new number has more
 ; than it (none when there is no such line).
@@ -863,15 +877,22 @@ ren_digits:
         tya
         rts
 
-; ren_ge_mm — C=1 when the line at LOWTR is numbered from ren_mm up: one
-; that RENUM renumbers.
+; ren_ge_mm — C=1 when the line at LOWTR, its header in ln_h (ren_hdr),
+; is numbered from ren_mm up: one that RENUM renumbers.
 ren_ge_mm:
-        ldy     #2
-        lda     (LOWTR),y
+        lda     ln_h+2
         cmp     ren_mm
-        iny
-        lda     (LOWTR),y
+        lda     ln_h+3
         sbc     ren_mm+1
+        rts
+
+; ren_hdr — ln_h = the header of the line at LOWTR (text.s hdr_rd); Z=1
+; at the end of the program. A, X and Y changed.
+ren_hdr:
+        lda     LOWTR
+        ldx     LOWTR+1
+        jsr     hdr_rd
+        lda     ln_h+1
         rts
 
 ; ren_step — ren_cur += ren_inc. Returns C=1 when the sum passes 65535
@@ -886,13 +907,11 @@ ren_step:
         sta     ren_cur+1
         rts
 
-; ren_next — LOWTR to the next line.
+; ren_next — LOWTR to the next line, from its header in ln_h.
 ren_next:
-        lda     (LOWTR)
-        tax
-        ldy     #1
-        lda     (LOWTR),y
-        stx     LOWTR
+        lda     ln_h
+        sta     LOWTR
+        lda     ln_h+1
         sta     LOWTR+1
         rts
 
@@ -900,16 +919,13 @@ ren_next:
 ; when there is no such line.
 ren_find:
         jsr     o4_ren_top
-@walk:  ldy     #1
-        lda     (LOWTR),y
+@walk:  jsr     ren_hdr
         beq     @no                     ; the end
-        ldy     #3
-        lda     (LOWTR),y
+        lda     ln_h+3
         cmp     ren_val+1
         bcc     @less
         bne     @no                     ; past it
-        dey
-        lda     (LOWTR),y
+        lda     ln_h+2
         cmp     ren_val
         bcc     @less
         bne     @no

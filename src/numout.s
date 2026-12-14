@@ -39,7 +39,8 @@ NO_BIG  = .max(16, (8*NO_MB + ((NO_WANT+39)*3322+999)/1000 + 7)/8)
 
 ; FOUTBUF: a number's text, PRINT's, STR$'s and LIST's (and HEX$'s and
 ; OCT$'s, string.s); in the D builds LIST's single of 8 or 9 digits is
-; plain (.000...00123456789!). Plain RAM in the code.
+; plain (.000...00123456789!). Plain RAM in the code. LIST reads it back
+; with CHRGET (no_check), as plain RAM (text.s txt_raw).
 .if DOUBLES
 FOUTBUF:        .res    52
 .else
@@ -199,14 +200,16 @@ no_check:
         jsr     num_text
         jsr     no_suffix
         jsr     no_end          ; (its A and Y not needed)
-        lda     TXTPTR
-        pha
-        lda     TXTPTR+1
-        pha
-        lda     LOWTRX
-        pha
+        lda     TXTPTR          ; TXTPTR's RAM address, kept as it is:
+        pha                     ; CHRGET reads FOUTBUF as plain RAM
+        lda     TXTPTR+1        ; (txt_raw: text.s), and TXTPG and PIN0
+        pha                     ; stay as they are. Nothing here looks a
+        lda     LOWTRX          ; page up, so TXTPTR+1's frame still
+        pha                     ; holds TXTPG when it is put back.
         lda     LOWTRX+1
         pha
+        lda     #$80
+        sta     txt_raw
         lda     #<FOUTBUF
         sta     TXTPTR
         lda     #>FOUTBUF
@@ -238,7 +241,8 @@ no_check:
         sec
         bra     @out
 @fail:  clc
-@out:   pla
+@out:   stz     txt_raw
+        pla
         sta     LOWTRX+1
         pla
         sta     LOWTRX

@@ -50,7 +50,8 @@ reset_reload:
 ; fills it with zeros. Any failure ends BASIC (fatal_os). ria_init_io
 ; calls it: at start-up, and when a dialect switch fails (dialect_switch
 ; closes it before the loader is called). Then the page tables are set
-; up for it (paging.s pg_init).
+; up for it (paging.s pg_init), and the fake end of program is put at
+; the top of the 64 KB (text.s fake_put).
 ; A, X and Y changed.
 ; ------------------------------------------------------------
 swap_open:
@@ -82,7 +83,8 @@ swap_open:
         lda #RIA_OP_CHMOD
         jsr o6_call
         bmi fatal_os              ; N: X's sign, -1 on failure
-        jmp pg_init
+        jsr pg_init
+        jmp fake_put              ; text.s: the fake end of program
 
 ; @open — open it, options A, as swap_fd.
 @open:  pha

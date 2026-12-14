@@ -381,8 +381,7 @@ chn_ret:
         jsr     FNDLIN          ; the line: Illegal function call if
         jcc     IQERR           ; it is not there (GW-BASIC 3.23)
         jsr     o6_lowm1        ; flow1.s: C=1 from FNDLIN
-        sta     TXTPTR
-        sty     TXTPTR+1
+        jsr     txt_set
 :       jmp     NEWSTT
 
 ; ------------------------------------------------------------
@@ -397,14 +396,14 @@ chn_scan:
         lda     CURLIN+1
         pha
         jsr     STXTPT          ; the 0 before the first line
-@line:  ldy     #2
-        lda     (TXTPTR),y      ; the link's high byte: 0 at the end
-        beq     @done
+@line:  ldy     #2              ; (bytes that may be on the next page:
+        jsr     txt_pk          ; text.s)
+        beq     @done           ; the link's high byte: 0 at the end
         iny
-        lda     (TXTPTR),y
+        jsr     txt_pk
         sta     CURLIN
         iny
-        lda     (TXTPTR),y
+        jsr     txt_pk
         sta     CURLIN+1
         jsr     ADDON           ; flow2.s: at the number's last byte
 @stmt:  jsr     CHRGET
@@ -463,17 +462,18 @@ chn_name:
 
 ; chn_paren — TXTPTR at a "(" read once already: past its ")". A and Z
 ; as CHRGOT.
+; A scan (text.s), from TXTPTR.
 chn_paren:
         ldx     #0              ; the depth
-        ldy     #0
-@n:     lda     (TXTPTR),y
+        jsr     scn_txt
+@n:     lda     (SCN),y
         beq     @done           ; (never: the line was read)
-        iny
+        SCN_INY
         cmp     #'"'
         bne     @np
-@q:     lda     (TXTPTR),y
+@q:     lda     (SCN),y
         beq     @done
-        iny
+        SCN_INY
         cmp     #'"'
         bne     @q
         bra     @n
@@ -484,9 +484,9 @@ chn_paren:
         bne     :+
         dex
         beq     @done
-:       jsr     cn_skip         ; program.s: over a number's bytes
+:       jsr     scn_skip        ; over a number's bytes
         bra     @n
-@done:  jsr     ADDON
+@done:  jsr     scn_go
         jmp     CHRGOT
 
 ; chn_one — a kept variable's entry at LOWTR. The first pass (chn_ph 0)

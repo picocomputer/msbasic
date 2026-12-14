@@ -1233,7 +1233,7 @@ FIN3:
         bne     FIN7
 .endif
 @e:     ldy     #1              ; E then L or Q is ELSE or EQV, not an
-        lda     (TXTPTR),y      ; exponent: the number ends before it
+        jsr     txt_pk          ; exponent: the number ends before it
         ora     #$20            ; (GW-BASIC's $CHKEL, MATH1.ASM 2972),
         cmp     #'l'            ; so 5ELSE is 5 and ELSE
         beq     FIN7

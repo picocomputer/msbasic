@@ -42,30 +42,30 @@
 ; ----------------------------------------------------------------------------
 ; o6_to_reply — from the variable list to the reply (or DATA): TXPSV =
 ; TXTPTR, TXTPTR = INPTR. o6_to_list — back: INPTR = TXTPTR, TXTPTR =
-; TXPSV. Both end with CHRGOT (its A and flags: Z=1 at the end). X and
-; Y kept (inp_check keeps the kind in X; the second pass's X and Y were
-; INPTR here once, but every path after sets them before use: FIN,
-; DATAN, CHKCOM and STRLT2's caller load their own).
+; TXPSV. INPTR and TXPSV are 64 KB places (TXTPTR's low byte, TXTPG; the
+; reply is in INBUF, page 0), put back by txt_set. Both end with CHRGOT
+; (its A and flags: Z=1 at the end). X kept (inp_check keeps the kind in
+; X); Y changed (the second pass's X and Y were INPTR here once, but
+; every path after sets them before use: FIN, DATAN, CHKCOM and STRLT2's
+; caller load their own).
 ; ----------------------------------------------------------------------------
 o6_to_reply:
         lda     TXTPTR
         sta     TXPSV
-        lda     TXTPTR+1
+        lda     TXTPG
         sta     TXPSV+1
         lda     INPTR
-        sta     TXTPTR
-        lda     INPTR+1
-        sta     TXTPTR+1
+        ldy     INPTR+1
+        jsr     txt_set
         jmp     CHRGOT
 o6_to_list:
         lda     TXTPTR
         sta     INPTR
-        lda     TXTPTR+1
+        lda     TXTPG
         sta     INPTR+1
         lda     TXPSV
-        sta     TXTPTR
-        lda     TXPSV+1
-        sta     TXTPTR+1
+        ldy     TXPSV+1
+        jsr     txt_set
         jmp     CHRGOT
 
 ; ----------------------------------------------------------------------------
@@ -89,9 +89,7 @@ RESPERR:
         jsr     msg_out
         lda     SAVTXT              ; the INPUT statement again
         ldy     SAVTXT+1
-        sta     TXTPTR
-        sty     TXTPTR+1
-        rts
+        jmp     txt_set
 
 ; ----------------------------------------------------------------------------
 ; "INPUT" STATEMENT. INPUT # is the file form (file.s).
@@ -160,8 +158,8 @@ L2A9E:
         dec     a
         sta     POSX
 :       jsr     inp_check
-        ldx     #<(INBUF-1)
-        ldy     #>(INBUF-1)
+        ldx     #<INBUF1                ; the reply: INBUF-1's 64 KB place
+        ldy     #PG_INBUF
         jmp     L2ABE
 
 ; ----------------------------------------------------------------------------
@@ -178,13 +176,13 @@ L2A9E:
 ; TXTPTR is at the variable list, the reply in INBUF after its ",".
 ; ----------------------------------------------------------------------------
 inp_check:
-        lda     TXTPTR                  ; kept in the operands at @last
-        sta     @start
-        lda     TXTPTR+1
+        lda     TXTPTR                  ; kept in the operands at @last:
+        sta     @start                  ; its 64 KB place
+        lda     TXTPG
         sta     @starth
-        lda     #<(INBUF-1)
-        sta     INPTR
-        lda     #>(INBUF-1)
+        lda     #<INBUF1                ; the reply, after its ",": INBUF-1,
+        sta     INPTR                   ; a 64 KB place in page 0
+        lda     #PG_INBUF
         sta     INPTR+1
 @var:   jsr     CHRGOT                  ; the variable: its kind, then
 .if DIALECT = 5
@@ -330,15 +328,14 @@ inp_check:
         bne     @syn
         jsr     CHRGET
         jmp     @var
-@last:  lda     (INPTR)                 ; too many items
+@last:  ldx     INPTR                   ; too many items (INPTR is in
+        lda     INBUF1,x                ; INBUF, page 0: frame >INBUF1)
         bne     @redo
         lda     #$00                    ; self-modified: the list's start
 @start = * - 1
-        sta     TXTPTR
-        lda     #$00
+        ldy     #$00
 @starth = * - 1
-        sta     TXTPTR+1
-        rts
+        jmp     txt_set
 @redo:  stz     input_fin_sp
         pla                             ; RESPERR returns to NEWSTT
         pla
@@ -433,33 +430,34 @@ L2B48:
         bra     PROCESS_INPUT_ITEM
 
 ; ----------------------------------------------------------------------------
+; DATAN is a scan (text.s): it goes on in SCN, across pages.
 FINDATA:
         jsr     DATAN               ; A: the byte it stopped at (0 or ":")
-        iny
+        SCN_INY
         tax
         bne     L2B7C
         ldx     #ERR_NODATA
-        iny
-        lda     (TXTPTR),y
+        SCN_INY
+        lda     (SCN),y
         beq     GERR
-        iny
-        lda     (TXTPTR),y
+        SCN_INY
+        lda     (SCN),y
         sta     Z8C
-        iny
-        lda     (TXTPTR),y
-        iny
+        SCN_INY
+        lda     (SCN),y
+        SCN_INY
         sta     Z8C+1
 L2B7C:
-        lda     (TXTPTR),y          ; the statement's first word, past
+        lda     (SCN),y             ; the statement's first word, past
         cmp     #' '                ; any spaces (GW-BASIC's DATLOP reads
         bne     :+                  ; it with CHRGTR, GWMAIN.ASM 3025):
-        iny                         ; 10 A=1: DATA 5 and an indented
+        SCN_INY                     ; 10 A=1: DATA 5 and an indented
         bra     L2B7C               ; 20   DATA 6 are found
 :       tax
-        jsr     ADDON
+        jsr     scn_go
         cpx     #TOKEN_DATA
         bne     FINDATA
-        bra     INSTART
+        jmp     INSTART
 
 ; ---NO MORE INPUT REQUESTED------
 INPDONE:
