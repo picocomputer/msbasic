@@ -1580,7 +1580,7 @@ cr_cut          = cr_last+1
 ; cn_skip — Y past the bytes of the number whose code is A, the byte
 ; before (Y): a program walker reads a byte, steps Y over it, and calls
 ; this, which leaves any other byte alone. A and X are kept; C=1 when Y
-; went past $FF (a scan's next page: text.s scn_skip), else C=0.
+; went past $FF (a scan's next page: text.s scn_next), else C=0.
 ; ----------------------------------------------------------------------------
 cn_skip:
         cmp     #OCTCON

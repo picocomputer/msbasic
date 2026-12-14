@@ -392,9 +392,14 @@ L2884:
         jsr     scn_txt         ; a scan (text.s), from TXTPTR
 @scan:  lda     (SCN),y
         jeq     @eol
-        SCN_INY
-        jsr     scn_skip
-        cmp     #':'
+        iny                     ; (SCN_INY, its page step out of line)
+        beq     @spg
+@sin:   cmp     #' '            ; a number's bytes follow only a code
+        bcs     @tok            ; under " " (defines.s), as REMN has it
+        jsr     cn_skip
+        bcc     @tok
+        jsr     scn_next        ; (C: they ran onto the next page)
+@tok:   cmp     #':'
         beq     @colon
         cmp     #'"'
         beq     @quote
@@ -416,6 +421,15 @@ L2884:
         bra     @scan
 @if:    inx
         bra     @scan
+@colon: lda     (SCN),y
+        cmp     #TOKEN_ELSE
+        bne     @scan
+        dex
+        beq     @else
+        SCN_INY
+        bra     @scan
+@spg:   jsr     scn_next
+        bra     @sin
 @quote: lda     (SCN),y
         beq     @eol
         SCN_INY
@@ -435,13 +449,6 @@ L2884:
         cmp     #'"'
         bne     @dq
         bra     @data
-@colon: lda     (SCN),y
-        cmp     #TOKEN_ELSE
-        bne     @scan
-        dex
-        beq     @else
-        SCN_INY
-        jmp     @scan
 @else:  jsr     scn_go          ; at the ELSE
         jsr     CHRGET
         bra     L2890

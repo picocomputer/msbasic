@@ -170,13 +170,6 @@ scn_nset:
         pla
         rts
 
-; scn_skip — cn_skip in a scan: Y past the number's bytes (code A), on
-; the next page if they cross. A and X kept.
-scn_skip:
-        jsr     cn_skip
-        bcs     scn_next                ; (C: Y went past $FF)
-        rts
-
 ; scn_go — the cursor to the scan's place Y (DATA, REM, IF's ELSE).
 ; A and Y changed; X kept.
 scn_go:
