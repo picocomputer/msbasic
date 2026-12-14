@@ -810,7 +810,7 @@ WEND:
         sta     for_lin+1
         lda     STACK+WH_COND,x
         ldy     STACK+WH_COND+1,x
-        jsr     txt_set         ; (X kept)
+        TXT_SET                 ; (X kept)
         lda     STACK+WH_LINE,x
         sta     CURLIN
         lda     STACK+WH_LINE+1,x

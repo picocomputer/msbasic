@@ -40,10 +40,17 @@
 chr_page:
         bit     txt_raw
         bmi     @raw
-        phx
+        phy
         inc     TXTPG
-        lda     TXTPG
-        bra     txt_map
+        ldy     TXTPG
+        lda     PG2FR,y         ; (txt_pg's lookup, by Y)
+        bne     :+
+        jsr     txt_miss
+:       sta     PGUSED,y
+        sta     TXTPTR+1
+        sta     PIN0
+        ply
+        rts
 @raw:   inc     TXTPTR+1
         rts
 
@@ -63,19 +70,32 @@ txt_prev:
         rts
 
 ; txt_set — TXTPTR = the 64 KB text address A (low), Y (page). Quick when
-; it is on TXTPG's page already. A changed; X and Y kept.
+; it is on TXTPG's page already. A changed; X and Y kept (the flags
+; differ by the way taken: no caller reads them). The TXT_SET macro
+; (macros.s) is the same inline, for the busiest places.
+; txt_pg — the same when page Y is not TXTPG's (TXTPTR's low byte set):
+; TXTPG = Y, TXTPTR+1 = its frame, pinned (MAPR's lookup, by Y).
 txt_set:
         sta     TXTPTR
         cpy     TXTPG
-        bne     :+
+        bne     txt_pg
         rts
-:       phx
+txt_pg:
         sty     TXTPG
-        tya
-txt_map:                                ; (X pushed) TXTPTR+1 = page A's
-        MAPR                            ; frame, pinned
+        lda     PG2FR,y
+        bne     :+
+        jsr     txt_miss
+:       sta     PGUSED,y
         sta     TXTPTR+1
         sta     PIN0
+        rts
+; txt_miss — pg_miss for page Y (txt_pg, chr_page). A = the frame; X and
+; Y kept.
+txt_miss:
+        phx
+        tya
+        tax
+        jsr     pg_miss                 ; (Y kept)
         plx
         rts
 

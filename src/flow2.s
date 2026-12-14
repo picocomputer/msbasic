@@ -204,8 +204,12 @@ L280D:
                                 ; in a FOR or GOSUB frame is stale after
                                 ; RENUM
 @found:
-        jsr     o6_lowm1        ; C=1; no caller of GOTO reads the
-        jsr     txt_set         ; flags it returns
+        lda     LOWTR           ; the byte before the line (o6_lowm1's,
+        sbc     #1              ; inline; C=1 from FL1 or FNDLIN). No
+        ldy     LOWTR+1         ; caller of GOTO reads the flags it
+        bcs     :+              ; returns
+        dey
+:       TXT_SET
 L281E:
         rts
 
