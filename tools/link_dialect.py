@@ -90,9 +90,15 @@ def main():
     if start < txttab:
         raise SystemExit(f"{args.out}: the image (${start:04X}) is below "
                          f"program memory (${txttab:04X})")
+    # The pager's frames (src/paging.s): whole pages from TXTTAB up to the
+    # image while INIT runs, then up to HEADER (MEMTOP + 1), less any
+    # CACHE_FRAMES cap.
+    header = need(found, "MEMTOP", args.out) + 1
     print(f"{os.path.basename(args.out)}: ${start:04X}-${top - 1:04X}, "
           f"{size} bytes ({len(image) - 2} in the file), program memory "
-          f"{start - txttab} bytes before start-up code is reclaimed")
+          f"{start - txttab} bytes before start-up code is reclaimed; "
+          f"frames {(start >> 8) - (txttab >> 8)} while INIT runs, "
+          f"{(header >> 8) - (txttab >> 8)} after")
 
 
 if __name__ == "__main__":

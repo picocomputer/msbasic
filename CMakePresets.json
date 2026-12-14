@@ -34,6 +34,18 @@
                 "CMAKE_BUILD_TYPE": "Release",
                 "CC65_TARGET_SYSTEM": "rp6502"
             }
+        },
+        {
+            "name": "cc65/PagerTest",
+            "displayName": "cc65/PagerTest",
+            "description": "cc65, optimized, with PGT for the pager's own cases (tests/pager)",
+            "inherits": "base",
+            "binaryDir": "${sourceDir}/build/cc65/pagertest",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CC65_TARGET_SYSTEM": "rp6502",
+                "BASIC_PAGER_TEST": "ON"
+            }
         }
     ],
     "buildPresets": [
@@ -49,6 +61,14 @@
             "name": "cc65/Release",
             "displayName": "cc65/Release",
             "configurePreset": "cc65/Release",
+            "targets": [
+                "all"
+            ]
+        },
+        {
+            "name": "cc65/PagerTest",
+            "displayName": "cc65/PagerTest",
+            "configurePreset": "cc65/PagerTest",
             "targets": [
                 "all"
             ]

@@ -209,3 +209,34 @@ ERROR_MESSAGES:
         .byte    .strat(str,I)+$80
     .endrep
 .endmacro
+
+; ----------------------------------------------------------------------------
+; The lookups of the paged working memory (paging.s). In: A = a 64 KB page.
+; Out: A = the RAM frame that holds it (a page's high byte), X = the page;
+; Y kept; the flags mean nothing. A hit is 14 cycles (MAPR) or 19 (MAPW).
+; A RAM pointer from a lookup is good only till the next lookup, unless its
+; frame is pinned (PIN0 to PIN2).
+; MAPR: the page is to be read. It is marked used (PGUSED), so the clock
+; keeps it a while.
+; MAPW: the page is to be written. It is marked used, and its slot in
+; basic.tmp stale (PGSTATE not 0), so it is written out when it leaves.
+; Both store the frame, which is never 0, as the mark.
+; ----------------------------------------------------------------------------
+.macro MAPR
+    .local hit
+        tax
+        lda     PG2FR,x
+        bne     hit
+        jsr     pg_miss
+hit:    sta     PGUSED,x
+.endmacro
+
+.macro MAPW
+    .local hit
+        tax
+        lda     PG2FR,x
+        bne     hit
+        jsr     pg_miss
+hit:    sta     PGUSED,x
+        sta     PGSTATE,x
+.endmacro

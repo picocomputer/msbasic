@@ -122,6 +122,11 @@ Two ways to run it:
   tests/basic.py --case path [--save-file F] rom.rp6502
       Runs one case. This is the form rp6502_test() runs under ctest.
 
+The pager's own cases, tests/pager, use PGT, a statement only the test
+build has (cmake --preset cc65/PagerTest; src/pgtest.s). Run them with
+--rom build/cc65/pagertest/basic/basic.rp6502 tests/pager; that build's
+ctest runs them and nothing else.
+
 Each run of many cases works in a folder of its own, run-*, under
 test-basic beside the ROM (build/cc65/release/basic/test-basic). A run
 that passes removes its folder. A run that fails keeps it for a look,

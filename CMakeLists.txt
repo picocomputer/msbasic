@@ -29,6 +29,20 @@ set_source_files_properties(src/msbasic.s PROPERTIES OBJECT_DEPENDS ${version_in
 # same source with two switches, then linked by tools/link_dialect.py
 # so that it ends at the system page.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+# Test builds. BASIC_CACHE_FRAMES caps the RAM frames the pager uses (0:
+# all the free RAM; else at least 4), to test paging under pressure.
+# BASIC_PAGER_TEST adds the statement PGT, which drives the pager
+# (src/pgtest.s); such a build runs the cases in tests/pager, not the
+# others (PGT's token moves the tokens after it).
+set(BASIC_CACHE_FRAMES 0 CACHE STRING "Pager frames: 0 = all free RAM, else at least 4")
+option(BASIC_PAGER_TEST "Add PGT and run tests/pager" OFF)
+if(BASIC_PAGER_TEST)
+    set(basic_pager_test 1)
+else()
+    set(basic_pager_test 0)
+endif()
+
 function(basic_rom target)
     add_executable(${target})
     target_link_options(${target} PRIVATE
@@ -53,6 +67,8 @@ function(basic_rom target)
         target_compile_options(${lib} PRIVATE
             "SHELL:--asm-define DIALECT=${dialect}"
             "SHELL:--asm-define DOUBLES=${doubles}"
+            "SHELL:--asm-define CACHE_FRAMES=${BASIC_CACHE_FRAMES}"
+            "SHELL:--asm-define PAGER_TEST=${basic_pager_test}"
             "SHELL:--asm-include-dir ${CMAKE_CURRENT_BINARY_DIR}"
         )
         add_dependencies(${lib} basic_version)
@@ -88,15 +104,24 @@ basic_rom(basic)
 # BASIC prints) is one test, run by tests/basic.py. Each tests/scripts/**/
 # name.txt is an emulator script, for what typed lines can't do, such as
 # Ctrl-C. Run them with ctest, or all at once with tests/basic.py.
-file(GLOB_RECURSE basic_cases CONFIGURE_DEPENDS tests/cases/*.bas)
+if(BASIC_PAGER_TEST)
+    set(basic_case_dir pager)
+else()
+    set(basic_case_dir cases)
+endif()
+file(GLOB_RECURSE basic_cases CONFIGURE_DEPENDS tests/${basic_case_dir}/*.bas)
 foreach(case IN LISTS basic_cases)
-    file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests/cases ${case})
+    file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests/${basic_case_dir} ${case})
     string(REGEX REPLACE "\\.bas$" "" name ${name})
     string(REPLACE "/" "." name ${name})
     rp6502_test(NAME basic.${name} COMMAND tests/basic.py --case ${case}
         $<TARGET_PROPERTY:basic,RP6502_ROM>)
 endforeach()
-file(GLOB_RECURSE basic_scripts CONFIGURE_DEPENDS tests/scripts/*.txt)
+if(BASIC_PAGER_TEST)
+    set(basic_scripts)
+else()
+    file(GLOB_RECURSE basic_scripts CONFIGURE_DEPENDS tests/scripts/*.txt)
+endif()
 foreach(script IN LISTS basic_scripts)
     file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts ${script})
     string(REGEX REPLACE "\\.txt$" "" name ${name})

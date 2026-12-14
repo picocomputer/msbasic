@@ -1,0 +1,10 @@
+10 REM A pinned frame keeps its page: with 3 of the 4 frames pinned,
+20 REM every other page goes through the one left.
+30 R={{pgt_res}}
+40 PGT 0,64,67
+50 FOR P=200 TO 202:PGT 2,P:F=PEEK(R):POKE F*256,P:PGT 4,P-200,F:NEXT
+60 PRINT "PINNED";PEEK({{PIN0}});PEEK({{PIN1}});PEEK({{PIN2}})
+70 FOR P=203 TO 208:PGT 1,P:PRINT P;"IN";PEEK(R):NEXT
+80 FOR P=200 TO 202:PRINT P;"STILL IN";PEEK(1024+P);PEEK(PEEK(1024+P)*256)=P:NEXT
+90 PGT 4,1,0:PGT 1,209:PRINT "UNPINNED, 209 IN";PEEK(R)
+RUN

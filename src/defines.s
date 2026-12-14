@@ -9,6 +9,18 @@ DOUBLES = 0
 .endif
 .assert DIALECT = 4 || DIALECT = 5, error, "DIALECT must be 4 or 5"
 .assert DOUBLES = 0 || DOUBLES = 1, error, "DOUBLES must be 0 or 1"
+; CACHE_FRAMES: the most RAM frames the pager may use (paging.s); 0 is
+; all the free RAM. A small number is for testing the paging under
+; pressure. At least 4: three may be pinned, and one must be free.
+.ifndef CACHE_FRAMES
+CACHE_FRAMES = 0
+.endif
+.assert CACHE_FRAMES = 0 .or CACHE_FRAMES >= 4, error, "CACHE_FRAMES: 0, or at least 4"
+; PAGER_TEST 1 adds the statement PGT, which drives the pager for the
+; cases in tests/pager (src/pgtest.s). A test build only.
+.ifndef PAGER_TEST
+PAGER_TEST = 0
+.endif
 
 ; --- 6502 STACK ---
 ; The stack start can not be changed

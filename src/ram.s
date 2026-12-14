@@ -534,18 +534,26 @@ in_u_end        = chn_t+1
 KBUF            = $0301
 .assert KBUF + 252 < PG2FR, error, "KBUF: past its page"
 
-; The paging tables, a page each (not used yet: COLD_START zeroes them).
-PG2FR           = $0400             ; 64 KB page -> frame high byte; 0 none
-FR2PG           = $0500             ; frame high byte -> 64 KB page
+; The paging tables, a page each (paging.s; pg_init sets them up). A
+; frame is a RAM page that holds a 64 KB page; it is named by its high
+; byte, never 0.
+PG2FR           = $0400             ; 64 KB page -> its frame; 0: not in RAM
+FR2PG           = $0500             ; frame -> its 64 KB page; for a frame
+                                    ; of the clock's, 0: empty, 1: lent
 PGUSED          = $0600             ; page -> not 0: used lately
-PGSLOT          = $0700             ; page -> its slot in basic.tmp
-PGSTATE         = $0800             ; page -> bit 7 dirty, bit 6 fresh
+PGSLOT          = $0700             ; page -> its slot in basic.tmp (the
+                                    ; file offset / 256)
+PGSTATE         = $0800             ; page -> 0: its slot holds it as it
+                                    ; is; else the slot is stale
+PG_FRESH        = $40               ; PGSTATE of a page never written (any
+                                    ; value but 0 would do)
 
 ; TXTTAB: program memory starts here, with the 0 before the first line.
 ; It runs up to MEMTOP, the byte below HEADER (header.s): start-up code
 ; below that is string space once BASIC runs.
 TXTTAB          = $0900
 .assert <TXTTAB = 0, error, "TXTTAB: on a page boundary (string.s STRLT2)"
+FR_FIRST        = >TXTTAB           ; the clock's first frame
 
 ; ----------------------------------------------------------------------------
 ; Cold variables, moved out of zero page to make room: few references
@@ -558,6 +566,33 @@ TXTTAB          = $0900
 .segment "BUFFERS"
 swap_fd:        .res 1  ; the OS fd of basic.tmp, the working memory
                         ; (header.s swap_open)
+; The pager's (paging.s)
+swap_pos:       .res 1  ; basic.tmp's position / 256, to skip a seek; 0:
+                        ; not known (slot 0 is page 0's, never read or
+                        ; written)
+pg_lo:          .res 1  ; the clock's frames: pg_lo up to pg_hi, not
+pg_hi:          .res 1  ; pg_hi itself
+pg_hand:        .res 1  ; the frame the clock looked at last
+PIN0:           .res 1  ; pinned frames, which the clock passes by; 0:
+PIN1:           .res 1  ; none. PIN0: CHRGET's; PIN1 and PIN2: one
+PIN2:           .res 1  ; primitive's two pointers (ERROR clears them)
+pm_lo:          .res 1  ; pg_up and pg_down: the run of pages and the
+pm_hi:          .res 1  ; places it turns by
+pm_k:           .res 1
+pm_keep:        .res 4  ; a page's entries, as the run turns
+.if PAGER_TEST
+; The test build's (pgtest.s): PGT's operation and arguments, its answer,
+; the clock range a sandbox saved, and counts of the pager's seeks, reads
+; and writes of basic.tmp (they wrap). pg_init zeroes pgt_lo and the counts.
+pgt_op:         .res 1
+pgt_a:          .res 3
+pgt_res:        .res 1
+pgt_lo:         .res 1  ; 0: no sandbox
+pgt_hi:         .res 1
+pgt_seeks:      .res 1
+pgt_reads:      .res 1
+pgt_writes:     .res 1
+.endif
 input_fin_sp:   .res 1  ; INPUT's SP while FIN parses a reply, so OVERFLOW
                         ; can unwind to ?REDO FROM START; 0 = not armed
 auto_run:       .res 1  ; cold-boot auto-load + RUN state machine
@@ -629,5 +664,7 @@ var_kind:       .res 1
 .endif
 
 ; tools/link_dialect.py reads these: the image must end at SYS_LOADER
-; (system.inc) and start no lower than TXTTAB.
-.export SYS_LOADER, TXTTAB
+; (system.inc) and start no lower than TXTTAB; it reports the pager's
+; frames, from TXTTAB up to the image while INIT runs and up to MEMTOP
+; (header.s) after.
+.export SYS_LOADER, TXTTAB, MEMTOP

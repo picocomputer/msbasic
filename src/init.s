@@ -27,16 +27,14 @@ COLD_START:
         dex
         bpl :-
 
-        ; The paging tables, $0400-$08FF, start at 0 (ram.s; not used
-        ; yet).
-        ldx #0
-:       stz PG2FR,x
-        stz FR2PG,x
-        stz PGUSED,x
-        stz PGSLOT,x
-        stz PGSTATE,x
-        inx
-        bne :-
+        ; The clock's frames (paging.s): from TXTTAB up to the image
+        ; while INIT runs; init_done adds INIT's pages. (swap_open, from
+        ; ria_init_io below, sets the page tables up.)
+        lda #FR_FIRST
+        sta pg_lo
+        sta pg_hand
+        lda #>__IMAGE_START__
+        jsr pg_limit
 
         ; The zero-page variables that were 0 in the loaded image start
         ; at 0, as they did there, and so do buf_clr's in BUFFERS
@@ -139,6 +137,7 @@ COLD_START:
         beq @boot
         cmp #SYS_MODE_LOAD
         bcs @continue_load
+        jsr init_done
         jmp RESTART
 @continue_load:
         ; carry set: SYS_MODE_LOAD (2) or SYS_MODE_RUN (3)
@@ -152,6 +151,7 @@ COLD_START:
         sta getln_vec
         lda #>lsav_load_chrin
         sta getln_vec+1
+        jsr init_done
         jmp L2351
 @boot:
 
@@ -279,10 +279,12 @@ COLD_START:
         lda #$01
         sta auto_run
 @argv_skip_load:
+        jsr init_done
         jmp RESTART
 @argv_open_failed:
         lda DEST+1                ; no autorun asset is not an error
         beq @argv_skip_load
+        jsr init_done
         jmp os_error              ; the file named to run won't open
 
 QT_AUTORUN:

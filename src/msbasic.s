@@ -18,6 +18,7 @@
 .include "tabcomp.s"
 .include "token.s"
 .include "error.s"
+.include "paging.s"
 ; New code goes low in CODE: the image is placed by its top, so code
 ; added here moves none of the busy code above it (header.s).
 ; Where code sits is chosen for speed: a taken branch that crosses a
@@ -60,4 +61,7 @@
 .include "inputs.s"
 .include "message.s"
 .include "using.s"
+.if PAGER_TEST
+.include "pgtest.s"
+.endif
 .include "init.s"

@@ -49,7 +49,8 @@ reset_reload:
 ; is emptied (O_TRUNC) and grown to 64 KB by a seek past its end, which
 ; fills it with zeros. Any failure ends BASIC (fatal_os). ria_init_io
 ; calls it: at start-up, and when a dialect switch fails (dialect_switch
-; closes it before the loader is called). Not used yet.
+; closes it before the loader is called). Then the page tables are set
+; up for it (paging.s pg_init).
 ; A, X and Y changed.
 ; ------------------------------------------------------------
 swap_open:
@@ -81,7 +82,7 @@ swap_open:
         lda #RIA_OP_CHMOD
         jsr o6_call
         bmi fatal_os              ; N: X's sign, -1 on failure
-        rts
+        jmp pg_init
 
 ; @open — open it, options A, as swap_fd.
 @open:  pha
@@ -123,8 +124,8 @@ swap_name_end:
 ; ------------------------------------------------------------
 ; fatal_os — the OS call that just failed ends BASIC; fatal_errno — the
 ; same for the errno in A (low) and Y (high). Used only where BASIC
-; can't go on: no working memory (swap_open) and a reset that can't
-; load the dialect. The error is printed as an error is, its words from
+; can't go on: no working memory (swap_open, or a read, write or seek
+; of it that fails: paging.s) and a reset that can't load the dialect. The error is printed as an error is, its words from
 ; the one errno table (file.s errno_num), straight from the code, then
 ; BASIC exits to the OS with exit code 1 (RIA_OP_EXIT), which does not
 ; return.
@@ -141,6 +142,7 @@ fatal_errno:
 .endif                            ; and " ERROR"
         plx
         jsr err_words
+fatal_end:                        ; (paging.s pg_stuck too)
         jsr CRDO
         lda #1
         sta RIA_A

@@ -97,6 +97,9 @@
         keyword_rts "CHAIN", CHAIN
         keyword_rts "COMMON", DATA, TOKEN_COMMON ; CHAIN reads it; run,
                                                 ; it is passed over
+.if PAGER_TEST
+        keyword_rts "PGT", PGT                  ; the test build's (pgtest.s)
+.endif
         .assert TOKEN_NEXT = TOKEN_FOR + 1, error, "for_scan: NEXT follows FOR"
 
 ; Syntax words and operators: one-byte tokens with no address. The run

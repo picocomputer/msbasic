@@ -22,6 +22,8 @@ ERROR:
         lda     crunch_sp               ; the cruncher's FIN: the number
         jne     crunch_unwind           ; stays as typed, no error
         stx     ERRNUM
+        stz     PIN1                    ; no primitive runs on (paging.s)
+        stz     PIN2
         lda     val_end+1               ; VAL's FIN failed: put back the
         beq     @fn                     ; byte after its string
         lda     val_byte
