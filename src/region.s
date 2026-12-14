@@ -15,7 +15,8 @@
 ;   ARYPG .. ARYEND     the arrays (array.s): ARYTAB the first, STREND
 ;                       the end of the last, ARYLAST the last
 ;   ... free pages ...
-;   FRETOP .. MEMSIZ    the strings, growing down (string.s)
+;   sp_lo .. MEMSIZ     the strings, growing down a page at a time
+;                       (gc.s)
 ; RBTAB, VARTAB, ARYPG and ARYEND are page starts. Only the text and
 ; the strings cross pages: a simple variable or an array's header is
 ; placed so that it does not, and an array's elements are on multiples
@@ -50,10 +51,7 @@ rg_init:
         sta     TXTEND
         lda     #>(TXTTAB+3)
         sta     TXTEND+1
-        lda     #<MEMSIZ
-        sta     FRETOP
-        lda     #>MEMSIZ
-        sta     FRETOP+1
+        jsr     sp_reset        ; (gc.s)
         lda     #(>TXTTAB)+1
         sta     RBTAB
         sta     VARTAB+1
@@ -70,18 +68,26 @@ rg_init:
 
 ; ----------------------------------------------------------------------------
 ; rg_room — room for A pages more above the arrays (ARYEND), below the
-; strings (FRETOP's page); too few is Out of memory (the garbage
-; collector is not there for now: string.s GARBAG). A changed.
+; strings (sp_lo); too few, a collection (gc.s GARBAG) gives up the
+; pages it empties, then too few is Out of memory. Not while CHAIN reads
+; its file (lsav_chain), as GW-BASIC's REASON: CHAIN has just collected.
+; A, X and Y changed.
 ; ----------------------------------------------------------------------------
 rg_room:
         sta     rg_need
-        lda     FRETOP+1        ; the pages free
+        jsr     @test
+        bcs     @rts
+        lda     lsav_chain
+        bne     @mem
+        jsr     GARBAG
+        jsr     @test
+        bcs     @rts
+@mem:   jmp     MEMERR
+@test:  lda     sp_lo           ; the pages free
         sec
         sbc     ARYEND
         cmp     rg_need
-        bcc     :+
-        rts
-:       jmp     MEMERR
+@rts:   rts
 
 ; ----------------------------------------------------------------------------
 ; rg_grow — the simple variables need a page more (var.s vs_place): the

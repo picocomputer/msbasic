@@ -104,7 +104,7 @@ COLD_START:
 
         jsr rg_init           ; the regions (region.s), empty
         jsr SCRTCH            ; the 0 before line 1 (prog_empty), then
-                              ; CLEARC, which sets FRETOP
+                              ; CLEARC, which empties string space
 
         ; The banner: what this is, which build, which dialect, and the
         ; memory free.
@@ -120,12 +120,9 @@ COLD_START:
         ldy #>QT_BANNER_END
         jsr STROUT
 
-        lda FRETOP+1          ; FRE(0)'s bytes (misc2.s): from the
-        sec                   ; arrays' end to the strings
-        sbc ARYEND
+        jsr fre_sum           ; FRE(0)'s bytes (gc.s)
         sta FAC+1
-        lda FRETOP
-        sta FAC+2
+        sty FAC+2
         ldx #$90
         sec
         jsr FLOAT2

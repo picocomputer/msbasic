@@ -405,7 +405,7 @@ pg_init:
         stz     PIN2
         stz     swap_pos          ; not known
 .if PAGER_TEST
-        ldx     #pgt_cross - pgt_lo
+        ldx     #pgt_nofit - pgt_lo
 :       stz     pgt_lo,x
         dex
         bpl     :-

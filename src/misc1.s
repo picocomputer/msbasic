@@ -213,7 +213,7 @@ LETSTRING:
 ; INSTALL STRING, DESCRIPTOR ADDRESS IS AT FAC_LAST-1,FAC_LAST
 ; ----------------------------------------------------------------------------
 ; Its text in the program (below TXTEND): shared. Below the strings
-; (FRETOP), in a record buffer (FIELD): copied. In the strings, and its
+; (sp_lo, gc.s), in a record buffer (FIELD): copied. In the strings, and its
 ; descriptor a temporary (below VARTAB): taken over. Else copied.
 PUTSTR:
         lda     FAC_LAST-1
@@ -224,9 +224,7 @@ PUTSTR:
         tya
         sbc     TXTEND+1
         bcc     @share                  ; in the program
-        cpx     FRETOP
-        tya
-        sbc     FRETOP+1
+        cpy     sp_lo
         bcc     @copy                   ; below the strings: FIELD's
         ldy     FAC_LAST
         cpy     VARTAB+1

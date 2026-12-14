@@ -49,14 +49,13 @@ jobs:
         run: python3 tools/shorten.py --check
 
       # The emulator runs headless, but the Linux build links the EGL, GLES,
-      # X11 and PulseAudio libraries, so they must be present. The cases
-      # in tests/skipped.txt wait for the string collector.
+      # X11 and PulseAudio libraries, so they must be present.
       - name: Test
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libegl1 libgles2 libx11-6 libxi6 libxcursor1 libpulse0 >/dev/null
-          BASIC_SKIP="$PWD/tests/skipped.txt" ctest --test-dir build/cc65/release -j "$(nproc)" --output-on-failure
+          ctest --test-dir build/cc65/release -j "$(nproc)" --output-on-failure
 
       # Not zipped, so the download is the ROM file itself.
       - uses: actions/upload-artifact@v7
@@ -125,7 +124,7 @@ jobs:
           BUILD: ${{ matrix.build }}
         run: |
           set -euo pipefail
-          python3 tests/basic.py --dialect "$BUILD" -j "$(nproc)" --skip tests/skipped.txt
+          python3 tests/basic.py --dialect "$BUILD" -j "$(nproc)"
 
   # A tag publishes only when every test job has passed: ctest and the
   # branch check (in basic) and the whole suite in 4S, 4D, 5S and 5D. A

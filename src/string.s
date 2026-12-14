@@ -171,32 +171,35 @@ PUTEMP:
         rts
 
 ; ----------------------------------------------------------------------------
-; MAKE SPACE FOR STRING AT BOTTOM OF STRING SPACE
-; (A)=# BYTES SPACE TO MAKE
-;
-; RETURN WITH (A) SAME,
-;    AND Y,X = ADDRESS OF SPACE ALLOCATED
+; GETSPA — room for A bytes, a new string's, in string space (gc.s): in
+; the highest string page with room for them, so a string never crosses
+; a page. Out: Y,X = the room's 64 KB address, FRESPC the same, A kept.
+; A = 0 gives a place with no bytes and takes nothing. The common case
+; is here: the hint page has room and no page above it may (sp_bound is
+; below A), with no lookup; the rest is gs_slow's (gc.s), which may
+; collect, and then looks pages up.
 ; ----------------------------------------------------------------------------
-; No room is the collector's (GARBAG), which is not there for now: Out
-; of memory. Only FRETOP and FRESPC change: nothing is looked up.
 GETSPA:
-        pha
-        eor     #$FF
-        sec
-        adc     FRETOP
-        ldy     FRETOP+1
-        bcs     L32FC
-        dey
-L32FC:
-        cpy     ARYEND          ; strings go no lower than the arrays'
-        bcc     GARBAG          ; last page's end (region.s)
-        sta     FRETOP
-        sty     FRETOP+1
-        sta     FRESPC
+        sta     sp_len
+        ldy     sp_hint
+        tax
+        beq     gs_zero
+        lda     sp_bound        ; a page above the hint may have room
+        cmp     sp_len
+        bcs     gs_far
+        lda     SPFREE,y
+        cmp     sp_len
+        bcc     gs_far          ; none in the hint page
+        sbc     sp_len          ; (C=1)
+        sta     SPFREE,y
+gs_ret: sta     FRESPC
         sty     FRESPC+1
         tax
-        pla
+        lda     sp_len
         rts
+gs_zero:  lda     SPFREE,y
+        bra     gs_ret
+gs_far: jmp     gs_slow
 
 ; ----------------------------------------------------------------------------
 ; "HEX$" AND "OCT$" FUNCTIONS: the number in hexadecimal or octal, as an
@@ -225,20 +228,12 @@ OCT_FN:
         jmp     LD353
 
 ; ----------------------------------------------------------------------------
-; THE GARBAGE COLLECTOR: not there for now (the paged working memory
-; leaves it out until it is written for the 64 KB). Where it would run,
-; a string that does not fit, FRE(""), it is Out of memory.
-; ----------------------------------------------------------------------------
-GARBAG:
-        jmp     MEMERR
-
-; ----------------------------------------------------------------------------
-; dsc_walk — every string descriptor in turn, for file.s's record buffers
-; (rb_walk): each one whose length is not 0 goes to rb_desc, which fixes
-; it up and goes on with CHECK_BUMP. It was the collector's walk. It
-; follows the regions' rules (region.s): the temporaries, the FN entries
-; on the stack, the simple variables to VAREND, past dialect 5's gaps;
-; each array by its size; a string array's elements 4 apart. INDEX is a
+; dsc_walk — every string descriptor in turn: each one whose length is
+; not 0 goes to dsc_fn, which may fix it up and goes on with CHECK_BUMP:
+; file.s's rb_desc (rb_walk) and the collector's (gc.s). It follows the
+; regions' rules (region.s): the temporaries, the FN entries on the
+; stack, the simple variables to VAREND, past dialect 5's gaps; each
+; array by its size; a string array's elements 4 apart. INDEX is a
 ; RAM pointer to the descriptors walked, gc_pg its page (0: TEMPST in
 ; zero page; 1: FN entries on the stack: those are read as they are,
 ; paging.s pg_vr); a step onto a new page looks it up.
@@ -459,18 +454,19 @@ CHECK_SIMPLE_VARIABLE:
 .endif
 
 ; ----------------------------------------------------------------------------
-; A DESCRIPTOR AT (INDEX),Y: not empty, to rb_desc (file.s), with A its
-; text's page, X its low byte and Y at the page byte.
+; A DESCRIPTOR AT (INDEX),Y: not empty, to dsc_fn, with A its text's
+; page, X its low byte, Y at the page byte and gc_len its length.
 ; ----------------------------------------------------------------------------
 CHECK_VARIABLE:
         lda     (INDEX),y
         beq     CHECK_BUMP
+        sta     gc_len
         iny
         lda     (INDEX),y
         tax
         iny
         lda     (INDEX),y
-        jmp     rb_desc
+        jmp     (dsc_fn)
 
 ; ----------------------------------------------------------------------------
 ; ADD (DSCLEN) TO PNTR IN INDEX, onto the next page as need be
@@ -856,22 +852,34 @@ FRETMP:
         jsr     dsc_get         ; A: the length, Y,X: the text
         plp
         bne     L34CD
-        cpy     FRETOP+1
-        bne     L34CD
-        cpx     FRETOP
-        bne     L34CD
+        cpy     sp_lo           ; in string space (gc.s), and the lowest
+        bcc     L34CD           ; string of its page (each page's newest
+        pha                     ; is): its bytes are free again
+        txa
+        cmp     SPFREE,y
+        bne     fr_keep
+        pla
         pha
         clc
-        adc     FRETOP
-        sta     FRETOP
-        bcc     L34CC
-        inc     FRETOP+1
-L34CC:
-        pla
+        adc     SPFREE,y
+        bcs     fr_empty          ; 256: the page holds no string now (page
+fr_set:   jsr     sp_freed        ; $FF's top is $FC: never there)
+fr_keep:  pla
 L34CD:
         stx     INDEX
         sty     INDEX+1
         rts
+fr_empty: cpy     sp_lo           ; the lowest string page: no longer one
+        bne     fr_idle           ; (its frame is not freed: the caller
+        inc     sp_lo           ; reads the text after)
+        lda     sp_hint
+        cmp     sp_lo
+        bcs     fr_keep
+        lda     sp_lo
+        sta     sp_hint
+        bra     fr_keep
+fr_idle:  lda     #$FF            ; 256 is never kept: its top byte idles
+        bra     fr_set            ; till a collection
 
 ; ----------------------------------------------------------------------------
 ; RELEASE TEMPORARY DESCRIPTOR IF Y,A = LASTPT

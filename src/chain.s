@@ -141,7 +141,8 @@ CHAIN:
 .if DIALECT = 5
         jsr     var_relink
 .endif
-@kept:  bit     chn_mode        ; the DEF table's letters single
+@kept:  jsr     GARBAG          ; (gc.s; the COMMON marks are off)
+        bit     chn_mode        ; the DEF table's letters single
         bmi     :+              ; precision again, but with MERGE
         ldx     #25             ; (OPTION BASE stays: it follows them)
 @dt:    stz     DEFTBL,x

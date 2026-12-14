@@ -16,8 +16,9 @@
 ;   5          pgt_res = pg_borrow                  6,f  pg_give(f)
 ;   7,lo,hi,k  pg_up                                8,lo,hi,k  pg_down
 ;   9,p        pg_free(p)
-;   10         the sandbox ends: its lent frames come back, no pins,
-;              and the clock has its own frames again. The pages in the
+;   10         the sandbox ends: its lent frames come back, PIN1 and
+;              PIN2 go, PIN0 is CHRGET's frame again, and the clock has
+;              its own frames again. The pages in the
 ;              sandbox's frames stay there.
 ;   11         close basic.tmp, so the next read, write or seek fails.
 ;   12,f       f 128: text.s ln_ram copies every line that crosses a
@@ -32,6 +33,18 @@
 ;   15,lo,hi   pgt_res = the length string.s STRLIT finds for the text at
 ;              the 64 KB address hi*256+lo, to a 0 or a quote (it may
 ;              cross a page); the temporary it makes is dropped.
+;   16,n       pgt_res = string space's state (gc.s): n 0 sp_lo, 1
+;              sp_hint, 2 sp_bound, 3 to 18 SPG (each page's F is
+;              SPFREE, RAM at 2304, for PEEK).
+;   17,f       f 128: a collection squeezes with one map frame (a window
+;              of 4 pages), as in the 4-frame build; f 0: as it is.
+;   18,f       f 128: a collection's moves find no page with room, so no
+;              page empties; f 0: as it is.
+;   19         pgt_res = pgt_gchk's answer: 0 when the page tables and
+;              string space are right.
+; Every collection in this build ends with pgt_gchk, and stops BASIC
+; ("Internal error: gc n") when it finds something wrong; one that
+; starts with PIN1 or PIN2 held stops it too ("Internal error: gc pins").
 ; ----------------------------------------------------------------------------
 PGT:
         jsr     GETBYT
@@ -56,7 +69,8 @@ PGT:
 pgt_ops:
         .addr   pgt_box, pgt_r, pgt_w, pgt_vr, pgt_pin, pgt_borrow
         .addr   pgt_give, pgt_up, pgt_down, pgt_free, pgt_end, pgt_close
-        .addr   pgt_copy, pgt_evict, pgt_rts, pgt_lit
+        .addr   pgt_copy, pgt_evict, pgt_rts, pgt_lit, pgt_sp, pgt_k1set
+        .addr   pgt_nofitset, pgt_chk
 
 pgt_box:
         ldx     pgt_lo
@@ -157,6 +171,182 @@ pgt_evict:
 pgt_rts:
         rts
 
+pgt_sp: tax
+        lda     sp_lo
+        dex
+        bmi     pgt_set1
+        lda     sp_hint
+        dex
+        bmi     pgt_set1
+        lda     sp_bound
+        dex
+        bmi     pgt_set1
+        lda     SPG,x
+pgt_set1:
+        sta     pgt_res
+        rts
+pgt_k1set:
+        sta     pgt_k1
+        rts
+pgt_nofitset:
+        sta     pgt_nofit
+        rts
+pgt_chk:
+        jsr     pgt_gchk
+        bra     pgt_set1
+
+; pgt_gchk — the page tables and string space checked (gc.s): PGSLOT a
+; permutation (1); every page's frame (pages 2 up) has that page in
+; FR2PG (2); each page a collection gave up (gc_old up to sp_lo, from
+; GARBAG only: pgt_gchk1) has no frame (3); every string in string space
+; lies in [F, top) of its page (4: pgt_bits+1 to +4 say which); SPG and
+; sp_bound cover every F (5). Out: A = the first wrong, or 0; Z from A.
+; INDEX, DSCLEN, HIGHDS, gc_pg and ap_t changed (dsc_walk).
+pgt_gchk1:
+        ldx     gc_old
+@rel:   cpx     sp_lo
+        bcs     pgt_gchk
+        lda     PG2FR,x
+        beq     :+
+        lda     #3
+        rts
+:       inx
+        bra     @rel
+pgt_gchk:
+        ldx     #31
+:       stz     pgt_bits,x
+        dex
+        bpl     :-
+        inx
+@sl:    lda     PGSLOT,x
+        and     #7
+        tay
+        lda     PGSLOT,x
+        lsr     a
+        lsr     a
+        lsr     a
+        phx
+        tax
+        lda     gc_bit,y
+        and     pgt_bits,x
+        bne     @bad1
+        lda     gc_bit,y
+        ora     pgt_bits,x
+        sta     pgt_bits,x
+        plx
+        inx
+        bne     @sl
+        ldx     #2
+@fr:    ldy     PG2FR,x
+        beq     :+
+        txa
+        cmp     FR2PG,y
+        bne     @bad2
+:       inx
+        bne     @fr
+        ldx     sp_lo           ; the bounds
+@b:     txa
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        tay
+        lda     SPFREE,x
+        cmp     SPG,y
+        beq     :+
+        bcs     @bad5
+:       cpx     sp_hint
+        beq     :+
+        bcc     :+
+        cmp     sp_bound
+        beq     :+
+        bcs     @bad5
+:       inx
+        bne     @b
+        stz     pgt_bits        ; the strings
+        lda     #<@desc
+        sta     dsc_fn
+        lda     #>@desc
+        sta     dsc_fn+1
+        jsr     dsc_walk
+        lda     pgt_bits
+        rts
+@bad1:  plx
+        lda     #1
+        rts
+@bad2:  lda     #2
+        rts
+@bad5:  lda     #5
+        rts
+@desc:  cmp     sp_lo           ; (dsc_fn) A: the page, X: the place
+        bcc     @ok
+        tay
+        txa
+        cmp     SPFREE,y
+        bcc     @bad4
+        clc
+        adc     gc_len
+        bcs     @top            ; to 256 or past
+        cpy     #$FF
+        bne     @ok
+        cmp     #<MEMSIZ+1
+        bcc     @ok
+        bra     @bad4
+@top:   bne     @bad4           ; past 256
+        cpy     #$FF
+        bne     @ok
+@bad4:  lda     #4
+        sta     pgt_bits
+        sty     pgt_bits+1
+        stx     pgt_bits+2
+        lda     gc_len
+        sta     pgt_bits+3
+        lda     SPFREE,y
+        sta     pgt_bits+4
+@ok:    jmp     CHECK_BUMP
+
+; pgt_gc_pin, pgt_gc_bad — a collection began with PIN1 or PIN2 held, or
+; ended with pgt_gchk's answer A not 0: BASIC says so and ends (for 4,
+; with the string's page, place and length and the page's F).
+pgt_gc_pin:
+        lda     #'P'
+pgt_gc_bad:
+        pha
+        jsr     CRDONZ
+        lda     #<@msg
+        ldy     #>@msg
+        jsr     STROUT
+        pla
+        cmp     #'P'
+        bne     :+
+        lda     #<@pins
+        ldy     #>@pins
+        jsr     STROUT
+        jmp     fatal_end
+:       pha
+        ora     #'0'
+        jsr     OUTDO
+        pla
+        cmp     #4              ; a string out of place: its page, place,
+        bne     @end            ; length and the page's F
+        ldx     #1
+:       phx
+        lda     #' '
+        jsr     OUTDO
+        plx
+        phx
+        lda     pgt_bits,x
+        tax
+        lda     #0
+        jsr     LINPRT
+        plx
+        inx
+        cpx     #5
+        bne     :-
+@end:   jmp     fatal_end
+@msg:   .byte   "Internal error: gc ", 0
+@pins:  .byte   "pins", 0
+
 pgt_lit:
         ldy     pgt_a+1
         jsr     STRLIT
@@ -176,8 +366,9 @@ pgt_end:
 :       inx
         cpx     pg_hi
         bne     @frame
-        stz     PIN0
-        stz     PIN1
+        lda     TXTPTR+1          ; PIN0 back on CHRGET's frame (text.s
+        sta     PIN0              ; keeps them together): the program
+        stz     PIN1              ; runs on in the page it is in
         stz     PIN2
         lda     pgt_lo
         sta     pg_lo

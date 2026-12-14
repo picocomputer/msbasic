@@ -302,17 +302,19 @@ NUMBERED_LINE:
         sta     HIGHDS
         lda     TXTEND+1
         adc     #0
+        bcs     @full                   ; past the 64 KB's end
         sta     HIGHDS+1
         lda     HIGHDS                  ; its page, rounded up, past the
         cmp     #1                      ; record buffers' first: they and
         lda     HIGHDS+1                ; the regions above move up that
         adc     #0                      ; many pages (region.s rg_to), if
+        bcs     @full                   ; (page $100: past the end)
         sec                             ; there is room (tested here, so
         sbc     RBTAB                   ; that no room can delete the old
         beq     @room                   ; line first, as GW-BASIC's DEL
         bcc     @room                   ; comes before its BLTU). After
         sta     rg_need                 ; CLEARC no string is left, so a
-        lda     FRETOP+1                ; garbage collection could free
+        lda     sp_lo                   ; garbage collection could free
         sec                             ; nothing. (CHAIN's strings stay;
         sbc     ARYEND                  ; the room for its program is the
         cmp     rg_need                 ; same as for LOAD's.)
@@ -1830,7 +1832,7 @@ CLEARC:
         lda     lsav_chain              ; CHAIN reads its file: its
         bne     @kept                   ; variables, strings and DEF table
                                         ; stay (chain.s), as do the files
-        jsr     o4_fretop               ; no strings, no variables (var.s:
+        jsr     sp_clear                ; no strings, no variables (var.s:
         jsr     var_clear               ; the regions after the program's
                                         ; text), so closing a random file
         jsr     close_all_files         ; moves only the buffers above it
@@ -1868,14 +1870,6 @@ stk_clean:
         stz     ovf_mode          ; every overflow message prints again
 .endif
 L256A:
-        rts
-
-; o4_fretop — FRETOP = MEMSIZ: no strings (CLEARC). A and Y = it.
-o4_fretop:
-        lda     #<MEMSIZ
-        ldy     #>MEMSIZ
-        sta     FRETOP
-        sty     FRETOP+1
         rts
 
 ; ----------------------------------------------------------------------------

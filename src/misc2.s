@@ -2,9 +2,9 @@
 
 ; ----------------------------------------------------------------------------
 ; "FRE" FUNCTION: the bytes free, 0 to 65535, as GW-BASIC's FRE
-; (BISTRS.ASM): a string argument collects the garbage first, a number
-; does not. (The collector is not there for now: FRE("") is Out of
-; memory, string.s GARBAG.)
+; (BISTRS.ASM): a string argument collects the garbage first (gc.s), a
+; number does not. The bytes are those strings can take with no
+; collection (gc.s fre_sum).
 ; ----------------------------------------------------------------------------
 FRE:
         bit     VALTYP
@@ -12,10 +12,7 @@ FRE:
         jsr     FREFAC
         jsr     GARBAG
 L3188:
-        ldy     FRETOP          ; from the arrays' last page's end (no
-        lda     FRETOP+1        ; string goes below it: region.s) to the
-        sec                     ; strings
-        sbc     ARYEND          ; float it unsigned
+        jsr     fre_sum         ; float it unsigned
 o3_uflt:
         sec                     ; positive
 o3_flt2:

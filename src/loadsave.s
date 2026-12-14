@@ -126,7 +126,7 @@ lsav_panic:
         lda     lsav_chain             ; a CHAIN: what it kept is lost
         beq     :+                     ; (chain.s): no variables and no
         stz     lsav_chain             ; strings
-        jsr     o4_fretop
+        jsr     sp_clear               ; (gc.s)
         jsr     var_clear
 :       lda     lsav_fd                ; LOAD (not MERGE) reading a file?
         beq     :+

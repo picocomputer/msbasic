@@ -1,7 +1,8 @@
 ; ----------------------------------------------------------------------------
 ; BASIC's RAM, in address order: zero page; the 6502 stack; INBUF, KBUF
 ; and the five paging tables at $0200-$08FF; the pager's frames from
-; FRAMES ($0900) up to the image; and the cold variables at the top of
+; SPFREE ($0900); FRAMES ($0A00) up to the image; and the cold
+; variables at the top of
 ; the image (BUFFERS). A few RAM variables sit in the code beside their
 ; routines (file.s's tables, numout.s's FOUTBUF, float.s's num_u and the
 ; like).
@@ -108,11 +109,16 @@ RESULT_LAST  = RESULT + BYTES_FP-1
 ; Memory map pointers, 64 KB addresses (the regions: region.s). VARTAB:
 ; the simple variables' first page (its low byte is 0); VAREND: the end
 ; of the simple variables (dialect 4's PTRGET compares it at every
-; entry); STREND: the end of the arrays; FRETOP: the strings' start.
+; entry); STREND: the end of the arrays. String space (string.s
+; GETSPA, gc.s): sp_hint, the page a new string is tried in first, always
+; a string page; sp_bound, a bound on the free bytes (SPFREE) of every
+; page above it. FRESPC: the place GETSPA gave last, where str_copy
+; copies to.
 VARTAB:        .res 2
 VAREND:        .res 2
 STREND:        .res 2
-FRETOP:        .res 2
+sp_hint:       .res 1
+sp_bound:      .res 1
 FRESPC:        .res 2
 CURLIN:        .res 2
 INPTR:         .res 2           ; INPUT and READ: the reply or DATA
@@ -137,9 +143,9 @@ DSCPTR:        .res 2
 DSCLEN:        .res 1
 Z52:           .res 1
 ARGEXTENSION:  .res 1
-; TEMP1 to EXPSGN: rg_room (region.s) kept TEMP1..FAC-1 round GARBAG as
-; one block (its callers hold HIGHDS, HIGHTR and LOWTR); the collector is
-; not there for now (string.s), so nothing does.
+; TEMP1 to EXPSGN: rg_room (region.s) may collect (gc.s GARBAG), which
+; writes none of them but HIGHDS, and keeps that (gc_sv): its callers
+; hold HIGHDS, HIGHTR and LOWTR.
 ; TEMP1: a union. inbuf_off: chrout_buf's INBUF write offset (tab
 ; completion, extra.s); LOAD's per-line counter (loadsave.s, init.s,
 ; typed.s), live only while getln_vec is lsav_load_chrin, where tab
@@ -571,12 +577,16 @@ PGSTATE         = $0800             ; page -> 0: its slot holds it as it
                                     ; is; else the slot is stale
 PG_FRESH        = $40               ; PGSTATE of a page never written (any
                                     ; value but 0 would do)
+; SPFREE: a string page -> its free bytes, F (string.s GETSPA, gc.s): they
+; are at its bottom, [0, F), and its strings fill F up to its top (256,
+; or $FC in page $FF). An entry for a page below sp_lo means nothing.
+SPFREE          = $0900
 
 ; FRAMES: the pager's frames start here, a page each, and run up to
 ; MEMTOP, the byte below HEADER (header.s). While INIT runs they stop
 ; below the image; then INIT's pages are frames too (paging.s
 ; init_done).
-FRAMES          = $0900
+FRAMES          = $0A00
 FR_FIRST        = >FRAMES           ; the clock's first frame
 
 ; The 64 KB (paging.s, region.s). These are 64 KB addresses, not RAM.
@@ -616,8 +626,8 @@ pm_lo:          .res 1  ; pg_up and pg_down: the run of pages and the
 pm_hi:          .res 1  ; places it turns by
 pm_k:           .res 1
 pm_keep:        .res 4  ; a page's entries, as the run turns
-; The regions of the 64 KB (region.s; VARTAB, VAREND, STREND and FRETOP
-; are in zero page). Pages are named by their number (a 64 KB address's
+; The regions of the 64 KB (region.s; VARTAB, VAREND and STREND are in
+; zero page). Pages are named by their number (a 64 KB address's
 ; high byte).
 TXTEND:         .res 2  ; the program's end: the byte after its last link
 RBTAB:          .res 1  ; the record buffers' first page
@@ -641,6 +651,48 @@ ent_ary:        .res 1  ; among the arrays, and the simple variables' end
 ds_end:         .res 2
 el_pg:          .res 1  ; ent_link's entry's page
 gc_pg:          .res 1  ; dsc_walk: INDEX's page (string.s)
+dsc_fn:         .res 2  ; dsc_walk: what each descriptor goes to (string.s
+                        ; CHECK_VARIABLE), with its length in gc_len
+gc_len:         .res 1
+; String space (string.s GETSPA and FRETMP, gc.s). sp_lo: the lowest
+; string page (they are sp_lo up to $FF). sp_len: the length being
+; placed. SPG: for each group of 16 pages, a bound on its string pages'
+; free bytes. sp_stop, sp_seen, sp_gmax: sp_scan's lowest page, the most
+; it passed, and a group's most.
+sp_lo:          .res 1
+sp_len:         .res 1
+SPG:            .res 16
+sp_stop:        .res 1
+sp_seen:        .res 1
+sp_gmax:        .res 1
+; The collector's (gc.s): the walk's bytes kept (INDEX, HIGHDS, DSCLEN,
+; gc_pg, ap_t), and its own.
+gc_sv:          .res 7
+gc_f:           .res 1  ; the clock's frames it may take
+gc_old:         .res 1  ; sp_lo when it began
+gc_cnt:         .res 2  ; the descriptors marked
+gc_byt:         .res 2  ; and their bytes
+gc_slk:         .res 1  ; the room left in a page for each kept, the
+                        ; average length
+gc_th:          .res 1  ; pages with this many live bytes or fewer empty
+gc_bl:          .res 1  ; the search for it: the lowest and highest
+gc_bh:          .res 1
+gc_nd:          .res 2  ; the bytes to move, and the room for them
+gc_rm:          .res 2
+gc_ns:          .res 1  ; the pages to squeeze
+gc_nk:          .res 1  ; the map frames, and their frames
+gc_mf:          .res 16
+gc_wlo:         .res 1  ; the window: its lowest and highest page
+gc_whi:         .res 1
+gc_kf:          .res 1  ; the next number for a page that fails to empty
+gc_p:           .res 1  ; a descriptor's page, place and page byte
+gc_x:           .res 1
+gc_y:           .res 1
+gc_d:           .res 1  ; a place, and its page
+gc_dp:          .res 1
+gc_q:           .res 1
+gc_w:           .res 1  ; the squeeze: live bytes so far, and a map byte
+gc_bm:          .res 1
 ap_h:           .res 1  ; ary_place: an array's header size less 1, its
 ap_m:           .res 1  ; element size less 1, and a sum
 ap_t:           .res 1
@@ -664,7 +716,7 @@ cv_k:           .res 1
 .if PAGER_TEST
 ; The test build's (pgtest.s): PGT's operation and arguments, its answer,
 ; the clock range a sandbox saved, and counts of the pager's seeks, reads
-; and writes of basic.tmp (they wrap). pg_init zeroes pgt_lo to pgt_cross.
+; and writes of basic.tmp (they wrap). pg_init zeroes pgt_lo to pgt_nofit.
 pgt_op:         .res 1
 pgt_a:          .res 3
 pgt_res:        .res 1
@@ -674,6 +726,9 @@ pgt_seeks:      .res 1
 pgt_reads:      .res 1
 pgt_writes:     .res 1
 pgt_cross:      .res 1  ; bit 7: ln_ram copies every line that crosses
+pgt_k1:         .res 1  ; bit 7: the collector squeezes with one map frame
+pgt_nofit:      .res 1  ; bit 7: its moves find no page with room
+pgt_bits:       .res 32 ; pgt_gchk's: a bit for each slot
 .endif
 input_fin_sp:   .res 1  ; INPUT's SP while FIN parses a reply, so OVERFLOW
                         ; can unwind to ?REDO FROM START; 0 = not armed

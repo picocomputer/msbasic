@@ -761,7 +761,7 @@ LINE:
 
 ; inbuf_str — the text in INBUF, to its 0, made a new string (STRLT2
 ; copies a buffer's text into string space; an error when it does not
-; fit, Out of memory while the collector is stubbed: string.s GARBAG):
+; fit, even after a collection: Out of string space, gc.s):
 ; a temporary, its descriptor's address in FAC_LAST-1.
 ; LINE INPUT's line, and INPUT #'s and LINE INPUT #'s string items.
 inbuf_str:
@@ -899,8 +899,8 @@ in_line:
 ; read into INBUF is still wanted (ram.s, INBUF's users). A
 ; number's text then takes no string space at all, and a string only
 ; its own length, when in_assign makes it: a string that does not fit
-; is an error there (Out of memory while the collector is stubbed:
-; string.s GARBAG), never a line cut short.
+; is an error there (Out of string space, after a collection: gc.s),
+; never a line cut short.
 ; ------------------------------------------------------------
 scratch_setup:
         stz     f_cnt
@@ -1563,7 +1563,12 @@ rb_free:
 
 ; rb_walk — the walk over every string descriptor (temporaries,
 ; variables, arrays: string.s dsc_walk), with rb_desc fixing each one up.
-rb_walk = dsc_walk
+rb_walk:
+        lda     #<rb_desc
+        sta     dsc_fn
+        lda     #>rb_desc
+        sta     dsc_fn+1
+        jmp     dsc_walk
 
 ; rb_desc — from dsc_walk's CHECK_VARIABLE: the descriptor at INDEX (page
 ; gc_pg) has a length that is not 0; A = its text's page, X its low
@@ -1675,9 +1680,12 @@ RSET:   clc
         bcs     @eval
 @copy:  lda     (DEST)                  ; its text is in the program
         beq     @eval
-        jsr     GETSPA                  ; FRETOP = FRESPC = the new room
-        pha                             ; (DEST is still good: GETSPA looks
-        ldy     #1                      ; nothing up)
+        jsr     GETSPA                  ; Y,X: the new room, kept
+        phy
+        phx
+        pha
+        jsr     lset_dsc                ; (GETSPA may collect: gc.s)
+        ldy     #1
         lda     (DEST),y
         tax
         iny
@@ -1687,10 +1695,10 @@ RSET:   clc
         jsr     MOVSTR                  ; (string.s: it looks pages up)
         jsr     lset_dsc
         ldy     #1
-        lda     FRETOP
+        pla
         sta     (DEST),y
         iny
-        lda     FRETOP+1
+        pla
         sta     (DEST),y
 @eval:  jsr     CHKEQ
         jsr     FRMSTR                  ; A = its length, INDEX = its text

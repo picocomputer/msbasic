@@ -19,6 +19,6 @@ P3 1 BBX 33  0  0
  9 Z2-TWO-11  0 LIT5
  12345  0 B2
  285 
-BBX!Z2-TWO?
-Out of memory in 50
+BBX!Z2-TWO?-1 
+Duplicate Definition in 60
 Ok
