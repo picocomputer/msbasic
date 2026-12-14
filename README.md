@@ -416,7 +416,10 @@ its length; a string that still lives in the program text (`A$="HELLO"`)
 is copied first, so the program is never changed.
 
 `PEEK(I)`, `POKE I,J` and `WAIT I,J[,K]` reach the 6502's memory, the
-RIA's registers too. `WAIT` waits until the byte at `I`, XORed with `K`
+RIA's registers too. The program, its variables and its strings are not
+there: they are in BASIC's working memory (below), and the RAM that
+holds their pages for the moment is BASIC's own, so a `POKE` into it
+can spoil the program. `WAIT` waits until the byte at `I`, XORed with `K`
 (0 if not given), has a bit of `J` set; `CTRL-C` breaks it. `DEF SEG`
 and `DEF SEG=0` select the 6502's memory, the only one there is: any
 other number is "Illegal function call", and a string "Type mismatch".
@@ -948,5 +951,5 @@ end of the file: reading stops there and anything after it is ignored.
    them as `GOTO` and `GOSUB`, as GW-BASIC does.
  - `RND` is seeded with hardware entropy once, at start-up, so it produces a different sequence on each boot without needing a manual seed; nothing sets it back after that (not `RUN`, `CLEAR`, `NEW`, `LOAD` or a typed line). `RND(-n)` and `RANDOMIZE n` start a repeatable sequence.
  - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Typing `RESET` at the monitor prompt loads the dialect that was running again, as `NEW DIALECT` would: the program and its variables are gone. (For now BASIC then stops with "Device Unavailable": its working memory, `SAVE:basic.tmp`, is on `SAVE:`, which the OS mounts only when a program is launched, not on a reset.)
- - BASIC keeps a working file, `SAVE:basic.tmp`, open while it runs, 64 KB, hidden and system so that `FILES` and `KILL` pass it by. Without it BASIC can't run: when it can't be made, BASIC prints why and exits.
+ - BASIC keeps a working file, `SAVE:basic.tmp`, open while it runs, 64 KB, hidden and system so that `FILES` and `KILL` pass it by. It is BASIC's working memory: the program, its variables, its arrays, its strings and the random files' record buffers are there, in 256-byte pages, and the pages in use are kept in the 6502's free RAM. So a program has nearly 64 KB (`FRE(0)` is 64764 at the start in dialect 4, 64508 in dialect 5), whatever the size of the dialect. Without the file BASIC can't run: when it can't be made, or reading or writing it fails, BASIC prints why and exits.
 

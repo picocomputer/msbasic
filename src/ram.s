@@ -1,9 +1,10 @@
 ; ----------------------------------------------------------------------------
 ; BASIC's RAM, in address order: zero page; the 6502 stack; INBUF, KBUF
-; and the five paging tables at $0200-$08FF; program memory from TXTTAB
-; ($0900) up to the image; and the cold variables at the top of the image
-; (BUFFERS). A few RAM variables sit in the code beside their routines
-; (file.s's tables, numout.s's FOUTBUF, float.s's num_u and the like).
+; and the five paging tables at $0200-$08FF; the pager's frames from
+; FRAMES ($0900) up to the image; and the cold variables at the top of
+; the image (BUFFERS). A few RAM variables sit in the code beside their
+; routines (file.s's tables, numout.s's FOUTBUF, float.s's num_u and the
+; like).
 ; ----------------------------------------------------------------------------
 
 ; ----------------------------------------------------------------------------
@@ -395,7 +396,7 @@ zp_clr_end:
 
 ; ----------------------------------------------------------------------------
 ; $0200-$08FF: the line buffers and the paging tables, at fixed places
-; below program memory. Not in the image: COLD_START sets them up.
+; below the frames. Not in the image: COLD_START sets them up.
 ; ----------------------------------------------------------------------------
 
 ; LINE_MAX: the longest line, in characters: what the line editor gives
@@ -570,26 +571,24 @@ PGSTATE         = $0800             ; page -> 0: its slot holds it as it
 PG_FRESH        = $40               ; PGSTATE of a page never written (any
                                     ; value but 0 would do)
 
-; TXTTAB: program memory starts here, with the 0 before the first line.
-; It runs up to MEMTOP, the byte below HEADER (header.s): start-up code
-; below that is string space once BASIC runs.
-TXTTAB          = $0900
-.assert <TXTTAB = 0, error, "TXTTAB: on a page boundary (string.s STRLT2)"
-FR_FIRST        = >TXTTAB           ; the clock's first frame
+; FRAMES: the pager's frames start here, a page each, and run up to
+; MEMTOP, the byte below HEADER (header.s). While INIT runs they stop
+; below the image; then INIT's pages are frames too (paging.s
+; init_done).
+FRAMES          = $0900
+FR_FIRST        = >FRAMES           ; the clock's first frame
 
+; The 64 KB (paging.s, region.s). These are 64 KB addresses, not RAM.
+; TXTTAB: the program's text starts here, with the 0 before the first
+; line (pages 0 and 1 are INBUF's and KBUF's).
+TXTTAB          = $0200
+.assert <TXTTAB = 0, error, "TXTTAB: on a page boundary (string.s STRLT2)"
 ; FAKE_END: the fake end of program (program.s L2351, text.s
-; fake_put), ":" and three 0s, a text address at the top of the 64 KB;
-; strings grow down from below it (MEMSIZ, the first byte above string
-; space). While the identity map lasts (paging.s) it is the top 4 bytes
-; of program memory, MEMTOP-3 to MEMTOP: the end of INIT's copy of
-; CHRGET (init.s asserts it), which COLD_START has copied before
-; swap_open writes there.
-FAKE_END        = MEMTOP - 3
-; MEMSIZ: the strings' top. Its low byte is $FC, as it is once FAKE_END
-; is $FFFC (stage 7), so the strings' last page holds 252 bytes in
-; every build: the room left when the program fills memory does not
-; change with the image's size (the bytes up to FAKE_END go unused).
-MEMSIZ          = ((FAKE_END - $FC) & $FF00) + $FC
+; fake_put), ":" and three 0s, the top 4 bytes of the 64 KB. MEMSIZ:
+; the strings' top, the first byte above string space: they grow down
+; from below FAKE_END.
+FAKE_END        = $FFFC
+MEMSIZ          = FAKE_END
 
 ; ----------------------------------------------------------------------------
 ; Cold variables, moved out of zero page to make room: few references
@@ -631,8 +630,8 @@ rg_from:        .res 1  ; the first page that moves, and what moves
 rg_what:        .res 1  ; with the arrays (rg_mv)
 rg_need:        .res 1  ; rg_room's pages
 rg_dst:         .res 1  ; rg_to's page to go to
-sh_lo:          .res 1  ; pg_shift's pages, sh_lo up to sh_hi (not
-sh_hi:          .res 1  ; included)
+sh_lo:          .res 1  ; pg_shift's and pg_rel's pages, sh_lo up to
+sh_hi:          .res 1  ; sh_hi (not included)
 fx_lo:          .res 1  ; var_fixk's place in a chain, dialect 5: a head
 fx_pg:          .res 1  ; or link at (fx_lo, page fx_pg)
 var_made:       .res 1  ; bit 7: PTRGET made a simple variable (SWAP)
@@ -770,7 +769,7 @@ nam_at:         .res 2
 .endif
 
 ; tools/link_dialect.py reads these: the image must end at SYS_LOADER
-; (system.inc) and start no lower than TXTTAB; it reports the pager's
-; frames, from TXTTAB up to the image while INIT runs and up to MEMTOP
-; (header.s) after.
-.export SYS_LOADER, TXTTAB, MEMTOP
+; (system.inc) and start no lower than FRAMES; it reports the pager's
+; frames, from FRAMES up to the image while INIT runs and up to MEMTOP
+; (header.s) after. TXTTAB is for the test cases ({{TXTTAB}}).
+.export SYS_LOADER, FRAMES, TXTTAB, MEMTOP

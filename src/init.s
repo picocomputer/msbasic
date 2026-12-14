@@ -28,11 +28,8 @@ COLD_START:
         bpl :-
         stz TXTPG                 ; its cursor in page 0 (INBUF1's,
                                   ; frame $02: chrget.s), as TXTPTR+1 says
-        ; The copy is done with now: FAKE_END (ram.s), which swap_open
-        ; writes below, lies over its last bytes, not over code still to run.
-        .assert __CHRGET_LOAD__ + __CHRGET_SIZE__ = MEMTOP + 1, error, "CHRGET's copy: last in INIT, under FAKE_END"
 
-        ; The clock's frames (paging.s): from TXTTAB up to the image
+        ; The clock's frames (paging.s): from FRAMES up to the image
         ; while INIT runs; init_done adds INIT's pages. (swap_open, from
         ; ria_init_io below, sets the page tables up.)
         lda #FR_FIRST
@@ -109,9 +106,8 @@ COLD_START:
 
         ; The banner: what this is, which build, which dialect, and the
         ; memory free.
-        ; STROUT prints them where they lie: nothing here may take
-        ; string space, which starts below MEMSIZ, over this code, and
-        ; STROUT takes none.
+        ; STROUT prints them where they lie, in RAM, with no lookup:
+        ; these pages are not frames till init_done.
         lda #<QT_BANNER
         ldy #>QT_BANNER
         jsr STROUT

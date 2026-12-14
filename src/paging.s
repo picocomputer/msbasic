@@ -27,20 +27,13 @@
 ; value or a string descriptor, zero page or the stack as it is: pg_vr
 ; and pg_vw leave it alone.
 ;
-; The clock (pg_victim) takes frames pg_lo up to pg_hi: from TXTTAB to
+; The clock (pg_victim) takes frames pg_lo up to pg_hi: from FRAMES to
 ; the image while INIT runs, then up to HEADER (init_done), or
 ; CACHE_FRAMES of them (defines.s). It passes by the pinned frames (PIN0
 ; to PIN2) and the lent ones, gives a used page a second chance, and
 ; stops BASIC (pg_stuck) when no frame can be had at all, which is a
 ; bug: with at least 4 frames and 3 pins, one is always there unless
 ; frames are lent.
-;
-; For now (while the paged memory is built), the identity map: each page
-; of program memory, TXTTAB to MEMTOP, is in the frame of the same
-; number, so a 64 KB address is the same RAM address and the code that
-; does no lookup yet works as before. Program text (text.s) looks its
-; pages up; nothing may look up a page outside program memory (or 0 and
-; 1), which would take a frame from the identity map.
 ; ----------------------------------------------------------------------------
 
 ; pg_r — MAPR as a subroutine; pg_w — MAPW. pg_vr and pg_vw — the same
@@ -370,10 +363,9 @@ pm_pull:
         rts
 
 ; pg_init — set the tables up for a fresh basic.tmp (swap_open's end):
-; every page fresh, in the slot of its own number, and none pinned;
-; pages 0 and 1 in frames $02 and $03 (INBUF1's and KBUF's pages); and
-; the identity map: each page of program memory, TXTTAB to MEMTOP, in
-; its own frame, stale (RAM is its only copy). The clock's range is
+; every page fresh, in the slot of its own number, not in RAM, and none
+; pinned; pages 0 and 1 in frames $02 and $03 (INBUF1's and KBUF's
+; pages). Every frame of the clock's is empty. The clock's range is
 ; COLD_START's and init_done's. A, X changed.
 pg_init:
         ldx     #0
@@ -392,13 +384,6 @@ pg_init:
         sta     PG2FR+1
         lda     #1
         sta     FR2PG + (>KBUF)   ; (page 0's, at FR2PG + (>INBUF1), is 0)
-        ldx     #FR_FIRST
-@id:    txa
-        sta     PG2FR,x
-        sta     FR2PG,x
-        inx
-        cpx     #(>MEMTOP) + 1
-        bne     @id
         stz     PIN0
         stz     PIN1
         stz     PIN2
@@ -429,47 +414,13 @@ pg_limit:
 
 ; pg_shift — the pages A up to X (not included) move rg_k pages (signed,
 ; not 0): up into free pages, or down over pages given up (region.s
-; rg_mv). With the identity map (PG_IDENTITY, defines.s) their bytes are
-; copied, so each page stays in the frame of its number; else the page
-; tables turn (pg_up, pg_down): nothing is copied, and a pinned frame
-; keeps its page. A, X and Y changed.
+; rg_mv). Nothing is copied: the page tables turn (pg_up, pg_down), and
+; a pinned frame keeps its page. A, X and Y changed.
 pg_shift:
         sta     sh_lo
         stx     sh_hi
         cmp     sh_hi
         beq     @rts            ; no pages
-.if PG_IDENTITY
-        bit     rg_k
-        bmi     @down
-        ldx     sh_hi           ; up: from the top page down
-@up:    dex
-        txa
-        clc
-        adc     rg_k
-        jsr     pg_cpy
-        cpx     sh_lo
-        bne     @up
-@rts:   rts
-@down:  ldx     sh_lo           ; down: from the bottom page up
-@dn:    txa
-        clc
-        adc     rg_k
-        jsr     pg_cpy
-        inx
-        cpx     sh_hi
-        bne     @dn
-        rts
-; pg_cpy — RAM page X copied to RAM page A. X kept; A and Y changed.
-pg_cpy:
-        sta     @put+2
-        stx     @get+2
-        ldy     #0
-@get:   lda     $FF00,y         ; (the pages, set above)
-@put:   sta     $FF00,y
-        iny
-        bne     @get
-        rts
-.else
         bit     rg_k
         bmi     @down
         lda     sh_hi           ; up: the run sh_lo to sh_hi - 1 + k
@@ -491,23 +442,16 @@ pg_cpy:
         adc     rg_k
         jmp     pg_down
 @rts:   rts
-.endif
 
 ; pg_rel — the pages A up to X (not included) are given up: a region
-; has shrunk. With the identity map nothing happens (each keeps its
-; frame, whose bytes the code that does no lookup yet may still use);
-; else each is fresh again and loses its frame (pg_free). A, X and Y
-; changed.
+; has shrunk. Each is fresh again and loses its frame (pg_free). A, X
+; and Y changed.
 pg_rel:
-.if !PG_IDENTITY
-        sta     sh_lo
         stx     sh_hi
-        ldx     sh_lo
+        tax
 @p:     cpx     sh_hi
         bcs     @rts
         jsr     pg_free
         inx
         bra     @p
-@rts:
-.endif
-        rts
+@rts:   rts

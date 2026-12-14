@@ -143,7 +143,13 @@ file, lists cases not to run, one a line: the case's name as the runner
 prints it (strings/gc), then why. "#" starts a comment. A listed case is
 reported as skipped and does not fail the run; under ctest (--case) it
 prints why and passes. For a case that a stage of work breaks on
-purpose, until a later stage mends it.
+purpose, until a later stage mends it. --skip may be given more than
+once.
+
+Slow builds: --slow N, or the environment variable BASIC_SLOW, multiplies
+every case's time limit by N, for a build that runs slower on purpose,
+such as one with BASIC_CACHE_FRAMES=4 (preset cc65/Frames4), which
+pages all the time.
 
 CI (.github/workflows/ci.yml) runs this for 4S, 4D, 5S and 5D, as
 parallel jobs, besides ctest.
@@ -192,6 +198,8 @@ DEFAULT_ROM = os.path.join(ROOT, "build", "cc65", "release", "basic", "basic.rp6
 # No letters, so it survives any caps mode a case leaves set.
 SENTINEL = b"@@=#=#=#=@@"
 DEFAULT_TIMEOUT = 20.0
+# --slow: every case's time limit is multiplied by this.
+SLOW = [1.0]
 # A case that prints more than this is a runaway; its output is cut here.
 MAX_OUTPUT = 256 * 1024
 # The dialect that name.out is written for. Other dialects use
@@ -557,12 +565,12 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     threading.Thread(target=reader, daemon=True).start()
     threading.Thread(target=err_reader, daemon=True).start()
     threading.Thread(target=writer, daemon=True).start()
-    finished = done.wait(case.timeout)
+    finished = done.wait(case.timeout * SLOW[0])
     problem = None
     if len(out) > MAX_OUTPUT:
         problem = f"printed more than {MAX_OUTPUT} bytes (memseed {memseed})"
     elif not finished:
-        problem = f"timed out after {case.timeout:g}s (memseed {memseed})"
+        problem = f"timed out after {case.timeout * SLOW[0]:g}s (memseed {memseed})"
     elif case.sentinel and SENTINEL not in out:
         problem = f"BASIC exited (code {proc.poll()}) before the end of the test (memseed {memseed})"
     elif case.until and case.until not in after_banner(out):
@@ -754,9 +762,12 @@ def main():
     parser.add_argument("--symbols", metavar="DIR",
                         help="the folder of the dialects' .dbg files, for {{name}}; "
                              "default beside the ROM or the folder above it")
-    parser.add_argument("--skip", metavar="FILE", default=os.environ.get("BASIC_SKIP"),
-                        help="do not run the cases this file lists; default "
-                             "$BASIC_SKIP")
+    parser.add_argument("--skip", metavar="FILE", action="append",
+                        help="do not run the cases this file lists (may be "
+                             "given more than once); default $BASIC_SKIP")
+    parser.add_argument("--slow", type=float, default=float(os.environ.get("BASIC_SLOW") or 1),
+                        help="multiply every case's time limit by this; "
+                             "default $BASIC_SLOW, else 1")
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
     parser.add_argument("paths", nargs="*", help="cases or folders; a .rp6502 is the ROM")
     args = parser.parse_args()
@@ -768,7 +779,10 @@ def main():
     SYMBOL_DIRS[:] = [args.symbols] if args.symbols else \
         [os.path.dirname(rom), os.path.dirname(os.path.dirname(rom))]
 
-    skips = read_skips(args.skip)
+    skips = {}
+    for path in args.skip or [os.environ.get("BASIC_SKIP")]:
+        skips.update(read_skips(path))
+    SLOW[0] = args.slow
 
     if args.case:
         case = Case(os.path.abspath(args.case))

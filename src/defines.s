@@ -21,12 +21,6 @@ CACHE_FRAMES = 0
 .ifndef PAGER_TEST
 PAGER_TEST = 0
 .endif
-; PG_IDENTITY 1: the identity map is on (paging.s), while the paged
-; memory is built: each page of program memory is in the frame of the
-; same number, so code that does no lookup yet still works. A region
-; move (region.s) then copies its pages, and a page given up keeps its
-; frame. 0: real paging, a region move turns the page tables round.
-PG_IDENTITY = 1
 
 ; --- 6502 STACK ---
 ; The stack start can not be changed

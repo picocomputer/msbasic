@@ -46,6 +46,18 @@
                 "CC65_TARGET_SYSTEM": "rp6502",
                 "BASIC_PAGER_TEST": "ON"
             }
+        },
+        {
+            "name": "cc65/Frames4",
+            "displayName": "cc65/Frames4",
+            "description": "cc65, optimized, with the pager held to 4 frames (BASIC_CACHE_FRAMES): every case pages hard; run tests/basic.py with --slow",
+            "inherits": "base",
+            "binaryDir": "${sourceDir}/build/cc65/frames4",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CC65_TARGET_SYSTEM": "rp6502",
+                "BASIC_CACHE_FRAMES": "4"
+            }
         }
     ],
     "buildPresets": [
@@ -69,6 +81,14 @@
             "name": "cc65/PagerTest",
             "displayName": "cc65/PagerTest",
             "configurePreset": "cc65/PagerTest",
+            "targets": [
+                "all"
+            ]
+        },
+        {
+            "name": "cc65/Frames4",
+            "displayName": "cc65/Frames4",
+            "configurePreset": "cc65/Frames4",
             "targets": [
                 "all"
             ]

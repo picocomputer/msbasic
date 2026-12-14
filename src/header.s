@@ -7,8 +7,9 @@
 .segment "HEADER"
 
 ; Below this, back to the start of the image, is start-up code that is
-; not needed once BASIC runs: string space may overwrite it. Program
-; memory runs from TXTTAB (ram.s) up to MEMTOP, the byte below here.
+; not needed once BASIC runs: the pager's frames take its pages then
+; (paging.s init_done). The frames run from FRAMES (ram.s) up to the
+; last whole page below MEMTOP, the byte below here.
 MEMTOP  := * - 1
 
 ; ------------------------------------------------------------
