@@ -319,8 +319,8 @@ NUMBERED_LINE:
         beq     @room                   ; line first, as GW-BASIC's DEL
         bcc     @room                   ; comes before its BLTU). After
         sta     rg_need                 ; CLEARC no string is left, so a
-        lda     sp_lo                   ; garbage collection could free
-        sec                             ; nothing. (CHAIN's strings stay;
+        lda     sp_lo                   ; merge of the string pages could
+        sec                             ; free nothing. (CHAIN's strings stay;
         sbc     ARYEND                  ; the room for its program is the
         cmp     rg_need                 ; same as for LOAD's.)
         bcc     @full

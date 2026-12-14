@@ -324,7 +324,7 @@ pgt_ck:
         sta     pgt_sl,x
         plx
         inx
-        jne     @sl
+        bne     @sl
         ldx     #2              ; 2: FR2PG
 @fr:    ldy     PG2FR,x
         beq     :+
@@ -332,22 +332,22 @@ pgt_ck:
         cmp     FR2PG,y
         jne     @bad2
 :       inx
-        jne     @fr
+        bne     @fr
         ldx     sp_lo           ; 3: each page packed
 @pg:    stx     ck_p
         txa
         tay
         jsr     sp_getf
         cmp     #255
-        jne     @walk
+        bne     @walk
         cpy     sp_lo           ; empty: not the lowest
         jeq     @bad6
-        jmp     @npg
+        bra     @npg
 @walk:  sta     ck_x
         cmp     #<MEMSIZ        ; page $FF: F may be its top, $FC
-        jne     @s
+        bne     @s
         cpy     #$FF
-        jeq     @npg
+        beq     @npg
 @s:     lda     ck_p
         jsr     pg_r
         sta     @h0+2
@@ -364,33 +364,36 @@ pgt_ck:
         lda     bp_dl
         jsr     dsc_get         ; A: the length, Y,X: the text
         cmp     #0
-        jeq     @bad3
+        beq     @to_bad3
         cpy     ck_p
-        jne     @bad3
+        beq     @past_bad3
+@to_bad3:
+        jmp     @bad3
+@past_bad3:
         sta     ck_l
         txa
         sec
         sbc     #2
         cmp     ck_x
-        jne     @bad3
+        bne     @to_bad3
         lda     ck_x            ; on past it: to the top exactly
         sec
         adc     ck_l
-        jcs     @bad3
+        bcs     @to_bad3
         inc     a
         sta     ck_x
-        jeq     @end256
+        beq     @end256
         ldy     ck_p
         cpy     #$FF
-        jne     @s
+        bne     @s
         cmp     #<MEMSIZ
-        jeq     @npg
-        jcc     @s
-        jmp     @bad3
+        beq     @npg
+        bcc     @s
+        bra     @bad3
 @end256:
         ldy     ck_p
         cpy     #$FF
-        jeq     @bad3
+        beq     @bad3
 @npg:   ldx     ck_p
         inx
         jne     @pg
@@ -401,22 +404,22 @@ pgt_ck:
         stz     ck_bad
         jsr     dsc_walk
         lda     ck_bad
-        jne     @rts
+        bne     @rts
         ldx     #SP_LOCKS-1     ; 5: the locks
 @lk:    ldy     lk_pg,x
-        jeq     @lkn
+        beq     @lkn
         cpy     sp_lo
-        jcc     @bad5
+        bcc     @bad5
         lda     SPFREE,y
-        jne     @bad5
+        bne     @bad5
         lda     lk_f,x
         cmp     #255
-        jeq     @bad5
+        beq     @bad5
 @lkn:   dex
-        jpl     @lk
+        bpl     @lk
         lda     sp_hint         ; 6: the bounds
         cmp     sp_lo
-        jcc     @bad6
+        bcc     @bad6
         ldx     sp_lo
 @b:     txa
         lsr     a
@@ -427,15 +430,15 @@ pgt_ck:
         lda     SPFREE,x
         cmp     SPG,y
         beq     :+
-        jcs     @bad6
+        bcs     @bad6
 :       cpx     sp_hint
         beq     :+
         bcc     :+
         cmp     sp_bound
         beq     :+
-        jcs     @bad6
+        bcs     @bad6
 :       inx
-        jne     @b
+        bne     @b
         lda     #0
 @rts:   rts
 @bad1:  plx
@@ -458,7 +461,7 @@ pgt_ck:
         lda     #6
         rts
 @desc:  cmp     sp_lo           ; (dsc_fn) A: the page, X: the place
-        jcc     @dok
+        bcc     @dok
         sta     ck_p
         stx     ck_x
         tya                     ; the descriptor: INDEX + Y - 2, gc_pg
@@ -470,13 +473,13 @@ pgt_ck:
         ldy     ck_p
         jsr     sp_getf         ; not an empty page; at or past its F
         cmp     #255
-        jeq     @dbad
+        beq     @dbad
         sta     ck_l
         lda     ck_x
         sec
         sbc     #2
         cmp     ck_l
-        jcc     @dbad
+        bcc     @dbad
         tay
         lda     ck_p
         jsr     pg_r
@@ -489,12 +492,12 @@ pgt_ck:
         sta     pgt_bits+3
         jsr     bp_desc
         cmp     gc_pg
-        jne     @dbad
+        bne     @dbad
         lda     bp_dl
         cmp     ck_dl
-        jeq     @dre
+        beq     @dre
 @dbad:  lda     ck_bad
-        jne     @dre
+        bne     @dre
         lda     #4
         sta     ck_bad
         lda     ck_p

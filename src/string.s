@@ -261,7 +261,8 @@ OCT_FN:
 ; ----------------------------------------------------------------------------
 ; dsc_walk — every string descriptor in turn: each one whose length is
 ; not 0 goes to dsc_fn, which may fix it up and goes on with CHECK_BUMP:
-; file.s's rb_desc (rb_walk) and the collector's (gc.s). It follows the
+; file.s's rb_desc (rb_walk), gc.s's sp_rebp and the test build's
+; check (pgtest.s pgt_spchk). It follows the
 ; regions' rules (region.s): the temporaries, the FN entries on the
 ; stack, the simple variables to VAREND, past dialect 5's gaps; each
 ; array by its size; a string array's elements 4 apart. INDEX is a
@@ -1209,7 +1210,7 @@ POINT:
 SPACE_FN:
         jsr     CONINT
         cpx     #255            ; 254 at most (gc.s)
-        jeq     IQERR
+        beq     :+
         txa
         ldx     #' '
         bra     str_fill
@@ -1226,7 +1227,10 @@ STRING_FN:
         jsr     CHKOPN
         jsr     GETBYT
         cpx     #255            ; 254 at most (gc.s)
-        jeq     IQERR
+        bne     :++
+:
+        jmp     IQERR
+:
         phx
         jsr     CHKCOM
         jsr     FRMEVL
@@ -1236,7 +1240,7 @@ STRING_FN:
         jsr     CONINT
         bra     @make
 @str:   jsr     GETSTK          ; as ASC
-        jeq     IQERR
+        beq     :--
         ldy     #0
         jsr     idx_rd
         jsr     fr_late

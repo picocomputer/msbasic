@@ -143,9 +143,9 @@ DSCPTR:        .res 2
 DSCLEN:        .res 1
 Z52:           .res 1
 ARGEXTENSION:  .res 1
-; TEMP1 to EXPSGN: rg_room (region.s) may collect (gc.s GARBAG), which
-; writes none of them but HIGHDS, and keeps that (gc_sv): its callers
-; hold HIGHDS, HIGHTR and LOWTR.
+; TEMP1 to EXPSGN: rg_room (region.s) may merge the string pages (gc.s
+; sp_merge), which writes none of them: its callers hold HIGHDS, HIGHTR
+; and LOWTR.
 ; TEMP1: a union. inbuf_off: chrout_buf's INBUF write offset (tab
 ; completion, extra.s); LOAD's per-line counter (loadsave.s, init.s,
 ; typed.s), live only while getln_vec is lsav_load_chrin, where tab

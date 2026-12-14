@@ -752,7 +752,7 @@ bp_set:
         lda     bp_dp
         jsr     bp_code
         sta     bp_h
-        jmp     sp_whd
+        bra     sp_whd
 bp_set_rts:
         rts
 
@@ -923,9 +923,12 @@ mg_src: ldx     mg_s
         cpx     #$FF
         jeq     mg_turn
         lda     SPFREE,x
-        jeq     mg_next         ; locked or full
+        beq     @to_mg_next     ; locked or full
         cmp     #255
-        jeq     mg_next         ; empty
+        bne     @past_mg_next
+@to_mg_next:
+        jmp     mg_next         ; empty
+@past_mg_next:
         sta     mg_x            ; its strings from the newest up
 mg_str: lda     mg_s            ; the string at mg_x: its descriptor
         jsr     pg_r            ; through its header, then its length
@@ -951,14 +954,17 @@ mg_l0:  lda     $FFFF
 :       sta     sp_len
 .if PAGER_TEST
         bit     pgt_nofit
-        jmi     mg_on
+        bmi     @to_mg_on
 .endif
         lda     mg_s            ; the highest page above with room
         inc     a
         sta     sp_stop
         ldx     #$FF
         jsr     sp_scan
-        jcc     mg_on           ; none: it stays
+        bcs     @past_mg_on
+@to_mg_on:
+        jmp     mg_on           ; none: it stays
+@past_mg_on:
         stx     mg_d
         txa
         tay

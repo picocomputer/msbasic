@@ -764,7 +764,7 @@ LINE:
 
 ; inbuf_str — the text in INBUF, to its 0, made a new string (STRLT2
 ; copies a buffer's text into string space; an error when it does not
-; fit, even after a collection: Out of string space, gc.s):
+; fit, even after a merge: Out of string space, gc.s):
 ; a temporary, its descriptor's address in FAC_LAST-1.
 ; LINE INPUT's line, and INPUT #'s and LINE INPUT #'s string items.
 inbuf_str:
@@ -902,7 +902,7 @@ in_line:
 ; read into INBUF is still wanted (ram.s, INBUF's users). A
 ; number's text then takes no string space at all, and a string only
 ; its own length, when in_assign makes it: a string that does not fit
-; is an error there (Out of string space, after a collection: gc.s),
+; is an error there (Out of string space, after a merge: gc.s),
 ; never a line cut short.
 ; ------------------------------------------------------------
 scratch_setup:
@@ -1480,7 +1480,7 @@ o5_opy: sty     RIA_A
 ; links, f_bufhi), and every string that FIELD put in a buffer that
 ; moved (rb_walk); those in the closed file's buffer are emptied. FIELD
 ; points string variables into a buffer; it lies below the strings, so
-; the collector never moves or frees them, and LSET and RSET write into
+; string space never moves or frees them, and LSET and RSET write into
 ; them in place.
 ; ============================================================
 
@@ -1696,7 +1696,7 @@ RSET:   clc
         phy
         phx
         pha
-        jsr     lset_dsc                ; (GETSPA may collect: gc.s)
+        jsr     lset_dsc                ; (GETSPA may merge: gc.s)
         ldy     #1
         lda     (DEST),y
         tax
@@ -2292,7 +2292,7 @@ fs_op:  jsr     o6_call                 ; extra.s
 fs_stat:
         lda     #RIA_OP_STAT
         jsr     fs_call
-        jcs     os_error
+        bcs     :++
         ldx     #12                     ; fsize, fdate, ftime, crdate,
 :       lda     RIA_XSTACK              ; crtime: 12 bytes, then fattrib
         dex
@@ -2335,7 +2335,10 @@ NAME:
         php
         jsr     fs_give
         plp
-        jcs     os_error
+        bcc     :++
+:
+        jmp     os_error
+:
         jmp     fs_drop                 ; the old name's temporary
 
 ; fs_swap — swap the old and new names (C kept).
