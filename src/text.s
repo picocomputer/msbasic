@@ -129,7 +129,6 @@ fn_pk:
 ; scn_txt — a scan from the cursor: SCN at its page, Y at its place. A
 ; changed; X kept.
 scn_txt:
-        stz     SCN
         lda     TXTPTR+1
         sta     SCN+1
         lda     TXTPG
@@ -148,7 +147,6 @@ scn_at:
         MAPR
 scn_set:
         sta     SCN+1
-        stz     SCN
         rts
 
 ; scn_next — Y has run off SCN's page (SCN_INY): SCN at the next one, to

@@ -53,6 +53,12 @@ pg_w:   MAPW
 ; frame from the clock and bring the page into it. Out: A = the frame,
 ; X = the page. Y kept.
 pg_miss:
+.if PAGER_TEST
+        lda     SCN                     ; (the test build: SCN's low byte
+        beq     :+                      ; must be 0, ram.s)
+        jmp     pg_scn_bad
+:
+.endif
         phy
         phx
         jsr     pg_victim
@@ -241,6 +247,15 @@ pg_stuck_msg:
         .byte   "?INTERNAL ERROR: NO FRAME FREE", 0
 .else
         .byte   "Internal error: no frame free", 0
+.endif
+.if PAGER_TEST
+pg_scn_bad:                             ; (the test build: pg_miss)
+        jsr     CRDONZ
+        lda     #<@msg
+        ldy     #>@msg
+        jsr     STROUT
+        jmp     fatal_end
+@msg:   .byte   "Internal error: SCN", 0
 .endif
 
 ; pg_borrow — lend a frame out of the cache (file.s FILES, KILL and

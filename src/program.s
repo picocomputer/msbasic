@@ -1648,7 +1648,7 @@ FNDLIN:
         ldx     #>(TXTTAB+1)
 FL1:
         stz     SCNPG                   ; no page looked up yet (page 0
-        stz     SCN                     ; holds no line)
+                                        ; holds no line)
 L2502:
         sta     LOWTR
         stx     LOWTR+1
