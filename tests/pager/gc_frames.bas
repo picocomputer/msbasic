@@ -1,8 +1,9 @@
-10 REM Collections with few frames: in a sandbox of 3 (the fewest a
-20 REM collection runs with: T, a map, a page), a DIM that collects while
-30 REM its array is half made, string functions that collect as they hold
-40 REM their arguments, and a value read after (vars' value_read). In a
-50 REM sandbox of 2 none runs: Out of string space, and nothing is lost
+10 REM Merges with few frames: in a sandbox of 3 (the fewest a merge
+20 REM runs with: two pinned for a copy, one for a descriptor), a DIM that
+30 REM merges while its array is half made, string functions that merge
+40 REM as they hold their arguments, and a value read after. In a
+50 REM sandbox of 2 none runs (the pages merged first, so none is empty):
+52 REM Out of string space, and nothing is lost
 55 REM (checked once the sandbox ends: 2 frames are too few to compare).
 60 R={{pgt_res}}:ON ERROR GOTO 800:DIM S$(200),Z%(10)
 70 FOR I=0 TO 200:S$(I)=STRING$(100,65+I MOD 26):NEXT:V=12.5
@@ -11,7 +12,7 @@
 100 GOSUB 700:A$=STR$(V)+HEX$(255)+MID$(S$(1),2,2)+RIGHT$(S$(2),1)+STRING$(3,"X")
 110 GOSUB 700:B$=A$+CHR$(33)+SPACE$(2)+MKI$(7):PRINT A$;"|";LEN(B$);CVI(RIGHT$(B$,2))
 120 PGT 19:PRINT "CHECK";PEEK(R):GOSUB 600:PGT 10
-130 DIM W%((PEEK({{sp_lo}})-PEEK({{ARYEND}}))*128-10):PGT 0,64,65
+130 X=FRE(""):DIM W%((PEEK({{sp_lo}})-PEEK({{ARYEND}}))*128-10):PGT 0,64,65
 135 GOSUB 700:C$=STRING$(250,"C"):PGT 10
 140 ERASE W%:GOSUB 600:PRINT "DONE"
 150 END

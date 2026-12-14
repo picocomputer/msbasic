@@ -356,23 +356,25 @@ sp_spg_p:
 ; LOCKS
 ; ----------------------------------------------------------------------------
 
-; sp_lock — PUTNEW (string.s) has made FAC's string a temporary: when it
-; is in string space and its page's newest, and a lock is free, its page
-; is locked (SPFREE 0, F kept in the lock). A = FAC+2; X and Y kept.
+; sp_lock — PUTNEW (string.s) has made a string a temporary, in the
+; slot LASTPT (FAC's bytes are its no more: FAC_LAST-1 may be FAC+2):
+; when it is in string space and its page's newest, and a lock is free,
+; its page is locked (SPFREE 0, F kept in the lock). A, X and Y kept.
 sp_lock:
-        lda     FAC+2
-        cmp     sp_lo
-        bcc     sp_lock_rts
-        lda     FAC
-        beq     sp_lock_a
+        pha
         phx
         phy
-        ldy     FAC+2
+        ldx     LASTPT
+        ldy     2,x
+        cpy     sp_lo
+        bcc     sp_lock_out
+        lda     0,x
+        beq     sp_lock_out
         lda     SPFREE,y
         beq     sp_lock_out     ; full: nothing can go in after it
         clc                     ; its newest? (its header at F)
         adc     #2
-        cmp     FAC+1
+        cmp     1,x
         bne     sp_lock_out
         ldx     #SP_LOCKS-1
 :       lda     lk_pg,x
@@ -390,9 +392,7 @@ sp_lock_take:
 sp_lock_out:
         ply
         plx
-sp_lock_a:
-        lda     FAC+2
-sp_lock_rts:
+        pla
         rts
 
 ; sp_unlock — the string whose text is at Y (page), X (low) is taken
