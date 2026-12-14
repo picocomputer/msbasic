@@ -20,8 +20,8 @@
 ; the next string goes, at F less its size. Two values are not counts:
 ;   255  the page is empty (256 free, which a byte cannot hold; a page
 ;        with a string in it has 3 bytes or more in use, so 254 and 255
-;        never happen). Its frame has been given up, unwritten, and it
-;        is not zeroed when it is next used (PG_JUNK, paging.s).
+;        never happen). Its bytes are junk (PG_JUNK, paging.s): never
+;        written out, not read or zeroed when it is next used.
 ;   0    the page is full, or locked: a temporary string (TEMPST) holds
 ;        it, the page's newest, and no string goes in after it, so that
 ;        it dies with no slide. Its F is then in the lock (lk_pg, lk_f).
@@ -31,18 +31,24 @@
 ;        every lock goes when a new string finds no other page with
 ;        room and no free page, and before a merge (sp_unlock_all).
 ;
-; A new string (GETSPA, string.s) goes in the highest page with room for
-; it. If none has room, string space grows down a page into the free
-; pages above the arrays (ARYEND up to sp_lo). Only when there is none
-; either are the pages merged (sp_merge), once; then it is Out of string
-; space. The search starts at the hint page, sp_hint; sp_bound is a
-; bound on F over every page above it, and SPG one for each group of 16
-; pages, so a search passes a group whole when it can.
+; A new string (GETSPA, string.s) goes in the hint page, sp_hint, while
+; it has room, else in the hint page before it, sp_alt, with no search.
+; The two take turns in the common loops: a temporary's lock closes the
+; hint page, so the string made from the temporary goes in the other
+; page, and a join (CAT) passes by the page of its first string, whose
+; old value usually dies next (S$=S$+X$), so that it dies its page's
+; newest, with no slide. Else the new string goes in the highest page
+; with room, which becomes the hint. If none has room, string space grows
+; down a page into the free pages above the arrays (ARYEND up to sp_lo).
+; Only when there is none either are the pages merged (sp_merge), once;
+; then it is Out of string space. sp_bound is a bound on F over every
+; page above the hint, and SPG one for each group of 16 pages, so a
+; search passes a group whole when it can.
 ;
 ; A string is freed the moment it dies (sp_free): when it is its page's
 ; newest, F just rises past it; else the strings newer than it in its
 ; page slide up over it at once, and each one's descriptor is put right
-; through its header. A page that empties gives up its frame. A merge
+; through its header. A page that empties is junk (sp_junk). A merge
 ; (sp_merge: FRE(""), CHAIN, GETSPA and rg_room when short) moves the
 ; strings of the lowest pages up into the pages above with room, then
 ; turns the pages so that the empty ones are at the bottom, and gives
@@ -135,8 +141,10 @@ sp_freed:
 ; gs_slow — GETSPA's other cases (string.s), sp_l not 0: the highest page
 ; with room, or a new page, or a merge and then again; else Out of string
 ; space. 255 is String too long. Then on to gs_put (string.s): the header.
+; The page sp_avoid is not passed by here.
 ; ----------------------------------------------------------------------------
 gs_slow:
+        stz     sp_avoid        ; (only the fast path avoids a page)
         lda     sp_l
         cmp     #255
         bne     :+
@@ -180,10 +188,10 @@ gs_place:
         beq     gs_place_none
         dec     a
         sta     sp_lo
-        sta     sp_hint
-        tay
-        tax                     ; its old bytes are not read: strings
-        lda     #PG_JUNK        ; will cover what is used (paging.s)
+        tax
+        jsr     gs_hint         ; (Y = X: the page)
+        lda     #PG_JUNK        ; its old bytes are not read: strings
+                                ; will cover what is used (paging.s)
         sta     PGSTATE,x
         lda     #0              ; empty: 256 less the size
         jsr     gs_less
@@ -230,10 +238,7 @@ gs_seek:
         lda     sp_seen
         sta     sp_bound
         bcc     gs_seek_hint
-        stx     sp_hint
-        txa
-        tay
-        rts
+        bra     gs_hint
 gs_seek_hint:
         ldy     sp_hint
         lda     SPFREE,y
@@ -254,9 +259,15 @@ gs_seek_hint:
         sta     sp_bound
 :       plp
         bcc     gs_seek_rts
+; gs_hint — page X becomes the hint, the hint the page before (sp_alt).
+; Out: A = Y = X; C=1.
+gs_hint:
+        lda     sp_hint
+        sta     sp_alt
         stx     sp_hint
         txa
         tay
+        sec
 gs_seek_rts:
         rts
 
@@ -354,6 +365,7 @@ sp_spg_p:
         bne     sp_spg_p
         lda     #$FF
         sta     sp_hint
+        sta     sp_alt
         stz     sp_bound
         rts
 
@@ -676,15 +688,12 @@ sp_fix_bad:
         rts
 .endif
 
-; sp_junk — page X, empty, gives up its frame, unwritten, and is not
-; zeroed when it is next used (PG_JUNK). A and Y changed; X kept.
+; sp_junk — page X, empty: its bytes are junk (PG_JUNK). It keeps its
+; frame, if it has one, till it is used again or the clock takes the
+; frame, which writes nothing (paging.s pg_drop); brought in again, it
+; is not read or zeroed. A and Y changed; X kept.
 sp_junk:
-        ldy     PG2FR,x
-        beq     :+
-        lda     #0
-        sta     FR2PG,y
-        stz     PG2FR,x
-:       stz     PGUSED,x
+        stz     PGUSED,x
         lda     #PG_JUNK
         sta     PGSTATE,x
         rts
@@ -850,13 +859,7 @@ tmp_drop_n:
         bcc     tmp_drop_d
         sbc     #3              ; (C=1)
         sta     TEMPPT
-        tax
-        lda     1,x
-        pha
-        ldy     2,x
-        lda     0,x
-        plx
-        jsr     sp_free
+        jsr     tmp_free        ; (string.s)
         bra     tmp_drop_n
 tmp_drop_d:
         lda     TEMPPT
@@ -1146,7 +1149,6 @@ gc_swap_fr:
 
 gc_tabs:
         .byte   >PG2FR, >PGUSED, >PGSLOT, >PGSTATE, >SPFREE
-gc_bit: .byte   $01, $02, $04, $08, $10, $20, $40, $80
 
 ; ----------------------------------------------------------------------------
 ; String space's RAM, here in the code beside it (as file.s's tables
@@ -1165,6 +1167,10 @@ sp_lo:          .res 1
 sp_l:           .res 1
 sp_len:         .res 1
 SPG:            .res 16
+; sp_alt: the hint page before the last change (GETSPA tries it next).
+; sp_avoid: a page GETSPA's fast path passes by (0: none; CAT sets it).
+sp_alt:         .res 1
+sp_avoid:       .res 1
 sp_stop:        .res 1
 sp_seen:        .res 1
 sp_gmax:        .res 1

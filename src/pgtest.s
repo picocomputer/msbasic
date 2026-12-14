@@ -299,6 +299,7 @@ pgt_spchk:
         sta     INDEX+1
         pla
         rts
+ck_bit: .byte   $01, $02, $04, $08, $10, $20, $40, $80
 pgt_ck:
         lda     #0
         jsr     tmp_bp
@@ -316,10 +317,10 @@ pgt_ck:
         lsr     a
         phx
         tax
-        lda     gc_bit,y
+        lda     ck_bit,y
         and     pgt_sl,x
         jne     @bad1
-        lda     gc_bit,y
+        lda     ck_bit,y
         ora     pgt_sl,x
         sta     pgt_sl,x
         plx

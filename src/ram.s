@@ -579,8 +579,9 @@ PG_FRESH        = $40               ; PGSTATE of a page never written (any
                                     ; value but 0 and PG_JUNK would do)
 PG_JUNK         = $FF               ; PGSTATE of a string page whose old
                                     ; bytes are not wanted (gc.s): brought
-                                    ; in, it is not zeroed, and it is
-                                    ; written when it leaves
+                                    ; in, it is not zeroed, and it is not
+                                    ; written when it leaves (till it is
+                                    ; written: MAPW makes it stale)
                                     ; (frames are below $FF)
 ; SPFREE: a string page -> its free bytes, F (string.s GETSPA, gc.s): they
 ; are at its bottom, [0, F), and its strings fill F up to its top (256,
@@ -667,7 +668,8 @@ ap_e:           .res 2
 ; sc_n, sc_k: str_cmp's two strings, the bytes left and its part's size
 ; less 1. ss_len: the string's length for LEFT$, RIGHT$, MID$ and CAT.
 ; in_p: INSTR's place in X$. sl_n: STRLT2's place where its text leaves
-; its first page. cv_k: file.s mk_copy's place in cv_num.
+; its first page. cv_k: file.s mk_copy's place in cv_num. cp_n, cp_ram:
+; str_copy's count, and bit 7 for a source in plain RAM.
 sb_n:           .res 1
 sc_a:           .res 2
 sc_b:           .res 2
@@ -677,6 +679,8 @@ ss_len:         .res 1
 in_p:           .res 1
 sl_n:           .res 1
 cv_k:           .res 1
+cp_n:           .res 1
+cp_ram:         .res 1
 .if PAGER_TEST
 ; The test build's (pgtest.s): PGT's operation and arguments, its answer,
 ; the clock range a sandbox saved, and counts of the pager's seeks, reads
@@ -751,8 +755,6 @@ bnc_fr:         .res 1  ; the frame ln_ram borrowed for a copy; 0: none
 fs_fr:          .res 3  ; the frames FILES, KILL and NAME borrowed (file.s);
                         ; 0: none
 txt_raw:        .res 1  ; bit 7: TXTPTR is plain RAM (text.s chr_page)
-mv_ram:         .res 1  ; bit 7: mv_down's source is plain RAM (text.s
-                        ; mv_map: STR$'s FOUTBUF, DATE$'s text)
 f_save:         .res 4  ; file.s: a file position kept
 rnd_cnt:        .res 1  ; GET/PUT: bytes moved so far (file.s)
 list_cnt:       .res 2  ; list_len's count (program.s)

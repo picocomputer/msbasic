@@ -226,9 +226,12 @@ pg_victim:
         rts
 
 ; pg_drop — page X leaves frame A: written to its slot first when the
-; slot is stale. The frame is then empty. A and Y changed; X kept.
+; slot is stale, but not an empty string page's junk (PG_JUNK, gc.s
+; sp_junk). The frame is then empty. A and Y changed; X kept.
 pg_drop:
         ldy     PGSTATE,x
+        beq     @gone
+        cpy     #PG_JUNK
         beq     @gone
         jsr     pg_out
 @gone:  ldy     PG2FR,x

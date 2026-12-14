@@ -529,9 +529,9 @@ mv_less:
 :       rts
 
 ; mv_map — the part's source at the zero-page pointer X, read, pinned
-; (PIN1), or as it is with bit 7 of mv_ram (plain RAM); its destination
-; at the pointer Y, written (PIN2): their RAM addresses patched into
-; both loops (mv_up's, mv_down's). A, X and Y changed.
+; (PIN1); its destination at the pointer Y, written (PIN2): their RAM
+; addresses patched into both loops (mv_up's, mv_down's). A, X and Y
+; changed.
 mv_map:
         lda     0,x
         sta     mv_ul+1
@@ -542,11 +542,9 @@ mv_map:
         lda     1,y
         pha
         lda     1,x
-        bit     mv_ram
-        bmi     :+
         MAPR
         sta     PIN1
-:       sta     mv_ul+2
+        sta     mv_ul+2
         sta     mv_dl+2
         pla
         MAPW

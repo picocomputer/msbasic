@@ -176,16 +176,26 @@ PUTEMP:
 
 ; ----------------------------------------------------------------------------
 ; GETSPA — room for a new string of A bytes in string space (gc.s), with
-; its header before it, in the highest string page with room for both,
-; so a string never crosses a page. The header names FAC as its owner
-; (STRSPA puts the string there): every header in a page is always well
-; formed. Out: Y,X = the text's 64 KB address, FRESPC the same, A kept.
-; A = 0 takes nothing, and gives the address 0 (no page of string space:
-; nothing frees it or writes a header for it). The common case is here:
-; the hint page has room and no page above it may (sp_bound is below
-; the size), with no search; the rest is gs_slow's (gc.s), which may
-; merge pages, and look pages up. 255 is String too long (gs_slow).
+; its header before it, in one page, so a string never crosses a page.
+; The header names FAC as its owner (STRSPA puts the string there):
+; every header in a page is always well formed. Out: Y,X = the text's
+; 64 KB address, FRESPC the same, A kept. A = 0 takes nothing, and gives
+; the address 0 (no page of string space: nothing frees it or writes a
+; header for it). The common case is here: the hint page, while it has
+; room, else the page before it (sp_alt: a temporary's lock on the hint
+; page sends the string made from it there), with no search; but never
+; the page sp_avoid, when another one will do (CAT: its first string's
+; page, whose string the join usually replaces). The rest is gs_slow's
+; (gc.s): the highest page with room, a new page, or a merge. 255 is
+; String too long (gs_slow).
 ; ----------------------------------------------------------------------------
+gs_zero:
+        stz     FRESPC
+        stz     FRESPC+1
+        stz     sp_avoid
+        tay
+        rts
+gs_far: jmp     gs_slow
 GETSPA:
         sta     sp_l
         tax
@@ -195,19 +205,37 @@ GETSPA:
         bcs     gs_far          ; 254 or 255
         sta     sp_len
         ldy     sp_hint
-        lda     sp_bound        ; a page above the hint may have room
-        cmp     sp_len
-        bcs     gs_far
+        cpy     sp_avoid
+        beq     gs_alt
         lda     SPFREE,y
-        cmp     #255
-        beq     gs_far          ; empty (256 free)
         cmp     sp_len
-        bcc     gs_far          ; none in the hint page (or it is locked)
-        sbc     sp_len          ; (C=1)
+        bcs     gs_take
+gs_alt: ldy     sp_alt          ; the page before: when it is still a
+        cpy     sp_avoid        ; string page, not avoided, with room
+        beq     gs_far
+        cpy     sp_lo
+        bcc     gs_far
+        lda     SPFREE,y
+        cmp     sp_len
+        bcc     gs_far
+        lda     sp_hint         ; it becomes the hint, and the hint the
+        sta     sp_alt          ; page before
+        sty     sp_hint
+        cmp     sp_hint
+        bcc     :+              ; a step up: sp_bound still holds
+        lda     #255            ; a step down: the pages passed are not
+        sta     sp_bound        ; known (gs_seek looks)
+:       lda     SPFREE,y
+gs_take:                        ; A: F (255: empty, 256); C=1
+        cmp     #255
+        adc     #0              ; (255: 0, a carry)
+        sec
+        sbc     sp_len
         sta     SPFREE,y
 ; gs_put — the header at A in page Y: FAC its owner, (FAC, 0).
 gs_put: sta     FRESPC
         sty     FRESPC+1
+        stz     sp_avoid
         tya
         MAPW
         sta     gs_h0+2
@@ -225,12 +253,6 @@ gs_h1:  sta     $FF00,y
         ldy     FRESPC+1
         lda     sp_l
         rts
-gs_zero:
-        stz     FRESPC
-        stz     FRESPC+1
-        tay
-        rts
-gs_far: jmp     gs_slow
 
 ; ----------------------------------------------------------------------------
 ; "HEX$" AND "OCT$" FUNCTIONS: the number in hexadecimal or octal, as an
@@ -557,7 +579,9 @@ CAT:
         cmp     #255            ; 254 at most (gc.s)
         beq     o3_caterr
 L3454:
-        jsr     STRINI
+        sty     sp_avoid        ; the join goes in another page than the
+        jsr     STRINI          ; first string's, when one will do: in
+                                ; S$=S$+X$ the old S$ dies next (GETSPA)
         jsr     MOVINS          ; the first's bytes, then the second's,
         lda     DSCPTR          ; and only then are they freed (the
         ldy     DSCPTR+1        ; second first: the later temporary): a
@@ -603,51 +627,83 @@ MOVINS:
 ; MOVE STRING AT (Y,X) WITH LENGTH (A)
 ; TO DESTINATION WHOSE ADDRESS IS IN FRESPC,FRESPC+1
 ; ----------------------------------------------------------------------------
-; MOVSTR1 — the same for the string at INDEX. str_copy — MOVSTR1 with X
-; = $80 for a source in plain RAM (FOUTBUF), not in the 64 KB. The
-; source and the destination are 64 KB addresses, and either may cross
-; a page: the copy goes forward a part at a time (text.s mv_down).
-; INDEX and DEST are kept; X and Y changed.
+; MOVSTR1 — the same for the string at INDEX. str_copy — MOVSTR1, with
+; X = $80 for a source in plain RAM (FOUTBUF, DATE$'s text), not in the
+; 64 KB. The destination is always a new string (GETSPA), in one page:
+; it is looked up once, and pinned (PIN2) while the source is. The
+; source is in one page too, unless it is a constant in the program's
+; text, which may cross into the next: then its second part is copied
+; first, from that page. Each part is one loop, from the end down.
+; INDEX and DEST are kept; A, X and Y changed.
 MOVSTR:
         stx     INDEX
         sty     INDEX+1
 MOVSTR1:
         ldx     #0
 str_copy:
-        stx     mv_ram
-        pha
-        sta     mv_cnt
-        stz     mv_cnt+1
-        lda     INDEX+1
-        pha
-        lda     INDEX
-        pha
-        lda     DEST+1
-        pha
-        lda     DEST
-        pha
-        lda     FRESPC
-        sta     DEST
-        lda     FRESPC+1
-        sta     DEST+1
-        jsr     mv_down
-        stz     mv_ram
-        pla
-        sta     DEST
-        pla
-        sta     DEST+1
-        pla
-        sta     INDEX
-        pla
-        sta     INDEX+1
-        pla
+        tay                     ; Y: the count
+        bne     :+
+        rts
+:       sty     cp_n
+        stx     cp_ram
+        lda     FRESPC+1        ; the destination, less 1 (its low byte
+        MAPW                    ; is 2 at least: a header is below it)
+        sta     PIN2
+        sta     cp_d1+2
+        sta     cp_d2+2
+        ldx     FRESPC
+        dex
+        stx     cp_d1+1
+        stx     cp_d2+1
+        bit     cp_ram
+        bmi     cp_one          ; plain RAM: one part
+        lda     INDEX           ; does the source cross a page?
+        clc
+        adc     cp_n
+        bcc     cp_one
+        beq     cp_one          ; it ends at its page's end
+        lda     INDEX           ; the bytes in its first page: the last
+        eor     #$FF            ; place the second part stops at
+        inc     a
+        sta     cp_k+1
+        lda     INDEX+1         ; the second page, its frame less 1, so
+        inc     a               ; the same Y goes on into it
+        MAPR
+        dec     a
+        sta     cp_s2+2
+        ldx     INDEX
+        dex
+        stx     cp_s2+1
+cp_s2:  lda     $FFFF,y         ; (patched: the second page's part)
+cp_d2:  sta     $FFFF,y         ; (patched: the destination, less 1)
+        dey
+cp_k:   cpy     #$FF            ; (patched: the first page's bytes)
+        bne     cp_s2
+        bra     cp_first
+cp_one: ldy     cp_n
+cp_first:
+        lda     INDEX+1         ; the first page (Y kept)
+        bit     cp_ram
+        bmi     :+
+        MAPR
+:       ldx     INDEX           ; less 1
+        bne     :+
+        dec     a
+:       dex
+        stx     cp_s1+1
+        sta     cp_s1+2
+cp_s1:  lda     $FFFF,y         ; (patched: the source, less 1)
+cp_d1:  sta     $FFFF,y         ; (patched: the destination, less 1)
+        dey
+        bne     cp_s1
+        stz     PIN2
+        lda     cp_n            ; FRESPC on past the copy
         clc
         adc     FRESPC
         sta     FRESPC
-        bcc     L3499
+        bcc     :+
         inc     FRESPC+1
-L3499:
-        rts
+:       rts
 
 ; ----------------------------------------------------------------------------
 ; STRING TEXT IN THE 64 KB
@@ -661,25 +717,38 @@ L3499:
 ; ----------------------------------------------------------------------------
 
 ; dsc_get — the descriptor at Y,A (A low): A = the length, X and Y = the
-; text's address (low, high). The flags mean nothing.
+; text's address (low, high). A descriptor never crosses a page. The
+; flags mean nothing.
 dsc_get:
-        cpy     #2
-        bcc     @ram            ; zero page or the stack, as it is
+        cpy     #1
+        beq     dg_stk
+        bcs     dg_64k
+        tax                     ; zero page: a temporary, FAC, fn_sdsc
+        ldy     2,x
+        lda     1,x
         pha
+        lda     0,x
+        plx
+        rts
+dg_stk: tax                     ; the stack: an FN entry
+        ldy     $0102,x
+        lda     $0101,x
+        pha
+        lda     $0100,x
+        plx
+        rts
+dg_64k: pha                     ; a variable's or an element's
         tya
         MAPR
-        tay
-        pla
-@ram:   sta     @ld+1
-        sty     @ld+2
-        ldy     #2
-@ld:    lda     $FFFF,y         ; (patched: the descriptor)
-        pha
-        dey
-        bpl     @ld
-        pla
+        sta     dg_0+2
+        sta     dg_1+2
+        sta     dg_2+2
         plx
-        ply
+dg_2:   ldy     $FF02,x         ; (patched: the descriptor's frame)
+dg_1:   lda     $FF01,x
+        pha
+dg_0:   lda     $FF00,x
+        plx
         rts
 
 ; rd64 — A = the byte at the 64 KB address in the zero-page pointer X,
@@ -882,19 +951,26 @@ FREFAC:
 ; A TEMPORARY STRING, RELEASE IT.
 ; ----------------------------------------------------------------------------
 FRETMP:
-        sta     INDEX
-        sty     INDEX+1
-        jsr     FRETMS          ; FLAG: Z=1 when it freed the descriptor
-        php
-        lda     INDEX
-        ldy     INDEX+1
-        jsr     dsc_get         ; A: the length, Y,X: the text
-        plp
+        jsr     FRETMS          ; (Z=1: it popped it; else A, Y kept)
         bne     :+
-        jsr     sp_free         ; (gc.s: its page's newer strings slide up
-:       stx     INDEX           ; over it; A, X and Y kept)
+        jsr     tmp_free
+        bra     fr_idx
+:       jsr     dsc_get         ; A: the length, Y,X: the text
+fr_idx: stx     INDEX
         sty     INDEX+1
         rts
+
+; tmp_free — the temporary FRETMS has just popped (its slot is TEMPPT's)
+; dies: its string is freed (gc.s sp_free: its page's newer strings
+; slide up over it). Out: A = its length, Y,X = its text, as dsc_get.
+tmp_free:
+        ldx     TEMPPT
+        ldy     2,x
+        lda     1,x
+        pha
+        lda     0,x
+        plx
+        jmp     sp_free
 
 ; FRESTK, FRMSTK, GETSTK — FRESTR, FRMSTR and GETSTR, but the temporary
 ; stays till fr_late frees it, once its text has been read: a free may
@@ -920,25 +996,19 @@ GETSTK:
         stz     VALTYP
         tay                     ; (Z: a null string)
         rts
-; fr_late — FRESTK's temporary freed now (FRETMP). A, X, Y, INDEX and the
-; flags kept.
+; fr_late — FRESTK's temporary freed now, if it is the newest (FRETMS).
+; A, X, Y, INDEX and the flags kept.
 fr_late:
         php
         pha
         phx
         phy
-        lda     INDEX
-        pha
-        lda     INDEX+1
-        pha
         lda     fr_dsc
         ldy     fr_dsc+1
-        jsr     FRETMP
-        pla
-        sta     INDEX+1
-        pla
-        sta     INDEX
-        ply
+        jsr     FRETMS
+        bne     :+
+        jsr     tmp_free
+:       ply
         plx
         pla
         plp
@@ -1248,27 +1318,25 @@ STRING_FN:
 @make:  pla
 
 ; str_fill — a new string of A copies of X, made a temporary (PUTNEW):
-; CHR$, SPACE$ and STRING$ end here.
+; CHR$, SPACE$ and STRING$ end here. The string is in one page: one
+; lookup, one loop. DEST and INDEX are kept.
 str_fill:
         phx
-        jsr     STRSPA
-        sta     mv_cnt
-        stz     mv_cnt+1
-        lda     DEST+1          ; DEST kept, as it was before the fill
-        pha                     ; needed it
-        lda     DEST
-        pha
-        lda     FAC+1           ; DEST: the new string (a 64 KB address,
-        sta     DEST            ; which may cross a page)
+        jsr     STRSPA          ; A: the count; Y,X: its place
+        tay
+        beq     fl_none
         lda     FAC+2
-        sta     DEST+1
-        tsx
-        lda     $0103,x         ; the character
-        jsr     mv_fill         ; (text.s)
+        MAPW
+        sta     fl_st+2
+        ldx     FAC+1           ; less 1 (2 at least: past its header)
+        dex
+        stx     fl_st+1
         pla
-        sta     DEST
-        pla
-        sta     DEST+1
+fl_st:  sta     $FFFF,y         ; (patched: the string, less 1)
+        dey
+        bne     fl_st
+        jmp     PUTNEW
+fl_none:
         pla
         jmp     PUTNEW
 
