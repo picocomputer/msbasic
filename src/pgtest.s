@@ -186,3 +186,23 @@ pgt_end:
         sta     pg_hi
         stz     pgt_lo
         rts
+
+; pgt_vchk — eval.s FRM_VARIABLE reads a value in LOWTR+1, taken as
+; lowtr_pg's frame: if it is not, BASIC says so and ends (as pg_stuck).
+; A, X and Y kept.
+pgt_vchk:
+        pha
+        phx
+        ldx     lowtr_pg
+        lda     PG2FR,x
+        cmp     LOWTR+1
+        bne     @bad
+        plx
+        pla
+        rts
+@bad:   jsr     CRDONZ
+        lda     #<@msg
+        ldy     #>@msg
+        jsr     STROUT
+        jmp     fatal_end
+@msg:   .byte   "Internal error: value frame", 0
