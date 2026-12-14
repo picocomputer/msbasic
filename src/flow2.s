@@ -259,15 +259,27 @@ POP:
         jsr     ev_ret          ; (before the TXS: it may push nothing
 :       txs                     ; over the frames above the stack's top)
                                 ; on into RETURN
+; The rest of the GOSUB statement is passed over by a scan from the
+; frame's place (dn_scan, DATAN's), and scn_go puts the cursor at its
+; end: one lookup at most, none when the place is on TXTPG's page.
 RETURN:
         pla
         pla
         sta     CURLIN
         pla
         sta     CURLIN+1
+        ply                     ; the place: Y in page SCNPG
         pla
-        ply
-        jsr     txt_set
+        sta     SCNPG
+        cmp     TXTPG
+        bne     @pg
+        lda     TXTPTR+1        ; on the cursor's page: its frame
+@scn:   sta     SCN+1
+        ldx     #':'
+        jsr     dn_scan
+        jmp     scn_go
+@pg:    MAPR                    ; (Y kept)
+        bra     @scn
 
 ; ----------------------------------------------------------------------------
 ; "DATA" STATEMENT
