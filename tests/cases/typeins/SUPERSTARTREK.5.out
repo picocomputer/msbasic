@@ -313,3 +313,105 @@ THE END OF YOUR MISSION.
 THE FEDERATION IS IN NEED OF A NEW STARSHIP COMMANDER
 FOR A SIMILAR MISSION -- IF THERE IS A VOLUNTEER,
 LET HIM STEP FORWARD AND ENTER 'AYE'? Ok
+9030 IF Z5<=4 THEN ON Z4 GOTO 9040,9050,9060,9070,9080,9090,9100,9110
+9035 GOTO 9120
+9040 G2$="ANTARES":GOTO 9210
+Ok
+
+
+
+
+
+
+
+
+
+
+
+                                    ,------*------,
+                    ,-------------   '---  ------'
+                     '-------- --'      / /
+                         ,---' '-------/ /--,
+                          '----------------'
+
+                    THE USS ENTERPRISE --- NCC-1701
+
+
+
+
+
+YOUR ORDERS ARE AS FOLLOWS:
+     DESTROY THE 15 KLINGON WARSHIPS WHICH HAVE INVADED
+   THE GALAXY BEFORE THEY CAN ATTACK FEDERATION HEADQUARTERS
+   ON STARDATE 2531   THIS GIVES YOU 31 DAYS.  THERE ARE 
+   7 STARBASES IN THE GALAXY FOR RESUPPLYING YOUR SHIP
+
+
+YOUR MISSION BEGINS WITH YOUR STARSHIP LOCATED
+IN THE GALACTIC QUADRANT, 'CAPELLA IV'.
+
+---------------------------------
+                                        STARDATE           2500 
+          *                             CONDITION          GREEN
+                                        QUADRANT           3 , 8 
+                                        SECTOR             7 , 7 
+                                        PHOTON TORPEDOES   10 
+                                        TOTAL ENERGY       3000 
+          *              <*>            SHIELDS            0 
+              *                         KLINGONS REMAINING 15 
+---------------------------------
+COMMAND? ---------------------------------
+                                        STARDATE           2500 
+          *                             CONDITION          GREEN
+                                        QUADRANT           3 , 8 
+                                        SECTOR             7 , 7 
+                                        PHOTON TORPEDOES   10 
+                                        TOTAL ENERGY       3000 
+          *              <*>            SHIELDS            0 
+              *                         KLINGONS REMAINING 15 
+---------------------------------
+COMMAND? COMPUTER ACTIVE AND AWAITING COMMAND? 
+                        THE GALAXY
+       1     2     3     4     5     6     7     8
+     ----- ----- ----- ----- ----- ----- ----- -----
+ 1        ANTARES                  SIRIUS
+     ----- ----- ----- ----- ----- ----- ----- -----
+ 2         RIGEL                   DENEB
+     ----- ----- ----- ----- ----- ----- ----- -----
+ 3        PROCYON                 CAPELLA
+     ----- ----- ----- ----- ----- ----- ----- -----
+ 4          VEGA                 BETELGEUSE
+     ----- ----- ----- ----- ----- ----- ----- -----
+ 5        CANOPUS                ALDEBARAN
+     ----- ----- ----- ----- ----- ----- ----- -----
+ 6         ALTAIR                 REGULUS
+     ----- ----- ----- ----- ----- ----- ----- -----
+ 7      SAGITTARIUS               ARCTURUS
+     ----- ----- ----- ----- ----- ----- ----- -----
+ 8         POLLUX                  SPICA
+     ----- ----- ----- ----- ----- ----- ----- -----
+
+COMMAND? COURSE (0-9)? WARP FACTOR (0-8)? DAMAGE CONTROL REPORT:  DAMAGE CONTROL DAMAGED
+
+LT. UHURA REPORTS MESSAGE FROM STARFLEET COMMAND:
+  'PERMISSION TO ATTEMPT CROSSING OF GALACTIC PERIMETER
+  IS HEREBY *DENIED*.  SHUT DOWN YOUR ENGINES.'
+CHIEF ENGINEER SCOTT REPORTS  'WARP ENGINES SHUT DOWN
+  AT SECTOR 7 , 8 OF QUADRANT 3 , 8 .'
+---------------------------------
+                                        STARDATE           2501 
+          *                             CONDITION          GREEN
+                                        QUADRANT           3 , 8 
+                                        SECTOR             7 , 8 
+                                        PHOTON TORPEDOES   10 
+                                        TOTAL ENERGY       2982 
+          *                  <*>        SHIELDS            0 
+              *                         KLINGONS REMAINING 15 
+---------------------------------
+COMMAND? THERE WERE 15 KLINGON BATTLE CRUISERS LEFT AT
+THE END OF YOUR MISSION.
+
+
+THE FEDERATION IS IN NEED OF A NEW STARSHIP COMMANDER
+FOR A SIMILAR MISSION -- IF THERE IS A VOLUNTEER,
+LET HIM STEP FORWARD AND ENTER 'AYE'? Ok
