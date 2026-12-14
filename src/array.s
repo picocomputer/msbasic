@@ -165,14 +165,13 @@ CINT_FN:
 ; ----------------------------------------------------------------------------
 ; Dialect 5: the name is read where it is in the text (var.s name_scan),
 ; and the subscripts move TXTPTR on (and their own names change VARNAM):
-; the array is looked for first. Over each subscript
-; a 64 KB place is kept, in VARNAM's place on the stack: its entry
-; (LOWTR's low byte, lowtr_pg) when it is found (bit 7 of var_end set,
-; which is never past 43 otherwise), looked up again after, else
-; nam_at, the name's place in the text (nam_where), from which it is
-; copied to NAMBUF (nam_copy) to look again, and to make it. So the stack holds no more
-; than before. A subscript may make an array, which goes at the end:
-; none moves.
+; the array is looked for first. Over each subscript a 64 KB place is
+; kept, in VARNAM's place on the stack: its entry (LOWTR's low byte,
+; lowtr_pg) when it is found (bit 7 of var_end set, which is never past
+; 43 otherwise), looked up again after, else nam_at, the name's place in
+; the text (nam_where), from which it is copied to NAMBUF (nam_copy) to
+; look again, and to make it. So the stack holds no more than before. A
+; subscript may make an array, which goes at the end: none moves.
 ARRAY:
         lda     DIMFLG
         ora     VALTYP+1

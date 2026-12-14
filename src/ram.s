@@ -751,9 +751,9 @@ dd_n:           .res 1  ; double.s's
 buf_clr_end:
 .if DIALECT = 5
 ; The name PTRGET (var.s) has read: VARNAM (zero page) points 1 byte
-; before its NAMPFX, in the text (CHRGET's frame) or at NAMBUF (below), so
-; the name is at (VARNAM),3 as an entry's is at (entry),3. var_key: its type and length, as an entry keeps them;
-; var_end: 3 + its length (the value's offset in an entry); var_kind:
+; before its NAMPFX, in the text (CHRGET's frame) or at NAMBUF (below),
+; so the name is at (VARNAM),3 as an entry's is at (entry),3. var_key:
+; its type and length, as an entry keeps them; var_end: 3 + its length (the value's offset in an entry); var_kind:
 ; what PTRGET looks for, ORed into the first letter: 0 a variable, $20
 ; an array, $80 an FN name.
 var_key:        .res 1
