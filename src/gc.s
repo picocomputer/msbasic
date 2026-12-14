@@ -59,7 +59,8 @@ fre_sum:
         sta     sp_seen
         ldy     #0
         ldx     sp_lo
-fre_sum_p:     tya
+fre_sum_p:
+        tya
         clc
         adc     SPFREE,x
         tay
@@ -112,7 +113,8 @@ gs_slow:
         bcs     gs_slow_ret
         ldx     #ERR_STRSPACE
         jmp     ERROR
-gs_slow_ret:   jmp     gs_ret
+gs_slow_ret:
+        jmp     gs_ret
 
 ; gs_place — sp_len bytes taken in the highest page with room (gs_seek),
 ; or in a new page below the lowest, when the regions leave a free page.
@@ -134,11 +136,14 @@ gs_place:
         jsr     sp_freed
         sec
         rts
-gs_place_take:  lda     SPFREE,y
+gs_place_take:
+        lda     SPFREE,y
         sbc     sp_len          ; (C=1)
         sta     SPFREE,y
-gs_place_rts:   rts                     ; (C=1 after the take: SPFREE was >= it)
-gs_place_none:  clc
+gs_place_rts:
+        rts                     ; (C=1 after the take: SPFREE was >= it)
+gs_place_none:
+        clc
         rts
 
 ; gs_seek — the highest string page with sp_len bytes free: above the
@@ -164,7 +169,8 @@ gs_seek:
         txa
         tay
         rts
-gs_seek_hint:  ldy     sp_hint
+gs_seek_hint:
+        ldy     sp_hint
         lda     SPFREE,y
         cmp     sp_len
         bcs     gs_seek_rts
@@ -186,7 +192,8 @@ gs_seek_hint:  ldy     sp_hint
         stx     sp_hint
         txa
         tay
-gs_seek_rts:   rts
+gs_seek_rts:
+        rts
 
 ; sp_scan — pages X down to sp_stop (at least 2): the first with sp_len
 ; bytes free. A group of 16 pages, all in the range, whose bound (SPG)
@@ -197,7 +204,8 @@ gs_seek_rts:   rts
 sp_scan:
         phy
         stz     sp_seen
-sp_scan_loop:  cpx     sp_stop
+sp_scan_loop:
+        cpx     sp_stop
         bcc     sp_scan_none
         txa
         and     #$0F
@@ -222,8 +230,10 @@ sp_scan_loop:  cpx     sp_stop
         sbc     #16
         tax
         bra     sp_scan_loop
-sp_scan_group: stz     sp_gmax         ; page by page, its most kept
-sp_scan_gp:    lda     SPFREE,x
+sp_scan_group:
+        stz     sp_gmax         ; page by page, its most kept
+sp_scan_gp:
+        lda     SPFREE,x
         cmp     sp_len
         bcs     sp_scan_found
         jsr     sp_scan_see
@@ -238,16 +248,20 @@ sp_scan_gp:    lda     SPFREE,x
         lda     sp_gmax         ; the group's true bound
         sta     SPG,y
         bra     sp_scan_loop
-sp_scan_page:  lda     SPFREE,x
+sp_scan_page:
+        lda     SPFREE,x
         cmp     sp_len
         bcs     sp_scan_found
         jsr     sp_scan_see
         dex
         bra     sp_scan_loop
-sp_scan_none:  clc
-sp_scan_found: ply
+sp_scan_none:
+        clc
+sp_scan_found:
+        ply
         rts
-sp_scan_see:   cmp     sp_seen         ; A kept
+sp_scan_see:
+        cmp     sp_seen         ; A kept
         bcc     :+
         sta     sp_seen
 :       rts
@@ -275,18 +289,21 @@ GARBAG:
 .endif
         ldx     pg_lo           ; the clock's frames free to take: not
         ldy     #0              ; PIN0, not lent
-garbag_cnt:   cpx     PIN0
+garbag_cnt:
+        cpx     PIN0
         beq     garbag_nx
         lda     FR2PG,x
         cmp     #1
         beq     garbag_nx
         iny
-garbag_nx:    inx
+garbag_nx:
+        inx
         cpx     pg_hi
         bne     garbag_cnt
         cpy     #3
         bcs     :+
-garbag_rts:   rts
+garbag_rts:
+        rts
 :       sty     gc_f
         ldx     #1              ; the walk's bytes kept
 :       lda     INDEX,x
@@ -305,11 +322,13 @@ garbag_rts:   rts
         sta     gc_old
         jsr     pg_borrow       ; T: one byte for each page
         ldx     #gc_tn - gc_tp - 2
-garbag_pt:    ldy     gc_tp,x         ; T's frame into every instruction that
+garbag_pt:
+        ldy     gc_tp,x         ; T's frame into every instruction that
         sty     garbag_st+1           ; reads or writes it
         ldy     gc_tp+1,x
         sty     garbag_st+2
-garbag_st:    sta     $FFFF
+garbag_st:
+        sta     $FFFF
         dex
         dex
         bpl     garbag_pt
@@ -336,7 +355,8 @@ gc_ta = * - 1
         lda     gc_cnt
         ora     gc_cnt+1
         beq     garbag_avg
-garbag_div:   lda     gc_byt
+garbag_div:
+        lda     gc_byt
         sec
         sbc     gc_cnt
         tax
@@ -347,14 +367,17 @@ garbag_div:   lda     gc_byt
         stx     gc_byt
         inc     gc_slk
         bra     garbag_div
-garbag_rem:   lda     gc_byt
+garbag_rem:
+        lda     gc_byt
         ora     gc_byt+1
         beq     garbag_avg
         inc     gc_slk
-garbag_avg:   stz     gc_bl           ; 0 always fits (no live bytes)
+garbag_avg:
+        stz     gc_bl           ; 0 always fits (no live bytes)
         lda     #254            ; (a page counted 255 is never emptied)
         sta     gc_bh
-garbag_bs:    lda     gc_bl
+garbag_bs:
+        lda     gc_bl
         cmp     gc_bh
         bcs     garbag_bsd
         sec                     ; the middle, rounded up
@@ -369,7 +392,8 @@ garbag_bs:    lda     gc_bl
 :       dec     a
         sta     gc_bh
         bra     garbag_bs
-garbag_bsd:   sta     gc_th
+garbag_bsd:
+        sta     gc_th
 
         ; Pages one above gc_th tie: as many of them as still fit go too,
         ; the lowest first (with every page alike, gc_th alone would
@@ -388,7 +412,8 @@ garbag_bsd:   sta     gc_th
         lda     #0
 :       sta     gc_w
         ldx     gc_old
-garbag_tp:    cpx     #$FF
+garbag_tp:
+        cpx     #$FF
         beq     garbag_td
         lda     $FF00,x
 gc_t18 = * - 1
@@ -415,7 +440,8 @@ gc_t18 = * - 1
         bcc     garbag_td
         stz     $FF00,x         ; yes: it goes (T 0)
 gc_t19 = * - 1
-garbag_tn:    inx
+garbag_tn:
+        inx
         bra     garbag_tp
 garbag_td:
 
@@ -423,27 +449,33 @@ garbag_td:
         ; (it has garbage: F and its live bytes come short of its top).
         stz     gc_ns
         ldx     gc_old
-garbag_rc:    lda     $FF00,x
+garbag_rc:
+        lda     $FF00,x
 gc_t1 = * - 1
         cpx     #$FF
         beq     garbag_kp
         cmp     gc_th
         beq     garbag_ev
         bcs     garbag_kp
-garbag_ev:    lda     #0
+garbag_ev:
+        lda     #0
         bra     garbag_sto
-garbag_kp:    clc
+garbag_kp:
+        clc
         adc     SPFREE,x
         bcs     garbag_k1             ; 256 or more: no garbage
         cpx     #$FF
         bne     garbag_sq
         cmp     #<MEMSIZ
         bcs     garbag_k1
-garbag_sq:    inc     gc_ns
+garbag_sq:
+        inc     gc_ns
         lda     #2
         bra     garbag_sto
-garbag_k1:    lda     #1
-garbag_sto:   sta     $FF00,x
+garbag_k1:
+        lda     #1
+garbag_sto:
+        sta     $FF00,x
 gc_t2 = * - 1
         inx
         bne     garbag_rc
@@ -533,27 +565,32 @@ gc_fits:
         dex
         bpl     :-
         ldx     gc_old
-gc_fits_p:     lda     $FF00,x
+gc_fits_p:
+        lda     $FF00,x
 gc_t5 = * - 1
         cpx     #$FF
         beq     gc_fits_top
         cmp     gc_th
         beq     gc_fits_ev
         bcs     gc_fits_keep
-gc_fits_ev:    clc                     ; to move
+gc_fits_ev:
+        clc                     ; to move
         adc     gc_nd
         sta     gc_nd
         bcc     gc_fits_n
         inc     gc_nd+1
         bra     gc_fits_n
-gc_fits_keep:  eor     #$FF            ; 256 less it (it is 1 or more here)
+gc_fits_keep:
+        eor     #$FF            ; 256 less it (it is 1 or more here)
         inc     a
         bra     gc_fits_sl
-gc_fits_top:   eor     #$FF            ; page $FF: $FC less it, or none
+gc_fits_top:
+        eor     #$FF            ; page $FF: $FC less it, or none
         sec
         sbc     #255 - <MEMSIZ
         bcc     gc_fits_n
-gc_fits_sl:    sec
+gc_fits_sl:
+        sec
         sbc     gc_slk
         bcc     gc_fits_n
         clc
@@ -561,7 +598,8 @@ gc_fits_sl:    sec
         sta     gc_rm
         bcc     gc_fits_n
         inc     gc_rm+1
-gc_fits_n:     inx
+gc_fits_n:
+        inx
         bne     gc_fits_p
         lda     gc_rm
         cmp     gc_nd
@@ -575,7 +613,8 @@ gc_fits_n:     inx
 ; a slot: 32 bytes of bits, one for each live byte (bit n of byte b is
 ; byte 8b+n), then 32 counts, the live bytes above each 8.
 gc_win:
-gc_win_fh:    lda     $FF00,x
+gc_win_fh:
+        lda     $FF00,x
 gc_t6 = * - 1
         cmp     #2
         beq     gc_win_fnd
@@ -583,7 +622,8 @@ gc_t6 = * - 1
         beq     gc_win_done
         dex
         bra     gc_win_fh
-gc_win_fnd:   stx     gc_whi
+gc_win_fnd:
+        stx     gc_whi
         lda     gc_nk
         asl     a
         asl     a
@@ -595,14 +635,17 @@ gc_win_fnd:   stx     gc_whi
         inc     a
         cmp     gc_old
         bcs     :+
-gc_win_lo:    lda     gc_old
+gc_win_lo:
+        lda     gc_old
 :       sta     gc_wlo
         ldx     gc_nk           ; the maps cleared
-gc_win_mz:    lda     gc_mf-1,x
+gc_win_mz:
+        lda     gc_mf-1,x
         sta     gc_win_z+2
         ldy     #0
         tya
-gc_win_z:     sta     $FF00,y
+gc_win_z:
+        sta     $FF00,y
         iny
         bne     gc_win_z
         dex
@@ -611,7 +654,8 @@ gc_win_z:     sta     $FF00,y
         ldy     #>gc_mbit
         jsr     gc_walk
         ldx     gc_whi          ; b. each page slides
-gc_win_sl:    lda     $FF00,x
+gc_win_sl:
+        lda     $FF00,x
 gc_t7 = * - 1
         cmp     #2
         bne     :+
@@ -630,7 +674,8 @@ gc_t7 = * - 1
         beq     gc_win_done
         dex
         bra     gc_win
-gc_win_done:  ldx     gc_nk           ; the maps given back
+gc_win_done:
+        ldx     gc_nk           ; the maps given back
 :       lda     gc_mf-1,x
         phx
         jsr     pg_give
@@ -646,12 +691,14 @@ gc_win_done:  ldx     gc_nk           ; the maps given back
 gc_num:
         ldy     #$FF
         ldx     #$FF
-gc_num_nm:    lda     $FF00,x
+gc_num_nm:
+        lda     $FF00,x
 gc_t8 = * - 1
         bne     gc_num_kp
         stz     SPFREE,x
         bra     :+
-gc_num_kp:    tya
+gc_num_kp:
+        tya
         sta     $FF00,x
 gc_t9 = * - 1
         dey
@@ -674,7 +721,8 @@ gc_t9 = * - 1
         ; (nothing is copied: a frame keeps its RAM).
         ldy     gc_old
         ldx     gc_old
-gc_num_em:    lda     $FF00,x
+gc_num_em:
+        lda     $FF00,x
 gc_t10 = * - 1
         bne     :+
         tya
@@ -684,7 +732,8 @@ gc_t11 = * - 1
 :       inx
         bne     gc_num_em
         ldx     gc_old
-gc_num_sw:    txa
+gc_num_sw:
+        txa
         cmp     $FF00,x
 gc_t12 = * - 1
         beq     :+
@@ -734,7 +783,8 @@ sp_spg:
         dex
         bpl     :-
         ldx     sp_lo
-sp_spg_p:     txa
+sp_spg_p:
+        txa
         lsr     a
         lsr     a
         lsr     a
@@ -795,8 +845,10 @@ gc_t14 = * - 1
         plx
         sec
         rts
-gc_slot_no1:   plx
-gc_slot_no:    clc
+gc_slot_no1:
+        plx
+gc_slot_no:
+        clc
         rts
 
 ; gc_mbit — the squeeze's mark (dsc_fn): a string in a page of the
@@ -845,7 +897,8 @@ gc_slide:
 :       sta     gc_d
         stz     gc_w
         ldx     #31
-gc_slide_c:     lda     gc_w
+gc_slide_c:
+        lda     gc_w
 gc_c1:  sta     $FFFF,x
 gc_b4:  lda     $FFFF,x
         beq     gc_slide_nc
@@ -856,7 +909,8 @@ gc_b4:  lda     $FFFF,x
         asl     a
         ora     #7
         sta     gc_x            ; the byte of bit 7
-gc_slide_bit:   asl     gc_bm
+gc_slide_bit:
+        asl     gc_bm
         bcc     gc_slide_nb
         ldy     gc_x
 gc_s1:  lda     $FF00,y
@@ -864,10 +918,12 @@ gc_s1:  lda     $FF00,y
         ldy     gc_d
 gc_s2:  sta     $FF00,y
         inc     gc_w
-gc_slide_nb:    dec     gc_x
+gc_slide_nb:
+        dec     gc_x
         lda     gc_bm
         bne     gc_slide_bit
-gc_slide_nc:    dex
+gc_slide_nc:
+        dex
         bpl     gc_slide_c
         lda     gc_d
         ldx     gc_p
@@ -895,7 +951,8 @@ gc_b5:  lda     $FFFF,x
         and     gc_ge,y
         sta     gc_bm
 gc_c2:  lda     $FFFF,x
-gc_fix_pc:    asl     gc_bm
+gc_fix_pc:
+        asl     gc_bm
         adc     #0
         ldy     gc_bm
         bne     gc_fix_pc
@@ -910,7 +967,8 @@ gc_fix_pc:    asl     gc_bm
         ldy     gc_y
         dey
         jsr     gc_put
-gc_fix_rts:   jmp     CHECK_BUMP
+gc_fix_rts:
+        jmp     CHECK_BUMP
 
 ; gc_put — A to the descriptor's byte Y, in the walk's page (gc_pg),
 ; looked up again to be written (other pages may have been looked up
@@ -976,9 +1034,12 @@ gc_t15 = * - 1
         sta     gc_move_to+2
         sta     PIN2
         ldy     gc_len
-gc_move_cp:    dey
-gc_move_fr:    lda     $FFFF,y
-gc_move_to:    sta     $FFFF,y
+gc_move_cp:
+        dey
+gc_move_fr:
+        lda     $FFFF,y
+gc_move_to:
+        sta     $FFFF,y
         tya
         bne     gc_move_cp
         stz     PIN1
@@ -999,26 +1060,32 @@ gc_swap:
         stx     gc_p
         sty     gc_q
         ldx     #5
-gc_swap_t:     lda     gc_tabs,x
+gc_swap_t:
+        lda     gc_tabs,x
         sta     gc_swap_l1+2
         sta     gc_swap_l2+2
         sta     gc_swap_s1+2
         sta     gc_swap_s2+2
         phx
         ldx     gc_p
-gc_swap_l1:    lda     $FF00,x
+gc_swap_l1:
+        lda     $FF00,x
         pha
-gc_swap_l2:    lda     $FF00,y
-gc_swap_s1:    sta     $FF00,x
+gc_swap_l2:
+        lda     $FF00,y
+gc_swap_s1:
+        sta     $FF00,x
         pla
-gc_swap_s2:    sta     $FF00,y
+gc_swap_s2:
+        sta     $FF00,y
         plx
         dex
         bpl     gc_swap_t
         ldx     gc_q
         jsr     gc_swap_fr
         ldx     gc_p
-gc_swap_fr:    ldy     PG2FR,x
+gc_swap_fr:
+        ldy     PG2FR,x
         beq     :+
         txa
         sta     FR2PG,y
