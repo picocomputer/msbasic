@@ -495,9 +495,8 @@ subroutine that takes longer than `n` leaves no time for the rest of
 the program, as in GW-BASIC. Events that come while one waits are one
 event. In a line typed at the prompt no event runs and none is
 remembered, but the count goes on; `CONT` goes on with the timer as it
-was. `RUN`, `CLEAR`, `NEW`, `LOAD`, `MERGE`, `DELETE`, `CHAIN`,
-entering a program line and a reset (see Editor) turn the timer off and
-forget its line. `RETURN line` works from the event's subroutine too.
+was. `RUN`, `CLEAR`, `NEW`, `LOAD`, `MERGE`, `DELETE`, `CHAIN` and
+entering a program line turn the timer off and forget its line. `RETURN line` works from the event's subroutine too.
 
 Nothing is checked while the timer is off. While it is on or stopped,
 BASIC reads the clock before each statement, which takes about 25
@@ -950,6 +949,6 @@ end of the file: reading stops there and anything after it is ignored.
    the words (GW-BASIC 3.23 takes only one in `GO SUB`). Dialect 5 keeps
    them as `GOTO` and `GOSUB`, as GW-BASIC does.
  - `RND` is seeded with hardware entropy once, at start-up, so it produces a different sequence on each boot without needing a manual seed; nothing sets it back after that (not `RUN`, `CLEAR`, `NEW`, `LOAD` or a typed line). `RND(-n)` and `RANDOMIZE n` start a repeatable sequence.
- - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Typing `RESET` at the monitor prompt loads the dialect that was running again, as `NEW DIALECT` would: the program and its variables are gone. (For now BASIC then stops with "Device Unavailable": its working memory, `SAVE:basic.tmp`, is on `SAVE:`, which the OS mounts only when a program is launched, not on a reset.)
+ - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Typing `RESET` at the monitor prompt ends BASIC, with no message, and leaves you at the monitor: BASIC's working memory, `SAVE:basic.tmp`, is on `SAVE:`, which the OS mounts only when a program is launched, not on a reset. The program and its variables are gone; launch BASIC again to go on.
  - BASIC keeps a working file, `SAVE:basic.tmp`, open while it runs, 64 KB, hidden and system so that `FILES` and `KILL` pass it by. It is BASIC's working memory: the program, its variables, its arrays, its strings and the random files' record buffers are there, in 256-byte pages, and the pages in use are kept in the 6502's free RAM. So a program has nearly 64 KB (`FRE(0)` is 64764 at the start in dialect 4, 64508 in dialect 5), whatever the size of the dialect. Without the file BASIC can't run: when it can't be made, or reading or writing it fails, BASIC prints why and exits.
 

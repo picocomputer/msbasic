@@ -6,12 +6,13 @@ COLD_START:
         ; The loader jumps here, the first byte of the image, whenever
         ; this dialect starts, with A = why (SYS_MODE_*, system.inc) and
         ; X = the program file's fd for SYS_MODE_LOAD and SYS_MODE_RUN.
-        ; First, a reset loads this dialect again (header.s
-        ; reset_reload): till now it ran the boot code at $0200, which
-        ; INBUF and the tables are about to overwrite.
-        ldy #<reset_reload
+        ; First, a reset ends BASIC (header.s reset_exit): the OS
+        ; mounts SAVE:, and so the working memory, only when a program
+        ; is launched. Till now a reset ran the boot code at $0200,
+        ; which INBUF and the tables are about to overwrite.
+        ldy #<reset_exit
         sty $FFFC
-        ldy #>reset_reload
+        ldy #>reset_exit
         sty $FFFD
         sta init_mode
         stx init_fd
@@ -87,7 +88,7 @@ COLD_START:
         ; Seed RND from the OS (RIA_ATTR_LRAND, 31 random bits), so a
         ; program that never seeds does not repeat (rnd.s). This is the
         ; only seeding: nothing sets RND back after start-up (decision
-        ; "RND seeding is once, at start-up"); a reset starts again.
+        ; "RND seeding is once, at start-up").
         lda #RIA_ATTR_LRAND
         sta RIA_A
         lda #RIA_OP_ATTR_GET

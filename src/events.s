@@ -20,8 +20,8 @@
 ; ends the stop if the event is still on (so a STOP in the subroutine
 ; lasts only to its RETURN, as in GW-BASIC).
 ; CLEARC (RUN, CLEAR, NEW, LOAD, a line typed, ...) turns every event
-; off and forgets its line (GW-BASIC's INITRP); a reset loads the dialect
-; again, with every event off. CONT keeps them.
+; off and forgets its line (GW-BASIC's INITRP); a reset ends BASIC.
+; CONT keeps them.
 ;
 ; The check costs nothing while no event is on: NEWSTT calls ISCNTC
 ; through ev_jsr (flow1.s), and ev_patch points that call at ev_hook only

@@ -177,8 +177,8 @@ ria_init_io:
         ; while chrout_vec points at it.)
         jsr chrout_vec_reset
         ; Dialect 4 reads typed letters as upper case, as the old
-        ; machines did; dialect 5 takes them as typed. A reset of the
-        ; 6502 clears the setting, so set it on every start.
+        ; machines did; dialect 5 takes them as typed. Set it on every
+        ; start: the other dialect may have changed it.
 .if DIALECT = 4
         ldx #$01
 .else

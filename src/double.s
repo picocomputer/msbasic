@@ -321,7 +321,7 @@ o1_len: sta     fp_l
 @rts:   rts
 ; o1_cur (ram.s): the size the code below is patched for; 0, which
 ; no size is, until the first o1_len patches it (it is assembled for a
-; double). Cleared at every start (a reset loads the dialect again).
+; double). Cleared at every start (each load of the dialect).
 ; The patched bytes, low and high halves of their addresses, and their
 ; values for each size: a double's (as assembled), then a single's.
 .define O1_P P_ror+1, P_nl+1, P_nb+1, P_as+1, P_ss+1, P_mb+1, P_mb+2, P_dl+1, P_dl+2, P_dsh+1, P_dsh+2

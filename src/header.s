@@ -13,37 +13,6 @@
 MEMTOP  := * - 1
 
 ; ------------------------------------------------------------
-; reset_reload — a reset of the 6502 comes here (COLD_START sets $FFFC
-; to it first thing). The running dialect is loaded again, as NEW
-; DIALECT of itself would: BASIC starts afresh, the banner printed and
-; the program gone (owner decision: a reset reloads). The reset has
-; closed every fd; the new start opens what it needs. When the loader
-; can't load it (it returns only before it has changed anything), BASIC
-; ends with the OS's error (fatal_os).
-; ------------------------------------------------------------
-reset_reload:
-        ldx #STACK_TOP
-        txs
-        cld
-        ldx #1                    ; RIA_ERRNO in cc65's numbers, for
-        lda #RIA_ATTR_ERRNO_OPT   ; fatal_os's table
-        jsr ria_attr_set
-        lda #SYS_MODE_NEW
-        pha
-        pha                       ; (any fd)
-        lda #<dialect_self
-        ldx #>dialect_self
-        jsr SYS_LOAD
-        lda RIA_ERRNO             ; it could not be loaded: keep why,
-        ldy RIA_ERRNO+1           ; open the console to say it
-        phy
-        pha
-        jsr ria_init_io
-        pla
-        ply
-        jmp fatal_errno
-
-; ------------------------------------------------------------
 ; swap_open — open BASIC's working memory, SAVE:basic.tmp, as swap_fd:
 ; made when it is not there, exactly 64 KB, and hidden and system, so
 ; FILES and KILL pass it by (file.s FA_HIDSYS). A file of another length
@@ -128,7 +97,7 @@ swap_name_end:
 ; fatal_os — the OS call that just failed ends BASIC; fatal_errno — the
 ; same for the errno in A (low) and Y (high). Used only where BASIC
 ; can't go on: no working memory (swap_open, or a read, write or seek
-; of it that fails: paging.s) and a reset that can't load the dialect.
+; of it that fails: paging.s).
 ; The error is printed as an error is, its words from the one errno
 ; table (file.s errno_num), straight from the code, then
 ; BASIC exits to the OS with exit code 1 (RIA_OP_EXIT), which does not
@@ -148,8 +117,11 @@ fatal_errno:
         jsr err_words
 fatal_end:                        ; (paging.s pg_stuck too)
         jsr CRDO
+reset_exit:                       ; a reset comes here (init.s): with no
+                                  ; SAVE: after it, BASIC can't go on
         lda #1
         sta RIA_A
+        stz RIA_X                 ; (X is the code's high byte)
         lda #RIA_OP_EXIT
         sta RIA_OP
 :       bra :-                    ; the RIA stops the 6502 here

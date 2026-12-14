@@ -333,7 +333,7 @@ for_first:      .res    1       ; bit 7 clear while NEXT runs as FOR's
 dd_e:           .res    2
 dd_top:         .res    1
 ; o1_cur: the size double.s's self-modifying arithmetic is patched for
-; now (o1_len). 0 at every start (a reset loads the dialect again),
+; now (o1_len). 0 at every start (each load of the dialect),
 ; which is no size, so the first o1_len patches the code.
 o1_cur:         .res    1
 .else

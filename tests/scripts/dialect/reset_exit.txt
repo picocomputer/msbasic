@@ -1,0 +1,19 @@
+# A reset of the 6502 (the monitor's RESET; sys stop, sys run) ends BASIC
+# (header.s reset_exit), here 4S after a switch from 5S, landing while a
+# program runs. The OS mounts SAVE:, and so BASIC's working memory, only
+# when a program is launched, not on a reset, so BASIC can't go on: it
+# exits with code 1 and prints nothing, and the user is back at the
+# monitor.
+wait "Ok\r\n"
+type "NEW DIALECT 4S\r"
+wait "BYTES FREE\r\n"
+wait "OK\r\n"
+type "10 GOTO 10\r"
+type "RUN\r"
+run 2
+discard
+sys stop
+sys run
+wait exit
+expect exit 1
+expect-not "ERROR"

@@ -50,7 +50,7 @@
 ; dialect_load_line (dialect.s: another dialect is Bad file mode),
 ; lsav_load_chrin at the file's end (loadsave.s: on to chn_ret) and
 ; lsav_panic (loadsave.s: an error drops the kept variables and
-; strings); a reset loads the dialect again, which clears it.
+; strings); each load of the dialect clears it.
 lsav_chain:     .byte   0       ; not 0 while a CHAIN reads its file;
                                 ; bit 7: CHAIN MERGE
 chn_line:       .word   0       ; the line to start at; 0: the first
