@@ -27,7 +27,9 @@
 ;        it dies with no slide. Its F is then in the lock (lk_pg, lk_f).
 ;        At most SP_LOCKS pages are locked (defines.s); a temporary made
 ;        when every lock is taken is not locked. A lock goes when its
-;        temporary dies or a variable takes it over (sp_unlock).
+;        temporary dies or a variable takes it over (sp_unlock), and
+;        every lock goes when a new string finds no other page with
+;        room and no free page, and before a merge (sp_unlock_all).
 ;
 ; A new string (GETSPA, string.s) goes in the highest page with room for
 ; it. If none has room, string space grows down a page into the free
@@ -146,6 +148,9 @@ gs_slow:
         lda     #255
 :       sta     sp_len
         jsr     gs_place
+        bcs     gs_slow_put
+        jsr     sp_unlock_all   ; no other page: the locked ones take
+        jsr     gs_place        ; it too (their temporaries may slide)
         bcs     gs_slow_put
         lda     sp_l            ; (the merge uses them)
         pha
@@ -425,6 +430,20 @@ sp_unlock_x:
 sp_unlock_rts:
         rts
 
+; sp_unlock_all — every lock goes (gs_slow, when no other page has room;
+; sp_merge). A, X and Y changed.
+sp_unlock_all:
+        ldx     #SP_LOCKS-1
+sp_unlock_a:
+        ldy     lk_pg,x
+        beq     :+
+        stz     lk_pg,x
+        lda     lk_f,x
+        jsr     sp_freed
+:       dex
+        bpl     sp_unlock_a
+        rts
+
 ; sp_getf — page Y's F, a locked page's from its lock. Out: A = F (255:
 ; empty), X = the lock or $FF. Y kept.
 sp_getf:
@@ -472,6 +491,7 @@ sp_free:
         sta     sf_o
         cmp     sf_f
         beq     :+              ; the page's newest: nothing moves
+        bcc     sf_bad          ; below F: free already (never)
         jsr     sf_slide
 :       lda     sf_f            ; F + L + 2: 0 when it reaches 256
         sec
@@ -503,11 +523,18 @@ sf_done:
 .if PAGER_TEST
         jsr     pgt_spck
 .endif
-        ply
+sf_out: ply
         plx
         pla
 sf_rts0:
         rts
+sf_bad:
+.if PAGER_TEST
+        lda     #9              ; (the test build stops: pgt_sp_bad)
+        jmp     pgt_sp_bad
+.else
+        bra     sf_out          ; nothing is changed
+.endif
 
 ; sf_slide — sp_free's slide: the bytes [F, o) of page sf_p up by the
 ; size s (L + 2), from the top down (each goes up, so none is written
@@ -915,6 +942,7 @@ mg_rts: rts
         inc     pgt_mg+1
 :
 .endif
+        jsr     sp_unlock_all   ; every page may give and take
         lda     #0              ; every temporary's header, before any
         jsr     tmp_bp          ; string moves
         lda     sp_lo
