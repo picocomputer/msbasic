@@ -17,8 +17,21 @@ LINGET:
         stz     LINNUM+1
         sec
         rts
-:       ldy     #1              ; its 2 bytes, the next page's when
-        jsr     txt_pk          ; they cross (text.s)
+:       ldy     TXTPTR          ; its 2 bytes: on this page when
+        cpy     #$FE            ; LINCON is at $FD or lower (C=0)
+        bcs     @far
+        ldy     #1
+        lda     (TXTPTR),y
+        sta     LINNUM
+        iny
+        lda     (TXTPTR),y
+        sta     LINNUM+1
+        lda     TXTPTR          ; at the number's last byte, on this
+        adc     #2              ; page (C=0 from the CPY); CHRGET's inc
+        sta     TXTPTR          ; may step to the next
+        jmp     CHRGET
+@far:   ldy     #1              ; else the next page's (text.s)
+        jsr     txt_pk
         sta     LINNUM
         iny
         jsr     txt_pk
