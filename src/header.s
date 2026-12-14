@@ -125,8 +125,9 @@ swap_name_end:
 ; fatal_os — the OS call that just failed ends BASIC; fatal_errno — the
 ; same for the errno in A (low) and Y (high). Used only where BASIC
 ; can't go on: no working memory (swap_open, or a read, write or seek
-; of it that fails: paging.s) and a reset that can't load the dialect. The error is printed as an error is, its words from
-; the one errno table (file.s errno_num), straight from the code, then
+; of it that fails: paging.s) and a reset that can't load the dialect.
+; The error is printed as an error is, its words from the one errno
+; table (file.s errno_num), straight from the code, then
 ; BASIC exits to the OS with exit code 1 (RIA_OP_EXIT), which does not
 ; return.
 ; ------------------------------------------------------------
