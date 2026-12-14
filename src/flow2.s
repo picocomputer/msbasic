@@ -140,7 +140,9 @@ L27CF:
         cmp     #LINCON
         jne     RUNFILE         ; not a line number, so a file name
         jsr     timer_run       ; and CLEARC
-        bra     L27E9
+        jsr     CHRGOT
+        jsr     GOTO
+        jmp     NEWSTT
 
 ; ----------------------------------------------------------------------------
 ; "GOSUB" STATEMENT
@@ -180,10 +182,6 @@ GOSUB:
         lda     TXTPG
         sta     STACK+5,x
 :       jsr     GOTO_LINNUM
-        jmp     NEWSTT
-L27E9:
-        jsr     CHRGOT
-        jsr     GOTO
         jmp     NEWSTT
 
 ; ----------------------------------------------------------------------------
