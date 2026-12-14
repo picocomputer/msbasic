@@ -18,6 +18,8 @@
 ;            or the page was never written at all and reads as zeros (a
 ;            fresh page, PG_FRESH). A stale page in RAM is written out
 ;            when it leaves; a fresh one not in RAM is read as zeros.
+;            PG_JUNK: an empty string page (gc.s), neither written nor
+;            read nor zeroed, till MAPW makes it stale.
 ; Used and stale are kept by page, not by frame, so the lookups (MAPR and
 ; MAPW, macros.s) mark them with plain stores and keep X and Y.
 ;
