@@ -758,8 +758,9 @@ LINE:
 :       jmp     PUTSTR
 
 ; inbuf_str — the text in INBUF, to its 0, made a new string (STRLT2
-; copies a buffer's text into string space; Out of string space when it
-; does not fit): a temporary, its descriptor's address in FAC_LAST-1.
+; copies a buffer's text into string space; an error when it does not
+; fit, Out of memory while the collector is stubbed: string.s GARBAG):
+; a temporary, its descriptor's address in FAC_LAST-1.
 ; LINE INPUT's line, and INPUT #'s and LINE INPUT #'s string items.
 inbuf_str:
         stz     CHARAC
@@ -896,7 +897,8 @@ in_line:
 ; read into INBUF is still wanted (ram.s, INBUF's users). A
 ; number's text then takes no string space at all, and a string only
 ; its own length, when in_assign makes it: a string that does not fit
-; is "Out of string space" there, never a line cut short.
+; is an error there (Out of memory while the collector is stubbed:
+; string.s GARBAG), never a line cut short.
 ; ------------------------------------------------------------
 scratch_setup:
         stz     f_cnt

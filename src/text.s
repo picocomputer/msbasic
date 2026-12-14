@@ -439,8 +439,9 @@ mv_us:  sta     $FFFF,y                 ; (patched: the destination)
         bra     mv_uprt
 
 ; mv_down — the block of mv_cnt bytes at INDEX copied down to DEST, from
-; its bottom up; the two may overlap, DEST at or below INDEX. INDEX and
-; DEST end past the block and the copy. A, X and Y changed.
+; its bottom up, a byte at a time; the two may overlap, DEST at or below
+; INDEX. (With DEST above INDEX the first bytes repeat: MID$=, string.s.)
+; INDEX and DEST end past the block and the copy. A, X and Y changed.
 mv_down:
 mv_dnpt:
         lda     mv_cnt
