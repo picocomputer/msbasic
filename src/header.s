@@ -9,7 +9,7 @@
 ; Below this, back to the start of the image, is start-up code that is
 ; not needed once BASIC runs: the pager's frames take its pages then
 ; (paging.s init_done). The frames run from FRAMES (ram.s) up to the
-; last whole page below MEMTOP, the byte below here.
+; last whole page below here; MEMTOP is the byte just below here.
 MEMTOP  := * - 1
 
 ; ------------------------------------------------------------

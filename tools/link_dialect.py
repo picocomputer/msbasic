@@ -91,8 +91,8 @@ def main():
         raise SystemExit(f"{args.out}: the image (${start:04X}) is below "
                          f"the pager's frames (${frames:04X})")
     # The pager's frames (src/paging.s): whole pages from FRAMES up to the
-    # image while INIT runs, then up to HEADER (MEMTOP + 1), less any
-    # CACHE_FRAMES cap.
+    # image while INIT runs, then up to HEADER (MEMTOP + 1). A test build's
+    # CACHE_FRAMES cap is not counted here: such a build uses fewer.
     header = need(found, "MEMTOP", args.out) + 1
     print(f"{os.path.basename(args.out)}: ${start:04X}-${top - 1:04X}, "
           f"{size} bytes ({len(image) - 2} in the file); "
