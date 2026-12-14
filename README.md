@@ -496,7 +496,8 @@ the program, as in GW-BASIC. Events that come while one waits are one
 event. In a line typed at the prompt no event runs and none is
 remembered, but the count goes on; `CONT` goes on with the timer as it
 was. `RUN`, `CLEAR`, `NEW`, `LOAD`, `MERGE`, `DELETE`, `CHAIN` and
-entering a program line turn the timer off and forget its line. `RETURN line` works from the event's subroutine too.
+entering a program line turn the timer off and forget its line.
+`RETURN line` works from the event's subroutine too.
 
 Nothing is checked while the timer is off. While it is on or stopped,
 BASIC reads the clock before each statement, which takes about 25
