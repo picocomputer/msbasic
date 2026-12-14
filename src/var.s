@@ -81,13 +81,14 @@ DIM:
 ; page: the end's add carries when they are not (or the name is too
 ; long), and nam_slow reads it again, copied. The fast reader may have
 ; read past the frame's end by then (the next RAM page: plain reads,
-; thrown away); a garbage first letter only indexes DEFTBL. With TXTPTR
-; at a page's first byte VARNAM is in the RAM page below, which is
-; never read (the name is read from Y=1). The lookups that follow
-; (var_find, vs_place, ent_name, fn_cmp, ARRAY's find_array, ERASE,
-; COMMON's var_unlink) read VARNAM while TXTPTR is still on that page,
-; whose frame PIN0 holds; ARRAY copies the name (nam_copy) before its
-; subscripts move TXTPTR on.
+; thrown away; if they are all name characters Y wraps, and an end
+; below 4 goes to nam_cp too); a garbage first letter only indexes
+; DEFTBL. With TXTPTR at a page's first byte VARNAM is in the RAM page
+; below, which is never read (the name is read from Y=1). The lookups
+; that follow (var_find, vs_place, ent_name, fn_cmp, ARRAY's find_array,
+; ERASE, COMMON's var_unlink) read VARNAM while TXTPTR is still on that
+; page, whose frame PIN0 holds; ARRAY copies the name (nam_copy) before
+; its subscripts move TXTPTR on.
 ; ----------------------------------------------------------------------------
 name_scan:
         lda     TXTPTR
@@ -112,7 +113,9 @@ nam_rd: ldy     #3
         bcs     @ch
 @end:   cpy     #3+NAMLEN+1
         bcs     @long           ; too long, or read past the page
-        sty     var_end
+        cpy     #4              ; Y wrapped past 255: read on through a
+        bcc     @long           ; next frame of name characters, it may
+        sty     var_end         ; stop at NAMPFX, Y=1 (tests/pager/name_wrap)
         cmp     #'!'            ; a suffix: ! " # $ % less the quote
         bcc     @def
         cmp     #'%'+1
