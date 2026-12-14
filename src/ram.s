@@ -529,8 +529,8 @@ in_u_end        = chn_t+1
 
 ; KBUF: a typed line without a number, crunched, as it runs (program.s).
 ; The ":" where its first statement starts is at KBUF-1 ($0300); the
-; crunched line is from KBUF ($0301) on: at most 251 bytes, then its 0
-; and the two 0s after it (PARSE_INPUT_LINE), up to KBUF+252.
+; crunched line is from KBUF ($0301) on: at most 250 bytes, then its 0
+; (crunch_put) and the two 0s after it (PARSE_INPUT_LINE), up to KBUF+252.
 KBUF            = $0301
 .assert KBUF + 252 < PG2FR, error, "KBUF: past its page"
 
@@ -557,7 +557,7 @@ TXTTAB          = $0900
 ; ----------------------------------------------------------------------------
 .segment "BUFFERS"
 swap_fd:        .res 1  ; the OS fd of basic.tmp, the working memory
-                        ; (console.s swap_open)
+                        ; (header.s swap_open)
 input_fin_sp:   .res 1  ; INPUT's SP while FIN parses a reply, so OVERFLOW
                         ; can unwind to ?REDO FROM START; 0 = not armed
 auto_run:       .res 1  ; cold-boot auto-load + RUN state machine

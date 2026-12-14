@@ -58,8 +58,9 @@ WH_FRAME            := 7
 ; T_STOP, T_REQ, BIMISC.ASM 344-350); the events, each an index into
 ; the table (EV_N of them); and the token of a GOSUB frame an event's
 ; trap made, EV_FRAME plus the index. It is no FOR, WHILE or GOSUB token
-; (each $80 up), so every stack walker stops at it as at a GOSUB frame,
-; and not 0, the byte at $0200 that a walk past the stack's top reads.
+; (each $80 up), so every stack walker stops at it as at a GOSUB frame.
+; Nor is it what a walk past the stack's top reads, the byte at $0200
+; (INBUF1, ram.s): 0, INPUT's ",", or argv's first offset, an even number.
 EV_ON               := $01
 EV_STOP             := $02
 EV_REQ              := $04

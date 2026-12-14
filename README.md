@@ -948,5 +948,5 @@ end of the file: reading stops there and anything after it is ignored.
    them as `GOTO` and `GOSUB`, as GW-BASIC does.
  - `RND` is seeded with hardware entropy once, at start-up, so it produces a different sequence on each boot without needing a manual seed; nothing sets it back after that (not `RUN`, `CLEAR`, `NEW`, `LOAD` or a typed line). `RND(-n)` and `RANDOMIZE n` start a repeatable sequence.
  - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Typing `RESET` at the monitor prompt loads the dialect that was running again, as `NEW DIALECT` would: the program and its variables are gone. (For now BASIC then stops with "Device Unavailable": its working memory, `SAVE:basic.tmp`, is on `SAVE:`, which the OS mounts only when a program is launched, not on a reset.)
- - BASIC keeps a working file, `SAVE:basic.tmp`, open while it runs, 64 KB, hidden and system so that `FILES` and `KILL` pass it by. It takes one of the OS's open files. Without it BASIC can't run: when it can't be made, BASIC prints why and exits.
+ - BASIC keeps a working file, `SAVE:basic.tmp`, open while it runs, 64 KB, hidden and system so that `FILES` and `KILL` pass it by. Without it BASIC can't run: when it can't be made, BASIC prints why and exits.
 
