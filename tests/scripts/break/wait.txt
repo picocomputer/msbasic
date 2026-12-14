@@ -1,14 +1,16 @@
 # WAIT polls Ctrl-C each time round its loop (GW-BASIC's FNWAIT calls
 # POLKEY). Batch N: the second half waited on XRAM through DEF SEG=1; with
-# DEF SEG="X" (G builds) it comes back. Here DEF SEG=1 is refused.
+# DEF SEG="X" (G builds) it comes back. Here DEF SEG=1 is refused. 20000
+# is below every image (30000 is inside them, and a POKE 0 there can
+# cut an error message short).
 wait "Ok\r\n"
-type "10 DEF SEG:POKE 30000,0:WAIT 30000,1:PRINT \"NEVER\"\rRUN\r"
+type "10 DEF SEG:POKE 20000,0:WAIT 20000,1:PRINT \"NEVER\"\rRUN\r"
 run 10
 key c+ctrl
 wait "Break in 10\r\n"
 expect-not "NEVER"
 expect "Ok\r\n"
-type "10 DEF SEG=1:POKE 30000,0:WAIT 30000,1:PRINT \"NEVER\"\rRUN\r"
+type "10 DEF SEG=1:POKE 20000,0:WAIT 20000,1:PRINT \"NEVER\"\rRUN\r"
 wait "Illegal function call in 10\r\n"
 expect-not "NEVER"
 expect "Ok\r\n"
