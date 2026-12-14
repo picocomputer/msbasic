@@ -196,8 +196,10 @@ GOTO:
                                 ; with no line number")
         jsr     linget_con
 GOTO_LINNUM:
-        lda     CURLIN+1
-        cmp     LINNUM+1
+        lda     CURLIN          ; the whole number, not just its high
+        cmp     LINNUM          ; byte (Microsoft's shortcut searched
+        lda     CURLIN+1        ; from the start for a line under 256
+        sbc     LINNUM+1        ; on): CURLIN >= LINNUM, C=1
         bcs     @all            ; not after this line: from the start
         jsr     REMN            ; the line's end: Y in page SCNPG, SCN
         tya                     ; its frame; the next line from the 0
