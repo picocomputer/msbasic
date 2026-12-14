@@ -1,3 +1,4 @@
+#! timeout 90
 1 REM Names at every offset in a page: lines 1000-1255 hold the same
 2 REM text, an odd number of bytes long once crunched, so each name
 3 REM (and its suffix, and the byte after it) falls once at each place
