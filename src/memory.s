@@ -79,18 +79,13 @@ gtf_while:
         bra     gtf_add
 
 ; ----------------------------------------------------------------------------
-; MOVE BLOCK OF MEMORY UP
+; MOVE BLOCK OF MEMORY UP: GARBAG's string move (string.s), in RAM.
 ;
 ; ON ENTRY:
-;    (Y,A) = (HIGHDS) = DESTINATION END+1
+;    (HIGHDS) = DESTINATION END+1
 ;    (LOWTR) = LOWEST ADDRESS OF SOURCE
 ;    (HIGHTR) = HIGHEST SOURCE ADDRESS+1
 ; ----------------------------------------------------------------------------
-BLTU:
-        jsr     REASON
-BLTU1:                                  ; (dialect 5's MAKENEWVARIABLE: its
-        sta     STREND                  ; REASON first)
-        sty     STREND+1
 BLTU2:
         sec
         lda     HIGHTR
@@ -146,44 +141,3 @@ CHKMEM:
         bcc     MEMERR
         rts
 
-; ----------------------------------------------------------------------------
-; CHECK IF ENOUGH ROOM BETWEEN ARRAYS AND STRINGS
-; (Y,A) = ADDR ARRAYS NEED TO GROW TO
-; FLAG: keeps A, Y and TEMP1..FAC-1 (LOWTR, HIGHDS, HIGHTR among them)
-; and DEST, which GARBAG never writes. It does not keep INDEX,
-; FNCNAM/TEMP3 or Z52: GARBAG walks with them (string.s). Callers that
-; count on this: dialect 5's MAKENEWVARIABLE and MAKE_NEW_ARRAY (var.s,
-; array.s).
-; ----------------------------------------------------------------------------
-REASON:
-        cpy     FRETOP+1
-        bcc     L231E
-        bne     L22FC
-        cmp     FRETOP
-        bcc     L231E
-L22FC:
-        pha
-        ldx     #FAC-TEMP1-1
-        tya
-L2300:
-        pha
-        lda     TEMP1,x
-        dex
-        bpl     L2300
-        jsr     GARBAG
-        ldx     #<(TEMP1-FAC+1)
-L230B:
-        pla
-        sta     FAC,x
-        inx
-        bmi     L230B
-        pla
-        tay
-        pla
-        cpy     FRETOP+1
-        bcc     L231E
-        bne     MEMERR
-        cmp     FRETOP
-        bcs     MEMERR
-L231E:
-        rts

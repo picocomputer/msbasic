@@ -43,8 +43,7 @@ COLD_START:
 
         ; The zero-page variables that were 0 in the loaded image start
         ; at 0, as they did there, and so do buf_clr's in BUFFERS
-        ; (ram.s); before ria_init_io, which sets strtop and
-        ; tty_width.
+        ; (ram.s); before ria_init_io, which sets tty_width.
         ldx #zp_clr_end-zp_clr
 :       stz zp_clr-1,x
         dex
@@ -104,6 +103,7 @@ COLD_START:
         lda RIA_SREG
         sta RNDSEED+2
 
+        jsr rg_init           ; the regions (region.s), empty
         jsr SCRTCH            ; the 0 before line 1 (prog_empty), then
                               ; CLEARC, which sets FRETOP
 
@@ -122,9 +122,11 @@ COLD_START:
         ldy #>QT_BANNER_END
         jsr STROUT
 
-        lda #>(MEMSIZ - TXTTAB - 3)
+        lda FRETOP+1          ; FRE(0)'s bytes (misc2.s): from the
+        sec                   ; arrays' end to the strings
+        sbc ARYEND
         sta FAC+1
-        lda #<(MEMSIZ - TXTTAB - 3)
+        lda FRETOP
         sta FAC+2
         ldx #$90
         sec

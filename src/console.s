@@ -142,10 +142,6 @@ ria_init_io:
         stz lsav_fd
         stz f_err                 ; no close error kept
         stz clr_keep
-        lda #<MEMSIZ              ; no record buffers: string space
-        sta strtop                ; reaches the top
-        lda #>MEMSIZ
-        sta strtop+1
         lda #$FF
         sta CURDVC                ; no PRINT # under way
         sta dir_fd                ; no directory open (FILES, KILL)

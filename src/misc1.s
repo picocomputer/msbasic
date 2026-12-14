@@ -82,13 +82,24 @@ LET2:
         jsr     FRCINT          ; out of range: Overflow
 ; LETINT — the integer in FAC_LAST-1, FAC_LAST to the variable at FORPNT.
 ; (Left unrolled: a loop saves 1 byte and costs every integer LET about
-; 8 cycles.)
+; 8 cycles.) FORPNT is a 64 KB address (PTRGET's): fp_map looks it up.
 LETINT:
+        jsr     fp_map
         lda     FAC_LAST-1
-        sta     (FORPNT)
+        sta     (INDEX)
         ldy     #$01
         lda     FAC_LAST
-        sta     (FORPNT),y
+        sta     (INDEX),y
+        rts
+; fp_map — INDEX = the RAM address of the variable at FORPNT, a 64 KB
+; address, to be written (a descriptor in zero page, such as FN's
+; fn_sdsc, as it is: paging.s pg_vw). A and X changed.
+fp_map:
+        lda     FORPNT
+        sta     INDEX
+        lda     FORPNT+1
+        jsr     pg_vw
+        sta     INDEX+1
         rts
 L2923:
 
@@ -105,11 +116,15 @@ L2923:
 .else
         jsr     FRCFLT          ; an integer: a single first
 .endif
-        jmp     SETFOR
+        jsr     fp_map
+        ldx     INDEX
+        ldy     INDEX+1
+        jmp     STORE_FAC_AT_YX_ROUNDED
 .if DOUBLES
 @dbl:   jsr     CDBLF
-        ldx     FORPNT
-        ldy     FORPNT+1
+        jsr     fp_map
+        ldx     INDEX
+        ldy     INDEX+1
         jmp     dstore
 .endif
 LETSTRING:
@@ -118,16 +133,28 @@ LETSTRING:
 ; ----------------------------------------------------------------------------
 ; INSTALL STRING, DESCRIPTOR ADDRESS IS AT FAC_LAST-1,FAC_LAST
 ; ----------------------------------------------------------------------------
+; Its text in the program (below TXTEND): shared. Below the strings
+; (FRETOP), in a record buffer (FIELD): copied. In the strings, and its
+; descriptor a temporary (below VARTAB): taken over. Else copied.
 PUTSTR:
         ldy     #$02
         lda     (FAC_LAST-1),y
-        cmp     FRETOP+1
+        cmp     TXTEND+1
         bcc     L2946
+        bne     :+
+        dey
+        lda     (FAC_LAST-1),y
+        cmp     TXTEND
+        bcc     L2946
+        iny
+:       lda     (FAC_LAST-1),y
+        cmp     FRETOP+1
+        bcc     L294D
         bne     L2938
         dey
         lda     (FAC_LAST-1),y
         cmp     FRETOP
-        bcc     L2946
+        bcc     L294D
 L2938:
         ldy     FAC_LAST
         cpy     VARTAB+1
@@ -186,9 +213,19 @@ L2963:
         sta     DSCPTR
         sty     DSCPTR+1
         jsr     FRETMS
-        ldy     #$02                    ; the descriptor's 3 bytes (A, Y
-:       lda     (DSCPTR),y              ; and the flags changed: every
-        sta     (FORPNT),y              ; caller goes on to CHRGOT, pulls,
-        dey                             ; or the next statement)
+        lda     DSCPTR+1                ; the descriptor's 3 bytes (A, X,
+        jsr     pg_vr                   ; Y and the flags changed: every
+        sta     DSCPTR+1                ; caller goes on to CHRGOT, pulls,
+        ldy     #$02                    ; or the next statement), read (a
+:       lda     (DSCPTR),y              ; variable's is in the 64 KB),
+        pha                             ; then written at FORPNT
+        dey
         bpl     :-
+        jsr     fp_map
+        ldy     #0
+:       pla
+        sta     (INDEX),y
+        iny
+        cpy     #3
+        bne     :-
         rts

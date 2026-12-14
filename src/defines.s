@@ -21,6 +21,12 @@ CACHE_FRAMES = 0
 .ifndef PAGER_TEST
 PAGER_TEST = 0
 .endif
+; PG_IDENTITY 1: the identity map is on (paging.s), while the paged
+; memory is built: each page of program memory is in the frame of the
+; same number, so code that does no lookup yet still works. A region
+; move (region.s) then copies its pages, and a page given up keeps its
+; frame. 0: real paging, a region move turns the page tables round.
+PG_IDENTITY = 1
 
 ; --- 6502 STACK ---
 ; The stack start can not be changed
@@ -164,13 +170,20 @@ BYTES_VAL           := BYTES_DBL    ; the most a value takes
 BYTES_VAL           := BYTES_FP
 .endif
 .if DIALECT = 4
-BYTES_PER_VARIABLE  := BYTES_FP + 2 ; a simple variable: its name and
-                                    ; value (a double's: 4 bytes more)
+BYTES_PER_VARIABLE  := 8            ; a simple variable: its name, its
+                                    ; value and 2 spare bytes; a double's
+                                    ; is 16 (2 + 8 + 6), on a multiple of
+                                    ; 16 (var.s), so none crosses a page
 FN_ENTRY            := BYTES_VAL + 3 ; an FN parameter on the stack (misc2.s)
 .else
 FN_ENTRY            := BYTES_VAL + 4 ; an FN parameter on the stack (misc2.s):
                                     ; a link, the name's place, its key
 VAR_HEADS           := 64           ; the 32 bucket heads at VARTAB (var.s)
+.endif
+.if DIALECT = 5
+VAR_H               := VAR_HEADS    ; the bytes before the first simple
+.else                               ; variable, from VARTAB
+VAR_H               := 0
 .endif
 
 ; The types. VALTYP holds an expression's: $FF a string, 0 a single,

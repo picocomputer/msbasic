@@ -92,7 +92,8 @@ ERRESM:
 ; ----------------------------------------------------------------------------
 ; prog_empty — no program and no variables: the program's end at its
 ; start, and READ from the start. NEW's first step, and a LOAD that
-; fails part-way (lsav_panic).
+; fails part-way (lsav_panic). While CHAIN reads its file (lsav_chain)
+; the variables stay (chain.s).
 ; ----------------------------------------------------------------------------
 prog_empty:
         stz     ln_hint+1               ; no line: no hint (ln_find)
@@ -107,12 +108,14 @@ prog_empty:
         sta     (SCN),y
         lda     #<(TXTTAB+3)
         ldy     #>(TXTTAB+3)
-        sta     VARTAB
-        sty     VARTAB+1
+        sta     TXTEND
+        sty     TXTEND+1
+        lda     lsav_chain
+        bne     :+
         jsr     var_clear               ; (dialect 5's heads too: a LOAD
                                         ; that fails part-way runs no
                                         ; CLEARC)
-        jmp     RESTORE_ALL
+:       jmp     RESTORE_ALL
 
 ERRFATAL:
         stz     ONEFLG
@@ -292,40 +295,54 @@ NUMBERED_LINE:
         jsr     setptrs_edit            ; (keeps LOWTR, LINNUM, EOLPNTR)
         jsr     ln_size                 ; FLAG: Z=1 when nothing more
         beq     @copy                   ; moves, else A = the growth
-        clc                             ; it grows: the new end, VARTAB +
-        adc     VARTAB                  ; the growth, in Y,X
-        tax
-        lda     VARTAB+1
+        clc                             ; it grows: the new end, TXTEND +
+        adc     TXTEND                  ; the growth: HIGHDS
+        sta     HIGHDS
+        lda     TXTEND+1
         adc     #0
-        tay
-.if DIALECT = 5
-        phx                             ; the new end plus the 32 heads
-        txa                             ; (var.s) must fit: CLEARC makes
-        adc     #VAR_HEADS              ; them there (FLAG: C=0 from the
-        tax                             ; ADC above: VARTAB and a line
-        tya                             ; stay under 64K)
+        sta     HIGHDS+1
+        lda     HIGHDS                  ; its page, rounded up, past the
+        cmp     #1                      ; record buffers' first: they and
+        lda     HIGHDS+1                ; the regions above move up that
+        adc     #0                      ; many pages (region.s rg_to), if
+        sec                             ; there is room (tested here, so
+        sbc     RBTAB                   ; that no room can delete the old
+        beq     @room                   ; line first, as GW-BASIC's DEL
+        bcc     @room                   ; comes before its BLTU). After
+        sta     rg_need                 ; CLEARC no string is left, so a
+        lda     FRETOP+1                ; garbage collection could free
+        sec                             ; nothing. (CHAIN's strings stay;
+        sbc     ARYEND                  ; the room for its program is the
+        cmp     rg_need                 ; same as for LOAD's.)
+        bcc     @full
+        lda     LOWTR+1                 ; (rg_to's walks take LOWTR and
+        pha                             ; HIGHDS)
+        lda     LOWTR
+        pha
+        lda     HIGHDS+1
+        pha
+        lda     HIGHDS
+        pha
+        cmp     #1
+        lda     HIGHDS+1
         adc     #0
-.endif
-        cpx     FRETOP                  ; REASON's test (C=1: no room),
-        sbc     FRETOP+1                ; made here so that no room can
-.if DIALECT = 5
-        plx                             ; (keeps C)
-.endif
-        bcs     @full                   ; delete the old line first (as
-                                        ; GW-BASIC's DEL comes before its
-                                        ; BLTU). After CLEARC no string is
-                                        ; left, so REASON's garbage
-                                        ; collection could free nothing.
-        lda     VARTAB                  ; mv_up moves LOWTR up to the end
+        jsr     rg_to
+        pla
+        sta     HIGHDS
+        pla
+        sta     HIGHDS+1
+        pla
+        sta     LOWTR
+        pla
+        sta     LOWTR+1
+@room:  lda     TXTEND                  ; mv_up moves LOWTR up to the end
         sta     HIGHTR                  ; (the old line too, which the new
-        lda     VARTAB+1                ; one then covers: it is longer)
+        lda     TXTEND+1                ; one then covers: it is longer)
         sta     HIGHTR+1
-        stx     HIGHDS
-        sty     HIGHDS+1
-        stx     VARTAB
-        sty     VARTAB+1
-        stx     STREND                  ; (as BLTU1 has it)
-        sty     STREND+1
+        lda     HIGHDS
+        sta     TXTEND
+        lda     HIGHDS+1
+        sta     TXTEND+1
         jsr     mv_up                   ; text.s
         bra     @copy
 @full:  ldx     ln_old                  ; no room: a new line changes
@@ -375,7 +392,7 @@ FIX_LINKS:
 ; program moves down by it at once: from LOWTR + OLD - NEW to LOWTR
 ; (mem_down), its first NEW bytes, the old line's, covered by the new
 ; one. FLAG: returns Z=1 when nothing more moves (no change, or it
-; shrank: mem_move's Z=1), else Z=0 and A = the growth (NUMBERED_LINE).
+; shrank: mem_down's Z=1), else Z=0 and A = the growth (NUMBERED_LINE).
 ln_size:
         lda     EOLPNTR
         sec
@@ -1714,9 +1731,9 @@ SETPTRS:
         bra     CLEARC
 ; setptrs_edit — SETPTRS for a program edit: a close that fails is
 ; raised at L2351, once the edit is whole, not part-way through it.
-; LOWTR is kept (nothing in SETPTRS or CLEARC writes it), and so are
-; LINNUM, EOLPNTR and VARTAB: NUMBERED_LINE and DELETE move the lines
-; after it.
+; LOWTR is kept (nothing in SETPTRS or CLEARC writes it: var_clear
+; keeps it round its moves), and so are LINNUM, EOLPNTR and TXTEND:
+; NUMBERED_LINE and DELETE move the lines after it.
 setptrs_edit:
         lda     #1
         sta     clr_keep
@@ -1740,22 +1757,22 @@ CLEARC:
         stz     ONEFLG                  ; no handler, ERL = 0; ERR stays
         stz     ERRLIN
         stz     ERRLIN+1
-        jsr     var_clear               ; no variables, temporaries or
-                                        ; strings now, so closing a random
-                                        ; file has nothing to move (var.s)
         ldx     #TEMPST
         stx     TEMPPT
-        jsr     o4_fretop
-        jsr     close_all_files
-        jsr     o4_fretop               ; string space ends below any
-                                        ; record buffers still open (LOAD)
-        jsr     RESTORE_ALL             ; (RND is never set back here:
-                                        ; seeded once, at start-up, init.s)
+        lda     lsav_chain              ; CHAIN reads its file: its
+        bne     @kept                   ; variables, strings and DEF table
+                                        ; stay (chain.s), as do the files
+        jsr     o4_fretop               ; no strings, no variables (var.s:
+        jsr     var_clear               ; the regions after the program's
+                                        ; text), so closing a random file
+        jsr     close_all_files         ; moves only the buffers above it
         ldx     #DEFTBL_END-DEFTBL-1 ; every letter single precision
 :       stz     DEFTBL,x        ; again, and OPTION BASE 0
                                 ; (opt_base, var.s; GW-BASIC's CLEARC)
         dex
         bpl     :-
+@kept:  jsr     RESTORE_ALL             ; (RND is never set back here:
+                                        ; seeded once, at start-up, init.s)
         lda     clr_keep                ; a close that failed: raised now,
         stz     clr_keep                ; or for an edit at L2351
         bne     STKINI
@@ -1785,10 +1802,10 @@ stk_clean:
 L256A:
         rts
 
-; o4_fretop — FRETOP = strtop (CLEARC). A and Y = it.
+; o4_fretop — FRETOP = MEMSIZ: no strings (CLEARC). A and Y = it.
 o4_fretop:
-        lda     strtop
-        ldy     strtop+1
+        lda     #<MEMSIZ
+        ldy     #>MEMSIZ
         sta     FRETOP
         sty     FRETOP+1
         rts

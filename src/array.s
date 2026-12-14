@@ -2,14 +2,15 @@
 
 ; ----------------------------------------------------------------------------
 ; COMPUTE ADDRESS OF FIRST VALUE IN ARRAY
-; ARYPNT = (LOWTR) + #DIMS*2 + 5
+; HIGHDS = LOWTR + #DIMS*2 + 5, a 64 KB address: LOWTR's low byte in
+; page lowtr_pg (the header ends on that page, or at its end).
 ; ----------------------------------------------------------------------------
 GETARY:
         lda     EOLPNTR
         asl     a
         adc     #$05
         adc     LOWTR
-        ldy     LOWTR+1
+        ldy     lowtr_pg
         bcc     L2FAF
         iny
 L2FAF:
@@ -58,7 +59,7 @@ MKINT:
         jsr     CHKNUM
         jsr     AYINT
         lda     FAC_LAST-1
-        bmi     hop_IQERR
+        jmi     IQERR
         rts
 AYINT           := FRCINT
 .if DIALECT = 4
@@ -164,11 +165,13 @@ CINT_FN:
 ; ----------------------------------------------------------------------------
 ; Dialect 5: the name is in NAMBUF (var.s name_scan), which a subscript's
 ; own names change: the array is looked for first. Over each subscript
-; LOWTR is kept, in VARNAM's place on the stack: its entry when it is
-; found (bit 7 of var_end set, which is never past 43 otherwise), else
+; a 64 KB place is kept, in VARNAM's place on the stack: its entry
+; (LOWTR's low byte, lowtr_pg) when it is found (bit 7 of var_end set,
+; which is never past 43 otherwise), looked up again after, else
 ; nam_at, the name's place in the text, from which it is copied back
 ; (nam_copy) to look again, and to make it. So the stack holds no more
-; than before.
+; than before. A subscript may make an array, which goes at the end:
+; none moves.
 ARRAY:
         lda     DIMFLG
         ora     VALTYP+1
@@ -180,12 +183,12 @@ ARRAY:
         bcc     :+
         lda     #$80            ; found
         tsb     var_end
+        lda     lowtr_pg        ; (its page in LOWTR+1's place)
         bra     :++
 :       lda     nam_at          ; none (yet)
         sta     LOWTR
         lda     nam_at+1
-        sta     LOWTR+1
-:
+:       sta     LOWTR+1
 .endif
         ldy     #$00
 L2FDE:
@@ -264,9 +267,8 @@ L2FDE:
         and     #$5F            ; (the type's bits: $80, VN_DBL)
         sta     DIMFLG
 .if DIALECT = 5
-        lda     #$80            ; found before the subscripts: C=1
+        lda     #$80            ; found before the subscripts
         trb     var_end         ; (TRB: Z=0 when bit 7 was set)
-        sec
         bne     :+
         lda     LOWTR           ; else its name back, and look again
         sta     nam_at          ; (a subscript may have made it)
@@ -275,79 +277,78 @@ L2FDE:
         jsr     nam_copy
         jsr     find_array
         bcc     MAKE_NEW_ARRAY
+        bra     :++
+:       lda     LOWTR+1         ; its page, looked up again (subscripts
+        sta     lowtr_pg        ; look pages up)
+        MAPR
+        sta     LOWTR+1
 :       lda     var_end         ; ary_at at LOWTR, inline: LOWTR +
-        sbc     #3              ; var_end - 2 is LOWTR + L + C, the
-        adc     LOWTR           ; length L = var_end - 3 (FLAG: C=1 from
-        sta     LOWTR           ; var_find's found, kept by the SBC: no
-        bcc     USE_OLD_ARRAY   ; borrow, var_end is 4 or more)
-        inc     LOWTR+1
+        sec                     ; var_end - 2 (the header never crosses
+        sbc     #2              ; a page)
+        clc
+        adc     LOWTR
+        sta     LOWTR
         bra     USE_OLD_ARRAY
 
 ; ----------------------------------------------------------------------------
 ; find_array — dialect 5: the array of the name PTRGET read (var.s): C=1
-; found, LOWTR at its entry; C=0 none.
-; ary_at — LOWTR = X,A + var_end - 2: from an array's entry at X,A to
-; where the 6502 source's array header would start, so that its size
-; is at (LOWTR),2 (its own, from the entry's start), its number of
-; dimensions at (LOWTR),4, the dimensions from (LOWTR),5, and the code
-; below reads them as it always has.
+; found, LOWTR at its entry (lowtr_pg its page); C=0 none. Its header
+; part (ary_at, as ARRAY and MAKE_NEW_ARRAY have it) is at the entry +
+; var_end - 2: where the 6502 source's array header would start, so
+; that its size is at (LOWTR),2 (its own, from the entry's start), its
+; number of dimensions at (LOWTR),4, the dimensions from (LOWTR),5, and
+; the code below reads them as it always has.
 ; ----------------------------------------------------------------------------
 find_array:
         lda     #$20
         sta     var_kind
         jmp     var_find
-ary_at:
-        clc
-        adc     var_end
-        bcc     :+
-        inx
-:       sec
-        sbc     #2
-        bcs     :+
-        dex
-:       sta     LOWTR
-        stx     LOWTR+1
-        rts
 .else
         jsr     find_array
         bcs     USE_OLD_ARRAY
         bra     MAKE_NEW_ARRAY
 
 ; ----------------------------------------------------------------------------
-; SEARCH ARRAY TABLE FOR THE ARRAY NAMED VARNAM: C=1 FOUND, LOWTR AT IT;
-; C=0 NOT THERE, LOWTR = STREND
+; SEARCH ARRAY TABLE FOR THE ARRAY NAMED VARNAM: C=1 FOUND, LOWTR AT IT
+; (a RAM address, its page in lowtr_pg); C=0 NOT THERE. Each array's
+; size takes the walk to the next (a gap before it too: region.s), and
+; each header is on one page, looked up.
 ; ----------------------------------------------------------------------------
 find_array:
-        ldx     ARYTAB
-        lda     ARYTAB+1
+        lda     ARYTAB
+        ldx     ARYTAB+1
 L301F:
-        stx     LOWTR
-        sta     LOWTR+1
-        cmp     STREND+1
+        sta     LOWTR
+        cpx     STREND+1
         bne     L302B
-        cpx     STREND
+        cmp     STREND
         bne     L302B
         clc
         rts
 L302B:
+        stx     lowtr_pg
+        txa
+        MAPR
+        sta     LOWTR+1
         lda     (LOWTR)
         ldy     #$01
         cmp     VARNAM
         bne     L303A
         lda     VARNAM+1
         cmp     (LOWTR),y
-        beq     L3049           ; C=1 (FLAG: ERASE's adc counts on it)
+        beq     L3049           ; C=1
 L303A:
         iny
         lda     (LOWTR),y
         clc
         adc     LOWTR
-        tax
+        pha
         iny
         lda     (LOWTR),y
-        adc     LOWTR+1
-        bcc     L301F
-        .byte   $24             ; BIT zp: on to SUBERR
+        adc     lowtr_pg
+        tax
+        pla
+        bra     L301F
 L3049:
         rts
 .endif
@@ -384,53 +385,80 @@ USE_OLD_ARRAY:
 ; ----------------------------------------------------------------------------
 ; CREATE A NEW ARRAY, UNLESS CALLED FROM GETARYPT
 ; ----------------------------------------------------------------------------
-; Dialect 5: its entry goes at STREND (DEST), LOWTR at its header part
-; (ary_at); nothing moves. Its key and name are written once REASON has
-; made room; it is linked into its chain once it is whole (ent_link),
-; and the table is busy from STREND's move to then.
+; It goes at STREND or past it (region.s ary_place): its header, at most
+; 256 bytes (more is Subscript out of range), on one page, and its
+; elements on multiples of their size (an integer 2, a single and a
+; string 4, a double 8), so none crosses a page. The gap before it is
+; the last array's (its size reaches this one), or ARYTAB is this one.
+; Its pages are found first (rg_room: Out of memory), then it is
+; written: dialect 4's header at LOWTR; dialect 5's entry at DEST, its
+; header part at LOWTR (as ary_at has it), its key and name, and it is
+; linked into its chain once it is whole (ent_link). The elements are
+; zeroed. ap_s: its 64 KB address; ap_e: its end.
 MAKE_NEW_ARRAY:
 .if DIALECT = 5
-        lda     STREND
-        ldx     STREND+1
-        sta     DEST
-        stx     DEST+1
-        jsr     ary_at
+        lda     var_key         ; its element size
+        jsr     el_size
+.else
+        lda     VARNAM
+        jsr     el_size4
 .endif
-        jsr     GETARY
-        jsr     REASON          ; FLAG: keeps DEST and LOWTR (memory.s)
-.if DIALECT = 5
-        jsr     ent_name
+        sta     STRNG2          ; the bytes so far: an element's
         stz     STRNG2+1
-        lda     var_key
-        jsr     val_size
-        sta     STRNG2
+        dec     a
+        sta     ap_m
+        lda     EOLPNTR         ; its header's size less 1: dialect 4
+        cmp     #$80            ; 4 + 2n, dialect 5 var_end + 2 + 2n;
+        bcs     @big            ; past 255: Subscript out of range
+        asl     a
+.if DIALECT = 5
+        adc     var_end
+        bcs     @big
+        adc     #2
+.else
+        adc     #4
+.endif
+        bcc     :+
+@big:   bra     SUBERR
+:       sta     ap_h
+        jsr     ary_place       ; region.s: where it goes
+        sta     ap_s
+        stx     ap_s+1
+        txa                     ; room for its header's page
+        sec
+        sbc     ARYEND
+        bcc     :+
+        inc     a
+        jsr     rg_room         ; (region.s)
+:       jsr     ary_gap         ; the gap before it: zeros (region.s)
+        lda     ap_s+1          ; its header, written: LOWTR
+        sta     lowtr_pg
+        MAPW
+        sta     LOWTR+1
+.if DIALECT = 5
+        sta     DEST+1
+        lda     ap_s
+        sta     DEST
+        clc                     ; LOWTR = its entry + var_end - 2 (ary_at)
+        adc     var_end
+        sec
+        sbc     #2
+        sta     LOWTR
+        jsr     ent_name
         lda     EOLPNTR
         ldy     #$04
         sta     (LOWTR),y
 .else
+        lda     ap_s
+        sta     LOWTR
         ldy     #$00
-        stz     STRNG2+1
-        ; Element size: BYTES_FP for a number, one less for a
-        ; string (VARNAM+1 bit 7) = 3, one less again for an integer
-        ; (VARNAM bit 7 too) = 2; a double's 8 (VN_DBL in VARNAM).
-        .assert BYTES_FP = 4, error, "array element sizes assume 4-byte numbers"
-        jsr     ary_size
         lda     VARNAM
         sta     (LOWTR),y
-        bpl     L3078
-        dex
-L3078:
         iny
         lda     VARNAM+1
         sta     (LOWTR),y
-        bpl     L3081
-        dex
-L3081:
-        stx     STRNG2
         lda     EOLPNTR
-        iny
-        iny
-        iny
+        ldy     #$04
         sta     (LOWTR),y
 .endif
 L308A:
@@ -458,57 +486,84 @@ L309A:
         ldy     INDEX
         dec     EOLPNTR
         bne     L308A
-        adc     HIGHDS+1        ; (FLAG: C=0 from MULTIPLY_SUBSCRIPT)
-        bcs     GME
+        lda     ap_s            ; HIGHDS: the elements' start, past the
+        sec                     ; header
+        adc     ap_h
+        sta     HIGHDS
+        lda     ap_s+1
+        adc     #0
         sta     HIGHDS+1
-        tay
-        txa
-        adc     HIGHDS
-        bcc     L30BD
-        iny
-        beq     GME
-L30BD:
-        jsr     REASON
+        lda     HIGHDS          ; ap_e: their end
+        clc
+        adc     STRNG2
+        sta     ap_e
+        lda     HIGHDS+1
+        adc     STRNG2+1
+        bcs     @gme            ; (C=1)
+        sta     ap_e+1
+        lda     ap_e            ; room for its pages, to its end rounded
+        cmp     #1              ; up
+        lda     ap_e+1
+        adc     #0
+@gme:   jcs     GME
+        sec
+        sbc     ARYEND
+        bcc     :+
+        beq     :+
+        jsr     rg_room         ; (garbage collected: LOWTR looked up
+:       jsr     ary_zero        ; again below)
+        lda     ARYTAB          ; the first array, or the last one's
+        cmp     STREND          ; size reaches it
+        bne     :+
+        lda     ARYTAB+1
+        cmp     STREND+1
+        bne     :+
+        lda     ap_s
+        sta     ARYTAB
+        lda     ap_s+1
+        sta     ARYTAB+1
+        bra     :++
+:       lda     ap_s
+        ldx     ap_s+1
+        jsr     ary_tail        ; (region.s)
+:       lda     ap_s            ; the last array: this one
+        sta     ARYLAST
+        lda     ap_s+1
+        sta     ARYLAST+1
+        lda     ap_e
         sta     STREND
-        sty     STREND+1
-        lda     #$00
-        inc     STRNG2+1
-        ldy     STRNG2
-        beq     L30D1
-L30CC:
-        dey
-        sta     (HIGHDS),y
-        bne     L30CC
-L30D1:
-        dec     HIGHDS+1
-        dec     STRNG2+1
-        bne     L30CC
-        inc     HIGHDS+1
+        lda     ap_e+1
+        sta     STREND+1
+        jsr     ary_end         ; (region.s)
+        lda     lowtr_pg        ; its own size, at (LOWTR),2
+        MAPW
+        sta     LOWTR+1
         sec
         lda     STREND
-.if DIALECT = 5
-        sbc     DEST            ; the size, from the entry's start
-.else
-        sbc     LOWTR
-.endif
+        sbc     ap_s
         ldy     #$02
         sta     (LOWTR),y
         lda     STREND+1
+        sbc     ap_s+1
         iny
+        sta     (LOWTR),y
 .if DIALECT = 5
-        sbc     DEST+1
-        sta     (LOWTR),y
+        lda     ap_s            ; first in its bucket's chain
+        sta     DEST
+        ldy     #2
+        lda     (VARNAM),y
+        and     #$1F
+        asl     a
+        tax
+        lda     lowtr_pg
         jsr     ent_link
-        lda     DIMFLG
-        bne     RTS9
-        ldy     #$04
-.else
-        sbc     LOWTR+1
-        sta     (LOWTR),y
-        lda     DIMFLG
-        bne     RTS9
-        iny
 .endif
+        lda     DIMFLG
+        bne     RTS9
+        lda     lowtr_pg        ; (looked up again: ent_link's lookups)
+        MAPR
+        sta     LOWTR+1
+        ldy     #$04
 
 ; ----------------------------------------------------------------------------
 ; FIND SPECIFIED ARRAY ELEMENT
@@ -561,25 +616,19 @@ L3124:
         bne     L30F6
         sta     STRNG2+1
 .if DIALECT = 5
-        ; The element's offset, STRNG2 (X its low byte, A its high), times
-        ; its size, by shifts (the type in var_key's bits 7-6: a single 4,
-        ; a double 8, an integer 2, a string 3), not MULTIPLY_SUBS1's 16
-        ; rounds. No carry out: the subscripts are in range, and the
-        ; array's size, made when it was, fits (MAKE_NEW_ARRAY's GME). So
-        ; every ROL leaves C=0, and so does the ADC for 3 (FLAG: for the
-        ; ADCs at @add).
-        tay                     ; (the offset's high byte, for 3)
+        ; The element's offset, STRNG2, times its size, by shifts (the
+        ; type in var_key's bits 7-6: a single 4, a double 8, an integer
+        ; 2, a string 4), not MULTIPLY_SUBS1's 16 rounds. No carry out:
+        ; the subscripts are in range, and the array's size, made when it
+        ; was, fits (MAKE_NEW_ARRAY's GME). So every ROL leaves C=0 (FLAG:
+        ; for the ADCs at @add).
         bit     var_key
         bpl     @num
         asl     STRNG2          ; an integer or a string: 2
         rol     STRNG2+1
         bvc     @add            ; an integer
-        txa                     ; a string: 3, the offset once more
-        adc     STRNG2
-        sta     STRNG2
-        tya
-        adc     STRNG2+1
-        sta     STRNG2+1
+        asl     STRNG2          ; a string: 4
+        rol     STRNG2+1
         bra     @add
 @num:   asl     STRNG2          ; a single: 4
         rol     STRNG2+1
@@ -594,16 +643,9 @@ L3124:
         lda     STRNG2+1
         adc     HIGHDS+1
 .else
-        jsr     ary_size
         lda     VARNAM
-        bpl     L3135
-        dex
-L3135:
-        lda     VARNAM+1
-        bpl     L313B
-        dex
-L313B:
-        stx     RESULT_LAST-2
+        jsr     el_size4
+        sta     RESULT_LAST-2
         lda     #$00
         jsr     MULTIPLY_SUBS1
         txa
@@ -619,21 +661,28 @@ RTS9:
         rts
 
 .if DIALECT = 4
-; ary_size — X = BYTES_FP, or a double's 8 (VN_DBL in VARNAM, not bit 7).
-; A, Y kept.
-ary_size:
-        ldx     #BYTES_FP
+; el_size4 — A = the element size of the array whose first name byte is
+; A: an integer's (bit 7) 2, a double's (VN_DBL, not bit 7) 8, a
+; single's or a string's 4 (a string's descriptor and a spare byte, so
+; no element crosses a page). X, Y kept.
+el_size4:
+        asl     a
+        bcs     @int
 .if DOUBLES
-        pha
-        lda     VARNAM
-        and     #$A0
-        cmp     #VN_DBL
-        bne     :+
-        ldx     #BYTES_DBL
-:       pla
+        and     #VN_DBL*2
+        bne     @dbl
 .endif
+        lda     #BYTES_FP
+        rts
+@int:   lda     #2
+        rts
+.if DOUBLES
+@dbl:   lda     #BYTES_DBL
         rts
 .endif
+.endif
+
+
 
 ; ----------------------------------------------------------------------------
 ; FLOAT THE SIGNED INTEGER IN A,Y
@@ -648,7 +697,7 @@ GIVAYF:
         eor     #$FF            ; C = positive, as FLOAT1 works it out
         asl     a
         pla
-        bra     o3_flt2
+        jmp     o3_flt2
 
 ; ----------------------------------------------------------------------------
 ; MULTIPLY (STRNG2) BY ((LOWTR),Y)

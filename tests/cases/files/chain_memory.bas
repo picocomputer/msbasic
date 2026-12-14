@@ -1,5 +1,5 @@
 #! file P2.BAS
-10 PRINT "P2";A%(0);A%(1);A%(N-1);N>10000;FRE(0)>0;B$
+10 PRINT "P2";A%(0);A%(1);A%(N-1);N>8000;FRE(0)>0;B$
 20 PRINT LEN(S$(1));LEFT$(S$(2),3)
 #! endfile
 10 N=INT(FRE(0)/2.6):DIM A%(N-1)

@@ -123,7 +123,12 @@ lsav_abort:
 ; one. MERGE keeps the lines it has read.
 ; ============================================================
 lsav_panic:
-        lda     lsav_fd                ; LOAD (not MERGE) reading a file?
+        lda     lsav_chain             ; a CHAIN: what it kept is lost
+        beq     :+                     ; (chain.s): no variables and no
+        stz     lsav_chain             ; strings
+        jsr     o4_fretop
+        jsr     var_clear
+:       lda     lsav_fd                ; LOAD (not MERGE) reading a file?
         beq     :+
         lda     lsav_merge
         bne     :+
@@ -134,15 +139,6 @@ lsav_panic:
         cmp     #>lsav_load_chrin
         bne     :+
         jsr     prog_empty             ; then no program
-:       lda     lsav_chain             ; a CHAIN: what it kept is lost;
-        beq     :+                     ; string space as it was
-        stz     lsav_chain             ; (chain.s), with no string (the
-        lda     chn_strtop             ; variables are cleared)
-        sta     strtop
-        sta     FRETOP
-        lda     chn_strtop+1
-        sta     strtop+1
-        sta     FRETOP+1
 :       lda     tty_fd
         sta     out_fd
         sta     in_fd

@@ -430,11 +430,11 @@ dl_range:
 @past_synerr:
         bra     @last
 @open:                                  ; n- or -: to the end
-@tail:  lda     VARTAB                  ; the end of the program
+@tail:  lda     TXTEND                  ; the end of the program
         sec
         sbc     #2
         sta     HIGHTR
-        lda     VARTAB+1
+        lda     TXTEND+1
         sbc     #0
         sta     HIGHTR+1
         bra     @first
@@ -485,36 +485,32 @@ dl_do:
         stz     EOLPNTR                 ; the links from LOWTR shifted,
         jmp     ln_tail                 ; and the variables cleared
 
-; mem_down — copy (INDEX) up to VARTAB down to (LOWTR); VARTAB = the
-; end of the copy. LOWTR is kept (DEST and INDEX move). A and Y changed.
-; mem_move — the same up to the zero-page pointer at X (var.s's ERASE:
-; STREND), which becomes the end of the copy. The copy goes up through
-; memory, so it may overlap as long as DEST <= INDEX. All are 64 KB
-; addresses: the copy is text.s's mv_down, a page's part at a time (line
-; replace, DELETE, ERASE, and so MERGE and LOAD). The end must not be
-; below INDEX. Returns X = 0 and Z = 1 (FLAG: program.s's ln_size passes
-; that Z on to NUMBERED_LINE).
+; mem_down — copy (INDEX) up to TXTEND, the program's end, down to
+; (LOWTR); TXTEND = the end of the copy. LOWTR is kept (DEST and INDEX
+; move). A and Y changed. The copy goes up through memory, so it may
+; overlap as long as DEST <= INDEX. All are 64 KB addresses: the copy is
+; text.s's mv_down, a page's part at a time (line replace, DELETE, and
+; so MERGE and LOAD). The end must not be below INDEX. Returns X = 0 and
+; Z = 1 (FLAG: program.s's ln_size passes that Z on to NUMBERED_LINE).
 mem_down:
-        ldx     #VARTAB
-mem_move:
         lda     LOWTR
         sta     DEST
         lda     LOWTR+1
         sta     DEST+1
         sec                             ; the count: the end - INDEX
-        lda     0,x
+        lda     TXTEND
         sbc     INDEX
         sta     mv_cnt
-        lda     1,x
+        lda     TXTEND+1
         sbc     INDEX+1
         sta     mv_cnt+1
         clc                             ; the new end: DEST + the count
         lda     mv_cnt
         adc     DEST
-        sta     0,x
+        sta     TXTEND
         lda     mv_cnt+1
         adc     DEST+1
-        sta     1,x
+        sta     TXTEND+1
         jsr     mv_down
         ldx     #0
         rts

@@ -165,11 +165,8 @@ L32F1:
         bcs     L32FC
         dey
 L32FC:
-        cpy     STREND+1
-        bcc     L3311
-        bne     L3306
-        cmp     STREND
-        bcc     L3311
+        cpy     ARYEND          ; strings go no lower than the arrays'
+        bcc     L3311           ; last page's end (region.s)
 L3306:
         sta     FRETOP
         sty     FRETOP+1
@@ -188,148 +185,6 @@ L3311:
         pla
         bne     L32F1
 
-; ----------------------------------------------------------------------------
-; SHOVE ALL REFERENCED STRINGS AS HIGH AS POSSIBLE
-; IN MEMORY (AGAINST HIMEM), FREEING UP SPACE
-; BELOW STRING AREA DOWN TO STREND.
-; ----------------------------------------------------------------------------
-; String space ends at strtop, below the random-file record buffers
-; (file.s), so the collector never moves or frees a FIELD string.
-; ----------------------------------------------------------------------------
-GARBAG:
-
-        ldx     strtop
-        lda     strtop+1
-FINDHIGHESTSTRING:
-        stx     FRETOP
-        sta     FRETOP+1
-        ldy     #$03            ; descriptors 3 apart: the temporaries
-        sty     DSCLEN          ; and FN entries come first
-        ldy     #$00
-        sty     FNCNAM+1
-        sty     FNCNAM    ; GC bugfix!
-        lda     STREND
-        ldx     STREND+1
-        sta     LOWTR
-        stx     LOWTR+1
-        lda     #TEMPST
-        sta     INDEX
-        stz     INDEX+1
-L333D:
-        cmp     TEMPPT
-        beq     L3346
-        jsr     CHECK_VARIABLE
-        beq     L333D           ; (always: CHECK_BUMP's Z=1)
-L3346:
-        ldx     FNSTK           ; FN calls' string arguments and
-        beq     @fndone         ; parameters, on the stack (misc2.s)
-.if DIALECT = 5
-@fn:    lda     $0104,x         ; the key: $C0 up, a string
-        cmp     #$C0
-        bcc     @next
-        txa                     ; its value at $0105,X
-        adc     #$04            ; (C=1 from the CMP)
-.else
-@fn:    lda     $0102,x         ; the name
-        bmi     @next           ; an integer
-        lda     $0103,x
-        bpl     @next           ; a number
-        txa
-        clc
-        adc     #$04
-.endif
-        sta     INDEX
-        lda     #>STACK
-        sta     INDEX+1
-        phx
-        ldy     #$00
-        jsr     CHECK_VARIABLE
-        plx
-@next:  lda     $0101,x
-        tax
-        bne     @fn
-@fndone:
-.if DIALECT = 5
-        ; Dialect 5's simple variables and FN entries (var.s), after the
-        ; heads; each entry's size from its key. A string variable's
-        ; descriptor is at var_end; an FN entry's value is no string.
-        lda     VARTAB
-        clc
-        adc     #VAR_HEADS
-        sta     INDEX
-        lda     VARTAB+1
-        adc     #0
-        sta     INDEX+1
-        tax
-        lda     INDEX
-L3352:
-        cpx     ARYTAB+1
-        bne     L335A
-        cmp     ARYTAB
-        beq     L335F
-L335A:
-        ldy     #2
-        lda     (INDEX),y       ; the key
-        pha
-        and     #$3F            ; var_end: 3 + its length
-        clc
-        adc     #3
-        tay
-        pla
-        pha
-        jsr     val_size        ; (Y kept)
-        sty     DSCLEN
-        clc
-        adc     DSCLEN
-        sta     DSCLEN          ; the entry's size
-        pla
-        cmp     #$C0
-        bcc     :+              ; not a string
-        ldy     #3
-        lda     (INDEX),y
-        bmi     :+              ; an FN's name ($80 in its first letter)
-        lda     DSCLEN          ; Y: var_end, the size less the
-        sbc     #3              ; descriptor's 3 (C=1 from the CMP)
-        tay
-        jsr     CHECK_VARIABLE
-        beq     L3352           ; (always: CHECK_BUMP's Z=1)
-:       jsr     CHECK_BUMP
-        beq     L3352           ; (always)
-.else
-        lda     #BYTES_PER_VARIABLE
-        sta     DSCLEN
-        lda     VARTAB
-        ldx     VARTAB+1
-        sta     INDEX
-        stx     INDEX+1
-L3352:
-        cpx     ARYTAB+1
-        bne     L335A
-        cmp     ARYTAB
-        beq     L335F
-L335A:
-.if DOUBLES
-        lda     (INDEX)         ; this one's size: a double's is 4 bytes
-        jsr     o3_vsize        ; more
-        sta     DSCLEN
-.endif
-        jsr     CHECK_SIMPLE_VARIABLE
-        beq     L3352
-.endif
-L335F:
-        sta     HIGHDS
-        stx     HIGHDS+1
-        lda     #$03    ; OSI GC bugfix -> $04 ???
-        sta     DSCLEN
-L3367:
-        lda     HIGHDS
-        ldx     HIGHDS+1
-L336B:
-        cpx     STREND+1        ; FLAG: an array is below STREND, so on to
-        bne     L3376           ; L3376 with C=0 from these compares: its
-        cmp     STREND          ; ADCs (the size into HIGHDS, both
-        bne     L3376           ; dialects) count on it
-        jmp     MOVE_HIGHEST_STRING_TO_TOP
 ; ----------------------------------------------------------------------------
 ; "HEX$" AND "OCT$" FUNCTIONS: the number in hexadecimal or octal, as an
 ; unsigned 16-bit value (Altair 4.0 manual, HEX$ and OCT$). The argument
@@ -356,23 +211,165 @@ OCT_FN:
         jsr     fout_base
         jmp     LD353
 
+; ----------------------------------------------------------------------------
+; SHOVE ALL REFERENCED STRINGS AS HIGH AS POSSIBLE
+; IN MEMORY (AGAINST HIMEM), FREEING UP SPACE
+; BELOW STRING AREA DOWN TO ARYEND (the arrays' last page's end).
+; ----------------------------------------------------------------------------
+; String space is from FRETOP up to MEMSIZ; the record buffers lie below
+; the variables (region.s), so the collector never moves or frees a
+; FIELD string. The walk over the descriptors (FINDHIGHESTSTRING to
+; CHECK_BUMP) is file.s's rb_walk too, with gc_reloc set. It follows
+; the regions' rules (region.s): the simple variables to VAREND, past
+; dialect 5's gaps; each array by its size; a string array's elements
+; 4 apart. INDEX is a RAM pointer to the descriptors walked, gc_pg its
+; page (0: TEMPST in zero page; 1: FN entries on the stack: those are
+; read as they are, paging.s pg_vr); a step onto a new page looks it
+; up. FNCNAM: the highest string's descriptor so far, a 64 KB address,
+; Z52 its offset there.
+; ----------------------------------------------------------------------------
+GARBAG:
+        ldx     #<MEMSIZ
+        lda     #>MEMSIZ
+FINDHIGHESTSTRING:
+        stx     FRETOP
+        sta     FRETOP+1
+        ldy     #$03            ; descriptors 3 apart: the temporaries
+        sty     DSCLEN          ; and FN entries come first
+        ldy     #$00
+        sty     FNCNAM+1
+        sty     FNCNAM    ; GC bugfix!
+        sty     LOWTR           ; LOWTR: the highest string's text so
+        lda     ARYEND          ; far; none is below ARYEND's start
+        sta     LOWTR+1
+        lda     #TEMPST
+        ldx     #0
+        jsr     gc_set
+L333D:
+        cmp     TEMPPT
+        beq     L3346
+        jsr     CHECK_VARIABLE
+        beq     L333D           ; (always: CHECK_BUMP's Z=1)
+L3346:
+        ldx     FNSTK           ; FN calls' string arguments and
+        beq     @fndone         ; parameters, on the stack (misc2.s)
+.if DIALECT = 5
+@fn:    lda     $0104,x         ; the key: $C0 up, a string
+        cmp     #$C0
+        bcc     @next
+        txa                     ; its value at $0105,X
+        adc     #$04            ; (C=1 from the CMP)
+.else
+@fn:    lda     $0102,x         ; the name
+        bmi     @next           ; an integer
+        lda     $0103,x
+        bpl     @next           ; a number
+        txa
+        clc
+        adc     #$04
+.endif
+        phx
+        ldx     #>STACK
+        jsr     gc_set
+        ldy     #$00
+        jsr     CHECK_VARIABLE
+        plx
+@next:  lda     $0101,x
+        tax
+        bne     @fn
+@fndone:
+        ; The simple variables and FN entries, from VARTAB (past dialect
+        ; 5's heads) to VAREND.
+        lda     #VAR_H
+        ldx     VARTAB+1
+        jsr     gc_set
+L3352:
+        cmp     VAREND          ; (A, X: INDEX's place)
+        bne     L335A
+        cpx     VAREND+1
+        beq     L335F
+L335A:
+.if DIALECT = 5
+        ; Dialect 5: each entry's size from its key; a string variable's
+        ; descriptor is at var_end; an FN entry's value is no string. A
+        ; key of 0, or under 3 bytes left, is a gap to the page's end.
+        cmp     #$FE
+        bcs     @np
+        ldy     #2
+        lda     (INDEX),y       ; the key
+        beq     @np
+        pha
+        and     #$3F            ; var_end: 3 + its length
+        clc
+        adc     #3
+        tay
+        pla
+        pha
+        jsr     val_size        ; (Y kept)
+        sty     DSCLEN
+        clc
+        adc     DSCLEN
+        sta     DSCLEN          ; the entry's size
+        pla
+        cmp     #$C0
+        bcc     :+              ; not a string
+        ldy     #3
+        lda     (INDEX),y
+        bmi     :+              ; an FN's name ($80 in its first letter)
+        lda     DSCLEN          ; Y: var_end, the size less the
+        sbc     #3              ; descriptor's 3 (C=1 from the CMP)
+        tay
+        jsr     CHECK_VARIABLE
+        beq     L3352           ; (always: CHECK_BUMP's Z=1)
+:       jsr     CHECK_BUMP
+        beq     L3352           ; (always)
+@np:    lda     #0              ; on at the next page
+        inx
+        jsr     gc_set
+        bra     L3352
+.else
+.if DOUBLES
+        lda     (INDEX)         ; this one's size: a double's is 16
+        jsr     o3_vsize
+.else
+        lda     #BYTES_PER_VARIABLE
+.endif
+        sta     DSCLEN
+        jsr     CHECK_SIMPLE_VARIABLE
+        beq     L3352
+.endif
+L335F:
+        lda     #$04            ; a string array's elements: 4 apart
+        sta     DSCLEN
+        lda     ARYTAB          ; HIGHDS: the next array
+        sta     HIGHDS
+        lda     ARYTAB+1
+        sta     HIGHDS+1
+L3367:
+        lda     HIGHDS
+        ldx     HIGHDS+1
+L336B:
+        cpx     STREND+1
+        bne     L3376
+        cmp     STREND
+        bne     L3376
+        jmp     MOVE_HIGHEST_STRING_TO_TOP
 L3376:
-        sta     INDEX
-        stx     INDEX+1
+        jsr     gc_set          ; INDEX at the array
 .if DIALECT = 5
         ; Dialect 5's array entry (var.s, array.s): its size at var_end,
         ; from its start; a string array's key is $C0 up; its number of
         ; dimensions at var_end+2, its elements after the dimensions.
-        ; FLAG: C=0 here, from L336B's compares (an entry is below
-        ; STREND), for the ADCs (var_end is 43 at most: no carry).
         ldy     #$02
         lda     (INDEX),y       ; the key
         pha
         and     #$3F
+        clc
         adc     #$03
         tay
         lda     (INDEX),y
-        adc     HIGHDS          ; HIGHDS: the next entry
+        clc
+        adc     HIGHDS          ; HIGHDS: the next array
         sta     HIGHDS
         iny
         lda     (INDEX),y
@@ -382,28 +379,20 @@ L3376:
         cmp     #$C0
         bcc     L3367           ; not a string array
         iny
-        lda     (INDEX),y       ; the dimensions
-        tax
-:       iny
-        iny
-        dex
-        bne     :-
-        tya                     ; the elements, past the last one
-        sec
-        adc     INDEX
-        sta     INDEX
-        bcc     :+
-        inc     INDEX+1
-:       ldy     #$00
+        lda     (INDEX),y       ; the dimensions: the header's size less
+        asl     a               ; 1 is Y (var_end+2) + 2n
+        sty     ap_t
+        adc     ap_t            ; (C=0: the header is 256 bytes at most)
 .else
-        ldy     #$00
-        lda     (INDEX),y
+        ldy     #$00            ; a string array: a string variable's
+        lda     (INDEX),y       ; name bits
         tax
         iny
         lda     (INDEX),y
         php
         iny
-        lda     (INDEX),y
+        lda     (INDEX),y       ; HIGHDS: the next array
+        clc
         adc     HIGHDS
         sta     HIGHDS
         iny
@@ -415,25 +404,41 @@ L3376:
         txa
         bmi     L3367
         iny
-        lda     (INDEX),y
-        ldy     #$00    ; GC bugfix
-        asl     a
-        adc     #$05
+        lda     (INDEX),y       ; the dimensions: the header's size less
+        asl     a               ; 1 is 4 + 2n
+        adc     #$04
+.endif
+        sec                     ; INDEX at the first element
         adc     INDEX
         sta     INDEX
         bcc     L33A7
-        inc     INDEX+1
-.endif
-L33A7:
-        ldx     INDEX+1
-L33A9:
-        cpx     HIGHDS+1
-        bne     L33B1
-        cmp     HIGHDS
-        beq     L336B
-L33B1:
+        lda     gc_pg
+        inc     a
+        tax
+        lda     INDEX
+        jsr     gc_set
+L33A7:                          ; each element, to the next array: the
+        lda     INDEX           ; gap before it (region.s) is zeros,
+        cmp     HIGHDS          ; read as empty strings, and the last
+        lda     gc_pg           ; step may go past it
+        sbc     HIGHDS+1
+        bcs     L3367
+        ldy     #0
         jsr     CHECK_VARIABLE
-        beq     L33A9
+        bra     L33A7
+
+; gc_set — INDEX at A (low), page X, looked up (pages 0 and 1, zero
+; page and the stack, as they are), gc_pg = X. Out: A, X as they came;
+; Y kept.
+gc_set:
+        sta     INDEX
+        stx     gc_pg
+        txa
+        jsr     pg_vr
+        sta     INDEX+1
+        lda     INDEX
+        ldx     gc_pg
+        rts
 
 ; ----------------------------------------------------------------------------
 ; PROCESS A SIMPLE VARIABLE
@@ -459,8 +464,8 @@ CHECK_VARIABLE:
         tax
         iny
         lda     (INDEX),y
-        bit     gc_reloc                ; file.s moving string space for a
-        jmi     rb_desc                 ; record buffer: fix this one up
+        bit     gc_reloc                ; file.s: record buffers moved or
+        jmi     rb_desc                 ; closed: this one fixed up
         cmp     FRETOP+1
         bcc     L33D5
         bne     CHECK_BUMP
@@ -475,22 +480,17 @@ L33D5:
 L33DF:
         stx     LOWTR
         sta     LOWTR+1
-        lda     INDEX
-        ldx     INDEX+1
+        lda     INDEX           ; FNCNAM: the descriptor's place, 64 KB
         sta     FNCNAM
-        stx     FNCNAM+1
-.if DIALECT = 5
+        lda     gc_pg
+        sta     FNCNAM+1
         dey                     ; Z52: the descriptor's offset at INDEX
-        dey                     ; (Y is 2 past it); dialect 5's variables
-        sty     Z52             ; have it at var_end, which varies
-.else
-        lda     DSCLEN
-        sta     Z52
-.endif
+        dey                     ; (Y is 2 past it)
+        sty     Z52
 
 ; ----------------------------------------------------------------------------
-; ADD (DSCLEN) TO PNTR IN INDEX
-; RETURN WITH Y=0, PNTR ALSO IN X,A
+; ADD (DSCLEN) TO PNTR IN INDEX, onto the next page as need be
+; RETURN WITH Y=0, PNTR'S PLACE IN X (gc_pg), A (low)
 ; FLAG: and Z=1 (the ldy), so every "jsr CHECK_...; beq loop" in GARBAG
 ; is a jump.
 ; ----------------------------------------------------------------------------
@@ -500,9 +500,13 @@ CHECK_BUMP:
         adc     INDEX
         sta     INDEX
         bcc     L33FA
-        inc     INDEX+1
+        inc     gc_pg
+        lda     gc_pg
+        jsr     pg_vr
+        sta     INDEX+1
+        lda     INDEX
 L33FA:
-        ldx     INDEX+1
+        ldx     gc_pg
         ldy     #$00
         rts
 
@@ -514,16 +518,11 @@ MOVE_HIGHEST_STRING_TO_TOP:
         lda     FNCNAM+1    ; GC bugfix
         ora     FNCNAM
         beq     L33FA
-.if DIALECT = 5
+        lda     FNCNAM+1        ; its descriptor, looked up (written)
+        jsr     pg_vw
+        sta     FNCNAM+1
         ldy     Z52
         clc
-.else
-        lda     Z52             ; 6, a variable's step: the descriptor is
-        and     #$04            ; at 2; 3, the others': at 0
-        lsr     a               ; (FLAG: C=0 for the ADC)
-        tay
-        sta     Z52
-.endif
         lda     (FNCNAM),y
         adc     LOWTR
         sta     HIGHTR
@@ -1121,8 +1120,8 @@ INSTR_FN:
 ; its order: I = 0 is Illegal function call at once; J = 0 changes
 ; nothing; I > LEN(X$) is Illegal function call after Y$ is read).
 ; X$ is changed where it is. Its text may still be in the program
-; (A$="HELLO" points there), so it is copied into string space first;
-; a FIELD variable's record buffer is above string space and stays.
+; (A$="HELLO" points there: below TXTEND), so it is copied into string
+; space first; a FIELD variable's record buffer stays.
 ; TXTPTR: at the $FF of a function's token.
 ; ----------------------------------------------------------------------------
 MIDSTMT:
@@ -1134,24 +1133,32 @@ MIDSTMT:
         jsr     CHRGET
         jsr     CHRGET
         jsr     CHKOPN
-        jsr     PTRGET
+        jsr     PTRGET          ; X$'s descriptor: a 64 KB address
         sta     FAC_LAST-1
         sty     FAC_LAST
         jsr     CHKSTR          ; (A and Y kept)
         pha
         phy
-        ldy     #$02            ; its text below string space?
-        lda     (FAC_LAST-1),y
-        cmp     FRETOP+1
+        tya                     ; its text in the program?
+        jsr     pg_vr
+        sta     INDEX+1
+        lda     FAC_LAST-1
+        sta     INDEX
+        ldy     #$02
+        lda     (INDEX),y
+        cmp     TXTEND+1
         bcc     @copy
         bne     @in
         dey
-        lda     (FAC_LAST-1),y
-        cmp     FRETOP
+        lda     (INDEX),y
+        cmp     TXTEND
         bcs     @in
-@copy:  lda     (FAC_LAST-1)
+@copy:  lda     (INDEX)
         beq     @in             ; a null string has no text
         jsr     o3_strcpy       ; FAC: a copy; DSCPTR: X$
+        lda     DSCPTR+1        ; (written)
+        jsr     pg_vw
+        sta     DSCPTR+1
         ldy     #$02
 :       lda     FAC,y
         sta     (DSCPTR),y
@@ -1173,7 +1180,10 @@ MIDSTMT:
         sta     DEST+1
         plx                     ; J
         ply                     ; I
-        pla                     ; X$'s descriptor
+        pla                     ; X$'s descriptor, looked up
+        phx
+        jsr     pg_vr           ; (Y kept)
+        plx
         sta     STRNG1+1
         pla
         sta     STRNG1

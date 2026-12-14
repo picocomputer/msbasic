@@ -845,7 +845,8 @@ fin_skip:
 @rts:   rts
 
 ; ----------------------------------------------------------------------------
-; ROUND FAC, AND STORE WHERE FORPNT POINTS
+; ROUND FAC, AND STORE WHERE FORPNT POINTS: a RAM address here (NEXT has
+; looked it up, eval.s; LET looks it up itself, misc1.s fp_map)
 ; ----------------------------------------------------------------------------
 SETFOR:
         ldx     FORPNT
@@ -1972,7 +1973,7 @@ LINPRTNS:
         jmp     STROUT
 
 ; ----------------------------------------------------------------------------
-; C_ZERO — a zero for a variable not found (var.s LD015): only its first
+; C_ZERO — a zero for a variable not found (eval.s var_none): only its first
 ; two bytes, the exponent 0 and the sign 0, are read as a number; the
 ; mantissa that LOAD_FAC_FROM_YA picks up after them (NEGOP's first
 ; bytes) is never looked at in a 0. (It was the tail of CON_HALF, 0.5,

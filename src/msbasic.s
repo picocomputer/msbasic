@@ -45,6 +45,7 @@
 .include "eval.s"
 .include "var.s"
 .include "array.s"
+.include "region.s"
 .include "misc2.s"
 .include "string.s"
 .include "poke.s"

@@ -29,42 +29,32 @@
 ; is made (it passes 0 or "", as none would); an array that is not
 ; there is passed over; ( n ) is read and must be a number.
 ;
-; How: the kept variables are moved together (simple ones to the start
-; of theirs, arrays to the start of theirs), only once nothing that can
-; fail is left (each of them, and every string they hold that still
-; lies in the program's text, copied into string space first), then the
-; rest dropped, and the kept block moved up to just below the strings,
-; with the DEF table above it; string space (strtop) ends below it while
-; the file is read, so nothing there is touched. At the file's end
-; (lsav_load_chrin, loadsave.s) chn_ret moves it down after the new
-; program, and dialect 5 links its 32 chains again (var.s).
+; How: first everything that can fail: each kept variable is made, and
+; every string the kept ones hold that still lies in the program's text
+; is copied into string space. Then each kept one is marked (chn_mark),
+; the kept ones are packed down in their regions and the rest dropped
+; (region.s var_pack, ary_pack), and dialect 5 links its 32 chains
+; again. The variables, the strings and the DEF table stay where they
+; are while the file is read (lsav_chain: CLEARC and prog_empty keep
+; them, program.s): the program's text grows past the record buffers'
+; page by moving them, the variables and the arrays up (region.s
+; rg_to). At the file's end (lsav_load_chrin, loadsave.s) chn_ret moves
+; them down to just after the new program.
 ; ============================================================
 
 .segment "CODE"
 
 ; Kept from CHAIN to the file's end (in the image: 0 at a start).
 ; lsav_chain is read by close_all_files (file.s: the files stay open),
+; CLEARC and prog_empty (program.s: the variables stay),
 ; dialect_load_line (dialect.s: another dialect is Bad file mode),
 ; lsav_load_chrin at the file's end (loadsave.s: on to chn_ret) and
-; lsav_panic (loadsave.s: an error puts string space back, the kept
-; variables lost); a reset loads the dialect again, which clears it.
+; lsav_panic (loadsave.s: an error drops the kept variables and
+; strings); a reset loads the dialect again, which clears it.
 lsav_chain:     .byte   0       ; not 0 while a CHAIN reads its file;
                                 ; bit 7: CHAIN MERGE
 chn_line:       .word   0       ; the line to start at; 0: the first
 chn_low:        .word   0       ; DEF FN text from here on is gone
-chn_strtop:     .word   0       ; strtop before the CHAIN
-chn_fretop:     .word   0       ; the strings' start; the DEF table and
-                                ; the block are just below it
-chn_simple:     .word   0       ; the block's simple variables' bytes
-chn_size:       .word   0       ; and all its bytes
-
-DT_SIZE         = DEFTBL_END-DEFTBL ; the DEF table, and OPTION BASE's
-                                    ; bytes after it (var.s)
-.if DIALECT = 5
-VAR_H           = VAR_HEADS     ; the bytes before the first entry
-.else
-VAR_H           = 0
-.endif
 
 ; ------------------------------------------------------------
 ; CHAIN
@@ -122,114 +112,52 @@ CHAIN:
 @parsed:
         ; Everything that can fail comes first: the COMMON statements
         ; read, each kept variable made and its program-text strings
-        ; copied (chn_one), and room for the DEF table.
+        ; copied (chn_one).
         stz     chn_ph
         bit     chn_all
         bpl     @scan
-        jsr     chn_vstart      ; ALL: every variable
-@all:   jsr     chn_end
-        bcs     @room
-        jsr     chn_esize
-        jsr     chn_next        ; chn_nx: the entry after it
+        jsr     ent_first       ; ALL: every variable (region.s)
+@all:   bcs     @kept
+        lda     DEST            ; (chn_liftent moves DEST through an
+        pha                     ; array's elements)
+        lda     ds_pg
+        pha
         jsr     chn_liftent
-        jsr     chn_tonx
+        pla
+        sta     ds_pg
+        pla
+        sta     DEST
+        jsr     ent_next
         bra     @all
 @scan:  jsr     chn_scan
-@room:  lda     #DT_SIZE
-        ldy     #0
-        jsr     o5_room_om      ; file.s: garbage collected if need be
-        ; Nothing fails from here on.
-        bit     chn_all         ; ALL: every one is kept
-        bmi     @up
-        jsr     chn_vstart      ; the kept: [VARTAB+H, chn_k), and
-        lda     DEST            ; arrays [ARYTAB, chn_ka)
-        sta     chn_k
-        lda     DEST+1
-        sta     chn_k+1
-        lda     ARYTAB
-        sta     chn_ka
-        lda     ARYTAB+1
-        sta     chn_ka+1
-        dec     chn_ph          ; the COMMON variables to the front
+        ; Nothing fails from here on: the COMMON variables marked, the
+        ; rest dropped.
+        dec     chn_ph
         jsr     chn_scan
-        lda     chn_k           ; the kept arrays down to chn_k, over
-        sta     LOWTR           ; what is dropped
-        lda     chn_k+1
-        sta     LOWTR+1
-        lda     ARYTAB
-        sta     INDEX
-        lda     ARYTAB+1
-        sta     INDEX+1
-        lda     chn_ka
-        sta     STREND
-        lda     chn_ka+1
-        sta     STREND+1
-        ldx     #STREND
-        jsr     mem_move        ; typed.s: STREND their new end
-        lda     chn_k
-        sta     ARYTAB
-        lda     chn_k+1
-        sta     ARYTAB+1
+        jsr     var_pack        ; region.s
+        lda     #$80
+        sta     pk_mode
+        jsr     ary_pack
+.if DIALECT = 5
+        jsr     var_relink
+.endif
         jsr     GARBAG          ; the dropped variables' strings go
-        ; The block [VARTAB+H, STREND) up, to end DT_SIZE below FRETOP.
-@up:    jsr     chn_vstart
-        lda     DEST
-        sta     LOWTR
-        lda     DEST+1
-        sta     LOWTR+1
-        lda     ARYTAB          ; chn_simple, chn_size: from the start
-        sec
-        sbc     DEST
-        sta     chn_simple
-        lda     ARYTAB+1
-        sbc     DEST+1
-        sta     chn_simple+1
-        lda     STREND
-        sta     HIGHTR
-        sec
-        sbc     DEST
-        sta     chn_size
-        lda     STREND+1
-        sta     HIGHTR+1
-        sbc     DEST+1
-        sta     chn_size+1
-        lda     FRETOP
-        sta     chn_fretop
-        sec
-        sbc     #DT_SIZE
-        sta     HIGHDS
-        sta     DEST            ; DEST: the DEF table's place
-        lda     FRETOP+1
-        sta     chn_fretop+1
-        sbc     #0
-        sta     HIGHDS+1
-        sta     DEST+1
-        ldy     #DT_SIZE-1
-:       lda     DEFTBL,y
-        sta     (DEST),y
-        dey
-        bpl     :-
-        jsr     BLTU2           ; memory.s
-        lda     strtop          ; string space ends below the block
-        sta     chn_strtop      ; while the file is read
-        lda     strtop+1
-        sta     chn_strtop+1
-        lda     DEST
-        sec
-        sbc     chn_size
-        sta     strtop
-        lda     DEST+1
-        sbc     chn_size+1
-        sta     strtop+1
+@kept:  bit     chn_mode        ; the DEF table's letters single
+        bmi     :+              ; precision again, but with MERGE
+        ldx     #25             ; (OPTION BASE stays: it follows them)
+@dt:    stz     DEFTBL,x
+        dex
+        bpl     @dt
+:
         lda     chn_mode
-        sta     lsav_chain      ; CLEARC keeps the files (file.s)
+        sta     lsav_chain      ; CLEARC keeps the variables and files
         ldx     #$FF            ; DEF FN text from chn_low on goes: with
         bit     chn_mode        ; MERGE, the first place changed (DELETE
         bmi     :+              ; here, a line entered: program.s), else
         inx                     ; all of it
 :       stx     chn_low
         stx     chn_low+1
-        jsr     CLEARC          ; no variables here: FRETOP = strtop
+        jsr     CLEARC          ; (keeps them: lsav_chain)
         bit     chn_del
         bpl     @load
         ldx     #1
@@ -268,70 +196,21 @@ chn_lowtr:
 
 ; ------------------------------------------------------------
 ; chn_ret — lsav_load_chrin (loadsave.s) at the end of a CHAIN's file,
-; the file closed: the block back after the program, then the program
-; runs, from chn_line.
+; the file closed: the record buffers, the variables and the arrays
+; down to just after the new program (region.s rg_fit), and the DEF FN
+; definitions whose text has gone dropped; then the program runs, from
+; chn_line.
 ; ------------------------------------------------------------
 chn_ret:
         ldx     #STACK_TOP
         txs
         stx     SAVSTK
         jsr     o5_getln_tty    ; loadsave.s
-        jsr     chn_vstart      ; the block to VARTAB+H
-        lda     DEST
-        sta     LOWTR
-        lda     DEST+1
-        sta     LOWTR+1
-        lda     strtop
-        sta     INDEX
-        clc
-        adc     chn_size
-        sta     STREND
-        lda     strtop+1
-        sta     INDEX+1
-        adc     chn_size+1
-        sta     STREND+1
-        ldx     #STREND
-        jsr     mem_move        ; typed.s: STREND its new end
-        lda     LOWTR
-        clc
-        adc     chn_simple
-        sta     ARYTAB
-        lda     LOWTR+1
-        adc     chn_simple+1
-        sta     ARYTAB+1
-        lda     chn_fretop      ; the DEF table, from DT_SIZE below the
-        sec                     ; strings (MERGE: all of it; else only
-        sbc     #DT_SIZE        ; OPTION BASE, after the 26 letters)
-        sta     DEST
-        lda     chn_fretop+1
-        sbc     #0
-        sta     DEST+1
-        ldy     #DT_SIZE-1
-@dt:    cpy     #26
-        bcs     :+
-        bit     lsav_chain
-        bpl     @dtend
-:       lda     (DEST),y
-        sta     DEFTBL,y
-        dey
-        bpl     @dt
-@dtend: lda     chn_strtop      ; string space as it was
-        sta     strtop
-        lda     chn_strtop+1
-        sta     strtop+1
-        lda     chn_fretop
-        sta     FRETOP
-        lda     chn_fretop+1
-        sta     FRETOP+1
-.if DIALECT = 5
-        jsr     var_relink      ; the chains again (below)
-.endif
-        jsr     chn_vstart      ; DEF FN text no longer there: 0, so a
-@fn:    lda     DEST            ; call is Undefined user function
-        cmp     ARYTAB
-        lda     DEST+1
-        sbc     ARYTAB+1
-        bcs     @fndone
+        jsr     rg_fit
+        jsr     ent_first       ; DEF FN text no longer there: 0, so a
+@fn:    bcs     @fndone         ; call is Undefined user function
+        bit     ent_ary         ; (the simple entries only)
+        bmi     @fndone
 .if DIALECT = 5
         ldy     #3              ; an FN entry: $80 in its first letter
         lda     (DEST),y
@@ -339,7 +218,8 @@ chn_ret:
         dey
         lda     (DEST),y        ; its value at var_end, 3 + its length
         and     #$3F
-        adc     #3              ; (C=0 from the compare above)
+        clc
+        adc     #3
         tay
 .else
         lda     (DEST)          ; an FN name: bit 7 in the first byte,
@@ -363,8 +243,7 @@ chn_ret:
         sta     (DEST),y
         dey
         sta     (DEST),y
-@fnext: jsr     chn_esize
-        jsr     chn_dadd
+@fnext: jsr     ent_next
         bra     @fn
 @fndone:
         stz     lsav_chain
@@ -436,7 +315,9 @@ chn_scan:
 ; chn_name — a COMMON's name at TXTPTR, given to chn_one: a simple
 ; variable (made if it is not there), or an array, if it is there,
 ; with its ( [n] ) after it (read only once: chn_paren passes over it
-; the second time). Returns A and Z as CHRGOT after it all.
+; the second time). Dialect 5's second pass marks a simple variable
+; itself: it takes it out of its chain (region.s var_unlink), so a name
+; given twice is found once. Returns A and Z as CHRGOT after it all.
 chn_name:
         lda     #$01            ; PTRGET: the name only (var.s)
         sta     SUBFLG
@@ -444,11 +325,23 @@ chn_name:
         stz     SUBFLG
         cmp     #'('
         beq     @arr
+        stz     ent_ary
+.if DIALECT = 5
+        bit     chn_ph
+        bpl     :+
+        stz     var_kind        ; found (made in the first pass), unless
+        jsr     var_find        ; marked already
+        bcc     @done
+        jsr     var_unlink
+        bra     @done
+:
+.endif
         jsr     L2F05           ; var.s: found or made, LOWTR at it
         jsr     chn_one
-        jmp     CHRGOT
+@done:  jmp     CHRGOT
 @arr:   jsr     find_array      ; array.s: C=1, LOWTR at it
         bcc     :+
+        dec     ent_ary
         jsr     chn_one
 :       bit     chn_ph
         bmi     chn_paren
@@ -489,115 +382,53 @@ chn_paren:
 @done:  jsr     scn_go
         jmp     CHRGOT
 
-; chn_one — a kept variable's entry at LOWTR. The first pass (chn_ph 0)
-; copies its strings out of the program's text (chn_liftent); the second
-; moves it to the end of the kept ones of its kind (chn_k, chn_ka)
-; unless it is among them already.
+; chn_one — a kept variable's entry at LOWTR (lowtr_pg; bit 7 of ent_ary
+; for an array). The first pass (chn_ph 0) copies its strings out of
+; the program's text (chn_liftent); the second marks it kept: dialect
+; 4's simple variable by its last byte, $FF (a spare byte, 0 till then:
+; var.s), an array by bit 7 of its number of dimensions (never 128 or
+; more: array.s). var_pack and ary_pack (region.s) keep the marked.
 chn_one:
         lda     LOWTR
         sta     DEST
-        lda     LOWTR+1
-        sta     DEST+1
+        lda     lowtr_pg
+        sta     ds_pg
         bit     chn_ph
-        jpl     chn_liftent
-        ldy     #0              ; Y: chn_k, a simple variable
-        jsr     chn_end2        ; C=1: an array, past ARYTAB
-        bcc     :+
-        ldy     #2              ; chn_ka
-:       lda     DEST
-        cmp     chn_k,y
-        lda     DEST+1
-        sbc     chn_k+1,y
-        bcc     @rts            ; kept already
-        phy
-        jsr     chn_esize       ; A, X: its size (Y lost)
-        ply
-        phy
-        jsr     chn_rot
-        ply
-        clc
-        lda     chn_k,y
-        adc     rot_s
-        sta     chn_k,y
-        lda     chn_k+1,y
-        adc     rot_s+1
-        sta     chn_k+1,y
-@rts:   rts
-
-; chn_rot — bring the entry at DEST (A, X bytes) to the place at
-; chn_k,Y, the entries between moving up after it: the region from that
-; place to the entry's end is turned round in three reversals. Dialect
-; 5 then links the chains again.
-chn_rot:
-        sta     rot_s
-        stx     rot_s+1
-        clc
-        adc     DEST
-        sta     rot_c           ; the entry's end
-        txa
-        adc     DEST+1
-        sta     rot_c+1
-        lda     chn_k,y
-        sta     rot_p
-        lda     chn_k+1,y
-        sta     rot_p+1
-        lda     DEST            ; [place, entry)
-        sta     rot_e
-        ldx     DEST+1
-        stx     rot_e+1
-        jsr     @pi
-        jsr     chn_rev
-        lda     rot_e           ; [entry, end)
-        sta     INDEX
-        lda     rot_e+1
-        sta     INDEX+1
-        jsr     @ce
-        jsr     @pi             ; [place, end)
-        jsr     @ce
+        bpl     chn_liftent
+        jsr     ent_map         ; (region.s: written)
+        bit     ent_ary
+        bmi     @ary
+        jsr     ent_size
+        tay
+        dey
+        lda     #$FF
+        sta     (DEST),y
+        rts
+@ary:
 .if DIALECT = 5
-        jmp     var_relink
+        ldy     #2              ; its dimensions at var_end + 2
+        lda     (DEST),y
+        and     #$3F
+        clc
+        adc     #5
+        tay
 .else
-        rts
+        ldy     #4
 .endif
-@pi:    ldx     rot_p           ; INDEX = the place
-        stx     INDEX
-        ldx     rot_p+1
-        stx     INDEX+1
+        lda     (DEST),y
+        ora     #$80
+        sta     (DEST),y
         rts
-@ce:    lda     rot_c           ; DEST = the end, and reverse
-        sta     DEST
-        lda     rot_c+1
-        sta     DEST+1
-; chn_rev — the bytes from INDEX up to DEST, not DEST, in reverse order.
-chn_rev:
-        lda     DEST
-        bne     :+
-        dec     DEST+1
-:       dec     DEST
-        lda     INDEX
-        cmp     DEST
-        lda     INDEX+1
-        sbc     DEST+1
-        bcs     @rts
-        lda     (INDEX)
-        tax
-        lda     (DEST)
-        sta     (INDEX)
-        txa
-        sta     (DEST)
-        inc     INDEX
-        bne     chn_rev
-        inc     INDEX+1
-        bra     chn_rev
-@rts:   rts
 
-; chn_liftent — each string of the entry at DEST that is still in the
-; program's text (below VARTAB: a constant, or READ's DATA) gets its
-; own copy in string space (GW-BASIC's step 4): the program goes. DEST
-; is lost (past an array's last element).
+; chn_liftent — each string of the entry at DEST (ds_pg; bit 7 of
+; ent_ary for an array) that is still in the program's text (below
+; TXTEND: a constant, or READ's DATA) gets its own copy in string space
+; (GW-BASIC's step 4): the program goes. DEST is lost (past an array's
+; last element).
 chn_liftent:
-        jsr     chn_end2
-        bcs     @arr
+        jsr     ent_map
+        bit     ent_ary
+        bmi     @arr
 .if DIALECT = 5
         ldy     #2              ; a string variable: key $C0 up, and
         lda     (DEST),y        ; no FN ($80 in the first letter)
@@ -620,12 +451,12 @@ chn_liftent:
         iny
 .endif
         bra     chn_lift1
-@arr:   jsr     chn_esize       ; chn_ae: the array's end
+@arr:   jsr     ent_size        ; chn_ae: the array's end
         clc
         adc     DEST
         sta     chn_ae
         txa
-        adc     DEST+1
+        adc     ds_pg
         sta     chn_ae+1
 .if DIALECT = 5
         ldy     #2              ; a string array: key $C0 up
@@ -635,11 +466,10 @@ chn_liftent:
         and     #$3F            ; its dimensions at var_end+2, the
         adc     #4              ; elements after them (C=1: + 5)
         tay
-        lda     (DEST),y        ; (the dimensions)
+        lda     (DEST),y        ; the header's size less 1: Y + 2n
         asl     a
         sty     chn_t
-        sec
-        adc     chn_t           ; Y + 1 + 2 * them: the first element
+        adc     chn_t
 .else
         lda     (DEST)          ; a string array: as a string variable
         bmi     @rts
@@ -647,53 +477,66 @@ chn_liftent:
         lda     (DEST),y
         bpl     @rts
         ldy     #4
-        lda     (DEST),y        ; the dimensions
+        lda     (DEST),y        ; the header's size less 1: 4 + 2n
         asl     a
-        adc     #5              ; the first element (C=0 from the ASL:
-.endif                          ; at most 255 dimensions... 127)
-        ldx     #0
-        jsr     chn_dadd
+        adc     #4
+.endif
+        sec                     ; DEST at the first element
+        adc     DEST
+        sta     DEST
+        bcc     @el
+        inc     ds_pg
 @el:    lda     DEST
         cmp     chn_ae
-        lda     DEST+1
+        lda     ds_pg
         sbc     chn_ae+1
         bcs     @rts
+        jsr     ent_map
         ldy     #0
         jsr     chn_lift1
-        lda     #3
-        ldx     #0
-        jsr     chn_dadd
+        lda     DEST            ; on 4 (the elements never cross a page)
+        clc
+        adc     #4
+        sta     DEST
+        bcc     @el
+        inc     ds_pg
         bra     @el
 @rts:   rts
 
-; chn_lift1 — the string whose descriptor is at (DEST),Y: a copy in
-; string space if it lies below VARTAB (o3_strcpy, string.s; a garbage
-; collection there moves no entry, and leaves DEST alone).
+; chn_lift1 — the string whose descriptor is at (DEST),Y (page ds_pg):
+; a copy in string space if it lies in the program's text, below TXTEND
+; (o3_strcpy, string.s, which may collect garbage: it moves no entry,
+; but DEST must be looked up again after). A FIELD string's text is in
+; a record buffer, past TXTEND: it stays.
 chn_lift1:
         lda     (DEST),y        ; its length: 0, nothing to copy
         beq     @rts
         iny
         iny
         lda     (DEST),y
-        cmp     VARTAB+1
+        cmp     TXTEND+1
         bcc     @copy
         bne     @rts
         dey
         lda     (DEST),y
-        cmp     VARTAB
+        cmp     TXTEND
         bcs     @rts
         iny
 @copy:  dey
         dey
-        tya
-        clc
+        lda     (DEST),y        ; its length
+        pha
+        tya                     ; FAC_LAST-1: the descriptor's 64 KB
+        clc                     ; address (it never crosses a page)
         adc     DEST
         sta     FAC_LAST-1
-        lda     DEST+1
-        adc     #0
+        lda     ds_pg
         sta     FAC_LAST
-        lda     (FAC_LAST-1)
+        pla
         jsr     o3_strcpy       ; FAC: the copy; DSCPTR: the variable's
+        lda     DSCPTR+1        ; (written)
+        jsr     pg_vw
+        sta     DSCPTR+1
         ldy     #1
         lda     FAC+1
         sta     (DSCPTR),y
@@ -701,152 +544,3 @@ chn_lift1:
         lda     FAC+2
         sta     (DSCPTR),y
 @rts:   rts
-
-; chn_vstart — DEST = the first entry, VARTAB+H. A lost.
-chn_vstart:
-        lda     VARTAB
-        clc
-        adc     #VAR_H
-        sta     DEST
-        lda     VARTAB+1
-        adc     #0
-        sta     DEST+1
-        rts
-
-; chn_end — C=1 when DEST is at STREND, the table's end. chn_end2: C=1
-; when it is at or past ARYTAB, among the arrays. A lost.
-chn_end:
-        lda     DEST
-        cmp     STREND
-        lda     DEST+1
-        sbc     STREND+1
-        rts
-chn_end2:
-        lda     DEST
-        cmp     ARYTAB
-        lda     DEST+1
-        sbc     ARYTAB+1
-        rts
-
-; chn_esize — A, X (low, high): the size of the entry at DEST, a simple
-; variable's or an FN's below ARYTAB, an array's from there. Y lost.
-chn_esize:
-        jsr     chn_end2
-        bcs     @arr
-.if DIALECT = 5
-        ldy     #2              ; var_end + the value's bytes
-        lda     (DEST),y
-        pha
-        and     #$3F
-        adc     #3              ; (C=0)
-        sta     chn_t
-        pla
-        jsr     val_size        ; var.s
-        clc
-        adc     chn_t
-.elseif DOUBLES
-        lda     (DEST)
-        jsr     o3_vsize        ; var.s
-.else
-        lda     #BYTES_PER_VARIABLE
-.endif
-        ldx     #0
-        rts
-@arr:
-.if DIALECT = 5
-        ldy     #2              ; the size at var_end
-        lda     (DEST),y
-        and     #$3F
-        adc     #2              ; (C=1)
-        tay
-.else
-        ldy     #2              ; the size at 2
-.endif
-        lda     (DEST),y
-        pha
-        iny
-        lda     (DEST),y
-        tax
-        pla
-        rts
-
-; chn_next — chn_nx = DEST + A, X. chn_tonx — DEST = chn_nx.
-chn_next:
-        clc
-        adc     DEST
-        sta     chn_nx
-        txa
-        adc     DEST+1
-        sta     chn_nx+1
-        rts
-chn_tonx:
-        lda     chn_nx
-        sta     DEST
-        lda     chn_nx+1
-        sta     DEST+1
-        rts
-
-; chn_dadd — DEST += A, X.
-chn_dadd:
-        clc
-        adc     DEST
-        sta     DEST
-        txa
-        adc     DEST+1
-        sta     DEST+1
-        rts
-
-.if DIALECT = 5
-; ----------------------------------------------------------------------------
-; var_relink — the 32 chains made again from the entries, each put in
-; its bucket's chain, first: the bucket is the sum of its name's
-; characters (its first letter less var_kind's bits, which a letter
-; never has) AND $1F, as the cruncher works it out (program.s). CHAIN's
-; moves (chain.s) leave the links wrong; this puts them right. DEST,
-; INDEX, A, X, Y lost.
-; ----------------------------------------------------------------------------
-var_relink:
-        lda     #0              ; the heads empty (their high bytes, as
-        ldy     #VAR_HEADS-1    ; var_clear)
-:       sta     (VARTAB),y
-        dey
-        dey
-        bpl     :-
-        jsr     chn_vstart      ; chain.s: DEST, the first entry
-@e:     jsr     chn_end
-        bcs     @rts
-        ldy     #2
-        lda     (DEST),y        ; var_end: 3 + its length
-        and     #$3F
-        adc     #3              ; (C=0)
-        sta     chn_t
-        iny
-        lda     (DEST),y
-        and     #$5F            ; the first letter, no var_kind
-@sum:   iny
-        cpy     chn_t
-        bcs     @head
-        clc
-        adc     (DEST),y
-        bra     @sum
-@head:  and     #$1F
-        asl     a               ; INDEX: the head (C=0: 62 at most)
-        adc     VARTAB
-        sta     INDEX
-        lda     VARTAB+1
-        adc     #0
-        sta     INDEX+1
-        ldy     #1              ; the entry's link: the head's; the head:
-        lda     (INDEX),y       ; the entry
-        sta     (DEST),y
-        lda     (INDEX)
-        sta     (DEST)
-        lda     DEST
-        sta     (INDEX)
-        lda     DEST+1
-        sta     (INDEX),y
-        jsr     chn_esize
-        jsr     chn_dadd
-        bra     @e
-@rts:   rts
-.endif

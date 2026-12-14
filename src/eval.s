@@ -70,10 +70,17 @@ NEXT3:
 .endif
         txs
         stx     SAVSTK          ; inner FOR frames are gone for good
+        ; From here FORPNT is the variable's RAM address, looked up once
+        ; (written): the step's add, the store and the compare make no
+        ; other lookup. (The frame keeps its 64 KB address; dialect 4's
+        ; for_isint reads the name by it first.)
 .if DIALECT = 5
         lda     STACK+FR_STEP+1,x ; the variable's type (for_isint): bit
         eor     #$80            ; 7 clear there for an integer (FLAG:
         sta     for_typ         ; flow1.s's for_lim)
+        lda     FORPNT+1
+        jsr     pg_vw
+        sta     FORPNT+1
         bit     for_first
         bmi     @step
         lda     #<for_val       ; the first pass: the start value (an
@@ -82,11 +89,22 @@ NEXT3:
         jsr     for_isint
         bpl     @set
         jsr     FRCINT
-        jsr     LETINT
+        lda     FAC_LAST-1      ; (LETINT's store, at the RAM address)
+        sta     (FORPNT)
+        ldy     #$01
+        lda     FAC_LAST
+        sta     (FORPNT),y
         bra     o3_icmp
 @step:
-.endif
         jsr     for_isint
+.else
+        jsr     for_isint
+        pha
+        lda     FORPNT+1
+        jsr     pg_vw
+        sta     FORPNT+1
+        pla                     ; (N: for_isint's)
+.endif
         bmi     next_int
         tsx
         txa
@@ -905,16 +923,21 @@ uint_el:                        ; A,Y (high, low) as a number; CHRGET
         jmp     CHRGET
 
 ; ----------------------------------------------------------------------------
+; A variable's value. A string's: its descriptor's 64 KB address in
+; FAC_LAST-1 (string.s reads it). A number's: looked up and read.
 FRM_VARIABLE:
         jsr     PTRGET
 FRM_VARIABLE_CALL    = *-1
+        ldx     VALTYP
+        bne     var_str
+        pha
+        tya
+        jsr     pg_vr           ; (paging.s: the stack's FN parameters
+        tay                     ; are read as they are)
+        pla
+var_num:                        ; (Y,A a RAM address)
         sta     FAC_LAST-1
         sty     FAC_LAST
-        ldx     VALTYP
-        beq     L2DB1
-        stz     STRNG1+1        ; (FRMEVL1 and CAT, the callers, read no
-        rts                     ; flags and no X from here)
-L2DB1:
         ldx     VALTYP+1
         bpl     L2DC2
         ldy     #$01
@@ -928,6 +951,24 @@ L2DC2:
         jeq     dload_fac       ; a double variable
 .endif
         jmp     LOAD_FAC_FROM_YA
+var_str:
+        sta     FAC_LAST-1
+        sty     FAC_LAST
+        stz     STRNG1+1        ; (FRMEVL1 and CAT, the callers, read no
+        rts                     ; flags and no X from here)
+
+; var_none — a name that is not there, in an expression (var.s
+; NAMENOTFOUND, at FRM_VARIABLE's level): 0 of its type, or "", a
+; descriptor in zero page whose length is 0 (LASTPT+1, always 0).
+var_none:
+        lda     VALTYP
+        bne     :+
+        lda     #<C_ZERO
+        ldy     #>C_ZERO
+        bra     var_num
+:       lda     #<(LASTPT+1)
+        ldy     #0
+        bra     var_str
 
 ; ----------------------------------------------------------------------------
 UNARY:

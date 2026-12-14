@@ -11,12 +11,10 @@ FRE:
         jsr     FREFAC
         jsr     GARBAG
 L3188:
-        sec
-        lda     FRETOP
-        sbc     STREND
-        tay
-        lda     FRETOP+1
-        sbc     STREND+1        ; float it unsigned
+        ldy     FRETOP          ; from the arrays' last page's end (no
+        lda     FRETOP+1        ; string goes below it: region.s) to the
+        sec                     ; strings
+        sbc     ARYEND          ; float it unsigned
 o3_uflt:
         sec                     ; positive
 o3_flt2:
@@ -49,8 +47,9 @@ SNGFLT:
 ERRDIR:
         ldx     CURLIN+1
         inx
-        bne     RTS9
-        ldx     #ERR_ILLDIR
+        beq     :+
+        rts
+:       ldx     #ERR_ILLDIR
         .byte   $2C ; BIT past 2 bytes
 LD288:
         ldx     #ERR_UNDEFFN
@@ -74,11 +73,16 @@ DEF:
         bne     DEFSEG
         jsr     FNC
         jsr     ERRDIR
-        lda     TXTPTR          ; the text after the name: a 64 KB place
-        sta     (FNCNAM)
+        lda     FNCNAM+1        ; the function's entry, written: the
+        jsr     pg_vw           ; text after the name, a 64 KB place
+        sta     INDEX+1
+        lda     FNCNAM
+        sta     INDEX
+        lda     TXTPTR
+        sta     (INDEX)
         ldy     #$01
         lda     TXTPG
-        sta     (FNCNAM),y
+        sta     (INDEX),y
         jsr     CHRGOT
         cmp     #'('
         bne     @end
@@ -179,12 +183,17 @@ L31F3:
         pha
         lda     VALTYP
         pha
+        lda     FNCNAM+1        ; its entry: the definition's place
+        jsr     pg_vr
+        sta     INDEX+1
+        lda     FNCNAM
+        sta     INDEX
         ldy     #$01
-        lda     (FNCNAM),y
+        lda     (INDEX),y
         bne     :+
         jmp     LD288           ; never defined
 :       sta     fn_p+1
-        lda     (FNCNAM)
+        lda     (INDEX)
         sta     fn_p
         lda     TEMPPT
         pha

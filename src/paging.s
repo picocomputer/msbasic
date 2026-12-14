@@ -426,3 +426,88 @@ pg_limit:
 .endif
         sta     pg_hi
         rts
+
+; pg_shift — the pages A up to X (not included) move rg_k pages (signed,
+; not 0): up into free pages, or down over pages given up (region.s
+; rg_mv). With the identity map (PG_IDENTITY, defines.s) their bytes are
+; copied, so each page stays in the frame of its number; else the page
+; tables turn (pg_up, pg_down): nothing is copied, and a pinned frame
+; keeps its page. A, X and Y changed.
+pg_shift:
+        sta     sh_lo
+        stx     sh_hi
+        cmp     sh_hi
+        beq     @rts            ; no pages
+.if PG_IDENTITY
+        bit     rg_k
+        bmi     @down
+        ldx     sh_hi           ; up: from the top page down
+@up:    dex
+        txa
+        clc
+        adc     rg_k
+        jsr     pg_cpy
+        cpx     sh_lo
+        bne     @up
+@rts:   rts
+@down:  ldx     sh_lo           ; down: from the bottom page up
+@dn:    txa
+        clc
+        adc     rg_k
+        jsr     pg_cpy
+        inx
+        cpx     sh_hi
+        bne     @dn
+        rts
+; pg_cpy — RAM page X copied to RAM page A. X kept; A and Y changed.
+pg_cpy:
+        sta     @put+2
+        stx     @get+2
+        ldy     #0
+@get:   lda     $FF00,y         ; (the pages, set above)
+@put:   sta     $FF00,y
+        iny
+        bne     @get
+        rts
+.else
+        bit     rg_k
+        bmi     @down
+        lda     sh_hi           ; up: the run sh_lo to sh_hi - 1 + k
+        clc                     ; turns up k
+        adc     rg_k
+        dec     a
+        tax
+        lda     sh_lo
+        ldy     rg_k
+        jmp     pg_up
+@down:  lda     #0              ; down: the run sh_lo + k to sh_hi - 1
+        sec                     ; turns down -k
+        sbc     rg_k
+        tay
+        ldx     sh_hi
+        dex
+        lda     sh_lo
+        clc
+        adc     rg_k
+        jmp     pg_down
+@rts:   rts
+.endif
+
+; pg_rel — the pages A up to X (not included) are given up: a region
+; has shrunk. With the identity map nothing happens (each keeps its
+; frame, whose bytes the code that does no lookup yet may still use);
+; else each is fresh again and loses its frame (pg_free). A, X and Y
+; changed.
+pg_rel:
+.if !PG_IDENTITY
+        sta     sh_lo
+        stx     sh_hi
+        ldx     sh_lo
+@p:     cpx     sh_hi
+        bcs     @rts
+        jsr     pg_free
+        inx
+        bra     @p
+@rts:
+.endif
+        rts

@@ -23,11 +23,11 @@
 RUN
 LIST
 NEW
-10 DIM C(5),D$(3):C(2)=5:D$(1)="D1"
+10 DIM C(5),D$(3),F$(2),G(1):C(2)=5:D$(1)="D1":F$(2)="F2":G(1)=8
 20 READ A$:B$=A$:E%=-3
 30 DEF FNA(X)=1
 40 CHAIN "OV2.BAS",,ALL
 50 DATA FROMDATA
 RUN
-PRINT A$;B$;C(2);D$(1);E%
+PRINT A$;B$;C(2);D$(1);E%;F$(2);G(1)
 LIST

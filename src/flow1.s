@@ -534,13 +534,15 @@ for_isint:
 .if DIALECT = 5
         lda     for_typ         ; (FOR sets it, NEXT from the frame's
 .else                           ; step: a name's first letter is not
-        lda     FORPNT          ; always 2 bytes before its value)
+                                ; always 2 bytes before its value)
+        lda     FORPNT+1        ; dialect 4: the name's first byte, 2
+        jsr     pg_vr           ; before the value (FORPNT, a 64 KB
+        sta     INDEX+1         ; address: an entry never crosses a
+        lda     FORPNT          ; page)
+        sec
+        sbc     #2
         sta     INDEX
-        ldx     FORPNT+1
-        dex
-        stx     INDEX+1
-        ldy     #$FE
-        lda     (INDEX),y
+        lda     (INDEX)
 .endif
 RTS_FI:
         rts

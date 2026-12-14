@@ -23,18 +23,19 @@
 ; this file). In order of what it buys: the maths' work areas (FAC, ARG,
 ; RESULT, DRES and the arithmetic's scratch); the interpreter's main
 ; loop (TXTPTR in CHRGET, CURLIN, SAVTXT, SAVSTK), variable lookup
-; (VARNAM, VARPNT, VARTAB, ARYTAB, SUBFLG), FOR/NEXT and GOSUB (FORPNT,
+; (VARNAM, VARPNT, VARTAB, VAREND, lowtr_pg, SUBFLG), FOR/NEXT and GOSUB (FORPNT,
 ; next_txt, for_first), the expression evaluator (LASTOP, CPRTYP,
 ; CPRMASK, ARGTYP); PRINT's and numout.s's busiest; then use count.
 ;
 ; One layout for every build (decision, batch G): the same variables
 ; are here in 4S, 4D, 5S and 5D; one that only a build's own code has
 ; (the D builds' DRES and o1_cur, the S builds' mul_top, dialect 5's
-; ovf_mode, next_txt and for_first) is only in that build. 5D has 9
-; bytes free ($DE-$E6), kept for the paging's own (the error trap's
+; ovf_mode, next_txt and for_first) is only in that build. 5D has 8
+; bytes free ($DF-$E6), kept for the paging's own (the error trap's
 ; number and line, the cruncher's and INPUT's saved stack, LIST's
 ; counters and the like went out to BUFFERS for it; program text took
-; 4: TXTPG, SCN, SCNPG); the other builds have more. Before
+; 4: TXTPG, SCN, SCNPG; the regions 1, lowtr_pg, VAREND taking
+; ARYTAB's place); the other builds have more. Before
 ; adding a variable here, move a colder one out to BUFFERS (or share a
 ; union): what the benchmark never runs and few instructions name is
 ; out there already.
@@ -103,9 +104,12 @@ DEST:          .res 2
 ; written by it (SHIFT_RIGHT touches 1,x to 3,x only).
 RESULT:        .res BYTES_FP
 RESULT_LAST  = RESULT + BYTES_FP-1
-; Memory map pointers.
+; Memory map pointers, 64 KB addresses (the regions: region.s). VARTAB:
+; the simple variables' first page (its low byte is 0); VAREND: the end
+; of the simple variables (dialect 4's PTRGET compares it at every
+; entry); STREND: the end of the arrays; FRETOP: the strings' start.
 VARTAB:        .res 2
-ARYTAB:        .res 2
+VAREND:        .res 2
 STREND:        .res 2
 FRETOP:        .res 2
 FRESPC:        .res 2
@@ -133,19 +137,19 @@ DSCPTR:        .res 2
 DSCLEN:        .res 1
 Z52:           .res 1
 ARGEXTENSION:  .res 1
-; TEMP1 to EXPSGN, IN THIS ORDER: REASON (memory.s) saves TEMP1..FAC-1 on
-; the stack around GARBAG and puts them back, as one block, because
-; BLTU's callers hold HIGHDS, HIGHTR and LOWTR across it. Anything put
-; between TEMP1 and FAC is saved too (2 stack bytes each).
+; TEMP1 to EXPSGN, IN THIS ORDER: rg_room (region.s) saves TEMP1..FAC-1
+; on the stack around GARBAG and puts them back, as one block, because
+; its callers hold HIGHDS, HIGHTR and LOWTR across it. Anything put
+; between TEMP1 and FAC is saved too (a stack byte for each byte).
 ; TEMP1: a union. inbuf_off: chrout_buf's INBUF write offset (tab
 ; completion, extra.s); LOAD's per-line counter (loadsave.s, init.s,
 ; typed.s), live only while getln_vec is lsav_load_chrin, where tab
 ; completion can't run. FOUT touches no TEMPs, so LIST's numbers inside
 ; tab completion can't clobber inbuf_off; line insertion between LOADed
-; lines uses HIGHDS/HIGHTR, not TEMP1, and REASON keeps TEMP1 anyway.
+; lines uses HIGHDS/HIGHTR, not TEMP1, and rg_room keeps TEMP1 anyway.
 TEMP1:         .res 1
 inbuf_off    = TEMP1
-HIGHDS:        .res 2           ; BLTU's block move: destination top,
+HIGHDS:        .res 2           ; BLTU2's block move: destination top,
 HIGHTR:        .res 2           ; and source top (memory.s)
 ; TEMP2: a union. TOKBASE_TOKEN: the tokenizer's list, $00 or $FF;
 ; LSTATE: LIST's state, tokens, DATA, string or remark (both program.s,
@@ -155,7 +159,7 @@ TOKBASE_TOKEN = TEMP2
 LSTATE       = TEMP2
 ; INDX, EXPON, EXPSGN: FIN's digits after the point, exponent and its
 ; sign; INDX is also array.s's dimension counter. LOWTR, a pointer
-; (FNDLIN, LIST, BLTU, array.s), is LOWTRX and EXPSGN: FIN writes
+; (FNDLIN, LIST, BLTU2, array.s), is LOWTRX and EXPSGN: FIN writes
 ; EXPSGN, which is LOWTR's high byte, so whoever holds LOWTR across FIN
 ; saves it (numout.s's LIST pushes LOWTRX and LOWTRX+1).
 INDX:
@@ -210,7 +214,10 @@ fp_l:          .res 1   ; the mantissa bytes of the arithmetic under way:
 .endif
 
 ; The interpreter's busiest, moved in from plain RAM (batch G).
-VARPNT:        .res 2   ; PTRGET: the variable found or made
+VARPNT:        .res 2   ; PTRGET: the variable found or made (64 KB)
+lowtr_pg:      .res 1   ; LOWTR's page in the 64 KB, when LOWTR is a RAM
+                        ; pointer to a variable or an array: LOWTR+1 is
+                        ; then that page's frame (var.s, array.s)
 LASTOP:        .res 2   ; FRMEVL: the pending operator (eval.s)
 CPRMASK:       .res 1   ; the relation's mask (eval.s)
 trcflg:        .res 1   ; bit 7: TRON's trace is on
@@ -355,14 +362,12 @@ mul_top:        .res    1
 ;   NAME): mw_tok 3, clear on entry, dead on return. Not 0 to 2, which
 ;   OPEN's f_new_mode (set in the loop around match_word) and f_new_len
 ;   hold across its calls.
-; - The random-file buffers (file.s rb_take, rb_free, and rb_desc from
-;   GARBAG's walk while gc_reloc is set): rl_lo 0-1, rl_mid 2-3, rl_hi
-;   4-5, rl_d 6-7, rl_p 8-9. rb_free runs in CLOSE and wherever every
-;   file closes (END, RUN, NEW, CLEAR, LOAD, a typed program line),
-;   none inside the statements above. rb_take is OPEN's own tail call:
-;   ORDER: open_go reads f_new_mode for the last time just before it
-;   (jeq rb_take), and rb_take's first store (rl_p) is after that, so
-;   OPEN's f_new_mode and f_new_len are dead by the time rl_ is written.
+; - The record buffers' fix-up (file.s rb_free and region.s rg_to, and
+;   rb_desc from GARBAG's walk while gc_reloc is set): rl_lo 0, rl_hi 1,
+;   rl_d 2, rl_ep 3, rl_e 4. rb_free runs in CLOSE and wherever every
+;   file closes (END, RUN, NEW, CLEAR, LOAD, a typed program line), and
+;   rg_to where the program's text changes size (a line entered, CHAIN's
+;   end, CLEARC), none inside the statements above.
 st_u:           .res    10
 ren_cur         = st_u              ; RENUM: ren_find's new number so far
 ren_val         = st_u+2            ; RENUM: a line number in the text
@@ -383,11 +388,11 @@ f_new_mode      = st_u              ; OPEN's mode, as given
 f_new_len       = st_u+1            ; OPEN's record length, as given
 lin_semi        = st_u+1            ; INPUT; and LINE INPUT; keep the cursor
 mw_tok          = st_u+3            ; match_word: inside a token's name
-rl_lo           = st_u              ; rb_desc: strings in [rl_lo,
-rl_mid          = st_u+2            ;  rl_mid) move by rl_d; those in
-rl_hi           = st_u+4            ;  [rl_mid, rl_hi) are emptied
-rl_d            = st_u+6
-rl_p            = st_u+8            ; rb_desc's string pointer
+rl_lo           = st_u              ; rb_desc: strings in the pages
+rl_hi           = st_u+1            ;  rl_lo up to rl_hi (not included)
+rl_d            = st_u+2            ;  move by rl_d pages; with bit 7 of
+rl_ep           = st_u+3            ;  rl_e, those in page rl_ep are
+rl_e            = st_u+4            ;  emptied
 zp_clr_end:
 
 ; ----------------------------------------------------------------------------
@@ -516,24 +521,27 @@ clk_acc         = clk_len+1         ; 2
 clk_hund        = clk_acc+2
 clk_v           = clk_hund+1        ; 3
 clk_tm          = clk_v+3           ; 18
-; CHAIN (chain.s), until it starts reading the file (chn_t: chn_esize's,
-; at the file's end too, when INBUF is idle again).
+; CHAIN (chain.s), until it starts reading the file.
 chn_mode        = clk_tm+18         ; 1 CHAIN, $81 CHAIN MERGE
 chn_all         = chn_mode+1        ; bit 7: ALL
 chn_del         = chn_all+1         ; bit 7: DELETE
 chn_ph          = chn_del+1         ; bit 7: the scan's second pass
 chn_dl          = chn_ph+1          ; DELETE's LOWTR and HIGHTR, 2 each
 chn_dh          = chn_dl+2
-chn_k           = chn_dh+2          ; the kept simple variables' end, 2,
-chn_ka          = chn_k+2           ; and the kept arrays' (chn_k,Y)
-chn_nx          = chn_ka+2          ; the entry after this one, 2
-chn_ae          = chn_nx+2          ; an array's end, 2
-rot_p           = chn_ae+2          ; chn_rot: the place, the entry, its
-rot_e           = rot_p+2           ; size and its end, 2 each
-rot_s           = rot_e+2
-rot_c           = rot_s+2
-chn_t           = rot_c+2
-in_u_end        = chn_t+1
+chn_ae          = chn_dh+2          ; an array's end, 2 (64 KB)
+chn_t           = chn_ae+2
+; ERASE (var.s) and CHAIN's COMMON: the arrays laid out again (region.s
+; ary_pack): an array's place, the next one's, the one dropped (ERASE),
+; the way (bit 7: COMMON's marks), an array's own bytes, the arrays'
+; old end, and (dialect 5) an array's var_end.
+pk_src          = chn_t+1           ; 2 each
+pk_nx           = pk_src+2
+pk_drop         = pk_nx+2
+pk_mode         = pk_drop+2
+pk_own          = pk_mode+1
+pk_end          = pk_own+2
+pk_ve           = pk_end+2
+in_u_end        = pk_ve+1
 .assert in_u_end <= INBUF + LINE_MAX + 1, error, "in_u: more than INBUF"
 
 ; KBUF: a typed line without a number, crunched, as it runs (program.s).
@@ -606,6 +614,35 @@ pm_lo:          .res 1  ; pg_up and pg_down: the run of pages and the
 pm_hi:          .res 1  ; places it turns by
 pm_k:           .res 1
 pm_keep:        .res 4  ; a page's entries, as the run turns
+; The regions of the 64 KB (region.s; VARTAB, VAREND, STREND and FRETOP
+; are in zero page). Pages are named by their number (a 64 KB address's
+; high byte).
+TXTEND:         .res 2  ; the program's end: the byte after its last link
+RBTAB:          .res 1  ; the record buffers' first page
+ARYPG:          .res 1  ; the arrays' first page
+ARYTAB:         .res 2  ; the first array (ARYPG's start, or past a gap)
+ARYEND:         .res 1  ; the page after the arrays' last: strings and
+                        ; new pages start there or above
+ARYLAST:        .res 2  ; the last array (when ARYTAB is not STREND)
+rg_k:           .res 1  ; a region move: the pages it moves by (signed),
+rg_from:        .res 1  ; the first page that moves, and what moves
+rg_what:        .res 1  ; with the arrays (rg_mv)
+rg_need:        .res 1  ; rg_room's pages
+sh_lo:          .res 1  ; pg_shift's pages, sh_lo up to sh_hi (not
+sh_hi:          .res 1  ; included)
+fx_lo:          .res 1  ; var_fixk's place in a chain, dialect 5: a head
+fx_pg:          .res 1  ; or link at (fx_lo, page fx_pg)
+var_made:       .res 1  ; bit 7: PTRGET made a simple variable (SWAP)
+ds_pg:          .res 1  ; ent_first's walk: DEST's page, bit 7 when it is
+ent_ary:        .res 1  ; among the arrays, and the simple variables' end
+ds_end:         .res 2
+el_pg:          .res 1  ; ent_link's entry's page
+gc_pg:          .res 1  ; GARBAG's walk: INDEX's page (string.s)
+ap_h:           .res 1  ; ary_place: an array's header size less 1, its
+ap_m:           .res 1  ; element size less 1, and a sum
+ap_t:           .res 1
+ap_s:           .res 2  ; MAKE_NEW_ARRAY: the new array, and its end
+ap_e:           .res 2
 .if PAGER_TEST
 ; The test build's (pgtest.s): PGT's operation and arguments, its answer,
 ; the clock range a sandbox saved, and counts of the pager's seeks, reads
@@ -670,8 +707,6 @@ bnc_fr:         .res 1  ; the frame ln_ram borrowed for a copy; 0: none
 txt_raw:        .res 1  ; bit 7: TXTPTR is plain RAM (text.s chr_page)
 f_save:         .res 4  ; file.s: a file position kept
 rnd_cnt:        .res 1  ; GET/PUT/LSET/RSET: bytes moved so far (file.s)
-strtop:         .res 2  ; string space's top; the record buffers lie
-                        ; from here to MEMTOP (file.s)
 list_cnt:       .res 2  ; list_len's count (program.s)
 crunch_sp:      .res 1  ; the stack while FIN reads for crunch_num or
                         ; num_list; 0: not (program.s)

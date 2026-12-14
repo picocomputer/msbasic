@@ -49,9 +49,9 @@ f_mode_t:       .res F_MAX              ; 0 closed, else FM_* | FM_DEVICE
 f_mode          = f_mode_t-1
 f_reclen_t:     .res F_MAX              ; record length, 1-255
 f_reclen        = f_reclen_t-1
-f_buflo_t:      .res F_MAX              ; random: the record buffer
-f_buflo         = f_buflo_t-1
-f_bufhi_t:      .res F_MAX
+f_buflo_t:      .res F_MAX              ; random: the record buffer, 0,
+f_buflo         = f_buflo_t-1           ;  and its page in the 64 KB
+f_bufhi_t:      .res F_MAX              ;  (rb_take)
 f_bufhi         = f_bufhi_t-1
 ; OPEN zeroes the arrays from f_reclo to f_la in one loop: keep them
 ; together, in any order.
@@ -90,7 +90,7 @@ f_la            = f_la_t-1              ;  a byte, $FF end of file seen.
 o5_fzero_n      = (f_la - f_reclo) / F_MAX + 1
 
 ; f_cur, f_pos, f_save, f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok,
-; rnd_cnt, rl_lo, rl_mid, rl_hi, rl_d, rl_p, rnd_rec, lset_len, strtop,
+; rnd_cnt, rl_lo, rl_hi, rl_d, rl_ep, rl_e, rnd_rec, lset_len,
 ; fs_num, fs_c and fs_dlen are in ram.s: in zero page but f_save
 ; (BUFFERS). f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok, the rl_,
 ; lset_len, fs_c and fs_dlen share st_u, the statements' union.
@@ -256,10 +256,10 @@ open_go:
         lda     #FM_OUTPUT
 :       ora     mw_want
         sta     f_mode,x
-        lda     f_new_mode              ; ORDER: f_new_mode's and
-        cmp     #FM_RANDOM              ; f_new_len's last use; rb_take
-        jeq     rb_take                 ; writes rl_, the same bytes (st_u,
-        rts                             ; ram.s)
+        lda     f_new_mode              ; (f_new_mode's last use)
+        cmp     #FM_RANDOM
+        jeq     rb_take
+        rts
 
 open_flags:
         .byte   O_RDONLY                        ; FM_INPUT
@@ -1440,24 +1440,28 @@ o5_opy: sty     RIA_A
         jmp     o6_call                 ; extra.s; N, Z = RIA_SPIN's X
 ; ============================================================
 ; Random files, as GW-BASIC has them. Each open random file has a
-; record buffer as long as its records. The buffers lie above string
-; space, from strtop up to MEMTOP: an OPEN moves string space down to
-; make room for one, and a CLOSE moves what lies below it back up, as
-; GW-BASIC's XFRSTR does. Every descriptor that points into what moved
-; is fixed up, and those that pointed into the closed file's buffer are
-; emptied. FIELD points string variables into a buffer. The collector
-; only moves strings below strtop, so it never moves or frees them,
-; and LSET and RSET write into them in place.
+; record buffer: a page of its own, in the record buffers' region of
+; the 64 KB (region.s), from RBTAB up to VARTAB; f_bufhi holds its page
+; (f_buflo is 0). An OPEN takes the page at VARTAB, the variables and
+; the arrays moving up a page to make room; a CLOSE gives its page up,
+; what lies above it moving down a page. Every page number that points
+; into what moved is fixed up (the FOR frames' variables, dialect 5's
+; links, f_bufhi), and every string that FIELD put in a buffer that
+; moved (rb_walk); those in the closed file's buffer are emptied. FIELD
+; points string variables into a buffer; it lies below the strings, so
+; the collector never moves or frees them, and LSET and RSET write into
+; them in place.
 ; ============================================================
 
 ; ------------------------------------------------------------
-; rb_room — before a random file opens: room for a record of f_new_len
-; bytes below string space, collecting garbage if need be; else "Out of
-; memory".
+; rb_room — before a random file opens: a page free for its record
+; buffer, collecting garbage if need be; else "Out of memory"
+; (region.s rg_room).
 ; ------------------------------------------------------------
 rb_room:
-        lda     f_new_len               ; 1 to 255 (open_go)
-        ldy     #0
+        lda     #1
+        jmp     rg_room
+
 ; o5_room_om — o5_room, and too little is "Out of memory".
 o5_room_om:
         jsr     o5_room
@@ -1487,90 +1491,40 @@ o5_room:
 @ok:    rts
 
 ; ------------------------------------------------------------
-; rb_take — file f_cur has just opened: string space moves down by its
-; record length, and the room freed at the top is its buffer, all
-; zeros. rb_room has made sure the room is there.
+; rb_take — file f_cur has just opened: its record buffer is the page
+; at VARTAB, the simple variables and the arrays moving up a page
+; (region.s rg_mv, with their fix-ups); the page is zeroed. rb_room has
+; made sure there is one.
 ; ------------------------------------------------------------
-rb_take:                                ; (rl_ share st_u with OPEN's
-        ldx     f_cur                   ; f_new_, dead by now: ram.s)
-        lda     f_reclen,x
-        sta     rl_p                    ; n
-        lda     FRETOP                  ; strings in [FRETOP, strtop) move
-        sta     rl_lo                   ; down n bytes
-        sta     INDEX
-        sec
-        sbc     rl_p
-        sta     FRETOP
-        sta     DEST
-        lda     FRETOP+1
-        sta     rl_lo+1
-        sta     INDEX+1
-        sbc     #0
-        sta     FRETOP+1
-        sta     DEST+1
-        lda     strtop
-        sta     rl_mid
-        sta     rl_hi                   ; nothing is emptied
-        sec
-        sbc     rl_p
-        sta     strtop
-        sta     f_buflo,x
-        lda     strtop+1
-        sta     rl_mid+1
-        sta     rl_hi+1
-        sbc     #0
-        sta     strtop+1
-        sta     f_bufhi,x
-        lda     #0                      ; rl_d = -n
-        sec
-        sbc     rl_p
-        sta     rl_d
-        lda     #$FF
-        sta     rl_d+1
-        lda     rl_mid                  ; rl_p = the bytes to move
-        sec
-        sbc     rl_lo
-        sta     rl_p
-        lda     rl_mid+1
-        sbc     rl_lo+1
-        sta     rl_p+1
-        ldy     #0                      ; copy up from the bottom
-        ldx     rl_p+1
-        beq     @part
-@page:  lda     (INDEX),y
-        sta     (DEST),y
-        iny
-        bne     @page
-        inc     INDEX+1
-        inc     DEST+1
-        dex
-        bne     @page
-@part:  ldx     rl_p
-        beq     @moved
-@byte:  lda     (INDEX),y
-        sta     (DEST),y
-        iny
-        dex
-        bne     @byte
-@moved: jsr     rb_walk
+rb_take:
         ldx     f_cur
-        lda     f_buflo,x
-        sta     DEST
+        lda     VARTAB+1
+        sta     f_bufhi,x
+        stz     f_buflo,x
+        sta     rg_from
+        lda     #1
+        sta     rg_k
+        lda     #$A0                    ; the simple variables move too,
+        sta     rg_what                 ; and the FOR frames' with them
+        jsr     rg_mv
+        ldx     f_cur                   ; its page, zeroed
         lda     f_bufhi,x
-        sta     DEST+1
-        ldy     f_reclen,x
+        MAPW
+        sta     @put+2
         lda     #0
-:       dey
-        sta     (DEST),y
-        bne     :-
+        tay
+@put:   sta     $FF00,y                 ; (the frame, set above)
+        iny
+        bne     @put
         rts
 
 ; ------------------------------------------------------------
-; rb_free — file X, a random file, is closing: what lies below its
-; buffer (string space and any lower buffers) moves up over it, and
-; strings that were FIELDed into it become empty, as GW-BASIC does.
-; X and LOWTR kept: entering a program line closes every file (CLEARC)
-; while LOWTR holds where the line goes.
+; rb_free — file X, a random file, is closing: its page is given up, and
+; what lies above it (the record buffers above it, the variables, the
+; arrays) moves down a page; strings that were FIELDed into it become
+; empty, as GW-BASIC does, and those in the buffers above move with
+; them (rb_walk). X and LOWTR kept: entering a program line closes every
+; file (CLEARC) while LOWTR holds where the line goes.
 ; ------------------------------------------------------------
 rb_free:
         phx
@@ -1578,58 +1532,30 @@ rb_free:
         pha
         lda     LOWTR+1
         pha
-        lda     f_reclen,x
-        sta     rl_d
-        stz     rl_d+1
-        lda     f_buflo,x               ; [FRETOP, the buffer) moves up
-        sta     rl_mid                  ; n bytes, and strings in [the
-        sta     HIGHTR                  ; buffer, its end) are emptied
-        clc
-        adc     rl_d
-        sta     rl_hi
-        sta     HIGHDS
         lda     f_bufhi,x
-        sta     rl_mid+1
-        sta     HIGHTR+1
-        adc     #0
-        sta     rl_hi+1
-        sta     HIGHDS+1
-        lda     FRETOP
+        sta     rl_ep                   ; its strings emptied, those above
+        inc     a                       ; it down a page
         sta     rl_lo
-        sta     LOWTR
-        clc
-        adc     rl_d
-        sta     FRETOP
-        lda     FRETOP+1
-        sta     rl_lo+1
-        sta     LOWTR+1
-        adc     #0
-        sta     FRETOP+1
-        lda     strtop
-        clc
-        adc     rl_d
-        sta     strtop
-        bcc     :+
-        inc     strtop+1
-:       jsr     BLTU2
+        sta     rg_from
+        lda     VARTAB+1
+        sta     rl_hi
+        lda     #$FF
+        sta     rl_d
+        sta     rg_k
+        sta     rl_e
         jsr     rb_walk
-        ldx     #F_MAX
-@buf:   lda     f_mode,x                ; a buffer below the one freed
-        and     #$7F                    ; moves up too
-        cmp     #FM_RANDOM
-        bne     @next
-        lda     f_buflo,x
-        cmp     rl_mid
-        lda     f_bufhi,x
-        sbc     rl_mid+1
-        bcs     @next
-        lda     f_buflo,x               ; C=0
-        adc     rl_d
-        sta     f_buflo,x
-        bcc     @next
-        inc     f_bufhi,x
-@next:  dex
-        bne     @buf
+        jsr     rb_each                 ; (region.s) the buffers above it
+        lda     #$A0                    ; the variables and the arrays
+        sta     rg_what                 ; down, and the FOR frames'
+        lda     VAREND                  ; (when there are simple variables:
+        cmp     #VAR_H                  ; else no frame is live, and SAVSTK
+        bne     :+                      ; may be from another time: CLEARC)
+        lda     VAREND+1
+        cmp     VARTAB+1
+        bne     :+
+        lda     #$80
+        sta     rg_what
+:       jsr     rg_mv
         pla
         sta     LOWTR+1
         pla
@@ -1649,39 +1575,33 @@ rb_walk:
         stz     gc_reloc
         rts
 
-; rb_desc — from GARBAG's CHECK_VARIABLE: the descriptor at INDEX has a
-; length that is not 0; X,A = where its text is, Y = the offset of the
-; high byte of that. Text in [rl_lo, rl_mid) moves by rl_d; text in
-; [rl_mid, rl_hi) is gone, so the string becomes empty.
+; rb_desc — from GARBAG's CHECK_VARIABLE: the descriptor at INDEX (page
+; gc_pg) has a length that is not 0; A = its text's page, X its low
+; byte, Y = the offset of the page byte. Text in pages rl_lo up to rl_hi
+; (not included) moves rl_d pages; with bit 7 of rl_e, text in page
+; rl_ep is gone, so the string becomes empty.
 rb_desc:
-        stx     rl_p
-        sta     rl_p+1
-        cpx     rl_lo
-        sbc     rl_lo+1
+        bit     rl_e
+        bpl     @mv
+        cmp     rl_ep
+        beq     @empty
+@mv:    cmp     rl_lo
         bcc     @done                   ; below what moved
-        lda     rl_p
-        cmp     rl_mid
-        lda     rl_p+1
-        sbc     rl_mid+1
-        bcc     @move
-        lda     rl_p
         cmp     rl_hi
-        lda     rl_p+1
-        sbc     rl_hi+1
         bcs     @done                   ; above it
+        clc
+        adc     rl_d
+        pha
+        lda     gc_pg                   ; (written)
+        jsr     pg_vw
+        pla
+        sta     (INDEX),y
+        bra     @done
+@empty: lda     gc_pg
+        jsr     pg_vw
         dey
         dey
         lda     #0
-        sta     (INDEX),y
-        bra     @done
-@move:  dey
-        lda     rl_p
-        clc
-        adc     rl_d
-        sta     (INDEX),y
-        iny
-        lda     rl_p+1
-        adc     rl_d+1
         sta     (INDEX),y
 @done:  jmp     CHECK_BUMP
 
@@ -1710,17 +1630,19 @@ FIELD:
         beq     :+
         bcs     @over                   ; called EOF of another file)
 :       pha
+        jsr     fp_map                  ; misc1.s: INDEX, the descriptor
+        ldx     f_rnd                   ; (written)
         lda     f_buflo,x
         clc
         adc     fld_used
         ldy     #1
-        sta     (FORPNT),y
+        sta     (INDEX),y
         lda     f_bufhi,x
         adc     #0
         iny
-        sta     (FORPNT),y
+        sta     (INDEX),y
         lda     lset_len
-        sta     (FORPNT)
+        sta     (INDEX)
         pla
         sta     fld_used
         bra     @next
@@ -1754,45 +1676,51 @@ LSET:   sec
 RSET:   clc
         ror     lset_flag
         jsr     line_var                ; FORPNT = the variable
-        ldy     #2
-        lda     (FORPNT),y
-        cmp     VARTAB+1
+        jsr     lset_dsc                ; DEST: its descriptor
+        ldy     #2                      ; its text in the program (below
+        lda     (DEST),y                ; TXTEND; a FIELD buffer is past
+        cmp     TXTEND+1                ; it, and stays)?
         bcc     @copy
         bne     @eval
         dey
-        lda     (FORPNT),y
-        cmp     VARTAB
+        lda     (DEST),y
+        cmp     TXTEND
         bcs     @eval
-@copy:  lda     (FORPNT)                ; its text is in the program
+@copy:  lda     (DEST)                  ; its text is in the program
         beq     @eval
         jsr     GETSPA                  ; FRETOP = FRESPC = the new room
         pha
+        jsr     lset_dsc                ; (GETSPA may look pages up)
         ldy     #1
-        lda     (FORPNT),y
+        lda     (DEST),y
         tax
         iny
-        lda     (FORPNT),y
+        lda     (DEST),y
         tay
         pla
         jsr     MOVSTR
         ldy     #1
         lda     FRETOP
-        sta     (FORPNT),y
+        sta     (DEST),y
         iny
         lda     FRETOP+1
-        sta     (FORPNT),y
+        sta     (DEST),y
 @eval:  jsr     CHKEQ
         jsr     FRMSTR                  ; A = its length, INDEX = its text
-        tax
-        lda     (FORPNT)
+        pha
+        jsr     lset_dsc
+        plx
+        lda     (DEST)
         beq     @done
         sta     lset_len
         ldy     #1
-        lda     (FORPNT),y
-        sta     DEST
+        lda     (DEST),y
+        pha
         iny
-        lda     (FORPNT),y
+        lda     (DEST),y
         sta     DEST+1
+        pla
+        sta     DEST
         cpx     lset_len                ; X = the bytes of x$ that go in
         bcc     :+
         ldx     lset_len
@@ -1826,6 +1754,16 @@ RSET:   clc
         cpy     lset_len
         bne     @byte
 @done:  rts
+
+; lset_dsc — DEST = the RAM address of the descriptor at FORPNT (a 64 KB
+; address), written. A and X changed.
+lset_dsc:
+        lda     FORPNT
+        sta     DEST
+        lda     FORPNT+1
+        jsr     pg_vw
+        sta     DEST+1
+        rts
 
 ; ============================================================
 ; GET [#]n[,record] and PUT [#]n[,record] — read or write record n of
