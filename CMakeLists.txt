@@ -84,6 +84,7 @@ function(basic_rom target)
                 --out ${image}
                 --map ${out}/dialect-${label}.map
                 --dbg ${out}/dialect-${label}.dbg
+                --cache-frames ${BASIC_CACHE_FRAMES}
                 $<TARGET_OBJECTS:${lib}>
             DEPENDS ${lib} $<TARGET_OBJECTS:${lib}>
                 src/dialect.cfg tools/link_dialect.py

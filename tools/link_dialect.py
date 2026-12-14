@@ -64,6 +64,8 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--map")
     parser.add_argument("--dbg")
+    parser.add_argument("--cache-frames", type=int, default=0,
+                        help="the build's CACHE_FRAMES (0: no cap)")
     parser.add_argument("objects", nargs="+")
     args = parser.parse_args()
 
@@ -91,13 +93,17 @@ def main():
         raise SystemExit(f"{args.out}: the image (${start:04X}) is below "
                          f"the pager's frames (${frames:04X})")
     # The pager's frames (src/paging.s): whole pages from FRAMES up to the
-    # image while INIT runs, then up to HEADER (MEMTOP + 1). A test build's
-    # CACHE_FRAMES cap is not counted here: such a build uses fewer.
+    # image while INIT runs, then up to HEADER (MEMTOP + 1), and no more
+    # than a test build's CACHE_FRAMES (paging.s pg_limit).
     header = need(found, "MEMTOP", args.out) + 1
+    def count(end):
+        n = (end >> 8) - (frames >> 8)
+        return min(n, args.cache_frames) if args.cache_frames else n
+    cap = f" (CACHE_FRAMES {args.cache_frames})" if args.cache_frames else ""
     print(f"{os.path.basename(args.out)}: ${start:04X}-${top - 1:04X}, "
           f"{size} bytes ({len(image) - 2} in the file); "
-          f"frames {(start >> 8) - (frames >> 8)} while INIT runs, "
-          f"{(header >> 8) - (frames >> 8)} after")
+          f"frames {count(start)} while INIT runs, "
+          f"{count(header)} after{cap}")
 
 if __name__ == "__main__":
     main()
