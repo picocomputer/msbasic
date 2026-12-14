@@ -158,11 +158,8 @@ nam_rd: ldy     #3
 ; Syntax error. Out as name_scan.
 nam_slow:
         pha
-        lda     VARNAM+1
-        cmp     #>NAMBUF
-        bne     @first
-        lda     VARNAM
-        cmp     #<NAMBUF
+        lda     VARNAM+1        ; (NAMBUF's page is above every frame's:
+        cmp     #>NAMBUF        ; ram.s)
         bne     @first
         pla                     ; read from NAMBUF: its end
         ldy     TXTPG
@@ -1048,13 +1045,10 @@ var_find:
 ; VARNAM in the text, or as nam_slow or nam_copy left it when VARNAM is
 ; at NAMBUF. A and Y changed; X kept.
 nam_where:
-        lda     VARNAM+1
-        cmp     #>NAMBUF
-        bne     @in
-        lda     VARNAM
-        cmp     #<NAMBUF
+        lda     VARNAM+1        ; (NAMBUF's page is above every frame's:
+        cmp     #>NAMBUF        ; ram.s)
         beq     @rts            ; a copy: nam_at is set
-@in:    lda     VARNAM
+        lda     VARNAM
         sta     nam_at
         ldy     TXTPG
         cmp     #$FF            ; NAMPFX at the page's first byte: the

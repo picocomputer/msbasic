@@ -763,7 +763,9 @@ var_kind:       .res 1
 ; reaches its page's end; nam_copy, ARRAY's): NAMPFX at +1, the bucket
 ; at +2, the letters from +3, and the byte after them (at most
 ; +3+NAMLEN: nam_slow stops at a name too long, a Syntax error, before
-; it writes past). VARNAM then points at NAMBUF.
+; it writes past). VARNAM then points at NAMBUF. FLAG: NAMBUF (in
+; BUFFERS, the image's last segment) is on a page above every frame's,
+; so VARNAM's high byte alone tells a copy from a name in the text.
 ; nam_at: where it is in the text, a 64 KB place laid out as VARNAM
 ; (set by nam_slow, or by nam_where when it is wanted).
 NAMBUF:         .res 3+NAMLEN+1
