@@ -280,7 +280,7 @@ ln_rams:
 .endif
         dec     a
         cmp     PIN1
-        beq     @done
+        beq     @two
 @copy:  lda     bnc_fr                  ; else a copy in a borrowed frame
         bne     :+
         jsr     pg_borrow
@@ -308,6 +308,13 @@ ln_rams:
         stz     PIN2
         inc     bnc_w                   ; bit 0: a copy
 @done:  rts
+@two:   lda     bnc_fr                  ; in place on two pages: a frame
+        beq     @done                   ; borrowed for an earlier line goes
+        stz     bnc_fr                  ; back, or with PIN0 too a 4-frame
+        jmp     pg_give                 ; cache would have none left for
+                                        ; the lookups while the line is held
+                                        ; (RENUM's ren_find, LIST's next
+                                        ; header)
 @map:   bit     bnc_w                   ; page A's frame, to be read or
         bmi     :+                      ; written
         MAPR
@@ -387,9 +394,8 @@ ln_put:
 ; mv_up — BLTU2 in the 64 KB, for program text (NUMBERED_LINE): the
 ; block from LOWTR up to HIGHTR (not included) is copied up, so that it
 ; ends at HIGHDS (not included), from its top down; the two may overlap.
-; HIGHTR and HIGHDS end at the block's new start and its old start, less
-; nothing: HIGHTR = LOWTR, HIGHDS = where LOWTR's byte went. A, X and Y
-; changed.
+; At the end HIGHTR is LOWTR (the block's old start) and HIGHDS its new
+; start, where LOWTR's byte went. A, X and Y changed.
 mv_up:
         sec
         lda     HIGHTR

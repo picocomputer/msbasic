@@ -104,10 +104,12 @@ name_scan:
         pha
         ldx     #3
 @ch:    inx                     ; the rest: letters, digits and "."
-        SCN_INY                 ; (the line holds them in upper case; a
-        lda     (SCN),y         ; "/" is never there as it is: the
-        sta     NAMBUF,x        ; cruncher makes it a token)
-        cmp     #'.'
+        cpx     #3+NAMLEN+1     ; (the line holds them in upper case; a
+        bcs     SYNERR3         ; "/" is never there as it is: the
+        SCN_INY                 ; cruncher makes it a token). Past
+        lda     (SCN),y         ; NAMBUF's end the name is too long, so
+        sta     NAMBUF,x        ; nothing is kept there (ERROR drops
+        cmp     #'.'            ; the byte pushed).
         bcc     @end
         cmp     #'Z'+1
         bcs     @end
@@ -115,9 +117,7 @@ name_scan:
         bcc     @ch             ; "." or a digit
         cmp     #'A'
         bcs     @ch
-@end:   cpx     #3+NAMLEN+1
-        bcs     SYNERR3         ; (ERROR drops the byte pushed)
-        stx     var_end
+@end:   stx     var_end
         cmp     #'!'            ; a suffix: ! " # $ % less the quote
         bcc     @def
         cmp     #'%'+1

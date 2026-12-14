@@ -28,6 +28,9 @@ COLD_START:
         bpl :-
         stz TXTPG                 ; its cursor in page 0 (INBUF1's,
                                   ; frame $02: chrget.s), as TXTPTR+1 says
+        ; The copy is done with now: FAKE_END (ram.s), which swap_open
+        ; writes below, lies over its last bytes, not over code still to run.
+        .assert __CHRGET_LOAD__ + __CHRGET_SIZE__ = MEMTOP + 1, error, "CHRGET's copy: last in INIT, under FAKE_END"
 
         ; The clock's frames (paging.s): from TXTTAB up to the image
         ; while INIT runs; init_done adds INIT's pages. (swap_open, from

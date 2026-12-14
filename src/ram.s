@@ -571,11 +571,13 @@ TXTTAB          = $0900
 .assert <TXTTAB = 0, error, "TXTTAB: on a page boundary (string.s STRLT2)"
 FR_FIRST        = >TXTTAB           ; the clock's first frame
 
-; FAKE_END: the fake end of program (program.s fake_end, text.s
+; FAKE_END: the fake end of program (program.s L2351, text.s
 ; fake_put), ":" and three 0s, a text address at the top of the 64 KB;
 ; strings grow down from below it (MEMSIZ, the first byte above string
 ; space). While the identity map lasts (paging.s) it is the top 4 bytes
-; of program memory, MEMTOP-3 to MEMTOP.
+; of program memory, MEMTOP-3 to MEMTOP: the end of INIT's copy of
+; CHRGET (init.s asserts it), which COLD_START has copied before
+; swap_open writes there.
 FAKE_END        = MEMTOP - 3
 MEMSIZ          = FAKE_END
 
@@ -702,8 +704,9 @@ var_key:        .res 1
 var_end:        .res 1
 var_kind:       .res 1
 ; NAMBUF: the name name_scan read, copied from the text: NAMPFX at +1,
-; the bucket at +2, the letters from +3, and the byte after them (up to
-; +3+NAMLEN, where a name too long is found). VARNAM points at NAMBUF.
+; the bucket at +2, the letters from +3, and the byte after them (at
+; most +3+NAMLEN: name_scan stops at a name too long, a Syntax error,
+; before it writes past). VARNAM points at NAMBUF.
 ; nam_at: where it is in the text, a 64 KB place laid out as VARNAM.
 NAMBUF:         .res 3+NAMLEN+1
 nam_at:         .res 2
