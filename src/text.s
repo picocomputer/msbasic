@@ -191,11 +191,20 @@ scn_nset:
         rts
 
 ; scn_go — the cursor to the scan's place Y (DATA, REM, IF's ELSE).
-; A and Y changed; X kept.
+; SCN is SCNPG's frame (looked up by scn_next or taken from TXTPTR+1),
+; so it needs no lookup: no caller looks a page up between the scan's
+; last SCN and here. A changed; X and Y kept.
 scn_go:
-        tya
-        ldy     SCNPG
-        jmp     txt_set
+        sty     TXTPTR
+        lda     SCNPG
+        cmp     TXTPG
+        bne     @pg
+        rts
+@pg:    sta     TXTPG
+        lda     SCN+1
+        sta     TXTPTR+1
+        sta     PIN0
+        rts
 
 ; scn_end — A (low), Y (page) = the scan's place Y (FOR's end of
 ; statement). X kept.
