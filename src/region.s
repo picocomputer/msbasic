@@ -16,9 +16,10 @@
 ;                       the end of the last, ARYLAST the last
 ;   ... free pages ...
 ;   FRETOP .. MEMSIZ    the strings, growing down (string.s)
-; RBTAB, VARTAB, ARYPG and ARYEND are page starts. Nothing in the
-; regions crosses a page but the text and the arrays' elements, which
-; are on multiples of their size (2, 4 or 8), so none crosses either.
+; RBTAB, VARTAB, ARYPG and ARYEND are page starts. Only the text and
+; the strings cross pages: a simple variable or an array's header is
+; placed so that it does not, and an array's elements are on multiples
+; of their size (2, 4 or 8), so no element does either.
 ;
 ; A region grows by whole pages, and everything above it moves up to
 ; make room (rg_mv): a simple variable that does not fit moves the
@@ -192,7 +193,9 @@ rg_mv:
 ; fix-ups (rg_mv; the record buffers' pages in f_bufhi, and the strings
 ; FIELD put in them, rb_walk). A move up needs the room (rg_room: Out of
 ; memory). rg_fit: to the page after the program's text, rounded up
-; (var_clear; CHAIN's end). A, X and Y changed.
+; (var_clear; CHAIN's end). rg_k is signed, so a move of more than 128
+; pages (a long program gone) is made in steps of 128. A, X and Y
+; changed.
 ; ----------------------------------------------------------------------------
 rg_fit:
         lda     TXTEND          ; TXTEND's page, rounded up
@@ -200,14 +203,24 @@ rg_fit:
         lda     TXTEND+1
         adc     #0
 rg_to:
+        sta     rg_dst
+@step:  lda     rg_dst
         sec
         sbc     RBTAB
         bne     :+
         rts
+:       bcc     @down
+        cmp     #$80            ; up 128 pages or more: 127 at a time
+        bcc     :+
+        lda     #$7F
 :       sta     rg_k
-        bmi     :+
         jsr     rg_room
-:       lda     VARTAB+1        ; record buffers to move?
+        bra     @go
+@down:  cmp     #$80            ; down more than 128: 128 at a time
+        bcs     :+
+        lda     #$80
+:       sta     rg_k
+@go:    lda     VARTAB+1        ; record buffers to move?
         cmp     RBTAB
         beq     @move
         sta     rl_hi           ; the strings FIELD put in them: by the
@@ -222,7 +235,8 @@ rg_to:
         sta     rg_from
         lda     #$C0            ; all three regions
         sta     rg_what
-        jmp     rg_mv
+        jsr     rg_mv
+        bra     @step
 
 ; rb_each — every open random file's buffer page (f_bufhi) in pages
 ; rl_lo up to rl_hi (not included) gains rg_k. A and X changed.
@@ -247,9 +261,11 @@ rb_each:
 ; ----------------------------------------------------------------------------
 ; rg_for — every FOR frame on the stack: its variable (FR_VAR, a 64 KB
 ; address in the simple variables) gains rg_k pages. The frames are
-; from SAVSTK up (the running statement's), as GTFORPNT walks them
-; (memory.s): FOR, WHILE, GOSUB and an event's GOSUB frames; anything
-; else ends them. A and X changed.
+; from SAVSTK up (the running statement's): FOR, WHILE, GOSUB and an
+; event's GOSUB frames; anything else ends them. A GOSUB frame (5
+; bytes) has the return to NEWSTT under it (2 bytes: flow2.s RETURN,
+; events.s), and the frames of the code that called it are under that.
+; A and X changed.
 ; ----------------------------------------------------------------------------
 rg_for:
         ldx     SAVSTK
@@ -271,14 +287,14 @@ rg_for:
         adc     #WH_FRAME
         bra     @on
 @g:     cmp     #TOKEN_GOSUB
-        beq     @five
+        beq     @sub
         cmp     #EV_FRAME
         bcc     @rts
         cmp     #EV_FRAME+EV_N
         bcs     @rts
-@five:  txa
+@sub:   txa                     ; the frame and the return under it
         clc
-        adc     #5
+        adc     #5+2
 @on:    tax
         bcc     @f              ; (past the stack's top: the end)
 @rts:   rts

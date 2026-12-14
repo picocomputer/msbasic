@@ -587,7 +587,11 @@ FR_FIRST        = >TXTTAB           ; the clock's first frame
 ; CHRGET (init.s asserts it), which COLD_START has copied before
 ; swap_open writes there.
 FAKE_END        = MEMTOP - 3
-MEMSIZ          = FAKE_END
+; MEMSIZ: the strings' top. Its low byte is $FC, as it is once FAKE_END
+; is $FFFC (stage 7), so the strings' last page holds 252 bytes in
+; every build: the room left when the program fills memory does not
+; change with the image's size (the bytes up to FAKE_END go unused).
+MEMSIZ          = ((FAKE_END - $FC) & $FF00) + $FC
 
 ; ----------------------------------------------------------------------------
 ; Cold variables, moved out of zero page to make room: few references
@@ -628,6 +632,7 @@ rg_k:           .res 1  ; a region move: the pages it moves by (signed),
 rg_from:        .res 1  ; the first page that moves, and what moves
 rg_what:        .res 1  ; with the arrays (rg_mv)
 rg_need:        .res 1  ; rg_room's pages
+rg_dst:         .res 1  ; rg_to's page to go to
 sh_lo:          .res 1  ; pg_shift's pages, sh_lo up to sh_hi (not
 sh_hi:          .res 1  ; included)
 fx_lo:          .res 1  ; var_fixk's place in a chain, dialect 5: a head
