@@ -612,7 +612,27 @@ blk_scan:
         bne     @in             ; condition (FOR is at its end)
 @term:  lda     (TXTPTR)        ; at a ":" or a line's end
         bne     @stmt
-        ldy     #$01            ; the next line's link: 0, the end (its
+        lda     TXTPTR          ; the next line's header: read in place
+        cmp     #$FC            ; when all 4 bytes are on this page
+        bcs     @tfar           ; (TXTPTR low $FB or less), as NEWSTT
+        ldy     #$01
+        lda     (TXTPTR),y
+        sta     for_lin
+        iny
+        lda     (TXTPTR),y
+        ora     for_lin
+        beq     @err            ; the link 0: the end
+        iny
+        lda     (TXTPTR),y
+        sta     for_lin
+        iny
+        lda     (TXTPTR),y
+        sta     for_lin+1
+        tya                     ; at the number's last byte (C=0 from
+        adc     TXTPTR          ; the CMP; no carry: on this page)
+        sta     TXTPTR
+        bra     @stmt
+@tfar:  ldy     #$01            ; the next line's link: 0, the end (its
         jsr     txt_pk          ; bytes may be on the next page)
         sta     for_lin
         iny
@@ -665,9 +685,9 @@ blk_scan:
         beq     @skip
         cmp     #$00
         bne     @quote
-        bra     @term
+        jmp     @term           ; (JMP: as quick as BRA, and reaches)
 @rem:   jsr     REM             ; to the line's end
-        bra     @term
+        jmp     @term
 @data:  jsr     DATA            ; to the ":" or the line's end
         jmp     @term
 @next:  jsr     CHRGET          ; past NEXT: its first name, or the end
