@@ -292,14 +292,21 @@ L2852:
 ; BYTES (LINCON) ARE STEPPED OVER. A scan (text.s): it ends with Y THE
 ; PLACE OF THE ":" OR THE 0 IN PAGE SCNPG (SCN at its frame), and A that
 ; byte; TXTPTR stays. X changed.
+; dn_scan: the same from the scan's place Y in page SCNPG (SCN at its
+; frame), X the end byte (":" for DATAN's): RETURN's.
 ; ----------------------------------------------------------------------------
 DATAN:
         ldx     #$3A
         .byte   $2C
 REMN:
         ldx     #$00
+        lda     TXTPTR+1        ; the scan from the cursor (scn_txt's,
+        sta     SCN+1           ; inline)
+        lda     TXTPG
+        sta     SCNPG
+        ldy     TXTPTR
+dn_scan:
         stx     CHARAC
-        jsr     scn_txt
         stz     ENDCHR
 L285E:
         lda     ENDCHR
@@ -311,13 +318,18 @@ L2866:
         beq     L2852
         cmp     ENDCHR
         beq     L2852
-        SCN_INY
-        cmp     #$22
+        iny                     ; (SCN_INY, its page step out of line)
+        beq     @pg
+@on:    cmp     #$22
         beq     L285E
         cmp     #' '            ; over a number's bytes (REM's and a
         bcs     L2866           ; string's text hold no code byte)
-        jsr     scn_skip
+        jsr     cn_skip
+        bcc     L2866
+        jsr     scn_next        ; (C: they ran onto the next page)
         bra     L2866
+@pg:    jsr     scn_next
+        bra     @on
 
 ; ----------------------------------------------------------------------------
 ; "IF" STATEMENT
