@@ -892,7 +892,7 @@ var_relink:
 @rts:   rts
 
 ; var_unlink — dialect 5: the entry at LOWTR (lowtr_pg; var_find's, of
-; the name in NAMBUF) taken out of its chain, its link made $FFxx:
+; the name at VARNAM) taken out of its chain, its link made $FFxx:
 ; CHAIN's COMMON mark, which var_pack looks for. A, X, Y and INDEX
 ; changed.
 var_unlink:

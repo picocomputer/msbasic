@@ -224,7 +224,8 @@ L31F3:
         ldx     TXTPTR
         phx
 .if DIALECT = 5
-        lda     nam_at          ; the name's 64 KB place (var.s)
+        jsr     nam_where       ; the name's 64 KB place (var.s; Y
+        lda     nam_at          ; changed, X kept)
         pha
         lda     nam_at+1
         pha

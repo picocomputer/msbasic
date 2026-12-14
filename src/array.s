@@ -163,15 +163,15 @@ CINT_FN:
 ; ----------------------------------------------------------------------------
 ; LOCATE ARRAY ELEMENT OR CREATE AN ARRAY
 ; ----------------------------------------------------------------------------
-; Dialect 5: the name is in NAMBUF (var.s name_scan), which a subscript's
-; own names change: the array is looked for first. Over each subscript
-; a 64 KB place is kept, in VARNAM's place on the stack: its entry
-; (LOWTR's low byte, lowtr_pg) when it is found (bit 7 of var_end set,
-; which is never past 43 otherwise), looked up again after, else
-; nam_at, the name's place in the text, from which it is copied back
-; (nam_copy) to look again, and to make it. So the stack holds no more
-; than before. A subscript may make an array, which goes at the end:
-; none moves.
+; Dialect 5: the name is read where it is in the text (var.s name_scan),
+; and the subscripts move TXTPTR on (and their own names change VARNAM):
+; the array is looked for first. Over each subscript a 64 KB place is
+; kept, in VARNAM's place on the stack: its entry (LOWTR's low byte,
+; lowtr_pg) when it is found (bit 7 of var_end set, which is never past
+; 43 otherwise), looked up again after, else nam_at, the name's place in
+; the text (nam_where), from which it is copied to NAMBUF (nam_copy) to
+; look again, and to make it. So the stack holds no more than before. A
+; subscript may make an array, which goes at the end: none moves.
 ARRAY:
         lda     DIMFLG
         ora     VALTYP+1
@@ -185,7 +185,8 @@ ARRAY:
         tsb     var_end
         lda     lowtr_pg        ; (its page in LOWTR+1's place)
         bra     :++
-:       lda     nam_at          ; none (yet)
+:       jsr     nam_where       ; none (yet): the name's place
+        lda     nam_at
         sta     LOWTR
         lda     nam_at+1
 :       sta     LOWTR+1

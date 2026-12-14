@@ -65,60 +65,57 @@ DIM:
 ; number of dimensions, the dimensions (2 bytes each, high first) and
 ; the elements (array.s).
 ; ----------------------------------------------------------------------------
-; name_scan — the name at TXTPTR (its NAMPFX), copied to NAMBUF (ram.s),
-; VARNAM pointing 1 byte before it there (the text may be on two pages,
-; and the lookups that follow may take its frame: text.s); nam_at = the
-; 64 KB place in the text 1 byte before its NAMPFX, laid out as VARNAM
-; is (FN's parameters, misc2.s; ARRAY copies the name back from there,
-; nam_copy); var_end, var_key; VALTYP and VALTYP+1 as PTRGET leaves
-; them; X = the type, 0 single, 1 double, 2 integer, 3 string; TXTPTR
-; past the name and any suffix, then CHRGOT (A and the flags its). A
-; name longer than 40 characters is a Syntax error (GW-BASIC's NAMLEN,
+; name_scan — the name at TXTPTR (its NAMPFX): VARNAM 1 byte before it,
+; a RAM address in CHRGET's frame (PIN0), so the name is read where it
+; is, as before paging; var_end, var_key; VALTYP and VALTYP+1 as PTRGET
+; leaves them; X = the type, 0 single, 1 double, 2 integer, 3 string;
+; TXTPTR past the name and any suffix, then CHRGOT (A and the flags its).
+; A name longer than 40 characters is a Syntax error (GW-BASIC's NAMLEN,
 ; BIPTRG.ASM 124-127). The type: the suffix (! $ %, and # in the D
 ; builds), else the default the DEF table holds for the first letter
 ; (DEFINT, DEFSNG, DEFSTR, DEFDBL; the Altair 4.0 manual and GW-BASIC).
 ; The suffix is not part of the name: TOTAL and TOTAL% are two
 ; variables, one after DEFINT T. PTRGET and INPUT's first pass
-; (input.s inp_check) use it. The text is read as a scan (SCN, text.s).
+; (input.s inp_check) use it.
+; The name, its suffix and the byte after them must all be on TXTPTR's
+; page: the end's add carries when they are not (or the name is too
+; long), and nam_slow reads it again, copied. The fast reader may have
+; read past the frame's end by then (the next RAM page: plain reads,
+; thrown away; if they are all name characters Y wraps, and an end
+; below 4 goes to nam_cp too); a garbage first letter only indexes
+; DEFTBL. With TXTPTR at a page's first byte VARNAM is in the RAM page
+; below, which is never read (the name is read from Y=1). The lookups
+; that follow (var_find, vs_place, ent_name, fn_cmp, ARRAY's find_array,
+; ERASE, COMMON's var_unlink) read VARNAM while TXTPTR is still on that
+; page, whose frame PIN0 holds; ARRAY copies the name (nam_copy) before
+; its subscripts move TXTPTR on.
 ; ----------------------------------------------------------------------------
 name_scan:
-        lda     #<NAMBUF
-        sta     VARNAM
-        lda     #>NAMBUF
-        sta     VARNAM+1
-        lda     TXTPTR          ; nam_at: TXTPTR - 1, in the 64 KB
+        lda     TXTPTR
         sec
         sbc     #1
-        sta     nam_at
-        lda     TXTPG
+        sta     VARNAM
+        lda     TXTPTR+1
         sbc     #0
-        sta     nam_at+1
-        jsr     scn_txt         ; Y: TXTPTR's place in SCN
-        lda     (SCN),y         ; NAMPFX, the bucket, the first letter
-        sta     NAMBUF+1
-        SCN_INY
-        lda     (SCN),y
-        sta     NAMBUF+2
-        SCN_INY
-        lda     (SCN),y         ; the first letter, for the DEF table
-        sta     NAMBUF+3        ; (the cruncher starts a name with one)
-        pha
-        ldx     #3
-@ch:    inx                     ; the rest: letters, digits and "."
-        cpx     #3+NAMLEN+1     ; (the line holds them in upper case; a
-        bcs     SYNERR3         ; "/" is never there as it is: the
-        SCN_INY                 ; cruncher makes it a token). Past
-        lda     (SCN),y         ; NAMBUF's end the name is too long, so
-        sta     NAMBUF,x        ; nothing is kept there (ERROR drops
-        cmp     #'.'            ; the byte pushed).
-        bcc     @end
+        sta     VARNAM+1
+nam_rd: ldy     #3
+        lda     (VARNAM),y      ; the first letter, for the DEF table
+        pha                     ; (the cruncher starts a name with one)
+@ch:    iny                     ; the rest: letters, digits and "."
+        lda     (VARNAM),y      ; (the line holds them in upper case; a
+        cmp     #'.'            ; "/" is never there as it is: the
+        bcc     @end            ; cruncher makes it a token)
         cmp     #'Z'+1
         bcs     @end
         cmp     #':'
         bcc     @ch             ; "." or a digit
         cmp     #'A'
         bcs     @ch
-@end:   stx     var_end
+@end:   cpy     #3+NAMLEN+1
+        bcs     @long           ; too long, or read past the page
+        cpy     #4              ; Y wrapped past 255: read on through a
+        bcc     @long           ; next frame of name characters, it may
+        sty     var_end         ; stop at NAMPFX, Y=1 (tests/pager/name_wrap)
         cmp     #'!'            ; a suffix: ! " # $ % less the quote
         bcc     @def
         cmp     #'%'+1
@@ -128,7 +125,7 @@ name_scan:
         bmi     @def
         tax
         pla
-        SCN_INY                 ; past the suffix
+        iny                     ; past the suffix
         bra     @typed
 @def:   plx                     ; the first letter's default: the DEF
         lda     DEFTBL-'A',x    ; table holds the type in dialect 5
@@ -143,45 +140,63 @@ name_scan:
         clc                     ; length
         adc     key3_tab,x
         sta     var_key
-        jsr     scn_go          ; TXTPTR past it all (X kept)
+        dey                     ; TXTPTR past it all, on its page
+        tya
+        clc
+        adc     TXTPTR
+        bcs     nam_slow        ; it ends on the next page
+        sta     TXTPTR
         jmp     CHRGOT          ; (X kept)
+@long:  pla                     ; (too long, or garbage past the page)
+        bra     nam_cp
+
+; nam_slow — a name, its suffix or the byte after them on the next page
+; (A: the end's low byte, C=1). The first time, from the text: the name
+; is copied to NAMBUF (ram.s), VARNAM 1 byte before it there, nam_at its
+; 64 KB place in the text (1 byte before its NAMPFX, laid out as VARNAM
+; is), and nam_rd reads it again there. The second time (VARNAM at
+; NAMBUF): TXTPTR to its end on the next page (txt_set). The copy takes
+; NAMPFX, the bucket, the letters and the byte after them (a suffix, or
+; what ends it), read as a scan (SCN, text.s); a name too long is a
+; Syntax error. Out as name_scan.
+nam_slow:
+        pha
+        lda     VARNAM+1        ; (NAMBUF's page is above every frame's:
+        cmp     #>NAMBUF        ; ram.s)
+        bne     @first
+        pla                     ; read from NAMBUF: its end
+        ldy     TXTPG
+        iny
+        jsr     txt_set         ; (X kept)
+        jmp     CHRGOT
+@first: pla
+nam_cp: lda     #<NAMBUF
+        sta     VARNAM
+        lda     #>NAMBUF
+        sta     VARNAM+1
+        lda     TXTPTR          ; nam_at: TXTPTR - 1, in the 64 KB
+        sec
+        sbc     #1
+        sta     nam_at
+        lda     TXTPG
+        sbc     #0
+        sta     nam_at+1
+        jsr     scn_txt         ; Y: TXTPTR's place in SCN
+        ldx     #1
+@c:     lda     (SCN),y
+        sta     NAMBUF,x
+        cpx     #4              ; NAMPFX, the bucket, the first letter
+        bcc     :+
+        jsr     is_namech       ; (A, X, Y kept)
+        bcs     @more
+        jmp     nam_rd          ; the byte after the letters: copied
+@more:  cpx     #3+NAMLEN       ; a letter past the 40th
+        bcs     SYNERR3
+:       inx
+        SCN_INY
+        bra     @c
 SYNERR3:
         jmp     SYNERR
-
-; nam_copy — the name at nam_at (name_scan's) copied to NAMBUF again,
-; var_end bytes from 1 on (ARRAY: a subscript may have read another).
-; A, X and Y changed.
-nam_copy:
-        lda     nam_at+1
-        jsr     scn_at
-        ldy     nam_at
-        ldx     #1
-:       SCN_INY
-        lda     (SCN),y
-        sta     NAMBUF,x
-        inx
-        cpx     var_end
-        bcc     :-
-        rts
-
-; fn_cmp — Z=1 when the name of an FN call's parameter, at the 64 KB
-; place LOWTR in the DEF line (laid out as VARNAM is: its letters from
-; +3), is the one in NAMBUF; else Z=0. A, X and Y changed.
-fn_cmp:
-        lda     LOWTR+1
-        jsr     scn_at
-        ldy     LOWTR
-        SCN_INY
-        SCN_INY
-        ldx     #3
-@c:     SCN_INY
-        lda     NAMBUF,x
-        cmp     (SCN),y
-        bne     @rts
-        inx
-        cpx     var_end
-        bne     @c
-@rts:   rts
 
 ; By the type, X = 0 single, 1 double, 2 integer, 3 string: VALTYP+1,
 ; and the key's type bits less 3. sfx_map: the type of each suffix from
@@ -981,8 +996,10 @@ ent_link:
 ; var_find — the walk: the entry of the name at VARNAM, of kind var_kind,
 ; in its chain. C=1 found, LOWTR at it (a RAM address, its page in
 ; lowtr_pg; FLAG: array.s's ARRAY adds with that C, through
-; find_array); C=0 none. Each entry passed is looked up (MAPR): a key
-; that differs costs about 55 cycles.
+; find_array); C=0 none. An entry on the page looked up last is read in
+; the same frame (no lookup runs in the walk but its own); one on
+; another page is looked up (MAPR). Out (lowtr_pg, LOWTR+1) are a page
+; and its frame (eval.s FRM_VARIABLE reads the value by them).
 ; ----------------------------------------------------------------------------
 var_find:
         ldy     #2              ; LOWTR: the head, in VARTAB's page
@@ -991,18 +1008,17 @@ var_find:
         asl     a
         sta     LOWTR
         lda     VARTAB+1
+        sta     lowtr_pg
         MAPR
         sta     LOWTR+1
 @next:  ldy     #1
         lda     (LOWTR),y       ; the link's high byte: the next one's
         beq     @none           ; page
-        sta     lowtr_pg
-        lda     (LOWTR)
+        cmp     lowtr_pg
+        bne     @map            ; another page
+        lda     (LOWTR)         ; the same page: the same frame
         sta     LOWTR
-        lda     lowtr_pg
-        MAPR                    ; (Y kept)
-        sta     LOWTR+1
-        iny
+@key:   iny
         lda     (LOWTR),y       ; the key
         cmp     var_key
         bne     @next
@@ -1017,6 +1033,75 @@ var_find:
         lda     (VARNAM),y
         bra     @c
 @none:  clc
+@rts:   rts
+@map:   sta     lowtr_pg
+        lda     (LOWTR)
+        sta     LOWTR
+        lda     lowtr_pg
+        MAPR                    ; (Y kept)
+        sta     LOWTR+1
+        bra     @key
+
+; nam_where — nam_at = the 64 KB place of the name PTRGET last read
+; (laid out as VARNAM: 1 byte before its NAMPFX), while TXTPTR is still on
+; its page (ARRAY before its subscripts, an FN call's parameter): from
+; VARNAM in the text, or as nam_slow or nam_copy left it when VARNAM is
+; at NAMBUF. A and Y changed; X kept.
+nam_where:
+        lda     VARNAM+1        ; (NAMBUF's page is above every frame's:
+        cmp     #>NAMBUF        ; ram.s)
+        beq     @rts            ; a copy: nam_at is set
+        lda     VARNAM
+        sta     nam_at
+        ldy     TXTPG
+        cmp     #$FF            ; NAMPFX at the page's first byte: the
+        bne     :+              ; byte before it is the page before's
+        dey                     ; last
+:       sty     nam_at+1
+@rts:   rts
+
+; nam_copy — the name at nam_at (nam_where's) copied to NAMBUF, var_end
+; bytes from 1 on, and VARNAM pointed there (ARRAY: a subscript may have
+; read another, and TXTPTR has moved on). A, X and Y changed.
+nam_copy:
+        lda     #<NAMBUF
+        sta     VARNAM
+        lda     #>NAMBUF
+        sta     VARNAM+1
+        lda     nam_at+1
+        jsr     scn_at
+        ldy     nam_at
+        ldx     #1
+:       SCN_INY
+        lda     (SCN),y
+        sta     NAMBUF,x
+        inx
+        cpx     var_end
+        bcc     :-
+        rts
+
+; fn_cmp — Z=1 when the name of an FN call's parameter, at the 64 KB
+; place LOWTR in the DEF line (laid out as VARNAM is: its letters from
+; +3), is the one at VARNAM (read through @rd's operand, set here: Y is
+; the scan's); else Z=0. A, X and Y changed.
+fn_cmp:
+        lda     VARNAM
+        sta     @rd+1
+        lda     VARNAM+1
+        sta     @rd+2
+        lda     LOWTR+1
+        jsr     scn_at
+        ldy     LOWTR
+        SCN_INY
+        SCN_INY
+        ldx     #3
+@c:     SCN_INY
+@rd:    lda     $FFFF,x         ; (VARNAM, set above)
+        cmp     (SCN),y
+        bne     @rts
+        inx
+        cpx     var_end
+        bne     @c
 @rts:   rts
 
 .endif

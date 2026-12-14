@@ -27,7 +27,7 @@
 ;   13,p       page p leaves its frame (written to basic.tmp), and the
 ;              frame is filled with $EE: what reads it without a lookup
 ;              sees $EE, and a lookup brings the page back (into the
-;              sandbox, when there is one).
+;              sandbox, when there is one). A pinned page stays.
 ;   14         (not used)
 ;   15,lo,hi   pgt_res = the length string.s STRLIT finds for the text at
 ;              the 64 KB address hi*256+lo, to a 0 or a quote (it may
@@ -139,6 +139,12 @@ pgt_evict:
         tax
         lda     PG2FR,x
         beq     pgt_rts
+        cmp     PIN0              ; a pinned frame is left as it is
+        beq     pgt_rts
+        cmp     PIN1
+        beq     pgt_rts
+        cmp     PIN2
+        beq     pgt_rts
         pha
         jsr     pg_drop           ; frame A, page X
         pla
@@ -180,3 +186,23 @@ pgt_end:
         sta     pg_hi
         stz     pgt_lo
         rts
+
+; pgt_vchk — eval.s FRM_VARIABLE reads a value in LOWTR+1, taken as
+; lowtr_pg's frame: if it is not, BASIC says so and ends (as pg_stuck).
+; A, X and Y kept.
+pgt_vchk:
+        pha
+        phx
+        ldx     lowtr_pg
+        lda     PG2FR,x
+        cmp     LOWTR+1
+        bne     @bad
+        plx
+        pla
+        rts
+@bad:   jsr     CRDONZ
+        lda     #<@msg
+        ldy     #>@msg
+        jsr     STROUT
+        jmp     fatal_end
+@msg:   .byte   "Internal error: value frame", 0

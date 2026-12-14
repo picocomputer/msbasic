@@ -79,7 +79,7 @@ NEXT3:
         eor     #$80            ; 7 clear there for an integer (FLAG:
         sta     for_typ         ; flow1.s's for_lim)
         lda     FORPNT+1
-        jsr     pg_vw
+        FP_MAPW                 ; (macros.s: pg_vw inline)
         sta     FORPNT+1
         bit     for_first
         bmi     @step
@@ -101,7 +101,7 @@ NEXT3:
         jsr     for_isint
         pha
         lda     FORPNT+1
-        jsr     pg_vw
+        FP_MAPW                 ; (macros.s: pg_vw inline)
         sta     FORPNT+1
         pla                     ; (N: for_isint's)
 .endif
@@ -924,20 +924,27 @@ uint_el:                        ; A,Y (high, low) as a number; CHRGET
 
 ; ----------------------------------------------------------------------------
 ; A variable's value. A string's: its descriptor's 64 KB address in
-; FAC_LAST-1 (string.s reads it). A number's: looked up and read.
+; FAC_LAST-1 (string.s reads it). A number's: read in the frame PTRGET
+; looked up last when it is on that page (lowtr_pg; LOWTR+1 its frame),
+; else looked up (an array's element on a later page); an FN parameter
+; (page 1, the stack) is read as it is. FLAG: so every way PTRGET
+; returns here leaves (lowtr_pg, LOWTR+1) a page and its frame, with no
+; lookup since: var_find, dialect 4's walk and find_array, and ARRAY
+; (array.s), which looks the array's page up again after the subscripts
+; or after MAKE_NEW_ARRAY. lowtr_pg is never 0 or 1.
 FRM_VARIABLE:
         jsr     PTRGET
 FRM_VARIABLE_CALL    = *-1
         ldx     VALTYP
         bne     var_str
-        pha
-        tya
-        jsr     pg_vr           ; (paging.s: the stack's FN parameters
-        tay                     ; are read as they are)
-        pla
-var_num:                        ; (Y,A a RAM address)
         sta     FAC_LAST-1
-        sty     FAC_LAST
+        cpy     lowtr_pg
+        bne     var_look
+.if PAGER_TEST
+        jsr     pgt_vchk        ; (pgtest.s: stops if it is not so)
+.endif
+        ldy     LOWTR+1         ; its frame
+var_ny: sty     FAC_LAST        ; (Y,A a RAM address)
         ldx     VALTYP+1
         bpl     L2DC2
         ldy     #$01
@@ -951,6 +958,14 @@ L2DC2:
         jeq     dload_fac       ; a double variable
 .endif
         jmp     LOAD_FAC_FROM_YA
+var_look:
+        cpy     #2              ; the stack's FN parameters as they are
+        bcc     var_ny
+        tya                     ; another page
+        MAPR
+        tay
+        lda     FAC_LAST-1      ; (Y,A for the loads)
+        bra     var_ny
 var_str:
         sta     FAC_LAST-1
         sty     FAC_LAST
@@ -965,7 +980,8 @@ var_none:
         bne     :+
         lda     #<C_ZERO
         ldy     #>C_ZERO
-        bra     var_num
+        sta     FAC_LAST-1
+        bra     var_ny
 :       lda     #<(LASTPT+1)
         ldy     #0
         bra     var_str
