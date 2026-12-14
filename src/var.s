@@ -996,8 +996,10 @@ ent_link:
 ; var_find — the walk: the entry of the name at VARNAM, of kind var_kind,
 ; in its chain. C=1 found, LOWTR at it (a RAM address, its page in
 ; lowtr_pg; FLAG: array.s's ARRAY adds with that C, through
-; find_array); C=0 none. Each entry passed is looked up (MAPR): a key
-; that differs costs about 55 cycles.
+; find_array); C=0 none. An entry on the page looked up last is read in
+; the same frame (no lookup runs in the walk but its own); one on
+; another page is looked up (MAPR). Out (lowtr_pg, LOWTR+1) are a page
+; and its frame (eval.s FRM_VARIABLE reads the value by them).
 ; ----------------------------------------------------------------------------
 var_find:
         ldy     #2              ; LOWTR: the head, in VARTAB's page
@@ -1006,18 +1008,17 @@ var_find:
         asl     a
         sta     LOWTR
         lda     VARTAB+1
+        sta     lowtr_pg
         MAPR
         sta     LOWTR+1
 @next:  ldy     #1
         lda     (LOWTR),y       ; the link's high byte: the next one's
         beq     @none           ; page
-        sta     lowtr_pg
-        lda     (LOWTR)
+        cmp     lowtr_pg
+        bne     @map            ; another page
+        lda     (LOWTR)         ; the same page: the same frame
         sta     LOWTR
-        lda     lowtr_pg
-        MAPR                    ; (Y kept)
-        sta     LOWTR+1
-        iny
+@key:   iny
         lda     (LOWTR),y       ; the key
         cmp     var_key
         bne     @next
@@ -1033,6 +1034,13 @@ var_find:
         bra     @c
 @none:  clc
 @rts:   rts
+@map:   sta     lowtr_pg
+        lda     (LOWTR)
+        sta     LOWTR
+        lda     lowtr_pg
+        MAPR                    ; (Y kept)
+        sta     LOWTR+1
+        bra     @key
 
 ; nam_where — nam_at = the 64 KB place of the name PTRGET last read
 ; (laid out as VARNAM: 1 byte before its NAMPFX), while TXTPTR is still on
