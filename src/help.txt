@@ -28,5 +28,5 @@ Launch arguments:
 
 RP6502 Monitor:
   Press CTRL-ALT-DEL or send BREAK to drop into the RP6502 monitor where
-  you can change the current directory and manage files. When finished,
-  type RESET to warm-start BASIC, preserving program memory.
+  you can change the current directory and manage files. RESET there
+  starts the dialect afresh: the program is lost.

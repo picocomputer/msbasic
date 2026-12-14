@@ -181,7 +181,7 @@ o3_iovf:                        ; Overflow (also array.s, float.s, string.s)
         ldx     #ERR_OVERFLOW
         jmp     ERROR
 
-; next_txt, this NEXT's place, is in zeropage.s.
+; next_txt, this NEXT's place, is in ram.s.
 
 ; int_both — C=1 when both operands are integers (VT_INT).
 int_both:

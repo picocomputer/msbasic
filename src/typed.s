@@ -12,7 +12,7 @@
 ; be designated by a period"): the last line typed, listed, or where an
 ; error stopped a program (GW-BASIC's DOT: GWMAIN.ASM 476-480 and 683,
 ; GWLIST.ASM 331).
-; dot is in zeropage.s.
+; dot is in ram.s.
 
 ; o4_words: o4_linx's words, from here: RENUM's ren_nn and ren_mm, and
 ; AUTO's auto_line and auto_inc, which last from one AUTO to the next.
@@ -24,14 +24,14 @@ ren_mm:         .word   0       ; lines from this one are renumbered
 ; increment, which starts at 10 (owner decision: AUTO 100, with no AUTO
 ; before it counts by 10; GW-BASIC's AUTINC is not set before, GWDATA.ASM
 ; 1224-1226).
-; auto_on is in zeropage.s (BUFFERS, cleared at a cold start).
+; auto_on is in ram.s (BUFFERS, cleared at a cold start).
 auto_line:      .word   0
 auto_inc:       .word   10
 ; The length of the text at INBUF to offer in the line editor at the
 ; prompt (offer_poke): a typed line refused with Line buffer overflow,
 ; or AUTO's number and mark. Not 0 while the offer waits for
 ; CHRIN.
-; offer_len is in zeropage.s.
+; offer_len is in ram.s.
 offer_nd:       .byte   0       ; its digits, in numbuf, for CSI n @
 
 ; numbuf — num_digits's digits.
@@ -495,11 +495,6 @@ dl_do:
 ; ln_size passes that Z on to NUMBERED_LINE: the BEQ at @done is always
 ; taken).
 mem_down:
-.if DIALECT = 5
-        inc     var_busy                ; VARTAB moves: its heads are made
-                                        ; again by the CLEARC that ends the
-                                        ; edit (ln_tail; var.s)
-.endif
         ldx     #VARTAB
 mem_move:
         lda     LOWTR
@@ -571,9 +566,9 @@ MERGE:
 ; would put a line before one that is not renumbered, or number a line
 ; past 65529, or the increment is 0: Illegal function call, before
 ; anything changes. Line buffer overflow, also before anything changes,
-; if a line would list longer than 255 characters (its line numbers gain
-; digits): the line editor and LOAD could not read it back, so no line
-; ever lists longer (kbuf_fits). Every line number in the program
+; if a line would list longer than LINE_MAX (254) characters (its line
+; numbers gain digits): the line editor and LOAD could not read it back,
+; so no line ever lists longer (kbuf_fits). Every line number in the program
 ; changes: the cruncher keeps each as LINCON and 2 bytes
 ; (PARSE_INPUT_LINE says where), so each is patched where it is and
 ; nothing moves; but not the 0 of ON ERROR GOTO 0 and RESUME 0
@@ -587,9 +582,9 @@ MERGE:
 ; the break", Altair 4.0 manual, CONT). From a program the program
 ; ends, and CONT can't continue, as GW-BASIC 3.23.
 ; ------------------------------------------------------------
-; ren_cur, ren_val and ren_new are in zeropage.s (st_u, a union with
+; ren_cur, ren_val and ren_new are in ram.s (st_u, a union with
 ; other statements' scratch); ren_inc, ren_lnum and ren_p1 to ren_p3 in
-; INBUF (in_u, zeropage.s).
+; INBUF (in_u, ram.s).
 
 RENUM:
         php
@@ -650,9 +645,9 @@ RENUM:
         bcc     @count
 @fc:    jmp     IQERR
 
-@chk:   lda     #<(__TXTTAB_START__+1)  ; no line may list past 255
+@chk:   lda     #<(TXTTAB+1)            ; no line may list past 254
         sta     HIGHTR                  ; characters after it
-        lda     #>(__TXTTAB_START__+1)
+        lda     #>(TXTTAB+1)
         sta     HIGHTR+1
 @cl:    ldy     #1
         lda     (HIGHTR),y
@@ -683,9 +678,9 @@ RENUM:
 :       jsr     ren_nextl
         bra     @cl
 
-@go:    lda     #<(__TXTTAB_START__+1)  ; every line number in the text
+@go:    lda     #<(TXTTAB+1)            ; every line number in the text
         sta     HIGHTR
-        lda     #>(__TXTTAB_START__+1)
+        lda     #>(TXTTAB+1)
         sta     HIGHTR+1
 @line:  ldy     #1
         lda     (HIGHTR),y
@@ -947,9 +942,9 @@ o4_ren_top:
         sta     ren_cur
         lda     ren_nn+1
         sta     ren_cur+1
-        lda     #<(__TXTTAB_START__+1)
+        lda     #<(TXTTAB+1)
         sta     LOWTR
-        lda     #>(__TXTTAB_START__+1)
+        lda     #>(TXTTAB+1)
         sta     LOWTR+1
         rts
 

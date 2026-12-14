@@ -4,7 +4,7 @@
 ; GW-BASIC 3.23's traps (BIMISC.ASM 344-541, GOTRP; GWSTS.ASM 935-1290;
 ; GWMAIN.ASM 1670-1676 NEWSTT, 2154-2180 RETURN). The one event so far is
 ; TIMER (decisions "TIMER design", "ON TIMER in dialect 4"); the table
-; (zeropage.s) has a state byte and a line for each of EV_N events.
+; (ram.s) has a state byte and a line for each of EV_N events.
 ;
 ; The state bits (defines.s), as GW-BASIC's:
 ;   EV_ON    on: the event is watched (ON; STOP keeps the bit)
@@ -20,15 +20,13 @@
 ; ends the stop if the event is still on (so a STOP in the subroutine
 ; lasts only to its RETURN, as in GW-BASIC).
 ; CLEARC (RUN, CLEAR, NEW, LOAD, a line typed, ...) turns every event
-; off and forgets its line (GW-BASIC's INITRP); so does a warm start
-; (header.s), as the GOSUB frames it would return to are gone. CONT keeps
-; them.
+; off and forgets its line (GW-BASIC's INITRP); a reset loads the dialect
+; again, with every event off. CONT keeps them.
 ;
 ; The check costs nothing while no event is on: NEWSTT calls ISCNTC
 ; through ev_jsr (flow1.s), and ev_patch points that call at ev_hook only
 ; while an event is on. Self-modifying: every change of state ends in
-; ev_patch, and ev_init (CLEARC, WARM_START) patches again, so a reset
-; between the patch's two stores leaves nothing stale.
+; ev_patch, and ev_init (CLEARC) patches again.
 ;
 ; It lives in HEADER, below the interpreter: the image is placed by its
 ; top, so code added low moves none of the busy code above it.

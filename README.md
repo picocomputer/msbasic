@@ -177,7 +177,7 @@ without it, and since a `!` can't follow an exponent it lists as a
 plain decimal (`3.14159265!` lists as `3.1415927!`). A double gets a `#`
 unless it shows a `D` (`1.5#`, `12345678#`, `1D+16`). Since numbers
 can list longer than they were typed, a line whose listing would pass
-255 characters is refused (see Line length). A number that can't be
+254 characters is refused (see Line length). A number that can't be
 kept in binary stays as it was typed and lists as typed. That is a number the number
 reader would refuse (`1E39` and `&H10000`, "Overflow"; `&O8`, "Syntax
 error"), which gives its error when the line runs, as reading it does
@@ -869,7 +869,7 @@ continue" when nothing stopped since `RUN`). Their names are keywords, so
    fraction (`GOTO 10.5`) or past 65529 (`GOTO 70000`) is no line
    number: it stays as it was typed, and is a Syntax error when the
    statement runs. A line that would list
-   longer than 255 characters once its line numbers gain digits is "Line
+   longer than 254 characters once its line numbers gain digits is "Line
    buffer overflow", before anything changes (see Line length).
  - `DELETE n`, `DELETE n-m`, `DELETE -n` and `DELETE n-` remove lines. The
    last line named must exist, else Illegal function call. `DELETE`
@@ -897,7 +897,7 @@ one.
 
 ## Line length
 
-No program line ever lists longer than 255 characters, as the line
+No program line ever lists longer than 254 characters, as the line
 editor and `LOAD` read no longer line, so whatever `SAVE` writes can be
 read back. A line typed or loaded whose listing would be longer (`?`
 lists as `PRINT`) is refused with "Line buffer overflow", and so is one
@@ -946,6 +946,7 @@ end of the file: reading stops there and anything after it is ignored.
  - `GO TO` and `GO SUB` may be written with any number of spaces between
    the words (GW-BASIC 3.23 takes only one in `GO SUB`). Dialect 5 keeps
    them as `GOTO` and `GOSUB`, as GW-BASIC does.
- - `RND` is seeded with hardware entropy once, at cold start, so it produces a different sequence on each boot without needing a manual seed; nothing sets it back after that (not `RUN`, `CLEAR`, `NEW`, `LOAD` or a typed line). `RND(-n)` and `RANDOMIZE n` start a repeatable sequence.
- - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Type `RESET` at the monitor prompt to warm-start the interpreter while preserving program memory. The variables are kept too, unless the reset came while they were being changed (a variable or array being made or erased, a line being entered); then they are cleared. A reset turns `ON TIMER` off (see Event trapping).
+ - `RND` is seeded with hardware entropy once, at start-up, so it produces a different sequence on each boot without needing a manual seed; nothing sets it back after that (not `RUN`, `CLEAR`, `NEW`, `LOAD` or a typed line). `RND(-n)` and `RANDOMIZE n` start a repeatable sequence.
+ - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Typing `RESET` at the monitor prompt loads the dialect that was running again, as `NEW DIALECT` would: the program and its variables are gone. (For now BASIC then stops with "Device Unavailable": its working memory, `SAVE:basic.tmp`, is on `SAVE:`, which the OS mounts only when a program is launched, not on a reset.)
+ - BASIC keeps a working file, `SAVE:basic.tmp`, open while it runs, 64 KB, hidden and system so that `FILES` and `KILL` pass it by. It takes one of the OS's open files. Without it BASIC can't run: when it can't be made, BASIC prints why and exits.
 

@@ -96,25 +96,18 @@ L32B6:
 @trimd: sty     FAC
 @keep:
         ; A string in a buffer is copied to string space, as the next line
-        ; read or number printed changes it: in zero page, in KBUF (the
-        ; next typed line replaces a typed line's text), or in the buffers
-        ; at the top of the image (buffers.s), INBUF and FOUTBUF (STR$
-        ; builds its text there). Upstream kept FOUT's buffer in page 0.
+        ; read or number printed changes it: anything outside program
+        ; memory (TXTTAB to MEMTOP). Below it are zero page, INBUF and
+        ; KBUF (the next typed line replaces a typed line's text); above
+        ; it, in the image, FOUTBUF (STR$ builds its text there). In
+        ; program memory the string is in the program's text: kept there.
         ldx     STRNG1
         lda     STRNG1+1
-        beq     LD399
-        cpx     #<LFTAB                 ; the lowest buffer a string can be
-                                        ; in (num_u, below it, holds none)
-        sbc     #>LFTAB
-        bcs     LD399
-        cpx     #<KBUF
-        lda     STRNG1+1
-        sbc     #>KBUF
-        bcc     PUTNEW                  ; below KBUF
-        cpx     #<(KBUF+256)
-        lda     STRNG1+1
-        sbc     #>(KBUF+256)
-        bcs     PUTNEW                  ; above KBUF
+        cmp     #>TXTTAB                ; TXTTAB is on a page boundary
+        bcc     LD399
+        cpx     #<(MEMTOP+1)
+        sbc     #>(MEMTOP+1)
+        bcc     PUTNEW                  ; in program memory
 LD399:
         tya
         jsr     STRINI

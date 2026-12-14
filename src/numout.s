@@ -37,6 +37,15 @@ NO_MB   = 3
 .endif
 NO_BIG  = .max(16, (8*NO_MB + ((NO_WANT+39)*3322+999)/1000 + 7)/8)
 
+; FOUTBUF: a number's text, PRINT's, STR$'s and LIST's (and HEX$'s and
+; OCT$'s, string.s); in the D builds LIST's single of 8 or 9 digits is
+; plain (.000...00123456789!). Plain RAM in the code.
+.if DOUBLES
+FOUTBUF:        .res    52
+.else
+FOUTBUF:        .res    17
+.endif
+
 ; ----------------------------------------------------------------------------
 ; FOUT — FAC, a single (whatever VALTYP holds), as PRINT shows it, at
 ; FOUTBUF+1, a space or "-" first, ending in a 0; returns (Y,A) at
@@ -675,8 +684,8 @@ dfo_put:
         rts
 
 ; no_type, no_mb, no_n, no_rk, no_form, dfo_y, no_lst, no_pd, no_want,
-; dfo_x and dfo_k are in zero page (zeropage.s). The rest are in num_u,
-; the number union (buffers.s, zeropage.s), from PU_END on: above
+; dfo_x and dfo_k are in zero page (ram.s). The rest are in num_u,
+; the number union (float.s), from PU_END on: above
 ; no_digits's big number and PRINT USING's number, which are live with
 ; them, and above the most of fin_b LIST's read-back FIN (no_check) can
 ; use, LIST_FIN.

@@ -10,7 +10,7 @@
 .include "defines.s"
 .include "macros.s"
 .include "chrget.s"
-.include "zeropage.s"
+.include "ram.s"
 .include "header.s"
 .include "extra.s"
 .include "console.s"
@@ -61,4 +61,3 @@
 .include "message.s"
 .include "using.s"
 .include "init.s"
-.include "buffers.s"

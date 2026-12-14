@@ -95,17 +95,15 @@ ERRESM:
 ; ----------------------------------------------------------------------------
 prog_empty:
         stz     ln_hint+1               ; no line: no hint (ln_find)
-        stz     __TXTTAB_START__+1
-        stz     __TXTTAB_START__+2
-        lda     #<(__TXTTAB_START__+3)
-        ldy     #>(__TXTTAB_START__+3)
-        inc     var_busy                ; VARTAB moves: a reset from here
-                                        ; on makes the table again (var.s)
+        stz     TXTTAB+1
+        stz     TXTTAB+2
+        lda     #<(TXTTAB+3)
+        ldy     #>(TXTTAB+3)
         sta     VARTAB
         sty     VARTAB+1
         jsr     var_clear               ; (dialect 5's heads too: a LOAD
                                         ; that fails part-way runs no
-                                        ; CLEARC); it clears var_busy
+                                        ; CLEARC)
         jmp     RESTORE_ALL
 
 ERRFATAL:
@@ -208,8 +206,8 @@ L2351:
                                         ; INPUT or LINE INPUT reply, read
                                         ; into INBUF, leaves it alone
                                         ; (GW-BASIC's KBUF and BUF)
-        lda     #':'                    ; KBUF-1 lies in start-up code
-        sta     KBUF-1                  ; (header.s)
+        lda     #':'                    ; KBUF-1 is $0300, the page's
+        sta     KBUF-1                  ; first byte (ram.s)
         lda     #<(KBUF-1)              ; the first statement of a typed
         sta     TXTPTR                  ; line skips NEWSTT, so note its
         sta     SAVTXT                  ; start here (see NEWSTT)
@@ -239,7 +237,7 @@ NUMBERED_LINE:
         jsr     auto_star               ; not the "*" AUTO showed
         jsr     PARSE_INPUT_LINE
         sty     EOLPNTR
-        jsr     kbuf_fits               ; it lists in 255 characters
+        jsr     kbuf_fits               ; it lists in LINE_MAX characters
         jsr     auto_next               ; the current line; AUTO's next
         jsr     ln_find
         ldx     #0                      ; OLD, the old line's length: 0,
@@ -306,10 +304,6 @@ NUMBERED_LINE:
                                         ; BLTU). After CLEARC no string is
                                         ; left, so REASON's garbage
                                         ; collection could free nothing.
-.if DIALECT = 5
-        inc     var_busy                ; the heads are not at VARTAB from
-                                        ; here to ln_tail's CLEARC (var.s)
-.endif
         lda     VARTAB                  ; BLTU moves LOWTR up to the end
         sta     HIGHTR                  ; (the old line too, which the new
         lda     VARTAB+1                ; one then covers: it is longer)
@@ -456,7 +450,7 @@ ln_sh_rts:
 ; and lines typed in order so find their place in a step or two. The
 ; hint is a line's start or 0 (high byte, none): set after each line is
 ; entered, cleared by any other change to where lines are (prog_empty,
-; DELETE, WARM_START, an edit until it is done); RENUM moves no line.
+; DELETE, an edit until it is done); RENUM moves no line.
 ln_find:
         ldx     ln_hint+1
         beq     @all
@@ -1068,7 +1062,7 @@ PARSE_INPUT_LINE:
 .endif
 
 ; cr_name — bit 7: the cruncher is in a name (PARSE_INPUT_LINE); in zero
-; page (zeropage.s).
+; page (ram.s).
 
 .if DIALECT = 5
 ; ---LIST'S SPACES, AND THE ONES THAT GO (decision "Dialect 5 drops the
@@ -1539,8 +1533,8 @@ o4_cpup:
         inx
         jmp     crunch_put
 
-; crunch_sp is in zeropage.s. cn_end, cn_code, cn_tmp and cn_val lie
-; over numout's dfo_t (numout.s, zeropage.s "Unions in BUFFERS"): the
+; crunch_sp is in ram.s. cn_end, cn_code, cn_tmp and cn_val lie
+; over numout's dfo_t (numout.s, ram.s "Unions in BUFFERS"): the
 ; cruncher runs no FOUT, and they are dead once the number is in KBUF.
 cn_end          = dfo_t         ; past the number, in INBUF
 cn_code         = cn_end+1      ; its code
@@ -1624,8 +1618,8 @@ NUMGOT:
 ;    LOWTR POINTS AT LINE
 ; ----------------------------------------------------------------------------
 FNDLIN:
-        lda     #<(__TXTTAB_START__+1)
-        ldx     #>(__TXTTAB_START__+1)
+        lda     #<(TXTTAB+1)
+        ldx     #>(TXTTAB+1)
 FL1:
         ldy     #$01
         sta     LOWTR
@@ -1767,9 +1761,9 @@ o4_fretop:
 ; SET TXTPTR TO BEGINNING OF PROGRAM
 ; ----------------------------------------------------------------------------
 STXTPT:
-        lda     #<__TXTTAB_START__
+        lda     #<TXTTAB
         sta     TXTPTR
-        lda     #>__TXTTAB_START__
+        lda     #>TXTTAB
         sta     TXTPTR+1
         rts
 
@@ -2312,12 +2306,15 @@ lst_cls:
 
 ; ----------------------------------------------------------------------------
 ; list_len — list_cnt = how many characters list_line prints for line X
-; (low) and A (high) with its text at (LOWTRX),4: LIST's own printer,
-; counted, not printed. POSX and chrout_vec are kept.
+; (low) and A (high) with its text at (LOWTRX),4, plus 255-LINE_MAX: LIST's
+; own printer, counted, not printed. So list_cnt+1 is not 0 just when the
+; line lists in more than LINE_MAX characters (kbuf_fits, RENUM). POSX
+; and chrout_vec are kept.
 ; ----------------------------------------------------------------------------
-; list_cnt is in zero page (zeropage.s).
+; list_cnt is in BUFFERS (ram.s).
 list_len:
-        stz     list_cnt
+        ldy     #255-LINE_MAX           ; (X and A: the line number)
+        sty     list_cnt
         stz     list_cnt+1
         ldy     POSX
         phy
@@ -2344,9 +2341,10 @@ list_len:
 
 ; ----------------------------------------------------------------------------
 ; kbuf_fits — a numbered line, crunched in KBUF, whose listing would be
-; longer than 255 characters is refused with Line buffer overflow (owner
-; decision): the line editor and LOAD read no longer line, so SAVE would
-; write one that could not be read back. As RENUM measures its lines.
+; longer than LINE_MAX characters is refused with Line buffer overflow
+; (owner decision): the line editor and LOAD read no longer line, so SAVE
+; would write one that could not be read back. As RENUM measures its
+; lines.
 ; ----------------------------------------------------------------------------
 kbuf_fits:
         lda     #<(KBUF-4)              ; the text at KBUF, as at (LOWTRX),4

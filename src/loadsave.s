@@ -305,10 +305,12 @@ lsav_load_chrin:
         bcc     @control
         cmp     #$7F
         beq     @control
-        ; Bump the per-line counter; wrap to 0 → line is
-        ; too long (>=256 bytes without a terminator) → fail the LOAD.
+        ; Count the line's characters: one more than LINE_MAX is a
+        ; line too long (INBUF holds no more) → fail the LOAD.
+        ldy     TEMP1                  ; (Y is put back at @done)
+        cpy     #LINE_MAX
+        bcs     @too_long
         inc     TEMP1
-        beq     @too_long
         bra     @done
 @eof:
         ; A last line with no newline ends here: give INLIN its CR

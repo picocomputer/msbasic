@@ -194,8 +194,8 @@ GOTO_LINNUM:
         inx
         bcs     L280D
 L2809:
-        lda     #<(__TXTTAB_START__+1)
-        ldx     #>(__TXTTAB_START__+1)
+        lda     #<(TXTTAB+1)
+        ldx     #>(TXTTAB+1)
 L280D:
         jsr     FL1
         bcs     @found

@@ -133,6 +133,13 @@ versions of this runner). A run still in progress has no mark and is
 never touched, so runs may share test-basic. To clear them all, remove
 test-basic.
 
+Skipping: --skip FILE, or the environment variable BASIC_SKIP naming the
+file, lists cases not to run, one a line: the case's name as the runner
+prints it (strings/gc), then why. "#" starts a comment. A listed case is
+reported as skipped and does not fail the run; under ctest (--case) it
+prints why and passes. For a case that a stage of work breaks on
+purpose, until a later stage mends it.
+
 CI (.github/workflows/ci.yml) runs this for 4S, 4D, 5S and 5D, as
 parallel jobs, besides ctest.
 
@@ -712,6 +719,20 @@ def collect(paths):
     return [Case(p) for p in sorted(cases)]
 
 
+def read_skips(path):
+    """The cases the file at path lists, each with why: {name: why}."""
+    skips = {}
+    if not path:
+        return skips
+    with open(path) as f:
+        for line in f:
+            line = line.split("#", 1)[0].strip()
+            if line:
+                name, _, why = line.partition(" ")
+                skips[name] = why.strip()
+    return skips
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--case", help="run this one case (the ctest form)")
@@ -728,6 +749,9 @@ def main():
     parser.add_argument("--symbols", metavar="DIR",
                         help="the folder of the dialects' .dbg files, for {{name}}; "
                              "default beside the ROM or the folder above it")
+    parser.add_argument("--skip", metavar="FILE", default=os.environ.get("BASIC_SKIP"),
+                        help="do not run the cases this file lists; default "
+                             "$BASIC_SKIP")
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
     parser.add_argument("paths", nargs="*", help="cases or folders; a .rp6502 is the ROM")
     args = parser.parse_args()
@@ -739,8 +763,13 @@ def main():
     SYMBOL_DIRS[:] = [args.symbols] if args.symbols else \
         [os.path.dirname(rom), os.path.dirname(os.path.dirname(rom))]
 
+    skips = read_skips(args.skip)
+
     if args.case:
         case = Case(os.path.abspath(args.case))
+        if case.name in skips:
+            print(f"skipped {case.name}: {skips[case.name]}")
+            return 0
         case.use_dialect(args.dialect)
         passed, report, _ = check(case, emu, rom, os.getcwd(), args.dialect,
                                   save_file=args.save_file, memseed=args.memseed)
@@ -749,6 +778,10 @@ def main():
         return 0 if passed else 1
 
     cases = collect(paths)
+    skipped = [c for c in cases if c.name in skips]
+    cases = [c for c in cases if c.name not in skips]
+    for c in skipped:
+        print(f"skipped {c.name}: {skips[c.name]}")
     for c in cases:
         c.use_dialect(args.dialect)
     # Each run has its own folder under test-basic, and its own copy of the
@@ -776,7 +809,8 @@ def main():
             if report:
                 print(report, end="" if report.endswith("\n") else "\n")
     print(f"{len(cases) - failed} passed, {failed} failed, "
-          f"{len(cases)} cases in {time.time() - start:.1f}s")
+          f"{len(cases)} cases in {time.time() - start:.1f}s"
+          + (f" ({len(skipped)} skipped)" if skipped else ""))
     # The cost of the suite, so that growth shows as it happens: the cases'
     # own times summed (the wall time above depends on -j), and the
     # slowest few. See "Rules for tests" at the top of this file.

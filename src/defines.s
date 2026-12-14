@@ -1,6 +1,3 @@
-; --- linker config imports and validation ---
-.import __TXTTAB_START__
-
 ; --- dialect build switches (CMake passes them; see CMakeLists.txt) ---
 ; DIALECT 4: Altair Disk BASIC 4.x behaviour. DIALECT 5: BASIC-80 5.0
 ; behaviour with GW-BASIC features. DOUBLES 1 adds double precision.
@@ -145,7 +142,7 @@ CON_LAST            := SNGCON
 ; The D builds add doubles, 8 bytes: the same exponent byte and a 56-bit
 ; mantissa (GW-BASIC's double, 16 digits), laid out the same way, so a
 ; double's first 4 bytes are the single it starts with. Unpacked in FAC
-; and ARG, the 4 bytes more follow FAC+3 and ARG+3 (zeropage.s).
+; and ARG, the 4 bytes more follow FAC+3 and ARG+3 (ram.s).
 BYTES_FP            := 4
 BYTES_DBL           := 8
 .if DOUBLES

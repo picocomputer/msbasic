@@ -285,10 +285,15 @@ dialect_switch:
         pla
         sta     lsav_fd
         jsr     close_raise             ; a close failed: no switch
-        ; The next dialect opens the console again for itself.
+        ; The next dialect opens the console and its working memory
+        ; again for itself. (Every switch comes with the program empty:
+        ; NEW DIALECT's NEW, or LOAD's first line; MERGE, CHAIN and ,R
+        ; refuse to switch.)
         lda     tty_fd
         jsr     ria_close
         lda     con_fd
+        jsr     ria_close
+        lda     swap_fd
         jsr     ria_close
         lda     lsav_fd                 ; the mode is pushed already
         pha
@@ -296,7 +301,8 @@ dialect_switch:
         ldx     dialect_label+1
         jsr     SYS_LOAD
         ; It could not be loaded.
-        jsr     ria_init_io             ; it forgets lsav_fd
+        jsr     ria_init_io             ; it forgets lsav_fd, and opens
+                                        ; the working memory again
         pla                             ; the fd
         sta     lsav_fd
         pla                             ; the mode

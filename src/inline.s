@@ -10,10 +10,12 @@ INLIN:
                                   ; that turns A=$03 into "?BREAK IN"
         cmp #$0D                  ; CR terminates the line
         beq @done
-        sta INBUF,x
+        cpx #LINE_MAX             ; at most LINE_MAX characters (the line
+        bcs @loop                 ; editor and LOAD give no more): any
+        sta INBUF,x               ; more, up to the CR, are dropped
         inx
-        bne @loop                 ; 256-char overflow falls into @done
-@done:                            ; A = $0D (or last byte on overflow)
+        bra @loop
+@done:                            ; A = $0D
         lda #$00
         bra @term                 ; signal "normal exit" via A=0
 @cancel:                          ; A = 3 already: "cancel"

@@ -6,8 +6,13 @@ COLD_START:
         ; The loader jumps here, the first byte of the image, whenever
         ; this dialect starts, with A = why (SYS_MODE_*, system.inc) and
         ; X = the program file's fd for SYS_MODE_LOAD and SYS_MODE_RUN.
-        ; HEADER's warm shim does the same setup on every later reset,
-        ; once we rewrite $FFFC below.
+        ; First, a reset loads this dialect again (header.s
+        ; reset_reload): till now it ran the boot code at $0200, which
+        ; INBUF and the tables are about to overwrite.
+        ldy #<reset_reload
+        sty $FFFC
+        ldy #>reset_reload
+        sty $FFFD
         sta init_mode
         stx init_fd
         ldx #STACK_TOP
@@ -22,9 +27,20 @@ COLD_START:
         dex
         bpl :-
 
+        ; The paging tables, $0400-$08FF, start at 0 (ram.s; not used
+        ; yet).
+        ldx #0
+:       stz PG2FR,x
+        stz FR2PG,x
+        stz PGUSED,x
+        stz PGSLOT,x
+        stz PGSTATE,x
+        inx
+        bne :-
+
         ; The zero-page variables that were 0 in the loaded image start
         ; at 0, as they did there, and so do buf_clr's in BUFFERS
-        ; (zeropage.s); before ria_init_io, which sets strtop and
+        ; (ram.s); before ria_init_io, which sets strtop and
         ; tty_width.
         ldx #zp_clr_end-zp_clr
 :       stz zp_clr-1,x
@@ -34,8 +50,6 @@ COLD_START:
 :       stz buf_clr-1,x           ; to BUFFERS
         dex
         bne :-
-
-        jsr ria_init_io           ; also sets the caps mode and width
 
         ; CURLIN+1 = $FF marks direct mode; otherwise error handling
         ; would print bogus line numbers from ZP garbage on cold boot.
@@ -61,17 +75,20 @@ COLD_START:
         ldx #TEMPST
         stx TEMPPT
 
-        ; The line editor holds 255 characters. The OS default is 254,
-        ; room for a C program's newline; BASIC never stores the
-        ; newline, so INBUF takes 255 and its zero.
-        ldx #255
+        ; Output works from here (Z14, POSX): ria_init_io opens the
+        ; console, and swap_open in it may print a fatal error.
+        jsr ria_init_io           ; also sets the caps mode and width
+
+        ; The line editor holds LINE_MAX (254) characters, which with
+        ; the "," before them and the 0 after them fill INBUF's page.
+        ldx #LINE_MAX
         lda #RIA_ATTR_RLN_LENGTH
         jsr ria_attr_set
 
         ; Seed RND from the OS (RIA_ATTR_LRAND, 31 random bits), so a
         ; program that never seeds does not repeat (rnd.s). This is the
         ; only seeding: nothing sets RND back after start-up (decision
-        ; "RND seeding is once, at start-up"), and WARM_START keeps it.
+        ; "RND seeding is once, at start-up"); a reset starts again.
         lda #RIA_ATTR_LRAND
         sta RIA_A
         lda #RIA_OP_ATTR_GET
@@ -84,21 +101,14 @@ COLD_START:
         lda RIA_SREG
         sta RNDSEED+2
 
-        stz __TXTTAB_START__  ;synthetic "previous-line terminator"
+        stz TXTTAB            ;synthetic "previous-line terminator"
         jsr SCRTCH            ; falls through to CLEARC, which sets FRETOP
-
-        ; ZP and program-memory pointers are now valid, so HEADER's
-        ; warm shim can take over. Hand future hardware resets to it.
-        lda #<WARM_START
-        sta $FFFC
-        lda #>WARM_START
-        sta $FFFD
 
         ; The banner: what this is, which build, which dialect, and the
         ; memory free.
-        ; STROUT prints them where they lie (over where KBUF will be):
-        ; nothing here may take string space, which starts just below
-        ; KBUF, over this code, and STROUT takes none.
+        ; STROUT prints them where they lie: nothing here may take
+        ; string space, which starts at MEMTOP, over this code, and
+        ; STROUT takes none.
         lda #<QT_BANNER
         ldy #>QT_BANNER
         jsr STROUT
@@ -109,9 +119,9 @@ COLD_START:
         ldy #>QT_BANNER_END
         jsr STROUT
 
-        lda #>(MEMTOP - __TXTTAB_START__ - 3)
+        lda #>(MEMTOP - TXTTAB - 3)
         sta FAC+1
-        lda #<(MEMTOP - __TXTTAB_START__ - 3)
+        lda #<(MEMTOP - TXTTAB - 3)
         sta FAC+2
         ldx #$90
         sec
@@ -145,11 +155,11 @@ COLD_START:
         jmp L2351
 @boot:
 
-        ; Pull argv into INPUTBUFFER for parsing. The OS argv blob
-        ; starts with a 2-byte offset table (offset_to_argv0,
+        ; Pull argv into INBUF1's page, all 256 bytes, for parsing. The
+        ; OS argv blob starts with a 2-byte offset table (offset_to_argv0,
         ; offset_to_argv1, …) null-terminated, followed by
         ; null-terminated string data; offsets are relative to the
-        ; start of the blob, so an absolute pointer is INPUTBUFFER +
+        ; start of the blob, so an absolute pointer is INBUF1 +
         ; offset. Bytes past the pushed count short-stack to 0, so
         ; a short argv just zero-fills trailing offset slots.
         lda #RIA_OP_ARGV
@@ -158,7 +168,7 @@ COLD_START:
         ldy #$00
 @argv_pop:
         lda RIA_XSTACK
-        sta INBUF,y
+        sta INBUF1,y
         iny
         bne @argv_pop
         ria_zxstack
@@ -168,12 +178,12 @@ COLD_START:
         ; LOAD+RUN.
         stz DEST                  ; DEST = first filename pointer (0 = none)
         stz DEST+1
-        ldy #$02                  ; Y walks the offset table at INPUTBUFFER
+        ldy #$02                  ; Y walks the offset table at INBUF1
 @argv_loop:
-        lda INBUF,y
+        lda INBUF1,y
         sta INDEX
         iny
-        lda INBUF,y
+        lda INBUF1,y
         sta INDEX+1
         iny
         ; null entry → end of table
@@ -183,10 +193,10 @@ COLD_START:
         ; offset → absolute pointer
         clc
         lda INDEX
-        adc #<INBUF
+        adc #<INBUF1
         sta INDEX
         lda INDEX+1
-        adc #>INBUF
+        adc #>INBUF1
         sta INDEX+1
 
         phy                       ; save loop Y across the (INDEX),y reads

@@ -326,8 +326,8 @@ RESTORE:
         jsr     o6_lowm1        ; C=1: the byte before the line
         bra     SETDA
 RESTORE_ALL:
-        lda     #<__TXTTAB_START__
-        ldy     #>__TXTTAB_START__
+        lda     #<TXTTAB
+        ldy     #>TXTTAB
 SETDA:
         sta     DATPTR
         sty     DATPTR+1
@@ -579,7 +579,7 @@ for_scan:
 ; does not count. Returns with TXTPTR at the closing token's place (as
 ; the CHRGET after the token leaves it), for_lin its line. Self-
 ; modifying: the tokens and the error are patched in here, before every
-; look, so a warm start in the middle of one leaves nothing stale.
+; look.
 ; Dialect 4's FOR does not look ahead (its NEXT finds the frame), so
 ; there only WHILE calls it, and the part that reads NEXT's names is
 ; left out.
@@ -701,8 +701,8 @@ o6_forlin:
 ; for_val, the start value, kept till the first pass (dialect 5); for_end,
 ; the FOR statement's end (dialect 5) or WHILE's condition; for_lin, the
 ; line the look is in; for_depth, the FORs or WHILEs it has open: in
-; INBUF (in_u, zeropage.s). for_first (bit 7 clear while NEXT runs as
-; FOR's first pass, dialect 5) is in zeropage.s.
+; INBUF (in_u, ram.s). for_first (bit 7 clear while NEXT runs as
+; FOR's first pass, dialect 5) is in ram.s.
 
 ; ----------------------------------------------------------------------------
 ; "WHILE" AND "WEND" STATEMENTS, AS GW-BASIC'S (FIVEO.ASM 59-130), IN
@@ -722,7 +722,7 @@ o6_forlin:
 ; goes and BASIC goes on after the WEND, in its line (for_lin). A string
 ; is Type mismatch, as GW-BASIC's VSIGN has it; an error in c is in the
 ; WHILE's line, with the frame gone (WHILE) or kept (WEND) by SAVSTK.
-; for_end and for_lin are FOR's, in INBUF (in_u, zeropage.s): WHILE and
+; for_end and for_lin are FOR's, in INBUF (in_u, ram.s): WHILE and
 ; WEND set and read them in their own statement, and no expression
 ; reaches them (FOR keeps for_val there over its expressions too).
 ; ----------------------------------------------------------------------------

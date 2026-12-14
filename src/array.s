@@ -428,9 +428,6 @@ L309A:
         beq     GME
 L30BD:
         jsr     REASON
-.if DIALECT = 5
-        inc     var_busy
-.endif
         sta     STREND
         sty     STREND+1
         lda     #$00

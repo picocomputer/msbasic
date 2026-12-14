@@ -126,12 +126,12 @@ GETIN:
 ;   Open "tty:" O_RDWR into tty_fd (the LIST pager reads its keys
 ;   from it: an O_WRONLY tty: reads nothing), "con:" O_RDONLY into
 ;   con_fd.
-;   Also closes the file table and resets in_fd/out_fd/lsav_fd so a
-;   warm start doesn't carry stale fds from the prior run — the OS
-;   side has invalidated all of them by the time we reach here.
+;   Also closes the file table and resets in_fd/out_fd/lsav_fd: after
+;   a dialect switch that failed, the fds they held are closed.
 ;   Sets RIA_ERRNO to cc65's numbering, which os_error maps.
-;   Reads the terminal's width (tty_width_get), at a cold start and at
-;   every warm start.
+;   Reads the terminal's width (tty_width_get), then opens the working
+;   memory, basic.tmp (header.s swap_open; failing that, BASIC ends).
+;   Called at every start and after a dialect switch that failed.
 ; ------------------------------------------------------------
 ria_init_io:
         ldx #F_MAX
@@ -189,9 +189,8 @@ ria_init_io:
         ldx #$00
 .endif
         jsr ria_caps_set
-        jmp tty_width_get         ; the terminal's width, for PRINT: a
-                                  ; canvas changed outside BASIC before
-                                  ; a reset is seen at the warm start
+        jsr tty_width_get         ; the terminal's width, for PRINT
+        jmp swap_open
 
 ; o6_push4 — push the 4 bytes of o6_names ending at X, last first, onto
 ; the XSTACK: a device's name, read from its start. X and Y changed.

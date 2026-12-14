@@ -166,7 +166,7 @@ out_width:
 
 ; tty_width_get — read the terminal's width from the line editor into
 ; tty_width (decision "WIDTH": the screen mode sets it); 255, no limit,
-; when it has none. Read at every start, cold or warm (ria_init_io); a
+; when it has none. Read at every start (ria_init_io); a
 ; change of canvas changes the width, so whatever changes the canvas
 ; calls this again. PRINT,
 ; the column count, FILES and the LIST pager all use tty_width.
@@ -181,8 +181,8 @@ tty_width_get:
 :       sta tty_width
         rts
 
-; tty_width and pr_width are in zeropage.s; pr_comma in INBUF (in_u,
-; zeropage.s).
+; tty_width and pr_width are in ram.s; pr_comma in INBUF (in_u,
+; ram.s).
 
 .if DIALECT = 4
 ; TAB(n) and SPC(n), as Altair BASIC 4.x: n is 0 to 255, else FC; TAB

@@ -86,9 +86,13 @@ def main():
                          f"expected ${start:04X}")
     if found["__BUFFERS_LOAD__"] + found["__BUFFERS_SIZE__"] != top:
         raise SystemExit(f"{args.out}: the image does not end at ${top:04X}")
+    txttab = need(found, "TXTTAB", args.out)
+    if start < txttab:
+        raise SystemExit(f"{args.out}: the image (${start:04X}) is below "
+                         f"program memory (${txttab:04X})")
     print(f"{os.path.basename(args.out)}: ${start:04X}-${top - 1:04X}, "
           f"{size} bytes ({len(image) - 2} in the file), program memory "
-          f"{start - 0x200} bytes before start-up code is reclaimed")
+          f"{start - txttab} bytes before start-up code is reclaimed")
 
 
 if __name__ == "__main__":

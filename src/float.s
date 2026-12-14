@@ -517,7 +517,7 @@ FMULX:
         jmp     o1_mtop         ; (FDIVX's end: a half or more is too big
                                 ; after all; div_ovf's FACSIGN = SGNCPR is
                                 ; what ADD_EXPONENTS left in it already)
-; mul_top (zeropage.s; 0 at a cold start): bit 7, FMULX took FAC's
+; mul_top (ram.s; 0 at a cold start): bit 7, FMULX took FAC's
 ; exponent one less.
 
 .endif
@@ -1195,7 +1195,7 @@ FIN0:
 .endif
         ldy     #$00            ; (A and C kept for fin_skip)
         ldx     #o1_fin0_end-fin_type-1
-:       stz     fin_type,x      ; fin_type to fin_exh (zeropage.s, in a row)
+:       stz     fin_type,x      ; fin_type to fin_exh (ram.s, in a row)
         dex
         bpl     :-
         sty     INDX            ; digits after the point
@@ -1809,9 +1809,50 @@ big_fac:
 fin_mode:
         .byte   0
 
-; fin_type to big_t are in zero page (zeropage.s). fin_b, the digits,
-; is the start of num_u, the number union (buffers.s, zeropage.s).
+; fin_type to big_t are in zero page (ram.s). fin_b, the digits,
+; is the start of num_u, the number union, plain RAM here in the code.
+;
+; num_u, the number union: 136 bytes (fin_b's), 155 in the
+; D builds (numout's own reach further there). From its start:
+; - fin_b (float.s): FIN's digits, all of it, while FIN reads a number.
+; - numout's big number: fin_b's first NO_BIG bytes (24, or 32 in the D
+;   builds; numout.s says why), while no_digits works out a number's
+;   digits (FOUT, PRINT USING's digits, LIST's num_list).
+; - the maths functions' numbers, g_sv to M_B (mathfn.s, MATH_LEN), while
+;   SQR, LOG, EXP, ^, SIN, COS, TAN or ATN runs.
+; - PRINT USING's number, pu_sign to pu_buf (using.s), NO_BIG to PU_END,
+;   while pu_number lays out one value (and pu_k between two, across no
+;   FRMEVL).
+; - numout's own numbers, no_try to no_r (numout.s), PU_END to NO_END,
+;   while FOUT, num_list or pu_number makes a number's text.
+; Why they never meet: a maths function reads and prints no number, and
+; FIN and FOUT run no maths function. PRINT USING's number runs FOUT and
+; no_digits but no FIN and no maths function. LIST's num_list (no_check)
+; reads its text back with FIN while numout's own are live: that FIN
+; uses at most LIST_FIN bytes of fin_b (numout.s works it out: 26, or
+; 33 in the D builds), below PU_END. The places are asserted (here,
+; using.s, numout.s). An error part-way (Overflow in dialect 5 prints
+; its words and goes on: fp_report prints no number) abandons whatever
+; was using the union.
+;
+; dfo_t (numout.s), D's digits while no_digits makes them, is also the
+; cruncher's number (program.s crunch_num: cn_end, cn_code, cn_tmp,
+; cn_val), from FIN's return until the number's bytes are in KBUF. The
+; cruncher runs no FOUT (its FIN and QINT touch no dfo_t); LIST's
+; numbers (kbuf_fits's list_len) come after the line is crunched.
+;
+; NUM_U_LEN is the most any of them reaches, written out here because
+; .res needs it before the later files say it; the assert below keeps it
+; exact.
+.if DOUBLES
+NUM_U_LEN       = 155
+.else
+NUM_U_LEN       = 136
+.endif
+num_u:          .res    NUM_U_LEN
 fin_b           = num_u
+.assert NUM_U_LEN = .max(.max(BIGLEN, MATH_LEN), .max(PU_END, NO_END)), error, "num_u: set NUM_U_LEN to the most its users reach"
+.assert pu_sign >= fin_b + NO_BIG, error, "num_u: PRINT USING's number over numout's"
 
 ; ----------------------------------------------------------------------------
 ; ----------------------------------------------------------------------------

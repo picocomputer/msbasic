@@ -445,8 +445,7 @@ LD015:
 ; Dialect 5: the entry (var_new bytes: the name's and the value's) goes
 ; at ARYTAB, the arrays moving up to make room; the links into them move
 ; with them (var_fix, just before); the entry is linked in at its
-; bucket's head. var_busy is set from the links' change to the entry's
-; link (ent_link clears it), after REASON, the only step that can fail.
+; bucket's head. REASON comes first, the only step that can fail.
 MAKENEWVARIABLE:
         lda     var_key
         jsr     val_size
@@ -470,7 +469,7 @@ MAKENEWVARIABLE:
 :       sta     HIGHDS
         sty     HIGHDS+1
         jsr     REASON          ; FLAG: keeps A,Y, LOWTR and DEST (GARBAG
-        inc     var_busy        ; never writes DEST), not INDEX (memory.s)
+                                ; never writes DEST), not INDEX (memory.s)
         pha
         phy
         lda     LOWTR           ; var_fix's T: ARYTAB, set only now, as
@@ -756,10 +755,7 @@ ERASE:
 .if DIALECT = 5
         ; Dialect 5: LOWTR is its entry. It leaves its chain (the link
         ; that holds it takes its link), the arrays after it move down
-        ; over it, and the links to them move with them (var_fix). The
-        ; table is busy from the unlink to the end (a warm start then
-        ; clears it).
-        inc     var_busy
+        ; over it, and the links to them move with them (var_fix).
         ldx     #INDEX
         jsr     var_head        ; Y = 2
 @hold:  dey                     ; Y = 1
@@ -800,7 +796,6 @@ ERASE:
         jsr     var_fix
         ldx     #STREND         ; the arrays after it move down over it
         jsr     mem_move        ; (typed.s), STREND their new end
-        stz     var_busy
 .else
         ldy     #$02            ; INDEX: the next array
         lda     (LOWTR),y
@@ -909,8 +904,7 @@ ent_name:
         rts
 
 ; ent_link — the new entry at DEST into its chain, first: its link takes
-; the head's, the head points at it. The table's change is done:
-; var_busy = 0. INDEX is the head; X, Y lost.
+; the head's, the head points at it. INDEX is the head; X, Y lost.
 ent_link:
         ldx     #INDEX
         jsr     var_head
@@ -923,7 +917,6 @@ ent_link:
         sta     (INDEX)
         lda     DEST+1
         sta     (INDEX),y
-        stz     var_busy
         rts
 
 ; ----------------------------------------------------------------------------
@@ -981,14 +974,13 @@ var_fix:
 ; ----------------------------------------------------------------------------
 ; var_clear — no variables: the 32 heads at VARTAB empty (their high
 ; bytes 0; done twice for each line entered, so half the stores), ARYTAB and
-; STREND past them, the table not busy. CLEARC (RUN, CLEAR, NEW, LOAD,
+; STREND past them. CLEARC (RUN, CLEAR, NEW, LOAD,
 ; every program edit) and prog_empty. The 64 bytes are free memory, as
 ; variables are: NUMBERED_LINE's room test keeps them below FRETOP.
 ; LOWTR, LINNUM and EOLPNTR are kept (NUMBERED_LINE's setptrs_edit).
 ; ----------------------------------------------------------------------------
 var_clear:
-        inc     var_busy        ; (ARYTAB and STREND change a byte at a
-        lda     #0              ; time: a reset here clears them again)
+        lda     #0
         ldy     #VAR_HEADS-1    ; each head's high byte: 0 ends a chain,
 :       sta     (VARTAB),y      ; and no reader looks at the low byte
         dey                     ; then (var_find, var_fix, ent_link,
@@ -1003,7 +995,6 @@ var_clear:
         adc     #0
         sta     ARYTAB+1
         sta     STREND+1
-        stz     var_busy
         rts
 ; ----------------------------------------------------------------------------
 ; var_head — the zero-page pointer at X = the head of the name's bucket,
@@ -1080,9 +1071,8 @@ var_cmp:
 hop_IQERR:                      ; (array.s's MKINT)
         jmp     IQERR
 .else
-; var_clear — no variables: ARYTAB and STREND at VARTAB; the table is
-; not busy (dialect 5's, with its heads, is above). CLEARC, prog_empty,
-; a warm start in the middle of CHAIN's moves (header.s).
+; var_clear — no variables: ARYTAB and STREND at VARTAB (dialect 5's,
+; with its heads, is above). CLEARC, prog_empty.
 var_clear:
         lda     VARTAB
         ldy     VARTAB+1
@@ -1090,6 +1080,5 @@ var_clear:
         sty     ARYTAB+1
         sta     STREND
         sty     STREND+1
-        stz     var_busy
         rts
 .endif

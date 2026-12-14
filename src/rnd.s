@@ -30,8 +30,8 @@
 ; (decision "RANDOMIZE n sets the whole seed").
 ;
 ; X is set by exactly three things: the OS, once, at start-up (init.s),
-; RND(-n) and RANDOMIZE; RND steps it. RUN, CLEAR, NEW, LOAD, a line
-; typed and a warm start leave it where it is (decision "RND seeding is
+; RND(-n) and RANDOMIZE; RND steps it. RUN, CLEAR, NEW, LOAD and a line
+; typed leave it where it is (decision "RND seeding is
 ; once, at start-up"; GW-BASIC sets it back to &H4FC752 at RUN, which
 ; this does not copy).
 

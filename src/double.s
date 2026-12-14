@@ -193,7 +193,7 @@ dstore:
 ; ----------------------------------------------------------------------------
 ; THE D BUILDS' ARITHMETIC, ONE COPY FOR SINGLES AND DOUBLES (decision
 ; "Maths libraries", batch G): + - * /, normalizing and rounding work on
-; the size in fp_l (zeropage.s), the mantissa bytes: MANTISSA_BYTES (3)
+; the size in fp_l (ram.s), the mantissa bytes: MANTISSA_BYTES (3)
 ; for a single, DMB (7) for a double. FAC is the exponent, FAC+1 to
 ; FAC+fp_l the mantissa, then FACEXTENSION and fp_sticky below it; ARG
 ; and DRES the same. A single never reads or writes FAC+4 to FAC+7.
@@ -319,10 +319,9 @@ o1_len: sta     fp_l
         dex
         bpl     @set
 @rts:   rts
-; o1_cur (zeropage.s): the size the code below is patched for; 0, which
+; o1_cur (ram.s): the size the code below is patched for; 0, which
 ; no size is, until the first o1_len patches it (it is assembled for a
-; double). Cleared at a cold start, and by WARM_START: a reset inside the
-; loop above leaves o1_cur new and some bytes old.
+; double). Cleared at every start (a reset loads the dialect again).
 ; The patched bytes, low and high halves of their addresses, and their
 ; values for each size: a double's (as assembled), then a single's.
 .define O1_P P_ror+1, P_nl+1, P_nb+1, P_as+1, P_ss+1, P_mb+1, P_mb+2, P_dl+1, P_dl+2, P_dsh+1, P_dsh+2
@@ -994,7 +993,7 @@ o1_ndone:
 .assert o1_nl3 - (P_nl+2) = 4*2, error, "P_nl: 4 steps of 2 bytes"
 
 
-; dd_e and dd_top are in zero page, dd_n in BUFFERS (zeropage.s).
+; dd_e and dd_top are in zero page, dd_n in BUFFERS (ram.s).
 
 ; ----------------------------------------------------------------------------
 ; dint — FAC's whole part, rounded down (INT); dfix — toward 0 (FIX). A

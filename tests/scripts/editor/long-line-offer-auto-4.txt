@@ -5,8 +5,8 @@ type "NEW DIALECT 4S\r"
 wait "BYTES FREE\r\n"
 wait "OK\r\n"
 # In AUTO: the line comes back with its number.
-type "AUTO 100\r"
-wait console "100 "
+type "AUTO 10\r"
+wait console "10 "
 type "?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:REM\r"
 wait "?LINE BUFFER OVERFLOW ERROR\r\nOK\r\n"
 wait console "OK\r\n"
@@ -16,9 +16,9 @@ key backspace
 key backspace
 key backspace
 type "\r"
-wait console "110 "
+wait console "20 "
 key c+ctrl
 wait console "^C\r\n"
-type "LIST 100\r"
-wait "100 PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:"
+type "LIST 10\r"
+wait "10 PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:"
 wait "PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT\r\nOK\r\n"

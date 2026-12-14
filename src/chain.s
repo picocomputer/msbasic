@@ -47,8 +47,7 @@
 ; dialect_load_line (dialect.s: another dialect is Bad file mode),
 ; lsav_load_chrin at the file's end (loadsave.s: on to chn_ret) and
 ; lsav_panic (loadsave.s: an error puts string space back, the kept
-; variables lost); a warm start clears it (header.s; ria_init_io puts
-; strtop back).
+; variables lost); a reset loads the dialect again, which clears it.
 lsav_chain:     .byte   0       ; not 0 while a CHAIN reads its file;
                                 ; bit 7: CHAIN MERGE
 chn_line:       .word   0       ; the line to start at; 0: the first
@@ -140,7 +139,6 @@ CHAIN:
         ldy     #0
         jsr     o5_room_om      ; file.s: garbage collected if need be
         ; Nothing fails from here on.
-        inc     var_busy        ; (var_clear, in CLEARC below, ends it)
         bit     chn_all         ; ALL: every one is kept
         bmi     @up
         jsr     chn_vstart      ; the kept: [VARTAB+H, chn_k), and
@@ -278,7 +276,6 @@ chn_ret:
         txs
         stx     SAVSTK
         jsr     o5_getln_tty    ; loadsave.s
-        inc     var_busy
         jsr     chn_vstart      ; the block to VARTAB+H
         lda     DEST
         sta     LOWTR
@@ -370,7 +367,6 @@ chn_ret:
         jsr     chn_dadd
         bra     @fn
 @fndone:
-        stz     var_busy
         stz     lsav_chain
         jsr     RESTORE_ALL
         jsr     stk_clean       ; program.s
@@ -531,8 +527,7 @@ chn_one:
 ; chn_rot — bring the entry at DEST (A, X bytes) to the place at
 ; chn_k,Y, the entries between moving up after it: the region from that
 ; place to the entry's end is turned round in three reversals. Dialect
-; 5 then links the chains again. CHAIN has made the table busy (a warm
-; start clears it) for all its moves.
+; 5 then links the chains again.
 chn_rot:
         sta     rot_s
         stx     rot_s+1

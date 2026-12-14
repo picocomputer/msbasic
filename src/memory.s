@@ -89,7 +89,7 @@ gtf_while:
 BLTU:
         jsr     REASON
 BLTU1:                                  ; (dialect 5's MAKENEWVARIABLE: its
-        sta     STREND                  ; REASON first, then var_busy)
+        sta     STREND                  ; REASON first)
         sty     STREND+1
 BLTU2:
         sec

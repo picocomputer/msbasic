@@ -29,7 +29,7 @@
 ; LOG and EXP, TAN runs SIN and COS, and every function the polynomials:
 ; so M_A holds SQR's, trig_reduce's, or LOG's and EXP's; M_B X^Y's, or
 ; TAN's and ATN's; g_sv, poly_x and poly_w are their own. All of them
-; are in num_u, the number union (buffers.s, zeropage.s), over FIN's
+; are in num_u, the number union (float.s), over FIN's
 ; digits and numout's big number: a maths function reads and prints no
 ; number, and FIN and FOUT run no maths function. PRINT USING's number
 ; (pu_sign to pu_buf, using.s) is there too, clear of numout's part.

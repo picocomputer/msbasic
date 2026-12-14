@@ -43,8 +43,8 @@ FM_RANDOM       = 3
 FM_APPEND       = 4                     ; OPEN only: becomes FM_OUTPUT
 FM_DEVICE       = $80                   ; bit 7: a device, not a file
 
-f_fd            = LFTAB-1     ; the OS file descriptor (buffers.s)
-.assert FOUTBUF - LFTAB >= F_MAX, error, "LFTAB too small for the file table"
+LFTAB:          .res F_MAX              ; the OS file descriptor
+f_fd            = LFTAB-1
 f_mode_t:       .res F_MAX              ; 0 closed, else FM_* | FM_DEVICE
 f_mode          = f_mode_t-1
 f_reclen_t:     .res F_MAX              ; record length, 1-255
@@ -91,7 +91,7 @@ o5_fzero_n      = (f_la - f_reclo) / F_MAX + 1
 
 ; f_cur, f_pos, f_save, f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok,
 ; rnd_cnt, rl_lo, rl_mid, rl_hi, rl_d, rl_p, rnd_rec, lset_len, strtop,
-; fs_num, fs_c and fs_dlen are in zeropage.s: in zero page but f_save
+; fs_num, fs_c and fs_dlen are in ram.s: in zero page but f_save
 ; (BUFFERS). f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok, the rl_,
 ; lset_len, fs_c and fs_dlen share st_u, the statements' union.
 f_in:           .byte 0                 ; the file INPUT # reads: a subscript
@@ -108,7 +108,7 @@ REC_BYTES       = 4                     ; a record number's bytes
 REC_BYTES       = 3
 .endif
 ; f_rnd, f_new_num, mw_want, rnd_put, rnd_eof, fld_used, lset_flag and
-; lset_pad are statements' own, in INBUF (in_u, zeropage.s).
+; lset_pad are statements' own, in INBUF (in_u, ram.s).
 cv_num:         .res BYTES_VAL          ; MKS$, CVS, MKD$, CVD: a packed number
 
 ; ============================================================
@@ -259,7 +259,7 @@ open_go:
         lda     f_new_mode              ; ORDER: f_new_mode's and
         cmp     #FM_RANDOM              ; f_new_len's last use; rb_take
         jeq     rb_take                 ; writes rl_, the same bytes (st_u,
-        rts                             ; zeropage.s)
+        rts                             ; ram.s)
 
 open_flags:
         .byte   O_RDONLY                        ; FM_INPUT
@@ -379,7 +379,7 @@ o5x_as:
         jsr     match_word
         jcs     SYNERR
         rts
-; mw_tok is st_u+3 (zeropage.s), clear of st_u to st_u+2: OPEN's
+; mw_tok is st_u+3 (ram.s), clear of st_u to st_u+2: OPEN's
 ; f_new_mode and f_new_len live there across its calls.
 match_word:
         jsr     CHRGOT
@@ -899,9 +899,9 @@ in_line:
 
 ; ------------------------------------------------------------
 ; scratch_setup — the item is read into INBUF: DEST = INBUF, room for up
-; to 255 bytes and the 0 after them. INBUF holds no line now: INPUT #
+; to LINE_MAX bytes and the 0 after them. INBUF holds no line now: INPUT #
 ; and LINE INPUT # are statements, and no statement runs while a line
-; read into INBUF is still wanted (zeropage.s, INBUF's users). A
+; read into INBUF is still wanted (ram.s, INBUF's users). A
 ; number's text then takes no string space at all, and a string only
 ; its own length, when in_assign makes it: a string that does not fit
 ; is "Out of string space" there, never a line cut short.
@@ -915,7 +915,7 @@ scratch_setup:
         rts
 
 ; put — add A to the item (a 0 byte is dropped, as GW-BASIC does).
-; C=1 when the item is full: 255 bytes, INBUF less the 0 after them.
+; C=1 when the item is full: LINE_MAX bytes, INBUF less the 0 after them.
 put:
         ora     #0
         beq     @nul
@@ -923,7 +923,7 @@ put:
         sta     (DEST),y
         iny
         sty     f_cnt
-        cpy     #255
+        cpy     #LINE_MAX
         rts
 @nul:   clc
         rts
@@ -1397,14 +1397,20 @@ os_error:
 ; errno_error — the same for the errno in A (low) and Y (high).
 errno_error:
         ria_zxstack
+        jsr     errno_num
+        jmp     ERROR
+
+; errno_num — X = the BASIC error for the errno in A (low) and Y (high),
+; through the one table (errno_error, and header.s fatal_errno).
+errno_num:
         ldx     #ERR_DEVIO
         cpy     #0
-        bne     @raise
+        bne     @rts
         tay
         cpy     #errno_errors_end - errno_errors
-        bcs     @raise
+        bcs     @rts
         ldx     errno_errors,y
-@raise: jmp     ERROR
+@rts:   rts
 
 errno_errors:
         .byte   ERR_DEVIO               ; 0
@@ -1490,7 +1496,7 @@ o5_room:
 ; zeros. rb_room has made sure the room is there.
 ; ------------------------------------------------------------
 rb_take:                                ; (rl_ share st_u with OPEN's
-        ldx     f_cur                   ; f_new_, dead by now: zeropage.s)
+        ldx     f_cur                   ; f_new_, dead by now: ram.s)
         lda     f_reclen,x
         sta     rl_p                    ; n
         lda     FRETOP                  ; strings in [FRETOP, strtop) move
@@ -2224,7 +2230,7 @@ FA_DIR          = $10                   ; fattrib: Directory
 
 dir_fd:         .byte $FF               ; the open directory, $FF none
 ; fs_desc to fs_cnt, and fs_star, fs_starn and fs_ch, are the directory
-; statements' and OPEN's own, in INBUF (in_u, zeropage.s).
+; statements' and OPEN's own, in INBUF (in_u, ram.s).
 
 ; fs_eval — a string expression at TXTPTR: its descriptor in fs_desc,
 ; still a temporary.

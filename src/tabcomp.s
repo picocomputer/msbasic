@@ -2,8 +2,8 @@
 
 ; ------------------------------------------------------------
 ; chrout_buf — tab completion's CHROUT target. Appends A to
-; INBUF[inbuf_off], saturating at $FF so a >256-char detokenized
-; line can't walk past INBUF into the loader above it;
+; INBUF[inbuf_off], saturating at $FF so a long detokenized line
+; can't walk past INBUF ($02FF at most) into KBUF above it;
 ; ria_tab_completion checks inbuf_off == $FF after L25A6X to
 ; detect overflow and abandon the completion.
 ; Preserves A, X, Y.

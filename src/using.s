@@ -39,13 +39,13 @@
 
 PU_DIGITS = 7                   ; a single's digits
 ; pu_desc, pu_len, pu_crlf, pu_any, pu_plus and pu_ch are in INBUF
-; (in_u, zeropage.s).
-; pu_cnt, pu_end, pu_flags, pu_e, pu_c and pu_w are in zeropage.s (st_u,
+; (in_u, ram.s).
+; pu_cnt, pu_end, pu_flags, pu_e, pu_c and pu_w are in ram.s (st_u,
 ; a union with other statements' scratch).
 ; The number's, used by pu_number alone and as a scratch byte or two
 ; (pu_k) between values, never across FRMEVL (which may run FIN, or a
-; maths function): they lie in num_u, the number union (buffers.s,
-; zeropage.s), over the maths functions' numbers, which nothing uses
+; maths function): they lie in num_u, the number union (float.s),
+; over the maths functions' numbers, which nothing uses
 ; while PRINT USING lays out a number (it runs no maths function and no
 ; FIN), and above the NO_BIG bytes of fin_b that its FOUTV and
 ; no_digits use (numout.s).
