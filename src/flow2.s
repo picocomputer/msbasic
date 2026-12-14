@@ -21,9 +21,8 @@ ON_ERROR:
         lda     LINNUM
         ora     LINNUM+1
         beq     @off
-        jsr     FNDLIN
+        jsr     lc_line
         bcc     JUNDERR
-        jsr     o6_lowm1        ; C=1
         sta     TRAPPTR
         sty     TRAPPTR+1
         rts
@@ -137,9 +136,11 @@ RUN:
         jmp     timer_run
 L27CF:
         bcc     JSYNERR         ; digits kept as typed: no line number
+        cmp     #PTRCON
+        beq     :+
         cmp     #LINCON
         jne     RUNFILE         ; not a line number, so a file name
-        jsr     timer_run       ; and CLEARC
+:       jsr     timer_run       ; and CLEARC
         jsr     CHRGOT
         jsr     GOTO
         jmp     NEWSTT
@@ -172,9 +173,11 @@ GOSUB:
         lda     #TOKEN_GOSUB
         pha
         jsr     CHRGOT
-        cmp     #LINCON         ; as GOTO
+        cmp     #PTRCON         ; as GOTO
+        beq     :+
+        cmp     #LINCON
         bne     JSYNERR
-        jsr     linget_con
+:       jsr     linget_con
         bne     :+              ; more after the number
         tsx                     ; the frame's place: the statement's end
         lda     TXTPTR
@@ -188,14 +191,28 @@ GOSUB:
 ; "GOTO" STATEMENT
 ; ALSO USED BY "RUN" AND "GOSUB"
 ; ----------------------------------------------------------------------------
+; A line number a jump has used is a pointer (PTRCON, defines.s): the
+; byte before its line, so GOTO puts TXTPTR there with no search
+; (go_ptr). A LINCON's line is searched for, and once found the number
+; becomes that pointer in place (lc_put). GOTO_LINNUM: the line
+; linget_con or LINGET read (lc_tok): GOSUB's and RESUME's.
+GOTO_LINNUM:
+        lda     lc_tok
+        cmp     #PTRCON
+        bne     goto_num
+        lda     LINNUM
+        ldy     LINNUM+1
+        bra     go_at
 GOTO:
+        cmp     #PTRCON
+        beq     go_ptr
         cmp     #LINCON         ; no line number after GOTO or GOSUB, or
         bne     JSYNERR         ; in ON's chosen place, is a Syntax error,
                                 ; as GW-BASIC's GOTO2 (GWMAIN.ASM 2098-
                                 ; 2106), in both dialects (decision "GOTO
                                 ; with no line number")
         jsr     linget_con
-GOTO_LINNUM:
+goto_num:
         lda     CURLIN          ; the whole number, not just its high
         cmp     LINNUM          ; byte (Microsoft's shortcut searched
         lda     CURLIN+1        ; from the start for a line under 256
@@ -223,7 +240,8 @@ GOTO_LINNUM:
         ldy     LOWTR+1         ; caller of GOTO reads the flags it
         bcs     :+              ; returns
         dey
-:       TXT_SET
+:       jsr     lc_put
+go_at:  TXT_SET
 L281E:
         rts
 
@@ -255,6 +273,24 @@ ret_line:
         stx     SAVSTK
         jsr     CHRGOT
         bra     GOTO
+
+; go_ptr — GOTO's pointer: its 2 bytes after the code at TXTPTR (read
+; by linget_con when they cross onto the next page).
+go_ptr: ldy     TXTPTR
+        cpy     #$FE
+        bcs     @far
+        ldy     #2
+        lda     (TXTPTR),y
+        tax
+        dey
+        lda     (TXTPTR),y
+        phx
+        ply
+        bra     go_at
+@far:   jsr     linget_con      ; (its bytes on the next page)
+        lda     LINNUM
+        ldy     LINNUM+1
+        bra     go_at
 
 UNDERR:
         ldx     #ERR_UNDEFSTAT
@@ -496,12 +532,14 @@ L288D:
 L2890:
         beq     L2896                   ; ":" or the end
         bcc     L2894                   ; digits kept as typed (GOTO's
-        cmp     #LINCON                 ; Syntax error), or a line number
-        bne     L2895                   ; (C=1 here: A >= LINCON, as
-                                        ; EXECUTE_STATEMENT needs: a token
-                                        ; or a character is $3A up, and
+        cmp     #LINCON+1               ; Syntax error), or a line number
+        bcs     L2895                   ; (C=1 here: A > LINCON, as
+                                        ; EXECUTE_STATEMENT needs for a
+                                        ; token; a character is $3A up,
                                         ; dialect 5's NAMPFX $10, above
                                         ; LINCON: defines.s)
+        cmp     #PTRCON                 ; LINCON or PTRCON; below them,
+        bcc     L2895                   ; C=0 is LET's, as C=1 would be
 L2894:  jmp     GOTO
 L2895:
         jmp     EXECUTE_STATEMENT

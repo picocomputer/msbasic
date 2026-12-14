@@ -469,6 +469,7 @@ dl_range:
 ; cleared, as an edit clears them (ln_tail, a tail call: its STKINI
 ; resets the stack below the return to dl_do's caller).
 dl_do:
+        jsr     ptr_off                 ; the lines move (program.s)
         lda     LOWTR                   ; the links after them change by
         sec                             ; LOWTR - HIGHTR (ln_shift)
         sbc     HIGHTR
@@ -593,7 +594,8 @@ RENUM:
         lda     LINNUM+1
         sta     ren_inc+1
 
-@check: ldx     #ren_mm-o4_words        ; no line below old may be at or
+@check: jsr     ptr_off                 ; the numbers change (program.s)
+        ldx     #ren_mm-o4_words        ; no line below old may be at or
         jsr     o4_fndx                 ; above new
         lda     LOWTR
         sta     HIGHDS

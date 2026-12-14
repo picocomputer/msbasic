@@ -693,6 +693,12 @@ ln_h:           .res 4
 bnc_at:         .res 2
 bnc_len:        .res 1
 lst_at:         .res 2      ; LIST's line (program.s L25A6X)
+; Line pointers (defines.s PTRCON): the code linget_con read and its 64
+; KB place (misc1.s; lc_wr's place for ptr_off too, program.s), and bit
+; 7 of ptr_flg: a pointer may be in the program.
+lc_tok:         .res 1
+lc_at:          .res 2
+ptr_flg:        .res 1
 ren_at          = lst_at    ; RENUM's (typed.s), which runs no LIST
 mv_cnt:         .res 2      ; mv_up's and mv_down's bytes left,
 mv_k:           .res 1      ; and their part's size less 1

@@ -96,6 +96,7 @@ ERRESM:
 ; ----------------------------------------------------------------------------
 prog_empty:
         stz     ln_hint+1               ; no line: no hint (ln_find)
+        stz     ptr_flg                 ; nor a line pointer (ptr_off)
         lda     #>TXTTAB                ; the 0 before line 1, and a zero
         jsr     scn_atw                 ; link: TXTTAB to TXTTAB+2, in
         ldy     #<TXTTAB                ; one page (ram.s)
@@ -251,6 +252,7 @@ NUMBERED_LINE:
         sty     EOLPNTR
         jsr     kbuf_fits               ; it lists in LINE_MAX characters
         jsr     auto_next               ; the current line; AUTO's next
+        jsr     ptr_off                 ; lines may move
         jsr     ln_find
         ldx     #0                      ; OLD, the old line's length: 0,
         bcc     @none                   ; no line has this number
@@ -466,6 +468,58 @@ ln_dhi := * + 1
         bra     ln_sh_line
 ln_sh_rts:
         rts
+
+; ptr_off — every line pointer in the program (PTRCON, defines.s) back
+; to LINCON and its line's number, in place (GW-BASIC's DEPTR, GWMAIN.ASM
+; 3315-3320), before lines move or their numbers change: a line entered
+; (NUMBERED_LINE), DELETE (dl_do) and RENUM. Nothing when ptr_flg says
+; there is none (NEW and LOAD clear it: prog_empty). Each line is
+; scanned as REMN scans (a number's bytes stepped over: cn_skip); the
+; target's number is in its header, at the pointer + 1 (hdr_rd); the 3
+; bytes are written by lc_wr (misc1.s), and may cross a page's end. A,
+; X, Y, SCN, SCNPG, ln_h and lc_at changed.
+ptr_off:
+        bit     ptr_flg
+        bpl     @rts
+        stz     ptr_flg
+        lda     #<(TXTTAB+1)
+        ldx     #>(TXTTAB+1)
+@line:  jsr     hdr_rd                  ; SCN at its last byte, Y there
+        lda     ln_h+1
+        beq     @rts                    ; the end
+        pha                             ; the next line
+        lda     ln_h
+        pha
+@next:  SCN_INY
+        lda     (SCN),y
+        beq     @eol
+        cmp     #PTRCON
+        beq     @ptr
+        jsr     cn_skip                 ; to a number's last byte, if one
+        bcc     @next
+        jsr     scn_next                ; (C: on the next page)
+        bra     @next
+@eol:   pla
+        plx
+        bra     @line
+@rts:   rts
+@ptr:   sty     lc_at                   ; the code's place
+        lda     SCNPG
+        sta     lc_at+1
+        SCN_INY                         ; the pointer: its line at + 1
+        lda     (SCN),y
+        pha
+        SCN_INY
+        lda     (SCN),y
+        tax
+        pla
+        inc     a
+        bne     :+
+        inx
+:       jsr     hdr_rd                  ; ln_h+2, ln_h+3: its number
+        lda     #LINCON
+        jsr     lc_wr
+        bra     @next
 
 ; ln_find — FNDLIN for a line being entered (NUMBERED_LINE), the same
 ; result, but started at ln_hint, the place of the last line entered,
@@ -1600,10 +1654,10 @@ cn_skip:
         rts
 cn_size:        ; the bytes after each code, OCTCON to CON_LAST
 .if DIALECT = 5
-        .byte   2, 2, 0, 2, 1, 1                ; OCTCON to NAMPFX ($10):
+        .byte   2, 2, 2, 2, 1, 1                ; OCTCON to NAMPFX ($10):
                                                 ; a name's bucket byte
 .else
-        .byte   2, 2, 0, 2, 1, 0                ; OCTCON to $10
+        .byte   2, 2, 2, 2, 1, 0                ; OCTCON to $10
 .endif
         .byte   0, 0, 0, 0, 0, 0, 0, 0, 0, 0    ; DIGCON: 0 to 9
         .byte   0, 2, 4                         ; $1B, INTCON, SNGCON
@@ -1960,6 +2014,7 @@ L25A6:
 ; pointer in LOWTRX (ln_ram, text.s), for list_line; lst_at keeps the
 ; line's 64 KB address.
 L25A6X:
+        jsr     ptr_off                 ; line numbers, not pointers
         lda     LOWTRX
         ldx     LOWTRX+1
 L25A6L:

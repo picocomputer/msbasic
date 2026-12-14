@@ -119,8 +119,14 @@ LF                  := 10
 ; program.s). The cruncher turns every other byte below 32 into a space,
 ; as GW-BASIC's does (NOTRS5), so a code byte
 ; is found nowhere else in a program, outside strings and remarks.
+; A LINCON that a jump has used becomes PTRCON and 2 bytes in place
+; (GW-BASIC's PTRCON, GWMAIN.ASM 1732; misc1.s lc_put): the 64 KB
+; address of the byte before its line, so the next jump needs no search.
+; Before the text moves or its numbers change, every PTRCON goes back to
+; LINCON (program.s ptr_off). LIST shows the line's number.
 OCTCON              := $0B
 HEXCON              := $0C
+PTRCON              := $0D
 LINCON              := $0E
 INT1CON             := $0F
 DIGCON              := $11      ; $11 to $1A: 0 to 9

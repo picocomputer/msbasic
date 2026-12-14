@@ -1,26 +1,39 @@
 .segment "CODE"
 
+hop_SYNERR2:                    ; (in reach of ON, flow2.s)
+        jmp     SYNERR
+
 ; ----------------------------------------------------------------------------
 ; CONVERT LINE NUMBER
 ; ----------------------------------------------------------------------------
 ; LINGET — a line number in a statement (crunched text), entered as after
-; CHRGET: LINCON's number (the cruncher's), then A and the flags from
-; CHRGET after it. Digits there are a number the cruncher could not take
-; as a line number (past 65529, or 10.5), kept as typed: Syntax error
-; (decision "Numbers in program lines"). Anything else is no number:
-; LINNUM = 0, A kept, C=1. X and Y are changed. linget_con: the same
-; when TXTPTR is known to be at a LINCON (GOTO, GOSUB).
+; CHRGET: LINCON's number (the cruncher's), or PTRCON's pointer (a jump
+; has used it: defines.s), then A and the flags from CHRGET after it.
+; Digits there are a number the cruncher could not take as a line
+; number (past 65529, or 10.5), kept as typed: Syntax error (decision
+; "Numbers in program lines"). Anything else is no number: LINNUM = 0,
+; A kept, C=1. X and Y are changed. linget_con: the same when TXTPTR is
+; known to be at a LINCON or PTRCON (A: it; GOTO, GOSUB). lc_tok keeps
+; the code (0: no number) and lc_at its 64 KB place, for lc_put and
+; lc_line (below).
 LINGET:
-        bcc     :+              ; typed digits: Syntax error (below)
+        bcc     hop_SYNERR2     ; typed digits: Syntax error
         cmp     #LINCON
         beq     linget_con
+        cmp     #PTRCON
+        beq     linget_con
+        stz     lc_tok
         stz     LINNUM          ; no number
         stz     LINNUM+1
         sec
         rts
 linget_con:
+        sta     lc_tok
+        ldy     TXTPG
+        sty     lc_at+1
         ldy     TXTPTR          ; its 2 bytes: on this page when
-        cpy     #$FE            ; LINCON is at $FD or lower (C=0)
+        sty     lc_at
+        cpy     #$FE            ; the code is at $FD or lower (C=0)
         bcs     @far
         ldy     #1
         lda     (TXTPTR),y
@@ -55,13 +68,69 @@ L28BE:
         sbc     #$2F            ; C=0 here: A - "0"
         ldx     #LINNUM         ; line numbers are 0 to 65529 (Altair
         jsr     o4_x10          ; 4.0 manual; GW-BASIC's LINGET): no
-        bcc     :++
-:
-hop_SYNERR2:
-        jmp     SYNERR          ; more digits after 6553
-:
+        bcs     hop_SYNERR2     ; more digits after 6553
         jsr     NUMGET
         bra     L28BE
+
+; lc_line — the line LINGET read (lc_tok, LINNUM): A (low), Y (page) =
+; the byte before it, C=1 (a pointer is that already); C=0 when there is
+; no such line. A number found becomes a pointer (lc_put). ON ERROR
+; GOTO, RESTORE and ON TIMER's (as o6_lowm1 after FNDLIN). X changed.
+lc_line:
+        lda     lc_tok
+        cmp     #PTRCON
+        bne     @find
+        lda     LINNUM          ; (C=1 from the CMP)
+        ldy     LINNUM+1
+        rts
+@find:  jsr     FNDLIN
+        bcc     @rts
+        jsr     o6_lowm1        ; C=1
+        jsr     lc_put
+        sec
+@rts:   rts
+
+; lc_put — the LINCON that linget_con read (lc_tok, at lc_at) becomes
+; PTRCON and A (low), Y (page), the byte before its line, in place, and
+; ptr_flg says pointers are in the program (program.s ptr_off). Only in
+; the program's text, page 2 up: a typed line (KBUF, page 1) runs once.
+; A and Y kept; X, ln_h, SCN and SCNPG changed.
+lc_put:
+        ldx     lc_tok
+        cpx     #LINCON
+        bne     @rts
+        ldx     lc_at+1
+        cpx     #2
+        bcc     @rts
+        sta     ln_h+2
+        sty     ln_h+3
+        lda     #$80
+        sta     ptr_flg
+        lda     #PTRCON
+        jsr     lc_wr
+        lda     ln_h+2
+        ldy     ln_h+3
+@rts:   rts
+
+; lc_wr — A, then ln_h+2 and ln_h+3, to the 3 bytes at lc_at (lc_put,
+; ptr_off). They may cross a page's end: each page is looked up to be
+; written (MAPW), so it goes back to basic.tmp. SCN is left at the last
+; byte's page, Y at its place. A and X changed.
+lc_wr:
+        pha
+        lda     lc_at+1
+        jsr     scn_atw                 ; (Y kept)
+        ldy     lc_at
+        pla
+        ldx     #1
+@b:     sta     (SCN),y
+        inx
+        cpx     #4
+        beq     @rts
+        SCN_INYW
+        lda     ln_h,x
+        bra     @b
+@rts:   rts
 
 ; ----------------------------------------------------------------------------
 ; "LET" STATEMENT
