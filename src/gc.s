@@ -1035,3 +1035,51 @@ gc_tp:  .addr   gc_ta, gc_t1, gc_t2, gc_t3, gc_t4, gc_t5, gc_t6, gc_t7
         .addr   gc_t8, gc_t9, gc_t10, gc_t11, gc_t12, gc_t13, gc_t14
         .addr   gc_t15, gc_t16, gc_t17, gc_t18, gc_t19, gc_tabs+5
 gc_tn:
+
+; ----------------------------------------------------------------------------
+; String space's and the collector's RAM, here in the code beside them
+; (as file.s's tables are): placed low, it moves none of the busy code
+; (msbasic.s). Each is set before it is read.
+; ----------------------------------------------------------------------------
+dsc_fn:         .res 2  ; dsc_walk: what each descriptor goes to (string.s
+                        ; CHECK_VARIABLE), with its length in gc_len
+gc_len:         .res 1
+; String space (string.s GETSPA and FRETMP, gc.s). sp_lo: the lowest
+; string page (they are sp_lo up to $FF). sp_len: the length being
+; placed. SPG: for each group of 16 pages, a bound on its string pages'
+; free bytes. sp_stop, sp_seen, sp_gmax: sp_scan's lowest page, the most
+; it passed, and a group's most.
+sp_lo:          .res 1
+sp_len:         .res 1
+SPG:            .res 16
+sp_stop:        .res 1
+sp_seen:        .res 1
+sp_gmax:        .res 1
+; The collector's (gc.s): the walk's bytes kept (INDEX, HIGHDS, DSCLEN,
+; gc_pg, ap_t), and its own.
+gc_sv:          .res 7
+gc_f:           .res 1  ; the clock's frames it may take
+gc_old:         .res 1  ; sp_lo when it began
+gc_cnt:         .res 2  ; the descriptors marked
+gc_byt:         .res 2  ; and their bytes
+gc_slk:         .res 1  ; the room left in a page for each kept, the
+                        ; average length
+gc_th:          .res 1  ; pages with this many live bytes or fewer empty
+gc_bl:          .res 1  ; the search for it: the lowest and highest
+gc_bh:          .res 1
+gc_nd:          .res 2  ; the bytes to move, and the room for them
+gc_rm:          .res 2
+gc_ns:          .res 1  ; the pages to squeeze
+gc_nk:          .res 1  ; the map frames, and their frames
+gc_mf:          .res 16
+gc_wlo:         .res 1  ; the window: its lowest and highest page
+gc_whi:         .res 1
+gc_kf:          .res 1  ; the next number for a page that fails to empty
+gc_p:           .res 1  ; a descriptor's page, place and page byte
+gc_x:           .res 1
+gc_y:           .res 1
+gc_d:           .res 1  ; a place, and its page
+gc_dp:          .res 1
+gc_q:           .res 1
+gc_w:           .res 1  ; the squeeze: live bytes so far, and a map byte
+gc_bm:          .res 1

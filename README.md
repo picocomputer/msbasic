@@ -566,7 +566,9 @@ it, and `POS` counts from 0; dialect 5's `TAB` and `POS` count from 1 as
 GW-BASIC's do, a `TAB` to a column already passed goes there on the next
 line, and `TAB` and `SPC` take their argument modulo the width. `FRE` is
 never negative; `FRE` of a string collects the garbage first, `FRE(0)`
-does not.
+does not. Strings are kept in 256-byte pages and a string never crosses
+a page, so `FRE(0)` counts the free bytes in every page: a long string
+may not fit in a page's few free bytes, and then takes a new page.
 
 `PRINT USING f$;list` (and `PRINT #n, USING`) has the Altair 4.x
 fields in both dialects: `!` and `\ \` for strings; `#`, `.`, a leading
