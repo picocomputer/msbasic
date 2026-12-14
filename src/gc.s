@@ -38,8 +38,10 @@
 ; page, and a join (CAT) passes by the page of its first string, whose
 ; old value usually dies next (S$=S$+X$), so that it dies its page's
 ; newest, with no slide. Else the new string goes in the highest page
-; with room, which becomes the hint. If none has room, string space grows
-; down a page into the free pages above the arrays (ARYEND up to sp_lo).
+; with room, which becomes the hint (but a join takes a new page rather
+; than the page it passes by, while there is a free one). If none has
+; room, string space grows down a page into the free pages above the
+; arrays (ARYEND up to sp_lo).
 ; Only when there is none either are the pages merged (sp_merge), once;
 ; then it is Out of string space. sp_bound is a bound on F over every
 ; page above the hint, and SPG one for each group of 16 pages, so a
@@ -141,10 +143,8 @@ sp_freed:
 ; gs_slow — GETSPA's other cases (string.s), sp_l not 0: the highest page
 ; with room, or a new page, or a merge and then again; else Out of string
 ; space. 255 is String too long. Then on to gs_put (string.s): the header.
-; The page sp_avoid is not passed by here.
 ; ----------------------------------------------------------------------------
 gs_slow:
-        stz     sp_avoid        ; (only the fast path avoids a page)
         lda     sp_l
         cmp     #255
         bne     :+
@@ -157,6 +157,7 @@ gs_slow:
 :       sta     sp_len
         jsr     gs_place
         bcs     gs_slow_put
+        stz     sp_avoid        ; (only the first look avoids a page)
         jsr     sp_unlock_all   ; no other page: the locked ones take
         jsr     gs_place        ; it too (their temporaries may slide)
         bcs     gs_slow_put
@@ -178,11 +179,20 @@ gs_slow_put:
 
 ; gs_place — sp_l and its header taken in the highest page with room
 ; (gs_seek), or in a new page below the lowest, when the regions leave a
-; free page. Out: C=1, Y = the page, A = the header's place (its new F);
-; C=0: no room. X changed.
+; free page; the new page too when the page found is sp_avoid (GETSPA),
+; and else that page. Out: C=1, Y = the page, A = the header's place
+; (its new F); C=0: no room. X changed.
 gs_place:
         jsr     gs_seek
-        bcs     gs_place_take
+        bcc     gs_place_new
+        cpy     sp_avoid
+        bne     gs_place_take
+        lda     sp_lo           ; the avoided page: a new one instead,
+        cmp     ARYEND          ; if there is one
+        beq     gs_place_take
+        lda     #255            ; (the pages above the new hint, the
+        sta     sp_bound        ; avoided one among them, not known)
+gs_place_new:
         lda     sp_lo           ; a free page above the arrays?
         cmp     ARYEND
         beq     gs_place_none
@@ -423,20 +433,13 @@ sp_unlock:
         sec
         sbc     #2
         sta     bp_t            ; its header
-        ldx     #SP_LOCKS-1
-sp_unlock_l:
-        tya
-        cmp     lk_pg,x
-        bne     sp_unlock_n
-        lda     lk_f,x
+        jsr     sp_getf         ; A: F, X: the lock ($FF: none)
+        cpx     #$FF
+        beq     sp_unlock_x
         cmp     bp_t
         bne     sp_unlock_x     ; another's lock (it is not the newest)
         stz     lk_pg,x
         jsr     sp_freed
-        bra     sp_unlock_x
-sp_unlock_n:
-        dex
-        bpl     sp_unlock_l
 sp_unlock_x:
         plx
 sp_unlock_rts:
@@ -463,8 +466,8 @@ sp_getf:
         lda     SPFREE,y
         bne     sp_getf_rts
         ldx     #SP_LOCKS-1
-:       tya
-        cmp     lk_pg,x
+        tya
+:       cmp     lk_pg,x
         beq     sp_getf_lk
         dex
         bpl     :-

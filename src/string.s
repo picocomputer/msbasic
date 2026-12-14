@@ -709,7 +709,8 @@ cp_d1:  sta     $FFFF,y         ; (patched: the destination, less 1)
 ; STRING TEXT IN THE 64 KB
 ;
 ; A string's text is in the 64 KB (paging.s): the program's text, a
-; record buffer, or string space; one may cross a page. A descriptor
+; record buffer, or string space. One in string space never crosses a
+; page; one in the program or a record buffer may. A descriptor
 ; is in the 64 KB too (a variable's, an array element's), or in RAM: a
 ; temporary in zero page (TEMPST), an FN entry's on the stack; its
 ; address's high byte is then 0 or 1, never a text page's: text is

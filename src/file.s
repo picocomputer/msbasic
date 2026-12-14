@@ -2079,8 +2079,8 @@ MKI_FN:
         pha
         lda     #2
         jsr     STRSPA
-        ldx     #FAC+1                  ; (the string may cross a page:
-        ldy     #1                      ; string.s wr64)
+        ldx     #FAC+1                  ; (a 64 KB address: string.s
+        ldy     #1                      ; wr64)
         pla
         jsr     wr64
         dey
