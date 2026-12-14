@@ -378,6 +378,10 @@ brk_end:
 ; touched on the way to L2701's PHP, which keeps it as "in n wanted":
 ; nothing between may change C (o6_old does not).
 CONTROL_C_TYPED:
+        php                     ; (C kept) the temporaries die, as at
+        ldx     #TEMPST         ; brk_end: CONT runs the statement again
+        jsr     tmp_drop        ; from its start (gc.s)
+        plp
         lda     SAVTXT
         ldy     SAVTXT+1
 L26F0:
