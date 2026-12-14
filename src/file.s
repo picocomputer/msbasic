@@ -593,8 +593,9 @@ file_out_open:
 ; io_restore — output back to the terminal after PRINT # or WRITE #,
 ; also after an error or a break part-way through one.
 io_restore:
-        jsr     dir_close               ; FILES or KILL cut short, or NAME:
-        jsr     fs_give                 ; its frames back
+        jsr     dir_close               ; FILES or KILL cut short: its
+        jsr     fs_give                 ; directory closed, and its (or
+                                        ; NAME's) frames given back
         ldx     CURDVC
         bmi     @done
         lda     POSX
@@ -1469,9 +1470,9 @@ o5_opy: sty     RIA_A
 ; Random files, as GW-BASIC has them. Each open random file has a
 ; record buffer: a page of its own, in the record buffers' region of
 ; the 64 KB (region.s), from RBTAB up to VARTAB; f_bufhi holds its page
-; (the buffer starts at the page's start). An OPEN takes the page at VARTAB, the variables and
-; the arrays moving up a page to make room; a CLOSE gives its page up,
-; what lies above it moving down a page. Every page number that points
+; (the buffer starts at the page's start). An OPEN takes the page at
+; VARTAB, the variables and the arrays moving up a page to make room; a
+; CLOSE gives its page up, what lies above it moving down a page. Every page number that points
 ; into what moved is fixed up (the FOR frames' variables, dialect 5's
 ; links, f_bufhi), and every string that FIELD put in a buffer that
 ; moved (rb_walk); those in the closed file's buffer are emptied. FIELD
@@ -2567,8 +2568,8 @@ fs_cwd:
 @none:  sec
         rts
 
-; fs_page — INDEX = the start of borrowed frame A (0 to 2: fs_fr). X
-; changed.
+; fs_page — INDEX = the start of borrowed frame A (0 to 2: fs_fr). A
+; and X changed.
 fs_page:
         tax
         lda     fs_fr,x
@@ -2888,10 +2889,9 @@ fs_opendir:
         rts
 
 ; fs_readdir — the next entry that matches: C=0, its name at INDEX
-; (frame B), fs_nlen, fs_attr and
-; its size in fs_num's low 4 bytes. C=1 at the end. Ctrl-C is a Break. An entry the
-; OS cannot read (ENOENT or EACCES) is skipped, as the OS goes on to
-; the next one.
+; (frame B), fs_nlen, fs_attr and its size in fs_num's low 4 bytes. C=1
+; at the end. Ctrl-C is a Break. An entry the OS cannot read (ENOENT or
+; EACCES) is skipped, as the OS goes on to the next one.
 fs_readdir:
         jsr     ISCNTC
         lda     dir_fd
