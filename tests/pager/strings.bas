@@ -3,7 +3,8 @@
 30 REM old frames with $EE, which a read with no lookup would see), so
 40 REM every read and write of them goes through a lookup into the
 50 REM sandbox. (A string in string space never crosses a page, gc.s.)
-60 REM GOSUB 800: S, the newest string's address (the hint page's F).
+60 REM GOSUB 800: S, the newest string's text (the hint page's F, past
+65 REM its 2-byte header).
 70 R={{sp_lo}}:H={{sp_hint}}:PGT 0,64,67:ON ERROR GOTO 700
 100 K$="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijkl"
 110 GOSUB 900:S$=MID$(K$,1):GOSUB 800:GOSUB 900:PRINT S$
@@ -28,6 +29,6 @@
 270 PGT 10:PRINT "DONE"
 280 END
 700 PRINT "ERROR";ERR;"IN";ERL:RESUME NEXT
-800 S=PEEK(H)*256+PEEK(2304+PEEK(H)):RETURN
+800 S=PEEK(H)*256+PEEK(2304+PEEK(H))+2:RETURN
 900 FOR P=PEEK(R) TO 255:PGT 13,P:NEXT:RETURN
 RUN

@@ -565,10 +565,14 @@ Dialect 4's `TAB` counts from 0 and does nothing once the line is past
 it, and `POS` counts from 0; dialect 5's `TAB` and `POS` count from 1 as
 GW-BASIC's do, a `TAB` to a column already passed goes there on the next
 line, and `TAB` and `SPC` take their argument modulo the width. `FRE` is
-never negative; `FRE` of a string collects the garbage first, `FRE(0)`
-does not. Strings are kept in 256-byte pages and a string never crosses
-a page, so `FRE(0)` counts the free bytes in every page: a long string
-may not fit in a page's few free bytes, and then takes a new page.
+never negative. A string's bytes are free the moment it is replaced, so
+there is no garbage: `FRE(0)` counts them at once. Strings are kept in
+256-byte pages, each string with 2 bytes more of its own, and a string
+never crosses a page, so `FRE(0)` counts the free bytes in every page: a
+long string may not fit in a page's few free bytes, and then takes a new
+page. `FRE` of a string first merges the partly filled pages and gives
+the pages that empty back for arrays and variables; `FRE(0)` does not. A
+string is 254 characters at most.
 
 `PRINT USING f$;list` (and `PRINT #n, USING`) has the Altair 4.x
 fields in both dialects: `!` and `\ \` for strings; `#`, `.`, a leading
@@ -643,7 +647,7 @@ WRITE [#n,] list                        : commas, strings in quotes
 INPUT #n, variables                     : items as GW-BASIC reads them
 LINE INPUT [;]["prompt"{;|,}] v$        : a whole line from the keyboard
 LINE INPUT #n, v$                       : a whole line from a file
-INPUT$(n [, [#]f])                      : n characters, 1 to 255, as they
+INPUT$(n [, [#]f])                      : n characters, 1 to 254, as they
                                           come, from file f or the keyboard
 EOF(n)  LOC(n)  LOF(n)
 FIELD [#]n, width AS v$ [, width AS v$ ...]

@@ -2,15 +2,17 @@
 
 ; ----------------------------------------------------------------------------
 ; "FRE" FUNCTION: the bytes free, 0 to 65535, as GW-BASIC's FRE
-; (BISTRS.ASM): a string argument collects the garbage first (gc.s), a
-; number does not. The bytes are those strings can take with no
-; collection (gc.s fre_sum).
+; (BISTRS.ASM). The bytes are those strings can take (gc.s fre_sum): a
+; string's are free the moment it dies. A string argument merges the
+; string pages first (gc.s sp_merge): the partly filled ones go together
+; at the top, and the pages that empty are given back to the arrays and
+; variables; a number does not.
 ; ----------------------------------------------------------------------------
 FRE:
         bit     VALTYP
         bpl     L3188
         jsr     FREFAC
-        jsr     GARBAG
+        jsr     sp_merge
 L3188:
         jsr     fre_sum         ; float it unsigned
 o3_uflt:
@@ -309,6 +311,7 @@ L31F3:
         pha
         lda     FORPNT
         pha
+        stz     fn_sdsc         ; its last value is an entry's: not freed
         lda     #<fn_sdsc
         sta     FORPNT
         stz     FORPNT+1
@@ -340,6 +343,7 @@ L31F3:
         pha
         tsx
         stx     FNSTK
+        jsr     fn_bp           ; a string's header names its entry now
         inc     fn_n
         jsr     CHRGOT          ; "," in both lists, or ")" in both
         cmp     #','
@@ -382,10 +386,8 @@ L31F3:
         dey
         bne     :-
 @temps: lda     $0101,x         ; the temporaries the arguments made
-        sta     TEMPPT          ; are dropped
-        sec
-        sbc     #$03
-        sta     LASTPT
+        tax                     ; are dropped, and their strings (gc.s)
+        jsr     tmp_drop
         lda     fn_p            ; the formula, after the "=" (GW-BASIC's
         ldy     fn_p+1          ; FRMEQL)
         jsr     txt_set
@@ -418,10 +420,11 @@ L31F3:
         jsr     txt_set
         ldy     fn_n
         tsx                     ; drop the entries; FNSTK as before the
-        tya                     ; call: the oldest one's link
-        beq     @dropped
-:       lda     $0101,x
+        tya                     ; call: the oldest one's link. Each
+        beq     @dropped        ; string dies once it is out of FNSTK's
+:       lda     $0101,x         ; chain (fn_free)
         sta     FNSTK
+        jsr     fn_free
         txa
         clc
         adc     #FN_ENTRY
@@ -448,6 +451,71 @@ L31F3:
         jmp     o3_setint       ; GW-BASIC's
 @sres:  pla
         jmp     CHKSTR
+
+.if DIALECT = 5
+FN_VAL = 5                      ; an FN entry's value at $0105,X
+.else
+FN_VAL = 4                      ; at $0104,X
+.endif
+; fn_bp — the FN entry at $0101,X (FNSTK's newest), if it is a string's:
+; its string's header names the entry (gc.s bp_set). A and Y changed; X
+; kept.
+; fn_free — the same entry's string dies (gc.s sp_free). A changed; X and
+; Y kept.
+fn_bp:  jsr     fn_kind
+        bcc     fn_rts
+        phx
+        txa
+        clc
+        adc     #FN_VAL
+        ldy     #>STACK
+        jsr     bp_set
+        plx
+fn_rts: rts
+fn_free:
+        jsr     fn_kind
+        bcc     fn_rts
+        phx
+        phy
+        lda     $0100+FN_VAL+1,x
+        pha
+        ldy     $0100+FN_VAL+2,x
+        lda     $0100+FN_VAL,x
+        plx
+        jsr     sp_free
+        ply
+        plx
+        rts
+; fn_kind — C=1 when the FN entry at $0101,X holds a string (as dsc_walk
+; tells, string.s). A changed.
+fn_kind:
+.if DIALECT = 5
+        lda     $0104,x         ; the key: $C0 up, a string
+        cmp     #$C0
+        rts
+.else
+        lda     $0102,x         ; the name: an integer's has bit 7
+        bmi     :+
+        lda     $0103,x         ; a string's has bit 7 in the second
+        asl     a
+        rts
+:       clc
+        rts
+.endif
+; fn_err — ERROR inside an FN call: every entry still linked from FNSTK
+; drops out of the chain, and its string dies. The stack is whole (SP
+; is below the entries: an error inside an expression, never one from
+; RETURN), so a jsr is safe; VAL's byte is back first (val_back). A, X
+; and Y changed.
+fn_err: jsr     val_back
+        ldx     FNSTK
+        beq     fn_rts
+:       lda     $0101,x
+        sta     FNSTK
+        jsr     fn_free
+        ldx     FNSTK
+        bne     :-
+        rts
 
 .if DOUBLES
 ; fn_pad — 4 bytes of 0 on the stack under the caller's return: an FN

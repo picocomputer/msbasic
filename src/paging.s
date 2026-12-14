@@ -78,13 +78,15 @@ pg_load:
         sta     FR2PG,y
         lda     PGSTATE,x
         beq     pg_in
+        cmp     #PG_JUNK          ; a string page's: its old bytes are
+        beq     @junk             ; not read (gc.s)
         sty     @zero+2
         lda     #0
         tay
 @zero:  sta     $FF00,y           ; (the frame, set above)
         iny
         bne     @zero
-        lda     PG2FR,x
+@junk:  lda     PG2FR,x
         rts
 
 ; pg_in — read page X from its slot into its frame. Out: A = the frame,

@@ -24,8 +24,12 @@ ERROR:
         stx     ERRNUM
         stz     PIN1                    ; no primitive runs on (paging.s)
         stz     PIN2
-        stz     FNSTK                   ; FN calls the error cut short:
-        stz     fn_cur                  ; their entries go with the stack
+        lda     FNSTK                   ; FN calls the error cut short:
+        beq     :+                      ; their strings die (misc2.s
+        ria_zxstack                     ; fn_err: the stack is whole, and
+        jsr     fn_err                  ; the XSTACK emptied for the
+:       stz     FNSTK                   ; lookups); their entries go with
+        stz     fn_cur                  ; the stack
         lda     CURLIN
         sta     ERRLIN
         lda     CURLIN+1
@@ -119,10 +123,11 @@ prog_empty:
 
 ERRFATAL:
         stz     ONEFLG
-        ldx     #TEMPST                 ; free the string temporaries the
-        stx     TEMPPT                  ; failed statement left
         jsr     err_clean
         jsr     val_back                ; (as the trap's, above)
+        ldx     #TEMPST                 ; free the string temporaries the
+        jsr     tmp_drop                ; failed statement left (gc.s),
+                                        ; once VAL's byte is back
         jsr     prog_flush              ; a program's keys go (decision
                                         ; 51): after err_clean, which
                                         ; empties the XSTACK its read needs
@@ -1827,8 +1832,8 @@ CLEARC:
         stz     ONEFLG                  ; no handler, ERL = 0; ERR stays
         stz     ERRLIN
         stz     ERRLIN+1
-        ldx     #TEMPST
-        stx     TEMPPT
+        ldx     #TEMPST                 ; the temporaries die (gc.s; then
+        jsr     tmp_drop                ; sp_clear, but for CHAIN's)
         lda     lsav_chain              ; CHAIN reads its file: its
         bne     @kept                   ; variables, strings and DEF table
                                         ; stay (chain.s), as do the files
@@ -1858,8 +1863,8 @@ STKINI:
         stz     OLDTEXT+1
 ; The rest of STKINI, without the stack and CONT (ERRFATAL).
 stk_clean:
-        ldx     #TEMPST
-        stx     TEMPPT
+        ldx     #TEMPST                 ; (gc.s: their strings die)
+        jsr     tmp_drop
         stz     FNSTK
         stz     fn_cur
         stz     val_end+1
@@ -1909,8 +1914,8 @@ LIST:
         pha
         lda     LINNUM+1
         pha
-        jsr     FRMSTR                  ; A = length, INDEX = its bytes
-        jsr     lsav_open
+        jsr     FRMSTK                  ; A = length, INDEX = its bytes
+        jsr     lsav_open               ; (which frees it)
         pla
         sta     LINNUM+1
         pla

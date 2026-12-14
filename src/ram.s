@@ -576,10 +576,16 @@ PGSLOT          = $0700             ; page -> its slot in basic.tmp (the
 PGSTATE         = $0800             ; page -> 0: its slot holds it as it
                                     ; is; else the slot is stale
 PG_FRESH        = $40               ; PGSTATE of a page never written (any
-                                    ; value but 0 would do)
+                                    ; value but 0 and PG_JUNK would do)
+PG_JUNK         = $FF               ; PGSTATE of a string page whose old
+                                    ; bytes are not wanted (gc.s): brought
+                                    ; in, it is not zeroed, and it is
+                                    ; written when it leaves
+                                    ; (frames are below $FF)
 ; SPFREE: a string page -> its free bytes, F (string.s GETSPA, gc.s): they
 ; are at its bottom, [0, F), and its strings fill F up to its top (256,
-; or $FC in page $FF). An entry for a page below sp_lo means nothing.
+; or $FC in page $FF). 255: empty; 0: full, or locked (gc.s). An entry
+; for a page below sp_lo means nothing.
 SPFREE          = $0900
 
 ; FRAMES: the pager's frames start here, a page each, and run up to
@@ -683,10 +689,11 @@ pgt_hi:         .res 1
 pgt_seeks:      .res 1
 pgt_reads:      .res 1
 pgt_writes:     .res 1
+pgt_mg:         .res 2  ; merges run (gc.s sp_merge), wrapping
+pgt_sd:         .res 2  ; slides (gc.s sf_slide), wrapping
 pgt_cross:      .res 1  ; bit 7: ln_ram copies every line that crosses
-pgt_k1:         .res 1  ; bit 7: the collector squeezes with one map frame
-pgt_nofit:      .res 1  ; bit 7: its moves find no page with room
-pgt_bits:       .res 32 ; pgt_gchk's: a bit for each slot
+pgt_nofit:      .res 1  ; bit 7: a merge's moves find no page with room
+pgt_bits:       .res 4  ; pgt_spchk's: where it found a fault
 .endif
 input_fin_sp:   .res 1  ; INPUT's SP while FIN parses a reply, so OVERFLOW
                         ; can unwind to ?REDO FROM START; 0 = not armed

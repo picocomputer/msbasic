@@ -212,3 +212,11 @@ NUMTMP              := 10
 .else
 NUMTMP              := 3
 .endif
+
+; SP_LOCKS: how many string pages temporaries may lock at once (gc.s). A
+; locked page takes no new string after its temporary, so the temporary
+; dies with no slide; one made when every lock is taken is not locked,
+; and its death may slide. Any number from 1 will do.
+.ifndef SP_LOCKS
+SP_LOCKS            = 4
+.endif

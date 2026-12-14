@@ -212,30 +212,38 @@ LETSTRING:
 ; ----------------------------------------------------------------------------
 ; INSTALL STRING, DESCRIPTOR ADDRESS IS AT FAC_LAST-1,FAC_LAST
 ; ----------------------------------------------------------------------------
-; Its text in the program (below TXTEND): shared. Below the strings
-; (sp_lo, gc.s), in a record buffer (FIELD): copied. In the strings, and its
-; descriptor a temporary (below VARTAB): taken over. Else copied.
+; Empty, or its text in the program (below TXTEND): shared. Below the
+; strings (sp_lo, gc.s), in a record buffer (FIELD): copied. In the
+; strings, and its descriptor the newest temporary (LASTPT, which
+; FRETMS pops): taken over, its page's lock gone (gc.s sp_unlock). Else
+; copied: a string in string space has one owner, so a variable's, an
+; FN parameter's (a nested call's argument) or an older temporary's is
+; never shared. The variable's old value then dies (gc.s sp_free), after
+; the new one's header names the variable (bp_set), so a slide puts the
+; variable right.
 PUTSTR:
         lda     FAC_LAST-1
         ldy     FAC_LAST
         jsr     dsc_get                 ; (string.s) A: the length, Y,X:
-        pha                             ; the text
+        cmp     #0                      ; the text
+        beq     L2946                   ; empty
+        pha
         cpx     TXTEND
         tya
         sbc     TXTEND+1
         bcc     @share                  ; in the program
         cpy     sp_lo
         bcc     @copy                   ; below the strings: FIELD's
-        ldy     FAC_LAST
-        cpy     VARTAB+1
-        bcc     @share                  ; a temporary: taken over
+        lda     FAC_LAST
         bne     @copy
         lda     FAC_LAST-1
-        cmp     VARTAB
-        bcc     @share
+        cmp     LASTPT
+        bne     @copy
+        jsr     sp_unlock               ; the newest temporary: taken over
+@share: pla
+        bra     L2946
 @copy:  pla
         bra     L294D
-@share: pla
 L2946:
         lda     FAC_LAST-1
         ldy     FAC_LAST
@@ -290,17 +298,25 @@ L2963:
         sta     DSCPTR+1                ; caller goes on to CHRGOT, pulls,
         ldy     #$02                    ; or the next statement), read (a
 :       lda     (DSCPTR),y              ; variable's is in the 64 KB),
-        pha                             ; then written at FORPNT
-        dey
+        pha                             ; then written at FORPNT, the old
+        dey                             ; value kept in ps_old
         bpl     :-
         jsr     fp_map
         ldy     #0
-:       pla
+:       lda     (INDEX),y
+        sta     ps_old,y
+        pla
         sta     (INDEX),y
         iny
         cpy     #3
         bne     :-
-        rts
+        lda     FORPNT                  ; the new string's header names
+        ldy     FORPNT+1                ; the variable (gc.s)
+        jsr     bp_set
+        lda     ps_old                  ; then the old value dies
+        ldx     ps_old+1
+        ldy     ps_old+2
+        jmp     sp_free
 ; fp_map — INDEX = the RAM address of the variable at FORPNT, a 64 KB
 ; address, to be written (a descriptor in zero page, such as FN's
 ; fn_sdsc, as it is: FP_MAPW). A and X changed.

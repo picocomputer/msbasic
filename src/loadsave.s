@@ -31,7 +31,8 @@
 ; so the rest of the line and the program do not run; a plain SAVE goes
 ; on (GW-BASIC's binary SAVE does), though both write text here.
 SAVE:
-        jsr     FRMSTR                 ; A = length, INDEX = its bytes
+        jsr     FRMSTK                 ; A = length, INDEX = its bytes
+                                       ; (freed in lsav_open)
         pha
         jsr     CHRGOT
         beq     @name
@@ -60,7 +61,9 @@ SAVE:
 @syn:   jmp     SYNERR
 
 ; lsav_open — make the file named by A (length) and INDEX (its bytes),
-; empty, and send CHROUT to it: SAVE and LIST to a file.
+; empty, and send CHROUT to it: SAVE and LIST to a file. The name's
+; temporary (FRMSTK's) is freed once the file is open (string.s
+; fr_late); an error frees it with the rest.
 lsav_open:
         jsr     ria_push_name
         lda     #O_WRONLY | O_CREAT | O_TRUNC
@@ -68,7 +71,7 @@ lsav_open:
         bcs     :+
         sta     lsav_fd
         sta     out_fd                 ; redirect CHROUT to the file
-        rts
+        jmp     fr_late
 
 ; lsav_close — output back to the terminal, and the file closed, by
 ; lsav_abort (lsav_fd is not 0 here: lsav_open made it). lsav_fd is
@@ -248,7 +251,7 @@ lsav_ropen:
         lda     #O_RDONLY
         jsr     ria_open
         jcs     os_error
-        rts
+        jmp     fr_late                ; the name's temporary (A kept)
 
 ; ============================================================
 ; lsav_load_chrin — GETLN hook for LOAD mode.

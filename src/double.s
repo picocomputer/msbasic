@@ -641,7 +641,7 @@ CDBL_FN:
         jmp     CDBLF
 
 CVD_FN:
-        jsr     GETSTR
+        jsr     GETSTK
         cpy     #BYTES_DBL
         jcc     IQERR
         ldy     #BYTES_DBL-1

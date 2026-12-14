@@ -55,6 +55,7 @@ lsav_chain:     .byte   0       ; not 0 while a CHAIN reads its file;
                                 ; bit 7: CHAIN MERGE
 chn_line:       .word   0       ; the line to start at; 0: the first
 chn_low:        .word   0       ; DEF FN text from here on is gone
+chn_drp:        .byte   0       ; bit 7: chn_lift1 frees (chn_dropent)
 
 ; ------------------------------------------------------------
 ; CHAIN
@@ -134,6 +135,7 @@ CHAIN:
         ; rest dropped.
         dec     chn_ph
         jsr     chn_scan
+        jsr     chn_drop        ; the strings of the rest die (gc.s)
         jsr     var_pack        ; region.s
         lda     #$80
         sta     pk_mode
@@ -141,7 +143,9 @@ CHAIN:
 .if DIALECT = 5
         jsr     var_relink
 .endif
-@kept:  jsr     GARBAG          ; (gc.s; the COMMON marks are off)
+        jsr     sp_rebp         ; the kept strings' headers (gc.s: the
+                                ; descriptors moved)
+@kept:  jsr     sp_merge        ; (gc.s; the COMMON marks are off)
         bit     chn_mode        ; the DEF table's letters single
         bmi     :+              ; precision again, but with MERGE
         ldx     #25             ; (OPTION BASE stays: it follows them)
@@ -509,8 +513,11 @@ chn_liftent:
 ; a copy in string space if it lies in the program's text, below TXTEND
 ; (o3_strcpy, string.s, which looks pages up and keeps DEST's value:
 ; DEST must be looked up again after). A FIELD string's text is in a
-; record buffer, past TXTEND: it stays.
+; record buffer, past TXTEND: it stays. With bit 7 of chn_drp
+; (chn_dropent) the string dies instead (chn_kill).
 chn_lift1:
+        bit     chn_drp
+        bmi     chn_kill
         lda     (DEST),y        ; its length: 0, nothing to copy
         beq     @rts
         iny
@@ -536,8 +543,11 @@ chn_lift1:
         sta     FAC_LAST
         pla
         jsr     o3_strcpy       ; FAC: the copy; DSCPTR: the variable's
-        lda     DSCPTR+1        ; (written)
-        jsr     pg_vw
+        lda     DSCPTR          ; (kept for the header)
+        pha
+        lda     DSCPTR+1
+        pha
+        jsr     pg_vw           ; (written)
         sta     DSCPTR+1
         ldy     #1
         lda     FAC+1
@@ -545,4 +555,90 @@ chn_lift1:
         iny
         lda     FAC+2
         sta     (DSCPTR),y
+        ply                     ; the copy's header names the variable
+        pla                     ; (gc.s)
+        jmp     bp_set
 @rts:   rts
+
+; chn_kill — chn_lift1's other work: the string whose descriptor is at
+; (DEST),Y dies (gc.s sp_free), its length made 0 first. DEST is looked
+; up again after (ent_map). A, X and Y changed.
+chn_kill:
+        lda     (DEST),y
+        beq     @rts
+        pha
+        lda     #0
+        sta     (DEST),y
+        iny
+        lda     (DEST),y
+        tax
+        iny
+        lda     (DEST),y
+        tay
+        pla
+        jsr     sp_free
+        jmp     ent_map
+@rts:   rts
+
+; chn_drop — CHAIN's COMMON: every entry not marked kept (chn_one), a
+; simple variable or an array, has its strings die (chn_dropent), before
+; var_pack and ary_pack drop it. A, X, Y, DEST and ds_pg changed.
+chn_drop:
+        jsr     ent_first
+@e:     bcs     @rts
+        bit     ent_ary
+        bmi     @arr
+.if DIALECT = 5
+        ldy     #1              ; marked: its link $FFxx (var_unlink)
+        lda     (DEST),y
+.else
+        jsr     ent_size        ; marked: its last byte $FF
+        tay
+        dey
+        lda     (DEST),y
+.endif
+        cmp     #$FF
+        beq     @next
+        bra     @drop
+@arr:
+.if DIALECT = 5
+        ldy     #2              ; marked: bit 7 of its dimensions
+        lda     (DEST),y
+        and     #$3F
+        clc
+        adc     #5
+        tay
+.else
+        ldy     #4
+.endif
+        lda     (DEST),y
+        bmi     @next
+@drop:  lda     DEST
+        pha
+        lda     ds_pg
+        pha
+        jsr     chn_dropent
+        pla
+        sta     ds_pg
+        pla
+        sta     DEST
+@next:  jsr     ent_next
+        bra     @e
+@rts:   rts
+
+; chn_drop1 — ERASE (var.s): the array at LOWTR (lowtr_pg) has its
+; strings die. chn_dropent — the entry at DEST (ds_pg; bit 7 of ent_ary
+; for an array) has its strings die (chn_liftent with chn_drp). A, X, Y
+; and DEST changed.
+chn_drop1:
+        lda     LOWTR
+        sta     DEST
+        lda     lowtr_pg
+        sta     ds_pg
+        lda     #$80
+        sta     ent_ary
+chn_dropent:
+        dec     chn_drp
+        jsr     chn_liftent
+        stz     chn_drp
+        rts

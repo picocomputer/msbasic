@@ -68,10 +68,10 @@ rg_init:
 
 ; ----------------------------------------------------------------------------
 ; rg_room — room for A pages more above the arrays (ARYEND), below the
-; strings (sp_lo); too few, a collection (gc.s GARBAG) gives up the
-; pages it empties, then too few is Out of memory. Not while CHAIN reads
-; its file (lsav_chain), as GW-BASIC's REASON: CHAIN has just collected.
-; A, X and Y changed.
+; strings (sp_lo); too few, the string pages are merged (gc.s sp_merge),
+; which gives up the pages it empties, then too few is Out of memory.
+; Not while CHAIN reads its file (lsav_chain), as GW-BASIC's REASON:
+; CHAIN has just merged. A, X and Y changed.
 ; ----------------------------------------------------------------------------
 rg_room:
         sta     rg_need
@@ -79,7 +79,7 @@ rg_room:
         bcs     @rts
         lda     lsav_chain
         bne     @mem
-        jsr     GARBAG
+        jsr     sp_merge
         jsr     @test
         bcs     @rts
 @mem:   jmp     MEMERR

@@ -34,9 +34,10 @@ print_dispatch:
         jsr FRMEVL                ; evaluate expression
         bit VALTYP
         bpl @num                  ; type bit 7 set → string
-        jsr FREFAC                ; A = length, INDEX = the bytes
-        jsr str_map               ; (string.s: in the 64 KB, pinned)
-        ldy #0                    ; a string: no columns after it
+        jsr FREFAK                ; A = length, INDEX = the bytes (the
+        jsr str_map               ; temporary freed once printed:
+        ldy #0                    ; fr_late; string.s: in the 64 KB,
+                                  ; pinned); a string: no columns after
         bra @item
 @num:   jsr FOUTV                 ; format number into string buffer
         jsr str_len               ; printed from FOUTBUF itself: no
@@ -50,7 +51,8 @@ print_dispatch:
         jsr strprt_m
         pla
         bne :+
-        jsr str_unpin             ; a string: its pins go
+        jsr str_unpin             ; a string: its pins go, and its
+        jsr fr_late               ; temporary
         bra :++
 :       jsr OUTSP                 ; the number's space
 :       jsr CHRGOT
@@ -352,10 +354,11 @@ str_len:
 ; (Break, a file's) unpins them in ERROR.
 ; ----------------------------------------------------------
 STRPRT:
-        jsr FREFAC                ; A = length, INDEX = pointer
-        jsr str_map
+        jsr FREFAK                ; A = length, INDEX = pointer (freed
+        jsr str_map               ; once printed: string.s fr_late)
         jsr strprt_m
-        jmp str_unpin
+        jsr str_unpin
+        jmp fr_late
 ; strprt_m — print the A bytes str_map or str_ram set up (str_byte).
 strprt_m:
         tax

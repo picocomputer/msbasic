@@ -148,6 +148,10 @@ PUTNEW:
         ldx     TEMPPT
         cpx     #TEMPST+3*NUMTMP
         bne     PUTEMP
+        lda     FAC             ; no slot: the new string dies first
+        ldx     FAC+1           ; (gc.s; nothing if it is not in string
+        ldy     FAC+2           ; space)
+        jsr     sp_free
         ldx     #ERR_FRMCPX
 JERR:
         jmp     ERROR
@@ -168,37 +172,64 @@ PUTEMP:
         inx
         inx
         stx     TEMPPT
-        rts
+        jmp     sp_lock         ; (gc.s) its page locked, when it can be
 
 ; ----------------------------------------------------------------------------
-; GETSPA — room for A bytes, a new string's, in string space (gc.s): in
-; the highest string page with room for them, so a string never crosses
-; a page. Out: Y,X = the room's 64 KB address, FRESPC the same, A kept.
-; A = 0 gives a place with no bytes and takes nothing. The common case
-; is here: the hint page has room and no page above it may (sp_bound is
-; below A), with no lookup; the rest is gs_slow's (gc.s), which may
-; collect, and then looks pages up.
+; GETSPA — room for a new string of A bytes in string space (gc.s), with
+; its header before it, in the highest string page with room for both,
+; so a string never crosses a page. The header names FAC as its owner
+; (STRSPA puts the string there): every header in a page is always well
+; formed. Out: Y,X = the text's 64 KB address, FRESPC the same, A kept.
+; A = 0 takes nothing, and gives the address 0 (no page of string space:
+; nothing frees it or writes a header for it). The common case is here:
+; the hint page has room and no page above it may (sp_bound is below
+; the size), with no search; the rest is gs_slow's (gc.s), which may
+; merge pages, and look pages up. 255 is String too long (gs_slow).
 ; ----------------------------------------------------------------------------
 GETSPA:
-        sta     sp_len
-        ldy     sp_hint
+        sta     sp_l
         tax
         beq     gs_zero
+        clc
+        adc     #2
+        bcs     gs_far          ; 254 or 255
+        sta     sp_len
+        ldy     sp_hint
         lda     sp_bound        ; a page above the hint may have room
         cmp     sp_len
         bcs     gs_far
         lda     SPFREE,y
+        cmp     #255
+        beq     gs_far          ; empty (256 free)
         cmp     sp_len
-        bcc     gs_far          ; none in the hint page
+        bcc     gs_far          ; none in the hint page (or it is locked)
         sbc     sp_len          ; (C=1)
         sta     SPFREE,y
-gs_ret: sta     FRESPC
+; gs_put — the header at A in page Y: FAC its owner, (FAC, 0).
+gs_put: sta     FRESPC
         sty     FRESPC+1
+        tya
+        MAPW
+        sta     gs_h0+2
+        sta     gs_h1+2
+        ldy     FRESPC
+        lda     #<FAC
+gs_h0:  sta     $FF00,y
+        iny
+        lda     #0
+gs_h1:  sta     $FF00,y
+        iny
+        sty     FRESPC
+        tya
         tax
-        lda     sp_len
+        ldy     FRESPC+1
+        lda     sp_l
         rts
-gs_zero:  lda     SPFREE,y
-        bra     gs_ret
+gs_zero:
+        stz     FRESPC
+        stz     FRESPC+1
+        tay
+        rts
 gs_far: jmp     gs_slow
 
 ; ----------------------------------------------------------------------------
@@ -522,13 +553,20 @@ CAT:
         adc     ss_len
         ldx     #ERR_STRLONG
         bcs     o3_caterr
+        cmp     #255            ; 254 at most (gc.s)
+        beq     o3_caterr
 L3454:
         jsr     STRINI
-        jsr     MOVINS
+        jsr     MOVINS          ; the first's bytes, then the second's,
+        lda     DSCPTR          ; and only then are they freed (the
+        ldy     DSCPTR+1        ; second first: the later temporary): a
+        jsr     dsc_get         ; free may slide its page's newer
+        stx     INDEX           ; strings over it (gc.s sp_free)
+        sty     INDEX+1
+        jsr     MOVSTR1
         lda     DSCPTR
         ldy     DSCPTR+1
         jsr     FRETMP
-        jsr     MOVSTR1
         lda     STRNG1
         ldy     STRNG1+1
         jsr     FRETMP
@@ -851,35 +889,59 @@ FRETMP:
         ldy     INDEX+1
         jsr     dsc_get         ; A: the length, Y,X: the text
         plp
-        bne     L34CD
-        cpy     sp_lo           ; in string space (gc.s), and the lowest
-        bcc     L34CD           ; string of its page (each page's newest
-        pha                     ; is): its bytes are free again
-        txa
-        cmp     SPFREE,y
-        bne     fr_keep
-        pla
-        pha
-        clc
-        adc     SPFREE,y
-        bcs     fr_empty          ; 256: the page holds no string now (page
-fr_set:   jsr     sp_freed        ; $FF's top is $FC: never there)
-fr_keep:  pla
-L34CD:
+        bne     :+
+        jsr     sp_free         ; (gc.s: its page's newer strings slide up
+:       stx     INDEX           ; over it; A, X and Y kept)
+        sty     INDEX+1
+        rts
+
+; FRESTK, FRMSTK, GETSTK — FRESTR, FRMSTR and GETSTR, but the temporary
+; stays till fr_late frees it, once its text has been read: a free may
+; slide strings over it (gc.s sp_free). fr_dsc: its descriptor's
+; address. Nothing between may use fr_dsc: each caller reads its string
+; and frees it before it works out anything else. FREFAK: FRESTK for a
+; string in FAC already (no CHKSTR).
+FRMSTK:
+        jsr     FRMEVL
+FRESTK:
+        jsr     CHKSTR
+FREFAK:
+        lda     FAC_LAST-1
+        ldy     FAC_LAST
+        sta     fr_dsc
+        sty     fr_dsc+1
+        jsr     dsc_get
         stx     INDEX
         sty     INDEX+1
         rts
-fr_empty: cpy     sp_lo           ; the lowest string page: no longer one
-        bne     fr_idle           ; (its frame is not freed: the caller
-        inc     sp_lo           ; reads the text after)
-        lda     sp_hint
-        cmp     sp_lo
-        bcs     fr_keep
-        lda     sp_lo
-        sta     sp_hint
-        bra     fr_keep
-fr_idle:  lda     #$FF            ; 256 is never kept: its top byte idles
-        bra     fr_set            ; till a collection
+GETSTK:
+        jsr     FRESTK
+        stz     VALTYP
+        tay                     ; (Z: a null string)
+        rts
+; fr_late — FRESTK's temporary freed now (FRETMP). A, X, Y, INDEX and the
+; flags kept.
+fr_late:
+        php
+        pha
+        phx
+        phy
+        lda     INDEX
+        pha
+        lda     INDEX+1
+        pha
+        lda     fr_dsc
+        ldy     fr_dsc+1
+        jsr     FRETMP
+        pla
+        sta     INDEX+1
+        pla
+        sta     INDEX
+        ply
+        plx
+        pla
+        plp
+        rts
 
 ; ----------------------------------------------------------------------------
 ; RELEASE TEMPORARY DESCRIPTOR IF Y,A = LASTPT
@@ -927,7 +989,9 @@ SUBSTRING3:
         jsr     STRSPA
         lda     DSCPTR
         ldy     DSCPTR+1
-        jsr     FRETMP
+        jsr     dsc_get
+        stx     INDEX
+        sty     INDEX+1
         ply
         pla
         clc
@@ -938,6 +1002,9 @@ SUBSTRING3:
 L351C:
         tya
         jsr     MOVSTR1
+        lda     DSCPTR          ; the source freed once it is copied
+        ldy     DSCPTR+1
+        jsr     FRETMP
         jmp     PUTNEW
 
 ; ----------------------------------------------------------------------------
@@ -1029,10 +1096,11 @@ GETSTR:
 ; "ASC" FUNCTION
 ; ----------------------------------------------------------------------------
 ASC:
-        jsr     GETSTR
+        jsr     GETSTK
         beq     GOIQ
         ldy     #0
         jsr     idx_rd
+        jsr     fr_late
         tay
         jmp     SNGFLT
 ; ----------------------------------------------------------------------------
@@ -1067,8 +1135,9 @@ CONINT:
 ; "VAL" FUNCTION
 ; ----------------------------------------------------------------------------
 VAL:
-        jsr     GETSTR
+        jsr     GETSTK          ; (freed at the end: fr_late)
         bne     L35AC
+        jsr     fr_late
         jmp     ZERO_FAC
 L35AC:
         ldx     TXTPTR          ; TXTPTR's 64 KB place, kept
@@ -1102,7 +1171,8 @@ L35C4:
         jsr     val_back
         lda     STRNG2          ; TXTPTR back
         ldy     STRNG2+1
-        jmp     txt_set
+        jsr     txt_set
+        jmp     fr_late
 
 ; val_back — the byte VAL zeroed put back, if one is (val_end, a 64 KB
 ; address; its high byte is 0 when none is): VAL, and ERROR when FIN
@@ -1138,6 +1208,8 @@ POINT:
 ; ----------------------------------------------------------------------------
 SPACE_FN:
         jsr     CONINT
+        cpx     #255            ; 254 at most (gc.s)
+        jeq     IQERR
         txa
         ldx     #' '
         bra     str_fill
@@ -1153,6 +1225,8 @@ SPACE_FN:
 STRING_FN:
         jsr     CHKOPN
         jsr     GETBYT
+        cpx     #255            ; 254 at most (gc.s)
+        jeq     IQERR
         phx
         jsr     CHKCOM
         jsr     FRMEVL
@@ -1161,10 +1235,11 @@ STRING_FN:
         bmi     @str
         jsr     CONINT
         bra     @make
-@str:   jsr     GETSTR          ; as ASC
+@str:   jsr     GETSTK          ; as ASC
         jeq     IQERR
         ldy     #0
         jsr     idx_rd
+        jsr     fr_late
         tax
 @make:  pla
 
@@ -1277,15 +1352,19 @@ INSTR_FN:
         jsr     CHKCOM
         jsr     FRMEVL
         jsr     CHKCLS
-        jsr     FRESTR          ; Y$ (a temporary is freed; its text
-        sta     DEST+1          ; stays until something new is made)
+        jsr     FRESTK          ; Y$ (both are freed once the search is
+        sta     DEST+1          ; done: fr_dsc, in_x)
         lda     INDEX
         sta     STRNG2
         lda     INDEX+1
         sta     STRNG2+1
         pla
         ply
-        jsr     FRETMP          ; X$; INDEX: its text
+        sta     in_x
+        sty     in_x+1
+        jsr     dsc_get         ; X$; INDEX: its text
+        stx     INDEX
+        sty     INDEX+1
         sta     DEST            ; DEST: LEN(X$), DEST+1: LEN(Y$)
         plx                     ; I
         dex                     ; I-1: where the search starts
@@ -1327,7 +1406,12 @@ INSTR_FN:
         iny
         bra     @try
 @zero:  lda     #0
-@ret:   tay
+@ret:   pha                     ; Y$ freed, then X$
+        jsr     fr_late
+        lda     in_x
+        ldy     in_x+1
+        jsr     FRETMP
+        ply
         jmp     SNGFLT
 
 ; ----------------------------------------------------------------------------
@@ -1381,6 +1465,10 @@ MIDSTMT:
         sta     (DSCPTR),y
         dey
         bne     :-
+        tsx                     ; the copy's header names X$ (gc.s)
+        lda     $0102,x
+        ldy     $0101,x
+        jsr     bp_set
 @in:    jsr     COMBYTE         ; I
         txa
         beq     @to_iqerr
@@ -1393,8 +1481,8 @@ MIDSTMT:
 :       phx
         jsr     CHKCLS
         jsr     CHKEQ
-        jsr     FRMSTR          ; Y$: A its length, INDEX its text
-        sta     DEST+1
+        jsr     FRMSTK          ; Y$: A its length, INDEX its text (freed
+        sta     DEST+1          ; once it is put: fr_late)
         plx                     ; J
         ply                     ; I
         pla                     ; X$'s descriptor, looked up
@@ -1440,5 +1528,5 @@ MIDSTMT:
         sta     DEST            ; copies a part's bytes forward, its parts
         lda     STRNG2+1        ; in order
         sta     DEST+1
-        jmp     mv_down
-@done:  rts
+        jsr     mv_down
+@done:  jmp     fr_late

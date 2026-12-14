@@ -3,9 +3,9 @@ String too long
 Ok
  128 
 Ok
-255 OK 255 
+254 OK 254 
 Ok
-256
+255
 String too long
 Ok
 IN PRINT

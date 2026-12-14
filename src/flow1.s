@@ -363,11 +363,13 @@ END2:
         bne     RET1
 ; break_to_stop (a Ctrl-C) comes in here too, with C=1.
 brk_end:
+        php                     ; (C kept: below)
         ldx     #TEMPST         ; STOP, END and Ctrl-C free the string
-        stx     TEMPPT          ; temporaries (GW-BASIC's CONSTP,
+        jsr     tmp_drop        ; temporaries (gc.s; GW-BASIC's CONSTP,
                                 ; BIMISC.ASM 583-586: "RESET STRING
                                 ; TEMP POINTER"; the program's end and a
                                 ; typed line's end, ENDCON, do not)
+        plp
         lda     TXTPTR
         ldy     TXTPG
         bra     L26F0

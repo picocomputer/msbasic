@@ -1457,16 +1457,21 @@ RELOPS:
 ; ----------------------------------------------------------------------------
 ; STRING COMPARISON
 ; ----------------------------------------------------------------------------
+; Both strings are freed once they are compared (a free may slide its
+; page's newer strings: gc.s sp_free): the second first, the later
+; temporary (fr_dsc and in_x, string.s).
 STRCMP:
         stz     VALTYP
         dec     CPRTYP
-        jsr     FREFAC
+        jsr     FREFAK
         sta     FAC
         stx     FAC+1
         sty     FAC+2
         lda     ARG_LAST-1
         ldy     ARG_LAST
-        jsr     FRETMP
+        sta     in_x
+        sty     in_x+1
+        jsr     dsc_get
         stx     ARG_LAST-1
         sty     ARG_LAST
         tax
@@ -1489,6 +1494,12 @@ L2E74:
         lda     FAC+2
         sta     sc_b+1
         jsr     str_cmp
+        php
+        jsr     fr_late
+        lda     in_x
+        ldy     in_x+1
+        jsr     FRETMP
+        plp
         bne     L2E84
         ldx     FACSIGN
         bra     NUMCMP

@@ -1,8 +1,8 @@
-<   > 0  255 <   >
+<   > 0  254 <   >
 Ok
 AAAXX<>***
 Ok
- 255  255 BBB
+ 254  255 BBB
 Ok
 ----------!!
 Ok
@@ -10,7 +10,11 @@ Illegal function call
 Ok
 Illegal function call
 Ok
+Illegal function call
+Ok
 Type mismatch
+Ok
+Illegal function call
 Ok
 Illegal function call
 Ok

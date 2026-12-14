@@ -712,6 +712,8 @@ SWAP:
         jsr     CHKCOM
         jsr     PTRGET
         sta     INDEX
+        sta     sw_b            ; (its 64 KB address, for the headers)
+        sty     sw_b+1
         tsx
         lda     VALTYP+1
         cmp     STACK+1,x
@@ -755,7 +757,16 @@ SWAP:
         dey
         bpl     @swap
         stz     PIN1
+        bit     VALTYP          ; strings: each one's header names its
+        bpl     :+              ; new descriptor (gc.s)
         tsx
+        lda     STACK+4,x
+        ldy     STACK+3,x
+        jsr     bp_set
+        lda     sw_b
+        ldy     sw_b+1
+        jsr     bp_set
+:       tsx
         txa
         clc
         adc     #4
@@ -783,11 +794,14 @@ ERASE:
         sta     pk_drop
         lda     lowtr_pg
         sta     pk_drop+1
+        jsr     chn_drop1       ; its strings die (chain.s)
         stz     pk_mode
         jsr     ary_pack
 .if DIALECT = 5
         jsr     var_relink      ; (region.s)
 .endif
+        jsr     sp_rebp         ; the arrays after it moved: their
+                                ; strings' headers (gc.s)
         jsr     CHKMORE         ; eval.s
         bcs     ERASE
         rts

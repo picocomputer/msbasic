@@ -120,11 +120,12 @@ OPEN:
         bne     open_keyword
         ; Letter form: as GW-BASIC, the first letter of the mode string
         ; picks the mode, in either case.
-        jsr     FRESTR                  ; A = length, INDEX = the text
-        tay
-        beq     open_badmode
+        jsr     FRESTK                  ; A = length, INDEX = the text (the
+        tay                             ; temporary freed once it is read:
+        beq     open_badmode            ; fr_late)
         ldy     #0
         jsr     idx_rd                  ; (string.s: in the 64 KB)
+        jsr     fr_late
         and     #$DF
         ldx     #open_letters_end - open_letters
 :       cmp     open_letters-1,x
@@ -215,13 +216,15 @@ open_go:
         cmp     #FM_RANDOM              ; record: found before the open,
         bne     :+                      ; taken after it
         jsr     rb_room
-:       jsr     fs_take                 ; the name's temporary goes now:
-        jsr     fs_push                 ; nothing can make strings before
-                                        ; its bytes are pushed
+:       jsr     fs_take                 ; the name, pushed (its temporary
+        jsr     fs_push                 ; freed after the OS call: fs_drop)
         ldx     f_new_mode
         lda     open_flags-1,x
         jsr     ria_open
         jcs     os_error
+        pha                             ; the name's temporary freed, now
+        jsr     fs_drop                 ; that the OS has read it
+        pla
         ldx     f_new_num
         stx     f_cur
         sta     f_fd,x
@@ -1626,7 +1629,12 @@ FIELD:
         bcs     @over                   ; called EOF of another file)
 :       pha
         jsr     fp_map                  ; misc1.s: INDEX, the descriptor
-        ldx     f_rnd                   ; (written)
+        ldy     #2                      ; (written); its old value kept
+:       lda     (INDEX),y
+        sta     ps_old,y
+        dey
+        bpl     :-
+        ldx     f_rnd
         lda     fld_used                ; the buffer's page, at fld_used
         ldy     #1
         sta     (INDEX),y
@@ -1635,6 +1643,10 @@ FIELD:
         sta     (INDEX),y
         lda     lset_len
         sta     (INDEX)
+        lda     ps_old                  ; the old value dies (gc.s)
+        ldx     ps_old+1
+        ldy     ps_old+2
+        jsr     sp_free
         pla
         sta     fld_used
         bra     @next
@@ -1700,9 +1712,14 @@ RSET:   clc
         iny
         pla
         sta     (DEST),y
+        lda     FORPNT                  ; the copy's header names v$ (gc.s)
+        ldy     FORPNT+1
+        jsr     bp_set
 @eval:  jsr     CHKEQ
-        jsr     FRMSTR                  ; A = its length, INDEX = its text
-        pha
+        jsr     FRMSTK                  ; A = its length, INDEX = its text
+        jsr     @put                    ; (string.s: its temporary freed
+        jmp     fr_late                 ; once it is put)
+@put:   pha
         jsr     lset_dsc
         plx
         lda     (DEST)
@@ -2096,20 +2113,21 @@ mk_done:
         jmp     PUTNEW                  ; back to UNARY, which just returns
 
 CVI_FN:
-        jsr     GETSTR                  ; Y = the length, INDEX = the text
-        cpy     #2
+        jsr     GETSTK                  ; Y = the length, INDEX = the text
+        cpy     #2                      ; (freed once read: fr_late)
         bcc     :+
         ldy     #1                      ; (string.s idx_rd: the string may
         jsr     idx_rd                  ; cross a page)
         pha
         dey
         jsr     idx_rd
+        jsr     fr_late
         tay
         pla
         jmp     GIVINT          ; an integer
 
 CVS_FN:
-        jsr     GETSTR
+        jsr     GETSTK
         cpy     #4
         bcs     :++
 :
@@ -2129,6 +2147,7 @@ cv_copy:
         inx
         dey
         bpl     :-
+        jsr     fr_late                 ; (string.s: the string read)
         lda     #<cv_num
         ldy     #>cv_num
 .if DOUBLES
@@ -2226,18 +2245,27 @@ fs_give:
         bpl     @fr
         rts
 
-; fs_take — free fs_desc's temporary: fs_len and fs_ptr are its text,
-; which stays where it is until a new string is made. An empty name is
-; the OS's to judge, as any other.
+; fs_take — fs_len and fs_ptr: fs_desc's string, which stays a
+; temporary till fs_drop, once the OS call that reads it is done (a free
+; may slide strings over it: gc.s sp_free; and no lookup may come between
+; the pushes and the call). An error frees it with the rest (gc.s
+; tmp_drop). An empty name is the OS's to judge, as any other.
 fs_take:
         lda     fs_desc
         ldy     fs_desc+1
-        jsr     FRETMP                  ; A = length, INDEX = the text
+        jsr     dsc_get                 ; A = length, Y,X = the text
         sta     fs_len
-        lda     INDEX
-        sta     fs_ptr
-        lda     INDEX+1
-        sta     fs_ptr+1
+        stx     fs_ptr
+        sty     fs_ptr+1
+        rts
+; fs_drop — fs_desc's temporary freed (string.s FRETMP). C kept; A, X and
+; Y changed.
+fs_drop:
+        php
+        lda     fs_desc
+        ldy     fs_desc+1
+        jsr     FRETMP
+        plp
         rts
 
 ; fs_push — push fs_len bytes at fs_ptr for an OS call, last first.
@@ -2289,6 +2317,7 @@ NAME:
         ldx     #0                      ; goes first), to frame A: no lookup
         jsr     fs_borrow               ; may come once the old is pushed
         jsr     fs_copy
+        jsr     fs_drop                 ; (copied: its temporary is freed)
         jsr     fs_swap
         pla
         sta     fs_desc+1
@@ -2306,7 +2335,8 @@ NAME:
         php
         jsr     fs_give
         plp
-        bra     o5_chk2
+        jcs     os_error
+        jmp     fs_drop                 ; the old name's temporary
 
 ; fs_swap — swap the old and new names (C kept).
 fs_swap:
@@ -2333,7 +2363,7 @@ MKDIR:
         jsr     fs_eval_end
         jsr     fs_take
         pla
-        bra     o5_call_chk
+        bra     fs_call_drop
 
 fs_pathnf:
         ldx     #ERR_PATHNF
@@ -2378,12 +2408,12 @@ KILL:
         jne     fs_notfound             ; a directory
 fs_remove:
         lda     #RIA_OP_REMOVE
-; o5_call_chk — fs_call, and a failure is an OS error.
-o5_call_chk:
+; fs_call_drop — fs_call: a failure is an OS error; else the name's
+; temporary is freed (fs_drop).
+fs_call_drop:
         jsr     fs_call
-o5_chk2:
         bcs     :+
-        rts
+        jmp     fs_drop
 kill_pat:
         lda     #$80
         sta     fs_spec
@@ -2456,6 +2486,10 @@ FILES:
 o5_fs_end:                              ; FILES and KILL: none is "File
         jsr     dir_close               ; not found"
         jsr     fs_give
+        bit     fs_spec                 ; the spec's temporary, read for
+        bpl     :+                      ; the last time
+        jsr     fs_drop
+:
         lda     fs_found
         jeq     fs_notfound
 o5_fs_rts:

@@ -156,7 +156,7 @@ pu_scan:
 @litp:  jsr     pu_lit
         jmp     pu_scan
 @last:  jsr     pu_lit          ; f$'s last character
-        bra     @eos
+        jmp     @eos
 @plusc: jsr     pu_flush        ; another + before: that one prints
         dec     pu_plus
         jmp     @disp
@@ -188,7 +188,8 @@ pu_scan:
         jsr     pu_flush
         bit     pu_end
         bmi     pu_done
-        jsr     FRMSTR          ; A: its length, INDEX: its text
+        jsr     FRMSTK          ; A: its length, INDEX: its text (freed
+                                ; once printed: fr_late, string.s)
         ldy     pu_w
         beq     :+              ; & : all of it
         cmp     pu_w
@@ -212,7 +213,8 @@ pu_scan:
         dex
         bne     :-
         jsr     str_unpin
-@pad:   ldx     pu_w
+@pad:   jsr     fr_late
+        ldx     pu_w
         beq     pu_after
 :       jsr     OUTSP
         dex

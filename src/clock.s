@@ -158,8 +158,8 @@ clk_stmt:
         jsr     CHRGET          ; past the $FF
         jsr     CHRGET          ; and the token
         jsr     CHKEQ
-        jsr     FRMSTR          ; A = the length, INDEX = the text
-        sta     clk_len
+        jsr     FRMSTK          ; A = the length, INDEX = the text (freed
+        sta     clk_len         ; once read: clk_set)
         tax
         beq     clk_iq          ; empty (ERROR drops what is pushed)
         ldy     #0
@@ -238,7 +238,9 @@ clk_stmt:
 @tdone: ldy     #0              ; tm_sec, tm_min, tm_hour
 ; clk_set — the local time now with clk_v's three values in the struct
 ; tm's fields from Y (0: tm_sec on, 6: tm_mday on), tm_isdst -1, set.
+; The text's temporary is freed first (string.s fr_late).
 clk_set:
+        jsr     fr_late
         phy
         jsr     tm_get
         ldx     #0

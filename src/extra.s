@@ -48,10 +48,11 @@ o6_call:
 ;   bytes onto RIA_XSTACK in reverse order. Trailing 0 comes
 ;   from short-stacking past the bottom. An empty string pushes
 ;   nothing: the OS judges the name. Type mismatch on a number.
-;   Trashes A/X/Y.
+;   Its temporary stays: the caller frees it (string.s fr_late)
+;   after its OS call. Trashes A/X/Y.
 ; ------------------------------------------------------------
 ria_push_string:
-        jsr     FRMSTR                 ; A=length, INDEX=ptr to bytes
+        jsr     FRMSTK                 ; A=length, INDEX=ptr to bytes
 ; ria_push_name — the same for a string already evaluated: A = length,
 ; INDEX = its bytes (a 64 KB address). Both its pages are looked up
 ; before the first push (string.s str_map): a lookup between the pushes

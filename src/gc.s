@@ -1,43 +1,57 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
-; STRING SPACE AND ITS COLLECTOR (the owner's algorithm, 2026-12-14).
+; STRING SPACE (the owner's direction, 2026-12-14: strings with
+; back-pointers, every page packed).
 ;
 ; String space is the pages sp_lo up to $FF, at the top of the 64 KB. A
-; string in it never crosses a page; strings of different lengths share
-; a page. SPFREE (ram.s, RAM, read with no lookup) holds each string
-; page's free bytes, F: they are all at its bottom, [0, F), and its
-; strings fill [F, top), top being 256, or $FC in page $FF (FAKE_END is
-; above). F is also where the next string goes: at F less its length.
-; 256 free is never kept: a page gets its first string as it is taken,
-; a collection gives up the pages it empties, and FRETMP sees to a page
-; it empties (string.s).
+; string never crosses a page; strings of different lengths share a
+; page, and fill it from its top down. Each string has a 2-byte header
+; just before its text, its back-pointer: the code of the descriptor that
+; owns it (bp_code). The descriptor still holds the length and the
+; text's address, so nothing that reads a string changes; only string
+; space's own code reads a header. The longest string is 254 (254 and
+; its header are one page); page $FF's top is $FC (FAKE_END is above),
+; so its strings are 250 at most.
 ;
-; A new string (GETSPA, string.s) goes in the highest page with room
-; for it. If none has room, string space grows down a page into the
-; free pages above the arrays (ARYEND up to sp_lo). Only when there is
-; none either does BASIC collect (GARBAG), once; then it is Out of
-; string space. The search starts at the hint page, sp_hint; sp_bound
-; is a bound on F over every page above it, and SPG one for each group
-; of 16 pages, so a search passes a group whole when it can.
+; SPFREE (ram.s, RAM, read with no lookup) holds each page's free bytes,
+; F. Every page is packed at all times: its strings fill [F, top) with
+; no hole, so F is also where its newest string's header is, and where
+; the next string goes, at F less its size. Two values are not counts:
+;   255  the page is empty (256 free, which a byte cannot hold; a page
+;        with a string in it has 3 bytes or more in use, so 254 and 255
+;        never happen). Its frame has been given up, unwritten, and it
+;        is not zeroed when it is next used (PG_JUNK, paging.s).
+;   0    the page is full, or locked: a temporary string (TEMPST) holds
+;        it, the page's newest, and no string goes in after it, so that
+;        it dies with no slide. Its F is then in the lock (lk_pg, lk_f).
+;        At most SP_LOCKS pages are locked (defines.s); a temporary made
+;        when every lock is taken is not locked. A lock goes when its
+;        temporary dies or a variable takes it over (sp_unlock).
 ;
-; A collection (GARBAG) always runs to its end: mark (one walk over
-; every descriptor: the live bytes of each page), plan (the pages with
-; the fewest live bytes, as many as the others have room for, are
-; emptied), squeeze (each other page with garbage has its strings packed
-; to its top, a window of pages at a time: a walk marks a bitmap of the
-; live bytes, the strings slide up, a walk fixes the descriptors), then
-; relocate (a last walk moves each string out of the pages to be
-; emptied, into the highest page with room). The pages then take their
-; new numbers in the page tables, with nothing copied: the kept ones go
-; to the top, in their old order, and the empty ones to the bottom,
-; where they are given up (pg_rel). FRE("") and CHAIN collect too, and
-; rg_room (region.s) when the regions are short of pages.
+; A new string (GETSPA, string.s) goes in the highest page with room for
+; it. If none has room, string space grows down a page into the free
+; pages above the arrays (ARYEND up to sp_lo). Only when there is none
+; either are the pages merged (sp_merge), once; then it is Out of string
+; space. The search starts at the hint page, sp_hint; sp_bound is a
+; bound on F over every page above it, and SPG one for each group of 16
+; pages, so a search passes a group whole when it can.
+;
+; A string is freed the moment it dies (sp_free): when it is its page's
+; newest, F just rises past it; else the strings newer than it in its
+; page slide up over it at once, and each one's descriptor is put right
+; through its header. A page that empties gives up its frame. A merge
+; (sp_merge: FRE(""), CHAIN, GETSPA and rg_room when short) moves the
+; strings of the lowest pages up into the pages above with room, then
+; turns the pages so that the empty ones are at the bottom, and gives
+; them up for the arrays and variables.
 ; ----------------------------------------------------------------------------
 
-; sp_reset — string space empty: page $FF only, all of it free.
+; sp_reset — string space empty: page $FF only, all of it free, no page
+; locked and no temporary (their strings are gone).
 ; sp_clear — the same, after the old string pages but $FF are given up:
-; they lose their frames unwritten (CLEARC). A, X and Y changed.
+; they lose their frames unwritten (CLEARC, lsav_panic). A, X and Y
+; changed.
 sp_clear:
         lda     sp_lo
         ldx     #$FF
@@ -47,11 +61,17 @@ sp_reset:
         sta     sp_lo
         lda     #<MEMSIZ
         sta     SPFREE+$FF
+        ldx     #SP_LOCKS-1
+:       stz     lk_pg,x
+        dex
+        bpl     :-
+        ldx     #TEMPST
+        stx     TEMPPT
         jmp     sp_spg
 
-; fre_sum — FRE(0)'s bytes: what strings can take with no collection,
-; the free pages whole and each string page's free bytes. Out: A = the
-; high byte, Y = the low. X changed.
+; fre_sum — FRE(0)'s bytes: what strings can take, the free pages whole
+; and each string page's free bytes (an empty page's 256, a locked one's
+; in its lock). Out: A = the high byte, Y = the low. X changed.
 fre_sum:
         lda     sp_lo
         sec
@@ -60,14 +80,27 @@ fre_sum:
         ldy     #0
         ldx     sp_lo
 fre_sum_p:
+        lda     SPFREE,x
+        cmp     #255            ; C=1: empty, one more (256)
         tya
-        clc
         adc     SPFREE,x
         tay
         bcc     :+
         inc     sp_seen
 :       inx
         bne     fre_sum_p
+        ldx     #SP_LOCKS-1
+fre_sum_l:
+        lda     lk_pg,x
+        beq     :+
+        tya
+        clc
+        adc     lk_f,x
+        tay
+        bcc     :+
+        inc     sp_seen
+:       dex
+        bpl     fre_sum_l
         lda     sp_seen
         rts
 
@@ -97,29 +130,43 @@ sp_freed:
         rts
 
 ; ----------------------------------------------------------------------------
-; gs_slow — GETSPA's other cases (string.s), sp_len not 0: the highest
-; page with room, or a new page, or a collection and then again; else
-; Out of string space.
+; gs_slow — GETSPA's other cases (string.s), sp_l not 0: the highest page
+; with room, or a new page, or a merge and then again; else Out of string
+; space. 255 is String too long. Then on to gs_put (string.s): the header.
 ; ----------------------------------------------------------------------------
 gs_slow:
+        lda     sp_l
+        cmp     #255
+        bne     :+
+        ldx     #ERR_STRLONG
+        jmp     ERROR
+:       clc                     ; sp_len: the size, 255 at most (a 253 or
+        adc     #2              ; 254 needs an empty page, 255)
+        bcc     :+
+        lda     #255
+:       sta     sp_len
         jsr     gs_place
-        bcs     gs_slow_ret
-        lda     sp_len          ; (the moves use it)
+        bcs     gs_slow_put
+        lda     sp_l            ; (the merge uses them)
         pha
-        jsr     GARBAG
+        lda     sp_len
+        pha
+        jsr     sp_merge
         pla
         sta     sp_len
+        pla
+        sta     sp_l
         jsr     gs_place
-        bcs     gs_slow_ret
+        bcs     gs_slow_put
         ldx     #ERR_STRSPACE
         jmp     ERROR
-gs_slow_ret:
-        jmp     gs_ret
+gs_slow_put:
+        jmp     gs_put
 
-; gs_place — sp_len bytes taken in the highest page with room (gs_seek),
-; or in a new page below the lowest, when the regions leave a free page.
-; Out: C=1, Y = the page, A = the place (its new F); C=0: no room. X
-; changed.
+; gs_place — sp_l and its header taken in the highest page with room
+; (gs_seek), or in a new page below the lowest, when the regions leave a
+; free page. Out: C=1, Y = the page, A = the header's place (its new F);
+; C=0: no room. X changed.
 gs_place:
         jsr     gs_seek
         bcs     gs_place_take
@@ -130,20 +177,33 @@ gs_place:
         sta     sp_lo
         sta     sp_hint
         tay
-        lda     #0              ; empty: 256 less the string
-        sec
-        sbc     sp_len
+        tax                     ; its old bytes are not read: strings
+        lda     #PG_JUNK        ; will cover what is used (paging.s)
+        sta     PGSTATE,x
+        lda     #0              ; empty: 256 less the size
+        jsr     gs_less
         jsr     sp_freed
         sec
         rts
 gs_place_take:
         lda     SPFREE,y
-        sbc     sp_len          ; (C=1)
+        cmp     #255
+        bne     :+
+        lda     #0              ; empty: 256
+:       jsr     gs_less
         sta     SPFREE,y
-gs_place_rts:
-        rts                     ; (C=1 after the take: SPFREE was >= it)
+        sec
+        rts
 gs_place_none:
         clc
+        rts
+; gs_less — A less the size, sp_l + 2 (a byte: 256 less 256 is 0). C=1.
+gs_less:
+        clc
+        sbc     sp_l
+        sec
+        sbc     #1
+        sec
         rts
 
 ; gs_seek — the highest string page with sp_len bytes free: above the
@@ -266,515 +326,6 @@ sp_scan_see:
         sta     sp_seen
 :       rts
 
-; ----------------------------------------------------------------------------
-; GARBAG — a collection, run to its end. Not run (the caller's room test
-; then fails) while PIN1 or PIN2 is held (the copies use them: the test
-; build stops instead), or when fewer than 3 frames of the clock's are
-; free to take: one for T (a page's live bytes, then its new number),
-; one for a map, one for the page the walks and slides are on. No BASIC
-; error can come from it. The walk's bytes are kept in gc_sv (not on the
-; stack); it writes no other caller's byte (DEST, LOWTR, HIGHTR, FORPNT,
-; TXTPTR, SCN, VARNAM, the line pointers' and DIM's, STRNG1/2, DSCPTR,
-; FAC, ARG, st_u and INBUF are never written). A, X and Y changed.
-; ----------------------------------------------------------------------------
-GARBAG:
-        lda     PIN1
-        ora     PIN2
-.if PAGER_TEST
-        beq     :+
-        jmp     pgt_gc_pin
-:
-.else
-        bne     garbag_rts
-.endif
-        ldx     pg_lo           ; the clock's frames free to take: not
-        ldy     #0              ; PIN0, not lent
-garbag_cnt:
-        cpx     PIN0
-        beq     garbag_nx
-        lda     FR2PG,x
-        cmp     #1
-        beq     garbag_nx
-        iny
-garbag_nx:
-        inx
-        cpx     pg_hi
-        bne     garbag_cnt
-        cpy     #3
-        bcs     :+
-garbag_rts:
-        rts
-:       sty     gc_f
-        ldx     #1              ; the walk's bytes kept
-:       lda     INDEX,x
-        sta     gc_sv,x
-        lda     HIGHDS,x
-        sta     gc_sv+2,x
-        dex
-        bpl     :-
-        lda     DSCLEN
-        sta     gc_sv+4
-        lda     gc_pg
-        sta     gc_sv+5
-        lda     ap_t
-        sta     gc_sv+6
-        lda     sp_lo
-        sta     gc_old
-        jsr     pg_borrow       ; T: one byte for each page
-        ldx     #gc_tn - gc_tp - 2
-garbag_pt:
-        ldy     gc_tp,x         ; T's frame into every instruction that
-        sty     garbag_st+1           ; reads or writes it
-        ldy     gc_tp+1,x
-        sty     garbag_st+2
-garbag_st:
-        sta     $FFFF
-        dex
-        dex
-        bpl     garbag_pt
-        ldx     gc_old
-:       stz     $FF00,x
-gc_ta = * - 1
-        inx
-        bne     :-
-        ldx     #3              ; gc_cnt and gc_byt
-:       stz     gc_cnt,x
-        dex
-        bpl     :-
-
-        ; 1. Mark: each page's live bytes in T, at most 255 (a text two
-        ; descriptors share counts twice: it only overstates).
-        lda     #<gc_mark
-        ldy     #>gc_mark
-        jsr     gc_walk
-
-        ; 2. Plan: the room kept in each page that stays, the average
-        ; length (rounded up); then the highest gc_th whose pages (live
-        ; bytes gc_th or fewer, not page $FF) fit in the others' room.
-        stz     gc_slk
-        lda     gc_cnt
-        ora     gc_cnt+1
-        beq     garbag_avg
-garbag_div:
-        lda     gc_byt
-        sec
-        sbc     gc_cnt
-        tax
-        lda     gc_byt+1
-        sbc     gc_cnt+1
-        bcc     garbag_rem
-        sta     gc_byt+1
-        stx     gc_byt
-        inc     gc_slk
-        bra     garbag_div
-garbag_rem:
-        lda     gc_byt
-        ora     gc_byt+1
-        beq     garbag_avg
-        inc     gc_slk
-garbag_avg:
-        stz     gc_bl           ; 0 always fits (no live bytes)
-        lda     #254            ; (a page counted 255 is never emptied)
-        sta     gc_bh
-garbag_bs:
-        lda     gc_bl
-        cmp     gc_bh
-        bcs     garbag_bsd
-        sec                     ; the middle, rounded up
-        adc     gc_bh
-        ror     a
-        sta     gc_th
-        jsr     gc_fits
-        lda     gc_th
-        bcc     :+
-        sta     gc_bl
-        bra     garbag_bs
-:       dec     a
-        sta     gc_bh
-        bra     garbag_bs
-garbag_bsd:
-        sta     gc_th
-
-        ; Pages one above gc_th tie: as many of them as still fit go too,
-        ; the lowest first (with every page alike, gc_th alone would
-        ; take none of them).
-        jsr     gc_fits         ; the bytes to move and the room, at gc_th
-        lda     gc_th
-        inc     a
-        cmp     #255            ; (a page counted 255 stays)
-        beq     garbag_td
-        sta     gc_q            ; their live bytes
-        eor     #$FF            ; each one's room lost: 256 less them
-        inc     a               ; (1 or more) less the slack, or none
-        sec
-        sbc     gc_slk
-        bcs     :+
-        lda     #0
-:       sta     gc_w
-        ldx     gc_old
-garbag_tp:
-        cpx     #$FF
-        beq     garbag_td
-        lda     $FF00,x
-gc_t18 = * - 1
-        cmp     gc_q
-        bne     garbag_tn
-        lda     gc_nd           ; it moves, and its room goes: is the
-        clc                     ; room still enough? (if not, nothing
-        adc     gc_q            ; more goes, so gc_nd and gc_rm are not
-        sta     gc_nd           ; wanted after)
-        bcc     :+
-        inc     gc_nd+1
-:       lda     gc_rm
-        sec
-        sbc     gc_w
-        sta     gc_rm
-        bcs     :+
-        lda     gc_rm+1
-        beq     garbag_td
-        dec     gc_rm+1
-:       lda     gc_rm
-        cmp     gc_nd
-        lda     gc_rm+1
-        sbc     gc_nd+1
-        bcc     garbag_td
-        stz     $FF00,x         ; yes: it goes (T 0)
-gc_t19 = * - 1
-garbag_tn:
-        inx
-        bra     garbag_tp
-garbag_td:
-
-        ; T: 0 a page to empty, 1 a page kept, 2 a page kept and squeezed
-        ; (it has garbage: F and its live bytes come short of its top).
-        stz     gc_ns
-        ldx     gc_old
-garbag_rc:
-        lda     $FF00,x
-gc_t1 = * - 1
-        cpx     #$FF
-        beq     garbag_kp
-        cmp     gc_th
-        beq     garbag_ev
-        bcs     garbag_kp
-garbag_ev:
-        lda     #0
-        bra     garbag_sto
-garbag_kp:
-        clc
-        adc     SPFREE,x
-        bcs     garbag_k1             ; 256 or more: no garbage
-        cpx     #$FF
-        bne     garbag_sq
-        cmp     #<MEMSIZ
-        bcs     garbag_k1
-garbag_sq:
-        inc     gc_ns
-        lda     #2
-        bra     garbag_sto
-garbag_k1:
-        lda     #1
-garbag_sto:
-        sta     $FF00,x
-gc_t2 = * - 1
-        inx
-        bne     garbag_rc
-
-        ; 3. Squeeze, gc_nk map frames: as many as the pages need (4 a
-        ; frame), but 16 at most, and 2 frames left to the clock.
-        lda     gc_ns
-        bne     :+
-        jmp     gc_num
-:       clc
-        adc     #3
-        ror     a
-        lsr     a
-        cmp     #16
-        bcc     :+
-        lda     #16
-:       ldx     gc_f
-        dex
-        dex
-        stx     gc_q
-        cmp     gc_q
-        bcc     :+
-        lda     gc_q
-:
-.if PAGER_TEST
-        bit     pgt_k1
-        bpl     :+
-        lda     #1
-:
-.endif
-        sta     gc_nk
-        ldx     #0
-:       phx
-        jsr     pg_borrow
-        plx
-        sta     gc_mf,x
-        inx
-        cpx     gc_nk
-        bne     :-
-        ldx     #$FF
-        jmp     gc_win
-
-; gc_walk — dsc_walk with each descriptor to the routine at Y,A; then
-; TIMER is kept up (tm_wait).
-gc_walk:
-        sta     dsc_fn
-        sty     dsc_fn+1
-        jsr     dsc_walk
-        jmp     tm_wait
-
-; gc_mark — walk 1 (dsc_walk's dsc_fn): T[page] gains the length, and
-; the descriptors and their bytes are counted.
-gc_mark:
-        cmp     gc_old
-        bcc     gc_next         ; not string space
-        tax
-        lda     gc_len
-        clc
-        adc     $FF00,x
-gc_t3 = * - 1
-        bcc     :+
-        lda     #$FF
-:       sta     $FF00,x
-gc_t4 = * - 1
-        inc     gc_cnt
-        bne     :+
-        inc     gc_cnt+1
-:       lda     gc_len
-        clc
-        adc     gc_byt
-        sta     gc_byt
-        bcc     gc_next
-        inc     gc_byt+1
-        bne     gc_next
-        lda     #$FF            ; (more than 65535: as many)
-        sta     gc_byt
-        sta     gc_byt+1
-gc_next:
-        jmp     CHECK_BUMP
-
-; gc_fits — the pages with gc_th live bytes or fewer (not page $FF): do
-; their bytes fit in the room the others leave, each keeping gc_slk? C=1
-; when they do. A and X changed.
-gc_fits:
-        ldx     #3              ; gc_nd and gc_rm
-:       stz     gc_nd,x
-        dex
-        bpl     :-
-        ldx     gc_old
-gc_fits_p:
-        lda     $FF00,x
-gc_t5 = * - 1
-        cpx     #$FF
-        beq     gc_fits_top
-        cmp     gc_th
-        beq     gc_fits_ev
-        bcs     gc_fits_keep
-gc_fits_ev:
-        clc                     ; to move
-        adc     gc_nd
-        sta     gc_nd
-        bcc     gc_fits_n
-        inc     gc_nd+1
-        bra     gc_fits_n
-gc_fits_keep:
-        eor     #$FF            ; 256 less it (it is 1 or more here)
-        inc     a
-        bra     gc_fits_sl
-gc_fits_top:
-        eor     #$FF            ; page $FF: $FC less it, or none
-        sec
-        sbc     #255 - <MEMSIZ
-        bcc     gc_fits_n
-gc_fits_sl:
-        sec
-        sbc     gc_slk
-        bcc     gc_fits_n
-        clc
-        adc     gc_rm
-        sta     gc_rm
-        bcc     gc_fits_n
-        inc     gc_rm+1
-gc_fits_n:
-        inx
-        bne     gc_fits_p
-        lda     gc_rm
-        cmp     gc_nd
-        lda     gc_rm+1
-        sbc     gc_nd+1
-        rts
-
-; The squeeze's windows, from the top down: gc_whi, the highest page
-; still to squeeze at or below X, down to gc_wlo, 4 pages a map frame.
-; A page's slot is gc_whi less the page: map frame slot/4, at 64 bytes
-; a slot: 32 bytes of bits, one for each live byte (bit n of byte b is
-; byte 8b+n), then 32 counts, the live bytes above each 8.
-gc_win:
-gc_win_fh:
-        lda     $FF00,x
-gc_t6 = * - 1
-        cmp     #2
-        beq     gc_win_fnd
-        cpx     gc_old
-        beq     gc_win_done
-        dex
-        bra     gc_win_fh
-gc_win_fnd:
-        stx     gc_whi
-        lda     gc_nk
-        asl     a
-        asl     a
-        sta     gc_q
-        txa
-        sec
-        sbc     gc_q
-        bcc     gc_win_lo
-        inc     a
-        cmp     gc_old
-        bcs     :+
-gc_win_lo:
-        lda     gc_old
-:       sta     gc_wlo
-        ldx     gc_nk           ; the maps cleared
-gc_win_mz:
-        lda     gc_mf-1,x
-        sta     gc_win_z+2
-        ldy     #0
-        tya
-gc_win_z:
-        sta     $FF00,y
-        iny
-        bne     gc_win_z
-        dex
-        bne     gc_win_mz
-        lda     #<gc_mbit       ; a. the live bytes
-        ldy     #>gc_mbit
-        jsr     gc_walk
-        ldx     gc_whi          ; b. each page slides
-gc_win_sl:
-        lda     $FF00,x
-gc_t7 = * - 1
-        cmp     #2
-        bne     :+
-        phx
-        jsr     gc_slide
-        plx
-:       cpx     gc_wlo
-        beq     :+
-        dex
-        bra     gc_win_sl
-:       lda     #<gc_fix        ; c. the descriptors follow
-        ldy     #>gc_fix
-        jsr     gc_walk
-        ldx     gc_wlo
-        cpx     gc_old
-        beq     gc_win_done
-        dex
-        bra     gc_win
-gc_win_done:
-        ldx     gc_nk           ; the maps given back
-:       lda     gc_mf-1,x
-        phx
-        jsr     pg_give
-        plx
-        dex
-        bne     :-
-        ; on into gc_num
-
-        ; 4. Number the pages: those kept from $FF down, in their old
-        ; order; one to empty gets 0, and F = 0, so nothing goes in it.
-        ; SPG then as F, the hint at the top: the moves use GETSPA's
-        ; search (by the old numbers).
-gc_num:
-        ldy     #$FF
-        ldx     #$FF
-gc_num_nm:
-        lda     $FF00,x
-gc_t8 = * - 1
-        bne     gc_num_kp
-        stz     SPFREE,x
-        bra     :+
-gc_num_kp:
-        tya
-        sta     $FF00,x
-gc_t9 = * - 1
-        dey
-:       cpx     gc_old
-        beq     :+
-        dex
-        bra     gc_num_nm
-:       iny
-        sty     gc_kf           ; the lowest kept number
-        jsr     sp_spg
-
-        ; 5. Relocate (the last walk).
-        lda     #<gc_move
-        ldy     #>gc_move
-        jsr     gc_walk
-
-        ; 6. The emptied pages (still 0) get the numbers gc_old up, in
-        ; order, below the pages that failed to empty (gc_kf up); then
-        ; each page's rows go to its new number in the tables, swapped
-        ; (nothing is copied: a frame keeps its RAM).
-        ldy     gc_old
-        ldx     gc_old
-gc_num_em:
-        lda     $FF00,x
-gc_t10 = * - 1
-        bne     :+
-        tya
-        sta     $FF00,x
-gc_t11 = * - 1
-        iny
-:       inx
-        bne     gc_num_em
-        ldx     gc_old
-gc_num_sw:
-        txa
-        cmp     $FF00,x
-gc_t12 = * - 1
-        beq     :+
-        ldy     $FF00,x
-gc_t13 = * - 1
-        jsr     gc_swap
-        bra     gc_num_sw
-:       inx
-        bne     gc_num_sw
-
-        ; 7. The emptied pages given up, at the bottom; 8. the bounds,
-        ; and what was kept back.
-        lda     gc_old
-        ldx     gc_kf
-        jsr     pg_rel
-        lda     gc_kf
-        sta     sp_lo
-        jsr     sp_spg
-.if PAGER_TEST
-        jsr     pgt_gchk1       ; (the walk's bytes are not kept yet)
-        beq     :+
-        jmp     pgt_gc_bad
-:
-.endif
-        lda     gc_tabs+5
-        jsr     pg_give
-        ldx     #1
-:       lda     gc_sv,x
-        sta     INDEX,x
-        lda     gc_sv+2,x
-        sta     HIGHDS,x
-        dex
-        bpl     :-
-        lda     gc_sv+4
-        sta     DSCLEN
-        lda     gc_sv+6
-        sta     ap_t
-        lda     gc_sv+5
-        sta     gc_pg
-        jmp     tm_wait
-
 ; sp_spg — SPG exact, from F over sp_lo up to $FF; the hint at the top,
 ; and no bound above it. A, X and Y changed.
 sp_spg:
@@ -801,265 +352,713 @@ sp_spg_p:
         stz     sp_bound
         rts
 
-; gc_slot — page A in the window, to be squeezed (T = 2)? C=1: yes, and
-; the map's operands point at its slot. A changed; X and Y kept.
-gc_slot:
-        cmp     gc_wlo
-        bcc     gc_slot_no
-        cmp     gc_whi
-        beq     :+
-        bcs     gc_slot_no
-:       phx
-        tax
-        lda     $FF00,x
-gc_t14 = * - 1
-        cmp     #2
-        bne     gc_slot_no1
-        txa
-        eor     #$FF            ; the slot: gc_whi less the page
-        sec
-        adc     gc_whi
-        pha
-        lsr     a
-        lsr     a
-        tax
-        lda     gc_mf,x
-        sta     gc_b2+2
-        sta     gc_b3+2
-        sta     gc_b4+2
-        sta     gc_b5+2
-        sta     gc_c1+2
-        sta     gc_c2+2
-        pla
-        and     #3              ; 64 bytes a slot
-        lsr     a
-        ror     a
-        ror     a
-        sta     gc_b2+1
-        sta     gc_b3+1
-        sta     gc_b4+1
-        sta     gc_b5+1
-        ora     #32
-        sta     gc_c1+1
-        sta     gc_c2+1
-        plx
-        sec
-        rts
-gc_slot_no1:
-        plx
-gc_slot_no:
-        clc
-        rts
+; ----------------------------------------------------------------------------
+; LOCKS
+; ----------------------------------------------------------------------------
 
-; gc_mbit — the squeeze's mark (dsc_fn): a string in a page of the
-; window to squeeze sets its bytes' bits.
-gc_mbit:
-        stx     gc_x
-        jsr     gc_slot
-        bcc     gc_mbit_rts
-        ldy     gc_len
-gc_mbit_b:
-        lda     gc_x
-        and     #7
-        tax
-        lda     gc_bit,x
-        pha
-        lda     gc_x
-        lsr     a
-        lsr     a
-        lsr     a
-        tax
-        pla
-gc_b2:  ora     $FFFF,x
-gc_b3:  sta     $FFFF,x
-        inc     gc_x
-        dey
-        bne     gc_mbit_b
-gc_mbit_rts:
-        jmp     CHECK_BUMP
-
-; gc_slide — page X's live bytes slide up to its top, from the top down
-; (each goes no lower than it was, so nothing is overwritten before it
-; is read), and each 8's count above it is kept. F is then exact. The
-; page is the only one looked up while it slides.
-gc_slide:
-        stx     gc_p
-        txa
-        jsr     gc_slot
-        lda     gc_p
-        jsr     pg_w
-        sta     gc_s1+2
-        sta     gc_s2+2
-        lda     #0              ; the top: 256 (0), or $FC
-        cpx     #$FF
-        bne     :+
-        lda     #<MEMSIZ
-:       sta     gc_d
-        stz     gc_w
-        ldx     #31
-gc_slide_c:
-        lda     gc_w
-gc_c1:  sta     $FFFF,x
-gc_b4:  lda     $FFFF,x
-        beq     gc_slide_nc
-        sta     gc_bm
-        txa
-        asl     a
-        asl     a
-        asl     a
-        ora     #7
-        sta     gc_x            ; the byte of bit 7
-gc_slide_bit:
-        asl     gc_bm
-        bcc     gc_slide_nb
-        ldy     gc_x
-gc_s1:  lda     $FF00,y
-        dec     gc_d
-        ldy     gc_d
-gc_s2:  sta     $FF00,y
-        inc     gc_w
-gc_slide_nb:
-        dec     gc_x
-        lda     gc_bm
-        bne     gc_slide_bit
-gc_slide_nc:
+; sp_lock — PUTNEW (string.s) has made FAC's string a temporary: when it
+; is in string space and its page's newest, and a lock is free, its page
+; is locked (SPFREE 0, F kept in the lock). A = FAC+2; X and Y kept.
+sp_lock:
+        lda     FAC+2
+        cmp     sp_lo
+        bcc     sp_lock_rts
+        lda     FAC
+        beq     sp_lock_a
+        phx
+        phy
+        ldy     FAC+2
+        lda     SPFREE,y
+        beq     sp_lock_out     ; full: nothing can go in after it
+        clc                     ; its newest? (its header at F)
+        adc     #2
+        cmp     FAC+1
+        bne     sp_lock_out
+        ldx     #SP_LOCKS-1
+:       lda     lk_pg,x
+        beq     sp_lock_take
         dex
-        bpl     gc_slide_c
-        lda     gc_d
-        ldx     gc_p
-        sta     SPFREE,x
+        bpl     :-
+        bra     sp_lock_out     ; every lock is taken: not locked
+sp_lock_take:
+        tya
+        sta     lk_pg,x
+        lda     SPFREE,y
+        sta     lk_f,x
+        lda     #0
+        sta     SPFREE,y
+sp_lock_out:
+        ply
+        plx
+sp_lock_a:
+        lda     FAC+2
+sp_lock_rts:
         rts
 
-; gc_fix — the squeeze's fix (dsc_fn): a string in a page of the window
-; that slid gets its new place, the top less the live bytes from its
-; first up.
-gc_fix:
-        sty     gc_y
-        stx     gc_x
-        sta     gc_p
-        jsr     gc_slot
-        bcc     gc_fix_rts
-        lda     gc_x
-        lsr     a
-        lsr     a
-        lsr     a
+; sp_unlock — the string whose text is at Y (page), X (low) is taken
+; over by a variable (misc1.s PUTSTR): if it holds its page's lock, the
+; lock goes. A changed; X and Y kept.
+sp_unlock:
+        lda     SPFREE,y
+        bne     sp_unlock_rts   ; not locked
+        phx
+        txa
+        sec
+        sbc     #2
+        sta     bp_t            ; its header
+        ldx     #SP_LOCKS-1
+sp_unlock_l:
+        tya
+        cmp     lk_pg,x
+        bne     sp_unlock_n
+        lda     lk_f,x
+        cmp     bp_t
+        bne     sp_unlock_x     ; another's lock (it is not the newest)
+        stz     lk_pg,x
+        jsr     sp_freed
+        bra     sp_unlock_x
+sp_unlock_n:
+        dex
+        bpl     sp_unlock_l
+sp_unlock_x:
+        plx
+sp_unlock_rts:
+        rts
+
+; sp_getf — page Y's F, a locked page's from its lock. Out: A = F (255:
+; empty), X = the lock or $FF. Y kept.
+sp_getf:
+        ldx     #$FF
+        lda     SPFREE,y
+        bne     sp_getf_rts
+        ldx     #SP_LOCKS-1
+:       tya
+        cmp     lk_pg,x
+        beq     sp_getf_lk
+        dex
+        bpl     :-
+        lda     #0              ; full (X = $FF)
+sp_getf_rts:
+        rts
+sp_getf_lk:
+        lda     lk_f,x
+        rts
+
+; ----------------------------------------------------------------------------
+; sp_free — the string of A bytes whose text is at Y (page), X (low)
+; dies: nothing, if it is empty or not in string space (the program's
+; text, a record buffer). Its page's newer strings slide up over it, and
+; their descriptors follow; F rises past it. Its descriptor is the
+; caller's: dead or written over already, or about to be. A, X and Y
+; kept.
+; ----------------------------------------------------------------------------
+sp_free:
+        cpy     sp_lo
+        bcc     sf_rts0
+        ora     #0
+        beq     sf_rts0
+        pha
+        phx
+        phy
+        sta     sf_l
+        stx     sf_t
+        sty     sf_p
+        jsr     sp_getf
+        sta     sf_f
+        stx     sf_k
+        lda     sf_t            ; its header
+        sec
+        sbc     #2
+        sta     sf_o
+        cmp     sf_f
+        beq     :+              ; the page's newest: nothing moves
+        jsr     sf_slide
+:       lda     sf_f            ; F + L + 2: 0 when it reaches 256
+        sec
+        adc     sf_l
+        inc     a
+        ldx     sf_k
+        bmi     sf_set          ; not locked
+        ldy     sf_o
+        cpy     sf_f
+        beq     :+
+        sta     lk_f,x          ; another string: the lock stays
+        bra     sf_done
+:       stz     lk_pg,x         ; the lock's own: it goes
+sf_set: ldy     sf_p
+        cmp     #0
+        beq     sf_empty        ; (page $FF's top is $FC: never 0)
+        jsr     sp_freed
+        bra     sf_done
+sf_empty:
+        lda     #255
+        jsr     sp_freed
+        tya
         tax
-        lda     gc_x
-        and     #7
-        tay
-gc_b5:  lda     $FFFF,x
-        and     gc_ge,y
-        sta     gc_bm
-gc_c2:  lda     $FFFF,x
-gc_fix_pc:
-        asl     gc_bm
-        adc     #0
-        ldy     gc_bm
-        bne     gc_fix_pc
-        sta     gc_bm
-        lda     #0
-        ldx     gc_p
+        jsr     sp_junk
+        cpx     sp_lo
+        bne     sf_done
+        jsr     sp_rise
+sf_done:
+.if PAGER_TEST
+        jsr     pgt_spck
+.endif
+        ply
+        plx
+        pla
+sf_rts0:
+        rts
+
+; sf_slide — sp_free's slide: the bytes [F, o) of page sf_p up by the
+; size s (L + 2), from the top down (each goes up, so none is written
+; over before it is read), then the descriptors of the strings moved
+; gain s (sp_fix). The temporaries' headers in the page are written
+; first (tmp_bp).
+sf_slide:
+.if PAGER_TEST
+        inc     pgt_sd
+        bne     :+
+        inc     pgt_sd+1
+:
+.endif
+        lda     sf_p
+        jsr     tmp_bp
+        lda     sf_p
+        jsr     pg_w
+        sta     sf_src+2
+        sta     sf_dst+2
+        ldx     sf_f            ; the source's base: F less 1 (from the
+        dex                     ; frame less one when F is 0)
+        stx     sf_src+1
         cpx     #$FF
         bne     :+
-        lda     #<MEMSIZ
-:       sec
-        sbc     gc_bm
-        ldy     gc_y
+        dec     sf_src+2
+:       lda     sf_f            ; the destination's: F + s less 1
+        sec
+        adc     sf_l
+        sta     sf_dst+1
+        lda     sf_o            ; the count, o less F: 1 up
+        sec
+        sbc     sf_f
+        tay
+sf_src: lda     $FFFF,y
+sf_dst: sta     $FFFF,y
         dey
-        jsr     gc_put
-gc_fix_rts:
-        jmp     CHECK_BUMP
+        bne     sf_src
+        lda     sf_f            ; the strings now from F + s to o + s
+        sec
+        adc     sf_l
+        inc     a
+        sta     fx_x
+        lda     sf_t
+        clc
+        adc     sf_l
+        sta     fx_e
+        lda     sf_l
+        clc
+        adc     #2
+        sta     fx_d
+        lda     sf_p
+        sta     fx_p
+        stz     fx_n
+        ; on into sp_fix
 
-; gc_put — A to the descriptor's byte Y, in the walk's page (gc_pg),
-; looked up again to be written (other pages may have been looked up
-; since); INDEX+1 its frame, for the walk. X changed.
-gc_put:
-        pha
-        lda     gc_pg
+; sp_fix — the strings of page fx_p from fx_x up to fx_e (0: 256; at
+; least one string), one after another: each one's descriptor, found through its header, gains
+; fx_d in its low byte, and its page becomes fx_n (when not 0). The page
+; is looked up again for each (a descriptor's lookup may take its
+; frame). A walk that does not land on fx_e stops (the test build stops
+; BASIC: pgt_fixbad). A, X and Y changed.
+sp_fix:
+        lda     fx_p
+        jsr     pg_r
+        sta     sp_fix_h0+2
+        sta     sp_fix_h1+2
+        ldy     fx_x
+sp_fix_h0:
+        lda     $FF00,y
+        sta     bp_dl
+        iny
+sp_fix_h1:
+        lda     $FF00,y
+        jsr     bp_desc
         jsr     pg_vw
-        sta     INDEX+1
-        pla
-        sta     (INDEX),y
+        sta     sp_fix_d0+2
+        sta     sp_fix_d1+2
+        sta     sp_fix_d2+2
+        sta     sp_fix_d3+2
+        lda     bp_dl
+        sta     sp_fix_d0+1
+        sta     sp_fix_d1+1
+        sta     sp_fix_d2+1
+        sta     sp_fix_d3+1
+        ldy     #1
+sp_fix_d1:
+        lda     $FFFF,y
+        clc
+        adc     fx_d
+sp_fix_d2:
+        sta     $FFFF,y
+        lda     fx_n
+        beq     :+
+        iny
+sp_fix_d3:
+        sta     $FFFF,y
+:
+sp_fix_d0:
+        lda     $FFFF           ; its length: on past it
+        sec
+        adc     fx_x
+        bcs     sp_fix_bad      ; past the page's end
+        inc     a
+        sta     fx_x
+        bne     :+
+        lda     fx_e            ; at 256: that must be the end
+        bne     sp_fix_bad
+sp_fix_rts:
+        rts
+:       lda     fx_e            ; under 256: on to the end, not past it
+        beq     sp_fix
+        cmp     fx_x
+        beq     sp_fix_rts
+        bcs     sp_fix
+sp_fix_bad:
+.if PAGER_TEST
+        jmp     pgt_fixbad
+.else
+        rts
+.endif
+
+; sp_junk — page X, empty, gives up its frame, unwritten, and is not
+; zeroed when it is next used (PG_JUNK). A and Y changed; X kept.
+sp_junk:
+        ldy     PG2FR,x
+        beq     :+
+        lda     #0
+        sta     FR2PG,y
+        stz     PG2FR,x
+:       stz     PGUSED,x
+        lda     #PG_JUNK
+        sta     PGSTATE,x
         rts
 
-; gc_move — walk 5 (dsc_fn): a string in a page kept takes the page's
-; new number; one in a page to empty is copied to the highest page with
-; room (GETSPA's search, gs_seek), or, with none, stays: its page is
-; then kept, numbered from gc_kf down.
-gc_move_fail:
-        dec     gc_kf           ; no room: it stays, and its page is kept
-        lda     gc_kf
-        ldx     gc_p
+; sp_rise — the empty pages at the bottom of string space (from sp_lo,
+; never $FF) are given up to the free pages (pg_free: zeros again for
+; the arrays). The hint stays a string page. A and Y changed; X kept.
+sp_rise:
+        phx
+sp_rise_p:
+        ldx     sp_lo
+        cpx     #$FF
+        beq     sp_rise_h
+        lda     SPFREE,x
+        cmp     #255
+        bne     sp_rise_h
+        jsr     pg_free
+        inc     sp_lo
+        bra     sp_rise_p
+sp_rise_h:
+        lda     sp_hint
+        cmp     sp_lo
+        bcs     :+
+        lda     sp_lo
+        sta     sp_hint
+:       plx
+        rts
+
+; ----------------------------------------------------------------------------
+; BACK-POINTERS. A header holds the code of its string's descriptor: the
+; low byte is the descriptor's own; the high byte says where it is:
+;   0, 1          zero page (a temporary, FAC, fn_sdsc) or the stack (an
+;                 FN entry), the page itself
+;   2 up          a simple variable: VARTAB's page + (code - 2)
+;   down from $FE an array's element: ARYPG + ($FE - code)
+; A region move (region.s rg_mv) moves whole pages and moves VARTAB or
+; ARYPG with them, so it changes no code. The two ranges never meet: the
+; variables and arrays are under 252 pages together.
+; ----------------------------------------------------------------------------
+
+; bp_code — the code's high byte for a descriptor in page A. A changed.
+bp_code:
+        cmp     #2
+        bcc     bp_code_rts
+        cmp     ARYPG
+        bcs     bp_code_ary
+        sec
+        sbc     VARTAB+1
+        clc
+        adc     #2
+        rts
+bp_code_ary:
+        sbc     ARYPG           ; (C=1)
+        eor     #$FF
+        dec     a
+bp_code_rts:
+        rts
+
+; bp_desc — the page of the descriptor whose code's high byte is A (its
+; low byte is the descriptor's own). A changed.
+bp_desc:
+        cmp     #2
+        bcc     bp_desc_rts
+        sta     bp_h
+        sec
+        sbc     #2
+        clc
+        adc     VARTAB+1        ; a simple variable's page, if it is one
+        bcs     bp_desc_ary
+        cmp     ARYPG
+        bcc     bp_desc_rts
+bp_desc_ary:
+        lda     #$FE
+        sec
+        sbc     bp_h
+        clc
+        adc     ARYPG
+bp_desc_rts:
+        rts
+
+; bp_set — the descriptor at the 64 KB address Y (page), A (low): its
+; string, if it is in string space, gets the descriptor's code in its
+; header. A, X and Y changed.
+bp_set:
+        sta     bp_dl
+        sty     bp_dp
+        jsr     dsc_get         ; (string.s) A: the length, Y,X: the text
+        cmp     #0
+        beq     bp_set_rts
+        cpy     sp_lo
+        bcc     bp_set_rts
+        lda     bp_dp
+        jsr     bp_code
+        sta     bp_h
+        jmp     sp_whd
+bp_set_rts:
+        rts
+
+; sp_whd — the code bp_dl, bp_h written in the header of the text at Y
+; (page), X (low). A, X changed; Y kept.
+sp_whd:
+        dex
+        dex
+        tya
+        phx
+        jsr     pg_w            ; (Y kept)
+        plx
+        sta     sp_whd0+2
+        sta     sp_whd1+2
+        lda     bp_dl
+sp_whd0:
         sta     $FF00,x
-gc_t17 = * - 1
-gc_move_num:
-        cmp     gc_p
-        beq     gc_move_rts
-        ldy     gc_y
-        jsr     gc_put
-gc_move_rts:
-        jmp     CHECK_BUMP
-gc_move:
-        cmp     gc_old
-        bcc     gc_move_rts
-        sta     gc_p
-        stx     gc_x
-        sty     gc_y
+        lda     bp_h
+sp_whd1:
+        sta     $FF01,x
+        rts
+
+; tmp_bp — every temporary (TEMPST up to TEMPPT) whose string is in page
+; A (0: any page of string space) gets its slot's code in its header:
+; PUTNEW writes none, so it is written here, before strings move. A, X
+; and Y changed.
+tmp_bp:
+        sta     tb_p
+        ldx     #TEMPST
+tmp_bp_n:
+        cpx     TEMPPT
+        bcs     tmp_bp_rts
+        lda     0,x
+        beq     tmp_bp_x
+        ldy     2,x
+        cpy     sp_lo
+        bcc     tmp_bp_x
+        lda     tb_p
+        beq     :+
+        cpy     tb_p
+        bne     tmp_bp_x
+:       stx     bp_dl
+        stz     bp_h
+        phx
+        lda     1,x
         tax
-        lda     $FF00,x
-gc_t15 = * - 1
-        bne     gc_move_num
-        lda     gc_len
-        sta     sp_len
+        jsr     sp_whd
+        plx
+tmp_bp_x:
+        inx
+        inx
+        inx
+        bra     tmp_bp_n
+tmp_bp_rts:
+        rts
+
+; tmp_drop — the temporaries from TEMPPT down to the slot X die: each
+; one's slot goes, then its string (newest first). LASTPT is the one
+; below. Every reset of TEMPST (STOP, END, errors, stk_clean, CLEARC, an
+; FN call's) comes here, so no string is left with no owner. A, X and Y
+; changed.
+tmp_drop:
+        stx     td_to
+tmp_drop_n:
+        lda     TEMPPT
+        cmp     td_to
+        beq     tmp_drop_d
+        bcc     tmp_drop_d
+        sbc     #3              ; (C=1)
+        sta     TEMPPT
+        tax
+        lda     1,x
+        pha
+        ldy     2,x
+        lda     0,x
+        plx
+        jsr     sp_free
+        bra     tmp_drop_n
+tmp_drop_d:
+        lda     TEMPPT
+        sec
+        sbc     #3
+        sta     LASTPT
+        stz     LASTPT+1
+        rts
+
+; sp_rebp — every descriptor (string.s dsc_walk) whose string is in
+; string space writes its code in its header: after ERASE and CHAIN have
+; moved descriptors by bytes (region.s ary_pack, var_pack). A, X and Y
+; changed, and dsc_walk's.
+sp_rebp:
+        lda     #<sp_rebp1
+        sta     dsc_fn
+        lda     #>sp_rebp1
+        sta     dsc_fn+1
+        jmp     dsc_walk
+sp_rebp1:
+        cmp     sp_lo           ; (dsc_fn: A its page, X its low byte)
+        bcc     sp_rebp_x
+        pha
+        phx
+        tya                     ; the descriptor: INDEX + Y - 2, gc_pg
+        sec
+        sbc     #2
+        clc
+        adc     INDEX
+        sta     bp_dl
+        lda     gc_pg
+        jsr     bp_code
+        sta     bp_h
+        plx
+        ply
+        jsr     sp_whd
+        lda     gc_pg           ; the walk's page again
+        jsr     pg_vr
+        sta     INDEX+1
+sp_rebp_x:
+        jmp     CHECK_BUMP
+
+; ----------------------------------------------------------------------------
+; sp_merge — FRE(""), CHAIN, GETSPA and rg_room when short: each page
+; from sp_lo up gives each of its strings that fits in a page above it
+; to the highest such page (sp_free then slides the strings it passed up
+; over the old copy); the rest stay. A locked page, a full one and page
+; $FF give none. Then the empty pages are turned to the bottom and given up
+; (sp_turn). Nothing is lost: a string is copied, then its descriptor
+; written. Not run while PIN1 or PIN2 is held (the copies use them: the
+; test build stops instead), or when fewer than 3 of the clock's frames
+; are free (two pinned for a copy, one for a descriptor). No BASIC
+; error can come from it. A, X and Y changed.
+; ----------------------------------------------------------------------------
+sp_merge:
+        lda     PIN1
+        ora     PIN2
+.if PAGER_TEST
+        beq     :+
+        jmp     pgt_gc_pin
+:
+.else
+        bne     mg_rts
+.endif
+        ldx     pg_lo           ; the clock's frames free to take: not
+        ldy     #0              ; PIN0, not lent
+mg_cnt: cpx     PIN0
+        beq     mg_cnx
+        lda     FR2PG,x
+        cmp     #1
+        beq     mg_cnx
+        iny
+mg_cnx: inx
+        cpx     pg_hi
+        bne     mg_cnt
+        cpy     #3
+        bcs     :+
+mg_rts: rts
+:
+.if PAGER_TEST
+        inc     pgt_mg
+        bne     :+
+        inc     pgt_mg+1
+:
+.endif
+        lda     #0              ; every temporary's header, before any
+        jsr     tmp_bp          ; string moves
+        lda     sp_lo
+        sta     mg_s
+mg_src: ldx     mg_s
+        cpx     #$FF
+        jeq     mg_turn
+        lda     SPFREE,x
+        jeq     mg_next         ; locked or full
+        cmp     #255
+        jeq     mg_next         ; empty
+        sta     mg_x            ; its strings from the newest up
+mg_str: lda     mg_s            ; the string at mg_x: its descriptor
+        jsr     pg_r            ; through its header, then its length
+        sta     mg_h0+2
+        sta     mg_h1+2
+        ldy     mg_x
+mg_h0:  lda     $FF00,y
+        sta     bp_dl
+        iny
+mg_h1:  lda     $FF00,y
+        jsr     bp_desc
+        sta     mg_dp
+        jsr     pg_vr
+        sta     mg_l0+2
+        lda     bp_dl
+        sta     mg_l0+1
+mg_l0:  lda     $FFFF
+        sta     sp_l
+        clc
+        adc     #2
+        bcc     :+
+        lda     #255
+:       sta     sp_len
 .if PAGER_TEST
         bit     pgt_nofit
-        bmi     gc_move_fail
+        jmi     mg_on
 .endif
-        jsr     gs_seek
-        bcc     gc_move_fail
+        lda     mg_s            ; the highest page above with room
+        inc     a
+        sta     sp_stop
+        ldx     #$FF
+        jsr     sp_scan
+        jcc     mg_on           ; none: it stays
+        stx     mg_d
+        txa
+        tay
         lda     SPFREE,y
-        sbc     gc_len          ; (C=1)
+        cmp     #255
+        bne     :+
+        lda     #0              ; empty: 256
+:       jsr     gs_less
         sta     SPFREE,y
-        sta     gc_d
-        sty     gc_dp
-        sta     gc_move_to+1
-        lda     gc_x
-        sta     gc_move_fr+1
-        lda     gc_p
+        sta     mg_h
+        lda     mg_s            ; the copy, header and text
         jsr     pg_r
-        sta     gc_move_fr+2
         sta     PIN1
-        lda     gc_dp
+        sta     mg_cs+2
+        lda     mg_d
         jsr     pg_w
-        sta     gc_move_to+2
         sta     PIN2
-        ldy     gc_len
-gc_move_cp:
+        sta     mg_cd+2
+        lda     mg_x
+        sta     mg_cs+1
+        lda     mg_h
+        sta     mg_cd+1
+        ldy     sp_l
+        iny
+mg_cs:  lda     $FFFF,y
+mg_cd:  sta     $FFFF,y
         dey
-gc_move_fr:
-        lda     $FFFF,y
-gc_move_to:
-        sta     $FFFF,y
-        tya
-        bne     gc_move_cp
+        cpy     #$FF
+        bne     mg_cs
         stz     PIN1
         stz     PIN2
-        ldx     gc_dp
-        lda     $FF00,x         ; its new page
-gc_t16 = * - 1
-        ldy     gc_y
-        jsr     gc_put
-        dey
-        lda     gc_d
-        sta     (INDEX),y
-        jmp     CHECK_BUMP
+        lda     mg_dp           ; the descriptor: its new place
+        jsr     pg_vw
+        sta     mg_w1+2
+        sta     mg_w2+2
+        lda     bp_dl
+        sta     mg_w1+1
+        sta     mg_w2+1
+        lda     mg_h
+        clc
+        adc     #2
+        ldy     #1
+mg_w1:  sta     $FFFF,y
+        lda     mg_d
+        iny
+mg_w2:  sta     $FFFF,y
+        lda     sp_l            ; the old copy goes: the newer strings
+        ldx     mg_x            ; below it (already passed) slide up
+        inx                     ; over it (sp_free)
+        inx
+        ldy     mg_s
+        jsr     sp_free
+mg_on:  lda     mg_x            ; on to the next older string, at the
+        sec                     ; place past it (the moved ones below
+        adc     sp_l            ; it slid up to it): to the top
+        bcs     mg_next
+        inc     a
+        beq     mg_next
+        sta     mg_x
+        ldy     mg_s            ; (page $FF never gives: no $FC top)
+        jmp     mg_str
+mg_next:
+        inc     mg_s
+        jmp     mg_src
+mg_turn:
+        jsr     sp_turn
+        jsr     sp_spg
+.if PAGER_TEST
+        jsr     pgt_spck
+.endif
+        jmp     tm_wait
 
-; gc_swap — pages X and Y's rows swap in PG2FR, PGUSED, PGSLOT, PGSTATE,
-; SPFREE and T (gc_tabs), and FR2PG follows. X kept; A and Y changed.
+; sp_turn — the empty pages of string space to its bottom, given up:
+; each empty page above sp_lo, the highest first, swaps its rows in the
+; page tables with sp_lo's (nothing is copied), and the strings that
+; were at sp_lo get the page in their descriptors; sp_rise then gives
+; the bottom up. A, X and Y changed.
+sp_turn:
+        jsr     sp_rise
+        ldx     #$FE
+sp_turn_f:
+        cpx     sp_lo
+        bcc     sp_turn_rts
+        beq     sp_turn_rts
+        lda     SPFREE,x
+        cmp     #255
+        beq     sp_turn_e
+        dex
+        bra     sp_turn_f
+sp_turn_e:
+        stx     mg_d
+        ldy     sp_lo
+        jsr     gc_swap
+        ldx     #SP_LOCKS-1     ; a lock follows its page
+:       lda     lk_pg,x
+        cmp     sp_lo
+        bne     :+
+        lda     mg_d
+        sta     lk_pg,x
+:       dex
+        bpl     :--
+        ldy     mg_d
+        jsr     sp_getf
+        sta     fx_x
+        lda     mg_d
+        sta     fx_p
+        sta     fx_n
+        stz     fx_d
+        stz     fx_e
+        jsr     sp_fix
+        bra     sp_turn
+sp_turn_rts:
+        rts
+
+; gc_swap — pages X and Y's rows swap in PG2FR, PGUSED, PGSLOT, PGSTATE
+; and SPFREE (gc_tabs), and FR2PG follows. X kept; A and Y changed.
 gc_swap:
-        stx     gc_p
-        sty     gc_q
-        ldx     #5
+        stx     mg_p
+        sty     mg_q
+        ldx     #4
 gc_swap_t:
         lda     gc_tabs,x
         sta     gc_swap_l1+2
@@ -1067,7 +1066,7 @@ gc_swap_t:
         sta     gc_swap_s1+2
         sta     gc_swap_s2+2
         phx
-        ldx     gc_p
+        ldx     mg_p
 gc_swap_l1:
         lda     $FF00,x
         pha
@@ -1081,9 +1080,9 @@ gc_swap_s2:
         plx
         dex
         bpl     gc_swap_t
-        ldx     gc_q
+        ldx     mg_q
         jsr     gc_swap_fr
-        ldx     gc_p
+        ldx     mg_p
 gc_swap_fr:
         ldy     PG2FR,x
         beq     :+
@@ -1092,61 +1091,67 @@ gc_swap_fr:
 :       rts
 
 gc_tabs:
-        .byte   >PG2FR, >PGUSED, >PGSLOT, >PGSTATE, >SPFREE, 0 ; (T's)
+        .byte   >PG2FR, >PGUSED, >PGSLOT, >PGSTATE, >SPFREE
 gc_bit: .byte   $01, $02, $04, $08, $10, $20, $40, $80
-gc_ge:  .byte   $FF, $FE, $FC, $F8, $F0, $E0, $C0, $80
-
-; The instructions that read or write T: their operands' high bytes
-; (GARBAG patches them), and gc_swap's table.
-gc_tp:  .addr   gc_ta, gc_t1, gc_t2, gc_t3, gc_t4, gc_t5, gc_t6, gc_t7
-        .addr   gc_t8, gc_t9, gc_t10, gc_t11, gc_t12, gc_t13, gc_t14
-        .addr   gc_t15, gc_t16, gc_t17, gc_t18, gc_t19, gc_tabs+5
-gc_tn:
 
 ; ----------------------------------------------------------------------------
-; String space's and the collector's RAM, here in the code beside them
-; (as file.s's tables are): placed low, it moves none of the busy code
-; (msbasic.s). Each is set before it is read.
+; String space's RAM, here in the code beside it (as file.s's tables
+; are): placed low, it moves none of the busy code (msbasic.s). Each is
+; set before it is read, but the locks (sp_reset).
 ; ----------------------------------------------------------------------------
 dsc_fn:         .res 2  ; dsc_walk: what each descriptor goes to (string.s
                         ; CHECK_VARIABLE), with its length in gc_len
 gc_len:         .res 1
-; String space (string.s GETSPA and FRETMP, gc.s). sp_lo: the lowest
-; string page (they are sp_lo up to $FF). sp_len: the length being
-; placed. SPG: for each group of 16 pages, a bound on its string pages'
-; free bytes. sp_stop, sp_seen, sp_gmax: sp_scan's lowest page, the most
-; it passed, and a group's most.
+; sp_lo: the lowest string page (they are sp_lo up to $FF). sp_l: the
+; length GETSPA places; sp_len: its size with its header (255 at most).
+; SPG: for each group of 16 pages, a bound on its string pages' free
+; bytes. sp_stop, sp_seen, sp_gmax: sp_scan's lowest page, the most it
+; passed, and a group's most.
 sp_lo:          .res 1
+sp_l:           .res 1
 sp_len:         .res 1
 SPG:            .res 16
 sp_stop:        .res 1
 sp_seen:        .res 1
 sp_gmax:        .res 1
-; The collector's (gc.s): the walk's bytes kept (INDEX, HIGHDS, DSCLEN,
-; gc_pg, ap_t), and its own.
-gc_sv:          .res 7
-gc_f:           .res 1  ; the clock's frames it may take
-gc_old:         .res 1  ; sp_lo when it began
-gc_cnt:         .res 2  ; the descriptors marked
-gc_byt:         .res 2  ; and their bytes
-gc_slk:         .res 1  ; the room left in a page for each kept, the
-                        ; average length
-gc_th:          .res 1  ; pages with this many live bytes or fewer empty
-gc_bl:          .res 1  ; the search for it: the lowest and highest
-gc_bh:          .res 1
-gc_nd:          .res 2  ; the bytes to move, and the room for them
-gc_rm:          .res 2
-gc_ns:          .res 1  ; the pages to squeeze
-gc_nk:          .res 1  ; the map frames, and their frames
-gc_mf:          .res 16
-gc_wlo:         .res 1  ; the window: its lowest and highest page
-gc_whi:         .res 1
-gc_kf:          .res 1  ; the next number for a page that fails to empty
-gc_p:           .res 1  ; a descriptor's page, place and page byte
-gc_x:           .res 1
-gc_y:           .res 1
-gc_d:           .res 1  ; a place, and its page
-gc_dp:          .res 1
-gc_q:           .res 1
-gc_w:           .res 1  ; the squeeze: live bytes so far, and a map byte
-gc_bm:          .res 1
+; The locks: each one's page (0: free) and F.
+lk_pg:          .res SP_LOCKS
+lk_f:           .res SP_LOCKS
+; sp_free's: the length, the text's low byte and page, F, the lock, the
+; header.
+sf_l:           .res 1
+sf_t:           .res 1
+sf_p:           .res 1
+sf_f:           .res 1
+sf_k:           .res 1
+sf_o:           .res 1
+; sp_fix's: the page, from, to, what the low byte gains, the new page.
+fx_p:           .res 1
+fx_x:           .res 1
+fx_e:           .res 1
+fx_d:           .res 1
+fx_n:           .res 1
+; A code (bp_dl low, bp_h high), a descriptor's page, a byte; tmp_bp's
+; and tmp_drop's.
+bp_dl:          .res 1
+bp_h:           .res 1
+bp_dp:          .res 1
+bp_t:           .res 1
+tb_p:           .res 1
+td_to:          .res 1
+; sp_merge's: the page that gives and the one that takes, the header's
+; place in each, the descriptor's page; gc_swap's two pages.
+mg_s:           .res 1
+mg_d:           .res 1
+mg_x:           .res 1
+mg_h:           .res 1
+mg_dp:          .res 1
+mg_p:           .res 1
+mg_q:           .res 1
+; Callers' own: string.s FRESTK's temporary (fr_late frees it), INSTR's
+; and STRCMP's first string's descriptor, PUTSTR's and FIELD's old value
+; (misc1.s, file.s), SWAP's second (var.s).
+fr_dsc:         .res 2
+in_x:           .res 2
+ps_old:         .res 3
+sw_b:           .res 2
