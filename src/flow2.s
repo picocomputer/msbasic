@@ -181,24 +181,21 @@ GOTO:
                                 ; with no line number")
         jsr     LINGET
 GOTO_LINNUM:
-        jsr     REMN            ; the line's end: Y in page SCNPG
         lda     CURLIN+1
         cmp     LINNUM+1
-        bcs     L2809
-        tya                     ; the next line, from the 0 past it
-        sec
+        bcs     @all            ; not after this line: from the start
+        jsr     REMN            ; the line's end: Y in page SCNPG, SCN
+        tya                     ; its frame; the next line from the 0
+        sec                     ; past it
         adc     #0
         ldx     SCNPG
-        bcc     L280D
-        inx
-        bcs     L280D
-L2809:
-        lda     #<(TXTTAB+1)
-        ldx     #>(TXTTAB+1)
-L280D:
-        jsr     FL1
+        bcc     :+
+        inx                     ; (on the next page: fl_walk looks it up)
+:       ldy     SCNPG           ; SCN holds page SCNPG (REMN's): no
+        sty     LOWTR+1         ; lookup when the next line is there
+        jsr     fl_walk
         bcs     @found
-        jsr     FNDLIN          ; not after this line: search again from
+@all:   jsr     FNDLIN          ; not after this line: search again from
         bcc     UNDERR          ; the start, as GW-BASIC's GOTO does
                                 ; (GWMAIN.ASM 2120-2133), since CURLIN
                                 ; in a FOR or GOSUB frame is stale after

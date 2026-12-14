@@ -1639,26 +1639,27 @@ NUMGOT:
 ; IF FOUND:      CARRY = 1
 ;    LOWTR POINTS AT LINE
 ; FL1: FROM THE LINE AT A (LOW), X (PAGE).
+; fl_walk: the same, with SCN already page LOWTR+1's frame (SCNPG the
+; same page): GOTO's, from its scan to the line's end.
 ; LOWTR is a 64 KB address. Each line's header is read through SCN, its
 ; page's frame, looked up only when the walk reaches a new page; a header
-; that crosses a page is read by hdr_rd (text.s). A, X and Y changed.
+; that crosses a page is read by hdr_rd (text.s). LOWTR+1 is the page SCN
+; holds while the walk is on it (and SCNPG the same). A, X and Y
+; changed.
 ; ----------------------------------------------------------------------------
 FNDLIN:
         lda     #<(TXTTAB+1)
         ldx     #>(TXTTAB+1)
 FL1:
-        stz     SCNPG                   ; no page looked up yet (page 0
+        stz     LOWTR+1                 ; no page looked up yet (page 0
                                         ; holds no line)
+fl_walk:
 L2502:
         sta     LOWTR
-        stx     LOWTR+1
-        cpx     SCNPG
-        beq     :+
-        stx     SCNPG
-        txa
-        MAPR
-        sta     SCN+1
-:       ldy     LOWTR
+        tay
+        cpx     LOWTR+1
+        bne     fl_pg
+fl_same:
         cpy     #$FD                    ; the header on this page: LOWTR
         bcs     fl_far                  ; low $FC or less
         iny
@@ -1689,6 +1690,12 @@ L251F:
         clc
 L2520:
         rts
+fl_pg:  stx     LOWTR+1                 ; a new page: SCN at its frame
+        stx     SCNPG
+        txa
+        MAPR                            ; (X = the page still)
+        sta     SCN+1
+        bra     fl_same
 fl_far: lda     LOWTR                   ; a header that crosses a page
         jsr     hdr_rd                  ; (X = LOWTR+1 still)
         lda     ln_h+1
@@ -1701,7 +1708,9 @@ fl_far: lda     LOWTR                   ; a header that crosses a page
         cmp     ln_h+2
         bcc     L2520
         beq     L2520
-:       lda     ln_h
+:       ldy     SCNPG                   ; SCN holds the header's last page
+        sty     LOWTR+1                 ; (hdr_rd): a next line there
+        lda     ln_h                    ; needs no lookup
         ldx     ln_h+1
         bra     L2502
 
