@@ -47,6 +47,7 @@ pg_rts: rts
 pg_vw:  cmp     #2
         bcc     pg_rts
 pg_w:   MAPW
+        .assert * - pg_w = 15, error, "MAPW is not 15 bytes: fix FP_MAPW's bcc (macros.s)"
         rts
 
 ; pg_miss — page X is not in RAM (MAPR's and MAPW's slow path): take a

@@ -206,3 +206,23 @@ pgt_vchk:
         jsr     STROUT
         jmp     fatal_end
 @msg:   .byte   "Internal error: value frame", 0
+
+; pgt_scnchk — text.s scn_go moves the cursor to page SCNPG in SCN+1,
+; taken as its frame with no lookup: if it is not, BASIC says so and
+; ends (as pg_stuck). A, X and Y kept.
+pgt_scnchk:
+        pha
+        phx
+        ldx     SCNPG
+        lda     PG2FR,x
+        cmp     SCN+1
+        bne     @bad
+        plx
+        pla
+        rts
+@bad:   jsr     CRDONZ
+        lda     #<@msg
+        ldy     #>@msg
+        jsr     STROUT
+        jmp     fatal_end
+@msg:   .byte   "Internal error: scn_go", 0

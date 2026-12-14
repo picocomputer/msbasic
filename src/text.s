@@ -11,11 +11,14 @@
 ; CHRGET's cursor, TXTPTR, is a RAM address (the operand of its lda): in
 ; the frame that holds page TXTPG. So (TXTPTR's low byte, TXTPG) is the
 ; cursor's 64 KB address. Two rules keep this true:
-; - TXTPTR+1 is always TXTPG's frame. Only chr_page, txt_prev and
-;   txt_set change TXTPTR+1 or TXTPG; but numout.s's LIST read-back
-;   points TXTPTR at FOUTBUF, plain RAM, with txt_raw set, and puts it
-;   back as it was before anything looks up a page.
-; - That frame is pinned (PIN0), so no lookup takes it.
+; - TXTPTR+1 is always TXTPG's frame. Only chr_page, txt_prev, txt_set
+;   (txt_pg, and the TXT_SET macro) and scn_go change TXTPTR+1 or
+;   TXTPG; but numout.s's LIST read-back points TXTPTR at FOUTBUF,
+;   plain RAM, with txt_raw set, and puts it back as it was before
+;   anything looks up a page.
+; - That frame is pinned (PIN0), so no lookup takes it. The same four
+;   write PIN0, always with TXTPTR+1 (paging.s pg_init clears it at the
+;   start; the test build's PGT 4 and 10 set it on purpose).
 ; Every text place that is kept (SAVTXT, a GOSUB's, a FOR's and the
 ; like) is a 64 KB address: TXTPTR's low byte and TXTPG. txt_set puts
 ; one back.
@@ -193,14 +196,19 @@ scn_nset:
 ; scn_go — the cursor to the scan's place Y (DATA, REM, IF's ELSE).
 ; SCN is SCNPG's frame (looked up by scn_next or taken from TXTPTR+1),
 ; so it needs no lookup: no caller looks a page up between the scan's
-; last SCN and here. A changed; X and Y kept.
+; last SCN and here (the test build checks it: pgtest.s pgt_scnchk).
+; A changed; X and Y kept.
 scn_go:
         sty     TXTPTR
         lda     SCNPG
         cmp     TXTPG
         bne     @pg
         rts
-@pg:    sta     TXTPG
+@pg:
+.if PAGER_TEST
+        jsr     pgt_scnchk
+.endif
+        sta     TXTPG
         lda     SCN+1
         sta     TXTPTR+1
         sta     PIN0

@@ -245,8 +245,8 @@ ERROR_MESSAGES:
 ; Y kept.
 .macro FP_MAPW
         cmp     #2
-        bcc     *+17            ; (past MAPW's 15 bytes)
-        MAPW
+        bcc     *+17            ; (past MAPW's 15 bytes: paging.s pg_w
+        MAPW                    ; asserts its size)
 .endmacro
 
 ; TXT_SET — txt_set inline (text.s): TXTPTR = the 64 KB text address A
