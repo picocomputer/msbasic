@@ -13,7 +13,7 @@ hop_SYNERR2:                    ; (in reach of ON, flow2.s)
 ; number (past 65529, or 10.5), kept as typed: Syntax error (decision
 ; "Numbers in program lines"). Anything else is no number: LINNUM = 0,
 ; A kept, C=1. X and Y are changed. linget_con: the same when TXTPTR is
-; known to be at a LINCON or PTRCON (A: it; GOTO, GOSUB). lc_tok keeps
+; known to be at a LINCON or PTRCON (GOTO, GOSUB, ON TIMER). lc_tok keeps
 ; the code (0: no number) and lc_at its 64 KB place, for lc_put and
 ; lc_line (below).
 LINGET:
@@ -28,6 +28,7 @@ LINGET:
         sec
         rts
 linget_con:
+        lda     (TXTPTR)
         sta     lc_tok
         ldy     TXTPG
         sty     lc_at+1
@@ -73,35 +74,32 @@ L28BE:
         bra     L28BE
 
 ; lc_line — the line LINGET read (lc_tok, LINNUM): A (low), Y (page) =
-; the byte before it, C=1 (a pointer is that already); C=0 when there is
-; no such line. A number found becomes a pointer (lc_put). ON ERROR
-; GOTO, RESTORE and ON TIMER's (as o6_lowm1 after FNDLIN). X changed.
+; the byte before it (a pointer is that already); no such line is
+; Undefined line number. A number found becomes a pointer (lc_put). ON
+; ERROR GOTO, RESTORE and ON TIMER's (FNDLIN and o6_lowm1 before). X
+; changed.
 lc_line:
         lda     lc_tok
         cmp     #PTRCON
         bne     @find
-        lda     LINNUM          ; (C=1 from the CMP)
+        lda     LINNUM
         ldy     LINNUM+1
         rts
 @find:  jsr     FNDLIN
-        bcc     @rts
+        jcc     UNDERR
         jsr     o6_lowm1        ; C=1
-        jsr     lc_put
-        sec
-@rts:   rts
+        bra     lc_put
 
 ; lc_put — the LINCON that linget_con read (lc_tok, at lc_at) becomes
 ; PTRCON and A (low), Y (page), the byte before its line, in place, and
-; ptr_flg says pointers are in the program (program.s ptr_off). Only in
-; the program's text, page 2 up: a typed line (KBUF, page 1) runs once.
-; A and Y kept; X, ln_h, SCN and SCNPG changed.
+; ptr_flg says pointers are in the program (program.s ptr_off). A typed
+; line's too (KBUF, as GW-BASIC's): no statement that changes the program
+; lets a typed line run on after it. A and Y kept; X, ln_h, SCN and SCNPG
+; changed.
 lc_put:
         ldx     lc_tok
         cpx     #LINCON
         bne     @rts
-        ldx     lc_at+1
-        cpx     #2
-        bcc     @rts
         sta     ln_h+2
         sty     ln_h+3
         lda     #$80

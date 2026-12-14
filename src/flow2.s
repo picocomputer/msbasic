@@ -21,8 +21,7 @@ ON_ERROR:
         lda     LINNUM
         ora     LINNUM+1
         beq     @off
-        jsr     lc_line
-        bcc     JUNDERR
+        jsr     lc_line         ; (misc1.s; none: Undefined line)
         sta     TRAPPTR
         sty     TRAPPTR+1
         rts
@@ -34,8 +33,6 @@ ON_ERROR:
         jmp     ERRESM
 @rts:
         rts
-JUNDERR:
-        jmp     UNDERR
 
 ; ----------------------------------------------------------------------------
 ; "RESUME" STATEMENT (GW-BASIC's RESUME): only in a handler. ERR goes
@@ -172,12 +169,11 @@ GOSUB:
         pha
         lda     #TOKEN_GOSUB
         pha
-        jsr     CHRGOT
-        cmp     #PTRCON         ; as GOTO
-        beq     :+
-        cmp     #LINCON
-        bne     JSYNERR
-:       jsr     linget_con
+        jsr     CHRGOT          ; LINCON or PTRCON (C=1: no digit), as
+        sbc     #PTRCON         ; GOTO; else a Syntax error
+        cmp     #2
+        bcs     JSYNERR
+        jsr     linget_con
         bne     :+              ; more after the number
         tsx                     ; the frame's place: the statement's end
         lda     TXTPTR
@@ -288,9 +284,7 @@ go_ptr: ldy     TXTPTR
         ply
         bra     go_at
 @far:   jsr     linget_con      ; (its bytes on the next page)
-        lda     LINNUM
-        ldy     LINNUM+1
-        bra     go_at
+        jmp     GOTO_LINNUM
 
 UNDERR:
         ldx     #ERR_UNDEFSTAT
@@ -537,10 +531,9 @@ L2890:
                                         ; EXECUTE_STATEMENT needs for a
                                         ; token; a character is $3A up,
                                         ; dialect 5's NAMPFX $10, above
-                                        ; LINCON: defines.s)
-        cmp     #PTRCON                 ; LINCON or PTRCON; below them,
-        bcc     L2895                   ; C=0 is LET's, as C=1 would be
-L2894:  jmp     GOTO
+                                        ; LINCON: defines.s). LINCON,
+                                        ; PTRCON, or a code below them
+L2894:  jmp     GOTO                    ; (a Syntax error there, as LET's)
 L2895:
         jmp     EXECUTE_STATEMENT
 L2896:

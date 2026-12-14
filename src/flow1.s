@@ -241,7 +241,7 @@ NEWSTT_RET := * - 1
 ; TO, GO SUB);
 ; ON (C=1 from its CMP that matched GOTO, GOSUB or ","); IF's clause
 ; (C=1: not a digit, and its CMP #LINCON+1 had A above LINCON: A >= $3A,
-; or dialect 5's NAMPFX, $10, a name: LET; below PTRCON, C=0, LET too).
+; or dialect 5's NAMPFX, $10, a name: LET).
 ; ----------------------------------------------------------------------------
 EXECUTE_STATEMENT:
         beq     RET2
@@ -331,9 +331,8 @@ PRGEND:
 RESTORE:
         beq     RESTORE_ALL
         jsr     LINGET
-        jsr     lc_line         ; the byte before the line (misc1.s)
-        jcc     UNDERR
-        bra     SETDA
+        jsr     lc_line         ; the byte before the line (misc1.s;
+        bra     SETDA           ; none: Undefined line)
 RESTORE_ALL:
         lda     #<TXTTAB
         ldy     #>TXTTAB

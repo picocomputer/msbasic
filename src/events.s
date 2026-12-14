@@ -242,19 +242,17 @@ ON_TIMER:
         bra     :-
 @clk:   lda     #TOKEN_GOSUB
         jsr     SYNCHR
-        cmp     #PTRCON         ; as GOTO's
-        beq     :+
-        cmp     #LINCON
-        jne     SYNERR
-:       jsr     LINGET
+        sbc     #PTRCON         ; LINCON or PTRCON, as GOTO's (C=1:
+        cmp     #2              ; no digit)
+        jcs     SYNERR
+        jsr     linget_con
         lda     #0              ; GOSUB 0: no subroutine
         tay
         ldx     LINNUM
         bne     :+
         ldx     LINNUM+1
         beq     @set
-:       jsr     lc_line         ; (misc1.s)
-        jcc     UNDERR
+:       jsr     lc_line         ; (misc1.s; none: Undefined line)
 @set:   sta     ev_lo+EV_TIMER
         sty     ev_hi+EV_TIMER
         ldx     #3              ; n in ms, low byte first

@@ -472,12 +472,12 @@ ln_sh_rts:
 ; ptr_off — every line pointer in the program (PTRCON, defines.s) back
 ; to LINCON and its line's number, in place (GW-BASIC's DEPTR, GWMAIN.ASM
 ; 3315-3320), before lines move or their numbers change: a line entered
-; (NUMBERED_LINE), DELETE (dl_do) and RENUM. Nothing when ptr_flg says
-; there is none (NEW and LOAD clear it: prog_empty). Each line is
-; scanned as REMN scans (a number's bytes stepped over: cn_skip); the
-; target's number is in its header, at the pointer + 1 (hdr_rd); the 3
-; bytes are written by lc_wr (misc1.s), and may cross a page's end. A,
-; X, Y, SCN, SCNPG, ln_h and lc_at changed.
+; (NUMBERED_LINE), DELETE (dl_do) and RENUM (LIST reads them:
+; list_num). Nothing when ptr_flg says there is none (NEW and LOAD clear
+; it: prog_empty). Each line is scanned as REMN scans (a number's bytes
+; stepped over: cn_skip); the target's number is in its header, at the
+; pointer + 1 (ptr_num); the 3 bytes are written by lc_wr (misc1.s), and
+; may cross a page's end. A, X, Y, SCN, SCNPG, ln_h and lc_at changed.
 ptr_off:
         bit     ptr_flg
         bpl     @rts
@@ -513,13 +513,18 @@ ptr_off:
         lda     (SCN),y
         tax
         pla
-        inc     a
-        bne     :+
-        inx
-:       jsr     hdr_rd                  ; ln_h+2, ln_h+3: its number
+        jsr     ptr_num                 ; ln_h+2, ln_h+3: its number
         lda     #LINCON
         jsr     lc_wr
         bra     @next
+
+; ptr_num — ln_h = the header of the line whose pointer is A (low), X
+; (page): the byte before it (hdr_rd at + 1). A and X changed.
+ptr_num:
+        inc     a
+        bne     :+
+        inx
+:       jmp     hdr_rd
 
 ; ln_find — FNDLIN for a line being entered (NUMBERED_LINE), the same
 ; result, but started at ln_hint, the place of the last line entered,
@@ -2014,7 +2019,6 @@ L25A6:
 ; pointer in LOWTRX (ln_ram, text.s), for list_line; lst_at keeps the
 ; line's 64 KB address.
 L25A6X:
-        jsr     ptr_off                 ; line numbers, not pointers
         lda     LOWTRX
         ldx     LOWTRX+1
 L25A6L:
@@ -2208,8 +2212,26 @@ L25E8:
 ; integer in decimal with no leading zeros; &H and &O with their digits
 ; in that base (&HFF, &O17); a single or a double with the fewest digits
 ; that read back as exactly the same number and type, and the "!" or "#"
-; it needs for that (num_list: 100!, 3.141593, 1.5#, 1D+16).
+; it needs for that (num_list: 100!, 3.141593, 1.5#, 1D+16). A line
+; pointer (PTRCON, defines.s) is listed as its line's number (lst_ptr).
+lst_ptr:
+        iny                             ; the pointer, then its line's
+        lda     (LOWTRX),y              ; number from the header (ptr_num;
+        pha                             ; the line listed is pinned or
+        iny                             ; copied, ln_ram, with a frame left
+        lda     (LOWTRX),y              ; free for this lookup)
+        tax
+        pla
+        sty     FORPNT
+        jsr     ptr_num
+        ldx     ln_h+2
+        lda     ln_h+3
+        jsr     LINPRTNS
+        ldy     FORPNT
+        jmp     L25D1
 list_num:
+        cmp     #PTRCON
+        beq     lst_ptr
 .if DIALECT = 5
         cmp     #NAMPFX                 ; a name: its prefix and bucket
         bne     @nnam                   ; print nothing, its letters are
