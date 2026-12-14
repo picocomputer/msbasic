@@ -250,9 +250,9 @@ pg_stuck_msg:
         .byte   "Internal error: no frame free", 0
 .endif
 
-; pg_borrow — lend a frame out of the cache (FILES and KILL): the clock
-; empties one, as for a page, and then passes it by till pg_give.
-; Out: A = the frame. X and Y changed.
+; pg_borrow — lend a frame out of the cache (file.s FILES, KILL and
+; NAME; text.s ln_ram): the clock empties one, as for a page, and then
+; passes it by till pg_give. Out: A = the frame. X and Y changed.
 pg_borrow:
         jsr     pg_victim
         tax

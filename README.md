@@ -695,10 +695,10 @@ a bad name 64 "Bad file name", no space 61 "Disk full", too many open
 67 "Too many files", out of memory 7, a bad file handle 52, and any
 other 57 "Device I/O Error".
 
-Random files work as in GW-BASIC. Each one open has a record buffer of
-its record length (default 128, 1 to 255), taken from the top of string
-space when it opens and given back when it closes, so `FRE` drops by
-that much while it is open. `FIELD` points string variables into the buffer, `LSET` and
+Random files work as in GW-BASIC. Each one open has a record buffer for
+its record length (default 128, 1 to 255): a 256-byte page of the
+working memory, taken when it opens and given back when it closes, so
+`FRE(0)` drops by 256 while it is open. `FIELD` points string variables into the buffer, `LSET` and
 `RSET` fill them in place, and `GET` and `PUT` move a record between the
 buffer and the file. Records are numbered from 1 to 16,777,215 in the
 S builds and to 4,294,967,295 in the D builds, as GW-BASIC 3.23 takes

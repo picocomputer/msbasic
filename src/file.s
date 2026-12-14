@@ -49,9 +49,9 @@ f_mode_t:       .res F_MAX              ; 0 closed, else FM_* | FM_DEVICE
 f_mode          = f_mode_t-1
 f_reclen_t:     .res F_MAX              ; record length, 1-255
 f_reclen        = f_reclen_t-1
-f_buflo_t:      .res F_MAX              ; random: the record buffer, 0,
-f_buflo         = f_buflo_t-1           ;  and its page in the 64 KB
-f_bufhi_t:      .res F_MAX              ;  (rb_take)
+f_bufhi_t:      .res F_MAX              ; random: the record buffer's page
+                                        ; in the 64 KB (rb_take; it starts
+                                        ; at the page's start)
 f_bufhi         = f_bufhi_t-1
 ; OPEN zeroes the arrays from f_reclo to f_la in one loop: keep them
 ; together, in any order.
@@ -593,7 +593,8 @@ file_out_open:
 ; io_restore — output back to the terminal after PRINT # or WRITE #,
 ; also after an error or a break part-way through one.
 io_restore:
-        jsr     dir_close               ; FILES or KILL cut short
+        jsr     dir_close               ; FILES or KILL cut short, or NAME:
+        jsr     fs_give                 ; its frames back
         ldx     CURDVC
         bmi     @done
         lda     POSX
@@ -1061,9 +1062,16 @@ fskip_lf:
 ; the record's end is "FIELD overflow", reading or writing.
 ; ------------------------------------------------------------
 
-; rb_get — the next byte of file f_cur's record: A, C=0.
+; The buffer's page is looked up at each byte: PRINT # and INPUT #
+; evaluate expressions between bytes, and those may look up anything.
+
+; rb_get — the next byte of file X's record (X = f_cur): A, C=0. X kept.
 rb_get:
         jsr     rb_next
+        phx
+        MAPR
+        plx
+        sta     rb_ptr+1
         lda     (rb_ptr),y
         clc
         rts
@@ -1074,25 +1082,42 @@ rb_put:
         pha
         ldx     CURDVC
         jsr     rb_next
+        MAPW
+        sta     rb_ptr+1
         pla
         sta     (rb_ptr),y
         rts
 
-; rb_next — rb_ptr,Y = the next byte of file X's record; the position
-; moves past it.
+; rb_next — Y = the place of the next byte of file X's record, rb_ptr's
+; low byte 0 and A its page (to be looked up); the position moves past
+; it.
 rb_next:
-        lda     f_buflo,x
-        sta     rb_ptr
-        lda     f_bufhi,x
-        sta     rb_ptr+1
         lda     f_bpos,x
         cmp     f_reclen,x
         beq     @over
         tay
         inc     f_bpos,x
+        stz     rb_ptr
+        lda     f_bufhi,x
         rts
 @over:  ldx     #ERR_FIELDOV
         jmp     ERROR
+
+; rb_map — DEST = file f_cur's record buffer, looked up (rb_mapw: to be
+; written). A and X changed; Y kept.
+rb_mapw:
+        ldx     f_cur
+        lda     f_bufhi,x
+        MAPW
+        bra     rb_dest
+rb_map:
+        ldx     f_cur
+        lda     f_bufhi,x
+        MAPR
+rb_dest:
+        sta     DEST+1
+        stz     DEST
+        rts
 
 ; f_read1 — read one byte of file f_cur, not waiting. C=0, A = the byte;
 ; C=1 when there was none. An OS error is raised.
@@ -1444,7 +1469,7 @@ o5_opy: sty     RIA_A
 ; Random files, as GW-BASIC has them. Each open random file has a
 ; record buffer: a page of its own, in the record buffers' region of
 ; the 64 KB (region.s), from RBTAB up to VARTAB; f_bufhi holds its page
-; (f_buflo is 0). An OPEN takes the page at VARTAB, the variables and
+; (the buffer starts at the page's start). An OPEN takes the page at VARTAB, the variables and
 ; the arrays moving up a page to make room; a CLOSE gives its page up,
 ; what lies above it moving down a page. Every page number that points
 ; into what moved is fixed up (the FOR frames' variables, dialect 5's
@@ -1463,30 +1488,6 @@ rb_room:
         lda     #1
         jmp     rg_room
 
-; o5_room_om — o5_room, and too little is "Out of memory".
-o5_room_om:
-        jsr     o5_room
-        bcc     :+
-        rts
-:       ldx     #ERR_MEMFULL
-        jmp     ERROR
-
-; o5_room — C=1 when FRETOP - STREND (the free memory between the arrays
-; and the strings) is at least Y,A bytes (high, low); X = the free
-; bytes' low byte. (FRETOP is never below STREND.)
-o5_room:
-        sta     @lo+1                   ; the need, into the compares
-        sty     @hi+1                   ; (self-modifying)
-        lda     FRETOP
-        sec
-        sbc     STREND
-        tax
-        lda     FRETOP+1
-        sbc     STREND+1
-@lo:    cpx     #0                      ; C: X,A >= the need
-@hi:    sbc     #0
-        rts
-
 ; ------------------------------------------------------------
 ; rb_take — file f_cur has just opened: its record buffer is the page
 ; at VARTAB, the simple variables and the arrays moving up a page
@@ -1497,7 +1498,6 @@ rb_take:
         ldx     f_cur
         lda     VARTAB+1
         sta     f_bufhi,x
-        stz     f_buflo,x
         sta     rg_from
         lda     #1
         sta     rg_k
@@ -1621,13 +1621,10 @@ FIELD:
 :       pha
         jsr     fp_map                  ; misc1.s: INDEX, the descriptor
         ldx     f_rnd                   ; (written)
-        lda     f_buflo,x
-        clc
-        adc     fld_used
+        lda     fld_used                ; the buffer's page, at fld_used
         ldy     #1
         sta     (INDEX),y
         lda     f_bufhi,x
-        adc     #0
         iny
         sta     (INDEX),y
         lda     lset_len
@@ -1809,10 +1806,6 @@ PUT:    sec
         lda     rnd_rec+3
         sta     f_rec4,x
 .endif
-        lda     f_buflo,x
-        sta     DEST
-        lda     f_bufhi,x
-        sta     DEST+1
         lda     f_mode,x
         jmi     rnd_dev
         bit     rnd_put
@@ -1843,12 +1836,14 @@ PUT:    sec
         dec     rnd_eof                 ; a part: EOF, and the part is read
         bra     @read
 @past:  dec     rnd_eof                 ; nothing to read
+        jsr     rb_mapw
         ldy     #0
         bra     @fill
 @read:  jsr     o5_seek_save            ; SEEK_SET to the record
-        ldx     f_cur
-        lda     f_reclen,x              ; the count; its high byte
-        sta     RIA_XSTACK              ; short-stacks to 0
+        jsr     rb_mapw                 ; the buffer, looked up now: no
+        ldx     f_cur                   ; lookup from the count's push till
+        lda     f_reclen,x              ; the last byte is pulled. The count;
+        sta     RIA_XSTACK              ; its high byte short-stacks to 0
         lda     #RIA_OP_READ_XSTACK
         jsr     o5_fdopx
         bmi     hop_os_error
@@ -1885,6 +1880,9 @@ rnd_dev:
         bmi     rnd_write
         stz     rnd_cnt
 :       jsr     fget                    ; waits; Ctrl-C is a Break
+        pha                             ; (the byte is off the XSTACK)
+        jsr     rb_mapw
+        pla
         ldy     rnd_cnt
         sta     (DEST),y
         iny
@@ -1895,13 +1893,15 @@ rnd_dev:
         bne     :-
         rts
 
-; rnd_write — write file f_cur's record buffer (at DEST). -1 is an OS
-; error (a full disk is ENOSPC, "Disk full"); what is not taken is tried
-; again, file or device alike, and Ctrl-C while it waits is a Break.
+; rnd_write — write file f_cur's record buffer. -1 is an OS error (a
+; full disk is ENOSPC, "Disk full"); what is not taken is tried again,
+; file or device alike, and Ctrl-C while it waits is a Break. The buffer
+; is looked up before each try's first push (wr_wait runs between).
 rnd_write:
         stz     rnd_cnt
 rnd_again:                              ; (named: the error JMP below can
-        ldx     f_cur                   ; then take a name, a hop target)
+        jsr     rb_map                  ; then take a name, a hop target)
+        ldx     f_cur
         ldy     f_reclen,x
 :       dey                             ; the last byte first, so the
         lda     (DEST),y                ; first is on top
@@ -2141,13 +2141,24 @@ cv_copy:
 ; entry, so BASIC matches them. Hidden and system entries are left out,
 ; as the monitor's DIR leaves them out.
 ;
-; FILES and a KILL with a pattern work in the free memory between the
-; arrays and the strings (fs_setup): the pattern at STREND, then the path
-; (the directory part, then each entry's name) at STREND+256. FILES
-; also takes STREND+512 and STREND+768 for paths and its line buffer.
+; FILES, a KILL with a pattern, and NAME work in frames borrowed from
+; the cache (paging.s pg_borrow): plain RAM that no lookup takes, so
+; their OS calls push and pull with no lookup in between (a lookup that
+; misses uses the XSTACK itself). fs_fr holds them (0: none); they go
+; back at the statement's end, and io_restore gives back any left after
+; an error or a Break (fs_give).
+;   A, fs_fr+0  the spec: its directory part, then its pattern, then a
+;               0 (fs_copy; a spec is at most 255 bytes). FILES's header
+;               puts the listed path over it, so FILES copies it again.
+;               NAME: the new name.
+;   B, fs_fr+1  an entry's name, from READDIR, ending with a 0. FILES's
+;               header: the current directory.
+;   C, fs_fr+2  FILES: a line (fs_entry). Its header: the named drive's
+;               folder.
+; FILES borrows 3, KILL 2 and NAME 1, so with CHRGET's pinned frame 4
+; frames are enough (the test build's CACHE_FRAMES). A is filled from
+; the spec before B and C are borrowed: its lookups still have a frame.
 ; ============================================================
-FS_KILL_PAGES   = 3                     ; 256 pattern + 512 path bytes
-FS_FILES_PAGES  = 4                     ; and 256 for paths and a line
 FA_HIDSYS       = $06                   ; fattrib: Hidden, System
 FA_DIR          = $10                   ; fattrib: Directory
 
@@ -2182,6 +2193,28 @@ fs_peek:
         stx     STRNG2
         sty     STRNG2+1
         tay
+        rts
+
+; fs_borrow — a frame borrowed from the cache into fs_fr+X. X kept; A
+; = the frame, Y changed.
+fs_borrow:
+        phx
+        jsr     pg_borrow
+        plx
+        sta     fs_fr,x
+        rts
+
+; fs_give — every frame in fs_fr goes back to the cache (FILES, KILL,
+; NAME, and io_restore). A, X and Y changed.
+fs_give:
+        ldy     #2
+@fr:    lda     fs_fr,y
+        beq     :+
+        jsr     pg_give
+        lda     #0
+        sta     fs_fr,y
+:       dey
+        bpl     @fr
         rts
 
 ; fs_take — free fs_desc's temporary: fs_len and fs_ptr are its text,
@@ -2244,18 +2277,26 @@ NAME:
         jsr     o5x_as
         jsr     fs_eval_end
         jsr     fs_take                 ; the new name (the later temporary
-        jsr     fs_swap                 ; goes first)
+        ldx     #0                      ; goes first), to frame A: no lookup
+        jsr     fs_borrow               ; may come once the old is pushed
+        jsr     fs_copy
+        jsr     fs_swap
         pla
         sta     fs_desc+1
         pla
         sta     fs_desc
         jsr     fs_take                 ; the old name
         jsr     fs_push                 ; old, then new on top of it with
-        jsr     fs_swap                 ; its 0
-        stz     RIA_XSTACK
-        jsr     fs_push
+        stz     RIA_XSTACK              ; its 0
+        lda     #0
+        jsr     fs_page
+        lda     fs_len2
+        jsr     ria_push_ram            ; (extra.s)
         lda     #RIA_OP_RENAME
         jsr     fs_op
+        php
+        jsr     fs_give
+        plp
         bra     o5_chk2
 
 ; fs_swap — swap the old and new names (C kept).
@@ -2325,40 +2366,47 @@ KILL:
 @one:   jsr     fs_take
         jsr     fs_stat
         and     #FA_DIR
-        bne     :++
+        jne     fs_notfound             ; a directory
 fs_remove:
         lda     #RIA_OP_REMOVE
 ; o5_call_chk — fs_call, and a failure is an OS error.
 o5_call_chk:
         jsr     fs_call
 o5_chk2:
-        jcs     os_error
+        bcs     :+
         rts
 kill_pat:
         lda     #$80
         sta     fs_spec
-        ldy     #FS_KILL_PAGES
-        jsr     fs_setup
-@again: jsr     fs_opendir
-@next:  jsr     fs_readdir
+        jsr     fs_setup                ; A: the spec
+        ldx     #1                      ; B: the names
+        jsr     fs_borrow
+kill_again:
+        jsr     fs_opendir
+kill_next:
+        jsr     fs_readdir
         bcs     o5_fs_end
         lda     fs_attr
         and     #FA_DIR
-        bne     @next
+        bne     kill_next
         jsr     dir_close               ; the OS lists the directory again
-        lda     DEST+1                  ; after each removal
-        inc     a
-        sta     fs_ptr+1                ; the path: STREND+256
-        lda     DEST
-        sta     fs_ptr
-        lda     fs_dlen
+        lda     fs_dlen                 ; after each removal
         clc
         adc     fs_nlen
-        sta     fs_len
         jcs     fs_badname              ; a path over 255 bytes
-        jsr     fs_remove
+        lda     #1                      ; the path: the name, then the
+        jsr     fs_page                 ; directory part under it
+        lda     fs_nlen
+        jsr     ria_push_ram            ; (extra.s)
+        jsr     fs_pushdir
+        lda     #RIA_OP_REMOVE
+        jsr     fs_op
+        bcc     :++
+:
+        jmp     os_error
+:
         inc     fs_found
-        bra     @again
+        bra     kill_again
 
 ; ------------------------------------------------------------
 ; FILES [spec$] — as the monitor's DIR prints a directory: the
@@ -2375,11 +2423,22 @@ FILES:
         beq     :+                      ; statement's CHRGET (STZ keeps it)
         dec     fs_spec
         jsr     fs_eval_end
-:       ldy     #FS_FILES_PAGES
-        jsr     fs_setup
+:       jsr     fs_setup                ; A: the spec
         jsr     fs_opendir              ; a bad path fails before the header
         jsr     pager_arm               ; --More--, as LIST has it
+        ldx     #1                      ; B and C
+        jsr     fs_borrow
+        ldx     #2
+        jsr     fs_borrow
         jsr     fs_header
+        lda     fs_dlen                 ; the header's path went over the
+        beq     @next                   ; spec: copied again, with C given
+        lda     fs_fr+2                 ; back for its lookups
+        stz     fs_fr+2
+        jsr     pg_give
+        jsr     fs_copy
+        ldx     #2
+        jsr     fs_borrow
 @next:  jsr     fs_readdir
         bcs     o5_fs_end
         inc     fs_found
@@ -2387,11 +2446,9 @@ FILES:
         bra     @next
 o5_fs_end:                              ; FILES and KILL: none is "File
         jsr     dir_close               ; not found"
+        jsr     fs_give
         lda     fs_found
-        bne     :++
-:
-        jmp     fs_notfound
-:
+        jeq     fs_notfound
 o5_fs_rts:
         rts
 
@@ -2400,19 +2457,18 @@ o5_fs_rts:
 ; resolves it: CHDIR to the directory part, GETCWD, then CHDIR back to
 ; where the drive it names was, and to the directory that was current.
 ; A path the OS can't give (GETCWD's ERANGE) is no line at all.
+; The frames (above): the current directory in B, the drive's folder in
+; C, the listed path in A, over the spec.
 fs_header:
         stz     fs_ylen
-        lda     fs_dlen                 ; the current directory, to the
-        cmp     #1                      ; path buffer; with a directory
-        lda     #1                      ; part, to its second page
-        adc     #0
+        lda     #1                      ; the current directory, to B
         jsr     o5_cwd_page
         bcs     o5_fs_rts
         ldx     fs_dlen
         beq     @print                  ; A = its length
         sta     fs_olen
-        jsr     fs_path                 ; a drive named? its folder, to the
-        ldy     #0                      ; fourth page
+        jsr     fs_path                 ; a drive named? its folder, to C
+        ldy     #0
 :       lda     (STRNG1),y
         iny
         cmp     #':'
@@ -2423,30 +2479,30 @@ fs_header:
 @drive: tya                             ; the drive name, its colon too
         jsr     fs_chdir1
         bcs     @back
-        lda     #3
+        lda     #2
         jsr     o5_cwd_page
         bcs     @back
         sta     fs_ylen
 @go:    lda     fs_dlen                 ; the directory part
         jsr     fs_chdir1
         bcs     @back
-        lda     #1                      ; its path, over the directory part
-        jsr     o5_cwd_page             ; (opened already)
+        lda     #0                      ; its path, over the spec (opened
+        jsr     o5_cwd_page             ; already)
 @back:  ror     fs_ok                   ; bit 7: no path (C: fs_chdir1's
         sta     fs_c                    ; or fs_cwd's; A: fs_cwd's length)
         lda     fs_ylen                 ; back to the drive's folder
         beq     :+
-        lda     #3
+        lda     #2
         jsr     fs_page
         lda     fs_ylen
         jsr     fs_chdir
-:       lda     #2                      ; and to the current directory
+:       lda     #1                      ; and to the current directory
         jsr     fs_page
         lda     fs_olen
         jsr     fs_chdir
         bit     fs_ok
         bmi     @rts
-        lda     #1
+        lda     #0
         jsr     fs_page
         lda     fs_c
 @print: sta     fs_c                    ; fs_c bytes at INDEX
@@ -2473,15 +2529,15 @@ fs_header:
         jmp     CRDO
 @rts:   rts
 
-; fs_chdir1 — CHDIR to the first A bytes of the path buffer.
+; fs_chdir1 — CHDIR to the first A bytes of the spec (frame A).
 fs_chdir1:
         pha
-        lda     #1
+        lda     #0
         jsr     fs_page
         pla
-; fs_chdir — CHDIR to the A bytes at INDEX; C=1 when it failed.
+; fs_chdir — CHDIR to the A bytes at INDEX (in RAM); C=1 when it failed.
 fs_chdir:
-        jsr     ria_push_name
+        jsr     ria_push_ram            ; (extra.s)
         lda     #RIA_OP_CHDIR
         jmp     fs_op
 
@@ -2511,24 +2567,21 @@ fs_cwd:
 @none:  sec
         rts
 
-; fs_page — INDEX = STREND + A pages (DEST is STREND).
+; fs_page — INDEX = the start of borrowed frame A (0 to 2: fs_fr). X
+; changed.
 fs_page:
-        clc
-        adc     DEST+1
+        tax
+        lda     fs_fr,x
         sta     INDEX+1
-        lda     DEST
-        sta     INDEX
+        stz     INDEX
         rts
 
 ; fs_entry — print the entry fs_readdir has read, as the monitor's
-; fil_dir_entry_response makes the line: in a line buffer (the fourth
-; page), as snprintf would into 128 bytes, then printed.
+; fil_dir_entry_response makes the line: in a line buffer (frame C), as
+; snprintf would into 128 bytes, then printed.
 fs_entry:
-        lda     DEST                    ; STRNG1 = the line buffer
-        sta     STRNG1
-        lda     DEST+1
-        clc
-        adc     #3
+        stz     STRNG1                  ; STRNG1 = the line buffer
+        lda     fs_fr+2
         sta     STRNG1+1
         ldy     #0
         lda     fs_attr
@@ -2756,32 +2809,32 @@ fs_notfound:                            ; reads $35A2, RAM)
         jmp     ERROR
 
 ; ------------------------------------------------------------
-; fs_setup — for FILES and a KILL pattern: make room (Y pages), take the
-; spec (if fs_spec bit 7 is set), and split it: the directory part at STREND+256
-; (fs_dlen bytes), the pattern at STREND, ending with 0. DEST = STREND.
+; fs_setup — for FILES and a KILL with a pattern: frame A borrowed, the
+; spec taken (if fs_spec bit 7 is set: else none) and copied to it.
 ; fs_found = 0.
 ; ------------------------------------------------------------
 fs_setup:
-        lda     #0
-        jsr     o5_room_om
         stz     fs_found
-        lda     STREND
-        sta     DEST
-        lda     STREND+1
-        sta     DEST+1
         stz     fs_len
         bit     fs_spec
         bpl     :+
         jsr     fs_take
-:       lda     fs_ptr                  ; the spec, to STREND+256
+:       ldx     #0
+        jsr     fs_borrow
+; fs_copy — the fs_len bytes at fs_ptr (a 64 KB address: the spec) to
+; frame A, then a 0. fs_dlen = its directory part's length (up to its
+; last "/", "\" or ":"); DEST = the pattern after it, or fs_all when
+; there is none.
+fs_copy:
+        lda     fs_ptr
         sta     INDEX
         lda     fs_ptr+1
         sta     INDEX+1
-        jsr     fs_path                 ; STRNG1 = STREND+256
+        jsr     fs_path
         ldy     #0
         sty     fs_dlen
 @copy:  cpy     fs_len
-        beq     @split
+        beq     @end
         jsr     idx_rd                  ; (string.s: the spec may cross a
         sta     (STRNG1),y              ; page)
         iny
@@ -2793,52 +2846,24 @@ fs_setup:
         bne     @copy
 @dir:   sty     fs_dlen                 ; the directory part so far
         bra     @copy
-@split: lda     INDEX                   ; the pattern: what follows it
-        clc
-        adc     fs_dlen
-        sta     INDEX
-        bcc     :+
-        inc     INDEX+1
-:       lda     fs_len
-        sec
-        sbc     fs_dlen
-        tax
-        ldy     #0
-        lda     #'*'                    ; no pattern: every name
-        sta     (DEST),y
-        iny
-        txa
-        beq     :++
-        dey
-:       jsr     idx_rd                  ; (X kept)
-        sta     (DEST),y
-        iny
-        dex
-        bne     :-
-:       lda     #0
-        sta     (DEST),y
-        rts
-
-; fs_path — STRNG1 = the path buffer, STREND+256.
-fs_path:
-        lda     DEST
-        sta     STRNG1
-        lda     DEST+1
-        inc     a
-        sta     STRNG1+1
-        rts
-
-; fs_nameptr — INDEX = the place for a name in the path buffer, after
-; the directory part.
-fs_nameptr:
-        jsr     fs_path
-        lda     STRNG1
-        clc
-        adc     fs_dlen
-        sta     INDEX
+@end:   lda     #0                      ; (Y: 255 at most)
+        sta     (STRNG1),y
         lda     STRNG1+1
-        adc     #0
-        sta     INDEX+1
+        ldx     fs_dlen
+        cpy     fs_dlen
+        bne     :+
+        lda     #>fs_all                ; no pattern: every name
+        ldx     #<fs_all
+:       stx     DEST
+        sta     DEST+1
+        rts
+fs_all: .byte   "*", 0
+
+; fs_path — STRNG1 = the spec, frame A.
+fs_path:
+        stz     STRNG1
+        lda     fs_fr
+        sta     STRNG1+1
         rts
 
 ; fs_pushdir — push the directory part for an OS call.
@@ -2863,7 +2888,7 @@ fs_opendir:
         rts
 
 ; fs_readdir — the next entry that matches: C=0, its name at INDEX
-; (after the directory part in the path buffer), fs_nlen, fs_attr and
+; (frame B), fs_nlen, fs_attr and
 ; its size in fs_num's low 4 bytes. C=1 at the end. Ctrl-C is a Break. An entry the
 ; OS cannot read (ENOENT or EACCES) is skipped, as the OS goes on to
 ; the next one.
@@ -2897,8 +2922,9 @@ fs_readdir:
 :       lda     RIA_XSTACK
         dex
         bne     :-
-        jsr     fs_nameptr              ; the name goes after the
-        ldy     #0                      ; directory part
+        lda     #1                      ; the name, to frame B
+        jsr     fs_page
+        ldy     #0
 :       lda     RIA_XSTACK
         sta     (INDEX),y
         beq     :+

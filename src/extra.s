@@ -56,18 +56,25 @@ ria_push_string:
 ; INDEX = its bytes (a 64 KB address). Both its pages are looked up
 ; before the first push (string.s str_map): a lookup between the pushes
 ; and the OS call could miss, and the pager's own calls use the XSTACK.
+; ria_push_ram — the same for A bytes at INDEX in plain RAM (a borrowed
+; frame, file.s FILES, KILL and NAME): no lookup, no pin.
 ria_push_name:
         tay
-        beq     @rts
+        beq     rp_rts
         jsr     str_map
-@push_loop:
+        jsr     rp_loop
+        jmp     str_unpin
+ria_push_ram:
+        tay
+        beq     rp_rts
+        jsr     str_ram
+rp_loop:
         dey
         jsr     str_byte
         sta     RIA_XSTACK
         tya
-        bne     @push_loop
-        jmp     str_unpin
-@rts:   rts
+        bne     rp_loop
+rp_rts: rts
 
 ; ------------------------------------------------------------
 ; ria_caps_set — set the line editor's RIA_ATTR_RLN_CAPS to X:

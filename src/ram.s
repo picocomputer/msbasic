@@ -722,6 +722,8 @@ pw_sp:          .res 1  ; X^Y: the SP OVERFLOW unwinds to (pw_arm, an
 buf_clr:
 bnc_w:          .res 1  ; ln_ram's line: bit 7 to be written, bit 0 a copy
 bnc_fr:         .res 1  ; the frame ln_ram borrowed for a copy; 0: none
+fs_fr:          .res 3  ; the frames FILES, KILL and NAME borrowed (file.s);
+                        ; 0: none
 txt_raw:        .res 1  ; bit 7: TXTPTR is plain RAM (text.s chr_page)
 mv_ram:         .res 1  ; bit 7: mv_down's source is plain RAM (text.s
                         ; mv_map: STR$'s FOUTBUF, DATE$'s text)
