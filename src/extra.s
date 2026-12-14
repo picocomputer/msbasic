@@ -53,16 +53,20 @@ o6_call:
 ria_push_string:
         jsr     FRMSTR                 ; A=length, INDEX=ptr to bytes
 ; ria_push_name — the same for a string already evaluated: A = length,
-; INDEX = its bytes.
+; INDEX = its bytes (a 64 KB address). Both its pages are looked up
+; before the first push (string.s str_map): a lookup between the pushes
+; and the OS call could miss, and the pager's own calls use the XSTACK.
 ria_push_name:
         tay
         beq     @rts
+        jsr     str_map
 @push_loop:
         dey
-        lda     (INDEX),y
+        jsr     str_byte
         sta     RIA_XSTACK
         tya
         bne     @push_loop
+        jmp     str_unpin
 @rts:   rts
 
 ; ------------------------------------------------------------

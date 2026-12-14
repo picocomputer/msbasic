@@ -119,38 +119,36 @@ VARNAM:        .res 2           ; dialect 4: the name's 2 bytes; dialect 5:
                                 ; a pointer to it (var.s, name_scan)
 FORPNT:        .res 2
 CPRTYP:        .res 1
-; TEMP3: a union. FNCNAM: FN's value pointer (misc2.s) and GARBAG's
-; highest-string pointer (string.s); TOKBASE: the tokenizer's keyword
-; name (program.s); lst_ta: dialect 5's LIST, the class of the item
-; before (program.s list_line). FN and GARBAG run inside FRMEVL; the
-; tokenizer (PARSE_INPUT_LINE) and LIST run none of them, and LIST's
-; numbers go through FOUT and FIN, which touch neither. LIST never runs
+; TEMP3: a union. FNCNAM: FN's value pointer (misc2.s); TOKBASE: the
+; tokenizer's keyword name (program.s); lst_ta: dialect 5's LIST, the
+; class of the item before (program.s list_line). FN runs inside
+; FRMEVL; the tokenizer (PARSE_INPUT_LINE) and LIST run no FN, and
+; LIST's numbers go through FOUT and FIN, which touch neither. LIST never runs
 ; inside the tokenizer (kbuf_fits lists the line once it is crunched).
 FNCNAM:
 TEMP3:         .res 2
 TOKBASE      = TEMP3
 lst_ta       = TEMP3
 DSCPTR:        .res 2
-; DSCLEN: GARBAG's step between descriptors (3, or a variable's size).
+; DSCLEN: dsc_walk's step between descriptors (3, or a variable's size).
 ; It was 2 bytes, the second the JMPADRS trampoline's opcode: dead since
 ; UNARY dispatches with JMP (abs,X).
 DSCLEN:        .res 1
 Z52:           .res 1
 ARGEXTENSION:  .res 1
-; TEMP1 to EXPSGN, IN THIS ORDER: rg_room (region.s) saves TEMP1..FAC-1
-; on the stack around GARBAG and puts them back, as one block, because
-; its callers hold HIGHDS, HIGHTR and LOWTR across it. Anything put
-; between TEMP1 and FAC is saved too (a stack byte for each byte).
+; TEMP1 to EXPSGN: rg_room (region.s) kept TEMP1..FAC-1 round GARBAG as
+; one block (its callers hold HIGHDS, HIGHTR and LOWTR); the collector is
+; not there for now (string.s), so nothing does.
 ; TEMP1: a union. inbuf_off: chrout_buf's INBUF write offset (tab
 ; completion, extra.s); LOAD's per-line counter (loadsave.s, init.s,
 ; typed.s), live only while getln_vec is lsav_load_chrin, where tab
 ; completion can't run. FOUT touches no TEMPs, so LIST's numbers inside
 ; tab completion can't clobber inbuf_off; line insertion between LOADed
-; lines uses HIGHDS/HIGHTR, not TEMP1, and rg_room keeps TEMP1 anyway.
+; lines uses HIGHDS/HIGHTR, not TEMP1.
 TEMP1:         .res 1
 inbuf_off    = TEMP1
-HIGHDS:        .res 2           ; BLTU2's block move: destination top,
-HIGHTR:        .res 2           ; and source top (memory.s)
+HIGHDS:        .res 2           ; mv_up's block move: destination top,
+HIGHTR:        .res 2           ; and source top (text.s)
 ; TEMP2: a union. TOKBASE_TOKEN: the tokenizer's list, $00 or $FF;
 ; LSTATE: LIST's state, tokens, DATA, string or remark (both program.s,
 ; never at once).
@@ -159,7 +157,7 @@ TOKBASE_TOKEN = TEMP2
 LSTATE       = TEMP2
 ; INDX, EXPON, EXPSGN: FIN's digits after the point, exponent and its
 ; sign; INDX is also array.s's dimension counter. LOWTR, a pointer
-; (FNDLIN, LIST, BLTU2, array.s), is LOWTRX and EXPSGN: FIN writes
+; (FNDLIN, LIST, mv_up, array.s), is LOWTRX and EXPSGN: FIN writes
 ; EXPSGN, which is LOWTR's high byte, so whoever holds LOWTR across FIN
 ; saves it (numout.s's LIST pushes LOWTRX and LOWTRX+1).
 INDX:
@@ -363,7 +361,7 @@ mul_top:        .res    1
 ;   OPEN's f_new_mode (set in the loop around match_word) and f_new_len
 ;   hold across its calls.
 ; - The record buffers' fix-up (file.s rb_free and region.s rg_to, and
-;   rb_desc from GARBAG's walk while gc_reloc is set): rl_lo 0, rl_hi 1,
+;   rb_desc from string.s dsc_walk): rl_lo 0, rl_hi 1,
 ;   rl_d 2, rl_ep 3, rl_e 4. rb_free runs in CLOSE and wherever every
 ;   file closes (END, RUN, NEW, CLEAR, LOAD, a typed program line), and
 ;   rg_to where the program's text changes size (a line entered, CHAIN's
@@ -642,12 +640,27 @@ ds_pg:          .res 1  ; ent_first's walk: DEST's page, bit 7 when it is
 ent_ary:        .res 1  ; among the arrays, and the simple variables' end
 ds_end:         .res 2
 el_pg:          .res 1  ; ent_link's entry's page
-gc_pg:          .res 1  ; GARBAG's walk: INDEX's page (string.s)
+gc_pg:          .res 1  ; dsc_walk: INDEX's page (string.s)
 ap_h:           .res 1  ; ary_place: an array's header size less 1, its
 ap_m:           .res 1  ; element size less 1, and a sum
 ap_t:           .res 1
 ap_s:           .res 2  ; MAKE_NEW_ARRAY: the new array, and its end
 ap_e:           .res 2
+; Strings in the 64 KB (string.s). sb_n: the place in a string read by
+; str_byte where its second page starts ($FF: it has none). sc_a, sc_b,
+; sc_n, sc_k: str_cmp's two strings, the bytes left and its part's size
+; less 1. ss_len: the string's length for LEFT$, RIGHT$, MID$ and CAT.
+; in_p: INSTR's place in X$. sl_n: STRLT2's place where its text leaves
+; its first page. cv_k: file.s mk_copy's place in cv_num.
+sb_n:           .res 1
+sc_a:           .res 2
+sc_b:           .res 2
+sc_n:           .res 1
+sc_k:           .res 1
+ss_len:         .res 1
+in_p:           .res 1
+sl_n:           .res 1
+cv_k:           .res 1
 .if PAGER_TEST
 ; The test build's (pgtest.s): PGT's operation and arguments, its answer,
 ; the clock range a sandbox saved, and counts of the pager's seeks, reads
@@ -694,7 +707,7 @@ in_fd:          .res 1  ; current input fd; tty_fd by default
 more_height:    .res 1  ; LIST pager: terminal rows
 more_width:     .res 1  ; LIST pager: terminal cols
 FNSTK:          .res 1  ; every FN entry on the stack, linked, newest
-                        ; first, 0 = none: GARBAG's roots
+                        ; first, 0 = none: dsc_walk's roots
 more_col:       .res 1  ; LIST pager: tracked column 0..more_width
 ERRTXT:         .res 2  ; SAVTXT of the statement that failed, for RESUME
 fn_c:           .res 2  ; FN calls (misc2.s): the caller's text,
@@ -710,8 +723,10 @@ buf_clr:
 bnc_w:          .res 1  ; ln_ram's line: bit 7 to be written, bit 0 a copy
 bnc_fr:         .res 1  ; the frame ln_ram borrowed for a copy; 0: none
 txt_raw:        .res 1  ; bit 7: TXTPTR is plain RAM (text.s chr_page)
+mv_ram:         .res 1  ; bit 7: mv_down's source is plain RAM (text.s
+                        ; mv_map: STR$'s FOUTBUF, DATE$'s text)
 f_save:         .res 4  ; file.s: a file position kept
-rnd_cnt:        .res 1  ; GET/PUT/LSET/RSET: bytes moved so far (file.s)
+rnd_cnt:        .res 1  ; GET/PUT: bytes moved so far (file.s)
 list_cnt:       .res 2  ; list_len's count (program.s)
 crunch_sp:      .res 1  ; the stack while FIN reads for crunch_num or
                         ; num_list; 0: not (program.s)

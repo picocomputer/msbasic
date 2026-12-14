@@ -24,12 +24,6 @@ ERROR:
         stx     ERRNUM
         stz     PIN1                    ; no primitive runs on (paging.s)
         stz     PIN2
-        lda     val_end+1               ; VAL's FIN failed: put back the
-        beq     @fn                     ; byte after its string
-        lda     val_byte
-        sta     (val_end)
-        stz     val_end+1
-@fn:
         stz     FNSTK                   ; FN calls the error cut short:
         stz     fn_cur                  ; their entries go with the stack
         lda     CURLIN
@@ -75,6 +69,11 @@ ERRESM:
         ldx     #STACK_TOP              ; does, so the handler has room
 :       txs
         jsr     err_clean
+        jsr     val_back                ; (string.s) VAL's FIN failed: the
+                                        ; byte after its string put back,
+                                        ; once the stack is safe to use and
+                                        ; the XSTACK empty (err_clean), as
+                                        ; it may be looked up
         jsr     stk_clean               ; (FNSTK, fn_cur and val_end+1
                                         ; are 0 already, from above)
         stz     offer_len               ; a refused typed line is not
@@ -122,6 +121,7 @@ ERRFATAL:
         ldx     #TEMPST                 ; free the string temporaries the
         stx     TEMPPT                  ; failed statement left
         jsr     err_clean
+        jsr     val_back                ; (as the trap's, above)
         jsr     prog_flush              ; a program's keys go (decision
                                         ; 51): after err_clean, which
                                         ; empties the XSTACK its read needs

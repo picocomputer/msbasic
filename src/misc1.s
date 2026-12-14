@@ -137,32 +137,28 @@ LETSTRING:
 ; (FRETOP), in a record buffer (FIELD): copied. In the strings, and its
 ; descriptor a temporary (below VARTAB): taken over. Else copied.
 PUTSTR:
-        ldy     #$02
-        lda     (FAC_LAST-1),y
-        cmp     TXTEND+1
-        bcc     L2946
-        bne     :+
-        dey
-        lda     (FAC_LAST-1),y
-        cmp     TXTEND
-        bcc     L2946
-        iny
-:       lda     (FAC_LAST-1),y
-        cmp     FRETOP+1
-        bcc     L294D
-        bne     L2938
-        dey
-        lda     (FAC_LAST-1),y
-        cmp     FRETOP
-        bcc     L294D
-L2938:
+        lda     FAC_LAST-1
+        ldy     FAC_LAST
+        jsr     dsc_get                 ; (string.s) A: the length, Y,X:
+        pha                             ; the text
+        cpx     TXTEND
+        tya
+        sbc     TXTEND+1
+        bcc     @share                  ; in the program
+        cpx     FRETOP
+        tya
+        sbc     FRETOP+1
+        bcc     @copy                   ; below the strings: FIELD's
         ldy     FAC_LAST
         cpy     VARTAB+1
-        bcc     L2946
-        bne     L294D
+        bcc     @share                  ; a temporary: taken over
+        bne     @copy
         lda     FAC_LAST-1
         cmp     VARTAB
-        bcs     L294D
+        bcc     @share
+@copy:  pla
+        bra     L294D
+@share: pla
 L2946:
         lda     FAC_LAST-1
         ldy     FAC_LAST
@@ -204,8 +200,7 @@ o4_x10:
 @big:   pla
         rts
 
-L294D:
-        lda     (FAC_LAST-1)        ; 65C02 zp-indirect
+L294D:                                  ; A: the length
         jsr     o3_strcpy           ; string.s: STRINI, then MOVINS
         lda     #FAC
         ldy     #$00

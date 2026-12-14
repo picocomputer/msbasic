@@ -75,9 +75,10 @@ prinus:
         jsr     SYNCHR
         lda     FAC_LAST-1
         sta     pu_desc
-        lda     FAC_LAST
-        sta     pu_desc+1
-        lda     (FAC_LAST-1)
+        ldy     FAC_LAST
+        sty     pu_desc+1
+        jsr     dsc_get         ; (string.s) A: its length
+        tax
         jeq     IQERR           ; a null f$
         sta     pu_len
         stz     pu_end
@@ -204,11 +205,13 @@ pu_scan:
         ldy     #0
         txa
         beq     @pad
-:       lda     (INDEX),y
+        jsr     str_map         ; (string.s: in the 64 KB, pinned while
+:       jsr     str_byte        ; it prints)
         jsr     OUTDO
         iny
         dex
         bne     :-
+        jsr     str_unpin
 @pad:   ldx     pu_w
         beq     pu_after
 :       jsr     OUTSP
@@ -318,38 +321,39 @@ pu_endn:
         jsr     pu_number
         jmp     pu_after
 
-; pu_ptr — INDEX at the next character of f$. Y kept.
+; pu_ptr — INDEX at the next character of f$ (a 64 KB address: f$'s
+; descriptor is read again each time, as values are worked out between).
+; Y kept.
 pu_ptr:
-        lda     pu_desc
-        sta     INDEX
-        lda     pu_desc+1
-        sta     INDEX+1
         phy
-        lda     (INDEX)
+        lda     pu_desc
+        ldy     pu_desc+1
+        jsr     dsc_get         ; (string.s) A: its length, Y,X: its text
+        stx     INDEX
         sec
         sbc     pu_cnt
         clc
-        ldy     #1
-        adc     (INDEX),y
-        tax
-        iny
-        lda     (INDEX),y
+        adc     INDEX
+        sta     INDEX
+        tya
         adc     #0
         sta     INDEX+1
-        stx     INDEX
         ply
         rts
-; pu_getc — A: the next character of f$, taken.
+; pu_getc — A: the next character of f$, taken. Y kept.
 pu_getc:
         jsr     pu_ptr
         dec     pu_cnt
-        lda     (INDEX)
+        phy
+        ldy     #0
+        jsr     idx_rd
+        ply
+        ora     #0
         rts
 ; pu_peek — A: the character Y on from the next, not taken. Y kept.
 pu_peek:
         jsr     pu_ptr
-        lda     (INDEX),y
-        rts
+        jmp     idx_rd
 ; o2_peek — C=1 and A the next character of f$, not taken; C=0 when f$
 ; has no more. Y = 0.
 o2_peek:

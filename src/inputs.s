@@ -51,7 +51,8 @@ INPUTS_FN:
         bne     @put            ; Break once the latch shows it, else
         jsr     wr_wait         ; it is a character like any other
 @put:   ply                     ; (PLY keeps A)
-        sta     (FAC+1),y
+        ldx     #FAC+1          ; (string.s: a 64 KB address, after the
+        jsr     wr64            ; byte is off the XSTACK)
         iny
         cpy     FAC
         bne     @next

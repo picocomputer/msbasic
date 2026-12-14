@@ -101,7 +101,6 @@ f_errno:        .res 2                  ;  its RIA_ERRNO (close_raise)
 clr_keep:       .byte 0                 ; CLEARC keeps a close error (edit)
 tty_posx:       .byte 0                 ; terminal column during PRINT #
 ; Random files
-gc_reloc:       .byte 0                 ; bit 7: GARBAG's walk relocates
 .if DOUBLES
 REC_BYTES       = 4                     ; a record number's bytes
 .else
@@ -124,7 +123,8 @@ OPEN:
         jsr     FRESTR                  ; A = length, INDEX = the text
         tay
         beq     open_badmode
-        lda     (INDEX)
+        ldy     #0
+        jsr     idx_rd                  ; (string.s: in the 64 KB)
         and     #$DF
         ldx     #open_letters_end - open_letters
 :       cmp     open_letters-1,x
@@ -764,8 +764,8 @@ LINE:
 inbuf_str:
         stz     CHARAC
         stz     ENDCHR
-        lda     #<INBUF
-        ldy     #>INBUF
+        lda     #<INBUF                 ; INBUF's 64 KB address
+        ldy     #PG_INBUF
         jmp     STRLT2
 
 ; inlin_nl — INLIN with the line editor's newline suppressed when
@@ -1455,8 +1455,7 @@ o5_opy: sty     RIA_A
 
 ; ------------------------------------------------------------
 ; rb_room — before a random file opens: a page free for its record
-; buffer, collecting garbage if need be; else "Out of memory"
-; (region.s rg_room).
+; buffer; else "Out of memory" (region.s rg_room).
 ; ------------------------------------------------------------
 rb_room:
         lda     #1
@@ -1471,16 +1470,12 @@ o5_room_om:
         jmp     ERROR
 
 ; o5_room — C=1 when FRETOP - STREND (the free memory between the arrays
-; and the strings) is at least Y,A bytes (high, low), collecting garbage
-; first if it is not; X = the free bytes' low byte, as last measured.
-; (FRETOP is never below STREND.)
+; and the strings) is at least Y,A bytes (high, low); X = the free
+; bytes' low byte. (FRETOP is never below STREND.)
 o5_room:
         sta     @lo+1                   ; the need, into the compares
         sty     @hi+1                   ; (self-modifying)
-        jsr     @test
-        bcs     @ok
-        jsr     GARBAG
-@test:  lda     FRETOP
+        lda     FRETOP
         sec
         sbc     STREND
         tax
@@ -1488,7 +1483,7 @@ o5_room:
         sbc     STREND+1
 @lo:    cpx     #0                      ; C: X,A >= the need
 @hi:    sbc     #0
-@ok:    rts
+        rts
 
 ; ------------------------------------------------------------
 ; rb_take — file f_cur has just opened: its record buffer is the page
@@ -1563,19 +1558,11 @@ rb_free:
         plx
         rts
 
-; rb_walk — GARBAG's walk over every string descriptor (temporaries,
-; variables, arrays), with rb_desc fixing each one up in place of the
-; collection.
-rb_walk:
-        lda     #$80
-        sta     gc_reloc
-        ldx     FRETOP
-        lda     FRETOP+1
-        jsr     FINDHIGHESTSTRING
-        stz     gc_reloc
-        rts
+; rb_walk — the walk over every string descriptor (temporaries,
+; variables, arrays: string.s dsc_walk), with rb_desc fixing each one up.
+rb_walk = dsc_walk
 
-; rb_desc — from GARBAG's CHECK_VARIABLE: the descriptor at INDEX (page
+; rb_desc — from dsc_walk's CHECK_VARIABLE: the descriptor at INDEX (page
 ; gc_pg) has a length that is not 0; A = its text's page, X its low
 ; byte, Y = the offset of the page byte. Text in pages rl_lo up to rl_hi
 ; (not included) moves rl_d pages; with bit 7 of rl_e, text in page
@@ -1689,16 +1676,16 @@ RSET:   clc
 @copy:  lda     (DEST)                  ; its text is in the program
         beq     @eval
         jsr     GETSPA                  ; FRETOP = FRESPC = the new room
-        pha
-        jsr     lset_dsc                ; (GETSPA may look pages up)
-        ldy     #1
+        pha                             ; (DEST is still good: GETSPA looks
+        ldy     #1                      ; nothing up)
         lda     (DEST),y
         tax
         iny
         lda     (DEST),y
         tay
         pla
-        jsr     MOVSTR
+        jsr     MOVSTR                  ; (string.s: it looks pages up)
+        jsr     lset_dsc
         ldy     #1
         lda     FRETOP
         sta     (DEST),y
@@ -1713,7 +1700,7 @@ RSET:   clc
         lda     (DEST)
         beq     @done
         sta     lset_len
-        ldy     #1
+        ldy     #1                      ; DEST: v$'s text, a 64 KB address
         lda     (DEST),y
         pha
         iny
@@ -1724,35 +1711,28 @@ RSET:   clc
         cpx     lset_len                ; X = the bytes of x$ that go in
         bcc     :+
         ldx     lset_len
-:       bit     lset_flag
-        bpl     @right
-        stx     lset_pad                ; LSET: x$ in [0, X)
-        stz     rnd_cnt
-        bra     @go
-@right: stx     rnd_cnt                 ; RSET: x$ in [len - X, len)
-        lda     lset_len
+:       stx     mv_cnt                  ; (text.s mv_down and mv_fill: v$
+        stz     mv_cnt+1                ; and x$ may each cross a page)
+        lda     lset_len                ; the spaces: the rest
         sec
-        sbc     rnd_cnt
-        sta     rnd_cnt
-        lda     INDEX                   ; x$ is read from INDEX - that
-        sec
-        sbc     rnd_cnt
-        sta     INDEX
-        bcs     :+
-        dec     INDEX+1
-:       lda     lset_len
+        sbc     mv_cnt
         sta     lset_pad
-@go:    ldy     #0
-@byte:  lda     #' '
-        cpy     rnd_cnt
-        bcc     @put
-        cpy     lset_pad
-        bcs     @put
-        lda     (INDEX),y
-@put:   sta     (DEST),y
-        iny
-        cpy     lset_len
-        bne     @byte
+        bit     lset_flag
+        bpl     @right
+        jsr     mv_down                 ; LSET: x$, then the spaces
+        bra     @pad
+@right: lda     mv_cnt                  ; RSET: the spaces, then x$
+        pha
+        jsr     @pad
+        pla
+        sta     mv_cnt
+        stz     mv_cnt+1
+        jmp     mv_down
+@pad:   lda     lset_pad                ; (DEST: past what went before)
+        sta     mv_cnt
+        stz     mv_cnt+1
+        lda     #' '
+        jmp     mv_fill
 @done:  rts
 
 ; lset_dsc — DEST = the RAM address of the descriptor at FORPNT (a 64 KB
@@ -2071,11 +2051,13 @@ MKI_FN:
         pha
         lda     #2
         jsr     STRSPA
-        ldy     #1
+        ldx     #FAC+1                  ; (the string may cross a page:
+        ldy     #1                      ; string.s wr64)
         pla
-        sta     (FAC+1),y
+        jsr     wr64
+        dey
         pla
-        sta     (FAC+1)
+        jsr     wr64
         bra     mk_done
 
 MKS_FN:
@@ -2087,13 +2069,17 @@ MKS_FN:
         jsr     STRSPA
         ldy     #3
 ; mk_copy — cv_num's first Y+1 bytes, reversed, into the new string
-; (FAC+1), which is then the result. double.s's MKD$ too.
+; (FAC+1, a 64 KB address: string.s wr64), which is then the result.
+; double.s's MKD$ too.
 mk_copy:
-        ldx     #0
-:       lda     cv_num,x
-        sta     (FAC+1),y
-        inx
-        dey
+        sty     cv_k
+        ldy     #0
+:       ldx     cv_k
+        lda     cv_num,x
+        ldx     #FAC+1
+        jsr     wr64
+        iny
+        dec     cv_k
         bpl     :-
 mk_done:
         jmp     PUTNEW                  ; back to UNARY, which just returns
@@ -2102,10 +2088,11 @@ CVI_FN:
         jsr     GETSTR                  ; Y = the length, INDEX = the text
         cpy     #2
         bcc     :+
-        ldy     #1
-        lda     (INDEX),y
+        ldy     #1                      ; (string.s idx_rd: the string may
+        jsr     idx_rd                  ; cross a page)
         pha
-        lda     (INDEX)
+        dey
+        jsr     idx_rd
         tay
         pla
         jmp     GIVINT          ; an integer
@@ -2126,7 +2113,7 @@ CVS_FN:
 cv_copy:
 .endif
         ldx     #0
-:       lda     (INDEX),y
+:       jsr     idx_rd                  ; (string.s: it may cross a page)
         sta     cv_num,x
         inx
         dey
@@ -2184,20 +2171,14 @@ fs_eval_end:
         jsr     fs_eval
         jmp     CHKEND
 
-; fs_peek — Y = the length of fs_desc's string, STRNG2 = its text; Z
-; set when it is empty.
+; fs_peek — Y = the length of fs_desc's string, STRNG2 = its text (a 64
+; KB address); Z set when it is empty.
 fs_peek:
         lda     fs_desc
-        sta     INDEX
-        lda     fs_desc+1
-        sta     INDEX+1
-        ldy     #1
-        lda     (INDEX),y
-        sta     STRNG2
-        iny
-        lda     (INDEX),y
-        sta     STRNG2+1
-        lda     (INDEX)
+        ldy     fs_desc+1
+        jsr     dsc_get                 ; (string.s)
+        stx     STRNG2
+        sty     STRNG2+1
         tay
         rts
 
@@ -2330,8 +2311,9 @@ KILL:
         jsr     fs_eval_end
         jsr     fs_peek                 ; the temporary stays for now
         beq     @one
+        ldx     #STRNG2
 :       dey                             ; a pattern?
-        lda     (STRNG2),y
+        jsr     rd64                    ; (string.s)
         cmp     #'*'
         beq     kill_pat
         cmp     #'?'
@@ -2798,8 +2780,8 @@ fs_setup:
         sty     fs_dlen
 @copy:  cpy     fs_len
         beq     @split
-        lda     (INDEX),y
-        sta     (STRNG1),y
+        jsr     idx_rd                  ; (string.s: the spec may cross a
+        sta     (STRNG1),y              ; page)
         iny
         cmp     #'/'
         beq     @dir
@@ -2826,7 +2808,7 @@ fs_setup:
         txa
         beq     :++
         dey
-:       lda     (INDEX),y
+:       jsr     idx_rd                  ; (X kept)
         sta     (DEST),y
         iny
         dex

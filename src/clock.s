@@ -44,20 +44,30 @@ DATE_FN:
         bne     :-
         lda     #RIA_OP_STRFTIME
         jsr     tm_call         ; A = the length (8 or 10)
-        jsr     STRSPA          ; FAC: the new string, that long
+        pha                     ; the text, off the XSTACK into FOUTBUF
+        tax                     ; (plain RAM) before anything is looked
+        beq     :++             ; up: a lookup may use the XSTACK
         ldy     #0
-:       cpy     FAC
-        beq     :+
-        lda     RIA_XSTACK
-        sta     (FAC+1),y
+:       lda     RIA_XSTACK
+        sta     FOUTBUF,y
         iny
-        bra     :-
-:       jmp     PUTNEW
+        dex
+        bne     :-
+:       lda     #<FOUTBUF
+        sta     INDEX
+        lda     #>FOUTBUF
+        sta     INDEX+1
+        pla
+        jsr     STRSPA          ; FAC: the new string, that long
+        ldx     #$80            ; (string.s: from plain RAM)
+        jsr     str_copy
+        jmp     PUTNEW
 clk_fmts:       .byte   0, "%T"
 clk_ft:         .byte   0, "%m-%d-%Y"
 clk_fd:         .byte   0
 
-; clk_num — the number of the digits at (INDEX),Y, up to clk_len: clk_acc
+; clk_num — the number of the digits at INDEX+Y (a 64 KB address,
+; string.s idx_rd), up to clk_len: clk_acc
 ; and A its low byte; Y past them. No digit, or past 65535 while it is
 ; multiplied by 10: Illegal function call (the digit added after that
 ; wraps, as GW-BASIC's GNUM16 adds it). X kept.
@@ -68,7 +78,7 @@ clk_num:
         stz     clk_acc+1
 @d:     cpy     clk_len
         bcs     @rts
-        lda     (INDEX),y
+        jsr     idx_rd
         sec
         sbc     #'0'
         cmp     #10
@@ -117,7 +127,7 @@ clk_iq: jmp     IQERR
 clk_dsep:
         cpy     clk_len
         bcs     clk_iq
-        lda     (INDEX),y
+        jsr     idx_rd
         iny
         cmp     #'/'
         beq     clk_rts
@@ -128,7 +138,7 @@ clk_rts:
 ; clk_tsep — a time's ":" or "." must come next (not at the end); Y past
 ; it.
 clk_tsep:
-        lda     (INDEX),y
+        jsr     idx_rd
         iny
         cmp     #':'
         beq     clk_rts

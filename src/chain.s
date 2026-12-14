@@ -141,7 +141,6 @@ CHAIN:
 .if DIALECT = 5
         jsr     var_relink
 .endif
-        jsr     GARBAG          ; the dropped variables' strings go
 @kept:  bit     chn_mode        ; the DEF table's letters single
         bmi     :+              ; precision again, but with MERGE
         ldx     #25             ; (OPTION BASE stays: it follows them)
@@ -505,9 +504,9 @@ chn_liftent:
 
 ; chn_lift1 — the string whose descriptor is at (DEST),Y (page ds_pg):
 ; a copy in string space if it lies in the program's text, below TXTEND
-; (o3_strcpy, string.s, which may collect garbage: it moves no entry,
-; but DEST must be looked up again after). A FIELD string's text is in
-; a record buffer, past TXTEND: it stays.
+; (o3_strcpy, string.s, which looks pages up and keeps DEST's value:
+; DEST must be looked up again after). A FIELD string's text is in a
+; record buffer, past TXTEND: it stays.
 chn_lift1:
         lda     (DEST),y        ; its length: 0, nothing to copy
         beq     @rts

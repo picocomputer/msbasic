@@ -3,7 +3,8 @@
 ; ----------------------------------------------------------------------------
 ; "FRE" FUNCTION: the bytes free, 0 to 65535, as GW-BASIC's FRE
 ; (BISTRS.ASM): a string argument collects the garbage first, a number
-; does not.
+; does not. (The collector is not there for now: FRE("") is Out of
+; memory, string.s GARBAG.)
 ; ----------------------------------------------------------------------------
 FRE:
         bit     VALTYP
@@ -166,7 +167,7 @@ FNC:
 ; PARM1 (BIPTRG.ASM 188-196). So no variable is made or changed by a
 ; call, and a call inside the formula hides this one's parameters, as
 ; in GW-BASIC. Every entry, from its push to its drop, is linked from
-; FNSTK, so GARBAG keeps and moves its string; each string argument is
+; FNSTK, so dsc_walk (string.s) sees its string; each string argument is
 ; the entry's own (a variable's is copied, a temporary taken over, as
 ; LET does: PUTSTR), so no other descriptor shares it. An error drops
 ; the entries with the stack (ERROR).
@@ -337,7 +338,7 @@ L31F3:
         pha
         lda     fn_a
         pha
-        lda     FNSTK           ; the link: GARBAG sees it from now on
+        lda     FNSTK           ; the link: dsc_walk sees it from now on
         pha
         tsx
         stx     FNSTK
@@ -402,7 +403,9 @@ L31F3:
         bpl     @unbind         ; parameter's or a variable's): a copy
         lda     FAC_LAST        ; in a temporary, so nothing else shares
         beq     @unbind         ; it (GW-BASIC's NOCPRS and STRCPY)
-        lda     (FAC_LAST-1)
+        tay
+        lda     FAC_LAST-1
+        jsr     dsc_get         ; (string.s) A: its length
         jsr     o3_strcpy
         jsr     PUTNEW
 @unbind:

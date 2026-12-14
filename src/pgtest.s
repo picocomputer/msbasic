@@ -22,6 +22,16 @@
 ;              page into a borrowed frame, as if the next page's frame
 ;              did not follow (under the identity map it always does);
 ;              f 0: as it is. With a sandbox, the frame comes from it.
+;   13,p       page p leaves its frame (written to basic.tmp), and the
+;              frame is filled with $EE: what reads it without a lookup
+;              sees $EE, and a lookup brings the page into the sandbox
+;              (which must be there). For the identity map's pages, such
+;              as string space's.
+;   14,p       page p back in the frame of its own number (the identity
+;              map), from basic.tmp: after 13, with or without 10.
+;   15,lo,hi   pgt_res = the length string.s STRLIT finds for the text at
+;              the 64 KB address hi*256+lo, to a 0 or a quote (it may
+;              cross a page); the temporary it makes is dropped.
 ; ----------------------------------------------------------------------------
 PGT:
         jsr     GETBYT
@@ -46,7 +56,7 @@ PGT:
 pgt_ops:
         .addr   pgt_box, pgt_r, pgt_w, pgt_vr, pgt_pin, pgt_borrow
         .addr   pgt_give, pgt_up, pgt_down, pgt_free, pgt_end, pgt_close
-        .addr   pgt_copy
+        .addr   pgt_copy, pgt_evict, pgt_home, pgt_lit
 
 pgt_box:
         ldx     pgt_lo
@@ -104,6 +114,38 @@ pgt_close:
 pgt_copy:
         sta     pgt_cross
         rts
+
+pgt_evict:
+        tax
+        lda     PG2FR,x
+        beq     @rts
+        pha
+        jsr     pg_drop           ; frame A, page X
+        pla
+        sta     @put+2
+        lda     #$EE
+        ldy     #0
+@put:   sta     $FF00,y           ; (the frame, set above)
+        iny
+        bne     @put
+@rts:   rts
+
+pgt_lit:
+        ldy     pgt_a+1
+        jsr     STRLIT
+        lda     FAC
+        sta     pgt_res
+        lda     FAC_LAST-1        ; the temporary, if it made one (its
+        ldy     FAC_LAST          ; text stays)
+        jmp     FRETMS
+
+pgt_home:
+        tax
+        lda     PG2FR,x
+        beq     :+
+        jsr     pg_drop           ; frame A, page X (X kept)
+:       txa
+        jmp     pg_load           ; frame A (its own number), page X
 
 ; Every frame of the sandbox gives up what it holds (pages written out
 ; when stale; lent frames back), then takes its own page back.

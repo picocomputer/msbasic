@@ -35,26 +35,30 @@ print_dispatch:
         bit VALTYP
         bpl @num                  ; type bit 7 set → string
         jsr FREFAC                ; A = length, INDEX = the bytes
+        jsr str_map               ; (string.s: in the 64 KB, pinned)
         ldy #0                    ; a string: no columns after it
         bra @item
 @num:   jsr FOUTV                 ; format number into string buffer
         jsr str_len               ; printed from FOUTBUF itself: no
-                                  ; string space (STROUT)
+        jsr str_ram               ; string space (STROUT)
         ; A number always gets a space after it, even when a comma
         ; follows (GW-BASIC 3.23: "ABCDEFGHI";123,"X" puts X at column
         ; 29, not 15), and the space counts in the fit check.
         ldy #1
 @item:  phy                       ; Y, for after the item
         jsr print_fit
-        jsr strprt_a
+        jsr strprt_m
         pla
-        beq :+
-        jsr OUTSP                 ; the number's space
+        bne :+
+        jsr str_unpin             ; a string: its pins go
+        bra :++
+:       jsr OUTSP                 ; the number's space
 :       jsr CHRGOT
         bra print_go
 
 ; ----------------------------------------------------------
-; print_fit — before PRINT outputs an item, the A bytes at INDEX and
+; print_fit — before PRINT outputs an item, the A bytes at INDEX (read
+; with str_byte: string.s str_map or str_ram has set them up) and
 ; then Y more columns, start a new line if the item will not fit on
 ; the rest of this one (GW-BASIC's check in PRINT, GIO86.ASM). Only
 ; whole items move: nothing is split, and an item longer than the line
@@ -76,7 +80,7 @@ print_fit:
 @byte:  cpy #$00                  ; self-modified: the length
 @pflen = * - 1
         beq @end
-        lda (INDEX),y
+        jsr str_byte
         iny
         cmp #CR
         bne :+
@@ -342,11 +346,29 @@ str_len:
         rts
 
 ; ----------------------------------------------------------
-; STRPRT — print BASIC string (descriptor in FAC).
+; STRPRT — print BASIC string (descriptor in FAC). Its text is in the
+; 64 KB, its pages pinned while it prints (string.s str_map): OUTDO may
+; look a page up (a random file's record buffer). An error on the way
+; (Break, a file's) unpins them in ERROR.
 ; ----------------------------------------------------------
 STRPRT:
         jsr FREFAC                ; A = length, INDEX = pointer
-strprt_a:                         ; print the A bytes at INDEX
+        jsr str_map
+        jsr strprt_m
+        jmp str_unpin
+; strprt_m — print the A bytes str_map or str_ram set up (str_byte).
+strprt_m:
+        tax
+        ldy #$00
+        inx
+:       dex
+        beq strprt_done
+        jsr str_byte
+        jsr OUTDO
+        iny
+        bra :-
+; strprt_a — print the A bytes at INDEX, in plain RAM (STROUT).
+strprt_a:
         tax
         ldy #$00
         inx

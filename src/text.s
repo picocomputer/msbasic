@@ -391,9 +391,10 @@ ln_put:
 ; bytes a part. mv_k: the part's size less 1; mv_cnt: the bytes left.
 ; ----------------------------------------------------------------------------
 
-; mv_up — BLTU2 in the 64 KB, for program text (NUMBERED_LINE): the
-; block from LOWTR up to HIGHTR (not included) is copied up, so that it
-; ends at HIGHDS (not included), from its top down; the two may overlap.
+; mv_up — a block moved up in the 64 KB, for program text
+; (NUMBERED_LINE): the block from LOWTR up to HIGHTR (not included) is
+; copied up, so that it ends at HIGHDS (not included), from its top
+; down; the two may overlap.
 ; At the end HIGHTR is LOWTR (the block's old start) and HIGHDS its new
 ; start, where LOWTR's byte went. A, X and Y changed.
 mv_up:
@@ -499,9 +500,9 @@ mv_less:
 :       rts
 
 ; mv_map — the part's source at the zero-page pointer X, read, pinned
-; (PIN1); its destination at the pointer Y, written (PIN2): their RAM
-; addresses patched into both loops (mv_up's, mv_down's). A, X and Y
-; changed.
+; (PIN1), or as it is with bit 7 of mv_ram (plain RAM); its destination
+; at the pointer Y, written (PIN2): their RAM addresses patched into
+; both loops (mv_up's, mv_down's). A, X and Y changed.
 mv_map:
         lda     0,x
         sta     mv_ul+1
@@ -512,16 +513,50 @@ mv_map:
         lda     1,y
         pha
         lda     1,x
+        bit     mv_ram
+        bmi     :+
         MAPR
-        sta     mv_ul+2
-        sta     mv_dl+2
         sta     PIN1
+:       sta     mv_ul+2
+        sta     mv_dl+2
         pla
         MAPW
         sta     mv_us+2
         sta     mv_ds+2
         sta     PIN2
         rts
+
+; mv_fill — mv_cnt bytes at DEST set to A, a part (one page) at a time;
+; DEST ends past them. A, X and Y changed.
+mv_fill:
+        sta     mv_fb+1
+mv_fpt: lda     mv_cnt
+        ora     mv_cnt+1
+        beq     mv_frts
+        lda     #$FF                    ; the part: to the end of DEST's
+        sta     mv_k                    ; page, or the bytes left
+        lda     DEST
+        eor     #$FF
+        jsr     mv_less
+        lda     DEST
+        sta     mv_fs+1
+        lda     DEST+1
+        MAPW
+        sta     mv_fs+2
+        ldy     #0
+mv_fb:  lda     #$FF                    ; (patched: the byte)
+mv_fs:  sta     $FFFF,y                 ; (patched: the place)
+        cpy     mv_k
+        iny
+        bcc     mv_fs
+        sec                             ; on by the part
+        lda     DEST
+        adc     mv_k
+        sta     DEST
+        bcc     mv_fpt
+        inc     DEST+1
+        bra     mv_fpt
+mv_frts:   rts
 
 ; fake_put — the fake end of program (GW-BASIC's ENDPRG, program.s) at
 ; FAKE_END in the 64 KB: ":", then a line's end and a zero link. Put

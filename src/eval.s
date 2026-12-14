@@ -695,8 +695,8 @@ L2D39:
 ; FLAG: entered with C=1, from every caller's cmp #'"' that matched (here,
 ; input.s's LINPUT/INPUT prompt, file.s): the string starts after it.
 STRTXT:
-        lda     TXTPTR
-        ldy     TXTPTR+1
+        lda     TXTPTR          ; its 64 KB address (STRLT2)
+        ldy     TXTPG
         adc     #$00
         bcc     L2D57
         iny
@@ -1463,18 +1463,20 @@ STRCMP:
         lda     #$FF
 L2E74:
         sta     FACSIGN
-        ldy     #$FF
-        inx
-STRCMP1:
-        iny
-        dex
+        stx     sc_n            ; the shorter's length: the bytes compared
+        lda     ARG_LAST-1      ; (string.s str_cmp: both strings are in
+        sta     sc_a            ; the 64 KB, and either may cross a page)
+        lda     ARG_LAST
+        sta     sc_a+1
+        lda     FAC+1
+        sta     sc_b
+        lda     FAC+2
+        sta     sc_b+1
+        jsr     str_cmp
         bne     L2E84
         ldx     FACSIGN
         bra     NUMCMP
 L2E84:
-        lda     (ARG_LAST-1),y
-        cmp     (FAC+1),y
-        beq     STRCMP1
         ldx     #$FF
         bcs     CMPDONE         ; (C=1 with X=$FF, as NUMCMP's cpx sets)
         ldx     #$01

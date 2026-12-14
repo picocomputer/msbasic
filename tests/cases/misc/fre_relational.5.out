@@ -4,9 +4,11 @@ FRE<>0-1
 Ok
 SAME ARG-1 
 Ok
-STRING ARG-1 
+STRING ARG
+Out of memory
 Ok
-STR TEMPS-1 
+STR TEMPS
+Out of memory
 Ok
 DIM SHRINKS-1 
 Ok

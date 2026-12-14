@@ -79,55 +79,6 @@ gtf_while:
         bra     gtf_add
 
 ; ----------------------------------------------------------------------------
-; MOVE BLOCK OF MEMORY UP: GARBAG's string move (string.s), in RAM.
-;
-; ON ENTRY:
-;    (HIGHDS) = DESTINATION END+1
-;    (LOWTR) = LOWEST ADDRESS OF SOURCE
-;    (HIGHTR) = HIGHEST SOURCE ADDRESS+1
-; ----------------------------------------------------------------------------
-BLTU2:
-        sec
-        lda     HIGHTR
-        sbc     LOWTR
-        sta     INDEX
-        tay
-        lda     HIGHTR+1
-        sbc     LOWTR+1
-        tax
-        inx
-        tya
-        beq     L22DD
-        lda     HIGHTR
-        sec
-        sbc     INDEX
-        sta     HIGHTR
-        bcs     L22C6
-        dec     HIGHTR+1
-        sec
-L22C6:
-        lda     HIGHDS
-        sbc     INDEX
-        sta     HIGHDS
-        bcs     L22D6
-        dec     HIGHDS+1
-        bcc     L22D6
-L22D2:
-        lda     (HIGHTR),y
-        sta     (HIGHDS),y
-L22D6:
-        dey
-        bne     L22D2
-        lda     (HIGHTR),y
-        sta     (HIGHDS),y
-L22DD:
-        dec     HIGHTR+1
-        dec     HIGHDS+1
-        dex
-        bne     L22D6
-        rts
-
-; ----------------------------------------------------------------------------
 ; CHECK IF ENOUGH ROOM LEFT ON STACK
 ; FOR "FOR", "GOSUB", OR EXPRESSION EVALUATION
 ; ----------------------------------------------------------------------------

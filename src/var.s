@@ -306,7 +306,7 @@ L2ED8:
         ; bit 7 in the second for a string or double one, and bit 6
         ; (always set in a letter) clear in the first for a double one,
         ; so it is never taken for a variable (an integer's bytes are a
-        ; double function's but for bit 6), and GARBAG passes it by.
+        ; double function's but for bit 6), and dsc_walk passes it by.
         ldy     #$00            ; Y=0: a suffix to step over
         cmp     #'!'
         beq     @single
@@ -815,7 +815,7 @@ var_new:        .res    1       ; a new simple variable's size
 .if DOUBLES && DIALECT = 4
 
 ; o3_vsize — A: a simple variable's first name byte; A = the size of its
-; entry, a double's 16 (MAKENEWVARIABLE, GARBAG). X, Y kept.
+; entry, a double's 16 (MAKENEWVARIABLE, dsc_walk). X, Y kept.
 o3_vsize:
         and     #$A0
         cmp     #VN_DBL
@@ -832,7 +832,7 @@ o3_vsize:
 ; entry (8 bytes, named 0, 0, which no name matches) filling the gap.
 ; Dialect 5: an entry that would cross a page starts the next; the gap
 ; left (3 bytes or more) has a key of 0 at +2, which the walks over the
-; entries pass by (region.s ent_at, string.s GARBAG). When the simple
+; entries pass by (region.s ent_at, string.s dsc_walk). When the simple
 ; variables have no room left (VAREND at ARYPG), the arrays move up a
 ; page (rg_grow: Out of memory if none is free). Out: LOWTR at the
 ; place, a RAM address (written), lowtr_pg its page; VAREND past it;

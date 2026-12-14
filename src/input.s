@@ -392,8 +392,8 @@ INSTART:
         clc
 L2B1D:
         sta     ENDCHR
-        lda     TXTPTR
-        ldy     TXTPTR+1
+        lda     TXTPTR              ; its 64 KB address (STRLT2)
+        ldy     TXTPG
         adc     #$00                ; C=1 from INSTART's CMP #$22: past
         bcc     L2B28               ; the quote; C=0 (CLC): not
         iny

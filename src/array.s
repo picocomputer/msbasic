@@ -510,8 +510,8 @@ L309A:
         sbc     ARYEND
         bcc     :+
         beq     :+
-        jsr     rg_room         ; (garbage collected: LOWTR looked up
-:       jsr     ary_zero        ; again below)
+        jsr     rg_room         ; (Out of memory when there are too few)
+:       jsr     ary_zero
         lda     ARYTAB          ; the first array, or the last one's
         cmp     STREND          ; size reaches it
         bne     :+

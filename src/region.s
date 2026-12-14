@@ -70,36 +70,18 @@ rg_init:
 
 ; ----------------------------------------------------------------------------
 ; rg_room — room for A pages more above the arrays (ARYEND), below the
-; strings (FRETOP's page). Too few: the garbage is collected and they
-; are counted again; still too few is Out of memory. GARBAG's walk
-; changes TEMP1 to FAC-1 (LOWTR, HIGHDS, HIGHTR among them), which are
-; kept round it, as the 6502 source's REASON (this routine's byte-wise
-; forerunner) kept them; but a RAM pointer from a lookup must be looked
-; up again after (GARBAG looks pages up). A, X and Y changed.
+; strings (FRETOP's page); too few is Out of memory (the garbage
+; collector is not there for now: string.s GARBAG). A changed.
 ; ----------------------------------------------------------------------------
 rg_room:
         sta     rg_need
-        jsr     @free
-        bcs     @rts
-        ldx     #FAC-TEMP1-1
-:       lda     TEMP1,x
-        pha
-        dex
-        bpl     :-
-        jsr     GARBAG
-        ldx     #<(TEMP1-FAC)
-:       pla
-        sta     FAC,x
-        inx
-        bmi     :-
-        jsr     @free
-        bcs     @rts
-        jmp     MEMERR
-@free:  lda     FRETOP+1        ; C=1: the pages free are enough
+        lda     FRETOP+1        ; the pages free
         sec
         sbc     ARYEND
         cmp     rg_need
-@rts:   rts
+        bcc     :+
+        rts
+:       jmp     MEMERR
 
 ; ----------------------------------------------------------------------------
 ; rg_grow — the simple variables need a page more (var.s vs_place): the
@@ -540,7 +522,7 @@ ary_end:
 
 ; ary_gap — the gap from STREND up to ap_s, where the next array goes
 ; (ary_place), zeroed: the walks over a string array's elements go on
-; to the next array (string.s GARBAG, chain.s chn_liftent), and read
+; to the next array (string.s dsc_walk, chain.s chn_liftent), and read
 ; the gap as empty strings. HIGHDS and ap_e changed; A, X and Y too.
 ary_gap:
         lda     STREND

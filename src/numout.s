@@ -38,9 +38,10 @@ NO_MB   = 3
 NO_BIG  = .max(16, (8*NO_MB + ((NO_WANT+39)*3322+999)/1000 + 7)/8)
 
 ; FOUTBUF: a number's text, PRINT's, STR$'s and LIST's (and HEX$'s and
-; OCT$'s, string.s); in the D builds LIST's single of 8 or 9 digits is
-; plain (.000...00123456789!). Plain RAM in the code. LIST reads it back
-; with CHRGET (no_check), as plain RAM (text.s txt_raw).
+; OCT$'s, string.s; and DATE$'s and TIME$'s text, clock.s); in the D
+; builds LIST's single of 8 or 9 digits is plain (.000...00123456789!).
+; Plain RAM in the code. LIST reads it back with CHRGET (no_check), as
+; plain RAM (text.s txt_raw).
 .if DOUBLES
 FOUTBUF:        .res    52
 .else

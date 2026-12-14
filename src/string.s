@@ -7,10 +7,16 @@
 STR:
         ldy     #$00
         jsr     FOUT1V
+; LD353 — the text at FOUTBUF, plain RAM, up to its 0, made a new string
+; (a copy, as FOUTBUF changes with the next number): STR$, HEX$, OCT$.
 LD353:
         lda     #<FOUTBUF
         ldy     #>FOUTBUF
-        bra     STRLIT
+        jsr     str_len         ; (print.s) INDEX: FOUTBUF; A: its length
+        jsr     STRSPA          ; FAC: the new string (INDEX kept)
+        ldx     #$80            ; from plain RAM
+        jsr     str_copy
+        jmp     PUTNEW
 
 ; ----------------------------------------------------------------------------
 ; GET SPACE AND MAKE DESCRIPTOR FOR STRING WHOSE
@@ -51,15 +57,39 @@ STRLIT:
 ; RETURN WITH DESCRIPTOR IN A TEMPORARY
 ; AND ADDRESS OF DESCRIPTOR IN FAC_LAST-1,FAC_LAST
 ; ----------------------------------------------------------------------------
+; The text is in the 64 KB: the program's (a constant, a DATA item), or
+; INBUF's or KBUF's (pages 0 and 1: an INPUT reply, a line read from a
+; file, a typed line's constant). Y,A is its 64 KB address, and STRNG2
+; its end's (a 64 KB address: POINT puts TXTPTR there). The scan reads
+; it in up to two pieces: its page, then the next from the place where
+; it runs off the first (sl_n), with the same Y (the second page's frame
+; less 1 in the operand's high byte).
 STRLT2:
         sta     STRNG1
         sty     STRNG1+1
         sta     FAC+1
         sty     FAC+2
+        sta     sl_ld+1
+        tya
+        MAPR
+        sta     sl_ld+2
+        lda     STRNG1          ; the place where it leaves its page:
+        eor     #$FF            ; 256 less its low byte (0: never, as Y
+        inc     a               ; is 0 only at the start)
+        sta     sl_n
         ldy     #$FF
 L3298:
         iny
-        lda     (STRNG1),y
+        cpy     sl_n
+        bne     sl_ld
+        tya
+        beq     sl_ld
+        lda     STRNG1+1        ; on in the next page
+        inc     a
+        MAPR
+        dec     a
+        sta     sl_ld+2
+sl_ld:    lda     $FFFF,y         ; (patched: the text's frame and place)
         beq     L32A9
         cmp     CHARAC
         beq     L32A5
@@ -89,27 +119,20 @@ L32B6:
 @trim:  tya
         beq     @trimd
         dey
-        lda     (STRNG1),y
+        ldx     #STRNG1
+        jsr     rd64
         cmp     #' '
         beq     @trim
         iny
 @trimd: sty     FAC
 @keep:
-        ; A string in a buffer is copied to string space, as the next line
-        ; read or number printed changes it: anything outside program
-        ; memory (TXTTAB to MEMTOP). Below it are zero page, INBUF and
-        ; KBUF (the next typed line replaces a typed line's text); above
-        ; it, in the image, FOUTBUF (STR$ builds its text there). In
-        ; program memory the string is in the program's text: kept there.
-        ldx     STRNG1
+        ; A string in INBUF or KBUF (pages 0 and 1) is copied to string
+        ; space, as the next line read or typed replaces it. In the
+        ; program's text it stays where it is.
         lda     STRNG1+1
-        cmp     #>TXTTAB                ; TXTTAB is on a page boundary
-        bcc     LD399
-        cpx     #<(MEMTOP+1)
-        sbc     #>(MEMTOP+1)
-        bcc     PUTNEW                  ; in program memory
-LD399:
-        tya
+        cmp     #2
+        bcs     PUTNEW
+        lda     FAC
         jsr     STRINI
         ldx     STRNG1
         ldy     STRNG1+1
@@ -154,9 +177,9 @@ PUTEMP:
 ; RETURN WITH (A) SAME,
 ;    AND Y,X = ADDRESS OF SPACE ALLOCATED
 ; ----------------------------------------------------------------------------
+; No room is the collector's (GARBAG), which is not there for now: Out
+; of memory. Only FRETOP and FRESPC change: nothing is looked up.
 GETSPA:
-        lsr     DATAFLG
-L32F1:
         pha
         eor     #$FF
         sec
@@ -166,8 +189,7 @@ L32F1:
         dey
 L32FC:
         cpy     ARYEND          ; strings go no lower than the arrays'
-        bcc     L3311           ; last page's end (region.s)
-L3306:
+        bcc     GARBAG          ; last page's end (region.s)
         sta     FRETOP
         sty     FRETOP+1
         sta     FRESPC
@@ -175,15 +197,6 @@ L3306:
         tax
         pla
         rts
-L3311:
-        ldx     #ERR_STRSPACE
-        lda     DATAFLG
-        bmi     JERR
-        jsr     GARBAG
-        lda     #$80
-        sta     DATAFLG
-        pla
-        bne     L32F1
 
 ; ----------------------------------------------------------------------------
 ; "HEX$" AND "OCT$" FUNCTIONS: the number in hexadecimal or octal, as an
@@ -212,36 +225,28 @@ OCT_FN:
         jmp     LD353
 
 ; ----------------------------------------------------------------------------
-; SHOVE ALL REFERENCED STRINGS AS HIGH AS POSSIBLE
-; IN MEMORY (AGAINST HIMEM), FREEING UP SPACE
-; BELOW STRING AREA DOWN TO ARYEND (the arrays' last page's end).
-; ----------------------------------------------------------------------------
-; String space is from FRETOP up to MEMSIZ; the record buffers lie below
-; the variables (region.s), so the collector never moves or frees a
-; FIELD string. The walk over the descriptors (FINDHIGHESTSTRING to
-; CHECK_BUMP) is file.s's rb_walk too, with gc_reloc set. It follows
-; the regions' rules (region.s): the simple variables to VAREND, past
-; dialect 5's gaps; each array by its size; a string array's elements
-; 4 apart. INDEX is a RAM pointer to the descriptors walked, gc_pg its
-; page (0: TEMPST in zero page; 1: FN entries on the stack: those are
-; read as they are, paging.s pg_vr); a step onto a new page looks it
-; up. FNCNAM: the highest string's descriptor so far, a 64 KB address,
-; Z52 its offset there.
+; THE GARBAGE COLLECTOR: not there for now (the paged working memory
+; leaves it out until it is written for the 64 KB). Where it would run,
+; a string that does not fit, FRE(""), it is Out of memory.
 ; ----------------------------------------------------------------------------
 GARBAG:
-        ldx     #<MEMSIZ
-        lda     #>MEMSIZ
-FINDHIGHESTSTRING:
-        stx     FRETOP
-        sta     FRETOP+1
+        jmp     MEMERR
+
+; ----------------------------------------------------------------------------
+; dsc_walk — every string descriptor in turn, for file.s's record buffers
+; (rb_walk): each one whose length is not 0 goes to rb_desc, which fixes
+; it up and goes on with CHECK_BUMP. It was the collector's walk. It
+; follows the regions' rules (region.s): the temporaries, the FN entries
+; on the stack, the simple variables to VAREND, past dialect 5's gaps;
+; each array by its size; a string array's elements 4 apart. INDEX is a
+; RAM pointer to the descriptors walked, gc_pg its page (0: TEMPST in
+; zero page; 1: FN entries on the stack: those are read as they are,
+; paging.s pg_vr); a step onto a new page looks it up.
+; ----------------------------------------------------------------------------
+dsc_walk:
         ldy     #$03            ; descriptors 3 apart: the temporaries
         sty     DSCLEN          ; and FN entries come first
-        ldy     #$00
-        sty     FNCNAM+1
-        sty     FNCNAM    ; GC bugfix!
-        sty     LOWTR           ; LOWTR: the highest string's text so
-        lda     ARYEND          ; far; none is below ARYEND's start
-        sta     LOWTR+1
+        ldy     #$00            ; (Y: 0 at each descriptor, CHECK_BUMP's)
         lda     #TEMPST
         ldx     #0
         jsr     gc_set
@@ -353,7 +358,7 @@ L336B:
         bne     L3376
         cmp     STREND
         bne     L3376
-        jmp     MOVE_HIGHEST_STRING_TO_TOP
+        rts
 L3376:
         jsr     gc_set          ; INDEX at the array
 .if DIALECT = 5
@@ -454,7 +459,8 @@ CHECK_SIMPLE_VARIABLE:
 .endif
 
 ; ----------------------------------------------------------------------------
-; IF STRING IS NOT EMPTY, CHECK IF IT IS HIGHEST
+; A DESCRIPTOR AT (INDEX),Y: not empty, to rb_desc (file.s), with A its
+; text's page, X its low byte and Y at the page byte.
 ; ----------------------------------------------------------------------------
 CHECK_VARIABLE:
         lda     (INDEX),y
@@ -464,35 +470,13 @@ CHECK_VARIABLE:
         tax
         iny
         lda     (INDEX),y
-        bit     gc_reloc                ; file.s: record buffers moved or
-        jmi     rb_desc                 ; closed: this one fixed up
-        cmp     FRETOP+1
-        bcc     L33D5
-        bne     CHECK_BUMP
-        cpx     FRETOP
-        bcs     CHECK_BUMP
-L33D5:
-        cmp     LOWTR+1
-        bcc     CHECK_BUMP
-        bne     L33DF
-        cpx     LOWTR
-        bcc     CHECK_BUMP
-L33DF:
-        stx     LOWTR
-        sta     LOWTR+1
-        lda     INDEX           ; FNCNAM: the descriptor's place, 64 KB
-        sta     FNCNAM
-        lda     gc_pg
-        sta     FNCNAM+1
-        dey                     ; Z52: the descriptor's offset at INDEX
-        dey                     ; (Y is 2 past it)
-        sty     Z52
+        jmp     rb_desc
 
 ; ----------------------------------------------------------------------------
 ; ADD (DSCLEN) TO PNTR IN INDEX, onto the next page as need be
 ; RETURN WITH Y=0, PNTR'S PLACE IN X (gc_pg), A (low)
-; FLAG: and Z=1 (the ldy), so every "jsr CHECK_...; beq loop" in GARBAG
-; is a jump.
+; FLAG: and Z=1 (the ldy), so every "jsr CHECK_...; beq loop" in
+; dsc_walk is a jump.
 ; ----------------------------------------------------------------------------
 CHECK_BUMP:
         lda     DSCLEN
@@ -509,41 +493,6 @@ L33FA:
         ldx     gc_pg
         ldy     #$00
         rts
-
-; ----------------------------------------------------------------------------
-; FOUND HIGHEST NON-EMPTY STRING, SO MOVE IT
-; TO TOP AND GO BACK FOR ANOTHER
-; ----------------------------------------------------------------------------
-MOVE_HIGHEST_STRING_TO_TOP:
-        lda     FNCNAM+1    ; GC bugfix
-        ora     FNCNAM
-        beq     L33FA
-        lda     FNCNAM+1        ; its descriptor, looked up (written)
-        jsr     pg_vw
-        sta     FNCNAM+1
-        ldy     Z52
-        clc
-        lda     (FNCNAM),y
-        adc     LOWTR
-        sta     HIGHTR
-        lda     LOWTR+1
-        adc     #$00
-        sta     HIGHTR+1
-        lda     FRETOP
-        ldx     FRETOP+1
-        sta     HIGHDS
-        stx     HIGHDS+1
-        jsr     BLTU2
-        ldy     Z52
-        iny
-        lda     HIGHDS
-        sta     (FNCNAM),y
-        tax
-        inc     HIGHDS+1
-        lda     HIGHDS+1
-        iny
-        sta     (FNCNAM),y
-        jmp     FINDHIGHESTSTRING
 
 ; ----------------------------------------------------------------------------
 ; CONCATENATE TWO STRINGS
@@ -564,13 +513,17 @@ CAT:
         jsr     CHRGOT
         jsr     FRM_ELEMENT_GOT
         jsr     CHKSTR
+        lda     FAC_LAST-1      ; the two lengths, from their
+        ldy     FAC_LAST        ; descriptors
+        jsr     dsc_get
+        sta     ss_len
         pla
         sta     STRNG1
-        pla
-        sta     STRNG1+1
-        lda     (STRNG1)
+        ply
+        sty     STRNG1+1
+        jsr     dsc_get
         clc
-        adc     (FAC_LAST-1)
+        adc     ss_len
         ldx     #ERR_STRLONG
         bcs     o3_caterr
 L3454:
@@ -607,41 +560,267 @@ o3_strcpy:
 ; AND MOVE DESCRIBED STRING TO (FRESPC)
 ; ----------------------------------------------------------------------------
 MOVINS:
-        lda     (STRNG1)
-        pha
-        ldy     #$01
-        lda     (STRNG1),y
-        tax
-        iny
-        lda     (STRNG1),y
-        tay
-        pla
+        lda     STRNG1
+        ldy     STRNG1+1
+        jsr     dsc_get
 
 ; ----------------------------------------------------------------------------
 ; MOVE STRING AT (Y,X) WITH LENGTH (A)
 ; TO DESTINATION WHOSE ADDRESS IS IN FRESPC,FRESPC+1
 ; ----------------------------------------------------------------------------
+; MOVSTR1 — the same for the string at INDEX. str_copy — MOVSTR1 with X
+; = $80 for a source in plain RAM (FOUTBUF), not in the 64 KB. The
+; source and the destination are 64 KB addresses, and either may cross
+; a page: the copy goes forward a part at a time (text.s mv_down).
+; INDEX and DEST are kept; X and Y changed.
 MOVSTR:
         stx     INDEX
         sty     INDEX+1
 MOVSTR1:
-        tay
-        beq     L3490
+        ldx     #0
+str_copy:
+        stx     mv_ram
         pha
-L3487:
-        dey
-        lda     (INDEX),y
-        sta     (FRESPC),y
-        tya
-        bne     L3487
+        sta     mv_cnt
+        stz     mv_cnt+1
+        lda     INDEX+1
+        pha
+        lda     INDEX
+        pha
+        lda     DEST+1
+        pha
+        lda     DEST
+        pha
+        lda     FRESPC
+        sta     DEST
+        lda     FRESPC+1
+        sta     DEST+1
+        jsr     mv_down
+        stz     mv_ram
         pla
-L3490:
+        sta     DEST
+        pla
+        sta     DEST+1
+        pla
+        sta     INDEX
+        pla
+        sta     INDEX+1
+        pla
         clc
         adc     FRESPC
         sta     FRESPC
         bcc     L3499
         inc     FRESPC+1
 L3499:
+        rts
+
+; ----------------------------------------------------------------------------
+; STRING TEXT IN THE 64 KB
+;
+; A string's text is in the 64 KB (paging.s): the program's text, a
+; record buffer, or string space; one may cross a page. A descriptor
+; is in the 64 KB too (a variable's, an array element's), or in RAM: a
+; temporary in zero page (TEMPST), an FN entry's on the stack; its
+; address's high byte is then 0 or 1, never a text page's: text is
+; never in INBUF or KBUF (pages 0 and 1: STRLT2 copies what is there).
+; ----------------------------------------------------------------------------
+
+; dsc_get — the descriptor at Y,A (A low): A = the length, X and Y = the
+; text's address (low, high). The flags mean nothing.
+dsc_get:
+        cpy     #2
+        bcc     @ram            ; zero page or the stack, as it is
+        pha
+        tya
+        MAPR
+        tay
+        pla
+@ram:   sta     @ld+1
+        sty     @ld+2
+        ldy     #2
+@ld:    lda     $FFFF,y         ; (patched: the descriptor)
+        pha
+        dey
+        bpl     @ld
+        pla
+        plx
+        ply
+        rts
+
+; rd64 — A = the byte at the 64 KB address in the zero-page pointer X,
+; plus Y. X and Y kept; N and Z from A.
+rd64:
+        tya
+        clc
+        adc     0,x
+        sta     @ld+1
+        lda     1,x
+        adc     #0
+        phx
+        MAPR
+        plx
+        sta     @ld+2
+@ld:    lda     $FFFF           ; (patched: the byte)
+        rts
+
+; wr64 — A to the 64 KB address in the zero-page pointer X, plus Y. A, X
+; and Y kept.
+wr64:
+        pha
+        tya
+        clc
+        adc     0,x
+        sta     @st+1
+        lda     1,x
+        adc     #0
+        phx
+        MAPW
+        plx
+        sta     @st+2
+        pla
+@st:    sta     $FFFF           ; (patched: the byte)
+        rts
+
+; idx_rd — A = the byte at INDEX (a 64 KB address) plus Y. X and Y kept;
+; N and Z from A.
+idx_rd:
+        phx
+        ldx     #INDEX
+        jsr     rd64
+        plx
+        ora     #0
+        rts
+
+; str_map — the A bytes at INDEX (a 64 KB address), to be read byte Y
+; at a time by str_byte, which may also go back: both its pages looked
+; up, and pinned (PIN1, PIN2) till str_unpin. A, X and Y kept.
+; str_ram — the same for A bytes at INDEX in plain RAM (FOUTBUF), with
+; no lookup and no pin. A, X and Y kept.
+str_map:
+        phx
+        phy
+        pha
+        stz     PIN2
+        ldy     #$FF            ; sb_n: no second page
+        sty     sb_n
+        tay
+        beq     @done           ; none: no page to look up
+        lda     INDEX
+        sta     sb_1+1
+        sta     sb_2+1
+        lda     INDEX+1
+        MAPR
+        sta     sb_1+2
+        sta     PIN1
+        tya                     ; a second page: the low byte and the
+        clc                     ; length pass 256
+        adc     INDEX
+        bcc     @done
+        beq     @done
+        lda     INDEX           ; it starts at Y = 256 less the low byte
+        eor     #$FF
+        inc     a
+        sta     sb_n
+        lda     INDEX+1
+        inc     a
+        MAPR
+        sta     PIN2
+        dec     a
+        sta     sb_2+2          ; its frame less 1: the same Y goes on
+@done:  pla
+        ply
+        plx
+        rts
+str_ram:
+        pha
+        lda     INDEX
+        sta     sb_1+1
+        lda     INDEX+1
+        sta     sb_1+2
+        lda     #$FF
+        sta     sb_n
+        pla
+        rts
+
+; str_byte — A = byte Y of the string str_map or str_ram set up. X and Y
+; kept; N and Z from A.
+str_byte:
+        cpy     sb_n
+        bcs     sb_2
+sb_1:   lda     $FFFF,y         ; (patched: the first page)
+        rts
+sb_2:   lda     $FFFF,y         ; (patched: the second, its frame less 1)
+        rts
+
+; str_unpin — str_map's pins go. A, X and Y kept.
+str_unpin:
+        stz     PIN1
+        stz     PIN2
+        rts
+
+; str_cmp — compare the sc_n bytes (0 to 255) at the 64 KB addresses sc_a
+; and sc_b, a part at a time: each part in one page of each, both looked
+; up, pinned (PIN1, PIN2) while the other is. Out: Z=1 when they are the
+; same; else C=1 when sc_a's byte is the larger. sc_a, sc_b, sc_n and the
+; pins changed; A, X and Y changed.
+str_cmp:
+@part:  lda     sc_n
+        jeq     @same
+        dec     a               ; sc_k: the part less 1, the least of the
+        sta     sc_k            ; bytes left and each to its page's end
+        lda     sc_a
+        eor     #$FF
+        cmp     sc_k
+        bcs     :+
+        sta     sc_k
+:       lda     sc_b
+        eor     #$FF
+        cmp     sc_k
+        bcs     :+
+        sta     sc_k
+:       lda     sc_a
+        sta     @la+1
+        lda     sc_a+1
+        MAPR
+        sta     @la+2
+        sta     PIN1
+        lda     sc_b
+        sta     @lb+1
+        lda     sc_b+1
+        MAPR
+        sta     @lb+2
+        sta     PIN2
+        ldy     #0
+@la:    lda     $FFFF,y         ; (patched: sc_a's place)
+@lb:    cmp     $FFFF,y         ; (patched: sc_b's place)
+        bne     @diff
+        cpy     sc_k
+        iny
+        bcc     @la
+        tya                     ; on by the part (Y: its size)
+        clc
+        adc     sc_a
+        sta     sc_a
+        bcc     :+
+        inc     sc_a+1
+:       tya
+        clc
+        adc     sc_b
+        sta     sc_b
+        bcc     :+
+        inc     sc_b+1
+:       sty     sc_k
+        lda     sc_n
+        sec
+        sbc     sc_k
+        sta     sc_n
+        jmp     @part
+@diff:  stz     PIN1            ; (STZ keeps the flags)
+        stz     PIN2
+        rts
+@same:  stz     PIN1
+        stz     PIN2
+        lda     #0              ; Z=1
         rts
 
 ; ----------------------------------------------------------------------------
@@ -672,15 +851,9 @@ FRETMP:
         sty     INDEX+1
         jsr     FRETMS          ; FLAG: Z=1 when it freed the descriptor
         php
-        lda     (INDEX)
-        pha
-        ldy     #$01
-        lda     (INDEX),y
-        tax
-        iny
-        lda     (INDEX),y
-        tay
-        pla
+        lda     INDEX
+        ldy     INDEX+1
+        jsr     dsc_get         ; A: the length, Y,X: the text
         plp
         bne     L34CD
         cpy     FRETOP+1
@@ -730,11 +903,11 @@ CHRSTR:
 ; ----------------------------------------------------------------------------
 LEFTSTR:
         jsr     SUBSTRING_SETUP
-        cmp     (DSCPTR),y
+        cmp     ss_len
         tya
 SUBSTRING1:                     ; FLAG: C=0 when the count is less than
         bcc     L3503           ; the length (LEFTSTR's cmp, RIGHTSTR's sbc)
-        lda     (DSCPTR),y
+        lda     ss_len
         tax
         tya
 L3503:
@@ -765,7 +938,7 @@ L351C:
 RIGHTSTR:
         jsr     SUBSTRING_SETUP
         clc
-        sbc     (DSCPTR),y
+        sbc     ss_len
         eor     #$FF
         bra     SUBSTRING1
 
@@ -787,7 +960,7 @@ L353F:
         pha
         clc
         ldx     #$00
-        sbc     (DSCPTR),y
+        sbc     ss_len
         bcs     SUBSTRING2
         eor     #$FF
         cmp     FAC_LAST
@@ -800,6 +973,8 @@ L353F:
 ; REQUIRE ")"; POP RETURN ADRS, GET DESCRIPTOR
 ; ADDRESS, GET 1ST PARAMETER OF COMMAND
 ; ----------------------------------------------------------------------------
+; The string's length goes to ss_len (its descriptor may be in the 64
+; KB). Out: X and A the number, Y = 0.
 SUBSTRING_SETUP:
         jsr     CHKCLS
         ply
@@ -815,6 +990,12 @@ SUBSTRING_SETUP:
         lda     Z52
         pha
         phy
+        phx
+        lda     DSCPTR
+        ldy     DSCPTR+1
+        jsr     dsc_get
+        sta     ss_len
+        plx
         ldy     #$00
         txa                     ; FLAG: Z for 0 (MID$'s beq GOIQ)
         rts
@@ -842,7 +1023,8 @@ GETSTR:
 ASC:
         jsr     GETSTR
         beq     GOIQ
-        lda     (INDEX)
+        ldy     #0
+        jsr     idx_rd
         tay
         jmp     SNGFLT
 ; ----------------------------------------------------------------------------
@@ -885,49 +1067,62 @@ L35AC:
         ldy     TXTPG
         stx     STRNG2
         sty     STRNG2+1
-        clc                     ; DEST: the byte after the string
-        adc     INDEX
+        clc                     ; DEST: the byte after the string (a 64
+        adc     INDEX           ; KB address)
         sta     DEST
         ldx     INDEX+1
         bcc     L35C4
         inx
 L35C4:
         stx     DEST+1
-        lda     INDEX           ; TXTPTR at the string (a 64 KB
-        ldy     INDEX+1         ; address)
-        jsr     txt_set
-        lda     (DEST)
-        sta     val_byte        ; kept where ERROR can put it back
+        ldx     #DEST           ; it is 0 while FIN reads, and kept
+        ldy     #0              ; where ERROR can put it back
+        jsr     rd64
+        sta     val_byte
         lda     #$00
-        sta     (DEST)
+        jsr     wr64
         lda     DEST
         sta     val_end
         lda     DEST+1
         sta     val_end+1
+        lda     INDEX           ; TXTPTR at the string (a 64 KB
+        ldy     INDEX+1         ; address)
+        jsr     txt_set
         jsr     CHRGOT
         ldx     #FM_VAL|FM_DBL  ; a double in the D builds, unless it has
         jsr     FIN             ; a "!" (GW-BASIC 3.23's VAL)
-        lda     val_byte
-        sta     (val_end)
-        stz     val_end+1
+        jsr     val_back
         lda     STRNG2          ; TXTPTR back
         ldy     STRNG2+1
         jmp     txt_set
 
+; val_back — the byte VAL zeroed put back, if one is (val_end, a 64 KB
+; address; its high byte is 0 when none is): VAL, and ERROR when FIN
+; failed. A and Y changed; X kept.
+val_back:
+        lda     val_end+1
+        beq     @rts
+        phx
+        lda     val_byte
+        ldx     #val_end
+        ldy     #0
+        jsr     wr64
+        stz     val_end+1
+        plx
+@rts:   rts
+
 ; ----------------------------------------------------------------------------
 ; COPY STRNG2 INTO TXTPTR: after STRLIT or STRLT2 (STRTXT, INPUT's and
 ; READ's INSTART) read a string in the text from TXTPTR, STRNG2 is the
-; RAM address of its end; on TXTPTR's page, or, past its end, on the
-; next one (chr_page). X and Y kept.
+; 64 KB address of its end (text.s txt_set). X and Y kept.
 ; ----------------------------------------------------------------------------
 POINT:
+        phy
         lda     STRNG2
-        sta     TXTPTR
-        lda     STRNG2+1
-        cmp     TXTPTR+1
-        beq     :+
-        jmp     chr_page
-:       rts
+        ldy     STRNG2+1
+        jsr     txt_set
+        ply
+        rts
 
 ; ----------------------------------------------------------------------------
 ; "SPACE$" FUNCTION: SPACE$(I), I spaces, 0 <= I <= 255 (Altair 4.0
@@ -960,7 +1155,8 @@ STRING_FN:
         bra     @make
 @str:   jsr     GETSTR          ; as ASC
         jeq     IQERR
-        lda     (INDEX)
+        ldy     #0
+        jsr     idx_rd
         tax
 @make:  pla
 
@@ -969,13 +1165,25 @@ STRING_FN:
 str_fill:
         phx
         jsr     STRSPA
+        sta     mv_cnt
+        stz     mv_cnt+1
+        lda     DEST+1          ; DEST kept, as it was before the fill
+        pha                     ; needed it
+        lda     DEST
+        pha
+        lda     FAC+1           ; DEST: the new string (a 64 KB address,
+        sta     DEST            ; which may cross a page)
+        lda     FAC+2
+        sta     DEST+1
+        tsx
+        lda     $0103,x         ; the character
+        jsr     mv_fill         ; (text.s)
         pla
-        ldy     FAC
-        beq     @done
-:       dey
-        sta     (FAC+1),y
-        bne     :-
-@done:  jmp     PUTNEW
+        sta     DEST
+        pla
+        sta     DEST+1
+        pla
+        jmp     PUTNEW
 
 ; fout_base — the 16 bits in FAC_LAST-1 (high) and FAC_LAST (low) as
 ; digits of Y bits each (4 hexadecimal, 3 octal), upper case, with no
@@ -1087,26 +1295,27 @@ INSTR_FN:
         cmp     DEST
         beq     :+
         bcs     @zero
-:       tya
-        tax
+:       sty     in_p            ; X$ from Y, and Y$: the same? (both
+        tya                     ; 64 KB addresses, str_cmp)
         clc
         adc     INDEX
-        sta     STRNG1
+        sta     sc_a
         lda     INDEX+1
         adc     #0
-        sta     STRNG1+1
-        ldy     #0
-:       lda     (STRNG1),y
-        cmp     (STRNG2),y
+        sta     sc_a+1
+        lda     STRNG2
+        sta     sc_b
+        lda     STRNG2+1
+        sta     sc_b+1
+        lda     DEST+1
+        sta     sc_n
+        jsr     str_cmp
         bne     @next
-        iny
-        cpy     DEST+1
-        bne     :-
+        ldx     in_p
         inx                     ; found: the position from 1
 @retx:  txa
         bra     @ret
-@next:  txa
-        tay
+@next:  ldy     in_p
         iny
         bra     @try
 @zero:  lda     #0
@@ -1215,12 +1424,13 @@ MIDSTMT:
         lda     (STRNG1),y
         adc     #0
         sta     STRNG2+1
-        ldy     #0
-        ldx     DEST
+        lda     DEST
         beq     @done
-:       lda     (INDEX),y       ; forward, a byte at a time, as GW-BASIC
-        sta     (STRNG2),y      ; (MID$(A$,2)=A$ repeats A$'s first)
-        iny
-        dex
-        bne     :-
+        sta     mv_cnt          ; forward from Y$'s start (INDEX), a
+        stz     mv_cnt+1        ; byte at a time, as GW-BASIC (MID$(A$,2)
+        lda     STRNG2          ; =A$ repeats A$'s first): text.s mv_down
+        sta     DEST            ; copies a part's bytes forward, its parts
+        lda     STRNG2+1        ; in order
+        sta     DEST+1
+        jmp     mv_down
 @done:  rts
