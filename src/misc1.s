@@ -307,13 +307,23 @@ L2963:
         sta     ps_old,y
         pla
         sta     (INDEX),y
+        sta     ps_new,y
         iny
         cpy     #3
         bne     :-
-        lda     FORPNT                  ; the new string's header names
-        ldy     FORPNT+1                ; the variable (gc.s)
-        jsr     bp_set
-        lda     ps_old                  ; then the old value dies
+        lda     ps_new                  ; the new string's header names
+        beq     :+                      ; the variable (gc.s), when it is
+        ldy     ps_new+2                ; in string space
+        cpy     sp_lo
+        bcc     :+
+        lda     FORPNT
+        sta     bp_dl
+        lda     FORPNT+1
+        jsr     bp_code
+        sta     bp_h
+        ldx     ps_new+1
+        jsr     sp_whd
+:       lda     ps_old                  ; then the old value dies
         ldx     ps_old+1
         ldy     ps_old+2
         jmp     sp_free

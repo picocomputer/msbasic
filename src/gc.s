@@ -525,26 +525,46 @@ sf_slide:
         jsr     tmp_bp
         lda     sf_p
         jsr     pg_w
-        sta     sf_src+2
-        sta     sf_dst+2
+        sta     sf_s0+2
+        sta     sf_s1+2
+        sta     sf_s2+2
+        sta     sf_d0+2
+        sta     sf_d1+2
+        sta     sf_d2+2
         ldx     sf_f            ; the source's base: F less 1 (from the
         dex                     ; frame less one when F is 0)
-        stx     sf_src+1
+        stx     sf_s0+1
+        stx     sf_s1+1
+        stx     sf_s2+1
         cpx     #$FF
         bne     :+
-        dec     sf_src+2
+        dec     sf_s0+2
+        dec     sf_s1+2
+        dec     sf_s2+2
 :       lda     sf_f            ; the destination's: F + s less 1
         sec
         adc     sf_l
-        sta     sf_dst+1
-        lda     sf_o            ; the count, o less F: 1 up
-        sec
+        sta     sf_d0+1
+        sta     sf_d1+1
+        sta     sf_d2+1
+        lda     sf_o            ; the count, o less F: 1 up, two bytes
+        sec                     ; a turn (an odd one first)
         sbc     sf_f
         tay
-sf_src: lda     $FFFF,y
-sf_dst: sta     $FFFF,y
+        lsr     a
+        bcc     sf_s1
+sf_s0:  lda     $FFFF,y
+sf_d0:  sta     $FFFF,y
         dey
-        bne     sf_src
+        beq     sf_moved
+sf_s1:  lda     $FFFF,y
+sf_d1:  sta     $FFFF,y
+        dey
+sf_s2:  lda     $FFFF,y
+sf_d2:  sta     $FFFF,y
+        dey
+        bne     sf_s1
+sf_moved:
         lda     sf_f            ; the strings now from F + s to o + s
         sec
         adc     sf_l
@@ -1150,8 +1170,9 @@ mg_p:           .res 1
 mg_q:           .res 1
 ; Callers' own: string.s FRESTK's temporary (fr_late frees it), INSTR's
 ; and STRCMP's first string's descriptor, PUTSTR's and FIELD's old value
-; (misc1.s, file.s), SWAP's second (var.s).
+; (misc1.s, file.s) and PUTSTR's new one, SWAP's second (var.s).
 fr_dsc:         .res 2
 in_x:           .res 2
 ps_old:         .res 3
+ps_new:         .res 3
 sw_b:           .res 2
