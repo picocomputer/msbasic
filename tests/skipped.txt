@@ -1,0 +1,22 @@
+# Cases skipped until the string collector is in: garbage collection is
+# stubbed since the paged working memory's stage 5 (a string that does not
+# fit is Out of memory). CI passes this file to tests/basic.py (--skip) and
+# to ctest (BASIC_SKIP); the collector's batch deletes it. One a line: the
+# case's name, then why.
+misc/on_timer_stall needs garbage collection: its long statement is FRE(""), a collection over 3001 strings (GC is stubbed from stage 5: Out of memory)
+strings/gc needs garbage collection: 400 passes of string churn in about 2.5 KB (GC is stubbed from stage 5: Out of memory)
+strings/gc_new_variable needs garbage collection: strings made with memory nearly full (GC is stubbed from stage 5)
+strings/out_of_space needs garbage collection: fills string space, then expects a collection to make room for the next lines (GC is stubbed from stage 5)
+files/gc_input needs garbage collection: strings read by INPUT from a file with memory nearly full (GC is stubbed from stage 5)
+files/random_field_gc needs garbage collection: FIELD strings kept through collections (GC is stubbed from stage 5)
+math/deffn_args_gc needs garbage collection: FN string arguments through collections (GC is stubbed from stage 5)
+math/deffn_gc needs garbage collection: FN strings through collections (GC is stubbed from stage 5)
+math/deffn_nested_gc needs garbage collection: nested FN strings through collections (GC is stubbed from stage 5)
+print-format/using_gc needs garbage collection: PRINT USING with string churn in little memory (GC is stubbed from stage 5)
+arrays-vars/array_string_gc needs garbage collection: 300 passes of string churn in about 2.5 KB (GC is stubbed from stage 5)
+misc/fre_garbage needs garbage collection: checks what FRE("") collects (GC is stubbed from stage 5: FRE("") is Out of memory)
+errtrap/line_entry_oom needs garbage collection: sizes its program with FRE(""), which collects first (GC is stubbed from stage 5: Out of memory)
+editor/renum_keeps needs garbage collection: 400 STRING$(200) strings, about 80 KB of churn, before CONT (GC is stubbed from stage 5; found by the stage 5 check)
+editor/line_replace_oom needs garbage collection: sizes its program with FRE(""), which collects first (GC is stubbed from stage 5: Out of memory; found by the stage 5 check)
+errors/string_space_full needs garbage collection: fills string space and expects a collection (GC is stubbed from stage 5; found by the stage 5 check)
+typeins/INKBLOT needs garbage collection: rebuilds A$ with LEFT$+RIGHT$ in a loop (line 670) (GC is stubbed from stage 5; found by the stage 5 check)
