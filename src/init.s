@@ -29,6 +29,7 @@ COLD_START:
         bpl :-
         stz TXTPG                 ; its cursor in page 0 (INBUF1's,
                                   ; frame $02: chrget.s), as TXTPTR+1 says
+        stz SCN                   ; a scan's low byte: always 0 (ram.s)
 
         ; The clock's frames (paging.s): from FRAMES up to the image
         ; while INIT runs; init_done adds INIT's pages. (swap_open, from

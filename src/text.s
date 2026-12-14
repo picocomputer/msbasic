@@ -40,10 +40,17 @@
 chr_page:
         bit     txt_raw
         bmi     @raw
-        phx
+        phy
         inc     TXTPG
-        lda     TXTPG
-        bra     txt_map
+        ldy     TXTPG
+        lda     PG2FR,y         ; (txt_pg's lookup, by Y)
+        bne     :+
+        jsr     txt_miss
+:       sta     PGUSED,y
+        sta     TXTPTR+1
+        sta     PIN0
+        ply
+        rts
 @raw:   inc     TXTPTR+1
         rts
 
@@ -63,19 +70,32 @@ txt_prev:
         rts
 
 ; txt_set — TXTPTR = the 64 KB text address A (low), Y (page). Quick when
-; it is on TXTPG's page already. A changed; X and Y kept.
+; it is on TXTPG's page already. A changed; X and Y kept (the flags
+; differ by the way taken: no caller reads them). The TXT_SET macro
+; (macros.s) is the same inline, for the busiest places.
+; txt_pg — the same when page Y is not TXTPG's (TXTPTR's low byte set):
+; TXTPG = Y, TXTPTR+1 = its frame, pinned (MAPR's lookup, by Y).
 txt_set:
         sta     TXTPTR
         cpy     TXTPG
-        bne     :+
+        bne     txt_pg
         rts
-:       phx
+txt_pg:
         sty     TXTPG
-        tya
-txt_map:                                ; (X pushed) TXTPTR+1 = page A's
-        MAPR                            ; frame, pinned
+        lda     PG2FR,y
+        bne     :+
+        jsr     txt_miss
+:       sta     PGUSED,y
         sta     TXTPTR+1
         sta     PIN0
+        rts
+; txt_miss — pg_miss for page Y (txt_pg, chr_page). A = the frame; X and
+; Y kept.
+txt_miss:
+        phx
+        tya
+        tax
+        jsr     pg_miss                 ; (Y kept)
         plx
         rts
 
@@ -129,7 +149,6 @@ fn_pk:
 ; scn_txt — a scan from the cursor: SCN at its page, Y at its place. A
 ; changed; X kept.
 scn_txt:
-        stz     SCN
         lda     TXTPTR+1
         sta     SCN+1
         lda     TXTPG
@@ -148,7 +167,6 @@ scn_at:
         MAPR
 scn_set:
         sta     SCN+1
-        stz     SCN
         rts
 
 ; scn_next — Y has run off SCN's page (SCN_INY): SCN at the next one, to
@@ -172,19 +190,21 @@ scn_nset:
         pla
         rts
 
-; scn_skip — cn_skip in a scan: Y past the number's bytes (code A), on
-; the next page if they cross. A and X kept.
-scn_skip:
-        jsr     cn_skip
-        bcs     scn_next                ; (C: Y went past $FF)
-        rts
-
 ; scn_go — the cursor to the scan's place Y (DATA, REM, IF's ELSE).
-; A and Y changed; X kept.
+; SCN is SCNPG's frame (looked up by scn_next or taken from TXTPTR+1),
+; so it needs no lookup: no caller looks a page up between the scan's
+; last SCN and here. A changed; X and Y kept.
 scn_go:
-        tya
-        ldy     SCNPG
-        jmp     txt_set
+        sty     TXTPTR
+        lda     SCNPG
+        cmp     TXTPG
+        bne     @pg
+        rts
+@pg:    sta     TXTPG
+        lda     SCN+1
+        sta     TXTPTR+1
+        sta     PIN0
+        rts
 
 ; scn_end — A (low), Y (page) = the scan's place Y (FOR's end of
 ; statement). X kept.

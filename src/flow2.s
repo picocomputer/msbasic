@@ -140,7 +140,9 @@ L27CF:
         cmp     #LINCON
         jne     RUNFILE         ; not a line number, so a file name
         jsr     timer_run       ; and CLEARC
-        bra     L27E9
+        jsr     CHRGOT
+        jsr     GOTO
+        jmp     NEWSTT
 
 ; ----------------------------------------------------------------------------
 ; "GOSUB" STATEMENT
@@ -150,6 +152,11 @@ L27CF:
 ; 2 -- TXTPTR
 ; 2 -- LINE #
 ; 1 -- GOSUB TOKEN
+; The TXTPTR is a place RETURN scans on from to the statement's end
+; (DATAN's ":" or the line's 0). When the number is followed by just
+; that (CHRGET's Z=1 after LINGET: spaces passed, as the scan passes
+; them), the frame holds that very place, so RETURN's scan stops at
+; once; else (a "," in ON's list, junk) the place before the number.
 ; ----------------------------------------------------------------------------
 GOSUB:
         lda     #$03
@@ -164,9 +171,17 @@ GOSUB:
         pha
         lda     #TOKEN_GOSUB
         pha
-L27E9:
         jsr     CHRGOT
-        jsr     GOTO
+        cmp     #LINCON         ; as GOTO
+        bne     JSYNERR
+        jsr     linget_con
+        bne     :+              ; more after the number
+        tsx                     ; the frame's place: the statement's end
+        lda     TXTPTR
+        sta     STACK+4,x
+        lda     TXTPG
+        sta     STACK+5,x
+:       jsr     GOTO_LINNUM
         jmp     NEWSTT
 
 ; ----------------------------------------------------------------------------
@@ -179,33 +194,34 @@ GOTO:
                                 ; as GW-BASIC's GOTO2 (GWMAIN.ASM 2098-
                                 ; 2106), in both dialects (decision "GOTO
                                 ; with no line number")
-        jsr     LINGET
+        jsr     linget_con
 GOTO_LINNUM:
-        jsr     REMN            ; the line's end: Y in page SCNPG
         lda     CURLIN+1
         cmp     LINNUM+1
-        bcs     L2809
-        tya                     ; the next line, from the 0 past it
-        sec
+        bcs     @all            ; not after this line: from the start
+        jsr     REMN            ; the line's end: Y in page SCNPG, SCN
+        tya                     ; its frame; the next line from the 0
+        sec                     ; past it
         adc     #0
         ldx     SCNPG
-        bcc     L280D
-        inx
-        bcs     L280D
-L2809:
-        lda     #<(TXTTAB+1)
-        ldx     #>(TXTTAB+1)
-L280D:
-        jsr     FL1
+        bcc     :+
+        inx                     ; (on the next page: fl_walk looks it up)
+:       ldy     SCNPG           ; SCN holds page SCNPG (REMN's): no
+        sty     LOWTR+1         ; lookup when the next line is there
+        jsr     fl_walk
         bcs     @found
-        jsr     FNDLIN          ; not after this line: search again from
+@all:   jsr     FNDLIN          ; not after this line: search again from
         bcc     UNDERR          ; the start, as GW-BASIC's GOTO does
                                 ; (GWMAIN.ASM 2120-2133), since CURLIN
                                 ; in a FOR or GOSUB frame is stale after
                                 ; RENUM
 @found:
-        jsr     o6_lowm1        ; C=1; no caller of GOTO reads the
-        jsr     txt_set         ; flags it returns
+        lda     LOWTR           ; the byte before the line (o6_lowm1's,
+        sbc     #1              ; inline; C=1 from FL1 or FNDLIN). No
+        ldy     LOWTR+1         ; caller of GOTO reads the flags it
+        bcs     :+              ; returns
+        dey
+:       TXT_SET
 L281E:
         rts
 
@@ -255,15 +271,27 @@ POP:
         jsr     ev_ret          ; (before the TXS: it may push nothing
 :       txs                     ; over the frames above the stack's top)
                                 ; on into RETURN
+; The rest of the GOSUB statement is passed over by a scan from the
+; frame's place (dn_scan, DATAN's), and scn_go puts the cursor at its
+; end: one lookup at most, none when the place is on TXTPG's page.
 RETURN:
         pla
         pla
         sta     CURLIN
         pla
         sta     CURLIN+1
+        ply                     ; the place: Y in page SCNPG
         pla
-        ply
-        jsr     txt_set
+        sta     SCNPG
+        cmp     TXTPG
+        bne     @pg
+        lda     TXTPTR+1        ; on the cursor's page: its frame
+@scn:   sta     SCN+1
+        ldx     #':'
+        jsr     dn_scan
+        jmp     scn_go
+@pg:    MAPR                    ; (Y kept)
+        bra     @scn
 
 ; ----------------------------------------------------------------------------
 ; "DATA" STATEMENT
@@ -292,14 +320,21 @@ L2852:
 ; BYTES (LINCON) ARE STEPPED OVER. A scan (text.s): it ends with Y THE
 ; PLACE OF THE ":" OR THE 0 IN PAGE SCNPG (SCN at its frame), and A that
 ; byte; TXTPTR stays. X changed.
+; dn_scan: the same from the scan's place Y in page SCNPG (SCN at its
+; frame), X the end byte (":" for DATAN's): RETURN's.
 ; ----------------------------------------------------------------------------
 DATAN:
         ldx     #$3A
         .byte   $2C
 REMN:
         ldx     #$00
+        lda     TXTPTR+1        ; the scan from the cursor (scn_txt's,
+        sta     SCN+1           ; inline)
+        lda     TXTPG
+        sta     SCNPG
+        ldy     TXTPTR
+dn_scan:
         stx     CHARAC
-        jsr     scn_txt
         stz     ENDCHR
 L285E:
         lda     ENDCHR
@@ -311,13 +346,18 @@ L2866:
         beq     L2852
         cmp     ENDCHR
         beq     L2852
-        SCN_INY
-        cmp     #$22
+        iny                     ; (SCN_INY, its page step out of line)
+        beq     @pg
+@on:    cmp     #$22
         beq     L285E
         cmp     #' '            ; over a number's bytes (REM's and a
         bcs     L2866           ; string's text hold no code byte)
-        jsr     scn_skip
+        jsr     cn_skip
+        bcc     L2866
+        jsr     scn_next        ; (C: they ran onto the next page)
         bra     L2866
+@pg:    jsr     scn_next
+        bra     @on
 
 ; ----------------------------------------------------------------------------
 ; "IF" STATEMENT
@@ -380,9 +420,14 @@ L2884:
         jsr     scn_txt         ; a scan (text.s), from TXTPTR
 @scan:  lda     (SCN),y
         jeq     @eol
-        SCN_INY
-        jsr     scn_skip
-        cmp     #':'
+        iny                     ; (SCN_INY, its page step out of line)
+        beq     @spg
+@sin:   cmp     #' '            ; a number's bytes follow only a code
+        bcs     @tok            ; under " " (defines.s), as REMN has it
+        jsr     cn_skip
+        bcc     @tok
+        jsr     scn_next        ; (C: they ran onto the next page)
+@tok:   cmp     #':'
         beq     @colon
         cmp     #'"'
         beq     @quote
@@ -404,6 +449,15 @@ L2884:
         bra     @scan
 @if:    inx
         bra     @scan
+@colon: lda     (SCN),y
+        cmp     #TOKEN_ELSE
+        bne     @scan
+        dex
+        beq     @else
+        SCN_INY
+        bra     @scan
+@spg:   jsr     scn_next
+        bra     @sin
 @quote: lda     (SCN),y
         beq     @eol
         SCN_INY
@@ -423,13 +477,6 @@ L2884:
         cmp     #'"'
         bne     @dq
         bra     @data
-@colon: lda     (SCN),y
-        cmp     #TOKEN_ELSE
-        bne     @scan
-        dex
-        beq     @else
-        SCN_INY
-        jmp     @scan
 @else:  jsr     scn_go          ; at the ELSE
         jsr     CHRGET
         bra     L2890

@@ -249,6 +249,16 @@ ERROR_MESSAGES:
         MAPW
 .endmacro
 
+; TXT_SET — txt_set inline (text.s): TXTPTR = the 64 KB text address A
+; (low), Y (page), txt_pg's lookup only when Y is not TXTPG. A changed;
+; X and Y kept; the flags as either way leaves them.
+.macro TXT_SET
+        sta     TXTPTR
+        cpy     TXTPG
+        beq     *+5             ; (no label: it would end the caller's
+        jsr     txt_pg          ; @ labels' scope)
+.endmacro
+
 ; SCN_INY — the next byte of a scan in SCN (text.s): iny, and on a page's
 ; end SCN goes to the next page (scn_next), Y 0. SCN_INYW: the same in a
 ; scan that writes (scn_nextw). A, X and Y as iny leaves them; Z=0 only

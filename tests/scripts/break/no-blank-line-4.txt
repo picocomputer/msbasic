@@ -13,7 +13,9 @@ run 30
 expect-not "\r\nBREAK"
 expect "BREAK IN 10\r\nOK\r\n"
 discard stdout
-type "10 PRINT \"X\";:GOTO 10\rRUN\r"
+# Two X's where one would end the line (POS 79), so the cursor is never
+# in column 0 when the Ctrl-C is seen, however fast the loop runs.
+type "10 PRINT LEFT$(\"XX\",1-(POS(0)=79));:GOTO 10\rRUN\r"
 run 10
 key c+ctrl
 wait "X\r\nBREAK IN 10\r\nOK\r\n"

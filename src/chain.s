@@ -376,7 +376,9 @@ chn_paren:
         bne     :+
         dex
         beq     @done
-:       jsr     scn_skip        ; over a number's bytes
+:       jsr     cn_skip         ; over a number's bytes
+        bcc     @n
+        jsr     scn_next        ; (C: they ran onto the next page)
         bra     @n
 @done:  jsr     scn_go
         jmp     CHRGOT

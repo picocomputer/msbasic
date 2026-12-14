@@ -137,7 +137,7 @@ next_cmp:                       ; A: 1, 0 or $FF as the variable is past,
         sta     CURLIN+1
         lda     STACK+FR_TEXT+1,x
         ldy     STACK+FR_TEXT,x
-        jsr     txt_set
+        TXT_SET
 L2C1F:
         jmp     NEWSTT
 L2C22:                          ; C=1: the sbc above came out 0

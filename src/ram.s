@@ -223,8 +223,9 @@ trcflg:        .res 1   ; bit 7: TRON's trace is on
 ; Program text in the 64 KB (text.s). TXTPG: the page TXTPTR (CHRGET's
 ; cursor, a RAM address) is in; TXTPTR+1 is always that page's frame.
 ; SCN: a RAM pointer for a scan of the text or a walk over line headers,
-; (SCN),Y: its low byte is 0 for a scan (Y is then the place in the
-; page), its high byte a frame; SCNPG: that frame's page.
+; (SCN),Y: its low byte is always 0 (set once, at INIT; nothing else
+; writes it; the test build checks it in pg_miss), so Y is the place in
+; the page; its high byte a frame; SCNPG: that frame's page.
 TXTPG:         .res 1
 SCN:           .res 2
 SCNPG:         .res 1
