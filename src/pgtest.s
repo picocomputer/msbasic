@@ -27,7 +27,7 @@
 ;   13,p       page p leaves its frame (written to basic.tmp), and the
 ;              frame is filled with $EE: what reads it without a lookup
 ;              sees $EE, and a lookup brings the page back (into the
-;              sandbox, when there is one).
+;              sandbox, when there is one). A pinned page stays.
 ;   14         (not used)
 ;   15,lo,hi   pgt_res = the length string.s STRLIT finds for the text at
 ;              the 64 KB address hi*256+lo, to a 0 or a quote (it may
@@ -138,6 +138,12 @@ pgt_copy:
 pgt_evict:
         tax
         lda     PG2FR,x
+        beq     pgt_rts
+        cmp     PIN0              ; a pinned frame is left as it is
+        beq     pgt_rts
+        cmp     PIN1
+        beq     pgt_rts
+        cmp     PIN2
         beq     pgt_rts
         pha
         jsr     pg_drop           ; frame A, page X

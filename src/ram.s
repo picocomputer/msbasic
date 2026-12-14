@@ -750,20 +750,22 @@ dd_n:           .res 1  ; double.s's
 .endif
 buf_clr_end:
 .if DIALECT = 5
-; The name PTRGET (var.s) has read: VARNAM (zero page) points at NAMBUF
-; (below), 1 byte before its NAMPFX, so the name is at (VARNAM),3 as an
-; entry's is at (entry),3. var_key: its type and length, as an entry keeps them;
+; The name PTRGET (var.s) has read: VARNAM (zero page) points 1 byte
+; before its NAMPFX, in the text (CHRGET's frame) or at NAMBUF (below), so
+; the name is at (VARNAM),3 as an entry's is at (entry),3. var_key: its type and length, as an entry keeps them;
 ; var_end: 3 + its length (the value's offset in an entry); var_kind:
 ; what PTRGET looks for, ORed into the first letter: 0 a variable, $20
 ; an array, $80 an FN name.
 var_key:        .res 1
 var_end:        .res 1
 var_kind:       .res 1
-; NAMBUF: the name name_scan read, copied from the text: NAMPFX at +1,
-; the bucket at +2, the letters from +3, and the byte after them (at
-; most +3+NAMLEN: name_scan stops at a name too long, a Syntax error,
-; before it writes past). VARNAM points at NAMBUF.
-; nam_at: where it is in the text, a 64 KB place laid out as VARNAM.
+; NAMBUF: a name copied from the text (var.s nam_slow, for one that
+; reaches its page's end; nam_copy, ARRAY's): NAMPFX at +1, the bucket
+; at +2, the letters from +3, and the byte after them (at most
+; +3+NAMLEN: nam_slow stops at a name too long, a Syntax error, before
+; it writes past). VARNAM then points at NAMBUF.
+; nam_at: where it is in the text, a 64 KB place laid out as VARNAM
+; (set by nam_slow, or by nam_where when it is wanted).
 NAMBUF:         .res 3+NAMLEN+1
 nam_at:         .res 2
 .endif
