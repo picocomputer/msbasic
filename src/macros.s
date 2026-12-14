@@ -239,6 +239,16 @@ ERROR_MESSAGES:
         sta     PGSTATE,x
 .endmacro
 
+; FP_MAPW — MAPW for the 64 KB address of a value or a string descriptor
+; whose page is A (paging.s pg_vw, inline): a page below 2 is zero page
+; or the stack, left as it is. A = the frame (or the page); X changed;
+; Y kept.
+.macro FP_MAPW
+        cmp     #2
+        bcc     *+17            ; (past MAPW's 15 bytes)
+        MAPW
+.endmacro
+
 ; SCN_INY — the next byte of a scan in SCN (text.s): iny, and on a page's
 ; end SCN goes to the next page (scn_next), Y 0. SCN_INYW: the same in a
 ; scan that writes (scn_nextw). A, X and Y as iny leaves them; Z=0 only

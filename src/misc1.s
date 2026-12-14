@@ -82,24 +82,19 @@ LET2:
         jsr     FRCINT          ; out of range: Overflow
 ; LETINT — the integer in FAC_LAST-1, FAC_LAST to the variable at FORPNT.
 ; (Left unrolled: a loop saves 1 byte and costs every integer LET about
-; 8 cycles.) FORPNT is a 64 KB address (PTRGET's): fp_map looks it up.
+; 8 cycles.) FORPNT is a 64 KB address (PTRGET's): looked up here, as
+; fp_map does, inline (X changed).
 LETINT:
-        jsr     fp_map
+        lda     FORPNT+1
+        FP_MAPW
+        sta     INDEX+1
+        lda     FORPNT
+        sta     INDEX
         lda     FAC_LAST-1
         sta     (INDEX)
         ldy     #$01
         lda     FAC_LAST
         sta     (INDEX),y
-        rts
-; fp_map — INDEX = the RAM address of the variable at FORPNT, a 64 KB
-; address, to be written (a descriptor in zero page, such as FN's
-; fn_sdsc, as it is: paging.s pg_vw). A and X changed.
-fp_map:
-        lda     FORPNT
-        sta     INDEX
-        lda     FORPNT+1
-        jsr     pg_vw
-        sta     INDEX+1
         rts
 L2923:
 
@@ -116,15 +111,17 @@ L2923:
 .else
         jsr     FRCFLT          ; an integer: a single first
 .endif
-        jsr     fp_map
-        ldx     INDEX
-        ldy     INDEX+1
+        lda     FORPNT+1        ; (fp_map, inline)
+        FP_MAPW
+        tay
+        ldx     FORPNT
         jmp     STORE_FAC_AT_YX_ROUNDED
 .if DOUBLES
 @dbl:   jsr     CDBLF
-        jsr     fp_map
-        ldx     INDEX
-        ldy     INDEX+1
+        lda     FORPNT+1
+        FP_MAPW
+        tay
+        ldx     FORPNT
         jmp     dstore
 .endif
 LETSTRING:
@@ -223,4 +220,14 @@ L2963:
         iny
         cpy     #3
         bne     :-
+        rts
+; fp_map — INDEX = the RAM address of the variable at FORPNT, a 64 KB
+; address, to be written (a descriptor in zero page, such as FN's
+; fn_sdsc, as it is: FP_MAPW). A and X changed.
+fp_map:
+        lda     FORPNT
+        sta     INDEX
+        lda     FORPNT+1
+        FP_MAPW
+        sta     INDEX+1
         rts
