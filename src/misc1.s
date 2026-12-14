@@ -8,16 +8,18 @@
 ; CHRGET after it. Digits there are a number the cruncher could not take
 ; as a line number (past 65529, or 10.5), kept as typed: Syntax error
 ; (decision "Numbers in program lines"). Anything else is no number:
-; LINNUM = 0, A kept, C=1. X and Y are changed.
+; LINNUM = 0, A kept, C=1. X and Y are changed. linget_con: the same
+; when TXTPTR is known to be at a LINCON (GOTO, GOSUB).
 LINGET:
-        bcc     :++             ; typed digits
+        bcc     :+              ; typed digits: Syntax error (below)
         cmp     #LINCON
-        beq     :+
+        beq     linget_con
         stz     LINNUM          ; no number
         stz     LINNUM+1
         sec
         rts
-:       ldy     TXTPTR          ; its 2 bytes: on this page when
+linget_con:
+        ldy     TXTPTR          ; its 2 bytes: on this page when
         cpy     #$FE            ; LINCON is at $FD or lower (C=0)
         bcs     @far
         ldy     #1

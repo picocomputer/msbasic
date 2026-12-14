@@ -150,6 +150,11 @@ L27CF:
 ; 2 -- TXTPTR
 ; 2 -- LINE #
 ; 1 -- GOSUB TOKEN
+; The TXTPTR is a place RETURN scans on from to the statement's end
+; (DATAN's ":" or the line's 0). When the number is followed by just
+; that (CHRGET's Z=1 after LINGET: spaces passed, as the scan passes
+; them), the frame holds that very place, so RETURN's scan stops at
+; once; else (a "," in ON's list, junk) the place before the number.
 ; ----------------------------------------------------------------------------
 GOSUB:
         lda     #$03
@@ -164,6 +169,18 @@ GOSUB:
         pha
         lda     #TOKEN_GOSUB
         pha
+        jsr     CHRGOT
+        cmp     #LINCON         ; as GOTO
+        bne     JSYNERR
+        jsr     linget_con
+        bne     :+              ; more after the number
+        tsx                     ; the frame's place: the statement's end
+        lda     TXTPTR
+        sta     STACK+4,x
+        lda     TXTPG
+        sta     STACK+5,x
+:       jsr     GOTO_LINNUM
+        jmp     NEWSTT
 L27E9:
         jsr     CHRGOT
         jsr     GOTO
@@ -179,7 +196,7 @@ GOTO:
                                 ; as GW-BASIC's GOTO2 (GWMAIN.ASM 2098-
                                 ; 2106), in both dialects (decision "GOTO
                                 ; with no line number")
-        jsr     LINGET
+        jsr     linget_con
 GOTO_LINNUM:
         lda     CURLIN+1
         cmp     LINNUM+1
