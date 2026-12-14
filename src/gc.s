@@ -37,7 +37,7 @@
 
 ; sp_reset — string space empty: page $FF only, all of it free.
 ; sp_clear — the same, after the old string pages but $FF are given up:
-; they lose their frames unwritten (CLEARC). A and X changed.
+; they lose their frames unwritten (CLEARC). A, X and Y changed.
 sp_clear:
         lda     sp_lo
         ldx     #$FF
@@ -45,16 +45,9 @@ sp_clear:
 sp_reset:
         lda     #$FF
         sta     sp_lo
-        sta     sp_hint
-        stz     sp_bound
-        ldx     #15
-:       stz     SPG,x
-        dex
-        bpl     :-
         lda     #<MEMSIZ
         sta     SPFREE+$FF
-        sta     SPG+15
-        rts
+        jmp     sp_spg
 
 ; fre_sum — FRE(0)'s bytes: what strings can take with no collection,
 ; the free pages whole and each string page's free bytes. Out: A = the
@@ -325,10 +318,10 @@ garbag_st:    sta     $FFFF
 gc_ta = * - 1
         inx
         bne     :-
-        stz     gc_cnt
-        stz     gc_cnt+1
-        stz     gc_byt
-        stz     gc_byt+1
+        ldx     #3              ; gc_cnt and gc_byt
+:       stz     gc_cnt,x
+        dex
+        bpl     :-
 
         ; 1. Mark: each page's live bytes in T, at most 255 (a text two
         ; descriptors share counts twice: it only overstates).
@@ -401,39 +394,26 @@ garbag_tp:    cpx     #$FF
 gc_t18 = * - 1
         cmp     gc_q
         bne     garbag_tn
-        lda     gc_q            ; the move and the room lost, from the
-        clc                     ; room: is it still enough?
-        adc     gc_w
-        sta     gc_d
-        lda     #0
-        rol     a
-        sta     gc_dp
-        lda     gc_rm
-        sec
-        sbc     gc_d
-        tay
-        lda     gc_rm+1
-        sbc     gc_dp
-        bcc     garbag_td
-        sta     gc_dp
-        tya
-        cmp     gc_nd
-        lda     gc_dp
-        sbc     gc_nd+1
-        bcc     garbag_td
-        lda     gc_rm           ; yes: it goes (T 0)
+        lda     gc_nd           ; it moves, and its room goes: is the
+        clc                     ; room still enough? (if not, nothing
+        adc     gc_q            ; more goes, so gc_nd and gc_rm are not
+        sta     gc_nd           ; wanted after)
+        bcc     :+
+        inc     gc_nd+1
+:       lda     gc_rm
         sec
         sbc     gc_w
         sta     gc_rm
         bcs     :+
+        lda     gc_rm+1
+        beq     garbag_td
         dec     gc_rm+1
-:       lda     gc_nd
-        clc
-        adc     gc_q
-        sta     gc_nd
-        bcc     :+
-        inc     gc_nd+1
-:       stz     $FF00,x
+:       lda     gc_rm
+        cmp     gc_nd
+        lda     gc_rm+1
+        sbc     gc_nd+1
+        bcc     garbag_td
+        stz     $FF00,x         ; yes: it goes (T 0)
 gc_t19 = * - 1
 garbag_tn:    inx
         bra     garbag_tp
@@ -548,10 +528,10 @@ gc_next:
 ; their bytes fit in the room the others leave, each keeping gc_slk? C=1
 ; when they do. A and X changed.
 gc_fits:
-        stz     gc_nd
-        stz     gc_nd+1
-        stz     gc_rm
-        stz     gc_rm+1
+        ldx     #3              ; gc_nd and gc_rm
+:       stz     gc_nd,x
+        dex
+        bpl     :-
         ldx     gc_old
 gc_fits_p:     lda     $FF00,x
 gc_t5 = * - 1
@@ -794,7 +774,6 @@ gc_t14 = * - 1
         lsr     a
         tax
         lda     gc_mf,x
-        sta     gc_b1+2
         sta     gc_b2+2
         sta     gc_b3+2
         sta     gc_b4+2
@@ -806,7 +785,6 @@ gc_t14 = * - 1
         lsr     a
         ror     a
         ror     a
-        sta     gc_b1+1
         sta     gc_b2+1
         sta     gc_b3+1
         sta     gc_b4+1
@@ -828,29 +806,10 @@ gc_mbit:
         jsr     gc_slot
         bcc     gc_mbit_rts
         ldy     gc_len
-gc_mbit_b:     lda     gc_x
-        and     #7
-        bne     gc_mbit_one
-        cpy     #8
-        bcc     gc_mbit_one
-        lda     gc_x            ; 8 at once
-        lsr     a
-        lsr     a
-        lsr     a
-        tax
-        lda     #$FF
-gc_b1:  sta     $FFFF,x
+gc_mbit_b:
         lda     gc_x
-        clc
-        adc     #8
-        sta     gc_x
-        tya
-        sec
-        sbc     #8
-        tay
-        bne     gc_mbit_b
-gc_mbit_rts:   jmp     CHECK_BUMP
-gc_mbit_one:   tax
+        and     #7
+        tax
         lda     gc_bit,x
         pha
         lda     gc_x
@@ -864,6 +823,7 @@ gc_b3:  sta     $FFFF,x
         inc     gc_x
         dey
         bne     gc_mbit_b
+gc_mbit_rts:
         jmp     CHECK_BUMP
 
 ; gc_slide — page X's live bytes slide up to its top, from the top down

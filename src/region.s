@@ -45,7 +45,7 @@
 ; ----------------------------------------------------------------------------
 
 ; rg_init — the regions empty, after an empty program (COLD_START;
-; prog_empty and var_clear then lay them out). A changed.
+; prog_empty and var_clear then lay them out). A, X and Y changed.
 rg_init:
         lda     #<(TXTTAB+3)
         sta     TXTEND

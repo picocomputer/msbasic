@@ -303,9 +303,9 @@ init_fd:
 QT_BANNER:
         .byte   "PICOCOMPUTER BASIC ", BASIC_VERSION_UPPER, CR, LF
   .if DOUBLES
-        .byte   "MICROSOFT BASIC 4 COMPATIBLE WITH SINGLES AND DOUBLES ("
+        .byte   "MICROSOFT BASIC 4 DIALECT, DOUBLE PRECISION ("
   .else
-        .byte   "MICROSOFT BASIC 4 COMPATIBLE WITH SINGLES ("
+        .byte   "MICROSOFT BASIC 4 DIALECT, SINGLE PRECISION ("
   .endif
         .byte   0
 QT_BANNER_END:
@@ -316,9 +316,9 @@ QT_BYTES_FREE:
 QT_BANNER:
         .byte   "Picocomputer BASIC ", BASIC_VERSION, CR, LF
   .if DOUBLES
-        .byte   "Microsoft BASIC 5 compatible with singles and doubles ("
+        .byte   "Microsoft BASIC 5 dialect, double precision ("
   .else
-        .byte   "Microsoft BASIC 5 compatible with singles ("
+        .byte   "Microsoft BASIC 5 dialect, single precision ("
   .endif
         .byte   0
 QT_BANNER_END:

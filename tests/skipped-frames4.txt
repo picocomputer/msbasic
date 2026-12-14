@@ -1,0 +1,5 @@
+# Cases skipped in the 4-frame build only (preset cc65/Frames4):
+#   python3 tests/basic.py --rom build/cc65/frames4/basic/basic.rp6502 \
+#       --slow 5 --skip tests/skipped-frames4.txt
+# One a line: the case's name, then why.
+editor/lincon_crunch reads the program's crunched bytes with PEEK through the page table (PG2FR), which needs its text pages in RAM; with 4 frames they are not

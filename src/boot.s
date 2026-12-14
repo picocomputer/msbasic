@@ -108,6 +108,7 @@ boot:
         jsr     putc
         lda     #1
         sta     RIA_A
+        stz     RIA_X                   ; (X is the code's high byte)
         lda     #RIA_OP_EXIT
         sta     RIA_OP
 :       bra     :-

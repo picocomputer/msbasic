@@ -1,5 +1,5 @@
 Picocomputer BASIC VERSION
-Microsoft BASIC 5 compatible with singles (5S)
+Microsoft BASIC 5 dialect, single precision (5S)
 N Bytes free
 Ok
 Ok
@@ -9,7 +9,7 @@ Ok
 REM Picocomputer 6502 BASIC dialect 5S
 Ok
 PICOCOMPUTER BASIC VERSION
-MICROSOFT BASIC 4 COMPATIBLE WITH SINGLES (4S)
+MICROSOFT BASIC 4 DIALECT, SINGLE PRECISION (4S)
 N BYTES FREE
 OK
 BACK IN FOUR

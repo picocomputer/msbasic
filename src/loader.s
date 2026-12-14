@@ -122,11 +122,11 @@ fatal:
         lda     #'?'
         sta     RIA_XSTACK
         lda     #1                      ; stdout
-        sta     RIA_A
-        lda     #RIA_OP_WRITE_XSTACK
-        jsr     call
+        ldx     #RIA_OP_WRITE_XSTACK
+        jsr     callx
         lda     #1
         sta     RIA_A
+        stz     RIA_X                   ; (X is the code's high byte)
         lda     #RIA_OP_EXIT
         sta     RIA_OP
 :       bra     :-
