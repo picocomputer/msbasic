@@ -48,12 +48,13 @@ dialect 5 takes them as typed.
   a blank line before the dialect line included, is "Direct statement in
   file"; blank lines between numbered lines are skipped.
 - When a dialect can't be loaded, BASIC says `Unable to load dialect
-  <label>` and carries on in the one it was running. Nothing checks
-  first, so this comes after what the command has already done, as for
-  any command that fails: `NEW DIALECT` has cleared the program and
-  closed the files, and `LOAD` or `RUN "file"` has cleared the program,
-  closed the files and closes its file. At start-up, a `-d<label>` that
-  can't be loaded ends BASIC with the message.
+  <label>` and carries on in the one it was running. This comes after
+  what the command has already done, as for any command that fails:
+  `NEW DIALECT` has cleared the program and closed the files, and `LOAD`
+  or `RUN "file"` has cleared the program, closed the files and closes
+  its file. At start-up, a `-d<label>` that can't be loaded ends BASIC
+  with the message. A dialect that is found but then fails to read in
+  leaves nothing to go back to: BASIC prints `?` and exits with code 1.
 
 ### The system area
 
