@@ -315,116 +315,62 @@ L3346:
         tax
         bne     @fn
 @fndone:
-        ; The simple variables and FN entries, from VARTAB (past the
-        ; heads) to VAREND.
-        lda     #VAR_H
-        ldx     VARTAB+1
-        jsr     gc_set
-L3352:
-        cmp     VAREND          ; (A, X: INDEX's place)
-        bne     L335A
-        cpx     VAREND+1
-        beq     L335F
-L335A:
-        ; Each entry's size from its key; a string variable's
-        ; descriptor is at var_end; an FN entry's value is no string. A
-        ; key of 0, or under 3 bytes left, is a gap to the page's end.
-        cmp     #$FE
-        bcs     @np
-        ldy     #2
-        lda     (INDEX),y       ; the key
-        beq     @np
-        pha
-        and     #$3F            ; var_end: 3 + its length
-        clc
-        adc     #3
-        tay
-        pla
-        pha
-        jsr     val_size        ; (Y kept)
-        sty     DSCLEN
-        clc
-        adc     DSCLEN
-        sta     DSCLEN          ; the entry's size
-        pla
-        cmp     #$C0
-        bcc     :+              ; not a string
-        ldy     #3
-        lda     (INDEX),y
-        bmi     :+              ; an FN's name ($80 in its first letter)
-        lda     DSCLEN          ; Y: var_end, the size less the
-        sbc     #3              ; descriptor's 3 (C=1 from the CMP)
-        tay
-        jsr     CHECK_VARIABLE
-        beq     L3352           ; (always: CHECK_BUMP's Z=1)
-:       jsr     CHECK_BUMP
-        beq     L3352           ; (always)
-@np:    lda     #0              ; on at the next page
-        inx
-        jsr     gc_set
-        bra     L3352
-L335F:
-        lda     #$04            ; a string array's elements: 4 apart
+        ; Then every entry (region.s ent_first, ent_next): a simple
+        ; string variable's descriptor at var_end (INDEX at the entry, Y
+        ; at it); an FN entry's value is no string; a string array's
+        ; elements, 4 apart, from its header's end to the next array
+        ; (HIGHDS): the gap before that one (region.s) is zeros, read as
+        ; empty strings, and the last step may go past it.
+        lda     #$04
         sta     DSCLEN
-        lda     ARYTAB          ; HIGHDS: the next array
-        sta     HIGHDS
-        lda     ARYTAB+1
-        sta     HIGHDS+1
-L3367:
-        lda     HIGHDS
-        ldx     HIGHDS+1
-L336B:
-        cpx     STREND+1
-        bne     L3376
-        cmp     STREND
-        bne     L3376
-        rts
-L3376:
-        jsr     gc_set          ; INDEX at the array
-        ; The array's entry (var.s, array.s): its size at var_end,
-        ; from its start; a string array's key is $C0 up; its number of
-        ; dimensions at var_end+2, its elements after the dimensions.
-        ldy     #$02
-        lda     (INDEX),y       ; the key
-        pha
-        and     #$3F
-        clc
-        adc     #$03
-        tay
-        lda     (INDEX),y
-        clc
-        adc     HIGHDS          ; HIGHDS: the next array
-        sta     HIGHDS
-        iny
-        lda     (INDEX),y
-        adc     HIGHDS+1
-        sta     HIGHDS+1
-        pla
+        jsr     ent_first
+@e:     bcs     @rts
+        ldy     #3              ; an FN's name: $80 in its first letter
+        lda     (DEST),y
+        bmi     @n
+        dey
+        lda     (DEST),y        ; the key: a string's is $C0 up
         cmp     #$C0
-        bcc     L3367           ; not a string array
+        bcc     @n
+        and     #$3F            ; var_end: 3 + its length
+        adc     #2              ; (C=1 from the CMP)
+        tay
+        bit     ent_ary
+        bmi     @ary
+        lda     DEST            ; INDEX at the entry
+        ldx     ds_pg
+        jsr     gc_set
+        jsr     CHECK_VARIABLE
+@n:     jsr     ent_next
+        bra     @e
+@ary:   clc                     ; HIGHDS: the next array, from its size
+        lda     (DEST),y
+        adc     DEST
+        sta     HIGHDS
         iny
-        lda     (INDEX),y       ; the dimensions: the header's size less
+        lda     (DEST),y
+        adc     ds_pg
+        sta     HIGHDS+1
+        iny
+        lda     (DEST),y        ; the dimensions: the header's size less
         asl     a               ; 1 is Y (var_end+2) + 2n
         sty     ap_t
         adc     ap_t            ; (C=0: the header is 256 bytes at most)
         sec                     ; INDEX at the first element
-        adc     INDEX
-        sta     INDEX
-        bcc     L33A7
+        adc     DEST
+        ldx     ds_pg
+        bcc     :+
+        inx
+:       jsr     gc_set
+@el:    lda     INDEX           ; each element, to the next array
+        cmp     HIGHDS
         lda     gc_pg
-        inc     a
-        tax
-        lda     INDEX
-        jsr     gc_set
-L33A7:                          ; each element, to the next array: the
-        lda     INDEX           ; gap before it (region.s) is zeros,
-        cmp     HIGHDS          ; read as empty strings, and the last
-        lda     gc_pg           ; step may go past it
         sbc     HIGHDS+1
-        bcs     L3367
+        bcs     @n
         ldy     #0
         jsr     CHECK_VARIABLE
-        bra     L33A7
+        bra     @el
+@rts:   rts
 
 ; gc_set — INDEX at A (low), page X, looked up (pages 0 and 1, zero
 ; page and the stack, as they are), gc_pg = X. Out: A, X as they came;

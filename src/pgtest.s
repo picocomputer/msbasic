@@ -267,8 +267,9 @@ pgt_sp_bad:
 ; sp_bound cover every F, the hint is a string page, and sp_lo is not
 ; empty (6). The temporaries' headers are written first (tmp_bp), as
 ; any move does. Out: A = the first wrong, or 0; Z from A. pgt_bits to
-; +3: where. The walk's bytes (INDEX, HIGHDS, DSCLEN, gc_pg, ap_t,
-; dsc_fn, gc_len) are kept. X and Y changed.
+; +3: where. The walks' bytes (INDEX, HIGHDS, DSCLEN, gc_pg, ap_t,
+; dsc_fn, gc_len; DEST, ds_pg, ent_ary, ds_end) are kept. X and Y
+; changed.
 pgt_spchk:
         ldx     #1
 :       lda     INDEX,x
@@ -287,7 +288,25 @@ pgt_spchk:
         sta     ck_sv+8
         lda     gc_len
         sta     ck_sv+9
+        .assert ds_end = ds_pg + 2 && ent_ary = ds_pg + 1, error, "pgt_spchk: ds_pg, ent_ary, ds_end"
+        ldx     #3
+:       lda     DEST,x          ; (DEST, then ds_pg, ent_ary, ds_end:
+        pha                     ; the entry walk's, region.s)
+        lda     ds_pg,x
+        pha
+        dex
+        bpl     :-
         jsr     pgt_ck
+        tay
+        ldx     #0
+:       pla
+        sta     ds_pg,x
+        pla
+        sta     DEST,x
+        inx
+        cpx     #4
+        bne     :-
+        tya
         pha
         ldx     #1
 :       lda     ck_sv,x
