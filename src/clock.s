@@ -44,24 +44,17 @@ DATE_FN:
         bne     :-
         lda     #RIA_OP_STRFTIME
         jsr     tm_call         ; A = the length (8 or 10)
-        pha                     ; the text, off the XSTACK into FOUTBUF
+        ldy     #0              ; the text, off the XSTACK into FOUTBUF
         tax                     ; (plain RAM) before anything is looked
         beq     :++             ; up: a lookup may use the XSTACK
-        ldy     #0
 :       lda     RIA_XSTACK
         sta     FOUTBUF,y
         iny
         dex
         bne     :-
-:       lda     #<FOUTBUF
-        sta     INDEX
-        lda     #>FOUTBUF
-        sta     INDEX+1
-        pla
-        jsr     STRSPA          ; FAC: the new string, that long
-        ldx     #$80            ; (string.s: from plain RAM)
-        jsr     str_copy
-        jmp     PUTNEW
+:       txa                     ; its 0 after it; then a new string, as
+        sta     FOUTBUF,y       ; STR$'s (string.s)
+        jmp     LD353
 clk_fmts:       .byte   0, "%T"
 clk_ft:         .byte   0, "%m-%d-%Y"
 clk_fd:         .byte   0
