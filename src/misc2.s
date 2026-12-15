@@ -100,15 +100,18 @@ DEF:
 @end:   jmp     DATA
 
 ; ----------------------------------------------------------------------------
-; DEF SEG [=n]: which memory PEEK, POKE and WAIT reach. Every build has
-; only the 6502's memory (decision 240): DEF SEG and DEF SEG=0 select it
-; and change nothing. Any other number, 1 included, is Illegal function
-; call: numbers are kept for real segments on a future machine (decision
-; 239). A string (DEF SEG="X", XRAM in the G builds only) is Type
-; mismatch, as GW-BASIC gives for one (FRMADR's FRMNUM). As GW-BASIC's
-; DEF (GWEVAL.ASM 1208-1226): SEG is the letters S, E, G after DEF, not
-; a keyword; it may be typed; n is read as an address is (GETADR:
-; FRMQNT, GWMAIN.ASM 3076-3082).
+; DEF SEG [=n]: which memory PEEK, POKE and WAIT reach (poke.s). DEF SEG
+; and DEF SEG=0 select the 6502's memory; DEF SEG="X" selects XRAM, in
+; every build and both dialects (decisions 239, 259; 259 replaces 240).
+; Any other number, 1 included, is Illegal function call: numbers are
+; kept for real segments on a future machine (decision 239). Any other
+; string is Illegal function call too, as a bad number is; "x" is "X",
+; as OPEN's mode letter takes either case. CLEARC selects
+; the 6502's memory again (program.s), so RUN, CLEAR, NEW, LOAD, CHAIN,
+; a program edit and a dialect switch all do. As GW-BASIC's DEF
+; (GWEVAL.ASM 1208-1226): SEG is the letters S, E, G after DEF, not a
+; keyword; it may be typed; n is read as an address is (GETADR: FRMQNT,
+; GWMAIN.ASM 3076-3082).
 ; ----------------------------------------------------------------------------
 ; Dialect 5: SEG is a name (var.s name_step), and so is each letter of
 ; DEF S E G, which GW-BASIC also takes (its SYNCHR skips spaces).
@@ -128,13 +131,29 @@ DEFSEG:
 .endif
         lda     #'G'
         jsr     SYNCHR
-        beq     @rts            ; DEF SEG alone (FLAG: Z from CHRGET)
+        beq     @ram            ; DEF SEG alone (FLAG: Z from CHRGET)
         jsr     CHKEQ
-        jsr     FRMADR          ; a string: Type mismatch
-        lda     LINNUM          ; 0 only
+        jsr     FRMEVL
+        bit     VALTYP
+        bmi     @str
+        jsr     GETADR          ; a number: 0 only
+        lda     LINNUM
         ora     LINNUM+1
-        jne     IQERR
-@rts:   rts
+        bne     @iq
+@ram:   stz     def_seg
+        rts
+@str:   jsr     FREFAK          ; A = its length, INDEX its text (the
+        dec     a               ; temporary freed once it is read:
+        bne     @iq             ; fr_late; an error drops it); 1 only
+        tay
+        jsr     idx_rd          ; (string.s: in the 64 KB)
+        jsr     fr_late
+        and     #$DF            ; either case
+        cmp     #'X'
+        bne     @iq
+        ror     def_seg         ; C = 1 (cmp): bit 7 set, XRAM
+        rts
+@iq:    jmp     IQERR
 
 ; FNC — FN and a name: FNCNAM = the function's value, VALTYP its type,
 ; TXTPTR at what follows the name.

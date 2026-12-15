@@ -1,0 +1,29 @@
+Ok
+Ok
+Ok
+Ok
+Ok
+MIN 0 
+Ok
+MAX 255 
+Ok
+NEXT 77  255 
+Ok
+ENDS 12  34  34 
+Ok
+XRAM 200  201 
+Ok
+POKE PEEK 78 
+Ok
+RAM 5  6 
+Ok
+XRAM KEPT 200  77 
+Ok
+Overflow
+Ok
+Overflow
+Ok
+SUM 255 
+Ok
+STILL XRAM 2 
+Ok

@@ -1,9 +1,12 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
-; PEEK, POKE and WAIT reach the 6502's memory only, in every build: DEF
-; SEG selects nothing else (misc2.s; decisions 239, 240). The RIA's
-; registers are in that memory.
+; PEEK, POKE and WAIT reach the memory DEF SEG selects (misc2.s): the
+; 6502's (def_seg 0), where the RIA's registers are, or XRAM (bit 7), any
+; byte of its 64 KB, through the RIA's portal 0 (ADDR0 and RW0: no OS
+; call). Its address is set again for each byte, so STEP0 and what a
+; program left in ADDR0 do not matter; a program's own use of portal 0
+; finds ADDR0 moved.
 ; ----------------------------------------------------------------------------
 ; "PEEK" FUNCTION. LINNUM is kept: POKE and WAIT hold their address
 ; there while their next number is worked out (POKE A,PEEK(B)).
@@ -14,7 +17,7 @@ PEEK:
         lda     LINNUM
         pha
         jsr     GETADR
-        lda     (LINNUM)
+        jsr     seg_rd
         tay
         pla
         sta     LINNUM
@@ -27,8 +30,31 @@ PEEK:
 ; ----------------------------------------------------------------------------
 POKE:
         jsr     GTNUM
+        bit     def_seg
+        bmi     @xram
         txa
         sta     (LINNUM)
+        rts
+@xram:  jsr     xram_at
+        stx     RIA_RW0
+        rts
+
+; seg_rd — A = the byte at LINNUM in DEF SEG's memory. X and Y kept.
+seg_rd:
+        bit     def_seg
+        bmi     @xram
+        lda     (LINNUM)
+        rts
+@xram:  jsr     xram_at
+        lda     RIA_RW0
+        rts
+
+; xram_at — portal 0 at LINNUM in XRAM. X and Y kept.
+xram_at:
+        lda     LINNUM
+        sta     RIA_ADDR0
+        lda     LINNUM+1
+        sta     RIA_ADDR0+1
         rts
 
 ; ----------------------------------------------------------------------------
@@ -48,7 +74,7 @@ L3628:
 L362C:
         jsr     tm_tick         ; ON TIMER keeps counting (events.s)
         jsr     ISCNTC          ; Ctrl-C breaks (GW-BASIC's POLKEY)
-        lda     (LINNUM)        ; each time round, as PEEK reads it
+        jsr     seg_rd          ; each time round, as PEEK reads it
         eor     FORPNT+1
         and     FORPNT
         beq     L362C
@@ -78,9 +104,9 @@ COMBYTE:
 ; 65535.x less 65536, then FRCINT, which keeps each dialect's rule for a
 ; fraction (dialect 4 floors, dialect 5 rounds); Overflow outside -32768
 ; to 65535 (batch M: Overflow in both dialects). An integer (VT_INT) is
-; its 16 bits. WAIT's, PEEK's and POKE's address. FRMADR evaluates the
-; number first (FRMNUM: never VT_INT): TAB/SPC, CLEAR's sizes, DEF SEG,
-; CHAIN's line.
+; its 16 bits. WAIT's, PEEK's and POKE's address, HEX$'s and OCT$'s
+; number, DEF SEG's. FRMADR evaluates the number first (FRMNUM: never
+; VT_INT): TAB/SPC, CHAIN's line.
 ; ----------------------------------------------------------------------------
 FRMADR:
         jsr     FRMNUM

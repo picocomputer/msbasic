@@ -1,9 +1,13 @@
 Ok
 Ok
 Ok
-Illegal function call
 Ok
-RAM BITS SET
+XRAM BITS SET
 Ok
-Illegal function call in 10
+XRAM BIT CLEAR
+Ok
+XRAM AGAIN
+Ok
+PROGRAM XRAM
+PROGRAM RAM
 Ok

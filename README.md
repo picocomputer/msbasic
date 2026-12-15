@@ -415,14 +415,19 @@ The statement
 its length; a string that still lives in the program text (`A$="HELLO"`)
 is copied first, so the program is never changed.
 
-`PEEK(I)`, `POKE I,J` and `WAIT I,J[,K]` reach the 6502's memory, the
-RIA's registers too. The program, its variables and its strings are not
-there: they are in BASIC's working memory (below), and the RAM that
-holds their pages for the moment is BASIC's own, so a `POKE` into it
-can spoil the program. `WAIT` waits until the byte at `I`, XORed with `K`
-(0 if not given), has a bit of `J` set; `CTRL-C` breaks it. `DEF SEG`
-and `DEF SEG=0` select the 6502's memory, the only one there is: any
-other number is "Illegal function call", and a string "Type mismatch".
+`PEEK(I)`, `POKE I,J` and `WAIT I,J[,K]` reach the memory `DEF SEG`
+selects. `DEF SEG` and `DEF SEG=0` select the 6502's memory, the RIA's
+registers too; `DEF SEG="X"` selects XRAM, all of its 64 KB (0 to
+65535). Any other number or string is "Illegal function call". `RUN`,
+`CLEAR`, `NEW`, `LOAD`, `CHAIN`, a program edit and a dialect switch
+select the 6502's memory again. XRAM is reached through the RIA's
+portal 0, which BASIC points at each byte it reads or writes, so a
+program that uses portal 0 itself finds `ADDR0` moved. The program, its
+variables and its strings are not in the 6502's memory: they are in
+BASIC's working memory (below), and the RAM that holds their pages for
+the moment is BASIC's own, so a `POKE` into it can spoil the program.
+`WAIT` waits until the byte at `I`, XORed with `K` (0 if not given),
+has a bit of `J` set; `CTRL-C` breaks it.
 
 `TIMER` is the seconds since midnight, local time, as in GW-BASIC, in
 whole seconds: the OS gives no fraction. `TIMER(X)` times a program: for

@@ -1834,6 +1834,7 @@ CLEAR:
                                 ; stack size here), so it is a Syntax error
                                 ; in both dialects (owner, 2026-12-13)
 CLEARC:
+        stz     def_seg                 ; DEF SEG: the 6502's memory
         jsr     ev_init                 ; every event trap off (events.s;
                                         ; GW-BASIC's CLEARC calls INITRP)
         stz     TRAPPTR+1               ; as GW-BASIC's CLEARC: no trap,

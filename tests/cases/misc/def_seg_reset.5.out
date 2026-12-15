@@ -2,11 +2,33 @@ Ok
 Ok
 Ok
 Ok
-Illegal function call
+XRAM 99 
 Ok
-Illegal function call in 10
 Ok
-Illegal function call in 10
+RUN 230 
 Ok
-RAM 5 
+PROGRAM 230 
+Ok
+END KEEPS 99 
+Ok
+CLEAR 230 
+Ok
+CLEAR IN 20 230 
+Ok
+Ok
+NEW 230 
+Ok
+Ok
+Ok
+LOAD 230 
+Ok
+Ok
+LOADED 230 
+Ok
+LOADED 230 
+Ok
+Ok
+EDIT 230 
+Ok
+XRAM 99 
 Ok

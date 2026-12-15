@@ -1,8 +1,8 @@
 # WAIT polls Ctrl-C each time round its loop (GW-BASIC's FNWAIT calls
-# POLKEY). Batch N: the second half waited on XRAM through DEF SEG=1; with
-# DEF SEG="X" (G builds) it comes back. Here DEF SEG=1 is refused. WAIT
-# reads 231, CHRGET's first byte, 230 (inc TXTPTR) in every build: bit 0
-# is clear, so it waits for ever, and nothing is poked.
+# POLKEY), on RAM and on XRAM (DEF SEG="X"). The first WAIT reads 231,
+# CHRGET's first byte, 230 (inc TXTPTR) in every build: bit 0 is clear,
+# so it waits for ever, and nothing is poked. The second reads XRAM's
+# 231, poked to 0 first.
 wait "Ok\r\n"
 type "10 DEF SEG:WAIT 231,1:PRINT \"NEVER\"\rRUN\r"
 run 10
@@ -10,7 +10,11 @@ key c+ctrl
 wait "Break in 10\r\n"
 expect-not "NEVER"
 expect "Ok\r\n"
-type "10 DEF SEG=1:WAIT 231,1:PRINT \"NEVER\"\rRUN\r"
-wait "Illegal function call in 10\r\n"
+type "10 DEF SEG=\"X\":POKE 231,0:WAIT 231,1:PRINT \"NEVER\"\rRUN\r"
+run 10
+key c+ctrl
+wait "Break in 10\r\n"
 expect-not "NEVER"
 expect "Ok\r\n"
+type "PRINT PEEK(231)\r"
+wait " 0 \r\n"
