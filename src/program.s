@@ -1328,8 +1328,8 @@ cn_room:
 :
         jmp     line_lbo
 :
-        cmp     #$FF
-        bcs     :--
+        inc     a               ; $FF: no room for the 0
+        beq     :--
         tya
         rts
 

@@ -224,8 +224,7 @@ gs_place_none:
 gs_less:
         clc
         sbc     sp_l
-        sec
-        sbc     #1
+        dec     a
         sec
         rts
 
