@@ -2678,20 +2678,7 @@ fs_entry:
         ldx     fs_unit                 ; (n + 2^(s-1)) >> s is n >> s plus
         lda     fs_shift,x              ; the last bit shifted out
         tax
-:       lsr     fs_num+4
-        ror     fs_num+3
-        ror     fs_num+2
-        ror     fs_num+1
-        ror     fs_num                  ; C = the bit out
-        dex
-        bne     :-
-:       lda     fs_num,x                ; X = 0: add C
-        adc     #0
-        sta     fs_num,x
-        inx
-        txa                             ; (C kept)
-        eor     #5
-        bne     :-
+        jsr     fs_shr
         phy
         jsr     fs_div10
         ply
@@ -2815,6 +2802,24 @@ fs_digits:
         dec     fs_cnt
         bne     :-
         rts
+
+; fs_shr — fs_num = fs_num >> X (1 or more places), rounded: plus the
+; last bit shifted out. FILES's sizes and ON TIMER's milliseconds
+; (events.s). X changed; Y kept.
+fs_shr:
+:       lsr     fs_num+4
+        ror     fs_num+3
+        ror     fs_num+2
+        ror     fs_num+1
+        ror     fs_num                  ; C = the bit out
+        dex
+        bne     :-
+        bcc     @rts
+:       inc     fs_num,x                ; X = 0: add C (the top byte,
+        bne     @rts                    ; shifted, takes the carry)
+        inx
+        bra     :-
+@rts:   rts
 
 ; fs_div10 — fs_num = fs_num / 10, A = the remainder. Clobbers X.
 fs_div10:

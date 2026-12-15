@@ -213,22 +213,11 @@ ON_TIMER:
         stz     fs_num+1
         stz     fs_num
         lda     #$A8            ; shifted right till only the whole
-        sec                     ; part is left: 13 to 40 places
-        sbc     FAC
+        sec                     ; part is left: 13 to 40 places,
+        sbc     FAC             ; rounded (file.s)
         tax
-:       lsr     fs_num+4
-        ror     fs_num+3
-        ror     fs_num+2
-        ror     fs_num+1
-        ror     fs_num
-        dex
-        bne     :-
-        bcc     @clk            ; C: the half's bit, rounds up (X=0)
-:       inc     fs_num,x
-        bne     @clk
-        inx
-        bra     :-
-@clk:   lda     #TOKEN_GOSUB
+        jsr     fs_shr
+        lda     #TOKEN_GOSUB
         jsr     SYNCHR
         sbc     #PTRCON         ; LINCON or PTRCON, as GOTO's (C=1:
         cmp     #2              ; no digit)
