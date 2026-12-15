@@ -1,6 +1,6 @@
 10 REM A region move turns a run of pages in the tables, with nothing
-20 REM copied: pg_up moves pages up by k and wraps the top k to the
-30 REM bottom, pg_down the other way. A page's data, slot and frame go
+20 REM copied: PGT 7 moves pages up by k and wraps the top k to the
+30 REM bottom, PGT 8 the other way. A page's data, slot and frame go
 40 REM with it, in RAM or not.
 50 R={{pgt_res}}
 60 PGT 0,64,67

@@ -633,10 +633,10 @@ pg_hand:        .res 1  ; the frame the clock looked at last
 PIN0:           .res 1  ; pinned frames, which the clock passes by; 0:
 PIN1:           .res 1  ; none. PIN0: CHRGET's; PIN1 and PIN2: one
 PIN2:           .res 1  ; primitive's two pointers (ERROR clears them)
-pm_lo:          .res 1  ; pg_up and pg_down: the run of pages and the
-pm_hi:          .res 1  ; places it turns by
-pm_k:           .res 1
-pm_keep:        .res 4  ; a page's entries, as the run turns
+pm_p:           .res 1  ; pm_rot: the two runs of pages, pm_p up to pm_q
+pm_q:           .res 1  ; and pm_q up to pm_r; pm_rev's (and pg_rel's)
+pm_r:           .res 1  ; place
+pm_a:           .res 1
 ; The regions of the 64 KB (region.s; VARTAB, VAREND and STREND are in
 ; zero page). Pages are named by their number (a 64 KB address's
 ; high byte).
@@ -652,8 +652,6 @@ rg_from:        .res 1  ; the first page that moves, and what moves
 rg_what:        .res 1  ; with the arrays (rg_mv)
 rg_need:        .res 1  ; rg_room's pages
 rg_dst:         .res 1  ; rg_to's page to go to
-sh_lo:          .res 1  ; pg_shift's pages, sh_lo up to sh_hi (not
-sh_hi:          .res 1  ; included); pg_rel uses sh_hi only, its end
 fx_lo:          .res 1  ; var_fixk's place in a chain, dialect 5: a head
 fx_pg:          .res 1  ; or link at (fx_lo, page fx_pg)
 var_made:       .res 1  ; bit 7: PTRGET made a simple variable (SWAP)

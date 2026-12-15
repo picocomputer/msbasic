@@ -1196,25 +1196,25 @@ sf_o:           .res 1
 fx_p:           .res 1
 fx_x:           .res 1
 fx_e:           .res 1
+.if !DOUBLES                    ; from here, LOWBSS's last 15 bytes (ram.s)
+.segment "LOWBSS"
+.endif
 fx_d:           .res 1
 fx_n:           .res 1
 ; A code (bp_dl low, bp_h high), a descriptor's page, a byte; tmp_bp's
 ; and tmp_drop's.
 bp_dl:          .res 1
 bp_h:           .res 1
-bp_dp:          .res 1
-.if !DOUBLES                    ; from here, LOWBSS's last 10 bytes (ram.s)
+.if DOUBLES                     ; from here, its last 11 (cst_b is longer)
 .segment "LOWBSS"
 .endif
+bp_dp:          .res 1
 bp_t:           .res 1
 tb_p:           .res 1
 td_to:          .res 1
 ; sp_merge's: the page that gives and the one that takes, the header's
 ; place in each, the descriptor's page; gc_swap's two pages.
 mg_s:           .res 1
-.if DOUBLES                     ; from here, its last 6 (cst_b is longer)
-.segment "LOWBSS"
-.endif
 mg_d:           .res 1
 mg_x:           .res 1
 mg_h:           .res 1

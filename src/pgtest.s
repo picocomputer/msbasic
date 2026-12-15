@@ -14,7 +14,7 @@
 ;   3,p        pgt_res = pg_vr(p)
 ;   4,n,f      pin frame f as PIN0, PIN1 or PIN2 (n 0-2; f 0: none)
 ;   5          pgt_res = pg_borrow                  6,f  pg_give(f)
-;   7,lo,hi,k  pg_up                                8,lo,hi,k  pg_down
+;   7,lo,hi,k  pages lo to hi turn up k             8,lo,hi,k  down k
 ;   9,p        pg_free(p)
 ;   10         the sandbox ends: its lent frames come back, PIN1 and
 ;              PIN2 go, PIN0 is CHRGET's frame again, and the clock has
@@ -128,14 +128,26 @@ pgt_pin:
 pgt_give:
         jmp     pg_give
 
+; PGT 7 and 8: the run lo to hi (hi included) turns by k (paging.s
+; pm_rot): up, its top k pages go to its bottom; down, its bottom k go
+; to its top.
 pgt_up: jsr     pgt_run
-        jmp     pg_up
+        sec
+        sbc     pgt_a+2
+        bra     pgt_rot
 pgt_down:
         jsr     pgt_run
-        jmp     pg_down
+        lda     pgt_a+2
+        clc
+        adc     pm_p
+pgt_rot:
+        sta     pm_q
+        jmp     pm_rot
 pgt_run:
-        ldx     pgt_a+1
-        ldy     pgt_a+2
+        sta     pm_p
+        lda     pgt_a+1
+        inc     a
+        sta     pm_r
         rts
 
 pgt_free:

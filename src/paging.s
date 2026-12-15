@@ -297,134 +297,60 @@ pg_free:
         sta     PGSTATE,x
         rts
 
-; pg_up — a region move: the run of pages A to X (X included) turns by
-; Y places (1 up to fewer than the run has): each page moves up Y
-; pages, and the top Y wrap round to the bottom of the run. Nothing is
-; copied: the page tables are rewritten, and FR2PG follows. A frame
-; keeps its RAM, so a pinned pointer stays good. pg_down turns the run
-; the other way. The run is pages 2 and up (pages 0 and 1 never move).
-; A, X and Y changed.
-pg_up:
-        jsr     pm_set
-@turn:  ldx     pm_hi             ; the top page's entries, kept
-        jsr     pm_push
-@move:  cpx     pm_lo
-        beq     @bottom
-        lda     PG2FR-1,x
-        sta     PG2FR,x
-        lda     PGUSED-1,x
-        sta     PGUSED,x
-        lda     PGSLOT-1,x
-        sta     PGSLOT,x
-        lda     PGSTATE-1,x
-        sta     PGSTATE,x
-        dex
-        bra     @move
-@bottom:
-        jsr     pm_pull           ; go to the bottom
-        dec     pm_k
-        bne     @turn
-        bra     pm_fix
-
-pg_down:
-        jsr     pm_set
-@turn:  ldx     pm_lo             ; the bottom page's entries, kept
-        jsr     pm_push
-@move:  cpx     pm_hi
-        beq     @top
-        lda     PG2FR+1,x
-        sta     PG2FR,x
-        lda     PGUSED+1,x
-        sta     PGUSED,x
-        lda     PGSLOT+1,x
-        sta     PGSLOT,x
-        lda     PGSTATE+1,x
-        sta     PGSTATE,x
-        inx
-        bra     @move
-@top:   jsr     pm_pull           ; go to the top
-        dec     pm_k
-        bne     @turn
-; pm_fix — each page of the run that is in RAM: its frame's FR2PG.
-pm_fix: ldx     pm_lo
-@page:  lda     PG2FR,x
-        beq     @next
-        tay
-        txa
-        sta     FR2PG,y
-@next:  cpx     pm_hi
-        inx
-        bcc     @page
-        rts
-
-pm_set: sta     pm_lo
-        stx     pm_hi
-        sty     pm_k
-        rts
-
-; pm_push — page X's entries into pm_keep; pm_pull — them back, to page
-; X. X kept.
-pm_push:
-        lda     PG2FR,x
-        sta     pm_keep
-        lda     PGUSED,x
-        sta     pm_keep+1
-        lda     PGSLOT,x
-        sta     pm_keep+2
-        lda     PGSTATE,x
-        sta     pm_keep+3
-        rts
-pm_pull:
-        lda     pm_keep
-        sta     PG2FR,x
-        lda     pm_keep+1
-        sta     PGUSED,x
-        lda     pm_keep+2
-        sta     PGSLOT,x
-        lda     pm_keep+3
-        sta     PGSTATE,x
-        rts
-
 ; pg_shift — the pages A up to X (not included) move rg_k pages (signed,
 ; not 0): up into free pages, or down over pages given up (region.s
-; rg_mv). Nothing is copied: the page tables turn (pg_up, pg_down), and
-; a pinned frame keeps its page. A, X and Y changed.
+; rg_mv). Nothing is copied: the run they move in turns (pm_rot), and a
+; pinned frame keeps its page. A, X and Y changed.
 pg_shift:
-        sta     sh_lo
-        stx     sh_hi
-        cmp     sh_hi
-        beq     @rts            ; no pages
+        stx     pm_q
+        cmp     pm_q
+        beq     pm_rts          ; no pages
         bit     rg_k
         bmi     @down
-        lda     sh_hi           ; up: the run sh_lo to sh_hi - 1 + k
-        clc                     ; turns up k
-        adc     rg_k
-        dec     a
-        tax
-        lda     sh_lo
-        ldy     rg_k
-        jmp     pg_up
-@down:  lda     #0              ; down: the run sh_lo + k to sh_hi - 1
-        sec                     ; turns down -k
-        sbc     rg_k
-        tay
-        ldx     sh_hi
-        dex
-        lda     sh_lo
+        sta     pm_p            ; up: they and the k free pages above
+        txa                     ; change places
         clc
         adc     rg_k
-        jmp     pg_down
-@rts:   rts
+        sta     pm_r
+        bra     pm_rot
+@down:  stx     pm_r            ; down: the -k pages below and they
+        sta     pm_q            ; change places
+        clc
+        adc     rg_k
+        sta     pm_p
+; pm_rot — the pages pm_p up to pm_q and pm_q up to pm_r (neither
+; included) change places, by three reversals. Nothing is copied: the
+; page tables' rows swap (gc.s gc_swap), and FR2PG follows. A frame
+; keeps its RAM, so a pinned pointer stays good. Pages 2 and up (pages
+; 0 and 1 never move). A, X and Y changed.
+pm_rot: lda     pm_p
+        ldx     pm_q
+        jsr     pm_rev
+        lda     pm_q
+        ldx     pm_r
+        jsr     pm_rev
+        lda     pm_p
+        ldx     pm_r
+; pm_rev — the pages A up to X (not included), reversed.
+pm_rev: sta     pm_a
+@l:     dex
+        cpx     pm_a
+        beq     pm_rts
+        bcc     pm_rts
+        ldy     pm_a
+        jsr     gc_swap         ; (X kept)
+        inc     pm_a
+        bra     @l
+pm_rts: rts
 
 ; pg_rel — the pages A up to X (not included) are given up: a region
 ; has shrunk. Each is fresh again and loses its frame (pg_free). A, X
 ; and Y changed.
 pg_rel:
-        stx     sh_hi
+        stx     pm_a
         tax
-@p:     cpx     sh_hi
-        bcs     @rts
+@p:     cpx     pm_a
+        bcs     pm_rts
         jsr     pg_free
         inx
         bra     @p
-@rts:   rts
