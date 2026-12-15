@@ -374,28 +374,28 @@ END2:
         bne     RET1
 ; break_to_stop (a Ctrl-C) comes in here too, with C=1.
 brk_end:
-        php                     ; (C kept: below)
-        ldx     #TEMPST         ; STOP, END and Ctrl-C free the string
-        jsr     tmp_drop        ; temporaries (gc.s; GW-BASIC's CONSTP,
-                                ; BIMISC.ASM 583-586: "RESET STRING
-                                ; TEMP POINTER"; the program's end and a
-                                ; typed line's end, ENDCON, do not)
-        plp
         lda     TXTPTR
         ldy     TXTPG
-        bra     L26F0
+        bra     brk_drop
 ; Ctrl-C at INPUT's prompt (C=1): CONT runs the INPUT again.
 ; Flags: C here (from STOP, END or CONTROL_C_TYPED's callers) is not
 ; touched on the way to L2701's PHP, which keeps it as "in n wanted":
 ; nothing between may change C (o6_old does not).
 CONTROL_C_TYPED:
-        php                     ; (C kept) the temporaries die, as at
-        ldx     #TEMPST         ; brk_end: CONT runs the statement again
-        jsr     tmp_drop        ; from its start (gc.s)
+        lda     SAVTXT          ; CONT runs the statement again from its
+        ldy     SAVTXT+1        ; start
+; STOP, END and Ctrl-C free the string temporaries (gc.s; GW-BASIC's
+; CONSTP, BIMISC.ASM 583-586: "RESET STRING TEMP POINTER"; the program's
+; end and a typed line's end, ENDCON, do not). C, A and Y kept.
+brk_drop:
+        php
+        pha
+        phy
+        ldx     #TEMPST
+        jsr     tmp_drop
+        ply
+        pla
         plp
-        lda     SAVTXT
-        ldy     SAVTXT+1
-L26F0:
         ldx     CURLIN+1        ; not in a typed line
         inx
         beq     END4
@@ -427,7 +427,7 @@ RET1:
         rts
 
 ; o6_old — CONT's place: OLDTEXT = (A,Y), OLDLIN = CURLIN. A and Y
-; changed; C and X kept (L26F0 carries C to L2701's PHP through here).
+; changed; C and X kept (brk_drop carries C to L2701's PHP through here).
 o6_old:
         sta     OLDTEXT
         sty     OLDTEXT+1
@@ -784,10 +784,14 @@ wh_eval:
         jsr     FRMNUM
         lda     FAC
         bne     @go             ; true: on after c
+.if DIALECT = 5
+        jsr     o6_forlin       ; false: on after the WEND, in its line
+.else
         lda     for_lin         ; false: on after the WEND, in its line
         sta     CURLIN
         lda     for_lin+1
         sta     CURLIN+1
+.endif
         pla                     ; the token
         pla                     ; WH_COND
         pla
