@@ -155,8 +155,8 @@ ERRFATAL:
 ; PRINT CURRENT LINE # UNLESS IN DIRECT MODE
 ; FALL INTO WARM RESTART
 ; ----------------------------------------------------------------------------
-PRINT_ERROR_LINNUM:
-        jsr     STROUT
+PRINT_ERROR_LINNUM:                     ; A: a message (msg_out)
+        jsr     msg_out
 PRINT_LINNUM:
         ldy     CURLIN+1
         iny

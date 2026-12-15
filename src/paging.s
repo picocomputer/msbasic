@@ -250,16 +250,9 @@ pg_gone:
 ; bug, so BASIC says so and ends, as fatal_os does (header.s).
 pg_stuck:
         jsr     CRDONZ
-        lda     #<pg_stuck_msg
-        ldy     #>pg_stuck_msg
-        jsr     STROUT
+        lda     #pg_stuck_msg-msgs      ; (message.s)
+        jsr     msg_out
         jmp     fatal_end
-pg_stuck_msg:
-.if DIALECT = 4
-        .byte   "?INTERNAL ERROR: NO FRAME FREE", 0
-.else
-        .byte   "Internal error: no frame free", 0
-.endif
 .if PAGER_TEST
 pg_scn_bad:                             ; (the test build: pg_miss)
         jsr     CRDONZ

@@ -51,6 +51,30 @@ ERRREENTRY:
     .byte   "?Redo from start", CR, LF, 0
 .endif
 
+; RANDOMIZE's prompt (rnd.s)
+.if DIALECT = 4
+QT_RND_SEED:
+    .byte   "RANDOM NUMBER SEED (-32768 TO 32767)", 0
+.else
+QT_RND_SEED:
+    .byte   "Random number seed (-32768 to 32767)", 0
+.endif
+
+; The pager found no frame free (paging.s pg_stuck)
+.if DIALECT = 4
+pg_stuck_msg:
+    .byte   "?INTERNAL ERROR: NO FRAME FREE", 0
+.else
+pg_stuck_msg:
+    .byte   "Internal error: no frame free", 0
+.endif
+
+.if DIALECT = 4
+; Keyboard INPUT's &H or &O reply over 16 bits (float.s ovf_words)
+QT_INPUT_OVERFLOW:
+    .byte   "OVERFLOW", CR, LF, 0
+.endif
+
 ; The dialect line SAVE writes, and a switch that fails (dialect.s)
 .if DIALECT = 4
 dialect_rem:

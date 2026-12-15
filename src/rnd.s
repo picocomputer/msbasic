@@ -119,9 +119,8 @@ RANDOMIZE:
         bra     @seed
 @redo:  lda     #ERRREENTRY-msgs        ; ?Redo from start, then again
         jsr     msg_out
-@ask:   lda     #<QT_RND_SEED
-        ldy     #>QT_RND_SEED
-        jsr     STROUT
+@ask:   lda     #QT_RND_SEED-msgs
+        jsr     msg_out
         jsr     INLIN                   ; X/Y = INBUF-1
         cmp     #$03                    ; Ctrl-C
         bne     :+
@@ -183,12 +182,7 @@ RANDOMIZE:
         sta     RNDSEED+2
         rts
 
-QT_RND_SEED:
-.if DIALECT = 4
-        .byte   "RANDOM NUMBER SEED (-32768 TO 32767)",0
-.else
-        .byte   "Random number seed (-32768 to 32767)",0
-.endif
+; QT_RND_SEED is in message.s.
 
 ; rnd_bytes — RANDOMIZE n's N for the single (or double) in FAC, not 0:
 ; A low, Y high.

@@ -342,11 +342,8 @@ inp_overflow:
 
 .if DIALECT = 4
 ovf_words:
-        lda     #<QT_INPUT_OVERFLOW
-        ldy     #>QT_INPUT_OVERFLOW
-        jmp     STROUT
-QT_INPUT_OVERFLOW:
-        .byte   "OVERFLOW",$0D,$0A,$00
+        lda     #QT_INPUT_OVERFLOW-msgs
+        jmp     msg_out
 .endif
 
 .if DIALECT = 5
@@ -1933,9 +1930,8 @@ fin_amp:
 ; PRINT "IN <LINE #>"
 ; ----------------------------------------------------------------------------
 INPRT:
-        lda     #<QT_IN
-        ldy     #>QT_IN
-        jsr     STROUT
+        lda     #QT_IN-msgs
+        jsr     msg_out
         lda     CURLIN+1
         ldx     CURLIN
 

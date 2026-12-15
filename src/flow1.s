@@ -416,8 +416,7 @@ L2701:
         jsr     prog_flush
         jsr     CRDONZ          ; Break starts a new line only if needed
         plp
-        lda     #<QT_BREAK
-        ldy     #>QT_BREAK
+        lda     #QT_BREAK-msgs
         bcc     L270E
         jmp     PRINT_ERROR_LINNUM
 L270E:
