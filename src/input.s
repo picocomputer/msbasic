@@ -381,7 +381,7 @@ L2B48:
 ; DATAN is a scan (text.s): it goes on in SCN, across pages.
 FINDATA:
         jsr     DATAN               ; A: the byte it stopped at (0 or ":")
-        jsr     scn_iny
+        SCN_INY                     ; (inline: once a statement passed)
         tax
         bne     L2B7C
         ldx     #ERR_NODATA
