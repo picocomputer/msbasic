@@ -135,8 +135,8 @@ lsav_panic:
         beq     :+
         lda     lsav_merge
         bne     :+
-        lda     getln_vec               ; (one byte tells: CHRIN, or
-        cmp     #<lsav_load_chrin       ; lsav_load_chrin, a LOAD's)
+        lda     getln_vec+1             ; (one byte tells: CHRIN, or
+        cmp     #>lsav_load_chrin       ; lsav_load_chrin, a LOAD's)
         bne     :+
         jsr     prog_empty             ; then no program
 :       lda     tty_fd
@@ -394,4 +394,4 @@ lsav_load_chrin:
 @run_tail:
         .byte   "RUN", $0D
 
-        .assert <lsav_load_chrin <> <CHRIN, lderror, "lsav_panic: getln_vec's low byte must tell CHRIN from lsav_load_chrin"
+        .assert >lsav_load_chrin <> >CHRIN, lderror, "lsav_panic: getln_vec's high byte must tell CHRIN from lsav_load_chrin"
