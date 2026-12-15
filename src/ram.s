@@ -281,7 +281,7 @@ fin_drop:       .res    1       ; digits past MAXDIG before the point
 fin_stk:        .res    1       ; not 0: a division by 10 left some
 fin_e:          .res    2       ; the exponent typed, then E (fin_cvt)
 o1_fin0_end:
-fin_k:          .res    2
+fin_k:          .res    1
 fin_t:          .res    1
 fin_s:          .res    2       ; the shift
 big_c:          .res    1

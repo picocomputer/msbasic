@@ -1195,7 +1195,8 @@ FIN_Q           = 7*8+4         ; fin_cvt's bits wanted, at most
 FIN_Q           = 3*8+4
 .endif
 BIGLEN          = (3*FIN_K + 3*FIN_K/8 + FIN_Q + 7)/8 ; fin_b's bytes
-.assert BIGLEN >= 18, error, "fin_b: fin_cvt's E >= 0 reaches 18 bytes"
+.assert BIGLEN >= 17, error, "fin_b: fin_cvt's E >= 0 reaches 17 bytes"
+.assert 3*FIN_K + 3*FIN_K/8 < 256, error, "fin_cvt: 27k/8 must fit a byte"
 FIN:
         stx     fin_mode
 .if DIALECT = 5
@@ -1415,7 +1416,7 @@ GETEXP:
 ; odd. The sign is SERLEN's. With t = E plus N's digits, N*10^E lies
 ; from 10^(t-1) to 10^t: under -39 it is 0, over 40 too big, whatever N
 ; is (a number lies from about 2.9E-39 to 1.7E38).
-;   E >= 0: N*10^E exactly; past 17 bytes it is too big.
+;   E >= 0: N*10^E exactly, under 10^40 (t <= 40): 17 bytes at most.
 ;   E < 0, k = -E: Q = N*2^s/10^k, by s shifts and k divisions by 10,
 ;   each remainder kept as "a little more" (fin_stk), which a halfway
 ;   case needs: Q alone can look like one. s is worked out so that Q
@@ -1467,53 +1468,27 @@ fin_cvt:
         bcc     @to_zero
 @tok:   lda     fin_e+1
         bmi     @neg
-        lda     fin_e           ; E >= 0: N*10^E (E is 39 at most)
-        beq     @to_exp
+        lda     fin_e           ; E >= 0: N*10^E (E is 39 at most; under
+        beq     @exp            ; 10^40, so 17 bytes at most)
         sta     fin_k
 :       lda     #0
         jsr     big_madd
-        lda     fin_bl
-        cmp     #18
-        bcs     @to_ovf         ; 2^136 or more
         dec     fin_k
         bne     :-
-@to_exp:
-        jmp     @exp
-@neg:   lda     #0              ; k = -E, 16 bits (294 at most)
-        sec
+        bra     @exp
+@neg:   lda     #0              ; k = -E, FIN_K at most: one byte,
+        sec                     ; and 27k/8 too (asserted at FIN)
         sbc     fin_e
         sta     fin_k
-        lda     #0
-        sbc     fin_e+1
-        sta     fin_k+1
-        lda     fin_k           ; s = 3k + 3k/8 (27k/8) + the bits
-        sta     fin_s           ; wanted, less N's bits
-        lda     fin_k+1
-        sta     fin_s+1
-        asl     fin_s
-        rol     fin_s+1
-        clc
-        lda     fin_s
-        adc     fin_k
+        asl     a               ; s = 3k + 3k/8 (27k/8) + the bits
+        adc     fin_k           ; wanted, less N's bits
         sta     fin_s
-        sta     fin_t
-        lda     fin_s+1
-        adc     fin_k+1
-        sta     fin_s+1
-        lsr     a               ; 3k/8
-        ror     fin_t
         lsr     a
-        ror     fin_t
         lsr     a
-        ror     fin_t
-        tax
-        lda     fin_t
+        lsr     a
         clc
         adc     fin_s
         sta     fin_s
-        txa
-        adc     fin_s+1
-        sta     fin_s+1
         lda     #3*8+4          ; (FIN_Q: the most of these)
 .if DOUBLES
         bit     fin_dbl
@@ -1539,16 +1514,12 @@ fin_cvt:
         stz     fin_s           ; (no shift)
         stz     fin_s+1
 :       jsr     big_shl
-:       ldx     #10             ; numout.s's divider (keeps fin_k)
+        ldy     fin_k
+:       ldx     #10             ; numout.s's divider (keeps Y)
         jsr     no_div
         ora     fin_stk
         sta     fin_stk
-        lda     fin_k
-        bne     @dk
-        dec     fin_k+1
-@dk:    dec     fin_k
-        lda     fin_k
-        ora     fin_k+1
+        dey
         bne     :-
 @exp:   jsr     big_bits        ; the exponent: $80 + Q's bits - s
         clc
