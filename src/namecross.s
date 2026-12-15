@@ -100,11 +100,10 @@ nam_first:
         lda     VARNAM
         cmp     nam_key
         bne     @copy
-        jsr     nam_buf         ; NAMBUF holds it: typed again from the
-        lda     nam_key         ; nk_ bytes, its end on the next page
-        sta     nam_at
-        lda     TXTPG
+        sta     nam_at          ; NAMBUF holds it: typed again from the
+        lda     TXTPG           ; nk_ bytes, its end on the next page
         sta     nam_at+1
+        jsr     nam_buf
         lda     nk_end
         sta     var_end
         ldx     nk_x            ; its suffix's type, or the first
@@ -166,7 +165,8 @@ nam_again:
 ; (nam_key cleared first: NAMBUF no longer holds its name, and nk_new
 ; set: nam_next keeps this one); nam_at its 64 KB place (TXTPTR is past
 ; its page's first byte, so VARNAM is in TXTPG's frame). Out: Y = the
-; first index on the next page. A changed; X kept.
+; first index on the next page. A and X changed (the name is typed
+; again after).
 nam_cp1:
         stz     nam_key+1
         lda     #$80
@@ -177,15 +177,15 @@ nam_cp1:
         sta     nam_at+1
         lda     VARNAM          ; the last index on the page: 255 less
         eor     #$FF            ; VARNAM's low byte (not 0)
+        tax
         tay
 :       lda     (VARNAM),y
         sta     NAMBUF,y
         dey
         bne     :-
-        lda     VARNAM
-        eor     #$FF
+        inx
+        txa
         tay
-        iny
         rts
 ; nam_buf — VARNAM at NAMBUF. A changed.
 nam_buf:
