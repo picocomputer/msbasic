@@ -707,9 +707,8 @@ input_fin_sp:   .res 1  ; INPUT's SP while FIN parses a reply, so OVERFLOW
 auto_run:       .res 1  ; cold-boot auto-load + RUN state machine
                         ;   0   = idle (normal LOAD)
                         ;   1   = auto-load mode (file read in progress)
-                        ;   2..4 = post-EOF emitting "UN\r" through INLIN
-                        ;          (the 'R' is emitted directly from
-                        ;          the EOF→start_auto_run handoff)
+                        ;   2..5 = post-EOF emitting "RUN\r" through
+                        ;          INLIN (the 'R' from the EOF path)
 ERRNUM:         .res 1  ; ERR
 ERRLIN:         .res 2  ; ERL; $FFFF for a direct statement
 more_rows_left: .res 1  ; LIST pager: rows of headroom before next --More--

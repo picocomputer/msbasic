@@ -906,16 +906,12 @@ ren_find:
         bcc     @less
         bne     @no
         jsr     ren_ge_mm               ; found
-        bcs     @new
-        lda     ren_val
+        ldx     #0                      ; renumbered: ren_cur
+        bcs     :+
+        ldx     #ren_val-ren_cur        ; else as it is, ren_val
+:       lda     ren_cur,x
         sta     ren_new
-        lda     ren_val+1
-        sta     ren_new+1
-        sec
-        rts
-@new:   lda     ren_cur
-        sta     ren_new
-        lda     ren_cur+1
+        lda     ren_cur+1,x
         sta     ren_new+1
         sec
         rts

@@ -135,11 +135,8 @@ lsav_panic:
         beq     :+
         lda     lsav_merge
         bne     :+
-        lda     getln_vec
-        cmp     #<lsav_load_chrin
-        bne     :+
-        lda     getln_vec+1
-        cmp     #>lsav_load_chrin
+        lda     getln_vec               ; (one byte tells: CHRIN, or
+        cmp     #<lsav_load_chrin       ; lsav_load_chrin, a LOAD's)
         bne     :+
         jsr     prog_empty             ; then no program
 :       lda     tty_fd
@@ -273,8 +270,8 @@ lsav_load_chrin:
         ;   0/1 = read from file (1 = auto-load mode; same byte path
         ;         as a user-typed LOAD, but takes the auto-run branch
         ;         on EOF).
-        ;   2..4 = post-EOF: emit "UN\r" one byte per call (the 'R'
-        ;         was emitted directly from the EOF path).
+        ;   2..5 = post-EOF: emit "RUN\r" one byte per call (the 'R'
+        ;         from the EOF path itself).
         lda     auto_run
         cmp     #$02
         jcs     @emit_run
@@ -372,21 +369,17 @@ lsav_load_chrin:
         bra     @done                  ; (INLIN tests A, not the flags)
 
 @start_auto_run:
-        ; Cold-boot auto-load: emit 'R' now, queue "UN\r" for
-        ; subsequent calls. Don't restore getln_vec yet — we want
-        ; the OS to keep routing GETLN through us until "RUN\r" is
-        ; fully delivered to INLIN.
-        lda     #$02                   ; next call → emit_run with idx 0
+        ; Cold-boot auto-load: emit 'R' now, and "UN\r" at the next
+        ; calls. Don't restore getln_vec yet — we want the OS to keep
+        ; routing GETLN through us until "RUN\r" is fully delivered to
+        ; INLIN.
+        lda     #$02
         sta     auto_run
-        lda     #'R'
-        bra     @done
 
 @emit_run:
-        ; auto_run = 2/3/4 → emit "UN\r"[auto_run-2].
-        sec
-        sbc     #$02
+        ; auto_run = 2 to 5 → emit "RUN\r"[auto_run-2].
         tay
-        lda     @run_tail,y
+        lda     @run_tail-2,y
         inc     auto_run
         cmp     #$0D
         bne     @done
@@ -399,4 +392,6 @@ lsav_load_chrin:
         bra     @done
 
 @run_tail:
-        .byte   "UN", $0D
+        .byte   "RUN", $0D
+
+        .assert <lsav_load_chrin <> <CHRIN, lderror, "lsav_panic: getln_vec's low byte must tell CHRIN from lsav_load_chrin"
