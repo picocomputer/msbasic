@@ -866,11 +866,7 @@ OPTION:
         beq     @set
         ldy     opt_seen        ; another base: none set before,
         bne     @dd
-        ldy     ARYTAB          ; and no arrays there
-        cpy     STREND
-        bne     @dd
-        ldy     ARYTAB+1
-        cpy     STREND+1
+        jsr     ary_none        ; and no arrays there (region.s)
         bne     @dd
 @set:   sta     opt_base
         ora     #$80            ; (not 0)

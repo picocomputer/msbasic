@@ -422,41 +422,17 @@ L309A:
         beq     :+
         jsr     rg_room         ; (Out of memory when there are too few)
 :       jsr     ary_zero
-        lda     ARYTAB          ; the first array, or the last one's
-        cmp     STREND          ; size reaches it
-        bne     :+
-        lda     ARYTAB+1
-        cmp     STREND+1
-        bne     :+
-        lda     ap_s
-        sta     ARYTAB
-        lda     ap_s+1
-        sta     ARYTAB+1
-        bra     :++
-:       lda     ap_s
+        lda     ap_s            ; the last array: this one (region.s)
         ldx     ap_s+1
-        jsr     ary_tail        ; (region.s)
-:       lda     ap_s            ; the last array: this one
-        sta     ARYLAST
-        lda     ap_s+1
-        sta     ARYLAST+1
+        jsr     ary_put
         lda     ap_e
         sta     STREND
         lda     ap_e+1
         sta     STREND+1
         jsr     ary_end         ; (region.s)
-        lda     lowtr_pg        ; its own size, at (LOWTR),2
-        jsr     pg_w
-        sta     LOWTR+1
-        sec
-        lda     STREND
-        sbc     ap_s
-        ldy     #$02
-        sta     (LOWTR),y
-        lda     STREND+1
-        sbc     ap_s+1
-        iny
-        sta     (LOWTR),y
+        lda     STREND          ; its own size: to STREND
+        ldx     STREND+1
+        jsr     ary_tail
         lda     ap_s            ; first in its bucket's chain
         sta     DEST
         ldy     #2

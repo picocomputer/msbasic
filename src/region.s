@@ -535,29 +535,8 @@ ary_pack:
         jsr     ary_gap         ; the gap before it, zeroed
         lda     ap_s
         ldx     ap_s+1
-        pha
-        phx
-        lda     ARYTAB          ; the first kept is ARYTAB; else the one
-        cmp     STREND          ; before reaches it
-        bne     @prev
-        lda     ARYTAB+1
-        cmp     STREND+1
-        bne     @prev
-        plx
-        pla
-        sta     ARYTAB
-        stx     ARYTAB+1
-        bra     @put
-@prev:  plx
-        pla
-        pha
-        phx
-        jsr     ary_tail
-        plx
-        pla
-@put:   sta     ARYLAST         ; DEST: its new place, INDEX its old
-        stx     ARYLAST+1
-        sta     DEST
+        jsr     ary_put
+        sta     DEST            ; DEST: its new place, INDEX its old
         stx     DEST+1
         lda     pk_src
         sta     INDEX
@@ -586,16 +565,40 @@ ary_pack:
         lda     pk_nx+1
         sta     pk_src+1
         jmp     @next
-@done:  lda     ARYTAB          ; the last one's size: its own bytes
-        cmp     STREND
-        bne     :+
-        lda     ARYTAB+1
-        cmp     STREND+1
-        beq     :++
-:       lda     STREND
+@done:  jsr     ary_none        ; the last one's size: its own bytes
+        beq     :+
+        lda     STREND
         ldx     STREND+1
         jsr     ary_tail
 :       jmp     ary_end
+
+; ary_put — the array placed at A (low), X (page) is the last
+; (ARYLAST): with no arrays it is the first (ARYTAB), else the one
+; before reaches it (ary_tail). A and X kept; Y and INDEX changed.
+ary_put:
+        jsr     ary_none
+        bne     @prev
+        sta     ARYTAB
+        stx     ARYTAB+1
+        bra     @last
+@prev:  pha
+        phx
+        jsr     ary_tail
+        plx
+        pla
+@last:  sta     ARYLAST
+        stx     ARYLAST+1
+        rts
+
+; ary_none — Z=1 when there are no arrays (ARYTAB is STREND). A and X
+; kept; Y changed.
+ary_none:
+        ldy     ARYTAB
+        cpy     STREND
+        bne     :+
+        ldy     ARYTAB+1
+        cpy     STREND+1
+:       rts
 
 ; pk_read — the array at pk_src (ary_pack): LOWTR at its header part (as
 ; ary_at has it: its size at (LOWTR),2, its
