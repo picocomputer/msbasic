@@ -463,9 +463,8 @@ L3454:
         jsr     MOVINS          ; the first's bytes, then the second's,
         lda     DSCPTR          ; and only then are they freed (the
         ldy     DSCPTR+1        ; second first: the later temporary): a
-        jsr     dsc_get         ; free may slide its page's newer
-        stx     INDEX           ; strings over it (gc.s sp_free)
-        sty     INDEX+1
+        jsr     fr_get          ; free may slide its page's newer
+                                ; strings over it (gc.s sp_free)
         jsr     MOVSTR1
         lda     DSCPTR
         ldy     DSCPTR+1
@@ -601,7 +600,7 @@ dsc_get:
         beq     dg_stk
         bcs     dg_64k
         tax                     ; zero page: a temporary, FAC, fn_sdsc
-        ldy     2,x
+dg_zpx: ldy     2,x
         lda     1,x
         pha
         lda     0,x
@@ -733,12 +732,6 @@ sb_1:   lda     $FFFF,y         ; (patched: the first page)
 sb_2:   lda     $FFFF,y         ; (patched: the second, its frame less 1)
         rts
 
-; str_unpin — str_map's pins go. A, X and Y kept.
-str_unpin:
-        stz     PIN1
-        stz     PIN2
-        rts
-
 ; str_cmp — compare the sc_n bytes (0 to 255) at the 64 KB addresses sc_a
 ; and sc_b, a part at a time: each part in one page of each, both looked
 ; up, pinned (PIN1, PIN2) while the other is. Out: Z=1 when they are the
@@ -796,12 +789,12 @@ str_cmp:
         sbc     sc_k
         sta     sc_n
         jmp     @part
-@diff:  stz     PIN1            ; (STZ keeps the flags)
+@same:  lda     #0              ; Z=1
+@diff:                          ; (str_unpin's STZs keep the flags)
+; str_unpin — str_map's pins go. A, X, Y and the flags kept.
+str_unpin:
+        stz     PIN1
         stz     PIN2
-        rts
-@same:  stz     PIN1
-        stz     PIN2
-        lda     #0              ; Z=1
         rts
 
 ; ----------------------------------------------------------------------------
@@ -829,25 +822,9 @@ FREFAC:
 ; ----------------------------------------------------------------------------
 FRETMP:
         jsr     FRETMS          ; (Z=1: it popped it; else A, Y kept)
-        bne     :+
+        bne     fr_get
         jsr     tmp_free
         bra     fr_idx
-:       jsr     dsc_get         ; A: the length, Y,X: the text
-fr_idx: stx     INDEX
-        sty     INDEX+1
-        rts
-
-; tmp_free — the temporary FRETMS has just popped (its slot is TEMPPT's)
-; dies: its string is freed (gc.s sp_free: its page's newer strings
-; slide up over it). Out: A = its length, Y,X = its text, as dsc_get.
-tmp_free:
-        ldx     TEMPPT
-        ldy     2,x
-        lda     1,x
-        pha
-        lda     0,x
-        plx
-        jmp     sp_free
 
 ; FRESTK, FRMSTK, GETSTK — FRESTR, FRMSTR and GETSTR, but the temporary
 ; stays till fr_late frees it, once its text has been read: a free may
@@ -864,10 +841,19 @@ FREFAK:
         ldy     FAC_LAST
         sta     fr_dsc
         sty     fr_dsc+1
-        jsr     dsc_get
-        stx     INDEX
+; fr_get — dsc_get, and INDEX = the text: A = the length.
+fr_get: jsr     dsc_get         ; A: the length, Y,X: the text
+fr_idx: stx     INDEX
         sty     INDEX+1
         rts
+
+; tmp_free — the temporary FRETMS has just popped (its slot is TEMPPT's)
+; dies: its string is freed (gc.s sp_free: its page's newer strings
+; slide up over it). Out: A = its length, Y,X = its text, as dsc_get.
+tmp_free:
+        ldx     TEMPPT
+        jsr     dg_zpx
+        jmp     sp_free
 GETSTK:
         jsr     FRESTK
         stz     VALTYP
@@ -937,9 +923,7 @@ SUBSTRING3:
         jsr     STRSPA
         lda     DSCPTR
         ldy     DSCPTR+1
-        jsr     dsc_get
-        stx     INDEX
-        sty     INDEX+1
+        jsr     fr_get
         ply
         pla
         clc
@@ -1311,9 +1295,7 @@ INSTR_FN:
         ply
         sta     in_x
         sty     in_x+1
-        jsr     dsc_get         ; X$; INDEX: its text
-        stx     INDEX
-        sty     INDEX+1
+        jsr     fr_get          ; X$; INDEX: its text
         sta     DEST            ; DEST: LEN(X$), DEST+1: LEN(Y$)
         plx                     ; I
         dex                     ; I-1: where the search starts
