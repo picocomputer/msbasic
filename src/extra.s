@@ -77,12 +77,6 @@ rp_loop:
         bne     rp_loop
 rp_rts: rts
 
-; ------------------------------------------------------------
-; ria_caps_set — set the line editor's RIA_ATTR_RLN_CAPS to X:
-; 0 takes letters as typed, 1 makes them upper case.
-; ------------------------------------------------------------
-ria_caps_set:
-        lda #RIA_ATTR_RLN_CAPS
 ; ria_attr_set — set RIA attribute A to X (0-255).
 ria_attr_set:
         stx RIA_XSTACK            ; the upper bytes short-stack to 0

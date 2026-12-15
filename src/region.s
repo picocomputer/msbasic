@@ -44,28 +44,6 @@
 ; parameter): pg_vr and pg_vw (paging.s) leave those as they are.
 ; ----------------------------------------------------------------------------
 
-; rg_init — the regions empty, after an empty program (COLD_START;
-; prog_empty and var_clear then lay them out). A, X and Y changed.
-rg_init:
-        lda     #<(TXTTAB+3)
-        sta     TXTEND
-        lda     #>(TXTTAB+3)
-        sta     TXTEND+1
-        jsr     sp_reset        ; (gc.s)
-        lda     #(>TXTTAB)+1
-        sta     RBTAB
-        sta     VARTAB+1
-        sta     VAREND+1
-        sta     ARYPG
-        sta     ARYTAB+1
-        sta     STREND+1
-        sta     ARYEND
-        stz     VARTAB
-        stz     VAREND
-        stz     ARYTAB
-        stz     STREND
-        rts
-
 ; ----------------------------------------------------------------------------
 ; rg_room — room for A pages more above the arrays (ARYEND), below the
 ; strings (sp_lo); too few, the string pages are merged (gc.s sp_merge),

@@ -17,7 +17,7 @@
 ;   plain RAM, with txt_raw set, and puts it back as it was before
 ;   anything looks up a page.
 ; - That frame is pinned (PIN0), so no lookup takes it. The same four
-;   write PIN0, always with TXTPTR+1 (paging.s pg_init clears it at the
+;   write PIN0, always with TXTPTR+1 (init.s COLD_START clears it at the
 ;   start; the test build's PGT 4 and 10 set it on purpose).
 ; Every text place that is kept (SAVTXT, a GOSUB's, a FOR's and the
 ; like) is a 64 KB address: TXTPTR's low byte and TXTPG. txt_set puts
@@ -584,21 +584,3 @@ mv_fs:  sta     $FFFF,y                 ; (patched: the place)
         inc     DEST+1
         bra     mv_fpt
 mv_frts:   rts
-
-; fake_put — the fake end of program (GW-BASIC's ENDPRG, program.s) at
-; FAKE_END in the 64 KB: ":", then a line's end and a zero link. Put
-; there once basic.tmp is opened (swap_open); string space is below it.
-; A, X and Y changed.
-fake_put:
-        lda     #>FAKE_END
-        jsr     scn_atw
-        ldy     #<FAKE_END
-        lda     #':'
-        ldx     #3
-:       sta     (SCN),y
-        dex
-        bmi     :+                      ; (no step past the last: the
-        SCN_INYW                        ; page after may be no page)
-        lda     #0
-        bra     :-
-:       rts

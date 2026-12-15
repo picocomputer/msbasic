@@ -32,8 +32,8 @@ COLD_START:
         stz SCN                   ; a scan's low byte: always 0 (ram.s)
 
         ; The clock's frames (paging.s): from FRAMES up to the image
-        ; while INIT runs; init_done adds INIT's pages. (swap_open, from
-        ; ria_init_io below, sets the page tables up.)
+        ; while INIT runs; init_done adds INIT's pages. (The page tables
+        ; are set up below, once basic.tmp is open.)
         lda #FR_FIRST
         sta pg_lo
         sta pg_hand
@@ -42,7 +42,7 @@ COLD_START:
 
         ; The zero-page variables that were 0 in the loaded image start
         ; at 0, as they did there, and so do buf_clr's in BUFFERS
-        ; (ram.s); before ria_init_io, which sets tty_width.
+        ; (ram.s); before tty_width is read, below.
         ldx #zp_clr_end-zp_clr
 :       stz zp_clr-1,x
         dex
@@ -81,15 +81,143 @@ COLD_START:
         ldx #TEMPST
         stx TEMPPT
 
-        ; Output works from here (Z14, POSX): ria_init_io opens the
-        ; console, and swap_open in it may print a fatal error.
-        jsr ria_init_io           ; also sets the caps mode and width
+        ; RIA_ERRNO in cc65's numbers, which os_error maps.
+        ldx #1
+        lda #RIA_ATTR_ERRNO_OPT
+        jsr ria_attr_set
 
+        ; The console: tty:, read and written (the LIST pager reads its
+        ; keys from it: an O_WRONLY tty: reads nothing), and con:, read.
+        ; Output and GETIN's input (the pager's keys) are tty:; GETLN
+        ; reads con: (CHRIN). Output works from here (Z14, POSX), so a
+        ; fatal error below can be printed.
+        ldx #3                    ; "tty:"
+        jsr o6_push4
+        lda #O_RDWR
+        jsr ria_open
+        sta tty_fd
+        sta out_fd
+        sta in_fd
+        ldx #7                    ; "con:"
+        jsr o6_push4
+        lda #O_RDONLY
+        jsr ria_open
+        sta con_fd
+        jsr o5_getln_tty          ; loadsave.s
+        ; CHROUT goes to chrout_fd; tab completion and the LIST pager
+        ; swap it while they run (this also zeroes more_height).
+        jsr chrout_vec_reset
+
+        ; Dialect 4 reads typed letters as upper case, as the old
+        ; machines did; dialect 5 takes them as typed. Set at every
+        ; start: the other dialect may have changed it.
+.if DIALECT = 4
+        ldx #$01
+.else
+        ldx #$00
+.endif
+        lda #RIA_ATTR_RLN_CAPS
+        jsr ria_attr_set
         ; The line editor holds LINE_MAX (254) characters, which with
         ; the "," before them and the 0 after them fill INBUF's page.
         ldx #LINE_MAX
         lda #RIA_ATTR_RLN_LENGTH
         jsr ria_attr_set
+
+        ; The terminal's width, into tty_width (decision "WIDTH": the
+        ; screen mode sets it); 255, no limit, when it has none. Read
+        ; once, here. PRINT, the column count, FILES and the LIST pager
+        ; use it.
+        lda #RIA_ATTR_RLN_WIDTH
+        sta RIA_A
+        lda #RIA_OP_ATTR_GET
+        jsr o6_call
+        cmp #2
+        bcs :+
+        lda #255
+:       sta tty_width
+
+        ; BASIC's working memory, SAVE:basic.tmp, as swap_fd: made when
+        ; it is not there, exactly 64 KB, and hidden and system, so FILES
+        ; and KILL pass it by (file.s FA_HIDSYS). A file of another
+        ; length is emptied (O_TRUNC) and grown to 64 KB by a seek past
+        ; its end, which fills it with zeros. Any failure ends BASIC
+        ; (fatal_os).
+        lda #O_RDWR | O_CREAT
+        jsr sw_open
+        lda #1                    ; its length (cc65's SEEK_END)
+        ldx #0                    ; from 0
+        jsr sw_seek
+        cmp #0                    ; 64 KB: $00010000
+        bne @size
+        cpx #0
+        bne @size
+        lda RIA_SREG
+        dec a
+        ora RIA_SREG+1
+        beq @hide
+@size:  lda swap_fd               ; another length: start again
+        jsr ria_close
+        jmi fatal_os
+        lda #O_RDWR | O_CREAT | O_TRUNC
+        jsr sw_open
+        lda #2                    ; to 64 KB (cc65's SEEK_SET)
+        ldx #1
+        jsr sw_seek
+@hide:  jsr sw_name
+        lda #FA_HIDSYS
+        sta RIA_XSTACK            ; the attributes to set,
+        sta RIA_A                 ; and the ones to change
+        lda #RIA_OP_CHMOD
+        jsr o6_call
+        jmi fatal_os              ; N: X's sign, -1 on failure
+
+        ; The page tables (paging.s), for a fresh basic.tmp: every page
+        ; fresh, in the slot of its own number, not in RAM, and none
+        ; pinned; pages 0 and 1 in frames $02 and $03 (INBUF1's and
+        ; KBUF's pages). Every frame of the clock's is empty.
+        ldx #0
+:       stz PG2FR,x
+        stz FR2PG,x
+        stz PGUSED,x
+        txa
+        sta PGSLOT,x
+        lda #PG_FRESH
+        sta PGSTATE,x
+        inx
+        bne :-
+        lda #>INBUF1
+        sta PG2FR
+        lda #>KBUF
+        sta PG2FR+1
+        lda #1
+        sta FR2PG + (>KBUF)       ; (page 0's, at FR2PG + (>INBUF1), is 0)
+        stz PIN0
+        stz PIN1
+        stz PIN2
+        stz swap_pos              ; not known
+.if PAGER_TEST
+        ldx #pgt_nofit - pgt_lo
+:       stz pgt_lo,x
+        dex
+        bpl :-
+.endif
+
+        ; The fake end of program (GW-BASIC's ENDPRG, program.s) at
+        ; FAKE_END in the 64 KB: ":", then a line's end and a zero link.
+        ; String space is below it.
+        lda #>FAKE_END
+        jsr scn_atw
+        ldy #<FAKE_END
+        lda #':'
+        ldx #3
+:       sta (SCN),y
+        dex
+        bmi :+                    ; (no step past the last: the page
+        SCN_INYW                  ; after may be no page)
+        lda #0
+        bra :-
+:
 
         ; Seed RND from the OS (RIA_ATTR_LRAND, 31 random bits), so a
         ; program that never seeds does not repeat (rnd.s). This is the
@@ -107,7 +235,25 @@ COLD_START:
         lda RIA_SREG
         sta RNDSEED+2
 
-        jsr rg_init           ; the regions (region.s), empty
+        ; The regions (region.s), empty, after an empty program;
+        ; prog_empty and var_clear then lay them out.
+        lda #<(TXTTAB+3)
+        sta TXTEND
+        lda #>(TXTTAB+3)
+        sta TXTEND+1
+        jsr sp_reset              ; (gc.s)
+        lda #(>TXTTAB)+1
+        sta RBTAB
+        sta VARTAB+1
+        sta VAREND+1
+        sta ARYPG
+        sta ARYTAB+1
+        sta STREND+1
+        sta ARYEND
+        stz VARTAB
+        stz VAREND
+        stz ARYTAB
+        stz STREND
         jsr SCRTCH            ; the 0 before line 1 (prog_empty), then
                               ; CLEARC, which empties string space
 
@@ -293,6 +439,78 @@ COLD_START:
         beq @argv_skip_load
         jsr init_done
         jmp os_error              ; the file named to run won't open
+
+; sw_open — open basic.tmp, options A, as swap_fd.
+sw_open:
+        pha
+        jsr sw_name
+        pla
+        jsr ria_open              ; C=1: it failed
+        bcs sw_fatal
+        sta swap_fd
+        rts
+
+; sw_seek — move swap_fd to X * 64 KB from A (cc65's whence); A, X and
+; RIA_SREG = the new place. A failure is -1, the one negative place, so
+; RIA_SREG+1's sign tells it: X's (RIA_SPIN's N) is set from 32 KB up.
+sw_seek:
+        stz RIA_XSTACK            ; the offset, high byte first
+        stx RIA_XSTACK
+        stz RIA_XSTACK
+        stz RIA_XSTACK
+        sta RIA_XSTACK            ; whence
+        lda swap_fd
+        sta RIA_A
+        lda #RIA_OP_LSEEK_CC65
+        jsr o6_call
+        bit RIA_SREG+1
+        bmi sw_fatal
+        rts
+
+sw_fatal:
+        jmp fatal_os
+
+; sw_name — push "SAVE:basic.tmp", its last character first.
+sw_name:
+        ldx #swap_name_end - swap_name - 1
+:       lda swap_name,x
+        sta RIA_XSTACK
+        dex
+        bpl :-
+        rts
+
+swap_name:
+        .byte "SAVE:basic.tmp"
+swap_name_end:
+
+; o6_push4 — push the 4 bytes of o6_names ending at X, last first, onto
+; the XSTACK: a device's name, read from its start. X and Y changed.
+o6_push4:
+        ldy #4
+:       lda o6_names,x
+        sta RIA_XSTACK
+        dex
+        dey
+        bne :-
+        rts
+o6_names:
+        .byte "tty:con:"
+
+; init_done — start-up is over: its code, below HEADER, is free, and the
+; clock may take its pages. Every way out of INIT comes here first.
+; pg_limit — the clock's frames end below frame A (fewer with
+; CACHE_FRAMES). A changed.
+init_done:
+        lda #>(MEMTOP + 1)
+pg_limit:
+.if CACHE_FRAMES
+        cmp #FR_FIRST + CACHE_FRAMES
+        bcc :+
+        lda #FR_FIRST + CACHE_FRAMES
+:
+.endif
+        sta pg_hi
+        rts
 
 QT_AUTORUN:
         .byte   "ROM:AUTORUN.BAS", 0

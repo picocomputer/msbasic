@@ -241,7 +241,7 @@ L2351:
         jmp     NEWSTT2
 
 ; A fake end of program (GW-BASIC's ENDPRG) is at FAKE_END in the 64 KB
-; (ram.s, text.s fake_put): ":", then a line end and a zero link. RESUME
+; (ram.s, init.s COLD_START): ":", then a line end and a zero link. RESUME
 ; and RESUME NEXT after a trapped error in a typed line that never ran
 ; come there, and the program ends.
 

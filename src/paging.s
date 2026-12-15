@@ -4,7 +4,7 @@
 ; THE PAGER: BASIC's paged 64 KB working memory.
 ;
 ; The working memory is 64 KB, kept in SAVE:basic.tmp (swap_fd, opened by
-; header.s swap_open). It is in 256-byte pages; a page is brought into a
+; init.s COLD_START). It is in 256-byte pages; a page is brought into a
 ; RAM frame when it is used, and goes back to the file when the frame is
 ; wanted for another. The five tables at $0400-$08FF (ram.s) say where
 ; each page is:
@@ -383,56 +383,6 @@ pm_pull:
         sta     PGSLOT,x
         lda     pm_keep+3
         sta     PGSTATE,x
-        rts
-
-; pg_init — set the tables up for a fresh basic.tmp (swap_open's end):
-; every page fresh, in the slot of its own number, not in RAM, and none
-; pinned; pages 0 and 1 in frames $02 and $03 (INBUF1's and KBUF's
-; pages). Every frame of the clock's is empty. The clock's range is
-; COLD_START's and init_done's. A, X changed.
-pg_init:
-        ldx     #0
-@all:   stz     PG2FR,x
-        stz     FR2PG,x
-        stz     PGUSED,x
-        txa
-        sta     PGSLOT,x
-        lda     #PG_FRESH
-        sta     PGSTATE,x
-        inx
-        bne     @all
-        lda     #>INBUF1
-        sta     PG2FR
-        lda     #>KBUF
-        sta     PG2FR+1
-        lda     #1
-        sta     FR2PG + (>KBUF)   ; (page 0's, at FR2PG + (>INBUF1), is 0)
-        stz     PIN0
-        stz     PIN1
-        stz     PIN2
-        stz     swap_pos          ; not known
-.if PAGER_TEST
-        ldx     #pgt_nofit - pgt_lo
-:       stz     pgt_lo,x
-        dex
-        bpl     :-
-.endif
-        rts
-
-; init_done — start-up is over: its code, below HEADER, is free, and the
-; clock may take its pages. Every way out of INIT comes here first.
-; pg_limit — the clock's frames end below frame A (fewer with
-; CACHE_FRAMES). A changed.
-init_done:
-        lda     #>(MEMTOP + 1)
-pg_limit:
-.if CACHE_FRAMES
-        cmp     #FR_FIRST + CACHE_FRAMES
-        bcc     :+
-        lda     #FR_FIRST + CACHE_FRAMES
-:
-.endif
-        sta     pg_hi
         rts
 
 ; pg_shift — the pages A up to X (not included) move rg_k pages (signed,

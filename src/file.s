@@ -1415,7 +1415,7 @@ o5_chk: bcc     o5_seek_rts             ; else on into os_error
 
 ; ============================================================
 ; os_error — raise the BASIC error for the OS call that just failed:
-; RIA_ERRNO, in cc65's numbering (set at start-up, ria_init_io), through
+; RIA_ERRNO, in cc65's numbering (set at start-up, init.s), through
 ; one table, as GW-BASIC words them. Anything else is "Device I/O Error".
 ; ============================================================
 os_error:

@@ -8,96 +8,15 @@
 
 ; Below this, back to the start of the image, is start-up code that is
 ; not needed once BASIC runs: the pager's frames take its pages then
-; (paging.s init_done). The frames run from FRAMES (ram.s) up to the
+; (init.s init_done). The frames run from FRAMES (ram.s) up to the
 ; last whole page below here; MEMTOP is the byte just below here.
 MEMTOP  := * - 1
 
 ; ------------------------------------------------------------
-; swap_open — open BASIC's working memory, SAVE:basic.tmp, as swap_fd:
-; made when it is not there, exactly 64 KB, and hidden and system, so
-; FILES and KILL pass it by (file.s FA_HIDSYS). A file of another length
-; is emptied (O_TRUNC) and grown to 64 KB by a seek past its end, which
-; fills it with zeros. Any failure ends BASIC (fatal_os). ria_init_io
-; calls it: at start-up, and when a dialect switch fails (dialect_switch
-; closes it before the loader is called). Then the page tables are set
-; up for it (paging.s pg_init), and the fake end of program is put at
-; the top of the 64 KB (text.s fake_put).
-; A, X and Y changed.
-; ------------------------------------------------------------
-swap_open:
-        lda #O_RDWR | O_CREAT
-        jsr @open
-        lda #1                    ; its length (cc65's SEEK_END)
-        ldx #0                    ; from 0
-        jsr @seek
-        cmp #0                    ; 64 KB: $00010000
-        bne @size
-        cpx #0
-        bne @size
-        lda RIA_SREG
-        dec a
-        ora RIA_SREG+1
-        beq @hide
-@size:  lda swap_fd               ; another length: start again
-        jsr ria_close
-        bmi fatal_os
-        lda #O_RDWR | O_CREAT | O_TRUNC
-        jsr @open
-        lda #2                    ; to 64 KB (cc65's SEEK_SET)
-        ldx #1
-        jsr @seek
-@hide:  jsr @name
-        lda #FA_HIDSYS
-        sta RIA_XSTACK            ; the attributes to set,
-        sta RIA_A                 ; and the ones to change
-        lda #RIA_OP_CHMOD
-        jsr o6_call
-        bmi fatal_os              ; N: X's sign, -1 on failure
-        jsr pg_init
-        jmp fake_put              ; text.s: the fake end of program
-
-; @open — open it, options A, as swap_fd.
-@open:  pha
-        jsr @name
-        pla
-        jsr ria_open              ; C=1: it failed
-        bcs fatal_os
-        sta swap_fd
-        rts
-
-; @seek — move swap_fd to X * 64 KB from A (cc65's whence); A, X and
-; RIA_SREG = the new place. A failure is -1, the one negative place, so
-; RIA_SREG+1's sign tells it: X's (RIA_SPIN's N) is set from 32 KB up.
-@seek:  stz RIA_XSTACK            ; the offset, high byte first
-        stx RIA_XSTACK
-        stz RIA_XSTACK
-        stz RIA_XSTACK
-        sta RIA_XSTACK            ; whence
-        lda swap_fd
-        sta RIA_A
-        lda #RIA_OP_LSEEK_CC65
-        jsr o6_call
-        bit RIA_SREG+1
-        bmi fatal_os
-        rts
-
-; @name — push "SAVE:basic.tmp", its last character first.
-@name:  ldx #swap_name_end - swap_name - 1
-:       lda swap_name,x
-        sta RIA_XSTACK
-        dex
-        bpl :-
-        rts
-
-swap_name:
-        .byte "SAVE:basic.tmp"
-swap_name_end:
-
-; ------------------------------------------------------------
 ; fatal_os — the OS call that just failed ends BASIC; fatal_errno — the
 ; same for the errno in A (low) and Y (high). Used only where BASIC
-; can't go on: no working memory (swap_open, or a read, write or seek
-; of it that fails: paging.s).
+; can't go on: no working memory (opening it at start-up, init.s, or a
+; read, write or seek of it that fails: paging.s).
 ; The error is printed as an error is, its words from the one errno
 ; table (file.s errno_num), straight from the code, then
 ; BASIC exits to the OS with exit code 1 (RIA_OP_EXIT), which does not

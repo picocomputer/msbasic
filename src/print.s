@@ -170,23 +170,6 @@ out_width:
         lda pr_width
         rts
 
-; tty_width_get — read the terminal's width from the line editor into
-; tty_width (decision "WIDTH": the screen mode sets it); 255, no limit,
-; when it has none. Read at every start (ria_init_io); a
-; change of canvas changes the width, so whatever changes the canvas
-; calls this again. PRINT,
-; the column count, FILES and the LIST pager all use tty_width.
-tty_width_get:
-        lda #RIA_ATTR_RLN_WIDTH
-        sta RIA_A
-        lda #RIA_OP_ATTR_GET
-        jsr o6_call
-        cmp #2
-        bcs :+
-        lda #255
-:       sta tty_width
-        rts
-
 ; tty_width and pr_width are in ram.s; pr_comma in INBUF (in_u,
 ; ram.s).
 

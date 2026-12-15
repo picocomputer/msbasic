@@ -238,7 +238,7 @@ SCNPG:         .res 1
 next_txt:      .res 2   ; NEXT's place (eval.s; flow1.s FOR's first pass)
 .endif
 ; PRINT's: the output's width (out_width) and the terminal's
-; (tty_width_get sets it at every start; print.s).
+; (init.s COLD_START reads it at every start).
 pr_width:      .res 1
 tty_width:     .res 1
 
@@ -557,7 +557,7 @@ PG_INBUF        = 0
 PG_KBUF         = 1
 .assert <INBUF1 = 0 .and <(KBUF-1) = 0, error, "INBUF1, KBUF-1: page starts"
 
-; The paging tables, a page each (paging.s; pg_init sets them up). A
+; The paging tables, a page each (paging.s; init.s COLD_START sets them up). A
 ; frame is a RAM page that holds a 64 KB page; it is named by its high
 ; byte, never 0.
 PG2FR           = $0400             ; 64 KB page -> its frame; 0: not in RAM
@@ -584,7 +584,7 @@ SPFREE          = $0900
 
 ; FRAMES: the pager's frames start here, a page each, and run up to
 ; MEMTOP, the byte below HEADER (header.s). While INIT runs they stop
-; below the image; then INIT's pages are frames too (paging.s
+; below the image; then INIT's pages are frames too (init.s
 ; init_done).
 FRAMES          = $0A00
 FR_FIRST        = >FRAMES           ; the clock's first frame
@@ -594,8 +594,8 @@ FR_FIRST        = >FRAMES           ; the clock's first frame
 ; line (pages 0 and 1 are INBUF's and KBUF's).
 TXTTAB          = $0200
 .assert <TXTTAB = 0, error, "TXTTAB: on a page boundary (string.s STRLT2)"
-; FAKE_END: the fake end of program (program.s L2351, text.s
-; fake_put), ":" and three 0s, the top 4 bytes of the 64 KB. MEMSIZ:
+; FAKE_END: the fake end of program (program.s L2351, init.s
+; COLD_START), ":" and three 0s, the top 4 bytes of the 64 KB. MEMSIZ:
 ; the strings' top, the first byte above string space: they grow down
 ; from below FAKE_END.
 FAKE_END        = $FFFC
@@ -611,7 +611,7 @@ MEMSIZ          = FAKE_END
 ; ----------------------------------------------------------------------------
 .segment "BUFFERS"
 swap_fd:        .res 1  ; the OS fd of basic.tmp, the working memory
-                        ; (header.s swap_open)
+                        ; (init.s COLD_START opens it)
 ; The pager's (paging.s)
 swap_pos:       .res 1  ; basic.tmp's position / 256, to skip a seek; 0:
                         ; not known (slot 0 is page 0's, never read or
@@ -677,7 +677,7 @@ cp_ram:         .res 1
 .if PAGER_TEST
 ; The test build's (pgtest.s): PGT's operation and arguments, its answer,
 ; the clock range a sandbox saved, and counts of the pager's seeks, reads
-; and writes of basic.tmp (they wrap). pg_init zeroes pgt_lo to pgt_nofit.
+; and writes of basic.tmp (they wrap). COLD_START zeroes pgt_lo to pgt_nofit.
 pgt_op:         .res 1
 pgt_a:          .res 3
 pgt_res:        .res 1
