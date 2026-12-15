@@ -1429,20 +1429,14 @@ GETEXP:
 fin_cvt:
         lda     fin_bl
         beq     @to_zero        ; no digit that is not 0
-        lda     fin_e           ; E, 16 bits, back in fin_e
-        ldx     fin_e+1
+        lda     fin_e+1         ; E, 16 bits, back in fin_e
+        ldy     fin_e
         bit     EXPSGN
         bpl     :+
-        eor     #$FF            ; (a minus)
-        clc
-        adc     #1
-        pha
-        txa
-        eor     #$FF
-        adc     #0
-        tax
-        pla
-:       sec
+        jsr     o3_neg          ; (a minus; eval.s)
+:       tax
+        tya
+        sec
         sbc     INDX
         bcs     :+
         dex
