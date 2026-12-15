@@ -177,15 +177,20 @@ o3_icmp:                        ; (dialect 5's first pass comes here)
         sta     INDEX
         lda     (FORPNT)
         sbc     STACK+FR_LIMIT+2,x
-        bvs     @v
+        jsr     icmp_t
+        bra     next_cmp
+; icmp_t — the end of a 16-bit signed compare a - b, after its sbcs:
+; INDEX the low byte, A the high, N and V from the high sbc. A = 1, 0
+; or $FF as a is more than, equal to or less than b. NEXT and RELOPS.
+icmp_t: bvs     @v
         bmi     @lt
         ora     INDEX
-        beq     @to             ; A = 0: at the limit
+        beq     @rts            ; A = 0: equal
 @gt:    lda     #$01
-@to:    bra     next_cmp
+@rts:   rts
 @v:     bmi     @gt             ; overflowed: the sign is the other way
 @lt:    lda     #$FF
-        bra     @to
+        rts
 o3_iovf:                        ; Overflow (also array.s, float.s, string.s)
         ldx     #ERR_OVERFLOW
         jmp     ERROR
@@ -1403,19 +1408,12 @@ RELOPS:
         jsr     int_both
         bcs     @flt
         sec                     ; two integers: A = 1, 0 or $FF as ARG
-        lda     ARG_LAST        ; is less than, equal to or more than FAC
-        sbc     FAC_LAST
-        sta     INDEX
-        lda     ARG_LAST-1
-        sbc     FAC_LAST-1
-        bvs     @v
-        bmi     @lt
-        ora     INDEX
-        beq     @cmp
-@gt:    lda     #$FF            ; (C is no matter: NUMCMP sets it)
-        bra     @cmp
-@v:     bmi     @gt             ; overflowed: the sign is the other way
-@lt:    lda     #$01
+        lda     FAC_LAST        ; is less than, equal to or more than FAC
+        sbc     ARG_LAST        ; (FAC - ARG; C is no matter: NUMCMP
+        sta     INDEX           ; sets it)
+        lda     FAC_LAST-1
+        sbc     ARG_LAST-1
+        jsr     icmp_t
 @cmp:   tax
         bra     NUMCMP
 @flt:   jsr     op_flt
