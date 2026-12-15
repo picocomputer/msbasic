@@ -448,7 +448,7 @@ POLY_SIN:
         .byte   $74,$CC,$A1,$F0         ; -.0001951528
         .byte   $7A,$08,$83,$9D         ; .008332160
         .byte   $7E,$AA,$AA,$A3         ; -.1666666
-        .byte   $00,$00,$00,$00         ; 0
+        o2_zero POLY_COS                ; 0
 POLY_COS:
         .byte   $04
         .byte   $71,$4C,$8B,$50         ; 2.438357E-05
@@ -464,7 +464,7 @@ POLY_TANP:
         .byte   $73,$8C,$91,$EF         ; -6.702902E-05
         .byte   $77,$E5,$A3,$46         ; -.001751997
         .byte   $7F,$2A,$AA,$AA         ; .3333333
-        .byte   $00,$00,$00,$00         ; 0
+        o2_zero POLY_TANQ               ; 0
 POLY_TANQ:
         .byte   $01
         .byte   $7F,$CF,$7D,$D1         ; -.4052568

@@ -346,6 +346,17 @@ o2_z4:  ldx     #3
 .endif
 .endmacro
 
+; o2_zero — a polynomial's last coefficient, 0, as its exponent byte
+; alone: g_sermain loads it as a packed number whose other bytes are the
+; start of the table after it, and a number with exponent 0 is 0 whatever
+; they are (o1_pack stores a 0 as 0s; the sign, read only when the sum
+; before is 0 too, is that table's first byte, its count, under $80).
+; The table after it must start there: asserted.
+.macro o2_zero next
+        .byte   $00
+        .assert * = next, error, "o2_zero: the next table straight after"
+.endmacro
+
 ; ldk — X names a constant, for the k entries (o2_k).
 .macro ldk name
         ldx     #name-KS
@@ -1221,6 +1232,14 @@ pw_sign:
 ; The constants, singles in KS; in the D builds their doubles in KD, in
 ; the same order (o2_k).
 ; ----------------------------------------------------------------------------
+; ATANH(t)/t - 1 = P(t^2), t up to (SQR(2)-1)/(SQR(2)+1): minimax, the
+; error under 2^-30.
+POLY_LOG:
+        .byte   $03
+        .byte   $7E,$18,$F1,$A5         ; .1493593
+        .byte   $7E,$4C,$AF,$5B         ; .1998877
+        .byte   $7F,$2A,$AA,$BD         ; .3333339
+        o2_zero POLY_EXP                ; 0
 ; 2^Z for Z from 0 to 1: Hart #1302, GW-BASIC's $EXPCN (MATH1.ASM). Its
 ; last coefficient, 1, is KS_ONE, just after it.
 POLY_EXP:
@@ -1248,16 +1267,21 @@ KS_END:
 .assert KS_END - KS < 128, error, "o2_k: KS is under 128 bytes"
 .assert KS_ONE = POLY_EXP+1+6*4, error, "POLY_EXP ends in KS_ONE"
 
-; ATANH(t)/t - 1 = P(t^2), t up to (SQR(2)-1)/(SQR(2)+1): minimax, the
-; error under 2^-30.
-POLY_LOG:
-        .byte   $03
-        .byte   $7E,$18,$F1,$A5         ; .1493593
-        .byte   $7E,$4C,$AF,$5B         ; .1998877
-        .byte   $7F,$2A,$AA,$BD         ; .3333339
-        .byte   $00,$00,$00,$00         ; 0
-
 .if DOUBLES
+; The doubles' polynomials, minimax for the same functions; the error,
+; with the coefficients rounded, under 2^-57 (LOG's under 2^-66, so the
+; error in LOG(X) is not multiplied up in X^Y).
+POLY_LOG_D:                     ; ATANH(t)/t - 1, error 2^-66 (for X^Y)
+        .byte   $08
+        .byte   $7D,$07,$A5,$B2,$94,$2B,$EA,$C1
+        .byte   $7D,$07,$AF,$DD,$93,$2F,$FB,$D7
+        .byte   $7D,$1D,$90,$42,$92,$12,$C6,$B0
+        .byte   $7D,$3A,$2E,$6F,$9E,$94,$3A,$46
+        .byte   $7D,$63,$8E,$39,$2A,$83,$A9,$08
+        .byte   $7E,$12,$49,$24,$92,$17,$BB,$0B
+        .byte   $7E,$4C,$CC,$CC,$CC,$CC,$ED,$BE
+        .byte   $7F,$2A,$AA,$AA,$AA,$AA,$AA,$A7
+        o2_zero POLY_EXP_D              ; 0
 POLY_EXP_D:                     ; 2^Z, Z from 0 to 1, error 2^-58; its
         .byte   $0C             ; last coefficient, 1, is KD's first
         .byte   $5E,$1F,$5F,$2C,$B7,$28,$AF,$3D
@@ -1286,19 +1310,4 @@ KD:             .byte   $81,$00,$00,$00,$00,$00,$00,$00
 KD_END:
 .assert KD_END - KD = 2 * (KS_END - KS), error, "KD: a double for each single in KS"
 .assert KD = POLY_EXP_D+1+12*8, error, "POLY_EXP_D ends in KD's 1"
-
-; The doubles' polynomials, minimax for the same functions; the error,
-; with the coefficients rounded, under 2^-57 (LOG's under 2^-66, so the
-; error in LOG(X) is not multiplied up in X^Y).
-POLY_LOG_D:                     ; ATANH(t)/t - 1, error 2^-66 (for X^Y)
-        .byte   $08
-        .byte   $7D,$07,$A5,$B2,$94,$2B,$EA,$C1
-        .byte   $7D,$07,$AF,$DD,$93,$2F,$FB,$D7
-        .byte   $7D,$1D,$90,$42,$92,$12,$C6,$B0
-        .byte   $7D,$3A,$2E,$6F,$9E,$94,$3A,$46
-        .byte   $7D,$63,$8E,$39,$2A,$83,$A9,$08
-        .byte   $7E,$12,$49,$24,$92,$17,$BB,$0B
-        .byte   $7E,$4C,$CC,$CC,$CC,$CC,$ED,$BE
-        .byte   $7F,$2A,$AA,$AA,$AA,$AA,$AA,$A7
-        .byte   $00,$00,$00,$00,$00,$00,$00,$00
 .endif
