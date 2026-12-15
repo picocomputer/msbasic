@@ -310,8 +310,27 @@ pu_endn:
         cmp     #25
         jcs     IQERR           ; more than 24 places
         jsr     CHKNUM
+        ; The number goes into INBUF's free end (in_u_end: PU_BUF places,
+        ; then 24 and an exponent at most), and out in one write.
+        lda     #<in_u_end-<INBUF
+        sta     inbuf_off
+        lda     #<chrout_buf
+        sta     chrout_vec
+        lda     #>chrout_buf
+        sta     chrout_vec+1
         jsr     pu_number
+        jsr     chrout_reset    ; (program.s)
+        lda     #<in_u_end
+        sta     INDEX
+        lda     #>in_u_end
+        sta     INDEX+1
+        lda     inbuf_off
+        sec
+        sbc     #<in_u_end-<INBUF
+        jsr     str_ram
+        jsr     strprt_m
         jmp     pu_after
+.assert in_u_end-INBUF+PU_BUF+31 <= LINE_MAX, error, "PRINT USING: its number past INBUF"
 
 ; pu_ptr — INDEX at the next character of f$ (a 64 KB address: f$'s
 ; descriptor is read again each time, as values are worked out between).

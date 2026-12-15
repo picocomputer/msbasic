@@ -1,27 +1,21 @@
 .segment "EXTRA"
 
 ; ------------------------------------------------------------
-; chrout_buf — tab completion's CHROUT target. Appends A to
-; INBUF[inbuf_off], saturating at $FF so a long detokenized line
-; can't walk past INBUF ($02FF at most) into KBUF above it;
-; ria_tab_completion checks inbuf_off == $FF after L25A6X to
-; detect overflow and abandon the completion.
-; Preserves A, X, Y.
+; chrout_buf — list_buf's CHROUT (program.s): A goes into INBUF at
+; inbuf_off. A listed line is LINE_MAX characters at most (kbuf_fits),
+; so it fits. Preserves A, X, Y.
 ; ------------------------------------------------------------
 chrout_buf:
         phy
         ldy inbuf_off
-        cpy #$FF                  ; buffer full → silently drop
-        beq @done
         sta INBUF,y
         inc inbuf_off
-@done:
         ply
         rts
 
 ; ------------------------------------------------------------
 ; ria_tab_completion
-;   Called from CHRIN's wait loop when the user presses TAB.
+;   Called from con_read's wait loop when the user presses TAB.
 ;   Peeks the current readline buffer; if it parses as a single
 ;   decimal line number (with an optional single trailing space)
 ;   that exists in the program, replaces the editor's contents with
@@ -80,29 +74,12 @@ ria_tab_completion:
         jsr FNDLIN                ; C=1 if line found, LOWTR=line ptr
         bcc @done
 
-        ; --- Phase C: list the line into INBUF via redirect. ---
-        ; Install chrout_buf into chrout_vec so LIST's CHROUT calls
-        ; sink into INBUF[inbuf_off]. Enter LIST's per-line emitter
-        ; at L25A6X with LOWTRX (= LOWTR) pre-loaded by FNDLIN;
-        ; LINNUM is both range bounds, so the walker prints the
-        ; matched line, CRDOs, advances to the next line, then
-        ; exits via the range check (next line number is strictly
-        ; higher).
-        stz inbuf_off
-        lda #<chrout_buf
-        sta chrout_vec
-        lda #>chrout_buf
-        sta chrout_vec+1
-        jsr L25A6X
-        jsr chrout_vec_reset      ; back to default chrout_fd
-        ; chrout_buf saturates at $FF on overflow — pushing a
-        ; truncated listing would corrupt the edit buffer, so bail.
-        lda inbuf_off
-        cmp #$FF
-        beq @done
-        sec
-        sbc #2                    ; -2 for CR LF
-        tay                       ; Y = listing length
+        ; --- Phase C: list the line into INBUF. ---
+        lda LOWTR
+        ldx LOWTR+1
+        jsr list_buf              ; (program.s)
+        jsr ln_free
+        ldy inbuf_off             ; the listing's length
 
         ; --- Phase D: push poke to xstack. ---
         ; LIFO: listing in reverse, then the ANSI clear-line prefix

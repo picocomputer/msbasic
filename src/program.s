@@ -167,18 +167,15 @@ PRINT_LINNUM:
 ; WARM RESTART ENTRY
 ; ----------------------------------------------------------------------------
 RESTART:
-        lsr     Z14
         lda     auto_run                ; cold-boot auto-load suppresses
         bne     L2351                   ; the first "OK" so the program
                                         ; runs straight from the banner
         jsr     CRDONZ
         lda     #QT_OK-msgs
         jsr     msg_out
-        jsr     chrout_vec_reset        ; disarms LIST's --More-- pager AFTER
+        stz     more_height             ; disarms LIST's --More-- pager AFTER
                                         ; QT_OK so its CR LFs are counted
                                         ; (rather than scrolling unwatched).
-                                        ; Idempotent when the pager wasn't
-                                        ; armed (non-LIST RESTART paths).
 L2351:
         tsx                             ; an error before a statement
         stx     SAVSTK                  ; runs (a line typed, a command)
@@ -189,8 +186,8 @@ L2351:
         jsr     auto_prompt             ; AUTO's next number (typed.s)
         jsr     INLIN
         jsr     auto_typed              ; Ctrl-C ends AUTO
-        lda     #<INBUF1                ; (INLIN's X,Y: INBUF-1) the line
-        ldy     #PG_INBUF               ; in INBUF, page 0
+        lda     in_at                   ; the line in INBUF, page 0: the
+        ldy     #PG_INBUF               ; place before it
         jsr     txt_set
         jsr     CHRGET                  ; C=0: a digit, read below at
         tax                             ; "bcc NUMBERED_LINE" (TAX, LDX
@@ -1951,20 +1948,15 @@ L25A6:
                                         ; no PRINT # under way, out_fd == tty,
                                         ; terminal dims). Placed
                                         ; AFTER LIST's arg-dispatch
-                                        ; (list_scan), and
-                                        ; placed BEFORE L25A6X (a separate
-                                        ; entry) so tab completion's direct
-                                        ; jsr L25A6X bypasses the arm and keeps
-                                        ; chrout_vec pointed at chrout_buf.
-                                        ; Matching disarm: chrout_vec_reset
-                                        ; at RESTART (after QT_OK), so the
+                                        ; (list_scan). Matching disarm: at
+                                        ; RESTART (after QT_OK), so the
                                         ; trailing CR/LF still flow through
                                         ; the pager's row counter.
 ; From the line at LOWTRX (a 64 KB address), each line in turn: its
-; header is read (hdr_rd), and then the line, whole, through a RAM
-; pointer in LOWTRX (ln_ram, text.s), for list_line; lst_at keeps the
-; line's 64 KB address.
-L25A6X:
+; header is read (hdr_rd), and then the line is listed into INBUF
+; (list_buf), which is free while a statement runs, and printed from
+; there: one write for the text, one for the line's end. LOWTRX points at
+; the line in RAM till then; lst_at keeps its 64 KB address.
         lda     LOWTRX
         ldx     LOWTRX+1
 L25A6L:
@@ -1992,26 +1984,27 @@ L25C1:
 L25C3:
         stx     dot                     ; the line listed is the current
         sta     dot+1                   ; line (GWLIST.ASM 331)
-        lda     lst_at                  ; LOWTRX = the line in RAM
+        lda     lst_at
         ldx     lst_at+1
-        jsr     ln_ram
-        ldx     dot
-        lda     dot+1
-        jsr     list_line
-        ; End of line: emit a trailing LF and advance to next line.
-        ; Putting CRDO here (rather than at L25A6X's top) keeps the
-        ; file format clean: each line is followed by exactly one LF,
-        ; no leading blank line, and the last line is also LF-terminated
-        ; so LOAD's INLIN can finish reading it before EOF.
-        jsr     CRDO
-        tay
-        lda     (LOWTRX),y
+        jsr     list_buf
+        lda     #<INBUF
+        sta     INDEX
+        lda     #>INBUF
+        sta     INDEX+1
+        lda     inbuf_off
+        jsr     str_ram
+        ldx     more_height
+        bne     @page
+        stz     wr_n                    ; no pager: straight out, as the
+        tay                             ; line's end puts POSX at 0
+        jsr     wr_to
+        bra     @lf
+@page:  jsr     strprt_m
+@lf:    jsr     CRDO
+        ldy     #1                      ; the next line (its link: not 0
+        lda     (LOWTRX),y              ; here)
         tax
-        iny
-        lda     (LOWTRX),y
-        phx                             ; the next line (its link: not 0
-        tax                             ; here)
-        pla
+        lda     (LOWTRX)
         bra     L25A6L                  ; per-line loop top; skip pager_arm
                                         ; which is one-shot per LIST and lives
                                         ; in the L25A6 entry prologue.
@@ -2395,36 +2388,43 @@ lst_cls:
 .endif
 
 ; ----------------------------------------------------------------------------
+; list_buf — the line at the 64 KB address A (low), X (page), as LIST
+; shows it, into INBUF (chrout_buf, tabcomp.s): inbuf_off its length, at
+; most LINE_MAX; LOWTRX the line in RAM (ln_ram: the caller's ln_free).
+; LIST, SAVE and tab completion.
 ; list_len — list_cnt = how many characters list_line prints for line X
 ; (low) and A (high) with its text at (LOWTRX),4, plus 255-LINE_MAX: LIST's
 ; own printer, counted, not printed. So list_cnt+1 is not 0 just when the
-; line lists in more than LINE_MAX characters (kbuf_fits, RENUM). POSX
-; and chrout_vec are kept.
+; line lists in more than LINE_MAX characters (kbuf_fits, RENUM).
+; Both: CHROUT goes there while list_line runs, then back to chrout_fd.
 ; ----------------------------------------------------------------------------
-; list_cnt is in BUFFERS (ram.s).
+list_buf:
+        jsr     ln_ram                  ; (its header in ln_h)
+        stz     inbuf_off
+        ldy     #<chrout_buf
+        sty     chrout_vec
+        ldy     #>chrout_buf
+        ldx     ln_h+2
+        lda     ln_h+3
+        bra     list_to
 list_len:
         ldy     #255-LINE_MAX           ; (X and A: the line number)
         sty     list_cnt
         stz     list_cnt+1
-        ldy     POSX
-        phy
-        ldy     chrout_vec
-        phy
-        ldy     chrout_vec+1
-        phy
-        ldy     #<@count
+        ldy     #<list_count
         sty     chrout_vec
-        ldy     #>@count
+        ldy     #>list_count
+list_to:
         sty     chrout_vec+1
         jsr     list_line
-        pla
-        sta     chrout_vec+1
-        pla
+chrout_reset:
+        lda     #<chrout_fd
         sta     chrout_vec
-        pla
-        sta     POSX
+        lda     #>chrout_fd
+        sta     chrout_vec+1
         rts
-@count: inc     list_cnt                ; A, X and Y kept, as chrout_fd
+list_count:
+        inc     list_cnt                ; A, X and Y kept, as chrout_fd
         bne     :+
         inc     list_cnt+1
 :       rts
@@ -2533,19 +2533,21 @@ err_words:
 @unprintable:
         ldx     #ERR_UNPRINT
         bra     @search
-@char:
-        lda     (INDEX)
+@char:  ldy     #$FF                    ; the words but the last letter,
+:       iny                             ; then that one, bit 7 off
+        lda     (INDEX),y
+        bpl     :-
+        tya
+        jsr     str_ram
+        jsr     strprt_m
+        lda     (INDEX),y
         and     #$7F
-        jsr     OUTDO
-        lda     (INDEX)
-        jsr     o4_incidx
-        tax
-        bpl     @char
 .if DIALECT = 4
+        jsr     OUTDO
         lda     #QT_ERROR-msgs
         jmp     msg_out
 .else
-        rts
+        jmp     OUTDO
 .endif
 
 ; o4_incidx — INDEX + 1. A, X, Y and C kept.
@@ -2558,8 +2560,8 @@ o4_incidx:
 ; ----------------------------------------------------------------------------
 ; err_clean — put I/O back to the terminal after an error: tear down
 ; LOAD/SAVE (if LOAD was feeding lines, e.g. OUT OF MEMORY in
-; NUMBERED_LINE, close the file and unhook getln_vec, or RESTART would
-; loop right back into the file), and end any PRINT # or WRITE #
+; NUMBERED_LINE, close the file, or RESTART would
+; loop right back into it), and end any PRINT # or WRITE #
 ; output. Files stay open.
 ; ----------------------------------------------------------------------------
 err_clean:
@@ -2567,6 +2569,5 @@ err_clean:
                                         ; error cut short (OPEN's name)
         jsr     ln_free                 ; a line LIST or RENUM held (text.s)
         jsr     lsav_panic
-        lsr     Z14
         jmp     io_restore
 

@@ -30,6 +30,7 @@ fatal_os:
 fatal_errno:
         jsr errno_num             ; X = the error
         phx
+        jsr chrout_reset          ; (program.s) a line was being listed
         jsr CRDONZ
 .if DIALECT = 4
         jsr OUTQUES               ; "?", then err_words's words

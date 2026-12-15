@@ -81,8 +81,6 @@ DIMFLG:        .res 1
 VALTYP:        .res 2
 DATAFLG:       .res 1
 SUBFLG:        .res 1
-; Z14: bit 7 set: OUTDO prints nothing (print.s); RESTART's lsr clears it.
-Z14:           .res 1
 CURDVC:        .res 1           ; $FF: no PRINT # under way (file.s)
 POSX:          .res 1
 ; The string temporaries, IN THIS ORDER only in that TEMPPT and LASTPT
@@ -137,17 +135,12 @@ TOKBASE      = TEMP3
 lst_ta       = TEMP3
 DSCPTR:        .res 2
 ARGEXTENSION:  .res 1
-; TEMP1 to EXPSGN: rg_room (region.s) may merge the string pages (gc.s
+; inbuf_off to EXPSGN: rg_room (region.s) may merge the string pages (gc.s
 ; sp_merge), which writes none of them: its callers hold HIGHDS, HIGHTR
 ; and LOWTR.
-; TEMP1: a union. inbuf_off: chrout_buf's INBUF write offset (tab
-; completion, extra.s); LOAD's per-line counter (loadsave.s, init.s,
-; typed.s), live only while getln_vec is lsav_load_chrin, where tab
-; completion can't run. FOUT touches no TEMPs, so LIST's numbers inside
-; tab completion can't clobber inbuf_off; line insertion between LOADed
-; lines uses HIGHDS/HIGHTR, not TEMP1.
-TEMP1:         .res 1
-inbuf_off    = TEMP1
+; inbuf_off: where chrout_buf (tabcomp.s) puts the next character in
+; INBUF: a listed line, or PRINT USING's number.
+inbuf_off:     .res 1
 HIGHDS:        .res 2           ; mv_up's block move: destination top,
 HIGHTR:        .res 2           ; and source top (text.s)
 ; TEMP2: a union. TOKBASE_TOKEN: the tokenizer's list, $00 or $FF;
@@ -236,10 +229,14 @@ pr_width:      .res 1
 tty_fd:        .res 1   ; fd for RP6502 tty: device
 out_fd:        .res 1   ; current output fd; tty_fd by default
 lsav_fd:       .res 1   ; SAVE/LOAD active fd
-; getln_vec (LOWBSS) and chrout_vec are changed by BASIC itself (LOAD,
-; tab completion, the LIST pager), so they stay vectors.
-chrout_vec:    .res 2   ; CHROUT dispatch target: chrout_fd (default), chrout_buf
-                        ; (tab completion), or chrout_pager (LIST --More-- hook).
+chrout_vec:    .res 2   ; CHROUT's target: chrout_fd; while a line is listed
+                        ; (program.s list_to) chrout_buf or list_count; and
+                        ; chrout_buf for PRINT USING's number
+wr_len:        .res 1   ; strprt_m's string: its length (print.s)
+wr_n:          .res 1   ; wr_to's: the bytes written,
+wr_end:        .res 1   ; and where to stop
+in_at:         .res 1   ; INLIN's line, its place in INBUF (inline.s),
+in_nx:         .res 1   ; and the place after it
 
 ; Error trapping (ON ERROR GOTO, RESUME, ERR, ERL), as GW-BASIC keeps it.
 SAVTXT:        .res 2   ; TXTPTR at the start of the statement running now
@@ -413,14 +410,20 @@ LINE_MAX        = 254
 ; LINE_MAX characters and the 0 after them.
 INBUF1          = $0200
 INBUF           = $0201
+; in_len: how many bytes INLIN has in INBUF. It lies at $0200, INPUT's
+; "," till the reply is in, so a dialect switch hands INBUF on with its
+; count (dialect.s, init.s).
+in_len          = INBUF1
 .assert INBUF + LINE_MAX + 1 = $0300, error, "INBUF: LINE_MAX and the 0"
 
 ; INBUF holds a line only while it is read and parsed. Its users:
 ; - INLIN (inline.s): a line typed at the prompt, or LOAD's or MERGE's
-;   line from a file (getln_vec), until the main loop has crunched it
+;   lines from a file, as many as fit (lsav_mode: all of INBUF is theirs
+;   till the file ends), until the main loop has crunched it
 ;   into KBUF (PARSE_INPUT_LINE) or, a numbered line, put it in the
-;   program; tab completion (tabcomp.s) LISTs a line into it, inside
+;   program; tab completion (tabcomp.s) lists a line into it, inside
 ;   INLIN. A typed line runs from KBUF, so INBUF is idle while it runs.
+; - LIST and SAVE (program.s list_buf): each line, listed, then printed.
 ; - the line offer (typed.s): a line refused with Line buffer overflow,
 ;   or AUTO's number, waits there from the error or AUTO's
 ;   prompt to the next INLIN at the prompt (offer_poke). No statement
@@ -539,6 +542,7 @@ pk_end          = pk_own+2
 pk_ve           = pk_end+2
 in_u_end        = pk_ve+1
 .assert in_u_end <= INBUF + LINE_MAX + 1, error, "in_u: more than INBUF"
+; PRINT USING's number is laid out from in_u_end on (using.s).
 
 ; KBUF: a typed line without a number, crunched, as it runs (program.s).
 ; The ":" where its first statement starts is at KBUF-1 ($0300); the
@@ -655,7 +659,7 @@ rg_what:        .res 1  ; what moves with the arrays (rg_mv)
 .assert ARYLAST = ARYTAB+2 && ARYPG = ARYTAB+5 && ARYEND = ARYTAB+7 && RBTAB = ARYTAB+9, error, "rg_mv: ARYTAB to RBTAB out of order"
 var_made:       .res 1  ; bit 7: PTRGET made a simple variable (SWAP)
 tty_width:      .res 1  ; the terminal's width (init.s)
-getln_vec:      .res 2  ; GETLN indirection; CHRIN by default, swapped by LOAD
+list_cnt:       .res 2  ; list_len's count (program.s)
 el_pg:          .res 1  ; ent_link's entry's page
 ap_h:           .res 1  ; ary_place: an array's header size less 1, its
 ap_m:           .res 1  ; element size less 1, and a sum
@@ -704,9 +708,8 @@ input_fin_sp:   .res 1  ; INPUT's SP while FIN parses a reply, so OVERFLOW
                         ; can unwind to ?REDO FROM START; 0 = not armed
 auto_run:       .res 1  ; cold-boot auto-load + RUN state machine
                         ;   0   = idle (normal LOAD)
-                        ;   1   = auto-load mode (file read in progress)
-                        ;   2..5 = post-EOF emitting "RUN\r" through
-                        ;          INLIN (the 'R' from the EOF path)
+                        ;   1   = a RUN follows at the file's end
+                        ;          (INLIN)
 ERRNUM:         .res 1  ; ERR
 ERRLIN:         .res 2  ; ERL; $FFFF for a direct statement
 more_rows_left: .res 1  ; LIST pager: rows of headroom before next --More--
@@ -715,7 +718,7 @@ more_rows_left: .res 1  ; LIST pager: rows of headroom before next --More--
 ; below, in buf_clr).
 bnc_at:         .res 2
 bnc_len:        .res 1
-lst_at:         .res 2      ; LIST's line (program.s L25A6X)
+lst_at:         .res 2      ; LIST's line (program.s L25A6L)
 ; Line pointers (defines.s PTRCON): the code linget_con read and its 64
 ; KB place (misc1.s; lc_wr's place for ptr_off too, program.s), and bit
 ; 7 of ptr_flg: a pointer may be in the program.
@@ -753,7 +756,6 @@ bnc_w:          .res 1  ; ln_ram's line: bit 7 to be written, bit 0 a copy
 bnc_fr:         .res 1  ; the frame ln_ram borrowed for a copy; 0: none
 fs_fr:          .res 3  ; the frames FILES, KILL and NAME borrowed (file.s);
                         ; 0: none
-list_cnt:       .res 2  ; list_len's count (program.s)
 crunch_sp:      .res 1  ; the stack while FIN reads for crunch_num;
                         ; 0: not (program.s)
 dot:            .res 2  ; the current line, "." (typed.s)

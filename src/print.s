@@ -36,38 +36,39 @@ print_dispatch:
         bpl @num                  ; type bit 7 set → string
         jsr FREFAK                ; A = length, INDEX = the bytes (the
         jsr str_map               ; temporary freed once printed:
-        ldy #0                    ; fr_late; string.s: in the 64 KB,
-        jsr print_fit             ; pinned); a string: no columns after
+        jsr print_fit             ; fr_late; string.s: in the 64 KB,
+                                  ; pinned)
         jsr strprt_u
         bra @next
-@num:   jsr FOUT                  ; format number into string buffer
-        jsr str_len               ; printed from FOUTBUF itself: no
-        jsr str_ram               ; string space (STROUT)
+@num:   jsr FOUT                  ; its text, in FOUTBUF, printed from
+        sta INDEX                 ; there: no string space
+        sty INDEX+1
         ; A number always gets a space after it, even when a comma
         ; follows (GW-BASIC 3.23: "ABCDEFGHI";123,"X" puts X at column
         ; 29, not 15), and the space counts in the fit check.
-        ldy #1
+        lda #' '
+        jsr dfo_put               ; (numout.s: over the text's 0)
+        tya                       ; its length
+        jsr str_ram
         jsr print_fit
         jsr strprt_m
-        jsr OUTSP                 ; the number's space
 @next:  jsr CHRGOT
         bra print_go
 
 ; ----------------------------------------------------------
 ; print_fit — before PRINT outputs an item, the A bytes at INDEX (read
-; with str_byte: string.s str_map or str_ram has set them up) and
-; then Y more columns, start a new line if the item will not fit on
+; with str_byte: string.s str_map or str_ram has set them up), start a
+; new line if the item will not fit on
 ; the rest of this one (GW-BASIC's check in PRINT, GIO86.ASM). Only
 ; whole items move: nothing is split, and an item longer than the line
 ; is printed whole for the terminal to wrap. No new line at column 0,
-; nor to a file. The columns are counted as OUTDO counts them, so an
+; nor to a file. The columns are counted as out_col counts them, so an
 ; escape sequence's bytes after the ESC count as columns, and a CR
 ; inside the item goes back to column 0. Returns A = the length,
-; INDEX kept.
+; INDEX and str_byte's string kept.
 ; ----------------------------------------------------------
 print_fit:
-        sta @pflen                ; both kept in operands below
-        sty @pfmore
+        sta @pflen                ; kept in the operand below
         jsr out_width
         inc a
         beq @done                 ; no limit: a file
@@ -76,23 +77,17 @@ print_fit:
         ldy #0
 @byte:  cpy #$00                  ; self-modified: the length
 @pflen = * - 1
-        beq @end
+        beq @done
         jsr str_byte
         iny
-        jsr col_adv               ; the column after it, as OUTDO counts
+        jsr col_adv               ; the column after it, as out_col counts
         cpx pr_width              ; (255, past the end, is past any
         bcc @byte                 ; width here)
         beq @byte
-        bra @new                  ; past the width
-@end:   txa                       ; then the columns after it
-        clc
-        adc #$00                  ; self-modified: the columns after
-@pfmore = * - 1
-        bcs @new
-        cmp pr_width
-        bcc @done
-        beq @done
-@new:   jsr CRDO
+        lda #CR                   ; past the width: a new line (not CRDO,
+        jsr OUTDO                 ; which would lose str_byte's string)
+        lda #LF
+        jsr OUTDO
 @done:  lda @pflen
         rts
 
@@ -241,22 +236,18 @@ L29DD:
 ; ----------------------------------------------------------
 ; CRDO — end-of-line for current output target. tty: needs CR+LF
 ; (the terminal expects raw bytes; LF alone advances the row but
-; doesn't reset the column). SAVE files use LF only. We branch
-; on out_fd to pick the form. POSX is reset explicitly because
-; OUTDO's CR-handler only fires for the tty path.
+; doesn't reset the column). Files use LF only. INDEX, A, X and Y
+; changed, and str_byte's string (STROUT).
 ; ----------------------------------------------------------
 CRDO:
         jsr o6_isterm
-        bne crdo_lf
-        lda #CR
+        bne :+
+        lda #msg_crlf-msgs        ; (message.s)
+        jsr msg_out
+        bra :++
+:       lda #LF
         jsr OUTDO
-crdo_lf:
-        lda #LF
-        jsr OUTDO
-        lda #$00                  ; NOT stz POSX: callers (e.g. LIST's
-        sta POSX                  ; per-line loop `jsr CRDO; tay; lda
-                                  ; (LOWTRX),y`) depend on A=0 here to
-                                  ; use as a Y=0 indirect index.
+:       stz POSX
         rts
 
 ; ----------------------------------------------------------
@@ -284,7 +275,7 @@ msg_out:
 ; ends), straight from where it lies: nothing goes into string space,
 ; so a message or a number (FOUTBUF) prints with string space full,
 ; and the " in N" of an Out of string space error can't raise it
-; again. Y = the length, X = 0, Z=1 on return (strprt_m's). It sets
+; again. Y = the length on return (strprt_m's). It sets
 ; str_byte up (str_ram), so it is never called while str_byte reads
 ; another string.
 ; ----------------------------------------------------------
@@ -323,19 +314,58 @@ strprt_u:
         jsr strprt_m
         jsr str_unpin
         jmp fr_late
-; strprt_m — print the A bytes str_map or str_ram set up (str_byte).
+; strprt_m — print the A bytes str_map or str_ram set up (str_byte):
+; one write (wr_to), once POSX has gone past them. A byte that needs the
+; LIST pager's key first splits it. Into a random file's record, or
+; while CHROUT is a buffer or a count (list_to, program.s), a byte at a
+; time. Returns Y = A.
 strprt_m:
-        tax
-        ldy #$00
-        inx
-:       dex
+        tay
         beq strprt_done
+        sta wr_len
+        stz wr_n
+        ldy #0
+        lda chrout_vec
+        cmp #<chrout_fd
+        bne strprt_one
+        lda out_fd
+        cmp #RB_FD
+        beq strprt_one
+@col:   jsr str_byte
+        jsr out_col
+        bcc :+
+        jsr wr_to                 ; a new page: what comes before it, then
+        jsr more_prompt           ; the key
+:       iny
+        cpy wr_len
+        bne @col
+; wr_to — write str_byte's string from wr_n up to byte Y (not included)
+; to out_fd: one call, and more for what it does not take (wr_call).
+; wr_n = Y then. A and X changed, Y kept.
+wr_to:
+        sty wr_end
+@more:  cpy wr_n
+        beq strprt_done
+:       dey                       ; the last byte first, so the first is
+        jsr str_byte              ; on top
+        sta RIA_XSTACK
+        cpy wr_n
+        bne :-
+        jsr wr_call
+        clc
+        adc wr_n
+        sta wr_n
+        ldy wr_end
+        bra @more
+strprt_one:
         jsr str_byte
         jsr OUTDO
         iny
-        bra :-
+        cpy wr_len
+        bne strprt_one
 strprt_done:
         rts
+.assert <chrout_fd <> <chrout_buf && <chrout_fd <> <list_count, lderror, "strprt_m: chrout_vec's low byte must tell chrout_fd"
 
 ; ----------------------------------------------------------
 ; OUTSP — output a space.
@@ -350,15 +380,15 @@ OUTQUES:
         ; falls into OUTDO
 
 ; ----------------------------------------------------------
-; OUTDO — write A through CHROUT.
-;   - Z14 bit 7 suppresses output (BASIC's "no output" flag).
-;   - POSX is incremented for printable chars (>= $20) so that
-;     PRINT comma/TAB/SPC alignment works.
+; OUTDO — write A through CHROUT. A, X and Y kept.
 ; ----------------------------------------------------------
 OUTDO:
-        bit Z14
-        bmi outdo_done            ; Z14 bit 7 set → suppress
-        phx
+        jmp (chrout_vec)          ; tail call
+
+; out_col — A is about to go to out_fd: POSX moves past it, for PRINT's
+; commas, TAB and SPC. C=1 when the LIST pager wants a key first
+; (pager.s). A and Y kept, X changed.
+out_col:
         ldx POSX
         jsr col_adv
         cmp #$20
@@ -373,10 +403,9 @@ OUTDO:
         ldx #0
 :       pla
 @keep:  stx POSX
-        plx
-outdo_emit:
-        jmp (chrout_vec)          ; tail call
-outdo_done:
+        ldx more_height           ; not 0: the pager is on
+        jne pager_chk
+        clc
         rts
 
 ; col_adv — X = the column after character A from column X, as the
@@ -385,6 +414,8 @@ outdo_done:
 ; none, the rest one; counting up to 255 and staying there. A and Y
 ; kept.
 col_adv:
+        cmp #$20
+        bcs @inc                  ; (nearly always)
         cmp #CR
         bne :+
         ldx #0
@@ -396,16 +427,13 @@ col_adv:
         ora #$07
         tax
         pla
-        bra @inc
-:       cmp #$08
-        bne :+
-        cpx #0
-        beq @rts
-        dex
-@rts:   rts
-:       cmp #$20
-        bcc @rts
 @inc:   inx
         bne @rts
+        dex
+@rts:   rts
+:       cmp #$08
+        bne @rts
+        cpx #0
+        beq @rts
         dex
         rts

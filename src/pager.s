@@ -14,22 +14,20 @@
 ; prompt. The tradeoff is that bare Esc parks the pager in
 ; WAIT_ESC until the user presses another key.
 ;
-; Overlay bytes (--More--, BS/SP/BS erase) go through chrout_fd
-; directly so they bypass chrout_pager.
+; Overlay bytes (--More--, BS/SP/BS erase) go through chrout_raw: no
+; column and no pager.
 ;
-; Preserves A and X (pushed at entry, pulled before rts) so the
-; chrout_pager caller can re-emit its byte. Refills more_rows_left
-; from more_height-1 on the way out so each chrout_pager call site
-; doesn't have to repeat that. @break jmps to break_to_stop and
-; never returns; STKINI discards the stray pha.
+; Preserves A and Y (pushed at entry, pulled before rts), for the
+; caller to go on with its byte; X changed. @break jmps to
+; break_to_stop and never returns; STKINI discards the stray pushes.
 ; ------------------------------------------------------------
 more_prompt:
         pha                               ; save caller's byte
-        phx
+        phy
         ldx     #0
 :       lda     more_prompt_str,x
         beq     @wait_first
-        jsr     chrout_fd
+        jsr     chrout_raw
         inx
         bra     :-
 
@@ -74,13 +72,10 @@ more_prompt:
         cpx     #9
         bcs     @out
 :       lda     #$08
-@out:   jsr     chrout_fd
+@out:   jsr     chrout_raw
         dex
         bne     :--
-        ldx     more_height               ; refill row budget for next page
-        dex
-        stx     more_rows_left
-        plx
+        ply
         pla                               ; restore caller's byte
         rts
 
@@ -90,100 +85,62 @@ more_prompt:
 more_prompt_str: .byte "--MORE--", 0
 
 ; ------------------------------------------------------------
-; chrout_pager — chrout_vec target while the LIST pager is
-; armed. Tracks the pager's cursor, fires more_prompt when a
-; byte would land on an overflow row, then tail-calls chrout_fd
-; to actually emit the byte.
+; pager_chk — out_col's (print.s), while the LIST pager is on
+; (more_height not 0): the byte A moves the pager's cursor, and C=1 when
+; it would land on an overflow row: the caller prints what comes before
+; it, then more_prompt. more_rows_left is full again for the new page.
 ;
 ; Rule per byte:
-;   $0A (LF)        — row-advance (invisible). MORE-check on
-;                     entry (rows_left == 0 means a prior advance
-;                     already pushed us to overflow); then emit,
-;                     dec rows_left.
-;   $0D (CR)        — more_col := 0, emit. No row tracking.
-;   < $20 (other)   — emit, no tracking.
+;   $0A (LF)        — row-advance. Its check comes first (rows_left == 0
+;                     means a prior advance already pushed us to
+;                     overflow); then dec rows_left.
+;   $0D (CR)        — more_col := 0. No row tracking.
+;   < $20 (other)   — no tracking.
 ;   ≥ $20 printable — if more_col == more_width, the terminal
 ;                     auto-wraps this byte to col 1 of the NEXT
 ;                     row (no explicit CR/LF emitted). dec
-;                     rows_left (the wrap IS the row-advance)
-;                     and MORE-check the new state — if the
-;                     wrap put this char on an overflow row,
-;                     MORE before it emits. Else just inc more_col.
+;                     rows_left (the wrap IS the row-advance), then
+;                     check the new state: the wrapped char is the first
+;                     of the new row. Else check, and inc more_col.
 ;
-; LF's MORE-check is lazy (on entry) because the LF itself
-; doesn't print visible content; the prompt fires on the first
-; printable/LF that follows. Wrap's MORE-check is post-dec
-; because the wrap char IS the first visible char of the new
-; row — we have to decide overflow before emitting it, not
-; after.
-;
-; A/X/Y preserved (matches chrout_fd's contract). Y saved on
-; entry / restored on exit because column tracking clobbers it.
-; X is preserved across more_prompt (more_prompt keeps it: STRPRT uses
-; X as its own loop counter).
+; A and Y kept, X changed.
 ; ------------------------------------------------------------
-chrout_pager:
-        phy
+pager_chk:
         cmp     #$0A
         beq     @lf
         cmp     #$0D
         beq     @cr
         cmp     #$20
-        bcc     @done                     ; other control: pass through
-
-        ; printable: decide wrap vs bump from current column.
-        ldy     more_col
-        cpy     more_width
-        beq     @wrap
-        ; col < width: normal printable. MORE-check on entry —
-        ; if a prior LF left rows_left == 0, this char is the
-        ; first printable of an overflow row.
-        ldy     more_rows_left
-        bne     @bump
-        jsr     more_prompt               ; keeps A and X, refills
-                                          ; more_rows_left
-@bump:
+        bcc     @rts                      ; other control: C=0
+        ldx     more_col
         inc     more_col
-        bra     @done
-
-@wrap:
-        ; col == width: terminal auto-wraps this byte to col 1 of the
-        ; next row (no explicit CRLF). The wrap IS the row-advance, so
-        ; dec rows_left and MORE-check post-dec before the byte emits.
-        ; A keeps the printable throughout, so @done emits it into the
-        ; terminal's pending-wrap at col 1 of the new row.
-        ldy     more_rows_left
-        beq     @wrap_check               ; already 0: skip dec, don't underflow
+        cpx     more_width
+        bne     @room
+        ldx     #1                        ; it wraps to col 1
+        stx     more_col
+        ldx     more_rows_left
+        beq     @room                     ; already 0: don't underflow
         dec     more_rows_left
-        bne     @wrap_emit
-@wrap_check:
-        jsr     more_prompt
-@wrap_emit:
-        ldy     #1                        ; use Y so A keeps the byte for emit
-        sty     more_col
-        bra     @done
-
-@cr:
-        stz     more_col
-        bra     @done
-
-@lf:
-        ldy     more_rows_left
-        bne     @lf_emit
-        jsr     more_prompt
-@lf_emit:
-        dec     more_rows_left            ; safe: >0 after MORE-check
-        ; fall through
-
-@done:
-        ply                               ; restore caller's Y
-        jmp     chrout_fd                 ; tail-call (preserves A/X/Y)
+@room:  ldx     more_rows_left
+        clc
+        bne     @rts
+        ldx     more_height               ; a new page: one row fewer, for
+        dex                               ; the prompt
+        stx     more_rows_left
+        sec
+@rts:   rts
+@cr:    stz     more_col
+        clc
+        rts
+@lf:    jsr     @room
+        dec     more_rows_left            ; (C kept) >0 after @room
+        rts
 
 ; ------------------------------------------------------------
 ; pager_arm — call at LIST entry. Validates the pager-enable
 ; gates; on success takes the width read at start-up (tty_width)
-; and reads the height from RIA, primes the row budget, and
-; installs chrout_pager into chrout_vec.
+; and reads the height from RIA and primes the row budget; a
+; more_height that is not 0 turns the pager on (out_col, print.s).
 ;
 ; Gates:
 ;   - direct mode only (CURLIN+1 == $FF). LIST from inside a
@@ -194,11 +151,6 @@ chrout_pager:
 ;     file fd without touching CURDVC — no --More-- bytes should
 ;     land in saved files).
 ;   - terminal dims ≥ 2 in each axis (degenerate values disable).
-;
-; pager_arm is only reachable from the LIST: entry point, which
-; is only reachable from the OK-prompt loop after CHRIN has
-; returned — so chrout_vec is always chrout_fd here and we don't
-; need a saved-vec slot.
 ;
 ; Preserves nothing; called once per LIST.
 ; ------------------------------------------------------------
@@ -221,12 +173,8 @@ pager_arm:
         jsr     ria_attr_get            ; extra.s
         cmp     #2
         bcc     @ret
-        sta     more_height               ; pager now considered armed
+        sta     more_height               ; the pager is on
         dec     a                         ; reserve one row for the prompt
         sta     more_rows_left
         stz     more_col
-        lda     #<chrout_pager
-        sta     chrout_vec
-        lda     #>chrout_pager
-        sta     chrout_vec+1
 @ret:   rts

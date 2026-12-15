@@ -2,16 +2,14 @@
 ; emits — by redirecting CHROUT (via out_fd) to the save fd and
 ; listing the program (list_whole).
 ;
-; LOAD installs lsav_load_chrin as the GETLN hook so the existing
-; INLIN / interpreter loop reads each line from the file as if the
-; user were typing it. NUMBERED_LINE inserts the line and tail-jumps
-; back to L2351, which reads the next line, until lsav_load_chrin
-; hits EOF — at which point it closes the file, restores GETLN to
-; con:, prints "OK", and returns CR so INLIN finishes its current
-; line and the main loop falls back to reading from con: as usual.
+; LOAD, MERGE and CHAIN set lsav_mode, so that the main loop's INLIN
+; (inline.s) reads each line from the file as if the user were typing
+; it. NUMBERED_LINE inserts the line and tail-jumps back to L2351, which
+; reads the next line, until INLIN finds the file's end, closes it and
+; goes back to Ok (RESTART), or runs the program.
 ;
-; Hooking GETLN sidesteps the fact that NUMBERED_LINE → SETPTRS goes
-; through STKINI (which rebases SP to STACK_TOP every line) — that
+; Reading lines there sidesteps the fact that NUMBERED_LINE → SETPTRS
+; goes through STKINI (which rebases SP to STACK_TOP every line) — that
 ; makes calling NUMBERED_LINE as a subroutine impossible, so we let
 ; the existing tail-jump architecture do the work.
 
@@ -111,15 +109,14 @@ lsav_abort:
 
 ; ============================================================
 ; lsav_panic — recover I/O state on any BASIC error mid-LOAD or
-; mid-SAVE. Restores out_fd to tty, restores GETLN to the
-; default INLIN, closes lsav_fd if open, and cancels any
+; mid-SAVE. Restores out_fd to tty, ends LOAD's reading (lsav_mode),
+; closes lsav_fd if open, and cancels any
 ; pending auto-run. Idempotent: when no LOAD/SAVE is active
 ; this is all no-ops, so calling it from ERROR's prologue
 ; covers the rare cases that don't have a dedicated teardown
 ; (e.g. OOMERR while NUMBERED_LINE inserts a loaded line, or
 ; any future error path inside LIST during SAVE) without
-; disturbing normal-error flow. Preserves X across RIA_SPIN
-; because ERROR takes the error code in X.
+; disturbing normal-error flow.
 ; LOAD is atomic (decision 151 item 11): an error part-way through it
 ; (a line too long, a bad line number, out of memory, a bad read, a
 ; direct statement in the file) leaves no program at all, never half of
@@ -131,44 +128,27 @@ lsav_panic:
         stz     lsav_chain             ; strings
         jsr     sp_clear               ; (gc.s)
         jsr     var_clear
-:       lda     lsav_fd                ; LOAD (not MERGE) reading a file?
-        beq     :+
-        lda     lsav_merge
-        bne     :+
-        lda     getln_vec+1             ; (one byte tells: CHRIN, or
-        cmp     #>lsav_load_chrin       ; lsav_load_chrin, a LOAD's)
-        bne     :+
+:       bit     lsav_mode              ; LOAD (not MERGE) reading a file?
+        bpl     :+
         jsr     prog_empty             ; then no program
 :       lda     tty_fd
         sta     out_fd
         sta     in_fd
-        jsr     o5_getln_tty
         stz     auto_run
-        stz     lsav_merge
+        stz     lsav_mode
         stz     lsav_keep
         lda     lsav_fd
         beq     @done
         stz     lsav_fd
-        phx
-        jsr     ria_close
-        plx
+        jmp     ria_close
 @done:
-        rts
-
-; o5_getln_tty — GETLN back to the terminal (CHRIN). Y kept.
-o5_getln_tty:
-        lda     #<CHRIN
-        sta     getln_vec
-        lda     #>CHRIN
-        sta     getln_vec+1
         rts
 
 ; ============================================================
 ; LOAD "filename"[,R] and RUN "filename"[,R]
-; Open file, clear current program, install the GETLN hook, and
-; jmp into the interpreter's input loop. The hook (lsav_load_chrin)
-; feeds bytes from the file; on EOF it closes the file, restores
-; the default GETLN, resets the stack, and jmps to RESTART.
+; Open file, clear current program, set lsav_mode, and
+; jmp into the interpreter's input loop, which then reads the file's
+; lines (INLIN, inline.s) to its end.
 ; RUN "filename" is a LOAD that arms auto_run, so the EOF types
 ; RUN as it does for the launch argument. Both close every file once
 ; the program's file is open, as GW-BASIC does. ,R runs the program and
@@ -217,20 +197,17 @@ lsav_load:
         sta     auto_run                ; Z=1: no RUN after it (STA keeps Z)
         bne     :+
         jsr     prog_flush              ; from a program it ends: its keys
-:       stz     lsav_merge              ; go (decision 51); ,R runs on
+:       lda     #$80                    ; go (decision 51); ,R runs on
+        sta     lsav_mode
         jsr     SCRTCH                 ; clear current program
-; lsav_go — the end of LOAD and MERGE (typed.s): the file's lines go in
-; through GETLN, from the interpreter's input loop.
+; lsav_go — the end of LOAD, MERGE (typed.s) and CHAIN (chain.s), which
+; have set lsav_fd and lsav_mode: the file's lines go in through INLIN,
+; from the interpreter's input loop.
 lsav_go:
         lda     #$01
         sta     lsav_first             ; a dialect line may come first
-        stz     TEMP1                  ; LOAD borrows TEMP1 as the
-                                       ; per-line byte counter (float/
-                                       ; string scratch, idle here)
-        lda     #<lsav_load_chrin
-        sta     getln_vec
-        lda     #>lsav_load_chrin
-        sta     getln_vec+1
+        stz     in_nx                  ; INBUF holds nothing yet
+        stz     in_len
         jmp     L2351                  ; into the interpreter input loop
 
 ; lsav_syn — Syntax error after the name, the file (its fd on the stack)
@@ -249,155 +226,6 @@ lsav_ropen:
         jsr     ria_open
         jcs     os_error
         jmp     fr_late                ; the name's temporary (A kept)
-
-; ============================================================
-; lsav_load_chrin — GETLN hook for LOAD mode.
-; Reads one byte from lsav_fd and returns it in A, translating
-; LF→CR to match what INLIN expects. A Ctrl-Z ($1A) is the end of the
-; file (GW-BASIC's SAVE ,A writes one): the rest is dropped, with no
-; error, for LOAD, RUN "file", MERGE and the command-line file alike.
-; On EOF: close the file,
-; restore the default GETLN, print "OK", and return CR so INLIN
-; finishes its current line cleanly.
-; ============================================================
-lsav_load_chrin:
-        ; INLIN holds its buffer index in X across each jsr GETLN, and
-        ; RIA_SPIN clobbers X. Preserve via the 6502 stack.
-        phx
-        phy
-
-        ; auto_run state machine for cold-boot auto-load:
-        ;   0/1 = read from file (1 = auto-load mode; same byte path
-        ;         as a user-typed LOAD, but takes the auto-run branch
-        ;         on EOF).
-        ;   2..5 = post-EOF: emit "RUN\r" one byte per call (the 'R'
-        ;         from the EOF path itself).
-        lda     auto_run
-        cmp     #$02
-        bcs     @emit_run
-
-        jsr     lsav_rd1
-        bcc     @eof
-        cmp     #$1A                   ; Ctrl-Z ends the file (decision
-        bne     @lf                    ; "Batch D/E questions, part 1"):
-@ctrlz: jsr     lsav_rd1               ; what follows it is read and
-        bcs     @ctrlz                 ; dropped, then EOF as usual
-        bra     @eof
-@lf:    cmp     #$0A
-        bne     @check_cr
-        lda     #$0D
-@check_cr:
-        cmp     #$0D
-        beq     @reset_count
-        ; A control character can't be typed, so in a file it is corrupt
-        ; (decision "Control characters in loaded lines"): any byte 0-31
-        ; or 127, in a string or a remark too, is a Syntax error, and
-        ; ERROR's lsav_panic ends the LOAD (no program) or the MERGE (the
-        ; lines before it in). A tab is the one exception: a space.
-        cmp     #$09
-        bne     :+
-        lda     #' '
-:       cmp     #' '
-        bcc     @control
-        cmp     #$7F
-        beq     @control
-        ; Count the line's characters: one more than LINE_MAX is a
-        ; line too long (INBUF holds no more) → fail the LOAD.
-        ldy     TEMP1                  ; (Y is put back at @done)
-        cpy     #LINE_MAX
-        bcs     @too_long
-        inc     TEMP1
-        bra     @done
-@eof:
-        ; A last line with no newline ends here: give INLIN its CR
-        ; first, with LOAD still active, so the line is read as part of
-        ; the file. The next call finds EOF again with the count at 0.
-        lda     TEMP1
-        beq     @eof_done
-        lda     #$0D
-@reset_count:
-        stz     TEMP1
-@done:
-        ply                            ; PLX/PLY don't touch A, so the
-        plx                            ; byte we just computed survives
-        rts
-
-@too_long:                             ; GW-BASIC's LBOERR; ERROR's
-        ldx     #ERR_LBO               ; lsav_panic ends the LOAD or MERGE
-        .byte   $2C                    ; BIT abs: skips the next LDX (it
-                                       ; reads $xxA2, xx an error number
-                                       ; under $80: RAM)
-@control:
-        ldx     #ERR_SYNTAX
-        jmp     ERROR
-
-@eof_done:
-        ; STROUT below clobbers CHROUT's scratch slots, but X/Y are on
-        ; the 6502 stack from entry, safe there.
-        lda     lsav_fd
-        jsr     ria_close
-        stz     lsav_fd                ; clear LOAD-active flag
-        stz     lsav_merge
-        lda     lsav_chain             ; CHAIN's file: its variables
-        jne     chn_ret                ; back, and run (chain.s)
-
-        lda     auto_run
-        cmp     #$01
-        beq     @start_auto_run
-
-        ; Normal LOAD EOF: restore vec, print "OK", return CR.
-        jsr     o5_getln_tty
-        lsr     Z14
-        jsr     CRDONZ
-        lda     #QT_OK-msgs
-        jsr     msg_out
-        lda     #$0D
-        bra     @done                  ; (INLIN tests A, not the flags)
-
-@start_auto_run:
-        ; Cold-boot auto-load: emit 'R' now, and "UN\r" at the next
-        ; calls. Don't restore getln_vec yet — we want the OS to keep
-        ; routing GETLN through us until "RUN\r" is fully delivered to
-        ; INLIN.
-        lda     #$02
-        sta     auto_run
-
-@emit_run:
-        ; auto_run = 2 to 5 → emit "RUN\r"[auto_run-2].
-        tay
-        lda     @run_tail-2,y
-        inc     auto_run
-        cmp     #$0D
-        bne     @done
-        ; CR is the last char. Restore vec and idle the state machine
-        ; before INLIN exits with "RUN" in INPUTBUFFER and RESTART
-        ; dispatches it.
-        stz     auto_run
-        jsr     o5_getln_tty
-        lda     #$0D
-        bra     @done
-
-@run_tail:
-        .byte   "RUN", $0D
-
-        .assert >lsav_load_chrin <> >CHRIN, lderror, "lsav_panic: getln_vec's high byte must tell CHRIN from lsav_load_chrin"
-
-; lsav_rd1 — one byte of lsav_fd's file: C=1 and A the byte, else C=0
-; at its end. A read that fails is its OS error (os_error), not a silent
-; end: LOAD's, MERGE's, CHAIN's and BLOAD's.
-lsav_rd1:
-        lda     #$01
-        sta     RIA_XSTACK             ; count = 1; hi byte short-stacks to 0
-        ldy     lsav_fd
-        lda     #RIA_OP_READ_XSTACK
-        jsr     o5_opy                 ; N: the result's sign (RIA_SPIN)
-        bmi     lsav_oserr
-        cmp     #$01                   ; C=1: one byte (the count is 0 or 1)
-        bcc     :+
-        lda     RIA_XSTACK             ; pop the byte
-:       rts
-lsav_oserr:                            ; (and BLOAD's and BSAVE's open)
-        jmp     os_error
 
 ; ============================================================
 ; BSAVE "name",address,length and BLOAD "name",address,length (both

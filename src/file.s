@@ -23,7 +23,8 @@
 ; (Ctrl-C breaks the wait).
 ;
 ; Files are read a byte at a time with one byte of look-ahead kept per
-; file: EOF fills it to see whether more is coming, and a CR keeps the
+; file (INPUT$ takes what it needs in blocks: inputs.s): EOF fills it to
+; see whether more is coming, and a CR keeps the
 ; byte after it there unless it is the LF of a CR LF.
 
 .segment "CODE"
@@ -524,11 +525,8 @@ close_all_files:
         clc                             ; C=0 for the early returns (LDA
         lda     lsav_chain              ; and STZ keep it): LOAD reads C.
         bne     @done                   ; CHAIN leaves them open (chain.s)
-        lda     lsav_fd
-        beq     :+
-        lda     lsav_merge
-        beq     @done
-:
+        lda     lsav_mode
+        bmi     @done
         lda     lsav_keep               ; the RUN after LOAD ,R or RUN ,R:
         beq     :+                      ; the files stay open (Altair 4.0
         stz     lsav_keep               ; manual 2-5c; GW-BASIC's RUNFLG)
@@ -1102,18 +1100,12 @@ rb_next:
 @over:  ldx     #ERR_FIELDOV
         jmp     ERROR
 
-; rb_map — DEST = file f_cur's record buffer, looked up (rb_mapw: to be
-; written). A and X changed; Y kept.
+; rb_mapw — DEST = file f_cur's record buffer, looked up, to be written.
+; A and X changed; Y kept.
 rb_mapw:
         ldx     f_cur
         lda     f_bufhi,x
         jsr     pg_w
-        bra     rb_dest
-rb_map:
-        ldx     f_cur
-        lda     f_bufhi,x
-        jsr     pg_r
-rb_dest:
         sta     DEST+1
         stz     DEST
         rts
@@ -1905,37 +1897,27 @@ rnd_dev:
         bne     :-
         rts
 
-; rnd_write — write file f_cur's record buffer. -1 is an OS error (a
-; full disk is ENOSPC, "Disk full"); what is not taken is tried again,
-; file or device alike, and Ctrl-C while it waits is a Break. The buffer
-; is looked up before each try's first push (wr_wait runs between).
+; rnd_write — write file f_cur's record buffer, as any output is written
+; (wr_to, print.s), file or device alike. out_fd is the terminal's again
+; after it, as after an error or a Break (lsav_panic, lsav_abort).
 rnd_write:
-        stz     rnd_cnt
-rnd_again:                              ; (named: the error JMP below can
-        jsr     rb_map                  ; then take a name, a hop target)
         ldx     f_cur
-        ldy     f_reclen,x
-:       dey                             ; the last byte first, so the
-        lda     (DEST),y                ; first is on top
-        sta     RIA_XSTACK
-        cpy     rnd_cnt
-        bne     :-
-        lda     #RIA_OP_WRITE_XSTACK
-        jsr     o5_fdopx
-        bpl     :+
+        lda     f_fd,x
+        sta     out_fd
+        stz     INDEX
+        lda     f_bufhi,x
+        sta     INDEX+1
+        lda     f_reclen,x
+        jsr     str_map                 ; (string.s: pinned)
+        stz     wr_n
+        tay
+        jsr     wr_to
+        jsr     str_unpin
+        lda     tty_fd
+        sta     out_fd
+        rts
 hop_os_error:
         jmp     os_error
-:
-        ria_zxstack
-        clc
-        adc     rnd_cnt
-        sta     rnd_cnt
-        ldx     f_cur
-        cmp     f_reclen,x
-        bcs     @done
-        jsr     wr_wait
-        bra     rnd_again
-@done:  rts
 
 ; rec_get — rnd_rec = the record number in FAC, its fraction dropped, as
 ; GW-BASIC 3.23 does (GET 1,2.9 is record 2; .9 is 0); 1 to 16,777,215
@@ -2535,28 +2517,35 @@ fs_header:
         lda     #0
         jsr     fs_page
         lda     fs_c
-@print: sta     fs_c                    ; fs_c bytes at INDEX
-        lda     tty_width               ; in lines of at most 126
+@print: sta     fs_c                    ; fs_c bytes at INDEX, a page's
+        lda     tty_width               ; start; in lines of at most 126
         cmp     #126+1
         bcc     :+
         lda     #126
 :       sta     fs_w
-        ldy     #0
-        ldx     #0
-@char:  cpy     fs_c
-        beq     @last
-        lda     (INDEX),y
-        jsr     OUTDO
-        iny
-        inx
-        cpx     fs_w
-        bne     @char
-        jsr     CRDO
-        ldx     #0
-        bra     @char
-@last:  txa
+        lda     INDEX+1                 ; fs_tmp: the place in them
+        sta     fs_tmp+1
+        stz     fs_tmp
+@line:  lda     fs_c
+        sec
+        sbc     fs_tmp
         beq     @rts
-        jmp     CRDO
+        cmp     fs_w
+        bcc     :+
+        lda     fs_w
+:       tax
+        ldy     fs_tmp
+        sty     INDEX
+        ldy     fs_tmp+1
+        sty     INDEX+1
+        clc
+        adc     fs_tmp
+        sta     fs_tmp
+        txa
+        jsr     str_ram                 ; (string.s)
+        jsr     strprt_m                ; (print.s)
+        jsr     CRDO
+        bra     @line
 @rts:   rts
 
 ; fs_chdir1 — CHDIR to the first A bytes of the spec (frame A).
@@ -2725,14 +2714,13 @@ fs_entry:
         sta     (STRNG1),y
         iny
         sta     (STRNG1),y
-@out:   ldy     #0
-:       cpy     fs_c
-        beq     :+
-        lda     (STRNG1),y
-        jsr     OUTDO
-        iny
-        bra     :-
-:       bit     fs_ok
+@out:   stz     INDEX
+        lda     STRNG1+1
+        sta     INDEX+1
+        lda     fs_c
+        jsr     str_ram                 ; (string.s)
+        jsr     strprt_m                ; (print.s)
+        bit     fs_ok
         bmi     :+
         jmp     CRDO
 :       rts

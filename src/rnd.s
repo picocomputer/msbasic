@@ -117,7 +117,7 @@ RANDOMIZE:
         jsr     msg_out
 @ask:   lda     #QT_RND_SEED-msgs
         jsr     msg_out
-        jsr     INLIN                   ; X/Y = INBUF-1
+        jsr     INLIN
         cmp     #$03                    ; Ctrl-C
         bne     :+
         sec

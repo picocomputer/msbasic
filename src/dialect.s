@@ -12,8 +12,9 @@
 ; be the dialect line.
 lsav_first:
         .byte   0
-; 1 while MERGE reads its file (typed.s), not LOAD.
-lsav_merge:
+; Not 0 while INLIN (inline.s) reads lines from a file, lsav_fd: $80 LOAD
+; (RUN "file", and CHAIN), 1 MERGE (and CHAIN MERGE).
+lsav_mode:
         .byte   0
 ; 1 from LOAD ,R or RUN ,R until the RUN that follows the load: that
 ; RUN's CLEARC keeps the files open (close_all_files).
@@ -61,9 +62,10 @@ dialect_load_line:
         jmp     L2351                   ; this dialect: read on
 @switch:
         ldx     #ERR_BADMODE            ; MERGE and ,R can't switch: Bad
-        lda     lsav_merge              ; file mode (decision 75: a mismatch
-        ora     lsav_chain              ; during MERGE or CHAIN is an error;
-        ora     lsav_keep               ; ,R keeps
+        lda     lsav_mode               ; file mode (decision 75: a mismatch
+        and     #$01                    ; during MERGE or CHAIN is an error;
+        ora     lsav_chain              ; ,R keeps
+        ora     lsav_keep
         bne     @to_error               ; files, which a switch can't)
         lda     auto_run                ; 1: RUN after the load
         and     #$01
@@ -272,8 +274,9 @@ dialect_is_running:
 ; ------------------------------------------------------------
 dialect_switch:
         pha                             ; the mode
+        jsr     dialect_push
         lda     #SYS_MODE_TRIAL
-        jsr     dialect_call            ; C=1: it can't be loaded
+        jsr     SYS_LOAD                ; C=1: it can't be loaded
         bcc     @go
         pla                             ; the mode
         jsr     CRDONZ
@@ -283,13 +286,10 @@ dialect_switch:
         ldy     dialect_label+1
         jsr     STROUT
         jmp     CRDO
-@go:    lda     lsav_fd                 ; close_all_files keeps the files
-        pha                             ; while LOAD is reading; here they
-        stz     lsav_fd                 ; must go, or the fds are lost
-        jsr     close_all_files
-        pla
-        sta     lsav_fd
-        jsr     close_raise             ; a close failed: no switch
+@go:    stz     lsav_mode               ; close_all_files keeps the files
+        jsr     close_all_files         ; while LOAD is reading; here they
+        jsr     close_raise             ; must go, or the fds are lost. A
+                                        ; close failed: no switch
         ; The next dialect opens the console and its working memory
         ; again for itself. (Every switch comes with the program empty:
         ; NEW DIALECT's NEW, or LOAD's first line; MERGE, CHAIN and ,R
@@ -300,11 +300,17 @@ dialect_switch:
         jsr     ria_close
         lda     swap_fd
         jsr     ria_close
+        ; What INBUF still holds of LOAD's file goes to its start, for
+        ; the next dialect's LOAD to go on from (init.s): once the label,
+        ; which lies in INBUF too, is on the XSTACK.
+        jsr     dialect_push
+        jsr     in_shift                ; (inline.s)
         pla                             ; the mode: no return
-; dialect_call — the loader, mode A, X = lsav_fd, with the label on the
-; XSTACK, its last character first.
-dialect_call:
-        pha
+        ldx     lsav_fd
+        jmp     SYS_LOAD
+
+; dialect_push — the label onto the XSTACK, its last character first.
+dialect_push:
         ldy     #$FF
 :       iny                             ; its end
         jsr     dialect_getc
@@ -315,9 +321,7 @@ dialect_call:
         jsr     dialect_getc
         sta     RIA_XSTACK
         bra     :-
-:       pla
-        ldx     lsav_fd
-        jmp     SYS_LOAD
+:       rts
 
 ; dialect_getc — A = the label's character Y; Z=1 at its end.
 dialect_getc:

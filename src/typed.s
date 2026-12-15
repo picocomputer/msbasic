@@ -30,7 +30,7 @@ auto_inc:       .word   10
 ; The length of the text at INBUF to offer in the line editor at the
 ; prompt (offer_poke): a typed line refused with Line buffer overflow,
 ; or AUTO's number and mark. Not 0 while the offer waits for
-; CHRIN.
+; con_read.
 ; offer_len is in ram.s.
 offer_nd:       .byte   0       ; its digits, in numbuf, for CSI n @
 
@@ -173,7 +173,7 @@ AUTO:
 ; ------------------------------------------------------------
 ; auto_prompt — before the main loop reads a typed line: in AUTO, the
 ; line number and " ", or "*" when that line exists, waits in INBUF for
-; CHRIN to offer in the line editor, where it can be changed as if
+; con_read to offer in the line editor, where it can be changed as if
 ; typed. (GW-BASIC prints them on the screen, where its editor reads
 ; them back with the line: MAIN, GWMAIN.ASM 609-622.) A refused line
 ; waiting there already holds its number.
@@ -239,7 +239,7 @@ line_lbo:
         jmp     ERROR
 
 ; ------------------------------------------------------------
-; offer_poke — CHRIN calls this when a read of con: has started the line
+; offer_poke — con_read calls this when a read of con: has started the line
 ; editor and offer_len is not 0: that much of INBUF goes in the line
 ; editor as typed (term.rst, Non-blocking Read Line: "To start the line
 ; with text already in it, poke the text after the first read()"). Home,
@@ -270,8 +270,7 @@ offer_poke:
 ; ("120 ^C" / "OK"); dialect 5 reads the next line with no Ok, as
 ; GW-BASIC's MAIN does (GWMAIN.ASM 624-629). (The offer always lands:
 ; the first read of con: returns nothing and starts the line editor, so
-; a line typed ahead is typed after it.) Returns X/Y = INBUF-1, as INLIN
-; does. (The cruncher makes any control character in the line a space,
+; a line typed ahead is typed after it.) (The cruncher makes any control character in the line a space,
 ; so none can pass for a number's code byte.)
 ; ------------------------------------------------------------
 auto_typed:
@@ -288,9 +287,7 @@ auto_typed:
 .else
         jmp     L2351
 .endif
-@done:  ldx     #<(INBUF-1)
-        ldy     #>(INBUF-1)
-        rts
+@done:  rts
 
 ; ------------------------------------------------------------
 ; auto_star — NUMBERED_LINE calls this after LINGET, which leaves TXTPTR
@@ -481,7 +478,7 @@ MERGE:
         pla
         sta     lsav_fd
         lda     #$01
-        sta     lsav_merge
+        sta     lsav_mode
         stz     auto_run
         stz     auto_on
         jsr     prog_stop

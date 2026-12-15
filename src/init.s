@@ -74,7 +74,6 @@ COLD_START:
         stz LASTPT+1
         lda #$FF              ; no PRINT # under way (file.s)
         sta CURDVC
-        stz Z14
         stz POSX
         stz lsav_fd
         stz auto_run          ; auto-load/RUN state machine (see loadsave.s)
@@ -88,8 +87,8 @@ COLD_START:
 
         ; The console: tty:, read and written (the LIST pager reads its
         ; keys from it: an O_WRONLY tty: reads nothing), and con:, read.
-        ; Output and GETIN's input (the pager's keys) are tty:; GETLN
-        ; reads con: (CHRIN). Output works from here (Z14, POSX), so a
+        ; Output and GETIN's input (the pager's keys) are tty:; INLIN
+        ; reads con: (con_read). Output works from here (POSX), so a
         ; fatal error below can be printed.
         ldx #3                    ; "tty:"
         jsr o6_push4
@@ -103,10 +102,10 @@ COLD_START:
         lda #O_RDONLY
         jsr ria_open
         sta con_fd
-        jsr o5_getln_tty          ; loadsave.s
-        ; CHROUT goes to chrout_fd; tab completion and the LIST pager
-        ; swap it while they run (this also zeroes more_height).
-        jsr chrout_vec_reset
+        ; CHROUT goes to chrout_fd; a line listed into INBUF or measured
+        ; swaps it while it runs (program.s).
+        jsr chrout_reset
+        stz more_height           ; the LIST pager is off
 
         ; Dialect 4 reads typed letters as upper case, as the old
         ; machines did; dialect 5 takes them as typed. Set at every
@@ -296,12 +295,13 @@ COLD_START:
         sta auto_run
         lda init_fd
         sta lsav_fd
-        stz TEMP1                 ; lsav_load_chrin's per-line count
-        stz lsav_first            ; the dialect line has been read
-        lda #<lsav_load_chrin
-        sta getln_vec
-        lda #>lsav_load_chrin
-        sta getln_vec+1
+        ; The dialect line has been read (lsav_first is 0). INBUF is as
+        ; the last dialect left it, the file's next bytes from its start
+        ; and in_len ($0200) their count: INLIN goes on from there. The
+        ; loader and this start-up, till here, touch neither.
+        stz in_nx
+        lda #$80                  ; LOAD is reading (dialect.s)
+        sta lsav_mode
         jsr init_done
         jmp L2351
 @boot:
@@ -413,22 +413,14 @@ COLD_START:
         jsr ria_open
         bcs @argv_open_failed     ; same path as a typed LOAD failure
         sta lsav_fd
-        stz TEMP1                 ; lsav_load_chrin's per-line byte
-                                  ; counter; must start at 0 (see
-                                  ; loadsave.s)
-        lda #$01
-        sta lsav_first            ; a dialect line may come first
-
-        ; Hook GETLN to lsav_load_chrin and arm the auto-run state
-        ; machine. RESTART → L2351 → INLIN feeds program lines from
-        ; the file; on EOF, lsav_load_chrin emits "RUN\r" so the
-        ; program kicks off automatically.
-        lda #<lsav_load_chrin
-        sta getln_vec
-        lda #>lsav_load_chrin
-        sta getln_vec+1
+        ; As LOAD does, then RUN: RESTART → L2351 → INLIN reads the
+        ; program's lines from the file, and then gives a RUN.
+        lda #$80
+        sta lsav_mode
         lda #$01
         sta auto_run
+        jsr init_done
+        jmp lsav_go
 @argv_skip_load:
         jsr init_done
         jmp RESTART

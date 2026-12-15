@@ -410,8 +410,6 @@ END4:
 ; them (decision 51); a typed line (CURLIN 65535) drops none. CURLIN is
 ; still the program's line here. PHP/PLP keep C round it.
 L2701:
-        ldx     #$00
-        stx     Z14
         php                     ; C: "in n" wanted
         jsr     prog_flush
         jsr     CRDONZ          ; Break starts a new line only if needed

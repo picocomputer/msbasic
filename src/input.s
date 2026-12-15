@@ -1,7 +1,7 @@
 ; Upstream collapsed Ctrl-C and blank Enter into a single silent
 ; `clc; jmp CONTROL_C_TYPED` because most variants can't distinguish
 ; the two at the I/O layer. The RIA's SIGINT sidechannel can: INLIN
-; returns A=$03 from CHRIN's @sigint for Ctrl-C, which we
+; returns A=$03 for Ctrl-C (console.s con_read), which we
 ; route through CONTROL_C_TYPED with C=1 so PRINT_ERROR_LINNUM
 ; prints "?BREAK IN <line>" before RESTART.
 ;
@@ -88,7 +88,6 @@ RESPERR:
 INPUT:
         cmp     #'#'
         jeq     INPUT_FILE
-        lsr     Z14
         ; INPUT [;]["prompt"{;|,}] vars, in both dialects (BASIC-80 5.0,
         ; GW-BASIC's INPUT and QTINP): a ";" first leaves the cursor
         ; after the reply when Enter is pressed (lin_semi, as LINE INPUT;);
@@ -117,8 +116,6 @@ INPUT:
         jsr     STRPRT
         plx
 L2A9E:
-        lda     #$2C
-        sta     INBUF1
         txa
         beq     :+
         jsr     OUTQUES             ; '?'
@@ -126,7 +123,7 @@ L2A9E:
 :       lda     POSX
         pha
         jsr     inlin_nl            ; file.s; Z=1 when A = $03
-        ; INLIN signals cancel via A=$03 (CHRIN's @sigint).
+        ; INLIN signals cancel via A=$03 (console.s con_read).
         ; Bail through upstream's CONTROL_C_TYPED with C=1 so L2701's
         ; `bcc L270E` falls through to PRINT_ERROR_LINNUM — prints
         ; "?BREAK IN <line>" before landing at RESTART. The whole
@@ -148,7 +145,9 @@ L2A9E:
         bne     @len
         dec     a
         sta     POSX
-:       jsr     inp_check
+:       lda     #','
+        sta     INBUF1              ; (INLIN's in_len till now)
+        jsr     inp_check
         ldx     #<INBUF1                ; the reply: INBUF-1's 64 KB place
         ldy     #PG_INBUF
         jmp     L2ABE

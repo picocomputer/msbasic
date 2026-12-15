@@ -38,7 +38,7 @@
 ; where they are while the file is read (lsav_chain: CLEARC and prog_empty keep
 ; them, program.s): the program's text grows past the record buffers'
 ; page by moving them, the variables and the arrays up (region.s
-; rg_step). At the file's end (lsav_load_chrin, loadsave.s) chn_ret moves
+; rg_step). At the file's end (INLIN, inline.s) chn_ret moves
 ; them down to just after the new program.
 ; ============================================================
 
@@ -48,7 +48,7 @@
 ; lsav_chain is read by close_all_files (file.s: the files stay open),
 ; CLEARC and prog_empty (program.s: the variables stay),
 ; dialect_load_line (dialect.s: another dialect is Bad file mode),
-; lsav_load_chrin at the file's end (loadsave.s: on to chn_ret) and
+; INLIN at the file's end (inline.s: on to chn_ret) and
 ; lsav_panic (loadsave.s: an error drops the kept variables and
 ; strings); each load of the dialect clears it.
 lsav_chain:     .byte   0       ; not 0 while a CHAIN reads its file;
@@ -163,13 +163,13 @@ CHAIN:
         bpl     :-
         jsr     chn_lowtr
         jsr     dl_do           ; typed.s (its CLEARC keeps the files)
-@load:  stz     lsav_merge      ; MERGE: lsav_merge 1; else the
-        bit     chn_mode        ; program goes, as for LOAD (SCRTCH)
-        bpl     @new
-        inc     lsav_merge
-        bra     @go
-@new:   jsr     SCRTCH
-@go:    stz     auto_run
+@load:  lda     #$01            ; MERGE: as MERGE reads; else the
+        bit     chn_mode        ; program goes (SCRTCH), as LOAD reads
+        bmi     @go
+        jsr     SCRTCH
+        lda     #$80
+@go:    sta     lsav_mode
+        stz     auto_run
         stz     auto_on
         stz     lsav_keep
         jmp     lsav_go         ; loadsave.s: the lines, as LOAD's
@@ -189,7 +189,7 @@ chn_lowtr:
 :       rts
 
 ; ------------------------------------------------------------
-; chn_ret — lsav_load_chrin (loadsave.s) at the end of a CHAIN's file,
+; chn_ret — INLIN (inline.s) at the end of a CHAIN's file,
 ; the file closed: the record buffers, the variables and the arrays
 ; down to just after the new program (region.s rg_fit), and the DEF FN
 ; definitions whose text has gone dropped; then the program runs, from
@@ -199,7 +199,6 @@ chn_ret:
         ldx     #STACK_TOP
         txs
         stx     SAVSTK
-        jsr     o5_getln_tty    ; loadsave.s
         jsr     rg_fit
         jsr     ent_first       ; DEF FN text no longer there: 0, so a
 @fn:    bcs     @fndone         ; call is Undefined user function
