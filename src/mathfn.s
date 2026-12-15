@@ -53,7 +53,7 @@ SQ_LEN  = SQ_ALL+5
 .else
 SQ_LEN  = 2*BYTES_VAL+1         ; Newton's sq_x, sq_y, sq_c
 .endif
-TRIG_LEN = TRIG_P+TRIG_C+TRIG_N+3
+TRIG_LEN = TRIG_P+TRIG_N+3
 M_LEN   = 5*BYTES_VAL+1
 PW_LEN  = ARGSIGN-ARG+1+3*BYTES_VAL+6+XM_LEN
 .if DOUBLES
@@ -86,8 +86,7 @@ sq_c    = sq_y+BYTES_VAL                ; rounds to go
 .endif
 ; trig_reduce's (trig.s)
 trig_p  = M_A                           ; the product
-trig_cc = trig_p+TRIG_P                 ; the multiplicand (the constant)
-trig_m  = trig_cc+TRIG_C                ; the multiplier (the mantissa)
+trig_m  = trig_p+TRIG_P                 ; the multiplier (the mantissa)
 trig_add = trig_m+TRIG_N                ; A
 trig_q  = trig_add+1                    ; the quarter
 trig_t  = trig_add+2                    ; trig_mul's bits to go; then

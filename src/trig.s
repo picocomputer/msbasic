@@ -258,18 +258,13 @@ trig_sc:
 ; trig_reduce — F, the fraction of |FAC| / (2*PI), + A/256, folded: its
 ; quarter in trig_q (bits 7 and 6), the rest folded to 0 to 1/4 in
 ; trig_p (binary point before it). The product of the mantissa (trig_m,
-; TRIG_N bytes) and the constant (trig_cc, TRIG_C bytes) is TRIG_P bytes,
+; TRIG_N bytes) and the constant (trig_c, TRIG_C bytes) is TRIG_P bytes,
 ; the binary point before trig_p: a single's 3 by 12 (S builds), a
 ; double's 7 by 24 (D builds, where every number here is a double). Its
 ; numbers are in mathfn.s.
 ; ----------------------------------------------------------------------------
 trig_reduce:
         sta     trig_add
-        ldx     #TRIG_C-1       ; the constant into trig_cc
-:       lda     trig_c,x
-        sta     trig_cc,x
-        dex
-        bpl     :-
         ldx     #TRIG_N-1       ; the mantissa into trig_m
 :       lda     FAC+1,x
         sta     trig_m,x
@@ -339,7 +334,7 @@ trig_flip:
         rts
 
 ; trig_mul — trig_p (TRIG_P bytes) = trig_m (TRIG_N bytes, kept) *
-; trig_cc (TRIG_C bytes).
+; trig_c (TRIG_C bytes).
 trig_mul:
         ldx     #TRIG_P-1
 :       stz     trig_p,x
@@ -355,11 +350,11 @@ trig_mul:
         dex
         bne     :-
         bcc     @next
-        ldy     #TRIG_C-1       ; trig_cc added at the product's end
+        ldy     #TRIG_C-1       ; trig_c added at the product's end
         ldx     #TRIG_P-1
         clc
 :       lda     trig_p,x
-        adc     trig_cc,y
+        adc     trig_c,y
         sta     trig_p,x
         dex
         dey

@@ -1179,8 +1179,19 @@ RTS17:
 ; (VALTYP VT_DBL) for VT_DBL, and in FM_DBL for anything with no "!";
 ; else a single (VALTYP 0), and always a single in FM_ODD and FM_SNG.
 ; ----------------------------------------------------------------------------
-MAXDIG          := 255          ; digits kept: all a line can hold
-BIGLEN          := 136          ; fin_b's bytes (see fin_cvt)
+; MAXDIG — the significant digits kept: more than any halfway point
+; between two numbers has (a double's next to 2^-128, odd*2^-184, has
+; 146; a single's 114). A digit past them only says whether the number is
+; above what the kept digits make (fin_stk), which is all the rounding
+; needs: N cut there lies on the same side of every halfway point.
+MAXDIG          := 150
+FIN_K           = 39+MAXDIG     ; fin_cvt's k at most
+.if DOUBLES
+FIN_Q           = 7*8+4         ; fin_cvt's bits wanted, at most
+.else
+FIN_Q           = 3*8+4
+.endif
+BIGLEN          = (3*FIN_K + 3*FIN_K/8 + FIN_Q + 7)/8 ; fin_b's bytes
 FIN:
         stx     fin_mode
 .if DIALECT = 5
@@ -1370,7 +1381,7 @@ FIN9:
         bne     @sig
         cmp     #0
         beq     @next           ; a 0 before the first digit: nothing
-@sig:   cpx     #MAXDIG         ; (a line holds no more)
+@sig:   cpx     #MAXDIG
         bcs     @drop
         inc     fin_nd
         jsr     big_madd
@@ -1408,8 +1419,9 @@ GETEXP:
 ;   E < 0, k = -E: Q = N*2^s/10^k, by s shifts and k divisions by 10,
 ;   each remainder kept as "a little more". s is worked out so that Q
 ;   has at least the bits a number has and three more: 27k/8 is more
-;   than k*LOG2(10), the bits 10^k takes. k is 294 at most (255 digits,
-;   t >= -39), so 1052 bits at most: BIGLEN.
+;   than k*LOG2(10), the bits 10^k takes. k is FIN_K at most (MAXDIG
+;   digits, t >= -39), so N*2^s is BIGLEN bytes at most (N alone, MAXDIG
+;   digits, is less).
 ; The exponent is then from Q's length less s, and the top bits of Q
 ; are the mantissa, the next byte the rounding byte, and the rest a
 ; little more (big_fac): rounded once.
@@ -1507,7 +1519,7 @@ fin_cvt:
         txa
         adc     fin_s+1
         sta     fin_s+1
-        lda     #3*8+4
+        lda     #3*8+4          ; (FIN_Q: the most of these)
 .if DOUBLES
         bit     fin_dbl
         bvc     :+
@@ -1791,9 +1803,10 @@ fin_mode:
 ; fin_type to big_t are in zero page (ram.s). fin_b, the digits,
 ; is the start of num_u, the number union, plain RAM here in the code.
 ;
-; num_u, the number union: 136 bytes (fin_b's), 155 in the
-; D builds (numout's own reach further there). From its start:
-; - fin_b (float.s): FIN's digits, all of it, while FIN reads a number.
+; num_u, the number union: 92 bytes, 118 in the D builds (numout's
+; digits reach furthest). From its start:
+; - fin_b (float.s): FIN's digits, BIGLEN bytes, while FIN reads a
+;   number.
 ; - numout's big number: fin_b's first NO_BIG bytes (24, or 32 in the D
 ;   builds; numout.s says why), while no_digits works out a number's
 ;   digits (FOUT, PRINT USING's digits, LIST's num_list).
@@ -1802,20 +1815,21 @@ fin_mode:
 ; - PRINT USING's number, pu_sign to pu_buf (using.s), NO_BIG to PU_END,
 ;   while pu_number lays out one value (and pu_k between two, across no
 ;   FRMEVL).
-; - numout's own numbers, no_try to no_r (numout.s), PU_END to NO_END,
-;   while FOUT, num_list or pu_number makes a number's text.
+; - numout's own numbers (numout.s): LIST's, no_try to no_t, from
+;   LIST_FIN, over PRINT USING's; the digits, dfo_d to no_r, PU_END to
+;   NO_END; while FOUT, num_list or pu_number makes a number's text.
 ; Why they never meet: a maths function reads and prints no number, and
 ; FIN and FOUT run no maths function. PRINT USING's number runs FOUT and
 ; no_digits but no FIN and no maths function. LIST's num_list (no_check)
 ; reads its text back with FIN while numout's own are live: that FIN
 ; uses at most LIST_FIN bytes of fin_b (numout.s works it out: 26, or
-; 33 in the D builds), below PU_END. The places are asserted (here,
+; 33 in the D builds), below LIST's own. The places are asserted (here,
 ; using.s, numout.s). An error part-way (Overflow in dialect 5 prints
 ; its words and goes on: fp_report prints no number) abandons whatever
 ; was using the union.
 ;
-; dfo_t (numout.s), D's digits while no_digits makes them, is also the
-; cruncher's number (program.s crunch_num: cn_end, cn_code, cn_tmp,
+; dfo_t (numout.s), D's digits while no_digits makes them (and no_r
+; after), is also the cruncher's number (program.s crunch_num: cn_end, cn_code, cn_tmp,
 ; cn_val), from FIN's return until the number's bytes are in KBUF. The
 ; cruncher runs no FOUT (its FIN and QINT touch no dfo_t); LIST's
 ; numbers (kbuf_fits's list_len) come after the line is crunched.
@@ -1824,9 +1838,9 @@ fin_mode:
 ; .res needs it before the later files say it; the assert below keeps it
 ; exact.
 .if DOUBLES
-NUM_U_LEN       = 155
+NUM_U_LEN       = 118
 .else
-NUM_U_LEN       = 136
+NUM_U_LEN       = 92
 .endif
 num_u:          .res    NUM_U_LEN
 fin_b           = num_u

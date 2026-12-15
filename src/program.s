@@ -1635,17 +1635,15 @@ cn_tmp          = cn_code+1
 cn_val          = cn_tmp+1      ; its bytes, BYTES_VAL
 .if DIALECT = 5
 ; The cruncher's own (cr_item, cl_word), live through the whole line.
-; The cn_ above never touch them. FIN's digits (fin_b) span all of
-; num_u, these too, but only a number of about 230 digits or more
-; reaches them (a line of over 80 columns): its bytes there then leave
-; a space kept or dropped, or a clause word cut or not, beside that
-; number, and nothing worse (cl_word sets cr_cut afresh each time).
+; The cn_ above never touch them, nor does FIN's fin_b (BIGLEN bytes,
+; float.s): both asserted.
 cr_prev         = cn_val+BYTES_VAL
 cr_pend         = cr_prev+1
 cr_ctx          = cr_pend+1
 cr_last         = cr_ctx+1
 cr_cut          = cr_last+1
 .assert cr_cut < dfo_t+NO_WANT+3, error, "cr_ over dfo_t"
+.assert cr_prev >= fin_b+BIGLEN, error, "cr_ over FIN's digits"
 .else
 .assert cn_val+BYTES_VAL <= dfo_t+NO_WANT+3, error, "cn_ over dfo_t"
 .endif
