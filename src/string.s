@@ -804,11 +804,6 @@ str_unpin:
 ; ----------------------------------------------------------------------------
 ; IF (FAC) IS A TEMPORARY STRING, RELEASE DESCRIPTOR
 ; ----------------------------------------------------------------------------
-; FRMSTR — the same for a string expression evaluated first: A = its
-; length, INDEX = its text (SAVE, LIST to a file, PRINT USING, the OS
-; names through ria_push_string).
-FRMSTR:
-        jsr     FRMEVL
 FRESTR:
         jsr     CHKSTR
 
@@ -830,7 +825,8 @@ FRETMP:
         jsr     tmp_free
         bra     fr_idx
 
-; FRESTK, FRMSTK, GETSTK — FRESTR, FRMSTR and GETSTR, but the temporary
+; FRESTK, FRMSTK, GETSTK — FRESTR (FRMSTK: a string expression
+; evaluated first) and GETSTR, but the temporary
 ; stays till fr_late frees it, once its text has been read: a free may
 ; slide strings over it (gc.s sp_free). fr_dsc: its descriptor's
 ; address. Nothing between may use fr_dsc: each caller reads its string

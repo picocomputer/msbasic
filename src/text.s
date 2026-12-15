@@ -222,13 +222,6 @@ scn_go:
         sta     PIN0
         rts
 
-; scn_end — A (low), Y (page) = the scan's place Y (FOR's end of
-; statement). X kept.
-scn_end:
-        tya
-        ldy     SCNPG
-        rts
-
 ; ----------------------------------------------------------------------------
 ; LINE HEADERS
 ; ----------------------------------------------------------------------------
