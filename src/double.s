@@ -79,7 +79,9 @@ FRCSNGI:
         cmp     #VT_DBL
         bne     frc_rts
         jsr     dbl_low
-        lda     FACEXTENSION
+; o1_odd — FAC (a single, not 0 for FIN) rounded to odd by FACEXTENSION
+; and fp_sticky, both left 0 (float.s fin_cvt's FM_ODD).
+o1_odd: lda     FACEXTENSION
         ora     fp_sticky
         beq     :+
         lda     FAC

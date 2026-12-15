@@ -1450,10 +1450,8 @@ fin_cvt:
         bmi     @tneg
         bne     @to_ovf
         cpy     #41
-        bcc     @past_ovf
+        bcc     @tok
 @to_ovf: jmp     @ovf
-@past_ovf:
-        bra     @tok
 @tneg:  inc     a
         beq     @past_zero
 @to_zero: jmp     @zero
@@ -1585,19 +1583,21 @@ fin_cvt:
         bne     @odd
         jsr     ROUND_FAC
         bra     fin_typ
-@odd:   lda     FACEXTENSION    ; rounded to odd: anything below sets
+@odd:
+.if DOUBLES
+        jsr     o1_odd          ; rounded to odd (double.s)
+.else
+        lda     FACEXTENSION    ; rounded to odd: anything below sets
         ora     fp_sticky       ; the last bit
         beq     :+
         lda     #$01
         tsb     FAC_LAST
 :       stz     FACEXTENSION
         stz     fp_sticky
+.endif
         bra     fin_typ
-@zero:  jsr     ZERO_FAC        ; (its mantissa 0 too, for MKS$)
-        stz     FAC+1
-        stz     FAC+2
-        stz     FAC+3
-        bra     fin_typ
+@zero:  jsr     ZERO_FAC        ; (a 0's mantissa is never read: o1_pack
+        bra     fin_typ         ; stores 0s, as after any arithmetic)
 @ovf:   lda     SERLEN
         sta     FACSIGN
         jsr     OVERFLOW        ; dialect 5: the largest number, on
@@ -1698,16 +1698,15 @@ big_madd:
 ; big_shl1 — fin_b = fin_b*2 within its bytes: C = the bit out of the
 ; top. Y kept.
 big_shl1:
+        phy
+        ldy     fin_bl          ; (not 0 where it is called)
         ldx     #0
         clc
-@byte:  php
-        cpx     fin_bl
-        beq     @end
-        plp
-        rol     fin_b,x
+:       rol     fin_b,x
         inx
-        bra     @byte
-@end:   plp
+        dey
+        bne     :-
+        ply
         rts
 
 ; big_shl — fin_b = fin_b * 2^fin_s: the whole bytes moved up, then the
@@ -1913,12 +1912,9 @@ fin_amp:
         jne     inp_overflow    ; never trapped (GW-BASIC 3.23)
         jmp     o3_iovf         ; eval.s: Overflow
 @bad:
-        ldx     input_fin_sp    ; INPUT: ?Redo from start (CONERR)
-        beq     :+
-        txs
-        stz     input_fin_sp
-        jmp     RESPERR
-:       jmp     SYNERR
+        lda     input_fin_sp    ; INPUT: ?Redo from start (CONERR)
+        jne     inp_unwind
+        jmp     SYNERR
 
 ; ----------------------------------------------------------------------------
 ; PRINT "IN <LINE #>"
