@@ -73,12 +73,7 @@ LINSPC:
 @get:   jsr     CHRGOT
         jmp     LINGET
 
-; linspc_end — LINSPC, then A and the flags from CHRGOT.
-linspc_end:
-        jsr     LINSPC
-        jmp     CHRGOT
-
-; o4_linx — linspc_end, with LINNUM also put in the word at o4_words+X
+; o4_linx — LINSPC, with LINNUM also put in the word at o4_words+X
 ; (RENUM's line numbers, and AUTO's). Returns A and the flags from CHRGOT.
 o4_linx:
         phx
@@ -368,8 +363,9 @@ auto_next:
 ; exist, and some line must be in the range, else Illegal function call;
 ; a range given backwards is one too. DELETE alone is Illegal function
 ; call, as the GW-BASIC manual says (decision "DELETE with no line
-; numbers"); DELETE - deletes every line. What follows must be the end,
-; else Syntax error (checked after the lines, as GW-BASIC's EOSCHK is).
+; numbers"); DELETE - deletes every line. The range is read as LIST
+; reads it (program.s list_scan). What follows must be the end, else
+; Syntax error (a "," checked after the lines, as GW-BASIC's EOSCHK is).
 ; Variables are cleared, as any change to the program does, and BASIC
 ; goes back to OK, from a program too (GW-BASIC 3.23).
 ; ------------------------------------------------------------
@@ -385,61 +381,34 @@ DELETE:
 ; statement must end. Illegal function call for a wrong range (above).
 ; CHAIN's DELETE too (chain.s).
 dl_range:
-        beq     @to_fc                  ; DELETE alone: an error (manual)
+        beq     @fc                     ; DELETE alone: an error (manual)
         cmp     #','
-        bne     @past_fc
-@to_fc: bra     @fc
-@past_fc:
-        jsr     linspc_end              ; "-": no first number, 0
-        php
-        ldx     LINNUM
-        stx     HIGHDS                  ; HIGHDS = the first number
-        ldx     LINNUM+1
-        stx     HIGHDS+1
-        plp
-        beq     @one
-        cmp     #','
-        beq     @one
-        cmp     #TOKEN_MINUS
-        bne     @to_synerr
-        jsr     CHRGET
-        beq     @open
-        jsr     linspc_end
-        beq     @last
-        cmp     #','
-        beq     @past_synerr
-@to_synerr: jmp     SYNERR
-@past_synerr:
-        bra     @last
-@open:                                  ; n- or -: to the end
-@tail:  lda     TXTEND                  ; the end of the program
-        sec
-        sbc     #2
-        sta     HIGHTR
-        lda     TXTEND+1
-        sbc     #0
-        sta     HIGHTR+1
-        bra     @first
-@one:   lda     HIGHDS
-        sta     LINNUM
-        lda     HIGHDS+1
-        sta     LINNUM+1
-@last:  jsr     FNDLIN                  ; the last line must be there
+        beq     @fc
+        jsr     CHRGOT                  ; (C again: list_scan reads it)
+        jsr     list_scan               ; (program.s) LOWTR the first line;
+        lda     LOWTR                   ; LINNUM the last number, $FFFF to
+        pha                             ; the end
+        lda     LOWTR+1
+        pha
+        lda     LINNUM
+        and     LINNUM+1
+        inc     a
+        beq     @end
+        jsr     FNDLIN                  ; the last line must be there
         bcc     @fc
-        lda     LOWTR                   ; HIGHTR = the line after it (its
-        ldx     LOWTR+1                 ; header: text.s)
-        jsr     hdr_rd
-        lda     ln_h
-        sta     HIGHTR
-        lda     ln_h+1
-        sta     HIGHTR+1
-@first: lda     HIGHDS
-        sta     LINNUM
-        lda     HIGHDS+1
-        sta     LINNUM+1
-        jsr     FNDLIN                  ; LOWTR = the first line in range
+        inc     LINNUM                  ; HIGHTR = the first line after it
+        bne     @end                    ; (65535: the end)
+        inc     LINNUM+1
+@end:   jsr     FNDLIN
         lda     LOWTR
-        cmp     HIGHTR
+        sta     HIGHTR
+        lda     LOWTR+1
+        sta     HIGHTR+1
+        pla
+        sta     LOWTR+1
+        pla
+        sta     LOWTR
+        cmp     HIGHTR                  ; some line in the range
         lda     LOWTR+1
         sbc     HIGHTR+1
         bcs     @fc
