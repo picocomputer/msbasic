@@ -34,15 +34,12 @@ dialect_new:
         bcs     @no
         pla                             ; neither way back returns
         pla
-        jsr     dialect_is_running      ; (no PHP/PLP round SCRTCH: its
-        bne     @switch                 ; STKINI resets the stack)
-        jsr     SCRTCH
-        jmp     RESTART
-@switch:
-        jsr     SCRTCH
+        jsr     SCRTCH                  ; (the label, in the line, stays)
+        jsr     dialect_is_running
+        beq     :+
         lda     #SYS_MODE_NEW
         jsr     dialect_switch
-        jmp     RESTART
+:       jmp     RESTART
 @no:    rts
 
 ; ------------------------------------------------------------
@@ -255,13 +252,13 @@ dialect_upper:
 :       rts
 
 ; ------------------------------------------------------------
-; dialect_is_running — Z=1 when the label dialect_match found (still at
-; INDEX) names the running dialect. Both are upper case.
+; dialect_is_running — Z=1 when the label dialect_match found
+; (dialect_label) names the running dialect. Both are upper case.
 ; ------------------------------------------------------------
 dialect_is_running:
         ldy     #$FF
 :       iny
-        lda     (INDEX),y
+        jsr     dialect_getc
         cmp     dialect_self,y
         bne     :+
         tax
