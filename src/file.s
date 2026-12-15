@@ -2625,7 +2625,7 @@ fs_entry:
         inx
         cpx     #7
         bne     :-
-        jmp     @name
+        bra     @name
 @file:  stz     fs_num+4                ; fs_num = the size (fs_readdir)
         ldx     #0                      ; up to 999999: "%6u "
         jsr     fs_cmpsize

@@ -174,7 +174,7 @@ break_to_stop:
 break_io:
         jsr io_restore            ; PRINT # output back to the terminal
         jsr lsav_abort            ; restore I/O if SAVE was mid-LIST
-        jmp chrout_vec_reset      ; restore CHROUT dispatch (pager/tab)
+        bra chrout_vec_reset      ; restore CHROUT dispatch (pager/tab)
 
 ; ------------------------------------------------------------
 ; CHRIN

@@ -304,7 +304,8 @@ MACRO_OFF = re.compile(r"^\s*\.endmacro\b", re.IGNORECASE)
 UDEF = re.compile(r"^\s*:(?=\s|$)")
 UREF = re.compile(r"(?<![\w@:]):(\++|-+)")
 ATNAME = re.compile(r"(?<![\w@])@[A-Za-z_]\w*")
-SYMDEF = re.compile(r"^\s*[A-Za-z_][A-Za-z_0-9]*\s*(?::|:?=)")
+# (not "bne :+": a reference to an unnamed label, not a definition)
+SYMDEF = re.compile(r"^\s*[A-Za-z_][A-Za-z_0-9]*\s*(?::(?![-+<>])|:?=)")
 SCOPE = re.compile(r"^\s*(?:" + LABEL + r"\s*)?\.(?:proc|endproc|scope|"
                    r"endscope|include|segment|code|data|rodata|bss|"
                    r"zeropage)\b", re.IGNORECASE)

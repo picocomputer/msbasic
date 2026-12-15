@@ -156,7 +156,7 @@ COLD_START:
         beq @hide
 @size:  lda swap_fd               ; another length: start again
         jsr ria_close
-        jmi fatal_os
+        bmi @to_fatal_os
         lda #O_RDWR | O_CREAT | O_TRUNC
         jsr sw_open
         lda #2                    ; to 64 KB (cc65's SEEK_SET)
@@ -168,7 +168,10 @@ COLD_START:
         sta RIA_A                 ; and the ones to change
         lda #RIA_OP_CHMOD
         jsr o6_call
-        jmi fatal_os              ; N: X's sign, -1 on failure
+        bpl @past_fatal_os        ; N: X's sign, -1 on failure
+@to_fatal_os:
+        jmp fatal_os
+@past_fatal_os:
 
         ; The page tables (paging.s), for a fresh basic.tmp: every page
         ; fresh, in the slot of its own number, not in RAM, and none

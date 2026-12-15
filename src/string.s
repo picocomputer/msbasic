@@ -743,7 +743,7 @@ sb_2:   lda     $FFFF,y         ; (patched: the second, its frame less 1)
 ; pins changed; A, X and Y changed.
 str_cmp:
 @part:  lda     sc_n
-        jeq     @same
+        beq     @same
         dec     a               ; sc_k: the part less 1, the least of the
         sta     sc_k            ; bytes left and each to its page's end
         lda     sc_a
@@ -792,7 +792,7 @@ str_cmp:
         sec
         sbc     sc_k
         sta     sc_n
-        jmp     @part
+        bra     @part
 @same:  lda     #0              ; Z=1
 @diff:                          ; (str_unpin's STZs keep the flags)
 ; str_unpin — str_map's pins go. A, X, Y and the flags kept.

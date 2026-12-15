@@ -26,9 +26,9 @@ print_dispatch:
 @to_print_tab_or_spc: jmp print_tab_or_spc
 @past_print_tab_or_spc:
         cmp #','
-        jeq print_comma
+        beq print_comma
         cmp #';'
-        jeq print_advance
+        beq print_advance
         cmp #TOKEN_USING          ; PRINT USING (using.s) ends the PRINT
         jeq prinus
         jsr FRMEVL                ; evaluate expression
@@ -119,7 +119,7 @@ print_comma:
         eor #$FF
         inc a                     ; A = 14 - (POSX mod 14), 1 to 14
         tax
-        jmp o6_xspaces
+        bra o6_xspaces
 
 ; ----------------------------------------------------------
 ; out_width — A = pr_width = the width of the output: the terminal's,

@@ -155,6 +155,7 @@ TIMER_STMT:
         cpx     #TOKEN_ON
         beq     @past_SYNERR
 @to_SYNERR:
+:
         jmp     SYNERR
 @past_SYNERR:
         jsr     tm_start
@@ -217,7 +218,7 @@ ON_TIMER:
         jsr     SYNCHR
         sbc     #PTRCON         ; LINCON or PTRCON, as GOTO's (C=1:
         cmp     #2              ; no digit)
-        jcs     SYNERR
+        bcs     :--
         jsr     linget_con
         lda     #0              ; GOSUB 0: no subroutine
         tay

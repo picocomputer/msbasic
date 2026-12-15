@@ -213,7 +213,7 @@ L2FDE:
         lda     FAC_LAST
         bne     :+
         lda     FAC_LAST-1
-        jeq     SUBERR          ; (the subscripts on the stack go with
+        beq     SUBERR          ; (the subscripts on the stack go with
                                 ; the error's stack reset)
         dec     FAC_LAST-1
 :       dec     FAC_LAST
@@ -415,7 +415,7 @@ L309A:
         cmp     #1              ; up
         lda     ap_e+1
         adc     #0
-@gme:   jcs     GME
+@gme:   bcs     GME
         sec
         sbc     ARYEND
         bcc     :+

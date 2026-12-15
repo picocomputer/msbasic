@@ -994,7 +994,7 @@ mg_l0:  lda     $FFFF
         jsr     sp_scan
         bcs     @past_mg_on
 @to_mg_on:
-        jmp     mg_on           ; none: it stays
+        bra     mg_on           ; none: it stays
 @past_mg_on:
         stx     mg_d
         txa

@@ -815,7 +815,7 @@ L3DD6:
         bpl     @sng
         lda     FAC
         cmp     #$99
-        jcs     IQERR
+        bcs     @to_iqerr
 @sng:   jsr     arg_dbl         ; both made doubles (exactly the same
         jsr     sng_go          ; numbers), the rest run, and the result
 @dbl:                           ; the nearest single (trig.s)

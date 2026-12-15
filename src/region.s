@@ -506,9 +506,9 @@ ary_pack:
         cmp     pk_end
         lda     pk_src+1
         sbc     pk_end+1
-        jcs     @done
+        bcs     @done
         jsr     pk_read         ; C=1: dropped
-        jcs     @on
+        bcs     @on
         jsr     pk_own_len
         bit     pk_mode         ; COMMON: the mark off (then copied)
         bpl     :+
