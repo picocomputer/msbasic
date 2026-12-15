@@ -90,7 +90,10 @@ resume_ok:                      ; (named: the JMP above can then take a
         lda     ERRTXT
         ldy     ERRTXT+1
         jsr     txt_set
-        lda     ERRLIN          ; as GW-BASIC: CURLIN = ERL
+; erl_cur — CURLIN = ERL (RESUME, as GW-BASIC; ERROR's message). A
+; changed.
+erl_cur:
+        lda     ERRLIN
         sta     CURLIN
         lda     ERRLIN+1
         sta     CURLIN+1
@@ -238,7 +241,6 @@ goto_num:
         dey
 :       jsr     lc_put
 go_at:  TXT_SET
-L281E:
         rts
 
 ; ----------------------------------------------------------------------------

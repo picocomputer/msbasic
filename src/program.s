@@ -147,11 +147,8 @@ ERRFATAL:
         ; CONT: only 4K and 8K lose it; GW-BASIC's ERRMOR, GWMAIN.ASM
         ; 494-497). After an error in a program line, ERRESM has set
         ; CONT to run the failed statement again, in both dialects.
-        lda     ERRLIN                  ; " in" the line ERL names
-        sta     CURLIN
-        lda     ERRLIN+1
-        sta     CURLIN+1
-        bra     PRINT_LINNUM
+        jsr     erl_cur                 ; " in" the line ERL names
+        bra     PRINT_LINNUM            ; (flow2.s)
 
 ; ----------------------------------------------------------------------------
 ; PRINT STRING AT (Y,A)
