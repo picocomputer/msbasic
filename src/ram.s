@@ -136,11 +136,6 @@ TEMP3:         .res 2
 TOKBASE      = TEMP3
 lst_ta       = TEMP3
 DSCPTR:        .res 2
-; DSCLEN: dsc_walk's step between descriptors (3, or a variable's size).
-; It was 2 bytes, the second the JMPADRS trampoline's opcode: dead since
-; UNARY dispatches with JMP (abs,X).
-DSCLEN:        .res 1
-Z52:           .res 1
 ARGEXTENSION:  .res 1
 ; TEMP1 to EXPSGN: rg_room (region.s) may merge the string pages (gc.s
 ; sp_merge), which writes none of them: its callers hold HIGHDS, HIGHTR
@@ -253,8 +248,6 @@ chrout_vec:    .res 2   ; CHROUT dispatch target: chrout_fd (default), chrout_bu
 SAVTXT:        .res 2   ; TXTPTR at the start of the statement running now
 SAVSTK:        .res 1   ; SP at the start of that statement: a trapped
                         ; error unwinds to it, so FOR and GOSUB survive
-TRAPPTR:       .res 2   ; ON ERROR GOTO line's address less 1 (a TXTPTR);
-                        ; high byte 0 = no trap (program text is at $0900 up)
 ONEFLG:        .res 1   ; bit 7 set while a trap's handler runs
 fn_p:          .res 2   ; FN calls (misc2.s): the definition's text,
 fn_cur:        .res 1   ; the running call's parameters: how many
@@ -321,6 +314,8 @@ ln_h:           .res 4  ; a line's header (text.s hdr_rd, hdr_wr)
 ds_pg:          .res 1  ; ent_first's walk: DEST's page, bit 7 when it is
 ent_ary:        .res 1  ; among the arrays, and the simple variables' end
 ds_end:         .res 2  ; (IN THIS ORDER: pgtest.s pgt_spchk)
+TXTEND:         .res 2  ; the program's end: the byte after its last link
+nam_at:         .res 2  ; the name's token (var.s nam_where; below, NAMBUF)
 
 ; These had the value 0 in the loaded image (they were .byte, .word or
 ; .res in CODE): COLD_START (init.s) clears zp_clr..zp_clr_end, so each
@@ -647,7 +642,12 @@ pm_a:           .res 1
 ; The regions of the 64 KB (region.s; VARTAB, VAREND and STREND are in
 ; zero page). Pages are named by their number (a 64 KB address's
 ; high byte).
-TXTEND:         .res 2  ; the program's end: the byte after its last link
+; (TXTEND: zero page)
+TRAPPTR:        .res 2  ; ON ERROR GOTO line's address less 1 (a TXTPTR);
+                        ; high byte 0 = no trap (program text is at $0900 up)
+; DSCLEN: dsc_walk's step between descriptors (3, or a variable's size).
+DSCLEN:         .res 1
+Z52:            .res 1  ; string.s's
 ; IN THIS ORDER, ARYTAB to RBTAB: rg_mv adds to the page bytes as
 ; ARYTAB+1, +3, +5, +7, +9 (rg_need, rg_dst and rg_from fill the gaps).
 ARYTAB:         .res 2  ; the first array (ARYPG's start, or past a gap)
@@ -800,7 +800,6 @@ buf_clr_end:
 .segment "LOWBSS"
 var_key:        .res 1
 var_kind:       .res 1
-nam_at:         .res 2
 .segment "BUFFERS"
 .if DIALECT = 5
 ; NAMBUF: dialect 5's VARNAM points 1 byte before the name's NAMPFX, in
