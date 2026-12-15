@@ -364,13 +364,7 @@ MAKENEWVARIABLE:
         iny
         cpy     var_new
         bne     :-
-        ldy     #2              ; first in its bucket's chain
-        lda     (VARNAM),y
-        and     #$1F
-        asl     a
-        tax
-        lda     lowtr_pg
-        jsr     ent_link
+        jsr     nam_link        ; first in its bucket's chain
 
 ; ----------------------------------------------------------------------------
 ; PUT ADDRESS OF VALUE OF VARIABLE IN VARPNT AND Y,A: a 64 KB address,
@@ -709,13 +703,21 @@ ent_name:
         bcc     :-
         rts
 
-; ent_link — the entry at DEST's low byte, page A, put first in the
-; chain whose head is at VARTAB + X: its link takes the head's, and the
-; head points at it. DEST+1 is then its frame (written). A, X, Y and
+; ent_link — the entry at DEST's low byte, page X, put first in its
+; bucket's chain: A is its bucket byte (the sum of its name's letters;
+; the head is at VARTAB + 2 * (A AND $1F)). Its link takes the head's,
+; and the head points at it. DEST+1 is then its frame (written).
+; nam_link: the entry of the name at VARNAM, page lowtr_pg. A, X, Y and
 ; INDEX changed.
+nam_link:
+        ldx     lowtr_pg
+        ldy     #2
+        lda     (VARNAM),y
 ent_link:
-        sta     el_pg
-        stx     INDEX
+        stx     el_pg
+        and     #$1F
+        asl     a
+        sta     INDEX
         lda     VARTAB+1
         jsr     pg_w
         sta     INDEX+1

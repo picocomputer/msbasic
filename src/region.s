@@ -762,10 +762,7 @@ var_relink:
         clc
         adc     (DEST),y
         bra     @sum
-@head:  and     #$1F
-        asl     a
-        tax
-        lda     ds_pg
+@head:  ldx     ds_pg
         jsr     ent_link        ; var.s
         jsr     ent_next
         bra     @e

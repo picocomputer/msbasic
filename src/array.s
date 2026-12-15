@@ -435,13 +435,7 @@ L309A:
         jsr     ary_tail
         lda     ap_s            ; first in its bucket's chain
         sta     DEST
-        ldy     #2
-        lda     (VARNAM),y
-        and     #$1F
-        asl     a
-        tax
-        lda     lowtr_pg
-        jsr     ent_link
+        jsr     nam_link        ; (var.s)
         lda     DIMFLG
         bne     RTS9
         lda     lowtr_pg        ; (looked up again: ent_link's lookups)
