@@ -40,31 +40,22 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
-; o6_to_reply — from the variable list to the reply (or DATA): TXPSV =
-; TXTPTR, TXTPTR = INPTR. o6_to_list — back: INPTR = TXTPTR, TXTPTR =
-; TXPSV. INPTR and TXPSV are 64 KB places (TXTPTR's low byte, TXTPG; the
-; reply is in INBUF, page 0), put back by txt_set. Both end with CHRGOT
-; (its A and flags: Z=1 at the end). X kept (inp_check keeps the kind in
-; X); Y changed (the second pass's X and Y were INPTR here once, but
-; every path after sets them before use: FIN, DATAN, CHKCOM and STRLT2's
-; caller load their own).
+; o6_to_reply — from the variable list to the reply (or DATA), and
+; o6_to_list back: one swap of TXTPTR and INPTR, 64 KB places (TXTPTR's
+; low byte, TXTPG; the reply is in INBUF, page 0), TXTPTR put back by
+; txt_set. Ends with CHRGOT (its A and flags: Z=1 at the end). X and Y
+; changed: every path after sets them before use (inp_check keeps the
+; kind in @kind; FIN, DATAN, CHKCOM and STRLT2's caller load their own).
 ; ----------------------------------------------------------------------------
 o6_to_reply:
-        lda     TXTPTR
-        sta     TXPSV
-        lda     TXTPG
-        sta     TXPSV+1
-        lda     INPTR
-        ldy     INPTR+1
-        jsr     txt_set
-        jmp     CHRGOT
 o6_to_list:
         lda     TXTPTR
+        ldx     INPTR
         sta     INPTR
-        lda     TXTPG
-        sta     INPTR+1
-        lda     TXPSV
-        ldy     TXPSV+1
+        txa
+        ldx     TXTPG
+        ldy     INPTR+1
+        stx     INPTR+1
         jsr     txt_set
         jmp     CHRGOT
 

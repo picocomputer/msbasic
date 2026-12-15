@@ -1186,20 +1186,20 @@ sf_k:           .res 1
 sf_o:           .res 1
 ; sp_fix's: the page, from, to, what the low byte gains, the new page.
 fx_p:           .res 1
-fx_x:           .res 1
-fx_e:           .res 1
-.if !DOUBLES                    ; from here, LOWBSS's last 15 bytes (ram.s)
+.if !DOUBLES                    ; from here, LOWBSS's last 17 bytes (ram.s)
 .segment "LOWBSS"
 .endif
+fx_x:           .res 1
+fx_e:           .res 1
 fx_d:           .res 1
 fx_n:           .res 1
 ; A code (bp_dl low, bp_h high), a descriptor's page, a byte; tmp_bp's
 ; and tmp_drop's.
-bp_dl:          .res 1
-bp_h:           .res 1
-.if DOUBLES                     ; from here, its last 11 (cst_b is longer)
+.if DOUBLES                     ; from here, its last 13 (cst_b is longer)
 .segment "LOWBSS"
 .endif
+bp_dl:          .res 1
+bp_h:           .res 1
 bp_dp:          .res 1
 bp_t:           .res 1
 tb_p:           .res 1

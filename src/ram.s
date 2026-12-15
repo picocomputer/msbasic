@@ -734,7 +734,6 @@ cst_b:          .res BYTES_VAL ; a constant's bytes, copied when they
 INPUTFLG:       .res 1  ; $00 INPUT, $98 READ (input.s)
 Z8C:            .res 2  ; INPUT/READ: where the reply is (input.s)
 DATPTR:         .res 2  ; READ's place in the DATA
-TXPSV:          .res 2  ; INPUT/READ: the variable list's place
 con_fd:         .res 1  ; fd for RP6502 con: device
 in_fd:          .res 1  ; current input fd; tty_fd by default
 more_height:    .res 1  ; LIST pager: terminal rows
