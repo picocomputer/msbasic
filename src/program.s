@@ -1994,8 +1994,9 @@ L25C3:
         jsr     str_ram
         ldx     more_height
         bne     @page
-        stz     wr_n                    ; no pager: straight out, as the
-        tay                             ; line's end puts POSX at 0
+        sta     POSX                    ; no pager: straight out. Not 0 till
+        stz     wr_n                    ; the line's end, so a Break part-way
+        tay                             ; starts a new line
         jsr     wr_to
         bra     @lf
 @page:  jsr     strprt_m

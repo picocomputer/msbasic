@@ -59,7 +59,7 @@ FOUT1:
 no_end: ldy     dfo_y
         lda     #0
         sta     FOUTBUF+1,y
-no_ptr: lda     #<(FOUTBUF+1)
+        lda     #<(FOUTBUF+1)
         ldy     #>(FOUTBUF+1)
         rts
 
