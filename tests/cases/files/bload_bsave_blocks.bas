@@ -1,0 +1,20 @@
+REM BSAVE and BLOAD move more than one block. RAM: the keyword table, which
+REM nothing writes, saved and read back over itself; XRAM: all of it but a
+REM byte, more than one call's 32767. A file shorter than the length:
+REM what it holds, then Input past end.
+10 A={{TOKEN_NAME_TABLE}}:BSAVE "K",A,520:BLOAD "K",A,520
+20 DEF SEG="X":BLOAD "K",1000,520:S=0
+30 FOR I=0 TO 519:DEF SEG:B=PEEK(A+I):DEF SEG="X":IF PEEK(1000+I)<>B THEN S=S+1
+40 NEXT:PRINT "DIFFER";S
+50 POKE 1520,77:ON ERROR GOTO 90:BLOAD "K",1000,521
+60 ON ERROR GOTO 0:PRINT PEEK(1520);PEEK(1519)=B
+70 POKE 65534,55:POKE 32767,66:BSAVE "X",0,65535:POKE 65534,0:POKE 32767,0:BLOAD "X",0,65535
+80 PRINT PEEK(65534);PEEK(32767):OPEN "I",1,"X":PRINT LOF(1):CLOSE:DEF SEG:BLOAD "K",A,521
+90 PRINT "ERR";ERR:RESUME NEXT
+RUN
+REM A device takes part of a block, and the rest once it has room.
+NEW
+10 DEF SEG="X":BSAVE "PCM:48000,8,1",0,9000:DEF SEG:BSAVE "PCM:48000,8,1",&HA000,5000
+20 OPEN "O",1,"PCM:48000,8,1":FOR I=1 TO 40:PRINT #1,STRING$(250,"A");:NEXT:CLOSE
+30 PRINT "PLAYED"
+RUN

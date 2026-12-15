@@ -413,20 +413,21 @@ lsav_oserr:                            ; (and BLOAD's and BSAVE's open)
 ; file must still open). BLOAD reads no more than length bytes; a file
 ; that ends first has what it holds read, then Input past end.
 ; The file is SAVE's and LOAD's: lsav_fd, so any error closes it
-; (lsav_panic), as a Break does (lsav_abort); BSAVE writes it as SAVE
-; does (chrout_fd, out_fd), and BLOAD reads it as LOAD does (lsav_rd1),
-; a byte at a time; lsav_close ends both. A failed OS call is its error
-; through the one table (os_error).
+; (lsav_panic), as a Break does (lsav_abort). Its bytes move in blocks:
+; RAM's over the XSTACK, up to 255 a call; XRAM's straight from or to the
+; file, up to $7FFF. Each call says how many it moved, and the next goes
+; on from there. A write that moves none waits (wr_wait); a read that
+; moves none is the file's end. A failed OS call is its error through the
+; one table (os_error).
 ; ============================================================
 bl_len          = st_u                  ; the bytes left (2)
-bl_op           = st_u+2                ; O_RDONLY: BLOAD
+bl_op           = st_u+2                ; bit 7: BSAVE
+bl_n            = st_u+3                ; the bytes a call moved (2)
 
-BSAVE:
-        lda     #O_WRONLY | O_CREAT | O_TRUNC
-        .byte   $2C                     ; BIT abs: skips the LDA
-BLOAD:
-        lda     #O_RDONLY
-        sta     bl_op
+BSAVE:  sec
+        .byte   $24                     ; BIT zp: skips the CLC
+BLOAD:  clc
+        ror     bl_op
         jsr     FRMEVL                  ; the name, kept as a temporary
         jsr     o5_fs_eval1             ; (fs_desc) until the OS has it
         jsr     CHKCOM
@@ -457,32 +458,82 @@ BLOAD:
 @iq:    jmp     IQERR
 @fits:  jsr     fs_take                 ; open it; the name's temporary
         jsr     fs_push                 ; freed once the OS has read it
-        lda     bl_op
-        jsr     ria_open
-        bcs     lsav_oserr
+        lda     #O_RDONLY
+        bit     bl_op
+        bpl     :+
+        lda     #O_WRONLY | O_CREAT | O_TRUNC
+:       jsr     ria_open
+        jcs     os_error
         sta     lsav_fd
-        sta     out_fd                  ; BSAVE writes through it (BLOAD
-        jsr     fs_drop                 ; writes nothing)
-@byte:  lda     bl_len
+        jsr     fs_drop
+@next:  lda     bl_len
         ora     bl_len+1
-        jeq     lsav_close              ; out_fd back to the terminal
-        lda     bl_op
-        cmp     #O_RDONLY
-        beq     @read
-        jsr     seg_rd                  ; BSAVE
-        jsr     chrout_fd
-        bra     @next
-@read:  jsr     lsav_rd1                ; BLOAD
-        bcc     @past
-        tax
-        jsr     seg_wr
-@next:  inc     LINNUM
-        bne     :+
-        inc     LINNUM+1
-:       lda     bl_len
-        bne     :+
-        dec     bl_len+1
-:       dec     bl_len
-        bra     @byte
-@past:  ldx     #ERR_INPAST             ; (lsav_panic closes the file)
-        jmp     ERROR
+        jeq     lsav_close
+        bit     def_seg
+        bmi     @xram
+        ldy     bl_len                  ; RAM: Y = the bytes, 255 at most
+        lda     bl_len+1
+        beq     :+
+        ldy     #$FF
+:       ldx     #RIA_OP_READ_XSTACK
+        bit     bl_op
+        bmi     @push
+        sty     RIA_XSTACK              ; (the high byte short-stacks to 0)
+        bra     @call
+@push:  dey                             ; the last byte first
+        lda     (LINNUM),y
+        sta     RIA_XSTACK
+        tya
+        bne     @push
+        ldx     #RIA_OP_WRITE_XSTACK
+        bra     @call
+@xram:  lda     LINNUM+1                ; the address, then the count, each
+        sta     RIA_XSTACK              ; high byte first
+        lda     LINNUM
+        sta     RIA_XSTACK
+        lda     bl_len+1
+        bpl     :+
+        lda     #$7F
+:       sta     RIA_XSTACK
+        lda     bl_len
+        sta     RIA_XSTACK
+        ldx     #RIA_OP_READ_XRAM
+        bit     bl_op
+        bpl     @call
+        ldx     #RIA_OP_WRITE_XRAM
+@call:  lda     lsav_fd
+        jsr     o6_callx
+        jmi     os_error
+        sta     bl_n
+        stx     bl_n+1
+        tax                             ; (RAM: all of the count)
+        ora     bl_n+1
+        beq     @none
+        lda     bl_op                   ; BLOAD to RAM: pull them
+        ora     def_seg
+        bmi     @on
+        ldy     #0
+:       lda     RIA_XSTACK
+        sta     (LINNUM),y
+        iny
+        dex
+        bne     :-
+@on:    clc
+        lda     LINNUM
+        adc     bl_n
+        sta     LINNUM
+        lda     LINNUM+1
+        adc     bl_n+1
+        sta     LINNUM+1
+        sec
+        lda     bl_len
+        sbc     bl_n
+        sta     bl_len
+        lda     bl_len+1
+        sbc     bl_n+1
+        sta     bl_len+1
+        jmp     @next
+@none:  bit     bl_op
+        jpl     in_past                 ; (lsav_panic closes the file)
+        jsr     wr_wait
+        jmp     @next

@@ -358,7 +358,8 @@ mul_top:        .res    1
 ;   (?Redo from start, and CONT after a Break while the reply is typed,
 ;   run the statement again from its start, which sets it again.)
 ; - OPEN (file.s): f_new_mode 0, f_new_len 1-2.
-; - BLOAD and BSAVE (loadsave.s): bl_len 0-1, bl_op 2.
+; - BLOAD and BSAVE (loadsave.s): bl_len 0-1, bl_op 2,
+;   bl_n 3-4.
 ; - match_word (file.s: OPEN's mode words, and AS in OPEN, FIELD and
 ;   NAME): mw_tok 3, clear on entry, dead on return. Not 0 to 2, which
 ;   OPEN's f_new_mode (set in the loop around match_word) and f_new_len
