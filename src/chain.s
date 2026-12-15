@@ -119,15 +119,7 @@ CHAIN:
         bpl     @scan
         jsr     ent_first       ; ALL: every variable (region.s)
 @all:   bcs     @kept
-        lda     DEST            ; (chn_liftent moves DEST through an
-        pha                     ; array's elements)
-        lda     ds_pg
-        pha
-        jsr     chn_liftent
-        pla
-        sta     ds_pg
-        pla
-        sta     DEST
+        jsr     chn_liftsv
         jsr     ent_next
         bra     @all
 @scan:  jsr     chn_scan
@@ -378,15 +370,21 @@ chn_one:
         bit     chn_ph
         bpl     chn_liftent
         jsr     ent_map         ; (region.s: written)
-        ldy     #2              ; its dimensions at var_end + 2
+        jsr     chn_dims
+        ora     #$80
+        sta     (DEST),y
+        rts
+
+; chn_dims — A = the number of dimensions of the array at DEST, Y its
+; place (var_end + 2); N its bit 7, CHAIN's mark.
+chn_dims:
+        ldy     #2
         lda     (DEST),y
         and     #$3F
         clc
         adc     #5
         tay
         lda     (DEST),y
-        ora     #$80
-        sta     (DEST),y
         rts
 
 ; chn_liftent — each string of the entry at DEST (ds_pg; bit 7 of
@@ -532,34 +530,20 @@ chn_drop:
         bmi     @arr
         ldy     #1              ; marked: its link $FFxx (var_unlink)
         lda     (DEST),y
-        cmp     #$FF
+        inc     a
         beq     @next
         bra     @drop
-@arr:   ldy     #2              ; marked: bit 7 of its dimensions
-        lda     (DEST),y
-        and     #$3F
-        clc
-        adc     #5
-        tay
-        lda     (DEST),y
+@arr:   jsr     chn_dims        ; marked: bit 7 of its dimensions
         bmi     @next
-@drop:  lda     DEST
-        pha
-        lda     ds_pg
-        pha
-        jsr     chn_dropent
-        pla
-        sta     ds_pg
-        pla
-        sta     DEST
+@drop:  jsr     chn_dropent
 @next:  jsr     ent_next
         bra     @e
 @rts:   rts
 
 ; chn_drop1 — ERASE (var.s): the array at LOWTR (lowtr_pg) has its
 ; strings die. chn_dropent — the entry at DEST (ds_pg; bit 7 of ent_ary
-; for an array) has its strings die (chn_liftent with chn_drp). A, X, Y
-; and DEST changed.
+; for an array) has its strings die (chn_liftent with chn_drp). A, X
+; and Y changed; DEST and ds_pg kept.
 chn_drop1:
         lda     LOWTR
         sta     DEST
@@ -569,6 +553,20 @@ chn_drop1:
         sta     ent_ary
 chn_dropent:
         dec     chn_drp
-        jsr     chn_liftent
+        jsr     chn_liftsv
         stz     chn_drp
+        rts
+
+; chn_liftsv — chn_liftent with DEST and ds_pg kept (it moves DEST
+; through an array's elements).
+chn_liftsv:
+        lda     DEST
+        pha
+        lda     ds_pg
+        pha
+        jsr     chn_liftent
+        pla
+        sta     ds_pg
+        pla
+        sta     DEST
         rts
