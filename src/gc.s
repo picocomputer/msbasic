@@ -1227,6 +1227,8 @@ mg_q:           .res 1
 ; (misc1.s, file.s) and PUTSTR's new one, SWAP's second (var.s).
 fr_dsc:         .res 2
 in_x:           .res 2
+.segment "GAPBSS"               ; (FR2PG's unused entries: ram.s)
 ps_old:         .res 3
 ps_new:         .res 3
+.segment "CODE"
 sw_b:           .res 2

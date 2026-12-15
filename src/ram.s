@@ -610,10 +610,16 @@ MEMSIZ          = FAKE_END
 ; except buf_clr..buf_clr_end, which COLD_START clears as it clears
 ; zp_clr (these were 0 in zero page's zp_clr, or in the image).
 ; LOWBSS is kept full, each byte there one less in the image: these
-; up to buf_clr, var_key to nam_at, and some of gc.s's.
+; up to buf_clr, var_key to nam_at, and some of gc.s's. So is GAPBSS,
+; FR2PG's entries for pages 4 to 9 (gc.s's ps_old and ps_new): those
+; pages are the tables and SPFREE, never frames. GAPBSS is zeroed with
+; FR2PG's bottom half at start-up (init.s), before anything there is
+; used.
 ; ----------------------------------------------------------------------------
-.import __LOWBSS_SIZE__
+.import __LOWBSS_SIZE__, __GAPBSS_SIZE__
 .assert __LOWBSS_SIZE__ = $80, lderror, "LOWBSS is not full: move variables into it (ram.s)"
+.assert __GAPBSS_SIZE__ = 6, lderror, "GAPBSS is not full: move variables into it (ram.s)"
+.assert FR_FIRST > >SPFREE, error, "GAPBSS: FR2PG's entries for the tables' pages must be no frame's"
 .segment "LOWBSS"
 swap_fd:        .res 1  ; the OS fd of basic.tmp, the working memory
                         ; (init.s COLD_START opens it)
