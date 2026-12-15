@@ -1854,6 +1854,21 @@ fin_b           = num_u
 ; ?REDO FROM START); GW-BASIC stops before it.
 ; INDEX: the value; fin_e (0 from FIN): the hex digits.
 ; ----------------------------------------------------------------------------
+; is_hexdig — A, a character: C=0 and A = its value (0 to 15) for a hex
+; digit, either case; else C=1 and A = (the character, upper case) less
+; 'A', mod 256. X and Y kept. (The cruncher's &H too, program.s.)
+is_hexdig:
+        jsr     dialect_upper
+        sec
+        sbc     #'0'
+        cmp     #10
+        bcc     @rts            ; 0 to 9
+        sbc     #'A'-'0'        ; (C=1)
+        cmp     #6
+        bcs     @rts
+        adc     #10             ; A to F: 10 to 15, C=0
+@rts:   rts
+
 fin_amp:
         stz     INDEX
         stz     INDEX+1
@@ -1873,25 +1888,15 @@ fin_amp:
         bcs     @bad
         bra     @add
 @hex:   jsr     NUMGET          ; the hex digits are read as they come,
-        jsr     dialect_upper   ; spaces too (GW-BASIC's LOPHEX); A is
-                                ; the byte, X and Y kept
-        cmp     #'0'
-        bcc     @end
-        cmp     #'9'+1
+        jsr     is_hexdig       ; spaces too (GW-BASIC's LOPHEX); X and
+.if DIALECT = 4                 ; Y kept
         bcc     @hdig
-        cmp     #'A'
-        bcc     @end
-        cmp     #'F'+1
-.if DIALECT = 4
-        bcc     :+
-        jsr     ISLETC          ; G to Z straight after the digits
-        bcs     @bad
+        cmp     #'Z'-'A'+1      ; G to Z straight after the digits
+        bcc     @bad
         bra     @end
-:
 .else
         bcs     @end
 .endif
-        sbc     #'A'-10-1       ; C=0: A = 10 to 15
 @hdig:  inc     fin_e
         ldx     fin_e
         cpx     #5

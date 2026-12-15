@@ -1527,16 +1527,9 @@ crunch_typed:
         bne     @digits
         jsr     @cp
 @hex:   lda     INBUF,x
-        jsr     dialect_upper
-        cmp     #'0'
-        bcc     @rts
-        cmp     #'9'+1
-        bcc     :+
-        cmp     #'A'
-        bcc     @rts
-        cmp     #'F'+1
+        jsr     is_hexdig       ; (float.s)
         bcs     @rts
-:       jsr     @cp
+        jsr     @cp
         bra     @hex
 @oct:   jsr     @cp
         bra     @digits
