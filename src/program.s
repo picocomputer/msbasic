@@ -226,9 +226,7 @@ L2351:
         ldy     #PG_KBUF                ; so note its start here (see
         sty     SAVTXT+1                ; NEWSTT)
         jsr     txt_set
-        tsx
-        stx     SAVSTK
-        jmp     NEWSTT2
+        jmp     NEWSTT2                 ; (SAVSTK: L2351's)
 
 ; A fake end of program (GW-BASIC's ENDPRG) is at FAKE_END in the 64 KB
 ; (ram.s, init.s COLD_START): ":", then a line end and a zero link. RESUME
@@ -248,16 +246,24 @@ NUMBERED_LINE:
         jsr     auto_star               ; not the "*" AUTO showed
         jsr     PARSE_INPUT_LINE
         sty     EOLPNTR
-        jsr     kbuf_fits               ; it lists in LINE_MAX characters
+        ldx     #$FF                    ; nothing but spaces: a bare
+:       inx                             ; number, which deletes the line,
+        lda     KBUF,x                  ; NEW = 0 (GW-BASIC's MAIN tests
+        cmp     #' '                    ; the first character with CHRGTR,
+        beq     :-                      ; which skips spaces, GWMAIN.ASM
+        tax                             ; 677-681)
+        bne     :+
+        stz     EOLPNTR
+:       jsr     kbuf_fits               ; it lists in LINE_MAX characters
         jsr     auto_next               ; the current line; AUTO's next
         jsr     ptr_off                 ; lines may move
         jsr     ln_find
         ldx     #0                      ; OLD, the old line's length: 0,
         bcc     @none                   ; no line has this number
-        jsr     kbuf_blank              ; in AUTO, a bare number keeps
+        lda     EOLPNTR                 ; in AUTO, a bare number keeps
         bne     :+                      ; its line (GW-BASIC: "Don't erase
         lda     auto_on                 ; line on null input when in AUTO
-        bne     @to_FIX_LINKS           ; mode")
+        bne     @keep                   ; mode")
 :
         lda     LOWTR                   ; else its link - LOWTR (a line is
         ldx     LOWTR+1                 ; under 256 bytes: EOLPNTR is a
@@ -267,14 +273,13 @@ NUMBERED_LINE:
         sbc     LOWTR
         tax
         bra     @edit
-@none:  jsr     kbuf_blank              ; a bare number for a line that
+@none:  lda     EOLPNTR                 ; a bare number for a line that
         bne     @edit                   ; does not exist: GW-BASIC's
         lda     auto_on                 ; USERR, except in AUTO (GWMAIN.ASM
-        beq     @past_FIX_LINKS
-@to_FIX_LINKS:
-        jmp     FIX_LINKS               ; 700-712)
-@past_FIX_LINKS:
+        bne     @keep                   ; 700-712)
         jmp     UNDERR                  ; flow2.s: Undefined line number
+@keep:  jsr     setptrs_edit            ; AUTO's bare number: no line
+        jmp     L2351                   ; changes; the variables go
 ; The edit: the old line (OLD bytes at LOWTR, none for a new line) gives
 ; way to the new one (NEW = EOLPNTR bytes; none for a bare number, which
 ; deletes the line), with one move of the rest of the program by the
@@ -287,10 +292,7 @@ NUMBERED_LINE:
         jsr     chn_lowtr               ; setptrs_edit's stack reset);
                                         ; CHAIN MERGE's first change
                                         ; (chain.s)
-        jsr     kbuf_blank
-        bne     :+
-        stz     EOLPNTR                 ; a bare number: NEW = 0
-:       stz     ln_hint+1               ; no hint while lines move (an Out
+        stz     ln_hint+1               ; no hint while lines move (an Out
                                         ; of memory leaves none)
         jsr     setptrs_edit            ; (keeps LOWTR, LINNUM, EOLPNTR)
         jsr     ln_size                 ; FLAG: Z=1 when nothing more
@@ -307,6 +309,7 @@ NUMBERED_LINE:
         lda     HIGHDS+1                ; the regions above move up that
         adc     #0                      ; many pages (region.s rg_to), if
         bcs     @full                   ; (page $100: past the end)
+        sta     rg_dst                  ; (rg_step's)
         sec                             ; there is room (tested here, so
         sbc     RBTAB                   ; that no room can delete the old
         beq     @room                   ; line first, as GW-BASIC's DEL
@@ -325,10 +328,7 @@ NUMBERED_LINE:
         pha
         lda     HIGHDS
         pha
-        cmp     #1
-        lda     HIGHDS+1
-        adc     #0
-        jsr     rg_to
+        jsr     rg_step
         pla
         sta     HIGHDS
         pla
@@ -380,13 +380,6 @@ NUMBERED_LINE:
         sta     ln_hint                 ; from here (ln_find)
         lda     LOWTR+1
         sta     ln_hint+1
-        jmp     L2351
-
-; ----------------------------------------------------------------------------
-; CLEAR ALL VARIABLES (AUTO's bare number, which changes no line)
-; ----------------------------------------------------------------------------
-FIX_LINKS:
-        jsr     setptrs_edit
         jmp     L2351
 
 ; ln_size — the size change, NEW - OLD (NEW = EOLPNTR, OLD patched in
@@ -1343,21 +1336,6 @@ cn_room:
         cmp     #$FF
         bcs     :--
         tya
-        rts
-
-; kbuf_blank — Z=1 when the crunched line holds nothing but spaces: a
-; bare number, which deletes the line (GW-BASIC's MAIN tests the first
-; character with CHRGTR, which skips spaces, GWMAIN.ASM 677-681). X and
-; Y are kept.
-kbuf_blank:
-        phx
-        ldx     #$FF
-:       inx
-        lda     KBUF,x
-        cmp     #' '
-        beq     :-
-        plx
-        cmp     #$00
         rts
 
 .if !DOUBLES

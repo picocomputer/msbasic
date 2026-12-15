@@ -156,7 +156,8 @@ rg_mv:
 ; fix-ups (rg_mv; the record buffers' pages in f_bufhi, and the strings
 ; FIELD put in them, rb_walk). A move up needs the room (rg_room: Out of
 ; memory). rg_fit: to the page after the program's text, rounded up
-; (var_clear; CHAIN's end). rg_k is signed, so a move of more than 128
+; (var_clear; CHAIN's end). rg_step: rg_dst set already (a line
+; entered, program.s). rg_k is signed, so a move of more than 128
 ; pages (a long program gone) is made in steps of 128. A, X and Y
 ; changed.
 ; ----------------------------------------------------------------------------
@@ -167,7 +168,8 @@ rg_fit:
         adc     #0
 rg_to:
         sta     rg_dst
-@step:  lda     rg_dst
+rg_step:
+        lda     rg_dst
         sec
         sbc     RBTAB
         bne     :+
@@ -199,7 +201,7 @@ rg_to:
         lda     #$C0            ; all three regions
         sta     rg_what
         jsr     rg_mv
-        bra     @step
+        bra     rg_step
 
 ; rb_each — every open random file's buffer page (f_bufhi) in pages
 ; rl_lo up to rl_hi (not included) gains rg_k. A and X changed.
