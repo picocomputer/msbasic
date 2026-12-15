@@ -71,7 +71,7 @@ STRLT2:
         sty     FAC+2
         sta     sl_ld+1
         tya
-        MAPR
+        jsr     pg_r
         sta     sl_ld+2
         lda     STRNG1          ; the place where it leaves its page:
         eor     #$FF            ; 256 less its low byte (0: never, as Y
@@ -234,7 +234,7 @@ gs_take:                        ; A: F (255: empty, 256)
 gs_put: sta     FRESPC
         sty     FRESPC+1
         tya
-        MAPW                    ; (Y kept: the page)
+        jsr     pg_w            ; (Y kept: the page)
         sta     gs_h0+2
         sta     gs_h1+2
         ldx     FRESPC
@@ -524,7 +524,7 @@ str_copy:
 :       sty     cp_n
         stx     cp_ram
         lda     FRESPC+1        ; the destination, less 1 (its low byte
-        MAPW                    ; is 2 at least: a header is below it)
+        jsr     pg_w            ; is 2 at least: a header is below it)
         sta     PIN2
         sta     cp_d1+2
         sta     cp_d2+2
@@ -560,7 +560,7 @@ cp_first:                       ; Y: the first part's bytes
         lda     INDEX+1         ; the first page (Y kept)
         bit     cp_ram
         bmi     :+
-        MAPR
+        jsr     pg_r
 :       ldx     INDEX           ; less 1
         bne     :+
         dec     a
@@ -689,7 +689,7 @@ str_map:
         sta     sb_1+1
         sta     sb_2+1
         lda     INDEX+1
-        MAPR
+        jsr     pg_r
         sta     sb_1+2
         sta     PIN1
         tya                     ; a second page: the low byte and the
@@ -755,13 +755,13 @@ str_cmp:
 :       lda     sc_a
         sta     @la+1
         lda     sc_a+1
-        MAPR
+        jsr     pg_r
         sta     @la+2
         sta     PIN1
         lda     sc_b
         sta     @lb+1
         lda     sc_b+1
-        MAPR
+        jsr     pg_r
         sta     @lb+2
         sta     PIN2
         ldy     #0
