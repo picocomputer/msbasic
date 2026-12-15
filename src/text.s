@@ -267,15 +267,12 @@ hdr_wr:
 ; X (page), in LOWTRX, good until ln_done: in place, its frame pinned
 ; (PIN1, and PIN2 for a second page whose frame follows the first), or
 ; else copied into a borrowed frame (bnc_fr), which no lookup takes.
-; ln_ramw: the same for a line to be changed: in place its pages are
+; ln_rams: Y = $80 for a line to be changed: in place its pages are
 ; marked written; a copy is written back by ln_done. The header is read
 ; first (hdr_rd): ln_h holds it, and the line's length is its link less
 ; its address (a line is under 256 bytes). Uses LOWTRX, SCN; A, X and Y
 ; changed.
 ; ----------------------------------------------------------------------------
-ln_ramw:
-        ldy     #$80
-        bra     ln_rams
 ln_ram:
         ldy     #0
 ln_rams:
@@ -332,61 +329,20 @@ ln_rams:
         sta     @get+2
         bra     @b
 @copied:
-        stz     PIN1                    ; a copy needs no pins
-        stz     PIN2
         inc     bnc_w                   ; bit 0: a copy
-@done:  rts
-@two:   lda     bnc_fr                  ; in place on two pages: a frame
-        beq     @done                   ; borrowed for an earlier line goes
-        stz     bnc_fr                  ; back, or with PIN0 too a 4-frame
-        jmp     pg_give                 ; cache would have none left for
+        jmp     mv_end                  ; (a copy needs no pins)
+@two:   jmp     ln_give                 ; in place on two pages: a frame
+                                        ; borrowed for an earlier line goes
+                                        ; back, or with PIN0 too a 4-frame
+                                        ; cache would have none left for
                                         ; the lookups while the line is held
                                         ; (RENUM's ren_find, LIST's next
                                         ; header)
+@done:  rts
 @map:   bit     bnc_w                   ; page A's frame, to be read or
         bmi     :+                      ; written
         jmp     pg_r
 :       jmp     pg_w
-
-; ln_done — the line from ln_ram is done with: a copy to be changed
-; (ln_ramw) is written back to the 64 KB, and the pins go. A, X and Y
-; changed.
-ln_done:
-        lda     bnc_w
-        cmp     #$81                    ; a copy, to be written back
-        bne     @unpin
-        lda     bnc_fr
-        sta     @get+2
-        lda     bnc_at+1
-        jsr     scn_atw
-        ldx     #0
-        ldy     bnc_at
-@b:
-@get:   lda     $FF00,x                 ; (the bounce frame, set above)
-        sta     (SCN),y
-        inx
-        cpx     bnc_len
-        beq     @unpin
-        SCN_INYW
-        bra     @b
-@unpin: stz     PIN1
-        stz     PIN2
-        stz     bnc_w
-        rts
-
-; ln_free — ln_ram's pins go, and the bounce frame, if one is borrowed,
-; goes back to the cache. At the end of LIST and RENUM, and on every way
-; back to the prompt (L2351) or to a trap (err_clean), so a Break or an
-; error part-way leaves none. A and X changed.
-ln_free:
-        stz     PIN1
-        stz     PIN2
-        stz     bnc_w
-        lda     bnc_fr
-        beq     :+
-        stz     bnc_fr
-        jmp     pg_give
-:       rts
 
 ; ln_put — a new line into the program at LOWTR (a 64 KB address): its
 ; header from ln_h, then its text from KBUF, EOLPNTR bytes in all
@@ -501,9 +457,49 @@ mv_ds:  sta     $FFFF,y                 ; (patched: the destination)
         bcc     mv_dnpt
         inc     DEST+1
         bra     mv_dnpt
-mv_end: stz     PIN1
-        stz     PIN2
-        rts
+; ln_done — the line from ln_ram is done with: a copy to be changed
+; (ln_rams, Y = $80) is written back to the 64 KB, and the pins go. A, X and Y
+; changed.
+ln_done:
+        lda     bnc_w
+        cmp     #$81                    ; a copy, to be written back
+        bne     ln_unpin
+        lda     bnc_fr
+        sta     @get+2
+        lda     bnc_at+1
+        jsr     scn_atw
+        ldx     #0
+        ldy     bnc_at
+@b:
+@get:   lda     $FF00,x                 ; (the bounce frame, set above)
+        sta     (SCN),y
+        inx
+        cpx     bnc_len
+        beq     ln_unpin
+        SCN_INYW
+        bra     @b
+
+; ln_free — ln_ram's pins go, and the bounce frame, if one is borrowed,
+; goes back to the cache. At the end of LIST and RENUM, and on every way
+; back to the prompt (L2351) or to a trap (err_clean), so a Break or an
+; error part-way leaves none. A and X changed.
+ln_free:
+        jsr     ln_unpin
+; ln_give — the frame borrowed for a copy (bnc_fr), if any, goes back to
+; the cache. A and X changed.
+ln_give:
+        lda     bnc_fr
+        beq     @rts
+        stz     bnc_fr
+        jmp     pg_give
+@rts:   rts
+
+; ln_unpin — ln_ram's pins go, and bnc_w. mv_end: the pins only (the
+; block moves' end; string.s str_unpin). A, X and Y kept.
+ln_unpin:
+        stz     bnc_w
+mv_end: jmp     str_unpin
+
 
 ; mv_less — mv_k = the least of mv_k, A and the bytes left less 1; then
 ; mv_cnt less the part (mv_k + 1). A changed.

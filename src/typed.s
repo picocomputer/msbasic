@@ -665,7 +665,7 @@ RENUM:
         sta     ren_at
         lda     #>(TXTTAB+1)
         sta     ren_at+1
-@line:  lda     #$80                    ; to be changed (ln_ramw)
+@line:  lda     #$80                    ; to be changed (ln_rams)
         jsr     ren_linew
         beq     @hdrs
         ldy     #2
@@ -715,7 +715,7 @@ RENUM:
 ; ren_line — the line at ren_at, whole, in RAM (text.s ln_ram): LOWTRX
 ; and HIGHTR point at it. Z=1 at the end of the program, where there is
 ; no line. ren_linew: the same, A = $80, for a line to be changed
-; (ln_ramw). A, X and Y changed.
+; (text.s ln_rams). A, X and Y changed.
 ren_line:
         lda     #0
 ren_linew:
@@ -723,17 +723,13 @@ ren_linew:
         lda     ren_at
         ldx     ren_at+1
         jsr     hdr_rd
-        pla
+        ply
         ldx     ln_h+1
         beq     @rts                    ; the end
-        asl     a
         lda     ren_at
         ldx     ren_at+1
-        bcs     :+
-        jsr     ln_ram
-        bra     @set
-:       jsr     ln_ramw
-@set:   lda     LOWTRX
+        jsr     ln_rams
+        lda     LOWTRX
         sta     HIGHTR
         lda     LOWTRX+1
         sta     HIGHTR+1                ; (not 0: Z=0)
