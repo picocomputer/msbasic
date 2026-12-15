@@ -69,6 +69,7 @@ sp_clear:
 sp_reset:
         lda     #$FF
         sta     sp_lo
+        stz     sp_avoid
         lda     #<MEMSIZ
         sta     SPFREE+$FF
         ldx     #SP_LOCKS-1
@@ -433,7 +434,7 @@ sp_unlock:
         sec
         sbc     #2
         sta     bp_t            ; its header
-        jsr     sp_getf         ; A: F, X: the lock ($FF: none)
+        jsr     sp_getl         ; A: F, X: the lock ($FF: none)
         cpx     #$FF
         beq     sp_unlock_x
         cmp     bp_t
@@ -460,11 +461,13 @@ sp_unlock_a:
         rts
 
 ; sp_getf — page Y's F, a locked page's from its lock. Out: A = F (255:
-; empty), X = the lock or $FF. Y kept.
+; empty), X = the lock or $FF. Y kept. sp_getl — the same for a page
+; whose SPFREE is 0.
 sp_getf:
         ldx     #$FF
         lda     SPFREE,y
         bne     sp_getf_rts
+sp_getl:
         ldx     #SP_LOCKS-1
         tya
 :       cmp     lk_pg,x
@@ -1156,7 +1159,7 @@ gc_tabs:
 ; ----------------------------------------------------------------------------
 ; String space's RAM, here in the code beside it (as file.s's tables
 ; are): placed low, it moves none of the busy code (msbasic.s). Each is
-; set before it is read, but the locks (sp_reset).
+; set before it is read, but the locks and sp_avoid (sp_reset).
 ; ----------------------------------------------------------------------------
 dsc_fn:         .res 2  ; dsc_walk: what each descriptor goes to (string.s
                         ; CHECK_VARIABLE), with its length in gc_len
@@ -1171,7 +1174,8 @@ sp_l:           .res 1
 sp_len:         .res 1
 SPG:            .res 16
 ; sp_alt: the hint page before the last change (GETSPA tries it next).
-; sp_avoid: a page GETSPA's fast path passes by (0: none; CAT sets it).
+; sp_avoid: a page GETSPA passes by (0: none; only CAT sets it, and
+; clears it once STRINI has its room).
 sp_alt:         .res 1
 sp_avoid:       .res 1
 sp_stop:        .res 1

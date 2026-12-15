@@ -192,7 +192,6 @@ PUTEMP:
 gs_zero:
         stz     FRESPC
         stz     FRESPC+1
-        stz     sp_avoid
         tay
         rts
 gs_far: jmp     gs_slow
@@ -226,31 +225,25 @@ gs_alt: ldy     sp_alt          ; the page before: when it is still a
         lda     #255            ; a step down: the pages passed are not
         sta     sp_bound        ; known (gs_seek looks)
 :       lda     SPFREE,y
-gs_take:                        ; A: F (255: empty, 256); C=1
-        cmp     #255
-        adc     #0              ; (255: 0, a carry)
-        sec
-        sbc     sp_len
+gs_take:                        ; A: F (255: empty, 256)
+        cmp     #255            ; F less the size: C=1 for 255 makes it
+        sbc     sp_len          ; 255 less it, else one less; then one
+        inc     a               ; more
         sta     SPFREE,y
 ; gs_put — the header at A in page Y: FAC its owner, (FAC, 0).
 gs_put: sta     FRESPC
         sty     FRESPC+1
-        stz     sp_avoid
         tya
-        MAPW
+        MAPW                    ; (Y kept: the page)
         sta     gs_h0+2
         sta     gs_h1+2
-        ldy     FRESPC
+        ldx     FRESPC
         lda     #<FAC
-gs_h0:  sta     $FF00,y
-        iny
-        lda     #0
-gs_h1:  sta     $FF00,y
-        iny
-        sty     FRESPC
-        tya
-        tax
-        ldy     FRESPC+1
+gs_h0:  sta     $FF00,x
+gs_h1:  stz     $FF01,x
+        inx
+        inx
+        stx     FRESPC
         lda     sp_l
         rts
 
@@ -581,7 +574,7 @@ CAT:
 L3454:
         sty     sp_avoid        ; the join goes in another page than the
         jsr     STRINI          ; first string's, when one will do: in
-                                ; S$=S$+X$ the old S$ dies next (GETSPA)
+        stz     sp_avoid        ; S$=S$+X$ the old S$ dies next (GETSPA)
         jsr     MOVINS          ; the first's bytes, then the second's,
         lda     DSCPTR          ; and only then are they freed (the
         ldy     DSCPTR+1        ; second first: the later temporary): a
@@ -630,9 +623,9 @@ MOVINS:
 ; MOVSTR1 — the same for the string at INDEX. str_copy — MOVSTR1, with
 ; X = $80 for a source in plain RAM (FOUTBUF, DATE$'s text), not in the
 ; 64 KB. The destination is always a new string (GETSPA), in one page:
-; it is looked up once, and pinned (PIN2) while the source is. The
-; source is in one page too, unless it is a constant in the program's
-; text, which may cross into the next: then its second part is copied
+; it is looked up once, and pinned (PIN2) while the source is. A source
+; in string space is in one page too; one in the program's text or a
+; record buffer may cross into the next: then its second part is copied
 ; first, from that page. Each part is one loop, from the end down.
 ; INDEX and DEST are kept; A, X and Y changed.
 MOVSTR:
@@ -656,12 +649,12 @@ str_copy:
         stx     cp_d1+1
         stx     cp_d2+1
         bit     cp_ram
-        bmi     cp_one          ; plain RAM: one part
+        bmi     cp_first        ; plain RAM: one part
         lda     INDEX           ; does the source cross a page?
         clc
         adc     cp_n
-        bcc     cp_one
-        beq     cp_one          ; it ends at its page's end
+        bcc     cp_first
+        beq     cp_first        ; it ends at its page's end
         lda     INDEX           ; the bytes in its first page: the last
         eor     #$FF            ; place the second part stops at
         inc     a
@@ -679,9 +672,7 @@ cp_d2:  sta     $FFFF,y         ; (patched: the destination, less 1)
         dey
 cp_k:   cpy     #$FF            ; (patched: the first page's bytes)
         bne     cp_s2
-        bra     cp_first
-cp_one: ldy     cp_n
-cp_first:
+cp_first:                       ; Y: the first part's bytes
         lda     INDEX+1         ; the first page (Y kept)
         bit     cp_ram
         bmi     :+
