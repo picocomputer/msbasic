@@ -178,7 +178,6 @@ COLD_START:
         ; KBUF's pages). Every frame of the clock's is empty.
         ldx #0
 :       stz PG2FR,x
-        stz FR2PG,x
         stz PGUSED,x
         txa
         sta PGSLOT,x
@@ -186,6 +185,10 @@ COLD_START:
         sta PGSTATE,x
         inx
         bne :-
+        ldx #$7F                  ; FR2PG's top half is LOWBSS (ram.s)
+:       stz FR2PG,x
+        dex
+        bpl :-
         lda #>INBUF1
         sta PG2FR
         lda #>KBUF

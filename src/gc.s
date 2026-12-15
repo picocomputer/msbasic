@@ -1203,18 +1203,25 @@ fx_n:           .res 1
 bp_dl:          .res 1
 bp_h:           .res 1
 bp_dp:          .res 1
+.if !DOUBLES                    ; from here, LOWBSS's last 10 bytes (ram.s)
+.segment "LOWBSS"
+.endif
 bp_t:           .res 1
 tb_p:           .res 1
 td_to:          .res 1
 ; sp_merge's: the page that gives and the one that takes, the header's
 ; place in each, the descriptor's page; gc_swap's two pages.
 mg_s:           .res 1
+.if DOUBLES                     ; from here, its last 6 (cst_b is longer)
+.segment "LOWBSS"
+.endif
 mg_d:           .res 1
 mg_x:           .res 1
 mg_h:           .res 1
 mg_dp:          .res 1
 mg_p:           .res 1
 mg_q:           .res 1
+.segment "CODE"
 ; Callers' own: string.s FRESTK's temporary (fr_late frees it), INSTR's
 ; and STRCMP's first string's descriptor, PUTSTR's and FIELD's old value
 ; (misc1.s, file.s) and PUTSTR's new one, SWAP's second (var.s).

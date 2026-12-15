@@ -603,13 +603,18 @@ MEMSIZ          = FAKE_END
 
 ; ----------------------------------------------------------------------------
 ; Cold variables, moved out of zero page to make room: few references
-; each, and none the speed benchmark runs. Plain RAM at the top of the
-; image (BUFFERS, the image's last segment: no file bytes); like zero
-; page they hold whatever was there until BASIC sets them, except
-; buf_clr..buf_clr_end, which COLD_START clears as it clears zp_clr
-; (these were 0 in zero page's zp_clr, or in the image).
+; each, and none the speed benchmark runs. Plain RAM: LOWBSS, the top
+; half of FR2PG ($0580-$05FF: no frame is $80 or above, header.s), and
+; BUFFERS, at the top of the image (its last segment: no file bytes).
+; Like zero page they hold whatever was there until BASIC sets them,
+; except buf_clr..buf_clr_end, which COLD_START clears as it clears
+; zp_clr (these were 0 in zero page's zp_clr, or in the image).
+; LOWBSS is kept full, each byte there one less in the image: these
+; up to buf_clr, var_key to nam_at, and some of gc.s's.
 ; ----------------------------------------------------------------------------
-.segment "BUFFERS"
+.import __LOWBSS_SIZE__
+.assert __LOWBSS_SIZE__ = $80, lderror, "LOWBSS is not full: move variables into it (ram.s)"
+.segment "LOWBSS"
 swap_fd:        .res 1  ; the OS fd of basic.tmp, the working memory
                         ; (init.s COLD_START opens it)
 ; The pager's (paging.s)
@@ -675,6 +680,7 @@ cv_k:           .res 1
 cp_n:           .res 1
 cp_ram:         .res 1
 .if PAGER_TEST
+.segment "BUFFERS"              ; (no room in LOWBSS)
 ; The test build's (pgtest.s): PGT's operation and arguments, its answer,
 ; the clock range a sandbox saved, and counts of the pager's seeks, reads
 ; and writes of basic.tmp (they wrap). COLD_START zeroes pgt_lo to pgt_nofit.
@@ -691,6 +697,7 @@ pgt_sd:         .res 2  ; slides (gc.s sf_slide), wrapping
 pgt_cross:      .res 1  ; bit 7: ln_ram copies every line that crosses
 pgt_nofit:      .res 1  ; bit 7: a merge's moves find no page with room
 pgt_bits:       .res 4  ; pgt_spchk's: where it found a fault
+.segment "LOWBSS"
 .endif
 input_fin_sp:   .res 1  ; INPUT's SP while FIN parses a reply, so OVERFLOW
                         ; can unwind to ?REDO FROM START; 0 = not armed
@@ -742,6 +749,7 @@ OLDLIN:         .res 2  ; CONT's line and text
 OLDTEXT:        .res 2
 pw_sp:          .res 1  ; X^Y: the SP OVERFLOW unwinds to (pw_arm, an
                         ; overflow part-way is not the answer); 0 = not armed
+.segment "BUFFERS"
 buf_clr:
 bnc_w:          .res 1  ; ln_ram's line: bit 7 to be written, bit 0 a copy
 bnc_fr:         .res 1  ; the frame ln_ram borrowed for a copy; 0: none
@@ -779,10 +787,12 @@ buf_clr_end:
 ; var_end: 3 + its length (the value's offset in an entry); var_kind:
 ; what PTRGET looks for, ORed into the first letter: 0 a variable, $20
 ; an array, $80 an FN name. nam_at: the name's token (var.s nam_where).
+.segment "LOWBSS"
 var_key:        .res 1
 var_end:        .res 1
 var_kind:       .res 1
 nam_at:         .res 2
+.segment "BUFFERS"
 .if DIALECT = 5
 ; NAMBUF: dialect 5's VARNAM points 1 byte before the name's NAMPFX, in
 ; the text (CHRGET's frame), or at a copy here (namecross.s, for one that

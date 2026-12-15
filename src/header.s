@@ -11,6 +11,8 @@
 ; (init.s init_done). The frames run from FRAMES (ram.s) up to the
 ; last whole page below here; MEMTOP is the byte just below here.
 MEMTOP  := * - 1
+; Every frame is below $80, so FR2PG's top half is free: LOWBSS (ram.s).
+.assert MEMTOP < $8000, lderror, "a frame at $80 or above: FR2PG's top half is LOWBSS (ram.s)"
 
 ; ------------------------------------------------------------
 ; fatal_os — the OS call that just failed ends BASIC; fatal_errno — the
