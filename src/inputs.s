@@ -24,7 +24,7 @@ INPUTS_FN:
         jsr     CHKOPN
         jsr     GETBYT          ; X = n; A and the flags: CHRGOT's
         cpx     #255            ; (254 at most)
-        jeq     IQERR
+        beq     @to_IQERR
         phx
         stz     f_cur           ; the keyboard
         cmp     #','
@@ -36,7 +36,10 @@ INPUTS_FN:
         stx     f_cur
 @close: jsr     CHKCLS
         pla                     ; n
-        jeq     IQERR
+        bne     @past_IQERR
+@to_IQERR:
+        jmp     IQERR
+@past_IQERR:
         jsr     STRSPA          ; FAC: the new string, A long, made a
         jsr     PUTNEW          ; temporary at once: a Break or an error
         ldy     #0              ; on the way frees it (gc.s tmp_drop)

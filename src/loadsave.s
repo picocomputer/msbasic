@@ -224,7 +224,7 @@ lsav_ropen:
         jsr     ria_push_string
         lda     #O_RDONLY
         jsr     ria_open
-        jcs     os_error
+        bcs     bl_oserr
         jmp     fr_late                ; the name's temporary (A kept)
 
 ; ============================================================
@@ -291,7 +291,10 @@ BLOAD:  clc
         bpl     :+
         lda     #O_WRONLY | O_CREAT | O_TRUNC
 :       jsr     ria_open
-        jcs     os_error
+        bcc     bl_open
+bl_oserr:
+        jmp     os_error
+bl_open:
         sta     lsav_fd
         jsr     fs_drop
 @next:  lda     bl_len
@@ -331,7 +334,7 @@ BLOAD:  clc
         ldx     #RIA_OP_WRITE_XRAM
 @call:  lda     lsav_fd
         jsr     o6_callx
-        jmi     os_error
+        bmi     bl_oserr
         sta     bl_n
         stx     bl_n+1
         tax                             ; (RAM: all of the count)
