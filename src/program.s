@@ -29,7 +29,7 @@ ERROR:
         ria_zxstack                     ; fn_err: the stack is whole, and
         jsr     fn_err                  ; the XSTACK emptied for the
 :       stz     FNSTK                   ; lookups); their entries go with
-        stz     fn_cur                  ; the stack
+                                        ; the stack (fn_cur: stk_clean)
         lda     CURLIN
         sta     ERRLIN
         lda     CURLIN+1
@@ -57,6 +57,27 @@ ERRESM:
         lda     ERRLIN+1
         sta     OLDLIN+1
 :
+        ; The stack goes back to where the failed statement started, so
+        ; FOR and GOSUB survive, for the handler, or for CONT or a direct
+        ; GOTO, as GW-BASIC's ERESET does (GWMAIN.ASM 487-489; BIMISC.ASM
+        ; 130: "versions where stack context survives other errors"); out
+        ; of memory drops it all (OMERR, BIMISC.ASM 125-135), so a
+        ; handler has room.
+        ldx     SAVSTK
+        lda     ERRNUM
+        cmp     #ERR_MEMFULL
+        bne     :+
+        ldx     #STACK_TOP
+:       txs
+        jsr     err_clean
+        jsr     val_back                ; (string.s) VAL's FIN failed: the
+                                        ; byte after its string put back,
+                                        ; once the stack is safe to use and
+                                        ; the XSTACK empty (err_clean), as
+                                        ; it may be looked up
+        jsr     stk_clean               ; the string temporaries the failed
+                                        ; statement left go (gc.s), once
+                                        ; VAL's byte is back
         lda     TRAPPTR+1
         beq     ERRFATAL                ; no trap
         lda     ERRLIN
@@ -66,20 +87,6 @@ ERRESM:
         bit     ONEFLG
         bmi     ERRFATAL                ; in a handler already
 @trap:
-        ldx     SAVSTK
-        lda     ERRNUM
-        cmp     #ERR_MEMFULL            ; out of memory drops every FOR
-        bne     :+                      ; and GOSUB, as GW-BASIC's OMERR
-        ldx     #STACK_TOP              ; does, so the handler has room
-:       txs
-        jsr     err_clean
-        jsr     val_back                ; (string.s) VAL's FIN failed: the
-                                        ; byte after its string put back,
-                                        ; once the stack is safe to use and
-                                        ; the XSTACK empty (err_clean), as
-                                        ; it may be looked up
-        jsr     stk_clean               ; (FNSTK, fn_cur and val_end+1
-                                        ; are 0 already, from above)
         stz     offer_len               ; a refused typed line is not
                                         ; offered again (line_lbo)
         dec     ONEFLG                  ; $FF: in the handler
@@ -126,11 +133,6 @@ prog_empty:
 
 ERRFATAL:
         stz     ONEFLG
-        jsr     err_clean
-        jsr     val_back                ; (as the trap's, above)
-        ldx     #TEMPST                 ; free the string temporaries the
-        jsr     tmp_drop                ; failed statement left (gc.s),
-                                        ; once VAL's byte is back
         jsr     prog_flush              ; a program's keys go (decision
                                         ; 51): after err_clean, which
                                         ; empties the XSTACK its read needs
@@ -141,22 +143,10 @@ ERRFATAL:
 .endif                                  ; and " ERROR"
         ldx     ERRNUM
         jsr     err_words
-        ; The stack goes back to where the failed statement started, so
-        ; FOR and GOSUB survive for CONT or a direct GOTO, as GW-BASIC's
-        ; ERESET does (GWMAIN.ASM 487-489; BIMISC.ASM 130: "versions
-        ; where stack context survives other errors"); out of memory
-        ; drops it all (OMERR, BIMISC.ASM 125-135). A direct-mode error
-        ; leaves CONT possible (Altair 4.0 manual, CONT: only 4K and 8K
-        ; lose it; GW-BASIC's ERRMOR, GWMAIN.ASM 494-497). After an
-        ; error in a program line, ERRESM has set CONT to run the
-        ; failed statement again, in both dialects.
-        ldx     SAVSTK
-        lda     ERRNUM
-        cmp     #ERR_MEMFULL
-        bne     :+
-        ldx     #STACK_TOP
-:       txs
-        jsr     stk_clean
+        ; A direct-mode error leaves CONT possible (Altair 4.0 manual,
+        ; CONT: only 4K and 8K lose it; GW-BASIC's ERRMOR, GWMAIN.ASM
+        ; 494-497). After an error in a program line, ERRESM has set
+        ; CONT to run the failed statement again, in both dialects.
         lda     ERRLIN                  ; " in" the line ERL names
         sta     CURLIN
         lda     ERRLIN+1
@@ -1868,7 +1858,7 @@ STKINI:
         pha                       ; push return-high
         phy                       ; push return-low (was tya; pha)
         stz     OLDTEXT+1
-; The rest of STKINI, without the stack and CONT (ERRFATAL).
+; The rest of STKINI, without the stack and CONT (ERROR).
 stk_clean:
         ldx     #TEMPST                 ; (gc.s: their strings die)
         jsr     tmp_drop
