@@ -433,14 +433,15 @@ L309A:
         lda     STREND          ; its own size: to STREND
         ldx     STREND+1
         jsr     ary_tail
+        lda     lowtr_pg        ; (looked up again: the lookups above)
+        jsr     pg_w
+        sta     LOWTR+1
+        sta     DEST+1
         lda     ap_s            ; first in its bucket's chain
         sta     DEST
         jsr     nam_link        ; (var.s)
         lda     DIMFLG
         bne     RTS9
-        lda     lowtr_pg        ; (looked up again: ent_link's lookups)
-        jsr     pg_r
-        sta     LOWTR+1
         ldy     #$04
 
 ; ----------------------------------------------------------------------------

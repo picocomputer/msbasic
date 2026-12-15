@@ -25,7 +25,7 @@
 ; this file). In order of what it buys: the maths' work areas (FAC, ARG,
 ; RESULT, DRES and the arithmetic's scratch); the interpreter's main
 ; loop (TXTPTR in CHRGET, CURLIN, SAVTXT, SAVSTK), variable lookup
-; (VARNAM, VARPNT, VARTAB, VAREND, lowtr_pg, SUBFLG), FOR/NEXT and GOSUB (FORPNT,
+; (VARNAM, VARPNT, VAREND, lowtr_pg, SUBFLG), FOR/NEXT and GOSUB (FORPNT,
 ; next_txt, for_first), the expression evaluator (LASTOP, CPRTYP,
 ; CPRMASK, ARGTYP); PRINT's and numout.s's busiest; then use count.
 ;
@@ -33,8 +33,8 @@
 ; are here in 4S, 4D, 5S and 5D; one that only a build's own code has
 ; (the D builds' DRES and o1_cur, the S builds' mul_top, dialect 5's
 ; ovf_mode, next_txt and for_first) is only in that build. 5D's is
-; full (to $E6); the other builds have bytes free. The last bytes went
-; to the paging's and the walks' busiest (the pins, PTRGET's var_end,
+; nearly full; the other builds have more bytes free. The last went to
+; the paging's and the walks' busiest (the pins, PTRGET's var_end,
 ; the block moves' counts, dsc_walk's page, bp_dl, rg_k). Before
 ; adding a variable here, move a colder one out to BUFFERS (or share a
 ; union): what the benchmark never runs and few instructions name is
@@ -103,17 +103,16 @@ DEST:          .res 2
 RESULT:        .res BYTES_FP
 RESULT_LAST  = RESULT + BYTES_FP-1
 ; Memory map pointers, 64 KB addresses (the regions: region.s), IN THIS
-; ORDER (rg_mv adds to their high bytes by index). VARTAB:
-; the simple variables' first page (its low byte is 0; the 32 bucket
-; heads first: var.s); VAREND: the end of the simple variables; STREND:
-; the end of the arrays. String space (string.s GETSPA, gc.s): sp_hint,
+; ORDER (rg_mv adds to their page bytes by index). VARPG:
+; the simple variables' first page; VAREND: their end; STREND: the end of
+; the arrays. String space (string.s GETSPA, gc.s): sp_hint,
 ; the page a new string is tried in first, always a string page;
 ; sp_bound, a bound on the free bytes (SPFREE) of every page above it.
 ; FRESPC: the place GETSPA gave last, where str_copy copies to.
-VARTAB:        .res 2
+VARPG:         .res 1
 VAREND:        .res 2
 STREND:        .res 2
-.assert VAREND = VARTAB+2 && STREND = VARTAB+4, error, "rg_mv: VARTAB, VAREND, STREND out of order"
+.assert VAREND = VARPG+1 && STREND = VARPG+3, error, "rg_mv: VARPG, VAREND, STREND out of order"
 sp_hint:       .res 1
 sp_bound:      .res 1
 FRESPC:        .res 2
@@ -291,7 +290,9 @@ dfo_y:          .res    1       ; FOUTBUF's last
 PIN0:           .res 1  ; pinned frames, which the clock passes by; 0:
 PIN1:           .res 1  ; none. PIN0: CHRGET's; PIN1 and PIN2: one
 PIN2:           .res 1  ; primitive's two pointers (ERROR clears them)
-var_end:        .res 1  ; PTRGET's name: 3 + its length (below, var_key)
+var_end:        .res 1  ; PTRGET's name: 3 + its length; its key; its
+var_key:        .res 1  ; kind (below, NAMBUF)
+var_kind:       .res 1
 mv_cnt:         .res 2  ; mv_up's and mv_down's bytes left (text.s),
 mv_k:           .res 1  ; and their part's size less 1
 gc_pg:          .res 1  ; dsc_walk: INDEX's page (string.s)
@@ -611,7 +612,7 @@ MEMSIZ          = FAKE_END
 ; except buf_clr..buf_clr_end, which COLD_START clears as it clears
 ; zp_clr (these were 0 in zero page's zp_clr, or in the image).
 ; LOWBSS is kept full, each byte there one less in the image: these
-; up to buf_clr, var_key to nam_at, and some of gc.s's. So is GAPBSS,
+; up to buf_clr, and some of gc.s's. So is GAPBSS,
 ; FR2PG's entries for pages 4 to 9 (gc.s's ps_old and ps_new): those
 ; pages are the tables and SPFREE, never frames. GAPBSS is zeroed with
 ; FR2PG's bottom half at start-up (init.s), before anything there is
@@ -635,7 +636,7 @@ pm_p:           .res 1  ; pm_rot: the two runs of pages, pm_p up to pm_q
 pm_q:           .res 1  ; and pm_q up to pm_r; pm_rev's (and pg_rel's)
 pm_r:           .res 1  ; place
 pm_a:           .res 1
-; The regions of the 64 KB (region.s; VARTAB, VAREND and STREND are in
+; The regions of the 64 KB (region.s; VARPG, VAREND and STREND are in
 ; zero page). Pages are named by their number (a 64 KB address's
 ; high byte).
 ; (TXTEND: zero page)
@@ -660,7 +661,7 @@ rg_what:        .res 1  ; what moves with the arrays (rg_mv)
 var_made:       .res 1  ; bit 7: PTRGET made a simple variable (SWAP)
 tty_width:      .res 1  ; the terminal's width (init.s)
 list_cnt:       .res 2  ; list_len's count (program.s)
-el_pg:          .res 1  ; ent_link's entry's page
+var_new:        .res 1  ; a new simple variable's size (var.s)
 ap_h:           .res 1  ; ary_place: an array's header size less 1, its
 ap_m:           .res 1  ; element size less 1, and a sum
 ap_t:           .res 1
@@ -784,10 +785,6 @@ buf_clr_end:
 ; var_end: 3 + its length (the value's offset in an entry); var_kind:
 ; what PTRGET looks for, ORed into the first letter: 0 a variable, $20
 ; an array, $80 an FN name. nam_at: the name's token (var.s nam_where).
-.segment "LOWBSS"
-var_key:        .res 1
-var_kind:       .res 1
-.segment "BUFFERS"
 .if DIALECT = 5
 ; NAMBUF: dialect 5's VARNAM points 1 byte before the name's NAMPFX, in
 ; the text (CHRGET's frame), or at a copy here (namecross.s, for one that
@@ -803,6 +800,15 @@ NAMBUF:         .res 3+NAMLEN+1
 ; bucket (its characters' sum) at +2, its one or two characters from +3.
 NAMBUF:         .res 5
 .endif
+; The variables' bucket heads (var.s): each chain's first entry, a 64 KB
+; address; vh_hi 0: an empty chain. var_clear empties them. Last in the
+; image, so both are in the page that ends at SYS_LOADER, and var_find's
+; reads by index cost no extra cycle.
+vh_lo:          .res VAR_HEADS
+vh_hi:          .res VAR_HEADS
+.import __BUFFERS_LOAD__, __BUFFERS_SIZE__
+.assert __BUFFERS_LOAD__ + __BUFFERS_SIZE__ = vh_hi + VAR_HEADS, lderror, "vh_lo and vh_hi are not last in BUFFERS"
+.assert <SYS_LOADER >= 2 * VAR_HEADS, error, "vh_lo and vh_hi cross a page"
 
 ; tools/link_dialect.py reads these: the image must end at SYS_LOADER
 ; (system.inc) and start no lower than FRAMES; it reports the pager's

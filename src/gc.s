@@ -729,9 +729,9 @@ sp_rise_h:
 ; low byte is the descriptor's own; the high byte says where it is:
 ;   0, 1          zero page (a temporary, FAC, fn_sdsc) or the stack (an
 ;                 FN entry), the page itself
-;   2 up          a simple variable: VARTAB's page + (code - 2)
+;   2 up          a simple variable: VARPG + (code - 2)
 ;   down from $FE an array's element: ARYPG + ($FE - code)
-; A region move (region.s rg_mv) moves whole pages and moves VARTAB or
+; A region move (region.s rg_mv) moves whole pages and moves VARPG or
 ; ARYPG with them, so it changes no code. The two ranges never meet: the
 ; variables and arrays are under 252 pages together.
 ; ----------------------------------------------------------------------------
@@ -743,7 +743,7 @@ bp_code:
         cmp     ARYPG
         bcs     bp_code_ary
         sec
-        sbc     VARTAB+1
+        sbc     VARPG
         clc
         adc     #2
         rts
@@ -763,7 +763,7 @@ bp_desc:
         sec
         sbc     #2
         clc
-        adc     VARTAB+1        ; a simple variable's page, if it is one
+        adc     VARPG           ; a simple variable's page, if it is one
         bcs     bp_desc_ary
         cmp     ARYPG
         bcc     bp_desc_rts
@@ -1170,11 +1170,11 @@ sp_avoid:       .res 1
 sp_stop:        .res 1
 ; The locks: each one's page (0: free) and F.
 lk_pg:          .res SP_LOCKS
-.if !DOUBLES                    ; from here, LOWBSS's last 28 bytes (ram.s)
+.if !DOUBLES                    ; from here, LOWBSS's last 30 bytes (ram.s)
 .segment "LOWBSS"
 .endif
 lk_f:           .res SP_LOCKS
-.if DOUBLES                     ; from here, its last 24 (cst_b is longer)
+.if DOUBLES                     ; from here, its last 26 (cst_b is longer)
 .segment "LOWBSS"
 .endif
 sp_seen:        .res 1          ; (sp_stop's)
@@ -1215,6 +1215,7 @@ mg_q:           .res 1
 ; and STRCMP's first string's descriptor, PUTSTR's and FIELD's old value
 ; (misc1.s, file.s) and PUTSTR's new one, SWAP's second (var.s).
 fr_dsc:         .res 2
+.segment "LOWBSS"
 in_x:           .res 2
 sw_b            = in_x          ; SWAP's (var.s): it compares no strings
 .segment "GAPBSS"               ; (FR2PG's unused entries: ram.s)

@@ -126,9 +126,8 @@ prog_empty:
         sty     TXTEND+1
         lda     lsav_chain
         bne     :+
-        jsr     var_clear               ; (dialect 5's heads too: a LOAD
-                                        ; that fails part-way runs no
-                                        ; CLEARC)
+        jsr     var_clear               ; (a LOAD that fails part-way
+                                        ; runs no CLEARC)
 :       jmp     RESTORE_ALL
 
 ERRFATAL:
@@ -1406,7 +1405,7 @@ crunch_num:
         lda     (TXTPTR)                ; after it, a D or d
         ora     #$20
         cmp     #'d'
-        jeq     cn_fail
+        beq     cn_fail
 .endif
         jsr     inbuf_x
         stx     cn_end

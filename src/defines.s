@@ -169,9 +169,7 @@ BYTES_VAL           := BYTES_FP
 .endif
 FN_ENTRY            := BYTES_VAL + 4 ; an FN parameter on the stack (misc2.s):
                                     ; a link, the name's token, its key
-VAR_HEADS           := 64           ; the 32 bucket heads at VARTAB (var.s)
-VAR_H               := VAR_HEADS    ; the bytes before the first simple
-                                    ; variable, from VARTAB
+VAR_HEADS           := 32           ; the variables' buckets (var.s)
 
 ; The types. VALTYP holds an expression's: $FF a string, 0 a single,
 ; VT_DBL a double (the D builds), VT_INT an integer (decision "Integers

@@ -244,13 +244,12 @@ COLD_START:
         jsr sp_reset              ; (gc.s)
         lda #(>TXTTAB)+1
         sta RBTAB
-        sta VARTAB+1
+        sta VARPG
         sta VAREND+1
         sta ARYPG
         sta ARYTAB+1
         sta STREND+1
         sta ARYEND
-        stz VARTAB
         stz VAREND
         stz ARYTAB
         stz STREND

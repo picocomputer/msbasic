@@ -1459,9 +1459,9 @@ o5_opy: sty     RIA_A
 ; ============================================================
 ; Random files, as GW-BASIC has them. Each open random file has a
 ; record buffer: a page of its own, in the record buffers' region of
-; the 64 KB (region.s), from RBTAB up to VARTAB; f_bufhi holds its page
+; the 64 KB (region.s), from RBTAB up to VARPG; f_bufhi holds its page
 ; (the buffer starts at the page's start). An OPEN takes the page at
-; VARTAB, the variables and the arrays moving up a page to make room; a
+; VARPG, the variables and the arrays moving up a page to make room; a
 ; CLOSE gives its page up, what lies above it moving down a page. Every page number that points
 ; into what moved is fixed up (the FOR frames' variables, dialect 5's
 ; links, f_bufhi), and every string that FIELD put in a buffer that
@@ -1481,13 +1481,13 @@ rb_room:
 
 ; ------------------------------------------------------------
 ; rb_take — file f_cur has just opened: its record buffer is the page
-; at VARTAB, the simple variables and the arrays moving up a page
+; at VARPG, the simple variables and the arrays moving up a page
 ; (region.s rg_mv, with their fix-ups); the page is zeros (fresh,
 ; paging.s pg_free). rb_room has made sure there is one.
 ; ------------------------------------------------------------
 rb_take:
         ldx     f_cur
-        lda     VARTAB+1
+        lda     VARPG
         sta     f_bufhi,x
         sta     rg_from
         lda     #1
@@ -1495,7 +1495,7 @@ rb_take:
         lda     #$A0                    ; the simple variables move too,
         sta     rg_what                 ; and the FOR frames' with them
         jsr     rg_mv
-        ldx     VARTAB+1                ; its page, just below the simple
+        ldx     VARPG                   ; its page, just below the simple
         dex                             ; variables now: zeros
         jmp     pg_free
 
@@ -1518,7 +1518,7 @@ rb_free:
         inc     a                       ; it down a page
         sta     rl_lo
         sta     rg_from
-        lda     VARTAB+1
+        lda     VARPG
         sta     rl_hi
         lda     #$FF
         sta     rl_d
@@ -1529,10 +1529,9 @@ rb_free:
         lda     #$A0                    ; the variables and the arrays
         sta     rg_what                 ; down, and the FOR frames'
         lda     VAREND                  ; (when there are simple variables:
-        cmp     #VAR_H                  ; else no frame is live, and SAVSTK
-        bne     :+                      ; may be from another time: CLEARC)
-        lda     VAREND+1
-        cmp     VARTAB+1
+        bne     :+                      ; else no frame is live, and SAVSTK
+        lda     VAREND+1                ; may be from another time: CLEARC)
+        cmp     VARPG
         bne     :+
         lda     #$80
         sta     rg_what

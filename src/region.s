@@ -10,14 +10,13 @@
 ;                       random file (file.s); its first page is the one
 ;                       after TXTEND's, rounded up (a CHAIN, or LOAD ,R,
 ;                       may leave a gap while its file is read)
-;   VARTAB .. VAREND    the simple variables and FN entries (var.s),
-;                       after the 32 bucket heads
+;   VARPG .. VAREND     the simple variables and FN entries (var.s)
 ;   ARYPG .. ARYEND     the arrays (array.s): ARYTAB the first, STREND
 ;                       the end of the last, ARYLAST the last
 ;   ... free pages ...
 ;   sp_lo .. MEMSIZ     the strings, growing down a page at a time
 ;                       (gc.s)
-; RBTAB, VARTAB, ARYPG and ARYEND are page starts. Only the text and
+; RBTAB, VARPG, ARYPG and ARYEND are page starts. Only the text and
 ; the strings cross pages: a simple variable or an array's header is
 ; placed so that it does not, and an array's elements are on multiples
 ; of their size (2, 4 or 8), so no element does either.
@@ -92,7 +91,7 @@ rg_grow:
 ; the top by a move down are given up. Then everything that pointed
 ; into them gains rg_k pages: the arrays' pointers (ARYPG, ARYTAB,
 ; STREND, ARYEND, ARYLAST); with bit 7 of rg_what, the simple
-; variables' (VARTAB, VAREND) too, and with bit 6 RBTAB; the chains,
+; variables' (VARPG, VAREND) too, and with bit 6 RBTAB; the chains,
 ; linked again (var_relink); with bit 5, the FOR frames'
 ; variables (rg_for: only at a statement's level, where SAVSTK is the
 ; statement's). The record buffers are the caller's (rg_step, file.s).
@@ -120,11 +119,11 @@ rg_mv:
         dex
         dex
         bpl     @ary
-        ldx     #STREND+1-VARTAB ; STREND's; with bit 7 VAREND's and
-@var:   lda     VARTAB,x        ; VARTAB's too
+        ldx     #STREND+1-VARPG ; STREND's; with bit 7 VAREND's and
+@var:   lda     VARPG,x         ; VARPG too
         clc
         adc     rg_k
-        sta     VARTAB,x
+        sta     VARPG,x
         bit     rg_what
         bpl     @fix
         dex
@@ -171,7 +170,7 @@ rg_step:
         bcs     :+
         lda     #$80
 :       sta     rg_k
-@go:    lda     VARTAB+1        ; record buffers to move?
+@go:    lda     VARPG           ; record buffers to move?
         cmp     RBTAB
         beq     @move
         sta     rl_hi           ; the strings FIELD put in them: by the
@@ -250,7 +249,7 @@ rg_for:
 
 ; ----------------------------------------------------------------------------
 ; THE ENTRIES, ONE BY ONE: ent_first and ent_next walk DEST over every
-; simple variable and FN entry (from VARTAB, past the heads, to VAREND
+; simple variable and FN entry (from VARPG to VAREND
 ; as it was at ent_first: ds_end), then every array (ARYTAB to STREND).
 ; DEST is a RAM pointer to the entry, its page in ds_pg; bit 7 of
 ; ent_ary is set among the arrays. The simple entries leave a gap at a
@@ -267,10 +266,9 @@ ent_first:
         sta     ds_end
         lda     VAREND+1
         sta     ds_end+1
-        lda     VARTAB+1
+        lda     VARPG
         sta     ds_pg
-        lda     #VAR_H
-        sta     DEST
+        stz     DEST
         bra     ent_at
 ent_next:
         jsr     ent_map
@@ -692,10 +690,9 @@ pk_own_len:
 ; ----------------------------------------------------------------------------
 var_pack:
         jsr     ent_first
-        lda     VARTAB+1        ; the kept ones from the start
+        lda     VARPG           ; the kept ones from the start
         sta     VAREND+1
-        lda     #VAR_H
-        sta     VAREND
+        stz     VAREND
 @e:     bcs     @done
         bit     ent_ary
         bmi     @done
@@ -751,7 +748,7 @@ var_pack:
 ; letter never has) AND $1F, as name_scan has it (var.s; dialect 5's
 ; cruncher keeps it in the text, program.s).
 ; After ERASE and CHAIN have moved entries (ary_pack, var_pack). A, X,
-; Y, DEST and INDEX changed.
+; Y and DEST changed.
 ; ----------------------------------------------------------------------------
 var_relink:
         jsr     var_heads       ; the heads empty (var.s)
@@ -768,7 +765,7 @@ var_relink:
         clc
         adc     (DEST),y
         bra     @sum
-@head:  ldx     ds_pg
+@head:  ldy     ds_pg
         jsr     ent_link        ; var.s
         jsr     ent_next
         bra     @e

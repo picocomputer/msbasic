@@ -16,7 +16,7 @@ DIM:
 ; PTRGET -- GENERAL VARIABLE SCAN
 ;
 ; SCANS VARIABLE NAME AT TXTPTR, AND SEARCHES THE
-; VARTAB AND ARYTAB FOR THE NAME.
+; VARIABLES FOR THE NAME.
 ; IF NOT FOUND, CREATE VARIABLE OF APPROPRIATE TYPE.
 ; RETURN WITH ADDRESS IN VARPNT AND Y,A
 ;
@@ -31,11 +31,11 @@ DIM:
 ; ----------------------------------------------------------------------------
 ; Both dialects keep their variables the same way (decisions "Variable
 ; storage: a chained hash table, no legacy layout", and "Dialect 4
-; variables into the variables batch"). The table lies in the 64 KB
-; (region.s):
+; variables into the variables batch"). The 32 bucket heads are in plain
+; RAM (vh_lo and vh_hi, ram.s), so a lookup starts with no page to look
+; up; the entries lie in the 64 KB (region.s):
 ;
-;   VARTAB .. +63      the 32 bucket heads, 2 bytes each
-;   VARTAB+64 .. VAREND  simple variables and FN entries, each one on a
+;   VARPG .. VAREND    simple variables and FN entries, each one on a
 ;                      page: one that does not fit at a page's end
 ;                      starts the next (vs_place); they never move but
 ;                      by whole pages (region.s)
@@ -370,7 +370,8 @@ MAKENEWVARIABLE:
         iny
         cpy     var_new
         bne     :-
-        jsr     nam_link        ; first in its bucket's chain
+        jsr     nam_link        ; first in its bucket's chain (DEST is
+                                ; still its frame: no lookup since)
 
 ; ----------------------------------------------------------------------------
 ; PUT ADDRESS OF VALUE OF VARIABLE IN VARPNT AND Y,A: a 64 KB address,
@@ -608,7 +609,6 @@ DEFTBL: .res    26
 opt_base:       .res    1
 opt_seen:       .res    1
 DEFTBL_END:
-var_new:        .res    1       ; a new simple variable's size
 
 ; ----------------------------------------------------------------------------
 ; vs_place — where a new simple entry of var_new bytes goes: at VAREND,
@@ -706,38 +706,28 @@ ent_name:
         bcc     :-
         rts
 
-; ent_link — the entry at DEST's low byte, page X, put first in its
-; bucket's chain: A is its bucket byte (the sum of its name's letters;
-; the head is at VARTAB + 2 * (A AND $1F)). Its link takes the head's,
-; and the head points at it. DEST+1 is then its frame (written).
-; nam_link: the entry of the name at VARNAM, page lowtr_pg. A, X, Y and
-; INDEX changed.
+; ent_link — the entry at DEST (a RAM address, written), page Y, put
+; first in its bucket's chain: A is its bucket byte (the sum of its
+; name's letters; the chain is the low 5 bits). Its link takes the head's,
+; and the head points at it. nam_link: the entry of the name at VARNAM,
+; page lowtr_pg. A, X and Y changed.
 nam_link:
-        ldx     lowtr_pg
         ldy     #2
         lda     (VARNAM),y
+        ldy     lowtr_pg
 ent_link:
-        stx     el_pg
         and     #$1F
-        asl     a
-        sta     INDEX
-        lda     VARTAB+1
-        jsr     pg_w
-        sta     INDEX+1
-        ldy     #1
-        lda     (INDEX),y
-        pha
-        lda     (INDEX)
-        pha
-        lda     DEST
-        sta     (INDEX)
-        lda     el_pg
-        sta     (INDEX),y
-        jsr     pg_w            ; (Y kept)
-        sta     DEST+1
-        pla
+        tax
+        lda     vh_lo,x
         sta     (DEST)
+        lda     DEST
+        sta     vh_lo,x
+        lda     vh_hi,x
+        pha
+        tya
+        sta     vh_hi,x
         pla
+        ldy     #1
         sta     (DEST),y
         rts
 
@@ -751,24 +741,18 @@ ent_link:
 ; and its frame (eval.s FRM_VARIABLE reads the value by them).
 ; ----------------------------------------------------------------------------
 var_find:
-        ldy     #2              ; LOWTR: the head, in VARTAB's page
+        ldy     #2              ; (Y: 2 at @key)
         lda     (VARNAM),y
         and     #$1F
-        asl     a
+        tax
+        lda     vh_lo,x         ; the first entry
         sta     LOWTR
-        lda     VARTAB+1
+        lda     vh_hi,x
+        beq     @none
         sta     lowtr_pg
-        MAPR
+@map:   MAPR                    ; (Y kept)
         sta     LOWTR+1
-@next:  ldy     #1
-        lda     (LOWTR),y       ; the link's high byte: the next one's
-        beq     @none           ; page
-        cmp     lowtr_pg
-        bne     @map            ; another page
-        lda     (LOWTR)         ; the same page: the same frame
-        sta     LOWTR
-@key:   iny
-        lda     (LOWTR),y       ; the key
+@key:   lda     (LOWTR),y       ; the key
         cmp     var_key
         bne     @next
         iny                     ; the name (the busiest path)
@@ -781,15 +765,22 @@ var_find:
         beq     @rts            ; C=1 (the CPY)
         lda     (VARNAM),y
         bra     @c
-@none:  clc
-@rts:   rts
-@map:   sta     lowtr_pg
+@next:  ldy     #1
+        lda     (LOWTR),y       ; the link's high byte: the next one's
+        beq     @none           ; page
+        iny
+        cmp     lowtr_pg
+        bne     @page           ; another page
+        lda     (LOWTR)         ; the same page: the same frame
+        sta     LOWTR
+        bra     @key
+@page:  sta     lowtr_pg
         lda     (LOWTR)
         sta     LOWTR
         lda     lowtr_pg
-        MAPR                    ; (Y kept)
-        sta     LOWTR+1
-        bra     @key
+        bra     @map
+@none:  clc
+@rts:   rts
 
 ; THE NAME'S TOKEN: two bytes, nam_at, from which the name PTRGET last
 ; read can be had again (nam_copy) or compared (fn_cmp) after other
@@ -911,21 +902,17 @@ fn_cmp:
 
 ; ----------------------------------------------------------------------------
 ; var_clear — no variables: the simple variables' and the arrays'
-; regions empty, after the record buffers (the simple ones have a page,
-; for the 32 heads, empty: their high bytes 0); the pages
-; the arrays had are given up; then the record buffers go to the page
+; regions empty, after the record buffers, and every chain; the pages
+; they had are given up; then the record buffers go to the page
 ; after the program's text (rg_fit), all with them. CLEARC (RUN, CLEAR,
 ; NEW, LOAD, every program edit) and prog_empty. LOWTR, LINNUM and
 ; EOLPNTR are kept (NUMBERED_LINE's setptrs_edit). A, X, Y and INDEX
 ; changed.
 ; ----------------------------------------------------------------------------
 var_clear:
-        lda     VARTAB+1
+        lda     VARPG
         sta     VAREND+1
-        lda     #VAR_H
-        sta     VAREND
-        lda     VARTAB+1
-        inc     a
+        stz     VAREND
         sta     ARYPG
         sta     ARYTAB+1
         sta     STREND+1
@@ -942,17 +929,10 @@ var_clear:
         pla
         sta     LOWTR+1
 ; var_heads — every chain empty: each head's high byte 0, which ends a
-; chain; no reader looks at the low byte then (var_find, ent_link).
-; A, Y and INDEX changed.
+; chain; the low byte then means nothing. X changed.
 var_heads:
-        lda     VARTAB+1
-        jsr     pg_w
-        sta     INDEX+1
-        stz     INDEX
-        lda     #0
-        ldy     #VAR_HEADS-1
-:       sta     (INDEX),y
-        dey
-        dey
+        ldx     #VAR_HEADS-1
+:       stz     vh_hi,x
+        dex
         bpl     :-
         rts
