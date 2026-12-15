@@ -13,6 +13,7 @@ ARGV_BUF = $0300                        ; 512 bytes, free at boot
 ptr      = $00                          ; zero page is free at boot
 tp       = $02
 label    = $04                          ; the label
+len      = $06                          ; its length
 
 .segment "BOOT"
 
@@ -80,26 +81,38 @@ boot:
         cmp     #>(ARGV_BUF+512)
         bcc     @arg
 
-@go:    lda     #SYS_MODE_BOOT
-        pha
-        pha                             ; the fd: not used for BOOT
-        lda     label
-        ldx     label+1
-        jsr     SYS_LOAD                ; returns only if it could not start
-        pla
-        pla
+@go:    ldy     #0                      ; the label's length
+:       lda     (label),y
+        beq     :+
+        iny
+        bne     :-
+        bra     @unable                 ; 256 or more: no such label
+:       sty     len
+        lda     #SYS_MODE_TRIAL         ; can it be loaded?
+        jsr     @call
+        bcs     @unable
+        lda     #SYS_MODE_BOOT          ; no return
+; @call: the label onto the XSTACK, last character first, then the
+; loader with mode A.
+@call:  pha
+        ldy     len
+:       tya
+        beq     :+
+        dey
+        lda     (label),y
+        sta     RIA_XSTACK
+        bra     :-
+:       pla
+        jmp     SYS_LOAD
+@unable:
         ldx     #0
 @msg:   lda     unable,x
         beq     @name
         jsr     putc
         inx
         bra     @msg
-@name:  lda     label
-        sta     ptr
-        lda     label+1
-        sta     ptr+1
-        ldy     #0
-:       lda     (ptr),y
+@name:  ldy     #0
+:       lda     (label),y
         beq     @end
         jsr     putc
         iny

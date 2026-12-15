@@ -1,14 +1,15 @@
 ; Dialect loader. The boot ROM installs it at the top of RAM, where it
 ; stays for as long as BASIC runs: its code from SYS_LOADER up, and its
-; entry, a JMP, at SYS_LOAD. Every dialect calls it there to switch to
-; another. See system.inc for how to call it.
+; entry, a JMP, at SYS_LOAD. The boot ROM and every dialect call it there.
+; See system.inc for how to call it.
 ;
-; A dialect asset, ROM:dialect-<label>.bin, is a 2-byte load address, low
-; byte first, then the image. The loader reads the image to that address
-; and jumps to it. The image must end at or below SYS_LOADER.
+; A dialect asset, ROM:dialect-<label>, is a 2-byte load address, low
+; byte first, then the image. A real load reads the address into the
+; reset vector, the image to that address, and starts it as a reset
+; would: a whole new ROM. The assets are the build's own, so nothing in
+; them is checked.
 ;
-; It uses no RAM outside its own and the stack, and no zero page at all,
-; so a failed attempt returns to a dialect that is exactly as it was.
+; It uses no RAM outside its own and the stack, and no zero page.
 
 .segment "LOADER"
 
@@ -18,92 +19,50 @@ LOADER_FILE = $FC80
         .res    SYS_LOADER - LOADER_FILE
 
 ; ------------------------------------------------------------
-; load: open, read the header, then read the image over whatever is
-; there and jump to it. Returns C=1 only before anything is written.
-; A/X = the label's pointer; the caller pushed the mode, then the fd.
+; load: open ROM:dialect-<label>, the label on the XSTACK; A = the mode,
+; X = the fd. A trial (SYS_MODE_TRIAL) closes it again and returns, C=0
+; when it opened, C=1 when not. A real load does not return.
 ; ------------------------------------------------------------
 load:
         .assert * = SYS_LOADER, error, "the loader must start at SYS_LOADER"
-        sta     getc+1                  ; the label's pointer
-        stx     getc+2
-        ; Open ROM:dialect-<label>.bin read-only. C=1 on failure, or for a
-        ; label that is empty or longer than SYS_LABEL_MAX.
-        ldy     #$FF
-@len:   iny
-        cpy     #SYS_LABEL_MAX+1
-        bcs     @fail
-        jsr     getc
-        bne     @len
-        tya
-        beq     @fail
-        ; The path goes on the XSTACK last byte first: path, from its end,
-        ; with the label (Y bytes) where path has its 0.
-        ldx     #path_len-1
-        bra     @path
-@lab:   dey                             ; the label, from its end; Y = 0
-        jsr     getc                    ; after it, and on to @next
+        cmp     #SYS_MODE_TRIAL         ; C=1: a trial (the open keeps C)
+        pha                             ; the mode
+        phx                             ; the fd
+        ldx     #prefix_end-prefix-1    ; "ROM:dialect-" over the label
+:       lda     prefix,x
         sta     RIA_XSTACK
-        tya
-        bne     @lab
-@next:  dex
-        bmi     @open
-@path:  lda     path,x
-        beq     @lab                    ; the label's place
-        sta     RIA_XSTACK
-        bra     @next
-@open:  lda     #O_RDONLY
+        dex
+        bpl     :-
+        lda     #O_RDONLY
         sta     RIA_A
         lda     #RIA_OP_OPEN
         jsr     call
-        bpl     :+                      ; N: RIA_SPIN's (its LDX): failed
-@fail:  sec
+        bmi     @no                     ; N: RIA_SPIN's (its LDX): failed
+        sta     fd
+        bcc     @real
+        jsr     close_a                 ; a trial: it opens
+        clc
+        bra     @back
+@no:    bcc     fatal                   ; a real load: no way back
+@back:  plx
+        pla
         rts
-:       sta     fd
-        lda     #2                      ; count = 2, one byte: fits signed
+
+@real:  lda     #2                      ; the load address
         jsr     read
-        cmp     #2
-        bne     @bad                    ; short or failed (A=$FF) read
         lda     RIA_XSTACK
         sta     @store+1
-        sta     @start+1
+        sta     $FFFC
         lda     RIA_XSTACK
         sta     @store+2
-        sta     @start+2
-        cmp     #>SYS_LOADER
-        bcs     @bad                    ; would start in the loader
-        cmp     #$02
-        bcs     @good                   ; not in zero page or stack
-@bad:   stz     RIA_OP                  ; drop anything left on the XSTACK
-        lda     fd
-        jsr     close_a
-        sec
-        rts
-@good:
-        ; Past here the running dialect is overwritten: no way back. Above
-        ; the JSR's return address are the fd, then the mode, which are kept
-        ; on the new stack; the image is not in the stack page.
-        tsx
-        ldy     $0103,x                 ; the fd
-        lda     $0104,x                 ; the mode
-        ldx     #$FF
-        txs
-        pha
-        phy
-@chunk: stz     RIA_XSTACK              ; count = 255, high byte first
-        lda     #$FF
-        jsr     read
+        sta     $FFFD
+@chunk: lda     #$FF                    ; up to 255 bytes (the count's
+        jsr     read                    ; high byte short-stacks to 0)
         bmi     fatal                   ; N: RIA_SPIN's (its LDX)
         tay
         beq     @eof
-@byte:  lda     @store+2                ; below SYS_LOADER?
-        cmp     #>SYS_LOADER
-        bcc     @below
-        bne     fatal                   ; image runs into the loader
-        lda     @store+1
-        cmp     #<SYS_LOADER
-        bcs     fatal
-@below: lda     RIA_XSTACK
-@store:  sta     $FFFF
+@byte:  lda     RIA_XSTACK
+@store: sta     $FFFF
         inc     @store+1
         bne     :+
         inc     @store+2
@@ -114,33 +73,14 @@ load:
         jsr     close_a
         plx                             ; the fd
         pla                             ; the mode
-@start: jmp     $FFFF                   ; operand set from the header
+        jmp     ($FFFC)                 ; the new image, as a reset starts it
 
-; Part of the image is in memory and the rest is not: nothing can run.
-fatal:
-        stz     RIA_OP
-        lda     #'?'
-        sta     RIA_XSTACK
-        lda     #1                      ; stdout
-        ldx     #RIA_OP_WRITE_XSTACK
-        jsr     callx
-        lda     #1
-        sta     RIA_A
-        stz     RIA_X                   ; (X is the code's high byte)
-        lda     #RIA_OP_EXIT
-        sta     RIA_OP
-:       bra     :-
-
-getc:   lda     $FFFF,y                 ; operand set by load
-        rts
-
-; read: read from fd onto the XSTACK; A = the count's low byte, pushed
-; last. Returns as RIA_SPIN: A = the bytes read, N from its LDX.
+; read: read from fd onto the XSTACK, A bytes. Returns as RIA_SPIN:
+; A = the bytes read, N from its LDX.
 read:   sta     RIA_XSTACK
         lda     fd
         ldx     #RIA_OP_READ_XSTACK
-        bra     callx
-
+        .byte   $2C                     ; BIT abs: skips the LDX
 close_a:
         ldx     #RIA_OP_CLOSE
 callx:  sta     RIA_A
@@ -148,8 +88,21 @@ callx:  sta     RIA_A
 call:   sta     RIA_OP                  ; start an API call and wait for it
         jmp     RIA_SPIN
 
-path:   .byte   "ROM:dialect-", 0, ".bin"  ; 0: the label goes there
-path_len = * - path
+; A real load that can't open or read the asset: part of the image may
+; be in memory already, so nothing can run. Prints "?" and exits with
+; code 1.
+fatal:  lda     #'?'
+        sta     RIA_XSTACK
+        lda     #1                      ; stdout
+        ldx     #RIA_OP_WRITE_XSTACK
+        jsr     callx
+        stz     RIA_X                   ; (X is the code's high byte)
+        lda     #1
+        ldx     #RIA_OP_EXIT
+        bra     callx                   ; the RIA stops the 6502
+
+prefix: .byte   "ROM:dialect-"
+prefix_end:
 
 fd:     .byte   0
 

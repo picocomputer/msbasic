@@ -24,7 +24,7 @@ set_source_files_properties(src/msbasic.s PROPERTIES OBJECT_DEPENDS ${version_in
 # The ROM. basic_rom(<target>) makes <target>.rp6502: start-up
 # code at $0200 that reads -d<label>, the loader in the system page
 # (src/system.inc), and the four dialect images as named assets,
-# dialect-<label>.bin. The default dialect, 5S, comes first, since the
+# dialect-<label>. The default dialect, 5S, comes first, since the
 # RIA searches named assets in order. Each dialect is assembled from the
 # same source with two switches, then linked by tools/link_dialect.py
 # so that it ends at the system page.
@@ -80,7 +80,6 @@ function(basic_rom target)
                 ${CMAKE_CURRENT_SOURCE_DIR}/tools/link_dialect.py
                 --ld65 ${CMAKE_LINKER}
                 --cfg ${CMAKE_CURRENT_SOURCE_DIR}/src/dialect.cfg
-                --top 0xFC80
                 --out ${image}
                 --map ${out}/dialect-${label}.map
                 --dbg ${out}/dialect-${label}.dbg
@@ -91,7 +90,7 @@ function(basic_rom target)
             COMMAND_EXPAND_LISTS
             VERBATIM
         )
-        rp6502_asset(${target} dialect-${label}.bin ${image})
+        rp6502_asset(${target} dialect-${label} ${image})
     endforeach()
     rp6502_asset(${target} help src/help.txt)
     rp6502_byproduct(${target} RAM(0x0200) ${target}.0200)

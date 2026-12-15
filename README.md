@@ -29,7 +29,7 @@ basic [-d<label>] [<filename>]
 ## Dialects
 
 The ROM holds four builds of BASIC, each a named asset
-`dialect-<label>.bin`. Dialect 4 reads typed letters as upper case;
+`dialect-<label>`. Dialect 4 reads typed letters as upper case;
 dialect 5 takes them as typed.
 
 - `NEW DIALECT <label>`, typed at the prompt, clears the program and

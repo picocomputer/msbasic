@@ -7,27 +7,34 @@
 ;   SYS_LOADER-$FEFC  loader code (src/loader.s), installed by the boot ROM
 ;   $FEFD-$FEFF       JMP to the loader: SYS_LOAD
 ;
-; SYS_LOADER is where the loader starts, so it moves down when the loader
-; grows. Every image is linked against it (tools/link_dialect.py reads it
-; from the image's objects), so a custom dialect must be rebuilt when it
-; changes. loader.s checks that the loader ends exactly at SYS_LOAD.
+; SYS_LOADER is where the loader starts, so it moves when the loader's
+; size changes. Every image is linked against it (tools/link_dialect.py
+; reads it from the image's objects), so a custom dialect must be rebuilt
+; when it changes. loader.s checks that the loader ends exactly at
+; SYS_LOAD.
 
 SYS_LOAD        = $FEFD
-SYS_LOADER      = $FDFD
+SYS_LOADER      = $FE5C
 
-; Calling SYS_LOAD: push the mode, why the dialect is started (SYS_MODE_*),
-; then the open program file's fd for SYS_MODE_LOAD and SYS_MODE_RUN (any
-; byte for the others); A/X = a pointer, low byte in A, to the dialect's
-; label, a NUL-terminated string of 1 to SYS_LABEL_MAX characters, such as
-; "4S"; then JSR SYS_LOAD. The loader opens ROM:dialect-<label>.bin, reads
-; the image to the address in its first 2 bytes and jumps there with
-; A = the mode and X = the fd. It returns, with C=1, only when the asset
-; can't be opened or its header is bad, before anything is overwritten;
-; the caller then pulls the two bytes it pushed. A failure after that
-; prints "?" and exits. The loader uses no zero page.
-SYS_LABEL_MAX   = 15
+; Calling SYS_LOAD: push the dialect's label, such as "4S", onto the
+; XSTACK, its last character first; A = the mode (SYS_MODE_*), X = the
+; open program file's fd for SYS_MODE_LOAD and SYS_MODE_RUN (any byte for
+; the others); then JSR SYS_LOAD. The loader opens ROM:dialect-<label>.
+;
+; SYS_MODE_TRIAL only tries the open: the loader closes the asset again and
+; returns, C=0 when it opened, C=1 when not. It is the only call that
+; returns. A dialect switch tries first, and closes its own files only
+; once the trial has worked.
+;
+; Any other mode is a real load: the loader reads the asset's first 2
+; bytes, the load address, into the reset vector ($FFFC), reads the image
+; to it and jumps there, as a reset would, with A = the mode and X = the
+; fd. A real load that fails, at the open or at a read, prints "?" and
+; exits with code 1. The loader uses no zero page.
+SYS_LABEL_MAX   = 15                ; the longest label a dialect line names
 
 SYS_MODE_BOOT   = 0                 ; started by the boot ROM: read argv
 SYS_MODE_NEW    = 1                 ; NEW DIALECT: start empty
 SYS_MODE_LOAD   = 2                 ; continue LOAD from the fd in X
 SYS_MODE_RUN    = 3                 ; continue LOAD from the fd in X, then RUN
+SYS_MODE_TRIAL  = 4                 ; only try to open it (the highest mode)

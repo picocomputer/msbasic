@@ -12,8 +12,6 @@ segment holds, then the image.
 
   link_dialect.py --ld65 LD65 --cfg CFG --out OUT
                   [--map MAP] [--dbg DBG] OBJECT...
-
---top is accepted and ignored: the top is SYS_LOADER.
 """
 
 import argparse
@@ -60,7 +58,6 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--ld65", required=True)
     parser.add_argument("--cfg", required=True)
-    parser.add_argument("--top", help=argparse.SUPPRESS)
     parser.add_argument("--out", required=True)
     parser.add_argument("--map")
     parser.add_argument("--dbg")

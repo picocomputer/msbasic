@@ -8,8 +8,8 @@ COLD_START:
         ; X = the program file's fd for SYS_MODE_LOAD and SYS_MODE_RUN.
         ; First, a reset ends BASIC (header.s reset_exit): the OS
         ; mounts SAVE:, and so the working memory, only when a program
-        ; is launched. Till now a reset ran the boot code at $0200,
-        ; which INBUF and the tables are about to overwrite.
+        ; is launched. Till now the reset vector was here, as the
+        ; loader set it.
         ldy #<reset_exit
         sty $FFFC
         ldy #>reset_exit

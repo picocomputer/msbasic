@@ -271,15 +271,26 @@ dialect_is_running:
 ; ------------------------------------------------------------
 ; dialect_switch — A = why (SYS_MODE_*), for the label dialect_match
 ; found; for SYS_MODE_LOAD and SYS_MODE_RUN, lsav_fd is the file being
-; read. There is no check first: the files are closed (a close that fails
-; is an error, and no switch), then the loader is called. It does not
-; return when the switch works. When the dialect can't be loaded, prints
-; "Unable to load dialect <label>" and returns, with the files closed and
-; lsav_fd still open.
+; read. A trial asks the loader first. When the dialect can't be loaded,
+; prints "Unable to load dialect <label>" and returns, with nothing
+; closed. Otherwise the files are closed (a close that fails is an
+; error, and no switch), then the console and the working memory, and
+; the loader is called; it does not return.
 ; ------------------------------------------------------------
 dialect_switch:
-        pha                             ; the mode, for SYS_LOAD
-        lda     lsav_fd                 ; close_all_files keeps the files
+        pha                             ; the mode
+        lda     #SYS_MODE_TRIAL
+        jsr     dialect_call            ; C=1: it can't be loaded
+        bcc     @go
+        pla                             ; the mode
+        jsr     CRDONZ
+        lda     #dialect_unable-msgs
+        jsr     msg_out
+        lda     dialect_label
+        ldy     dialect_label+1
+        jsr     STROUT
+        jmp     CRDO
+@go:    lda     lsav_fd                 ; close_all_files keeps the files
         pha                             ; while LOAD is reading; here they
         stz     lsav_fd                 ; must go, or the fds are lost
         jsr     close_all_files
@@ -296,27 +307,30 @@ dialect_switch:
         jsr     ria_close
         lda     swap_fd
         jsr     ria_close
-        lda     lsav_fd                 ; the mode is pushed already
+        pla                             ; the mode: no return
+; dialect_call — the loader, mode A, X = lsav_fd, with the label on the
+; XSTACK, its last character first.
+dialect_call:
         pha
-        lda     dialect_label
-        ldx     dialect_label+1
-        jsr     SYS_LOAD
-        ; It could not be loaded.
-        jsr     ria_init_io             ; it forgets lsav_fd, and opens
-                                        ; the working memory again
-        pla                             ; the fd
-        sta     lsav_fd
-        pla                             ; the mode
-        jsr     CRDONZ
-        lda     #dialect_unable-msgs
-        jsr     msg_out
-        lda     dialect_label
-        ldy     dialect_label+1
-        jsr     STROUT
-        jmp     CRDO
+        ldy     #$FF
+:       iny                             ; its end
+        jsr     dialect_getc
+        bne     :-
+:       tya
+        beq     :+
+        dey
+        jsr     dialect_getc
+        sta     RIA_XSTACK
+        bra     :-
+:       pla
+        ldx     lsav_fd
+        jmp     SYS_LOAD
 
-dialect_label:
-        .word   0
+; dialect_getc — A = the label's character Y; Z=1 at its end.
+dialect_getc:
+        lda     $FFFF,y
+        rts
+dialect_label = dialect_getc+1          ; the label's pointer (o6_matched)
 
 ; ------------------------------------------------------------
 ; dialect_save_line — SAVE writes this line before the program.
