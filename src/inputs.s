@@ -49,6 +49,8 @@ INPUTS_FN:
         jsr     fget_req        ; one byte as any file is read (its wait,
         ply                     ; Ctrl-C, the look-ahead, the end), then
         jsr     @byte           ; as many more as there are, in one read
+        cpy     FAC             ; (INPUT$(1,#f) needs no more)
+        beq     @done
         ldx     f_cur
         lda     f_mode,x
         cmp     #FM_RANDOM      ; (a record: from its buffer)
@@ -90,7 +92,7 @@ INPUTS_FN:
         jsr     @byte
 @more:  cpy     FAC
         bne     @next
-        pla
+@done:  pla
         sta     f_cur
         rts
 @byte:  ldx     LASTPT          ; A to its place: the slot's address
