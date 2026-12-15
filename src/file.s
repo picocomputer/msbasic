@@ -1559,10 +1559,8 @@ rb_free:
 ; variables, arrays: string.s dsc_walk), with rb_desc fixing each one up.
 rb_walk:
         lda     #<rb_desc
-        sta     dsc_fn
-        lda     #>rb_desc
-        sta     dsc_fn+1
-        jmp     dsc_walk
+        ldx     #>rb_desc
+        jmp     dsc_each
 
 ; rb_desc — from dsc_walk's CHECK_VARIABLE: the descriptor at INDEX (page
 ; gc_pg) has a length that is not 0; A = its text's page, X its low

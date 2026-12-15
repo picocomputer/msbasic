@@ -880,10 +880,8 @@ tmp_drop_d:
 ; changed, and dsc_walk's.
 sp_rebp:
         lda     #<sp_rebp1
-        sta     dsc_fn
-        lda     #>sp_rebp1
-        sta     dsc_fn+1
-        jmp     dsc_walk
+        ldx     #>sp_rebp1
+        jmp     dsc_each
 sp_rebp1:
         cmp     sp_lo           ; (dsc_fn: A its page, X its low byte)
         bcc     sp_rebp_x

@@ -283,8 +283,12 @@ OCT_FN:
 ; array by its size; a string array's elements 4 apart. INDEX is a
 ; RAM pointer to the descriptors walked, gc_pg its page (0: TEMPST in
 ; zero page; 1: FN entries on the stack: those are read as they are,
-; paging.s pg_vr); a step onto a new page looks it up.
+; paging.s pg_vr); a step onto a new page looks it up. dsc_each: with
+; dsc_fn = A (low), X (high) first.
 ; ----------------------------------------------------------------------------
+dsc_each:
+        sta     dsc_fn
+        stx     dsc_fn+1
 dsc_walk:
         ldy     #$03            ; descriptors 3 apart: the temporaries
         sty     DSCLEN          ; and FN entries come first

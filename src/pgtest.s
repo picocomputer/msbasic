@@ -429,12 +429,10 @@ pgt_ck:
 @npg:   ldx     ck_p
         inx
         jne     @pg
-        lda     #<@desc         ; 4: each descriptor named by its header
-        sta     dsc_fn
-        lda     #>@desc
-        sta     dsc_fn+1
-        stz     ck_bad
-        jsr     dsc_walk
+        stz     ck_bad          ; 4: each descriptor named by its header
+        lda     #<@desc
+        ldx     #>@desc
+        jsr     dsc_each
         lda     ck_bad
         bne     @rts
         ldx     #SP_LOCKS-1     ; 5: the locks
