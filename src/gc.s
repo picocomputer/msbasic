@@ -1184,24 +1184,25 @@ sf_p:           .res 1
 sf_f:           .res 1
 sf_k:           .res 1
 sf_o:           .res 1
-; sp_fix's: the page, from, to, what the low byte gains, the new page.
-fx_p:           .res 1
 .if !DOUBLES                    ; from here, LOWBSS's last 17 bytes (ram.s)
 .segment "LOWBSS"
 .endif
+; sp_fix's: the page, from, to, what the low byte gains, the new page.
+fx_p:           .res 1
 fx_x:           .res 1
 fx_e:           .res 1
 fx_d:           .res 1
-fx_n:           .res 1
-; A code (bp_dl low, bp_h high), a descriptor's page, a byte; tmp_bp's
-; and tmp_drop's.
 .if DOUBLES                     ; from here, its last 13 (cst_b is longer)
 .segment "LOWBSS"
 .endif
+fx_n:           .res 1
+; A code (bp_dl low, bp_h high), a descriptor's page; tmp_bp's and
+; tmp_drop's. bp_t, sp_unlock's header, is bp_dp: never while bp_set
+; runs.
 bp_dl:          .res 1
 bp_h:           .res 1
 bp_dp:          .res 1
-bp_t:           .res 1
+bp_t            = bp_dp
 tb_p:           .res 1
 td_to:          .res 1
 ; sp_merge's: the page that gives and the one that takes, the header's
@@ -1219,8 +1220,8 @@ mg_q:           .res 1
 ; (misc1.s, file.s) and PUTSTR's new one, SWAP's second (var.s).
 fr_dsc:         .res 2
 in_x:           .res 2
+sw_b            = in_x          ; SWAP's (var.s): it compares no strings
 .segment "GAPBSS"               ; (FR2PG's unused entries: ram.s)
 ps_old:         .res 3
 ps_new:         .res 3
 .segment "CODE"
-sw_b:           .res 2
