@@ -165,37 +165,33 @@ goes in (typed or loaded), in GW-BASIC's forms: integers 0 to 32767,
 so a program runs without reading its digits again. `LIST` and `SAVE`
 show them in GW-BASIC's tidy form, in the base they were typed in:
 `&h0ff` lists as `&HFF`, `&17` as `&O17`, `1.50` as `1.5`, `007` as `7`,
-`12%` as `12`. A single or a double lists with the fewest digits that
-read back as the same number (up to 9 for a single, 18 for a double),
-laid out as `PRINT` lays it out. Numbers are read and printed in
-floating point (see below), so now and then no form of up to 9 (18)
-digits reads back as the very same number; then it lists with 9 (18)
-digits, and `SAVE` then `LOAD` can move it by one step in its last
-place. `3.141593` lists as `3.141593`, `3.1415926` (in the
-S builds a single) as `3.1415925`, the single nearest to it, and in the
-D builds `1.234567890123456789` lists as `1.2345678901234568#` and
-`12345678901234567890` as `1.2345678901234568D+19`. A single that looks
-like a whole number gets a `!` so it reads back as a single: `1E2`
-lists as `100!`, `32768` as `32768!`, `1.0` as `1!`; in the D builds so
-does a single of 8 or 9 digits, which would read back as a double
-without it, and since a `!` can't follow an exponent it lists as a
-plain decimal (`3.14159265!` lists as `3.1415927!`). A double gets a `#`
-unless it shows a `D` (`1.5#`, `12345678#`, `1D+16`). Since numbers
-can list longer than they were typed, a line whose listing would pass
-254 characters is refused (see Line length). A number that can't be
-kept in binary stays as it was typed and lists as typed. That is a number the number
-reader would refuse (`1E39` and `&H10000`, "Overflow"; `&O8`, "Syntax
-error"), which gives its error when the line runs, as reading it does
-anywhere; and in the S builds one with a `D` after it (`1D3`, see
-above), or a `#` where GW-BASIC takes it as a double's (no exponent and
-no `!` or `%` before it). That one keeps its digits but lists in
-GW-BASIC's form for the double: no leading zeros, no zeros ending the
-fraction and no point at the end, so `12345678#` and `1000000#` list as
-typed, `0.50#` as `.5#` and `1.#` as `1#`, as GW-BASIC lists them; the
-line is a "Syntax error" when it runs. After
-an exponent a `#` is not part of the number, so `1E6#` lists as
-`1000000!#`, as in GW-BASIC. `DATA`'s items, strings and remarks are kept as typed; dialect 5 keeps the case of `DATA`'s items
-too, as GW-BASIC does (`DATA abc` reads `abc`).
+`12%` as `12`. A single or a double lists with the digits `PRINT` shows,
+7 for a single and 16 for a double, laid out as `PRINT` lays them out:
+`3.141593` lists as `3.141593`, `3.1415926` (in the S builds a single)
+as `3.141593` too, and in the D builds `1.234567890123456789` as
+`1.234567890123457#`. The last digit of a number is not always accurate,
+so now and then `LIST`, or `SAVE` then `LOAD`, changes it by one: `9E9`
+lists as `8.999999E+09`, as `PRINT` shows it. A single over 1.7014115E38
+lists as 1.701412E+38, which is an "Overflow" when it is read again. A
+single that looks like a whole number gets a `!` so it reads back as a
+single: `1E2` lists as `100!`, `32768` as `32768!`, `1.0` as `1!`. A
+double gets a `#` unless it shows a `D` (`1.5#`, `12345678#`, `1D+16`).
+Since numbers can list longer than they were typed, a line whose listing
+would pass 254 characters is refused (see Line length). A number that
+can't be kept in binary stays as it was typed and lists as typed. That
+is a number the number reader would refuse (`1E39` and `&H10000`,
+"Overflow"; `&O8`, "Syntax error"), which gives its error when the line
+runs, as reading it does anywhere; and in the S builds one with a `D`
+after it (`1D3`, see above), or a `#` where GW-BASIC takes it as a
+double's (no exponent and no `!` or `%` before it). That one keeps its
+digits but lists in GW-BASIC's form for the double: no leading zeros, no
+zeros ending the fraction and no point at the end, so `12345678#` and
+`1000000#` list as typed, `0.50#` as `.5#` and `1.#` as `1#`, as
+GW-BASIC lists them; the line is a "Syntax error" when it runs. After an
+exponent a `#` is not part of the number, so `1E6#` lists as
+`1000000!#`, as in GW-BASIC. `DATA`'s items, strings and remarks are
+kept as typed; dialect 5 keeps the case of `DATA`'s items too, as
+GW-BASIC does (`DATA abc` reads `abc`).
 
 In a program line a space ends a name or a number (GW-BASIC's name
 reader takes its letters straight from the text): `NEXT T U` is `NEXT
@@ -337,26 +333,21 @@ two steps (`TAN` is the worst, at about 1.8; `SIN` about 1.4, `COS` and
 circle, so `SIN` is 0, `COS` 1 and `TAN` 0.
 
 A number read anywhere (a program line, `DATA`, `VAL`, `INPUT`, `INPUT
-#`) is worked out in floating point, as the BASICs of the 1970s did:
-its first 20 significant digits make a whole number, which is then
-multiplied or divided by powers of ten that are exact, with 8 bits more
-than the number holds all the way, and rounded once at the end. So it
-is the nearest value it can hold, or now and then one step off in the
-last place, as any result of arithmetic can be: most often for a number
-of more than about 9 digits (17 for a double), a very large or very
-small one, or one lying very near a halfway point (`1E-22` reads one
-step below the nearest single). `16777217` is 16777216 and `16777219`
-is 16777220 (halfway goes to the even one), `3.141593` is the single
-nearest 3141593/1E6. A number may be any length, but digits past the
-20th are dropped: one before the point still counts toward the size
-(`123456789012345678901234567890` is about 1.23E+29), one after it
-changes nothing. A number from half the smallest (2^-129, about
-1.47E-39) up to the smallest (2^-128, about 2.9E-39) is the smallest,
-that being the nearest (`1.5E-39` and `2.9E-39` are 2.938736E-39), and
-one of half the smallest or below is 0, as for a result. A number read
-for an integer variable is rounded once, by the variable's
-own rule: `INPUT A%` with 2.4999999999 is 2 in dialect 5 (not the
-single 2.5's 3), and 1.9999999999 is 1 in dialect 4.
+#`) is worked out in floating point, as the BASICs of the 1970s did: its
+digits, the first 9 or 10 of them (19 or 20 in the D builds), make a
+whole number, which is then multiplied or divided by a power of ten. The
+last bit can be one off, mostly with an exponent past 10 or many digits;
+an ordinary number, such as `.1` or `3.14159`, comes out the nearest
+there is. `16777217` is 16777216 and `16777219` is 16777220 (halfway
+goes to the even one). A number may be any length; a digit past those
+kept still counts toward the size before the point
+(`123456789012345678901234567890` is about 1.23E+29) and changes nothing
+after it. A number from half the smallest (2^-129, about 1.47E-39) up to
+the smallest (2^-128, about 2.9E-39) is the smallest, that being the
+nearest (`1.5E-39` and `2.9E-39` are 2.938736E-39), and one of half the
+smallest or below is 0, as for a result. A number read for an integer
+variable is a single first, so `INPUT A%` with 2.4999999999 is 2.5 and
+then, in dialect 5, 3.
 
 `FOR` and `NEXT` follow the dialect. Dialect 4 works as the Microsoft
 releases before 5.0 did: the variable takes its start value, the body
@@ -559,17 +550,15 @@ space after it (a sign or space before it), also when a comma follows.
 Both dialects print numbers the same way, as GW-BASIC lays them out: a
 single with 7 digits (a double with 16), the next digit rounding the
 last, half up (`1/3` is .3333333 and `1/7` is .1428571, where GW-BASIC
-3.23 prints .3333334 and .1428572). The digits are worked out in
-floating point: the number is scaled by exact powers of ten, with 8
-bits more than it holds, and its digits taken one at a time; a whole
-number up to 65535 is printed from its bits. The last digit can be one
-off where the digits after it lie within a hair of a half: rarely,
-about one number in several thousand. It is a plain decimal when the point comes after at most
-7 digits (`1234567`, then `1.234568E+07`), or before them with at most
-7 places after it in all (`.0000001` and `.0000123`, then `1E-08` and
-`1.234567E-04`); else E form. `STR$` gives the same text. Commas move
-to zones 14 columns wide; past the last zone that fits the line, a comma
-starts a new line.
+3.23 prints .3333334 and .1428572). The number is multiplied or divided
+by a power of ten in floating point, to a whole number, and its digits
+taken from that, so the last one can be one off; a whole number up to
+65535 is printed from its bits. It is a plain decimal when the point
+comes after at most 7 digits (`1234567`, then `1.234568E+07`), or before
+them with at most 7 places after it in all (`.0000001` and `.0000123`,
+then `1E-08` and `1.234567E-04`); else E form. `STR$` gives the same
+text. Commas move to zones 14 columns wide; past the last zone that fits
+the line, a comma starts a new line.
 
 `PRINT` wraps between items, never inside one, in both dialects, as
 GW-BASIC does. Before it prints a string, or a number with the space

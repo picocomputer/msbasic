@@ -134,7 +134,7 @@ RANDOMIZE:
         inx                             ; &H or &O: the error, then ?Redo
         inx                             ; from start, as INPUT's (RESPERR
         stx     input_fin_sp            ; runs RANDOMIZE again); SP as at
-        ldx     #FM_ODD                 ; entry. To be rounded to an integer
+        ldx     #FM_INT                 ; entry. To be rounded to an integer
         jsr     FIN
         stz     input_fin_sp
 .if !DOUBLES

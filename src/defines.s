@@ -89,15 +89,13 @@ RB_FD               := $FF
 FM_VAL              := $80  ; VAL: a tab or line feed before the number
                             ; is a blank too, and a number ended by byte
                             ; 28, 29 or 31 is 0
-FM_ODD              := $40  ; for an integer variable: a single is rounded
-                            ; to odd, so the variable's own rounding then
-                            ; works on what was typed (rounding once)
+FM_INT              := $40  ; for an integer variable: a single
 .if DOUBLES
 FM_DBL              := $10  ; a number with no "!" is a double (VAL, and
                             ; a double variable's READ and INPUT), as
                             ; GW-BASIC's FIN reads them
 FM_SNG              := $08  ; for a single variable: a single, whatever
-                            ; was typed, so it is rounded once
+                            ; was typed
 .else
 FM_DBL              := 0
 FM_SNG              := 0

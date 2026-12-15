@@ -40,7 +40,7 @@ print_dispatch:
         jsr print_fit             ; pinned); a string: no columns after
         jsr strprt_u
         bra @next
-@num:   jsr FOUTV                 ; format number into string buffer
+@num:   jsr FOUT                  ; format number into string buffer
         jsr str_len               ; printed from FOUTBUF itself: no
         jsr str_ram               ; string space (STROUT)
         ; A number always gets a space after it, even when a comma

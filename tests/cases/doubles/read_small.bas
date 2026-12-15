@@ -1,8 +1,6 @@
-REM Short doubles near the bottom of the range read as the nearest
-REM (decision "Numbers in and out by float arithmetic"): FIN divides N
-REM at the top of the range, so no step's quotient, nor that of its
-REM extension byte, comes near the smallest number and loses bits. Each
-REM is printed as its packed bytes, the exponent first (from MKD$).
+REM Short doubles near the bottom of the range: each is the nearest double
+REM or one step off. Each is printed as its packed bytes, the exponent
+REM first (from MKD$).
 10 READ N
 20 FOR I=1 TO N: READ X#: S$=MKD$(X#)
 30 FOR K=LEN(S$) TO 1 STEP -1: PRINT ASC(MID$(S$,K,1));: NEXT: PRINT: NEXT

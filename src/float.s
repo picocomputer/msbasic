@@ -1149,7 +1149,7 @@ RTS17:
 ; (A) = FIRST CHAR, C=0 IF DIGIT.
 ; ----------------------------------------------------------------------------
 ; (X) = THE MODE, FM_* (defines.s): 0 for program text (the cruncher,
-; and a number kept there as typed), FM_VAL for VAL, FM_ODD for an
+; and a number kept there as typed), FM_VAL for VAL, FM_INT for an
 ; integer variable, and in the D builds FM_DBL for a double variable and
 ; VAL, FM_SNG for a single variable. E and e are exponents everywhere; D
 ; and d too in the D builds (decision "D exponents"): VAL, files and
@@ -1160,35 +1160,28 @@ RTS17:
 ; and then 2, never 12, and - 5 is a minus alone, 0, then 5. The number
 ; ends with TXTPTR on the byte after it, not past any spaces; the caller
 ; takes spaces after it as it takes them anywhere (CHRGOT).
-; The number is read whole first: its first MAXDIG significant digits
-; as one integer N (nb, below), and its power of ten E. Digits past them
-; are dropped (decision "Reading numbers: nearest to the last digit, not
-; any length"): one before the point still counts in E, one after it
-; changes nothing. Then N*10^E is worked out in floating point, as
-; 1970s BASICs did (decision "Numbers in and out by float arithmetic"):
-; N, its top bits with 8 more, times or divided by powers of ten that
-; are exact (ten_scale), then rounded once. So a number reads as the
-; nearest, or now and then one step off in the last place. Too big is
-; OVERFLOW; too close to zero is 0 or the smallest number, as for any
-; result (decision 191).
+; The digits are taken as a whole number N, times ten and add, 4 bytes (the
+; D builds 8) in FAC's mantissa, with no size limit on what is typed: once
+; N has no room for one more, 9 or 10 digits (19 or 20), digits are
+; dropped, and one before the point still counts in the power of ten. N is
+; then multiplied or divided by a power of ten (ten_scale) and rounded: the
+; last digit can be off. Too big is OVERFLOW; too close to zero is 0 or the
+; smallest number, as for any result (decision 191).
 ; What it is (fin_type, for the cruncher): bit 7 set for a single (a "."
 ; or an exponent, or a "!" after it); 0 for digits alone, or a "%" after
 ; them; 4 for &H, 3 for &O or &, with the 16 bits in INDEX; and in the D
 ; builds VT_DBL for a double: more than 7 digits, a D exponent, or a "#"
 ; after it, as GW-BASIC 3.23 has them. In the D builds a double is made
 ; (VALTYP VT_DBL) for VT_DBL, and in FM_DBL for anything with no "!";
-; else a single (VALTYP 0), and always a single in FM_ODD and FM_SNG.
+; else a single (VALTYP 0), and always a single in FM_INT and FM_SNG.
 ; ----------------------------------------------------------------------------
-; MAXDIG — the significant digits kept: a double needs 18 to name each
-; one (LIST shows up to 18: numout.s); two more are guard digits. N, 20 digits, fits nb's 9 bytes.
-MAXDIG          = 20
 FIN:
         stx     fin_mode
 .if DIALECT = 5
         ; As GW-BASIC's FIN: a number too big prints "Overflow" once
         ; (ovf_mode 1), or with ON ERROR set is error 6. ldy/sty keep A
         ; and C (FLAGS: FIN0 reads C, "C=0 if digit", from the caller's
-        ; CHRGET); N and Z are not read (FIN0's ldy #0 sets them).
+        ; CHRGET); N and Z are not read (FIN0's ldx sets them).
         ldy     #$01
         sty     ovf_mode
         jsr     FIN0
@@ -1196,15 +1189,19 @@ FIN:
         rts
 FIN0:
 .endif
-        ldy     #$00            ; (A and C kept for fin_skip)
-        ldx     #o1_fin0_end-fin_type-1
-:       stz     fin_type,x      ; fin_type to fin_e (ram.s, in a row)
-        dex
-        bpl     :-
-        sty     INDX            ; digits after the point
-        sty     LOWTR           ; bit 7 a point (bit 6 a second one),
-        sty     EXPSGN          ; bit 1 a D, bit 0 an exponent
-        sty     SERLEN          ; $FF: a minus
+        ; (A and C kept for fin_skip)
+        ldx     #SERLEN-INDX    ; INDX: the power of ten the digits give;
+:       stz     INDX,x          ; LOWTR: bit 7 a point (bit 6 a second
+        dex                     ; one), bit 1 a D, bit 0 an exponent;
+        bpl     :-              ; EXPSGN; FAC to FACSIGN: N; SERLEN: $FF
+        stz     fin_type        ; a minus (ram.s: in a row)
+        stz     fin_dbl
+        stz     fin_e
+.if DOUBLES
+        stz     fin_nd
+.endif
+        ldx     #BYTES_VAL      ; N has no bytes yet
+        stx     fin_l
         jsr     fin_skip        ; VAL: a tab or line feed before it
         jcc     FIN9            ; a digit (no hop: the usual way)
         cmp     #'&'
@@ -1341,9 +1338,9 @@ FIN7:
 @done:
 .if DOUBLES
         ldx     #0              ; fin_dbl: VT_DBL to make a double; for
-        lda     #FM_ODD|FM_SNG  ; an integer or single variable a single
-        bit     fin_mode        ; whatever was typed, so the number is
-        bne     @prec           ; rounded once
+        lda     #FM_INT|FM_SNG  ; an integer or single variable a single
+        bit     fin_mode        ; whatever was typed
+        bne     @prec
         ldx     #VT_DBL
         lda     fin_type
         cmp     #VT_DBL
@@ -1360,155 +1357,135 @@ FIN7:
 @zero:  jmp     ZERO_FAC
 
 ; ----------------------------------------------------------------------------
-; A DIGIT: INTO N, AFTER ANY BEFORE IT
+; A DIGIT: N = N*10 + IT
+; N is FAC+1 to FAC+BYTES_VAL (FACSIGN is its lowest byte), the highest
+; byte first; its bytes in use are those past fin_l. Once the top byte is
+; 25 or more there may be no room for another digit.
 ; ----------------------------------------------------------------------------
 FIN9:
         sbc     #'0'-1          ; C=0 for a digit: A = its value
-        ldx     fin_nd
-        bne     @sig
-        cmp     #0
-        beq     @scale          ; a 0 before the first digit: the scale
-@sig:   cpx     #MAXDIG
+        ldx     FAC+1
+        cpx     #25
         bcs     @drop
-        ldx     #0              ; N = N*10 + the digit (nb_l 0 at
-        jsr     nb_x10          ; first)
-@count: inc     fin_nd
-@scale: bit     LOWTR
+        sta     ts_c
+        ldx     #BYTES_VAL
+@byte:  cpx     fin_l
+        beq     @end
+        lda     FAC,x           ; b*10 + c, ts_h:A: (b*4 + b)*2 + c.
+        sta     ts_t            ; Each rol ts_h leaves C=0 (ts_h is 9
+        stz     ts_h            ; at most), so no clc is needed
+        asl     a
+        rol     ts_h
+        asl     a
+        rol     ts_h
+        adc     ts_t
+        bcc     :+
+        inc     ts_h
+:       asl     a
+        rol     ts_h
+        adc     ts_c
+        sta     FAC,x
+        lda     ts_h
+        adc     #0
+        sta     ts_c
+        dex
+        bra     @byte
+@end:   lda     ts_c            ; what carries out: a new top byte
+        beq     :+
+        sta     FAC,x
+        dec     fin_l
+:
+.if DOUBLES
+        lda     fin_l           ; the digits from the first that is not 0
+        cmp     #BYTES_VAL      ; (more than 7: a double)
+        beq     :+
+        inc     fin_nd
+:
+.endif
+        bit     LOWTR
         bpl     @next
-        inc     INDX            ; one more after the point
+        dec     INDX            ; one more after the point
 @next:  jmp     FIN1
-@drop:  bit     LOWTR           ; past MAXDIG: after the point nothing,
-        bmi     @next           ; before it the scale
-        inc     fin_drop
+@drop:  bit     LOWTR           ; no room: after the point nothing,
+        bmi     @next           ; before it ten times as much
+        inc     INDX
         bra     @next
 
 ; ----------------------------------------------------------------------------
-; ACCUMULATE DIGIT OF EXPONENT: fin_e = fin_e*10 + the digit, held once
-; it is 768 or more: no count of digits typed (under 256) can then
-; bring the number into range, so it is 0 or too big.
+; A DIGIT OF THE EXPONENT: fin_e = fin_e*10 + IT, held at 100 (0, or too
+; big)
 ; ----------------------------------------------------------------------------
 GETEXP:
         sbc     #'0'-1          ; C=0 for a digit: A = its value
-        ldx     fin_e+1
-        cpx     #>1000
-        bcs     @held
-        ldx     #fin_e
-        jsr     o4_x10          ; (misc1.s: under 768, so never refused)
-@held:  jmp     FIN4
+        sta     ts_c
+        lda     fin_e
+        cmp     #10
+        bcs     @big
+        asl     a
+        asl     a
+        adc     fin_e
+        asl     a
+        adc     ts_c
+        .byte   $2C             ; BIT abs: skips the lda #100
+@big:   lda     #100
+        sta     fin_e
+        jmp     FIN4
 
 ; ----------------------------------------------------------------------------
-; fin_cvt — FAC = N*10^E, N in nb, E = +-fin_e - INDX + fin_drop, as
-; fin_dbl: a double (VT_DBL) or a single; FM_ODD rounds a single to odd.
-; The sign is SERLEN's. With t = E plus N's digits, N*10^E lies from
-; 10^(t-1) to 10^t: under -39 it is 0, over 40 too big, whatever N is
-; (a number lies from about 2.9E-39 to 1.7E38); so E is -59 to 39.
+; fin_cvt — FAC = N*10^E, E = +-fin_e + INDX, the sign SERLEN's, as
+; fin_dbl: a double (VT_DBL) or a single. E fits a byte: only a number typed
+; with over a hundred zeros could pass it.
 ; ----------------------------------------------------------------------------
 fin_cvt:
-        lda     fin_nd
-        beq     @to_zero        ; no digit that is not 0
-        lda     fin_e+1         ; E, 16 bits, back in fin_e
-        ldy     fin_e
-        bit     EXPSGN
-        bpl     :+
-        jsr     o3_neg          ; (a minus; eval.s)
-:       tax
-        tya
-        sec
-        sbc     INDX
-        bcs     :+
-        dex
-:       clc
-        adc     fin_drop
-        bcc     :+
-        inx
-:       sta     fin_e
-        clc                     ; N*10^E lies from 10^(t-1) to 10^t,
-        adc     fin_nd          ; t = E + N's digits: under 10^-39
-        tay                     ; when t < -39 (0), 10^39 or more when
-        txa                     ; t > 40 (too big)
-        adc     #0
-        bmi     @tneg
-        bne     @ovf
-        cpy     #41
-        bcc     @tok
-        bra     @ovf
-@tneg:  inc     a
-        bne     @to_zero
-        cpy     #<-39
-        bcs     @tok
-@to_zero:
-        jsr     ZERO_FAC        ; (a 0's mantissa is never read: o1_pack
-        bra     fin_typ         ; stores 0s, as after any arithmetic)
-@tok:
-.if DOUBLES
-        lda     fin_dbl         ; the precision it is made in
-        sta     VALTYP
-.endif
-        jsr     nb_fac          ; FAC = N, then N*10^E
-        lda     fin_e
-        bpl     @up
-        lda     FAC             ; E < 0: N is moved to the top of the
-        eor     #$FF            ; range (exponent $FF) and divided
-        sta     fin_e+1         ; there, so that no step's quotient,
-        lda     #$FF            ; nor its extension byte's (ten_scale),
-        sta     FAC             ; comes near the smallest number, which
-        lda     fin_e           ; would lose bits; the move is taken
-        jsr     ten_scale       ; off at the end (fin_e+1)
-        lda     FAC
-        sec
-        sbc     fin_e+1
-        sta     FAC
-        beq     @min            ; 2^-129 up to 2^-128
-        bcs     @sign
-        bra     @to_zero        ; under 2^-129
-@min:   jsr     ts_size         ; the smallest number, or 0 for 2^-129
-        ldx     ts_mb           ; itself (fac_min, as for any result:
-        jsr     fac_min         ; decision 191)
-        bra     @sign
-@up:    jsr     ten_scale
-@sign:  lda     FAC
-        beq     fin_typ         ; 0
+        lda     FACSIGN         ; N's lowest byte
+        sta     FACEXTENSION
+        stz     fp_sticky
         lda     SERLEN
         sta     FACSIGN
+        lda     #$80+8*BYTES_VAL
+        sta     FAC
 .if DOUBLES
-        bit     fin_dbl
-        bvc     :+
-        jsr     dround
-        bra     fin_typ
-:
-.endif
-        lda     #FM_ODD
-        bit     fin_mode
-        bne     @odd
-        jsr     ROUND_FAC
-        bra     fin_typ
-@odd:
-.if DOUBLES
-        jsr     o1_odd          ; rounded to odd (double.s)
-.else
-        lda     FACEXTENSION    ; rounded to odd: anything below sets
-        ora     fp_sticky       ; the last bit
-        beq     :+
-        lda     #$01
-        tsb     FAC_LAST
-:       stz     FACEXTENSION
-        stz     fp_sticky
-.endif
-        bra     fin_typ
-@ovf:   lda     SERLEN
-        sta     FACSIGN
-        jsr     OVERFLOW        ; dialect 5: the largest number, on
-fin_typ:                        ; VALTYP: what it was made
-.if DOUBLES
+        lda     #DMB
+        jsr     o1_len
+        jsr     dnorm
         lda     fin_dbl
         sta     VALTYP
-        jeq     o1_zlo          ; a single: no double's bytes (double.s;
-.endif                          ; A and the flags kept)
+        bne     :+
+        jsr     dbl_low         ; a single: the rest below it
+:
+.else
+        jsr     NORMALIZE_FAC2
+.endif
+        lda     fin_e
+        bit     EXPSGN
+        bpl     :+
+        eor     #$FF
+        inc     a
+:       clc
+        adc     INDX            ; E
+        bpl     @up
+@down:  cmp     #<-38           ; 10^38 is the most that is a number: the
+        bcs     @go             ; rest of a smaller one after it
+        adc     #38
+        pha
+        lda     #<-38
+        jsr     ten_scale
+        pla
+        bra     @down
+@up:    cmp     #39             ; 10^39 is too big for any N but 0
+        bcc     @go
+        lda     #39
+@go:    jsr     ten_scale
+        jsr     g_round
+.if DOUBLES
+        bit     VALTYP          ; a single: no double's bytes (an
+        jvc     o1_zlo          ; Overflow's largest number has them)
+.endif
         rts
 
 ; ----------------------------------------------------------------------------
 ; var_fin — FIN for a variable of type VALTYP+1, in its mode (X):
-; FM_ODD for an integer, FM_DBL for a double, else FM_SNG. Entered with A
+; FM_INT for an integer, FM_DBL for a double, else FM_SNG. Entered with A
 ; and C as CHRGET left them (C=0: a digit), which reach FIN unchanged.
 ; INPUT and READ (input.s), INPUT # (file.s).
 ; ----------------------------------------------------------------------------
@@ -1516,7 +1493,7 @@ var_fin:
         php                     ; FLAG: the caller's CHRGET flags, for FIN
         pha
         lda     VALTYP+1
-        ldx     #FM_ODD
+        ldx     #FM_INT
         cmp     #$80
         bcs     @go
         ldx     #FM_SNG
@@ -1530,311 +1507,65 @@ var_fin:
         jmp     FIN
 
 ; ----------------------------------------------------------------------------
-; NUMBERS IN AND OUT BY FLOAT ARITHMETIC (decision "Numbers in and out by
-; float arithmetic"): FIN's N*10^E and numout.s's digits. A number is
-; scaled by a power of ten in the precision VALTYP says (the g_
-; primitives, mathfn.s), unrounded, so FAC keeps FACEXTENSION's 8 bits
-; more; each power is one that is exact (ten_pow), so each step loses
-; only what falls below those 8 bits.
+; ten_scale — FAC = FAC*10^A, not rounded, by the maths functions'
+; arithmetic (mathfn.s) in VALTYP's precision; A from -38 to 63. FIN's
+; numbers and numout.s's digits. Up: times 10, 100, 1E4, ... 1E32, as A's
+; bits say (KS_TEN); down: divided by 10^-A, made the same way.
 ; ----------------------------------------------------------------------------
-; nb's bytes: FIN's N, 20 digits, is under 2^67, and ten_pow's 10^24 (a
-; double's) under 2^80; a double's digits need the whole byte, the 7
-; mantissa bytes, FACEXTENSION and one more.
-.if DOUBLES
-NB              = 10
-TS_MB           = DMB
-.else
-NB              = 9
-TS_MB           = MANTISSA_BYTES
-.endif
-; ten_scale — FAC (not 0, positive, FACEXTENSION part of it) = FAC*10^A,
-; A from -128 to 127, not rounded. 10^k at a time, k up to 10 for a
-; single and 24 for a double, the most for which 10^k is exact (5^10
-; fits 24 bits, 5^24 fits 56), the odd step first: FAC times it, or
-; divided by it. A division takes FAC's mantissa alone as its dividend,
-; so FACEXTENSION is divided on its own and the two added (a step of
-; FIN's 20 digits, or of a number already divided once, needs it). The
-; result is FAC: an overflow on the way is OVERFLOW's, as for any
-; arithmetic (dialect 5 goes on with the largest number); too close to
-; zero is 0. fp_sticky is left not 0 when any step (or fp_sticky on
-; entry) cut anything off.
 ten_scale:
-        sta     ts_n
-        jsr     ts_size
-        stz     SGNCPR          ; every number here is positive
-        lda     fp_sticky
-        sta     ts_x
-@step:  lda     ts_n
-        beq     @rts
-        bpl     :+
+        tax
+        bpl     ten_up
+        pha
+        ldx     #ts_v-o2_base
+        jsr     o2_st
+        lda     #1
+        jsr     g_float
+        pla
         eor     #$FF
         inc     a
-:       ldx     #10             ; k = |n|, 10 at most (a double's 24)
-.if DOUBLES
-        ldy     ts_mb
-        cpy     #DMB
-        bne     :+
-        ldx     #24
-:
-.endif
-        stx     ts_k            ; k = |n| less the most whole steps:
-:       cmp     ts_k            ; the odd step first
-        beq     :+
+        jsr     ten_up
+        jsr     g_round
+        ldx     #ts_v-o2_base
+        jmp     o2_ldiv
+ten_up: sta     ts_n
+        ldx     #KS_TEN-KS
+@bit:   lsr     ts_n
         bcc     :+
-        sbc     ts_k
-        bra     :-
-:       sta     ts_k
-        ldx     #ts_v-ts_u      ; V, FAC as it is
-        jsr     ts_put
-        jsr     ten_pow         ; 10^k, kept as P
-        ldx     #ts_p-ts_u
-        jsr     ts_put
+        phx
+        jsr     g_mulk
+        plx
+:       inx                     ; the next constant
+        inx
+        inx
+        inx
         lda     ts_n
-        bmi     @div
-        sec                     ; V*10^k: FAC = V (its FACEXTENSION
-        sbc     ts_k            ; the multiplier's lowest byte), ARG
-        sta     ts_n            ; = P
-        ldx     #ts_p-ts_u
-        ldy     #ARG
-        jsr     ts_get
-        ldx     #ts_v-ts_u
-        ldy     #FAC
-        jsr     ts_get
-        jsr     g_mul
-        jsr     @cut
-        bra     @step
-@rts:   lda     ts_x
-        sta     fp_sticky
+        bne     @bit
         rts
-@cut:   lda     fp_sticky       ; ts_x: anything cut off on the way
-        tsb     ts_x
-        rts
-@div:   clc                     ; V/10^k
-        adc     ts_k
-        sta     ts_n
-        stz     ts_lo
-        ldx     ts_mb           ; V's extension byte, a number of its
-        lda     ts_v+1,x        ; own: its exponent 8*mb less, made
-        beq     @hi             ; normal; none when that is under 1
-        sta     ARG+1
-        txa
-        asl     a
-        asl     a
-        asl     a
-        eor     #$FF
-        sec
-        adc     ts_v
-        bcc     @hi
-        beq     @hi
-        tax
-:       bit     ARG+1
-        bmi     :+
-        asl     ARG+1
-        dex
-        bne     :-
-        bra     @hi
-:       stx     ARG
-        ldx     ts_mb
-:       stz     ARG,x
-        dex
-        cpx     #1
-        bne     :-
-        stz     ARGSIGN
-        ldx     #ts_p-ts_u      ; its quotient, kept as Q
-        ldy     #FAC
-        jsr     ts_get
-        jsr     g_div
-        jsr     @cut
-        ldx     #ts_q-ts_u
-        jsr     ts_put
-        dec     ts_lo
-@hi:    ldx     #ts_v-ts_u      ; the mantissa's quotient, plus Q
-        ldy     #ARG
-        jsr     ts_get
-        ldx     #ts_p-ts_u
-        ldy     #FAC
-        jsr     ts_get
-        jsr     g_div
-        jsr     @cut
-        bit     ts_lo
-        bpl     @to_step
-        ldx     #ts_q-ts_u
-        ldy     #ARG
-        jsr     ts_get
-        jsr     g_add
-        jsr     @cut
-@to_step:
-        jmp     @step
-
-; ten_pow — FAC = 10^ts_k (1 to 24), exactly: made in nb as a whole
-; number, 1 times 10 ts_k times (under 2^80), then nb_fac. ts_k kept.
-ten_pow:
-        lda     #1
-        sta     nb
-        sta     nb_l
-        ldy     ts_k
-:       ldx     #0
-        txa
-        jsr     nb_x10          ; (Y kept)
-        dey
-        bne     :-
-        ; falls into nb_fac
-
-; nb_fac — FAC = N, nb's nb_l bytes (not 0, its top byte not 0), in
-; VALTYP's precision, not rounded: its top bits the mantissa, the next 8
-; FACEXTENSION, whether any below is not 0 fp_sticky; FACSIGN 0. nb is
-; shifted up until its top bit is 1.
-nb_fac: jsr     ts_size
-        lda     nb_l            ; N's exponent, nb's top bit its first
-        asl     a
-        asl     a
-        asl     a
-        adc     #$80            ; (C=0: nb_l is 9 at most)
-        sta     FAC
-@shl:   ldx     nb_l
-        lda     nb-1,x
-        bmi     @put
-        dec     FAC
-        ldx     #0
-        ldy     nb_l
-        clc
-:       rol     nb,x
-        inx
-        dey
-        bne     :-
-        bra     @shl
-@put:   ldx     nb_l            ; the top byte first; 0s below nb
-        ldy     #0
-:       jsr     @next
-        sta     FAC+1,y
-        iny
-        cpy     ts_mb
-        bne     :-
-        jsr     @next
-        sta     FACEXTENSION
-        lda     #0
-:       dex
-        bmi     :+
-        ora     nb,x
-        bra     :-
-:       sta     fp_sticky
-        stz     FACSIGN
-        rts
-@next:  lda     #0              ; A = nb's byte X-1, X one less
-        dex
-        bmi     :+
-        lda     nb,x
-:       rts
-
-; ts_size — ts_mb = the mantissa bytes of VALTYP's precision: a single's
-; 3, a double's 7.
-ts_size:
-.if DOUBLES
-        jsr     o2_sz
-.else
-        lda     #MANTISSA_BYTES
-.endif
-        sta     ts_mb
-        rts
-
-; ts_put — FAC (its exponent and ts_mb mantissa bytes) and FACEXTENSION
-; at ts_u+X on.
-ts_put: ldy     #0
-:       lda     FAC,y
-        sta     ts_u,x
-        inx
-        iny
-        cpy     ts_mb
-        bcc     :-
-        beq     :-
-        lda     FACEXTENSION
-        sta     ts_u,x
-        rts
-
-; ts_get — ARG (Y = ARG) or FAC (Y = FAC, and FACEXTENSION) = ts_put's
-; number at ts_u+X, sign 0.
-ts_get: phy
-        lda     #0
-        sta     a:BYTES_VAL,y   ; (FACSIGN or ARGSIGN)
-        lda     ts_mb
-        sta     ts_c
-:       lda     ts_u,x
-        sta     a:0,y
-        inx
-        iny
-        dec     ts_c
-        bpl     :-
-        ply
-        cpy     #FAC
-        bne     :+
-        lda     ts_u,x
-        sta     FACEXTENSION
-:       rts
-
-; nb_x10 — nb's bytes X to nb_l-1 (low byte first) = them*10 + A (A
-; < 10); what carries out of the top is a new top byte (nb_l one more).
-; Y kept. FIN's N, ten_pow's power; numout.s's digits (whose top byte
-; takes each digit, so nothing carries out).
-nb_x10: sta     ts_c
-@byte:  cpx     nb_l
-        beq     @end
-        lda     nb,x            ; b*10 + c, ts_h:A: (b*4 + b)*2 + c.
-        sta     ts_t            ; Each rol ts_h leaves C=0 (ts_h is 9
-        stz     ts_h            ; at most), so no clc is needed
-        asl     a
-        rol     ts_h
-        asl     a
-        rol     ts_h
-        adc     ts_t
-        bcc     :+
-        inc     ts_h
-:       asl     a
-        rol     ts_h
-        adc     ts_c
-        sta     nb,x
-        lda     ts_h
-        adc     #0
-        sta     ts_c
-        inx
-        bra     @byte
-@end:   lda     ts_c
-        beq     :+
-        sta     nb,x            ; (X = nb_l)
-        inc     nb_l
-:       rts
 
 fin_mode:
         .byte   0
 
-; fin_type to fin_e, and ts_n to ts_t, are in zero page (ram.s).
-;
 ; num_u, the number union, plain RAM here in the code. From its start:
-; - the conversions' (above): nb, FIN's N and numout's digits being
-;   made, NB bytes, and ten_scale's Q over it; then ten_scale's V and P;
-;   each of V, P and Q an exponent, a mantissa and its extension byte
-;   (TS_MB+2). TS_END in all. While FIN reads a number, and while no_digits works out a
-;   number's digits (FOUT, PRINT USING's digits, LIST's num_list).
+; - ten_scale's number, ts_v, to TS_END: while FIN reads a number and
+;   while no_digits works out a number's digits.
 ; - the maths functions' numbers, g_sv to M_B (mathfn.s, MATH_LEN), while
 ;   SQR, LOG, EXP, ^, SIN, COS, TAN or ATN runs.
 ; - PRINT USING's number, pu_sign to pu_buf (using.s), TS_END to
 ;   PU_END, while pu_number lays out one value (and pu_k between two,
 ;   across no FRMEVL).
-; - numout's own numbers (numout.s): LIST's, no_try to no_t, from
-;   TS_END, over PRINT USING's; the digits, dfo_d and no_r, PU_END to
-;   NO_END; while FOUT, num_list or pu_number makes a number's text.
+; - a number's digits, dfo_d (numout.s), PU_END to NO_END; while FOUT,
+;   num_list or pu_number makes its text.
 ; Why they never meet: a maths function reads and prints no number, and
 ; FIN and FOUT run no maths function. PRINT USING's number runs FOUT and
-; no_digits but no FIN and no maths function. LIST's num_list (no_check)
-; reads its text back with FIN while numout's own are live: FIN's are
-; all below TS_END. The places are asserted (here, using.s, numout.s).
+; no_digits but no FIN and no maths function. The places are asserted
+; (here, using.s, numout.s).
 ; An error part-way (Overflow in dialect 5 prints its words and goes
 ; on: fp_report prints no number) abandons whatever was using the union.
 ;
-; numout's digits (dfo_d and no_r) are also the cruncher's number
-; (program.s crunch_num: cn_end, cn_code, cn_tmp, cn_val), from FIN's
-; return until the number's bytes are in KBUF. The cruncher runs no
-; FOUT; LIST's numbers (kbuf_fits's list_len) come after the line is
-; crunched.
+; From dfo_d on it is also the cruncher's number (program.s crunch_num:
+; cn_end, cn_code, cn_tmp, cn_val), from FIN's return until the number's
+; bytes are in KBUF. The cruncher runs no FOUT; LIST's numbers
+; (kbuf_fits's list_len) come after the line is crunched.
 ;
 ; NUM_U_LEN is the most any of them reaches, written out here because
 ; .res needs it before the later files say it; the assert below keeps it
@@ -1845,15 +1576,8 @@ NUM_U_LEN       = 113
 NUM_U_LEN       = 88
 .endif
 num_u:          .res    NUM_U_LEN
-ts_u            = num_u
-nb              = ts_u
-ts_v            = nb+NB         ; V, the number being scaled
-ts_p            = ts_v+TS_MB+2  ; P, the power of ten
-ts_q            = nb            ; Q, the extension byte's quotient (nb
-                                ; is not in use while ten_scale runs)
-TS_END          = ts_p+TS_MB+2-num_u
-.assert NB >= TS_MB+2, error, "ts_q: Q over nb"
-.assert NB >= 9, error, "nb: N, 20 digits, needs 9 bytes"
+ts_v            = num_u         ; ten_scale's number, packed
+TS_END          = BYTES_VAL
 .assert NUM_U_LEN = .max(.max(TS_END, MATH_LEN), .max(PU_END, NO_END)), error, "num_u: set NUM_U_LEN to the most its users reach"
 .assert pu_sign >= num_u + TS_END, error, "num_u: PRINT USING's number over the conversions'"
 

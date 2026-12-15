@@ -156,12 +156,10 @@ HIGHTR:        .res 2           ; and source top (text.s)
 TEMP2:         .res 1
 TOKBASE_TOKEN = TEMP2
 LSTATE       = TEMP2
-; INDX, EXPSGN: FIN's digits after the point and its exponent's sign
-; (the exponent is fin_e, below); INDX is also array.s's dimension
-; counter. LOWTR, a pointer
-; (FNDLIN, LIST, mv_up, array.s), is LOWTRX and EXPSGN: FIN writes
-; EXPSGN, which is LOWTR's high byte, so whoever holds LOWTR across FIN
-; saves it (numout.s's LIST pushes LOWTRX and LOWTRX+1).
+; INDX, EXPSGN: FIN's power of ten and its exponent's sign (the exponent
+; is fin_e, below). FIN0 clears INDX to SERLEN in one loop, so nobody
+; holds LOWTR, a pointer (FNDLIN, LIST, mv_up, array.s: LOWTRX and
+; EXPSGN), or FAC across FIN. INDX is also array.s's dimension counter.
 INDX:          .res 1
 LOWTR:
 LOWTRX:        .res 1
@@ -268,36 +266,27 @@ ovf_mode:      .res 1   ; overflow messages: 0 print every one; 1 print
 ; family at a time; their comments are where they were.
 ; ----------------------------------------------------------------------------
 
-; FIN's (float.s), IN THIS ORDER from fin_type to fin_e: FIN0 clears
-; fin_type..o1_fin0_end-1 in one loop. ts_n to ts_t are the conversions'
-; (float.s ten_scale, nb_x10, nb_fac): FIN's, and numout.s's while it
-; makes a number's digits (FOUT runs no FIN, and LIST's read-back FIN
-; runs after the digits are made). nb, N's digits, is num_u (float.s).
+; FIN's (float.s)
 fin_type:       .res    1
 fin_dbl:        .res    1       ; VT_DBL: make a double
-fin_nd:         .res    1       ; N's digits, from the first that is not 0
-fin_drop:       .res    1       ; digits past MAXDIG before the point
-fin_e:          .res    2       ; the exponent typed, then E (fin_cvt)
-nb_l:           .res    1       ; nb's bytes in use (N's; numout's NB)
-o1_fin0_end:
-ts_n:           .res    1       ; ten_scale: the power of ten left
-ts_k:           .res    1       ; the power this step
-ts_j:           .res    1       ; no_scale: nb's bytes the digits use
-ts_c:           .res    1       ; a count; nb_x10's carry
-ts_mb:          .res    1       ; the mantissa bytes: 3, or a double's 7
-ts_lo:          .res    1       ; bit 7: the extension byte was divided
-ts_x:           .res    1       ; not 0: a step cut something off
+.if DOUBLES
+fin_nd:         .res    1       ; the digits, from the first that is not 0
+.endif
+fin_e:          .res    1       ; the exponent typed
+fin_l:          .res    1       ; N's bytes in use come after FAC+fin_l
+; The conversions' (float.s FIN and ten_scale; numout.s)
+ts_n:           .res    1       ; the power of ten left; a count
+ts_c:           .res    1       ; a carry; a count
 ts_h:           .res    1
 ts_t:           .res    1
 
-; numout.s's (the rest of its numbers are in num_u, float.s).
-no_type:        .res    1       ; VT_DBL: the number is a double
-no_mb:          .res    1       ; its mantissa bytes: 3, or a double's 7
-no_n:           .res    1       ; no_r's digits, less the 0s at the end
-no_rk:          .res    1       ; no_r is .ddd*10^no_rk
+; numout.s's (the digits are in num_u, float.s)
+no_pd:          .res    1       ; PRINT's digits: 7, or a double's 16
+no_w:           .res    1       ; the digits made: 3 more
+no_n:           .res    1       ; dfo_d's digits, less the 0s at the end
+dfo_k:          .res    1       ; the number is .ddd*10^dfo_k
 no_form:        .res    1       ; what num_text wrote (bit 7 E, bit 6 .)
 dfo_y:          .res    1       ; FOUTBUF's last
-; (no_lst, no_pd, no_want, dfo_x and dfo_k: LOWBSS)
 
 ; The paging's and the walks' busiest (from LOWBSS: ram.s's cold
 ; variables, gc.s's bp_dl), by use count. Set before they are read.
@@ -664,12 +653,6 @@ RBTAB:          .res 1  ; the record buffers' first page
 rg_what:        .res 1  ; what moves with the arrays (rg_mv)
 .assert ARYLAST = ARYTAB+2 && ARYPG = ARYTAB+5 && ARYEND = ARYTAB+7 && RBTAB = ARYTAB+9, error, "rg_mv: ARYTAB to RBTAB out of order"
 var_made:       .res 1  ; bit 7: PTRGET made a simple variable (SWAP)
-; numout.s's colder ones (the rest are in zero page)
-no_lst:         .res 1  ; bit 7: LIST's digits
-no_pd:          .res 1  ; PRINT's digits: 7, or 16
-no_want:        .res 1  ; the digits worked out: PRINT's or LIST's, and one more
-dfo_x:          .res 1  ; nb's lowest byte the digits are made in
-dfo_k:          .res 1  ; the number is .ddd*10^dfo_k
 tty_width:      .res 1  ; the terminal's width (init.s)
 getln_vec:      .res 2  ; GETLN indirection; CHRIN by default, swapped by LOAD
 el_pg:          .res 1  ; ent_link's entry's page
@@ -761,18 +744,17 @@ OLDLIN:         .res 2  ; CONT's line and text
 OLDTEXT:        .res 2
 pw_sp:          .res 1  ; X^Y: the SP OVERFLOW unwinds to (pw_arm, an
                         ; overflow part-way is not the answer); 0 = not armed
+f_save:         .res 4  ; file.s: a file position kept
+rnd_cnt:        .res 1  ; GET/PUT: bytes moved so far (file.s)
 .segment "BUFFERS"
 buf_clr:
 bnc_w:          .res 1  ; ln_ram's line: bit 7 to be written, bit 0 a copy
 bnc_fr:         .res 1  ; the frame ln_ram borrowed for a copy; 0: none
 fs_fr:          .res 3  ; the frames FILES, KILL and NAME borrowed (file.s);
                         ; 0: none
-txt_raw:        .res 1  ; bit 7: TXTPTR is plain RAM (text.s chr_page)
-f_save:         .res 4  ; file.s: a file position kept
-rnd_cnt:        .res 1  ; GET/PUT: bytes moved so far (file.s)
 list_cnt:       .res 2  ; list_len's count (program.s)
-crunch_sp:      .res 1  ; the stack while FIN reads for crunch_num or
-                        ; num_list; 0: not (program.s)
+crunch_sp:      .res 1  ; the stack while FIN reads for crunch_num;
+                        ; 0: not (program.s)
 dot:            .res 2  ; the current line, "." (typed.s)
 offer_len:      .res 1  ; the text at INBUF to offer (typed.s)
 timer_base:     .res 16 ; TIMER(x)'s four clocks at RUN (timer.s)

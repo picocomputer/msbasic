@@ -263,8 +263,7 @@ inp_check:
         bne     @redo                   ; PC-BASIC's INPUT
 :       bit     @kind                   ; an integer out of range: the
         bvc     @ok                     ; same, before anything is assigned
-        .assert FM_ODD = $40, error, "inp_check: bit tests FM_ODD as V"
-        jsr     ROUND_FAC
+        .assert FM_INT = $40, error, "inp_check: bit tests FM_INT as V"
         jsr     FITINT
         jcs     OVERFLOW
 @ok:    stz     input_fin_sp
@@ -292,7 +291,7 @@ inp_check:
         jmp     RESPERR
 @syn:   jmp     SYNERR
 @kind:  .byte   0
-inp_fm: .byte   FM_SNG, FM_DBL, FM_ODD, $FF     ; by name_scan's type
+inp_fm: .byte   FM_SNG, FM_DBL, FM_INT, $FF     ; by name_scan's type
 
 ; ----------------------------------------------------------------------------
 ; "READ" STATEMENT

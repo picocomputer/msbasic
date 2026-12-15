@@ -1386,8 +1386,7 @@ cn_dbl:
 ; OCTCON; in the D builds a double as GW-BASIC 3.23 has one (more than 7
 ; digits, a D exponent or a "#": DBLCON); anything else a single
 ; (SNGCON). Returns X past it and Y past what went in. Every number FIN
-; reads goes in binary: LIST shows it with all the digits it needs
-; (decision "LIST shows all the digits"). It stays as typed
+; reads goes in binary: LIST shows it with PRINT's digits. It stays as typed
 ; (crunch_typed) only when FIN can't read it (1E39 and &H10000 Overflow,
 ; &O8 Syntax error: FIN's error, through ERROR or OVERFLOW, comes back
 ; here by crunch_unwind, with nothing printed and ERR as it was), and in
@@ -1398,10 +1397,6 @@ crunch_num:
         phy
         phx
         jsr     inbuf_set               ; TXTPTR at the number
-        lda     #<cn_fail
-        sta     crunch_to
-        lda     #>cn_fail
-        sta     crunch_to+1
         tsx
         stx     crunch_sp               ; FIN's error comes back to cn_fail
         jsr     CHRGOT                  ; (not a space)
@@ -1484,10 +1479,9 @@ crunch_num:
 :       ldx     cn_end
         rts
 
-; crunch_unwind — ERROR or OVERFLOW while FIN reads for the cruncher or
-; for LIST's numbers (num_list): back to the stack crunch_sp holds, and
-; on at crunch_to; nothing is printed. For crunch_num, cn_fail: the
-; number stays as typed.
+; crunch_unwind — ERROR or OVERFLOW while FIN reads for the cruncher: back
+; to the stack crunch_sp holds; nothing is printed and the number stays as
+; typed.
 crunch_unwind:
         ldx     crunch_sp
         txs
@@ -1495,8 +1489,6 @@ crunch_unwind:
 .if DIALECT = 5
         stz     ovf_mode
 .endif
-        jmp     $FFFF                   ; crunch_to: patched (self-
-crunch_to = * - 2                       ; modifying: where it goes on)
 cn_fail:
         plx
         ply
@@ -1577,7 +1569,7 @@ o4_cpup:
         jmp     crunch_put
 
 ; crunch_sp is in ram.s. cn_end, cn_code, cn_tmp and cn_val lie
-; over numout's digits, dfo_d and no_r (numout.s, float.s num_u): the
+; over numout's digits, dfo_d (numout.s), and after them (float.s num_u): the
 ; cruncher runs no FOUT, and they are dead once the number is in KBUF.
 cn_end          = dfo_d         ; past the number, in INBUF
 cn_code         = cn_end+1      ; its code
@@ -1592,10 +1584,10 @@ cr_pend         = cr_prev+1
 cr_ctx          = cr_pend+1
 cr_last         = cr_ctx+1
 cr_cut          = cr_last+1
-.assert cr_cut < dfo_d+2*NO_WANT, error, "cr_ past numout's digits"
+.assert cr_cut < num_u+NUM_U_LEN, error, "cr_ past num_u"
 .assert cr_prev >= num_u+TS_END, error, "cr_ over FIN's numbers"
 .else
-.assert cn_val+BYTES_VAL <= dfo_d+2*NO_WANT, error, "cn_ past numout's digits"
+.assert cn_val+BYTES_VAL <= num_u+NUM_U_LEN, error, "cn_ past num_u"
 .endif
 
 ; ----------------------------------------------------------------------------
@@ -2163,9 +2155,9 @@ L25E8:
 ; list_num — list_line's number in binary, code A at (LOWTRX),Y, as
 ; GW-BASIC's LIST shows it (GWLIST.ASM, NUMLIN): a line number or an
 ; integer in decimal with no leading zeros; &H and &O with their digits
-; in that base (&HFF, &O17); a single or a double with the fewest digits
-; that read back as exactly the same number and type, and the "!" or "#"
-; it needs for that (num_list: 100!, 3.141593, 1.5#, 1D+16). A line
+; in that base (&HFF, &O17); a single or a double with PRINT's digits and
+; the "!" or "#" it needs to read back as its type (num_list: 100!,
+; 3.141593, 1.5#, 1D+16). A line
 ; pointer (PTRCON, defines.s) is listed as its line's number (@ptr).
 list_num:
         cmp     #PTRCON
@@ -2253,7 +2245,7 @@ list_num:
         ldx     ln_h+2
         lda     ln_h+3
         bra     @decp
-@flt:   stx     no_type                 ; its bytes, from (LOWTRX),Y+1
+@flt:   stx     VALTYP                  ; its bytes, from (LOWTRX),Y+1
         sty     FORPNT
         tya
         sec

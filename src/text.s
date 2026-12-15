@@ -13,9 +13,7 @@
 ; cursor's 64 KB address. Two rules keep this true:
 ; - TXTPTR+1 is always TXTPG's frame. Only chr_page, txt_prev, txt_set
 ;   (txt_pg, and the TXT_SET macro) and scn_go change TXTPTR+1 or
-;   TXTPG; but numout.s's LIST read-back points TXTPTR at FOUTBUF,
-;   plain RAM, with txt_raw set, and puts it back as it was before
-;   anything looks up a page.
+;   TXTPG.
 ; - That frame is pinned (PIN0), so no lookup takes it. The same four
 ;   write PIN0, always with TXTPTR+1 (init.s COLD_START clears it at the
 ;   start; the test build's PGT 4 and 10 set it on purpose).
@@ -37,12 +35,8 @@
 ; ----------------------------------------------------------------------------
 
 ; chr_page — CHRGET's cursor has run off its page (TXTPTR's low byte is
-; 0): on to the next page. A changed; X and Y kept. While txt_raw's bit
-; 7 is set (numout.s no_check: CHRGET reads FOUTBUF, plain RAM) it is on
-; to the next RAM page, and TXTPG stays as it is.
+; 0): on to the next page. A changed; X and Y kept.
 chr_page:
-        bit     txt_raw
-        bmi     @raw
         phy
         inc     TXTPG
         ldy     TXTPG
@@ -53,8 +47,6 @@ chr_page:
         sta     TXTPTR+1
         sta     PIN0
         ply
-        rts
-@raw:   inc     TXTPTR+1
         rts
 
 ; txt_prev — the cursor steps back from a page's first byte: to the page
@@ -127,11 +119,7 @@ txt_pk:
         bcs     @next
         lda     (TXTPTR),y
         rts
-@next:  bit     txt_raw                 ; plain RAM (chr_page)
-        bpl     :+
-        lda     (TXTPTR),y
-        rts
-:       phx
+@next:  phx
         phy
         tay                             ; its place in the next page
         lda     TXTPG

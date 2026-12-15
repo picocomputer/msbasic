@@ -6,7 +6,7 @@
 ; (UNARY has checked the argument is a number.)
 STR:
         ldy     #$00
-        jsr     FOUT1V
+        jsr     FOUT1
 ; LD353 — the text at FOUTBUF, plain RAM, up to its 0, made a new string
 ; (a copy, as FOUTBUF changes with the next number): STR$, HEX$, OCT$.
 LD353:

@@ -1252,6 +1252,12 @@ KS_TAN_PI12:    .byte   $7F,$09,$30,$A2         ; TAN(PI/12)
 KS_PI_SIXTH:    .byte   $80,$06,$0A,$92         ; PI/6
 KS_SQR3:        .byte   $81,$5D,$B3,$D7         ; SQR(3)
 KS_MONE:        .byte   $81,$80,$00,$00         ; -1
+KS_TEN:         .byte   $84,$20,$00,$00         ; 10, and 10^2, 10^4 ... 10^32
+                .byte   $87,$48,$00,$00
+                .byte   $8E,$1C,$40,$00
+                .byte   $9B,$3E,$BC,$20
+KS_1E16:        .byte   $B6,$0E,$1B,$CA
+                .byte   $EB,$1D,$C5,$AE
 KS_END:
 .assert KS_END - KS < 128, error, "o2_k: KS is under 128 bytes"
 .assert KS_ONE = POLY_EXP+1+6*4, error, "POLY_EXP ends in KS_ONE"
@@ -1296,6 +1302,12 @@ KD:             .byte   $81,$00,$00,$00,$00,$00,$00,$00
                 .byte   $80,$06,$0A,$91,$C1,$6B,$9B,$2C
                 .byte   $81,$5D,$B3,$D7,$42,$C2,$65,$54
                 .byte   $81,$80,$00,$00,$00,$00,$00,$00
+                .byte   $84,$20,$00,$00,$00,$00,$00,$00
+                .byte   $87,$48,$00,$00,$00,$00,$00,$00
+                .byte   $8E,$1C,$40,$00,$00,$00,$00,$00
+                .byte   $9B,$3E,$BC,$20,$00,$00,$00,$00
+                .byte   $B6,$0E,$1B,$C9,$BF,$04,$00,$00
+                .byte   $EB,$1D,$C5,$AD,$A8,$2B,$70,$B6
 KD_END:
 .assert KD_END - KD = 2 * (KS_END - KS), error, "KD: a double for each single in KS"
 .assert KD = POLY_EXP_D+1+12*8, error, "POLY_EXP_D ends in KD's 1"

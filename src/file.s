@@ -627,7 +627,7 @@ write_item:
         jsr     FRMEVL
         bit     VALTYP
         bmi     @str
-        jsr     FOUTV                   ; Y,A = the number's text
+        jsr     FOUT                   ; Y,A = the number's text
         sta     INDEX
         sty     INDEX+1
         lda     (INDEX)

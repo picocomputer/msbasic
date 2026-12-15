@@ -1,12 +1,9 @@
-REM Reading a number gives the nearest value to its first 20 digits,
-REM rounded once; halfway goes to the even one; digits past the 20th
-REM are dropped (decision "Reading numbers: nearest to the last digit,
-REM not any length"): the ties at 1+2^-24 and 1+3*2^-24 take 25 digits,
-REM and their first 20 read as just under the tie, so 1+3*2^-24 is one
-REM step under the even one; 20 digits just over it read the same, as
-REM FIN's float arithmetic holds about 10 digits. From half
-REM the smallest number up to it is the smallest, half or under is 0, as
-REM for a result (decision 191). The bytes are MKS$'s.
+REM Reading a number: its digits, 9 or 10 in the S builds and 19 or 20 in
+REM the D builds, then times or divided by a power of ten in floating
+REM point. The last digit can be off: the bytes (MKS$'s) are the nearest
+REM single's or one step off. From half the smallest number up to it is the
+REM smallest, under half is 0, as for a result (decision 191). A number for
+REM an integer variable is read as a single and then rounded.
 10 READ A$:IF A$="END" THEN 100
 20 A=VAL(A$+"!"):B$=MKS$(A)
 30 PRINT A$;":";:FOR I=1 TO 4:PRINT ASC(MID$(B$,I,1));:NEXT:PRINT
@@ -16,8 +13,6 @@ REM for a result (decision 191). The bytes are MKS$'s.
 70 DATA 1.0000000596046447753906249999,1.000000178813934326171875
 75 DATA 1.0000001788139343262
 80 DATA 0.000000000000000000000000000000000000002938735877055718769921841343055614194546663891,1E-39
-85 DATA 1469367938527859384960920671527807097273331945965109401885939632848021574318408966064453125E-129
-86 DATA 293873587705571876992184134305561419454666389193021880377187926569604314863681793212890625E-128
 90 DATA 1234567890123456789012345678901234567890E-30,END
 100 READ A%,B%,C%:PRINT A%;B%;C%
 110 DATA 2.4999999999,1.9999999999,2.49999999999999999999

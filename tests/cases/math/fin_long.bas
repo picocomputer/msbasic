@@ -1,19 +1,14 @@
-REM Reading numbers longer than the 20 significant digits FIN keeps
-REM (MAXDIG; decision "Reading numbers: nearest to the last digit, not
-REM any length"): no error for any length; a digit past the 20th before
-REM the point still counts in the exponent, one after it changes nothing,
-REM and leading zeros do not count. Each is printed as its packed bytes,
+REM Long numbers: no error for any length. A digit past those FIN has
+REM room for (9 or 10, the D builds 19 or 20) still counts in the power of
+REM ten before the point and changes nothing after it, and leading zeros do
+REM not count. The last bit can be off. Each is printed as its packed bytes,
 REM the exponent first (from MKS$), or as PRINT shows it.
 10 READ N
 20 FOR I=1 TO N: READ X: S$=MKS$(X)
 30 FOR K=LEN(S$) TO 1 STEP -1: PRINT ASC(MID$(S$,K,1));: NEXT: PRINT: NEXT
 40 DATA 10
-REM A tie to the even one. A 20th digit is kept, but the float
-REM arithmetic that divides N by 10^12 holds about 10 digits, so here it
-REM does not tip the tie; a 21st is dropped.
 50 DATA 16777217,16777219,16777217.000000000001,16777217.0000000000001
-REM Long tails: zeros, a 1 far past the 20th digit, nines (the nearest
-REM to the first 20 digits).
+REM Long tails: zeros, a 1 far on, nines.
 60 DATA 16777217.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
 70 DATA 16777217.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
 80 DATA 16777216.99999999999999999999999999999999999999999999999999999999999999999999999999999999999
