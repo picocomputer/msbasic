@@ -34,9 +34,8 @@ auto_inc:       .word   10
 ; offer_len is in ram.s.
 offer_nd:       .byte   0       ; its digits, in numbuf, for CSI n @
 
-; numbuf — num_digits's digits.
+; numbuf — num_digits's digits, the last first.
 numbuf:         .res    5
-numch:          .byte   0
 
 ; ------------------------------------------------------------
 ; CONT — go on where STOP, END, Ctrl-C or the program's end left off.
@@ -114,41 +113,30 @@ o4_nzlin:
         rts
 
 ; ------------------------------------------------------------
-; num_digits — the decimal digits of the value in DEST into numbuf, with
-; no leading zeros (0 is "0"); Y = their count. DEST is changed.
+; num_digits — the decimal digits of the value in DEST into numbuf, the
+; last first, with no leading zeros (0 is "0"); Y = their count. DEST is
+; changed (0).
 ; ------------------------------------------------------------
 num_digits:
         ldy     #0
-        ldx     #4
-@pow:   lda     #'0'
-        sta     numch
-@sub:   lda     DEST
-        sec
-        sbc     @lo,x
-        pha
-        lda     DEST+1
-        sbc     @hi,x
-        bcc     @less
-        sta     DEST+1
-        pla
-        sta     DEST
-        inc     numch
-        bra     @sub
-@less:  pla
-        lda     numch
-        cpy     #0
-        bne     @put                    ; a digit after the first
-        cpx     #0
-        beq     @put                    ; the last is always there
-        cmp     #'0'
-        beq     @next                   ; a leading zero
-@put:   sta     numbuf,y
+@div:   ldx     #16             ; DEST / 10, the remainder in A
+        lda     #0
+@bit:   asl     DEST
+        rol     DEST+1
+        rol     a
+        cmp     #10
+        bcc     :+
+        sbc     #10
+        inc     DEST
+:       dex
+        bne     @bit
+        ora     #'0'
+        sta     numbuf,y
         iny
-@next:  dex
-        bpl     @pow
+        lda     DEST
+        ora     DEST+1
+        bne     @div
         rts
-@lo:    .byte   <1, <10, <100, <1000, <10000
-@hi:    .byte   >1, >10, >100, >1000, >10000
 
 ; offer_set_ — offer the first X bytes of INBUF in the line editor at
 ; the next read of con:. Their count's digits are made now, so offer_poke
@@ -225,13 +213,12 @@ auto_prompt:
         lda     #'*'
 :       sta     auto_on
         jsr     num_digits
-        ldx     #$FF
-:       inx
-        lda     numbuf,x
+        ldx     #0
+:       lda     numbuf-1,y              ; (the last digit first)
         sta     INBUF,x
+        inx
         dey
         bne     :-
-        inx
         lda     auto_on
         sta     INBUF,x
         inx
@@ -278,11 +265,11 @@ offer_poke:
         bne     :-
         lda     #'@'                    ; CSI n @ (ICH), then CSI H (Home),
         sta     RIA_XSTACK              ; pushed last to first
-        ldy     offer_nd
-:       dey
-        lda     numbuf,y
+        ldy     #0                      ; (numbuf: the last digit first)
+:       lda     numbuf,y
         sta     RIA_XSTACK
-        tya
+        iny
+        cpy     offer_nd
         bne     :-
         stz     offer_len
         ldx     #4                      ; ESC [ H ESC [: the first 5 bytes
