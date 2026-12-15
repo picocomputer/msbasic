@@ -333,10 +333,16 @@ two steps (`TAN` is the worst, at about 1.8; `SIN` about 1.4, `COS` and
 circle, so `SIN` is 0, `COS` 1 and `TAN` 0.
 
 A number read anywhere (a program line, `DATA`, `VAL`, `INPUT`, `INPUT
-#`) is the nearest value it can hold, rounded once from all its digits,
-however many are typed, as GW-BASIC 3.23 reads them: `16777217` is
-16777216 and `16777219` is 16777220 (halfway goes to the even one),
-`3.141593` is the single nearest 3141593/1E6. A number from half the
+#`) is the nearest value it can hold to its first 20 significant
+digits, rounded once: `16777217` is 16777216 and `16777219` is 16777220
+(halfway goes to the even one), `3.141593` is the single nearest
+3141593/1E6. A number may be any length, but digits past the 20th are
+dropped: one before the point still counts toward the size
+(`123456789012345678901234567890` is about 1.23E+29), one after it
+changes nothing. So a number of up to 20 digits, which takes in every
+single and double that `LIST` writes, reads as the nearest; a longer one
+can be one step off in the last place, in the rare case where its
+dropped digits sit across a halfway point. A number from half the
 smallest (2^-129, about 1.47E-39) up to the smallest (2^-128, about
 2.9E-39) is the smallest, that being the nearest (`1.5E-39` and
 `2.9E-39` are 2.938736E-39), and one of half the smallest or below is

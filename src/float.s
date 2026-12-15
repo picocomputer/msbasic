@@ -1160,14 +1160,18 @@ RTS17:
 ; and then 2, never 12, and - 5 is a minus alone, 0, then 5. The number
 ; ends with TXTPTR on the byte after it, not past any spaces; the caller
 ; takes spaces after it as it takes them anywhere (CHRGOT).
-; The number is read whole first: all its digits as one integer N
-; (fin_b), and its power of ten E. Then N*10^E is made the nearest
-; number it can be, rounding once, at the end (decision "Reading
-; numbers: always the nearest"), as GW-BASIC's FIN gets it from all the
-; digits: worked out exactly as big integers (big_*), a halfway case
-; going to the even one, however many digits are typed. Too big is
-; OVERFLOW; from 2^-129 up to 2^-128, 2^-128 (but 2^-129 itself 0);
-; under that, 0 (decision 191, as for any result).
+; The number is read whole first: its first MAXDIG significant digits
+; as one integer N (fin_b), and its power of ten E. Digits past them are
+; dropped (decision "Reading numbers: nearest to the last digit, not any
+; length"): one before the point still counts in E, one after it changes
+; nothing, and no note is kept of whether one was not 0. Then N*10^E is
+; made the nearest number it can be, rounding once, at the end, worked
+; out exactly as big integers (big_*), a halfway case going to the even
+; one. So a number of up to MAXDIG digits reads as the nearest; a longer
+; one as the nearest to its first MAXDIG, which can be one step off in
+; the last place when its dropped digits sit across a halfway point. Too
+; big is OVERFLOW; from 2^-129 up to 2^-128, 2^-128 (but 2^-129 itself
+; 0); under that, 0 (decision 191, as for any result).
 ; What it is (fin_type, for the cruncher): bit 7 set for a single (a "."
 ; or an exponent, or a "!" after it); 0 for digits alone, or a "%" after
 ; them; 4 for &H, 3 for &O or &, with the 16 bits in INDEX; and in the D
@@ -1176,12 +1180,14 @@ RTS17:
 ; (VALTYP VT_DBL) for VT_DBL, and in FM_DBL for anything with no "!";
 ; else a single (VALTYP 0), and always a single in FM_ODD and FM_SNG.
 ; ----------------------------------------------------------------------------
-; MAXDIG — the significant digits kept: more than any halfway point
-; between two numbers has (a double's next to 2^-128, odd*2^-184, has
-; 146; a single's 114). A digit past them only says whether the number is
-; above what the kept digits make (fin_stk), which is all the rounding
-; needs: N cut there lies on the same side of every halfway point.
-MAXDIG          := 150
+; MAXDIG — the significant digits kept. A double's 56-bit mantissa needs
+; 18 to name each one (LIST shows up to 18: numout.s); two more are
+; guard digits. What is dropped is then under 10^-19 of the number, less
+; than a hundredth of a double's last step, so the nearest to the kept
+; digits is the nearest to the whole number but where the dropped digits
+; straddle a halfway point: rare, and then one step off. N, 20 digits,
+; fits 9 bytes.
+MAXDIG          = 20
 FIN_K           = 39+MAXDIG     ; fin_cvt's k at most
 .if DOUBLES
 FIN_Q           = 7*8+4         ; fin_cvt's bits wanted, at most
@@ -1189,6 +1195,7 @@ FIN_Q           = 7*8+4         ; fin_cvt's bits wanted, at most
 FIN_Q           = 3*8+4
 .endif
 BIGLEN          = (3*FIN_K + 3*FIN_K/8 + FIN_Q + 7)/8 ; fin_b's bytes
+.assert BIGLEN >= 18, error, "fin_b: fin_cvt's E >= 0 reaches 18 bytes"
 FIN:
         stx     fin_mode
 .if DIALECT = 5
@@ -1371,31 +1378,27 @@ FIN7:
 ; ----------------------------------------------------------------------------
 FIN9:
         sbc     #'0'-1          ; C=0 for a digit: A = its value
-        bit     LOWTR
-        bpl     :+
-        inc     INDX            ; one more after the point
-:       ldx     fin_nd
+        ldx     fin_nd
         bne     @sig
         cmp     #0
-        beq     @next           ; a 0 before the first digit: nothing
+        beq     @scale          ; a 0 before the first digit: the scale
 @sig:   cpx     #MAXDIG
         bcs     @drop
         inc     fin_nd
         jsr     big_madd
+@scale: bit     LOWTR
+        bpl     @next
+        inc     INDX            ; one more after the point
 @next:  jmp     FIN1
-@drop:  ora     fin_stk         ; past MAXDIG: only whether it is 0,
-        sta     fin_stk
-        bit     LOWTR
-        bmi     :+
-        inc     fin_drop        ; and before the point, the scale
-        bra     @next
-:       dec     INDX            ; (after it, no scale)
+@drop:  bit     LOWTR           ; past MAXDIG: after the point nothing,
+        bmi     @next           ; before it the scale
+        inc     fin_drop
         bra     @next
 
 ; ----------------------------------------------------------------------------
 ; ACCUMULATE DIGIT OF EXPONENT: fin_e = fin_e*10 + the digit, held once
-; it is 768 or more: with MAXDIG digits at most, the number is then 0 or
-; too big however much more it is.
+; it is 768 or more: no count of digits typed (under 256) can then
+; bring the number into range, so it is 0 or too big.
 ; ----------------------------------------------------------------------------
 GETEXP:
         sbc     #'0'-1          ; C=0 for a digit: A = its value
@@ -1407,14 +1410,15 @@ GETEXP:
 @held:  jmp     FIN4
 
 ; ----------------------------------------------------------------------------
-; fin_cvt — FAC = N*10^E, N in fin_b (fin_stk: a little more), E =
-; +-fin_e - INDX + fin_drop, as fin_dbl: a double (VT_DBL) or a single;
-; FM_ODD rounds a single to odd. The sign is SERLEN's. With t = E plus
-; N's digits, N*10^E lies from 10^(t-1) to 10^t: under -39 it is 0, over
-; 40 too big, whatever N is (a number lies from about 2.9E-39 to 1.7E38).
+; fin_cvt — FAC = N*10^E, N in fin_b, E = +-fin_e - INDX + fin_drop,
+; as fin_dbl: a double (VT_DBL) or a single; FM_ODD rounds a single to
+; odd. The sign is SERLEN's. With t = E plus N's digits, N*10^E lies
+; from 10^(t-1) to 10^t: under -39 it is 0, over 40 too big, whatever N
+; is (a number lies from about 2.9E-39 to 1.7E38).
 ;   E >= 0: N*10^E exactly; past 17 bytes it is too big.
 ;   E < 0, k = -E: Q = N*2^s/10^k, by s shifts and k divisions by 10,
-;   each remainder kept as "a little more". s is worked out so that Q
+;   each remainder kept as "a little more" (fin_stk), which a halfway
+;   case needs: Q alone can look like one. s is worked out so that Q
 ;   has at least the bits a number has and three more: 27k/8 is more
 ;   than k*LOG2(10), the bits 10^k takes. k is FIN_K at most (MAXDIG
 ;   digits, t >= -39), so N*2^s is BIGLEN bytes at most (N alone, MAXDIG
@@ -1807,17 +1811,16 @@ fin_mode:
 ;   while pu_number lays out one value (and pu_k between two, across no
 ;   FRMEVL).
 ; - numout's own numbers (numout.s): LIST's, no_try to no_t, from
-;   LIST_FIN, over PRINT USING's; the digits, dfo_d to no_r, PU_END to
+;   BIGLEN, over PRINT USING's; the digits, dfo_d to no_r, PU_END to
 ;   NO_END; while FOUT, num_list or pu_number makes a number's text.
 ; Why they never meet: a maths function reads and prints no number, and
 ; FIN and FOUT run no maths function. PRINT USING's number runs FOUT and
 ; no_digits but no FIN and no maths function. LIST's num_list (no_check)
-; reads its text back with FIN while numout's own are live: that FIN
-; uses at most LIST_FIN bytes of fin_b (numout.s works it out: 26, or
-; 33 in the D builds), below LIST's own. The places are asserted (here,
-; using.s, numout.s). An error part-way (Overflow in dialect 5 prints
-; its words and goes on: fp_report prints no number) abandons whatever
-; was using the union.
+; reads its text back with FIN while numout's own are live: FIN uses
+; at most BIGLEN bytes of fin_b, below LIST's own. The places are
+; asserted (here, using.s, numout.s). An error part-way (Overflow in
+; dialect 5 prints its words and goes on: fp_report prints no number)
+; abandons whatever was using the union.
 ;
 ; dfo_t (numout.s), D's digits while no_digits makes them (and no_r
 ; after), is also the cruncher's number (program.s crunch_num: cn_end, cn_code, cn_tmp,

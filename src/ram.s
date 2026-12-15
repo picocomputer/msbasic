@@ -278,7 +278,7 @@ fin_dbl:        .res    1       ; VT_DBL: make a double
 fin_bl:         .res    1       ; N = 0
 fin_nd:         .res    1       ; its digits, from the first that is not 0
 fin_drop:       .res    1       ; digits past MAXDIG before the point
-fin_stk:        .res    1       ; not 0: one of them was not 0
+fin_stk:        .res    1       ; not 0: a division by 10 left some
 fin_e:          .res    2       ; the exponent typed, then E (fin_cvt)
 o1_fin0_end:
 fin_k:          .res    2
