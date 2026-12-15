@@ -40,12 +40,10 @@ fatal_end:                        ; (paging.s pg_stuck too)
         jsr CRDO
 reset_exit:                       ; a reset comes here (init.s): with no
                                   ; SAVE: after it, BASIC can't go on
-        lda #1
-        sta RIA_A
         stz RIA_X                 ; (X is the code's high byte)
-        lda #RIA_OP_EXIT
-        sta RIA_OP
-:       bra :-                    ; the RIA stops the 6502 here
+        lda #1
+        ldx #RIA_OP_EXIT
+        jmp o6_callx              ; the RIA stops the 6502 in its spin
 
 ; ------------------------------------------------------------
 ; prog_flush — decision 51: when a program ends, the keys typed while
