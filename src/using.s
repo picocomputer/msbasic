@@ -203,18 +203,9 @@ pu_scan:
         bcs     :+
         lda     #0
 :       sta     pu_w
-        ldy     #0
         txa
-        beq     @pad
-        jsr     str_map         ; (string.s: in the 64 KB, pinned while
-:       jsr     str_byte        ; it prints)
-        jsr     OUTDO
-        iny
-        dex
-        bne     :-
-        jsr     str_unpin
-@pad:   jsr     fr_late
-        ldx     pu_w
+        jsr     strprt_x        ; (print.s: in the 64 KB, pinned while
+        ldx     pu_w            ; it prints; then freed)
         beq     pu_after
 :       jsr     OUTSP
         dex

@@ -37,8 +37,9 @@ print_dispatch:
         jsr FREFAK                ; A = length, INDEX = the bytes (the
         jsr str_map               ; temporary freed once printed:
         ldy #0                    ; fr_late; string.s: in the 64 KB,
-                                  ; pinned); a string: no columns after
-        bra @item
+        jsr print_fit             ; pinned); a string: no columns after
+        jsr strprt_u
+        bra @next
 @num:   jsr FOUTV                 ; format number into string buffer
         jsr str_len               ; printed from FOUTBUF itself: no
         jsr str_ram               ; string space (STROUT)
@@ -46,16 +47,10 @@ print_dispatch:
         ; follows (GW-BASIC 3.23: "ABCDEFGHI";123,"X" puts X at column
         ; 29, not 15), and the space counts in the fit check.
         ldy #1
-@item:  phy                       ; Y, for after the item
         jsr print_fit
         jsr strprt_m
-        pla
-        bne :+
-        jsr str_unpin             ; a string: its pins go, and its
-        jsr fr_late               ; temporary
-        bra :++
-:       jsr OUTSP                 ; the number's space
-:       jsr CHRGOT
+        jsr OUTSP                 ; the number's space
+@next:  jsr CHRGOT
         bra print_go
 
 ; ----------------------------------------------------------
@@ -84,30 +79,9 @@ print_fit:
         beq @end
         jsr str_byte
         iny
-        cmp #CR
-        bne :+
-        ldx #0                    ; CR: back to column 0
-        bra @byte
-:       cmp #$09
-        bne :+
-        txa                       ; tab: to the next multiple of 8
-        ora #$07
-        tax
-        inx
-        beq @new                  ; past 255
-        bra @check
-:       cmp #$08
-        bne :+
-        txa                       ; backspace: back one, not past 0
-        beq @byte
-        dex
-        bra @byte
-:       cmp #$20
-        bcc @byte                 ; other control characters: none
-        inx
-        beq @new                  ; past 255
-@check: cpx pr_width
-        bcc @byte
+        jsr col_adv               ; the column after it, as OUTDO counts
+        cpx pr_width              ; (255, past the end, is past any
+        bcc @byte                 ; width here)
         beq @byte
         bra @new                  ; past the width
 @end:   txa                       ; then the columns after it
@@ -310,11 +284,14 @@ msg_out:
 ; ends), straight from where it lies: nothing goes into string space,
 ; so a message or a number (FOUTBUF) prints with string space full,
 ; and the " in N" of an Out of string space error can't raise it
-; again. Y = the length, X = 0, Z=1 on return (strprt_a's).
+; again. Y = the length, X = 0, Z=1 on return (strprt_m's). It sets
+; str_byte up (str_ram), so it is never called while str_byte reads
+; another string.
 ; ----------------------------------------------------------
 STROUT:
         jsr str_len
-        bra strprt_a
+        jsr str_ram
+        bra strprt_m
 
 ; str_len — INDEX = Y:A, A = the length of the text there, up to a 0
 ; or a quote.
@@ -338,7 +315,11 @@ str_len:
 ; ----------------------------------------------------------
 STRPRT:
         jsr FREFAK                ; A = length, INDEX = pointer (freed
-        jsr str_map               ; once printed: string.s fr_late)
+; strprt_x — STRPRT for the A bytes at INDEX (FRESTK's temporary).
+strprt_x:                         ; once printed: string.s fr_late)
+        jsr str_map
+; strprt_u — strprt_m, then the pins go and the temporary is freed.
+strprt_u:
         jsr strprt_m
         jsr str_unpin
         jmp fr_late
@@ -350,17 +331,6 @@ strprt_m:
 :       dex
         beq strprt_done
         jsr str_byte
-        jsr OUTDO
-        iny
-        bra :-
-; strprt_a — print the A bytes at INDEX, in plain RAM (STROUT).
-strprt_a:
-        tax
-        ldy #$00
-        inx
-:       dex
-        beq strprt_done
-        lda (INDEX),y
         jsr OUTDO
         iny
         bra :-
@@ -388,46 +358,54 @@ OUTQUES:
 OUTDO:
         bit Z14
         bmi outdo_done            ; Z14 bit 7 set → suppress
-        cmp #CR
-        bne :+                    ; CR returns to col 0 → reset POSX
-        stz POSX                  ;   (and falls through into cmp #$20
-:       cmp #$09                  ;   path below — CR is < $20 so emit
-        bne :+                    ;   without inc)
-        ; TAB advances POSX to the next multiple of 8:
-        ;   POSX = (POSX | 7) + 1
-        pha
-        lda POSX
-        ora #$07
-        inc a
-        bne @tab
-        dec a                     ; stays at 255
-@tab:   sta POSX
-        pla
-        bra outdo_emit
-:       cmp #$08                  ; backspace: back one column, not
-        bne :+                    ; past 0 (decision "Column counting")
-        pha
-        lda POSX
-        beq @bs
-        dec POSX
-@bs:    pla
-        bra outdo_emit
-:       cmp #$20
-        bcc outdo_emit            ; other control chars: emit, no inc
-        pha                       ; a printable character: one column,
-        lda POSX                  ; counting up to 255 and staying there
-        inc a
-        beq @keep
-        sta POSX
-        cmp tty_width             ; A line of the terminal filled to its
-        bne @keep                 ; width: the terminal goes on to the
-        inc a                     ; next line at the next character, so
-        beq @keep                 ; the column is 0 (POS 1 in GW-BASIC).
-        jsr o6_isterm             ; Not with no width (255), nor to a
-        bne @keep                 ; file.
-        stz POSX
-@keep:  pla
+        phx
+        ldx POSX
+        jsr col_adv
+        cmp #$20
+        bcc @keep                 ; a printable character: a line of
+        cpx tty_width             ; the terminal filled to its width:
+        bne @keep                 ; the terminal goes on to the next
+        cpx #255                  ; line at the next character, so the
+        beq @keep                 ; column is 0 (POS 1 in GW-BASIC).
+        pha                       ; Not with no width (255), nor to a
+        jsr o6_isterm             ; file.
+        bne :+
+        ldx #0
+:       pla
+@keep:  stx POSX
+        plx
 outdo_emit:
         jmp (chrout_vec)          ; tail call
 outdo_done:
+        rts
+
+; col_adv — X = the column after character A from column X, as the
+; terminal moves: CR to 0, tab to the next multiple of 8, backspace back
+; one (not past 0; decision "Column counting"), other control characters
+; none, the rest one; counting up to 255 and staying there. A and Y
+; kept.
+col_adv:
+        cmp #CR
+        bne :+
+        ldx #0
+        rts
+:       cmp #$09
+        bne :+
+        pha
+        txa
+        ora #$07
+        tax
+        pla
+        bra @inc
+:       cmp #$08
+        bne :+
+        cpx #0
+        beq @rts
+        dex
+@rts:   rts
+:       cmp #$20
+        bcc @rts
+@inc:   inx
+        bne @rts
+        dex
         rts
