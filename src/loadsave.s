@@ -395,3 +395,149 @@ lsav_load_chrin:
         .byte   "RUN", $0D
 
         .assert >lsav_load_chrin <> >CHRIN, lderror, "lsav_panic: getln_vec's high byte must tell CHRIN from lsav_load_chrin"
+
+; ============================================================
+; BSAVE "name",address,length and BLOAD "name",address,length (both
+; dialects, every build): length bytes of the memory DEF SEG selects
+; (RAM, or XRAM with DEF SEG="X", each byte as PEEK and POKE reach it:
+; poke.s), from address on. BSAVE makes the file new and writes them,
+; a raw copy with no header; BLOAD reads them from the file's start.
+; Both numbers are needed (a missing one is a Syntax error, as for any
+; missing argument), each as PEEK's address (GETADR: 0 to 65535, a
+; negative one counting back from 65536). An address and length that
+; run past 65535 are Illegal function call, before the file is
+; opened. Length 0: BSAVE makes an empty file, BLOAD reads nothing (the
+; file must still open). BLOAD reads no more than length bytes; a file
+; that ends first has what it holds read, then Input past end. Any OS
+; call that fails is its error through the one table (os_error). The
+; file is lsav_fd while it is open, so any error closes it
+; (lsav_panic), and a Break while a write waits (lsav_abort).
+; BL_N bytes at a time through the XSTACK (512 at most).
+; ============================================================
+BL_N            = 255
+bl_p            = st_u                  ; the next address (2)
+bl_len          = st_u+2                ; the bytes left (2)
+bl_n            = st_u+4                ; this step's bytes
+bl_op           = st_u+5                ; O_RDONLY: BLOAD
+
+BSAVE:
+        lda     #O_WRONLY | O_CREAT | O_TRUNC
+        .byte   $2C                     ; BIT abs: skips the LDA
+BLOAD:
+        lda     #O_RDONLY
+        sta     bl_op
+        jsr     FRMEVL                  ; the name, kept as a temporary
+        jsr     o5_fs_eval1             ; (fs_desc) until the OS has it
+        jsr     CHKCOM
+        jsr     FRMNUMT
+        jsr     GETADR
+        lda     LINNUM
+        sta     bl_p
+        lda     LINNUM+1
+        sta     bl_p+1
+        jsr     CHKCOM
+        jsr     FRMNUMT
+        jsr     GETADR
+        jsr     CHKEND
+        lda     LINNUM                  ; the end, address + length, at
+        sta     bl_len                  ; most 65536
+        clc
+        adc     bl_p
+        tax
+        lda     LINNUM+1
+        sta     bl_len+1
+        adc     bl_p+1
+        bcc     @fits
+        bne     @iq
+        txa
+        beq     @fits
+@iq:    jmp     IQERR
+@fits:  jsr     fs_take                 ; open it; the name's temporary
+        jsr     fs_push                 ; freed once the OS has read it
+        lda     bl_op
+        jsr     ria_open
+        jcs     os_error
+        sta     lsav_fd
+        jsr     fs_drop
+@step:  lda     bl_len+1                ; this step: BL_N, or what is left
+        bne     :+
+        lda     bl_len
+        jeq     @close
+        cmp     #BL_N
+        bcc     :++
+:       lda     #BL_N
+:       sta     bl_n
+        lda     bl_p                    ; LINNUM: the first byte's address
+        sta     LINNUM
+        lda     bl_p+1
+        sta     LINNUM+1
+        lda     bl_op
+        cmp     #O_RDONLY
+        beq     @read
+        ldy     bl_n                    ; BSAVE: the last byte first, so
+        dey                             ; the first is on top
+        tya
+        clc
+        adc     LINNUM
+        sta     LINNUM
+        bcc     :+
+        inc     LINNUM+1
+:       jsr     seg_rd                  ; (X and Y kept)
+        sta     RIA_XSTACK
+        lda     LINNUM
+        bne     :+
+        dec     LINNUM+1
+:       dec     LINNUM
+        dey
+        cpy     #$FF
+        bne     :--
+        lda     lsav_fd
+        ldx     #RIA_OP_WRITE_XSTACK
+        jsr     o6_callx
+        bmi     @err
+        ria_zxstack                     ; what was not taken: again
+        tax                             ; (A: the count taken, 255 at
+        bne     @took                   ; most)
+        jsr     wr_wait                 ; none: wait (Ctrl-C: a Break)
+        bra     @step
+@read:  lda     bl_n                    ; BLOAD: the count (its high byte
+        sta     RIA_XSTACK              ; short-stacks to 0)
+        lda     lsav_fd
+        ldx     #RIA_OP_READ_XSTACK
+        jsr     o6_callx
+        bmi     @err
+        tax
+        beq     @past                   ; the file has ended
+        sta     bl_n
+        ldy     #0
+:       ldx     RIA_XSTACK              ; the first byte is on top
+        jsr     seg_wr                  ; (Y kept)
+        inc     LINNUM
+        bne     :+
+        inc     LINNUM+1
+:       iny
+        cpy     bl_n
+        bne     :--
+        tya
+@took:  sta     bl_n                    ; A bytes done: on past them
+        clc
+        adc     bl_p
+        sta     bl_p
+        bcc     :+
+        inc     bl_p+1
+:       lda     bl_len
+        sec
+        sbc     bl_n
+        sta     bl_len
+        bcs     :+
+        dec     bl_len+1
+:       jmp     @step
+@close: lda     lsav_fd
+        stz     lsav_fd
+        jsr     ria_close
+        bmi     @err                    ; a write that a full drive cuts
+        rts                             ; short fails here
+@past:  ldx     #ERR_INPAST             ; (lsav_panic closes the file)
+        jmp     ERROR
+@err:   jmp     os_error
+

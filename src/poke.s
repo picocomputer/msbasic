@@ -30,6 +30,9 @@ PEEK:
 ; ----------------------------------------------------------------------------
 POKE:
         jsr     GTNUM
+; seg_wr — X, the byte, to LINNUM in DEF SEG's memory (POKE; BLOAD,
+; loadsave.s). Y kept.
+seg_wr:
         bit     def_seg
         bmi     @xram
         txa
@@ -39,7 +42,8 @@ POKE:
         stx     RIA_RW0
         rts
 
-; seg_rd — A = the byte at LINNUM in DEF SEG's memory. X and Y kept.
+; seg_rd — A = the byte at LINNUM in DEF SEG's memory (PEEK, WAIT;
+; BSAVE, loadsave.s). X and Y kept.
 seg_rd:
         bit     def_seg
         bmi     @xram

@@ -110,8 +110,9 @@ file numbers, `POKE`, `PEEK` and `WAIT`), dialect 4 drops the fraction downwards
 away from zero, as GW-BASIC does (`A%=2.5` is 3). Outside -32768 to
 32767 is "Overflow" in both dialects, everywhere. `MKI$` and an `OPEN` record length round in
 both dialects, as file I/O is the same in both. An address (`POKE`,
-`PEEK`, `WAIT`, and `HEX$` and `OCT$`) is -32768 to 65535, a negative
-one taken as 65536 plus it; outside that is "Overflow".
+`PEEK`, `WAIT`, `BLOAD` and `BSAVE`, and `HEX$` and `OCT$`) is -32768
+to 65535, a negative one taken as 65536 plus it; outside that is
+"Overflow".
 
 ## Language
 
@@ -341,20 +342,19 @@ its first 20 significant digits make a whole number, which is then
 multiplied or divided by powers of ten that are exact, with 8 bits more
 than the number holds all the way, and rounded once at the end. So it
 is the nearest value it can hold, or now and then one step off in the
-last place, as the arithmetic is: most often for a number of more than
-about 9 digits (17 for a double), a very large or very small one, or one
-lying very near a halfway point (`1E-22` reads one step below the
-nearest single). `16777217` is 16777216 and `16777219` is 16777220
-(halfway goes to the even one), `3.141593` is the single nearest
-3141593/1E6. A number may be any length, but digits past the 20th are
-dropped: one before the point still counts toward the size
+last place, as any result of arithmetic can be: most often for a number
+of more than about 9 digits (17 for a double), a very large or very
+small one, or one lying very near a halfway point (`1E-22` reads one
+step below the nearest single). `16777217` is 16777216 and `16777219`
+is 16777220 (halfway goes to the even one), `3.141593` is the single
+nearest 3141593/1E6. A number may be any length, but digits past the
+20th are dropped: one before the point still counts toward the size
 (`123456789012345678901234567890` is about 1.23E+29), one after it
-changes nothing. A number from half the
-smallest (2^-129, about 1.47E-39) up to the smallest (2^-128, about
-2.9E-39) is the smallest, that being the nearest (`1.5E-39` and
-`2.9E-39` are 2.938736E-39), and one of half the smallest or below is
-0, as for a result. A
-number read for an integer variable is rounded once, by the variable's
+changes nothing. A number from half the smallest (2^-129, about
+1.47E-39) up to the smallest (2^-128, about 2.9E-39) is the smallest,
+that being the nearest (`1.5E-39` and `2.9E-39` are 2.938736E-39), and
+one of half the smallest or below is 0, as for a result. A number read
+for an integer variable is rounded once, by the variable's
 own rule: `INPUT A%` with 2.4999999999 is 2 in dialect 5 (not the
 single 2.5's 3), and 1.9999999999 is 1 in dialect 4.
 
@@ -429,8 +429,8 @@ The statement
 its length; a string that still lives in the program text (`A$="HELLO"`)
 is copied first, so the program is never changed.
 
-`PEEK(I)`, `POKE I,J` and `WAIT I,J[,K]` reach the memory `DEF SEG`
-selects. `DEF SEG` and `DEF SEG=0` select the 6502's memory, the RIA's
+`PEEK(I)`, `POKE I,J`, `WAIT I,J[,K]`, `BLOAD` and `BSAVE` (see File
+I/O) reach the memory `DEF SEG` selects. `DEF SEG` and `DEF SEG=0` select the 6502's memory, the RIA's
 registers too; `DEF SEG="X"` selects XRAM, all of its 64 KB (0 to
 65535). Any other number or string is "Illegal function call". `RUN`,
 `CLEAR`, `NEW`, `LOAD`, `CHAIN`, a program edit and a dialect switch
@@ -562,9 +562,9 @@ last, half up (`1/3` is .3333333 and `1/7` is .1428571, where GW-BASIC
 3.23 prints .3333334 and .1428572). The digits are worked out in
 floating point: the number is scaled by exact powers of ten, with 8
 bits more than it holds, and its digits taken one at a time; a whole
-number up to 65535 is printed from its bits. The last digit can now and
-then be one off where the next digit lies within a hair of 5 (about one
-number in a thousand). It is a plain decimal when the point comes after at most
+number up to 65535 is printed from its bits. The last digit can be one
+off where the digits after it lie within a hair of a half: rarely,
+about one number in several thousand. It is a plain decimal when the point comes after at most
 7 digits (`1234567`, then `1.234568E+07`), or before them with at most
 7 places after it in all (`.0000001` and `.0000123`, then `1E-08` and
 `1.234567E-04`); else E form. `STR$` gives the same text. Commas move
@@ -828,6 +828,31 @@ line replaces the line with its number, others are added; in a program,
 the program ends first. A first line naming this dialect is skipped; one naming another
 dialect is "Bad file mode"; any other line without a number is "Direct
 statement in file".
+
+`BSAVE` and `BLOAD` copy memory to a file and back, in both dialects
+and every build:
+
+```basic
+BSAVE file$, address, length : length bytes from address to a new file
+BLOAD file$, address, length : length bytes of the file to address on
+```
+
+The file is a plain copy of the bytes, with no header, so any program
+can make or read one. The memory is the one `DEF SEG` selects (see
+`PEEK`): the 6502's, or XRAM with `DEF SEG="X"`; each byte is read and
+written as `PEEK` and `POKE` reach it, so a program may save and load
+anywhere, the RIA's registers and BASIC's own memory too (and spoil
+them). Both numbers are needed: leaving one out is the error a missing
+argument gives anywhere (`BSAVE "f",100` is a Syntax error). Each is
+taken as an address is, 0 to 65535 or a negative one counted back from
+65536; the bytes must end by 65535 (`BSAVE "f",65535,1` is the last
+byte, `BSAVE "f",65535,2` is "Illegal function call"), which is checked
+before the file is opened. A length of 0 makes an empty file, or reads
+nothing from one that must still exist. `BLOAD` reads only `length`
+bytes, from the file's start; a file that ends sooner has what it holds
+read and then gives "Input past end". Errors from the OS come through
+the same table as every other command's, and a file is never left
+open.
 
 `CHAIN` runs another program and passes it variables, as in GW-BASIC
 3.23, in both dialects:

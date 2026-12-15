@@ -93,6 +93,9 @@
         keyword_rts "AUTO", AUTO, TOKEN_AUTO    ; typed.s
         keyword_rts "WAIT", WAIT                ; poke.s
         keyword_rts "POKE", POKE                ; poke.s
+        ; BLOAD and BSAVE (loadsave.s): both dialects, every build.
+        keyword_rts "BLOAD", BLOAD
+        keyword_rts "BSAVE", BSAVE
         ; CHAIN and COMMON (chain.s): batch M, both dialects.
         keyword_rts "CHAIN", CHAIN
         keyword_rts "COMMON", DATA, TOKEN_COMMON ; CHAIN reads it; run,
