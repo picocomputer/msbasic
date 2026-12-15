@@ -2570,36 +2570,44 @@ token_name:
 ; err_words — print the words of error X as the table has them (built
 ; per dialect by define_error, macros.s); dialect 4 then prints " ERROR",
 ; for every error (ERRFATAL, its only caller there, prints the "?"). A
-; number with no words (0, or one the table lacks, 128-255 too: every
-; number byte is under $80) prints as "Unprintable error". Nothing on
-; the output path uses INDEX.
+; number with no words (0, or one the table lacks: in a gap, or past
+; its end) prints as "Unprintable error". Nothing on the output path
+; uses INDEX.
 err_words:
 @search:
         lda     #<ERROR_MESSAGES
         sta     INDEX
         lda     #>ERROR_MESSAGES
         sta     INDEX+1
-@entry:
-        lda     (INDEX)                 ; the number byte
-        beq     @unprintable            ; end of the table
         txa
-        cmp     (INDEX)
-        beq     @char
-@skip:
-        jsr     o4_incidx               ; past the number, then the words
+        tay                             ; Y counts down to the entry
+@entry:
         lda     (INDEX)
-        bpl     @skip
+        beq     @unprintable            ; end of the table
+        cmp     #'A'
+        bcs     @words
+:       dey                             ; a gap: numbers with no words
+        dec     a
+        bne     :-
         jsr     o4_incidx
+        bra     @entry
+@words: dey
+        beq     @char
+@skip:  lda     (INDEX)                 ; past the words
+        jsr     o4_incidx
+        tax
+        bpl     @skip
         bra     @entry
 @unprintable:
         ldx     #ERR_UNPRINT
         bra     @search
 @char:
-        jsr     o4_incidx
         lda     (INDEX)
         and     #$7F
         jsr     OUTDO
         lda     (INDEX)
+        jsr     o4_incidx
+        tax
         bpl     @char
 .if DIALECT = 4
         lda     #QT_ERROR-msgs

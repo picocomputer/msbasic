@@ -165,9 +165,13 @@ UNFNC:
 ; first part in upper case ("SYNTAX"), and the error printer
 ; (ERRFATAL and err_words) prints "?" before it and " ERROR" after it,
 ; for every entry.
+; The table: each entry's words, in order of number; where the numbers
+; skip, a byte before the entry holds how many are skipped (1 to 'A'-1:
+; the words start with a capital).
 .macro init_error_table
         .segment "ERROR"
 ERROR_MESSAGES:
+        err_prev .set 0
 .endmacro
 
 .macro define_error code, num, msg, tail
@@ -175,8 +179,13 @@ ERROR_MESSAGES:
         .ifnblank code
             code = num
         .endif
-        .assert num > 0 && num < $80, error, "error numbers are 1..127"
-        .byte   num
+        .assert num > err_prev && num < $80, error, "error numbers rise, 1..127"
+        .assert .strat(msg,0) >= 'A', error, "error words start with a capital"
+    .if num <> err_prev + 1
+        .assert num - err_prev - 1 < 'A', error, "error numbers: a gap of 'A' or more"
+        .byte   num - err_prev - 1
+    .endif
+        err_prev .set num
 .if DIALECT = 4
         upasc msg
 .else
