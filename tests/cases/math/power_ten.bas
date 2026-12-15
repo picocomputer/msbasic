@@ -1,9 +1,12 @@
 REM Decision "10^N comes out as the nearest single": every 10^N from N =
-REM -38 to 38 is the same single as the constant 1EN, the nearest one. Each
-REM prints as 1E+N or 1E-N, but for 10^28: the nearest single to 1E28
-REM prints as 9.999999E+27, as 1E28 itself does.
+REM -38 to 38 is the same single as the constant 1EN, the nearest one,
+REM but for 1E-22: a constant is read in float arithmetic, and 10^-22
+REM lies within a three-hundredth of a step of a halfway point, so the
+REM constant reads one step under it. Each prints as 1E+N or 1E-N, but
+REM for 10^28: the nearest single to 1E28 prints as 9.999999E+27, as 1E28
+REM itself does.
 10 FOR N=-38 TO 38:READ X
-20 IF 10^N<>X THEN PRINT "NOT NEAREST";N
+20 IF 10^N<>X THEN PRINT "10^N IS NOT 1EN AT";N
 30 NEXT
 40 RESTORE:FOR N=-38 TO 38:READ X:PRINT X;:NEXT:PRINT
 50 PRINT 10^16;1E28;3^-20;7^30;(-3)^41;1.0001^-7000

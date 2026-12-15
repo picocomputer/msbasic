@@ -3,7 +3,8 @@ REM rounded once; halfway goes to the even one; digits past the 20th
 REM are dropped (decision "Reading numbers: nearest to the last digit,
 REM not any length"): the ties at 1+2^-24 and 1+3*2^-24 take 25 digits,
 REM and their first 20 read as just under the tie, so 1+3*2^-24 is one
-REM step under the even one; 20 digits just over it are enough. From half
+REM step under the even one; 20 digits just over it read the same, as
+REM FIN's float arithmetic holds about 10 digits. From half
 REM the smallest number up to it is the smallest, half or under is 0, as
 REM for a result (decision 191). The bytes are MKS$'s.
 10 READ A$:IF A$="END" THEN 100

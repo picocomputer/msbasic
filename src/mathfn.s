@@ -29,8 +29,8 @@
 ; LOG and EXP, TAN runs SIN and COS, and every function the polynomials:
 ; so M_A holds SQR's, trig_reduce's, or LOG's and EXP's; M_B X^Y's, or
 ; TAN's and ATN's; g_sv, poly_x and poly_w are their own. All of them
-; are in num_u, the number union (float.s), over FIN's
-; digits and numout's big number: a maths function reads and prints no
+; are in num_u, the number union (float.s), over the conversions'
+; numbers (FIN's and numout's): a maths function reads and prints no
 ; number, and FIN and FOUT run no maths function. PRINT USING's number
 ; (pu_sign to pu_buf, using.s) is there too, clear of numout's part.
 ; ----------------------------------------------------------------------------
@@ -191,6 +191,8 @@ g_st            := STORE_FAC_AT_YX_ROUNDED
 g_round         := ROUND_FAC
 g_cmp           := FCOMP
 g_int           := INT
+g_ldfk: jsr     o2_k
+        jmp     LOAD_FAC_FROM_YA
 g_ldak: jsr     o2_k
         jmp     LOAD_ARG_FROM_YA
 g_cmpk: jsr     o2_k
@@ -1252,6 +1254,13 @@ KS_TAN_PI12:    .byte   $7F,$09,$30,$A2         ; TAN(PI/12)
 KS_PI_SIXTH:    .byte   $80,$06,$0A,$92         ; PI/6
 KS_SQR3:        .byte   $81,$5D,$B3,$D7         ; SQR(3)
 KS_MONE:        .byte   $81,$80,$00,$00         ; -1
+; The powers of ten that numbers are read and printed with (float.s
+; ten_scale), each exact but 10^16, which is exact only as a double.
+KS_E1:          .byte   $84,$20,$00,$00         ; 10
+KS_E2:          .byte   $87,$48,$00,$00         ; 100
+KS_E4:          .byte   $8E,$1C,$40,$00         ; 10^4
+KS_E8:          .byte   $9B,$3E,$BC,$20         ; 10^8
+KS_E16:         .byte   $B6,$0E,$1B,$CA         ; 10^16 (PRINT USING's limit)
 KS_END:
 .assert KS_END - KS < 128, error, "o2_k: KS is under 128 bytes"
 .assert KS_ONE = POLY_EXP+1+6*4, error, "POLY_EXP ends in KS_ONE"
@@ -1296,6 +1305,11 @@ KD:             .byte   $81,$00,$00,$00,$00,$00,$00,$00
                 .byte   $80,$06,$0A,$91,$C1,$6B,$9B,$2C
                 .byte   $81,$5D,$B3,$D7,$42,$C2,$65,$54
                 .byte   $81,$80,$00,$00,$00,$00,$00,$00
+                .byte   $84,$20,$00,$00,$00,$00,$00,$00
+                .byte   $87,$48,$00,$00,$00,$00,$00,$00
+                .byte   $8E,$1C,$40,$00,$00,$00,$00,$00
+                .byte   $9B,$3E,$BC,$20,$00,$00,$00,$00
+KD_E16:         .byte   $B6,$0E,$1B,$C9,$BF,$04,$00,$00
 KD_END:
 .assert KD_END - KD = 2 * (KS_END - KS), error, "KD: a double for each single in KS"
 .assert KD = POLY_EXP_D+1+12*8, error, "POLY_EXP_D ends in KD's 1"

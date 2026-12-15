@@ -34,7 +34,8 @@
 ; Numbers show at most PRINT's digits, 7 for a single and 16 for a
 ; double (the D builds; D in place of E), as GW-BASIC has them (decision
 ; "Printing numbers: one way in every build"), rounded once from the
-; exact value; more places are printed as 0.
+; digits numout.s makes (float arithmetic: the last can be one off);
+; more places are printed as 0.
 ; ----------------------------------------------------------------------------
 
 PU_DIGITS = 7                   ; a single's digits
@@ -47,9 +48,9 @@ PU_DIGITS = 7                   ; a single's digits
 ; maths function): they lie in num_u, the number union (float.s),
 ; over the maths functions' numbers, which nothing uses
 ; while PRINT USING lays out a number (it runs no maths function and no
-; FIN), and above the NO_BIG bytes of fin_b that its FOUTV and
-; no_digits use (numout.s).
-pu_sign = num_u+NO_BIG           ; its sign: "-", "+" or " "
+; FIN), and above the conversions' bytes that its FOUTV and no_digits
+; use (TS_END, float.s).
+pu_sign = num_u+TS_END          ; its sign: "-", "+" or " "
 pu_d    = pu_sign+1             ; digits after the point
 pu_al   = pu_d+1                ; its scale: the number is FAC*10^pu_al
 pu_sh   = pu_al+1               ; digits divided off before rounding
@@ -374,7 +375,7 @@ pu_lit:
 
 ; ----------------------------------------------------------------------------
 ; pu_number — print FAC in the field pu_flags, pu_e, pu_c, as GW-BASIC's
-; PUFOUT does. The digits are the number's exact ones (no_digits), at
+; PUFOUT does. The digits are numout.s's (no_digits), at
 ; most 7 (a double's 16), rounded once where the field ends or at the
 ; 7th (16th), half up (decision "Batch D/E questions, part 2"); places past
 ; them are 0. The part before
@@ -426,14 +427,14 @@ pu_number:
 .if DOUBLES
         bit     no_type         ; (VT_DBL, bit 6)
         bvc     :+
-        lda     #<DCON_1E16     ; (a double against a double's 10^16)
-        ldy     #>DCON_1E16
+        lda     #<KD_E16        ; (a double against a double's 10^16)
+        ldy     #>KD_E16
         jsr     dcmpm
         bra     @c16
 :
 .endif
-        lda     #<CON_1E16      ; 10^16 or more: % and the number as
-        ldy     #>CON_1E16      ; PRINT has it ($PUF)
+        lda     #<KS_E16        ; 10^16 or more: % and the number as
+        ldy     #>KS_E16      ; PRINT has it ($PUF)
         jsr     FCOMP
 @c16:   bmi     @scale
         lda     #'%'
@@ -445,7 +446,7 @@ pu_number:
 
 @scale: lda     FAC
         jeq     @zero
-        jsr     no_digits       ; the exact digits: FAC is d1...dN...*
+        jsr     no_digits       ; the digits: FAC is d1...dN...*
         lda     dfo_k           ; 10^(K-N), N = pu_nd
         sec
         sbc     pu_nd
@@ -781,9 +782,3 @@ pu_getdig:
 @z:     lda     #'0'
         rts
 
-CON_1E16:
-        .byte   $B6,$0E,$1B,$CA
-.if DOUBLES
-DCON_1E16:
-        .byte   $B6,$0E,$1B,$C9,$BF,$04,$00,$00
-.endif

@@ -6,36 +6,22 @@
 ; build"): a single shows 7 digits, a double 16, the next digit rounding
 ; the last (half up), laid out as GW-BASIC lays them out: plain while it
 ; fits, else d.ddd with E (a double's D), the sign and two digits.
-; LIST shows a constant with the fewest digits that read back as exactly
-; the same number of the same type (decision "LIST shows all the
-; digits"): up to 9 for a single, 18 for a double.
-; The digits are worked out exactly, as big integers (big_*, float.s):
-; the number is M*2^q, M its mantissa as a whole number; D = M*2^q/10^x
-; cut off to a whole number, for an x that gives D the digits wanted, its
-; first ones the number's. A whole number below 10^x is D itself (x = 0),
-; so a whole number is quick.
+; LIST shows a constant with the fewest digits that read back as the
+; same number of the same type (decision "LIST shows all the digits"):
+; up to 9 for a single, 18 for a double; when none reads back, 9 (18).
+; PRINT and STR$ take a whole number from 1 to 65535 from its 16 bits
+; (as LINPRT). Any other number has its digits worked out in floating
+; point (decision "Numbers in and out by float arithmetic"): it is
+; scaled by a power of ten to between about .09 and 2.2 (float.s
+; ten_scale), and its digits are then taken one at a time, each the
+; whole part of the rest times ten. The last digit shown can be one off.
 ; ----------------------------------------------------------------------------
 
 .if DOUBLES
-NO_WANT = 19                    ; exact digits: a double's 18, and one more
+NO_WANT = 19                    ; the most digits made: LIST's 18, and one more
 .else
 NO_WANT = 10                    ; a single's 9, and one more
 .endif
-
-; NO_BIG — the most of fin_b (num_u) no_digits uses, M's bytes as it
-; grows: PRINT USING keeps its number above them (using.s). M has no_mb
-; bytes (3, or a double's 7, NO_MB here). Shifted left (x >= 0) it has
-; FAC-$80 bits, 127 at most: 16 bytes. Multiplied (x < 0) by 10^-x,
-; -x = no_want less INT((e-1)*77/256), at most NO_WANT+39 (e-1 = -128
-; gives -39), it has under 8*NO_MB + (NO_WANT+39)*LOG2(10) bits (3.322,
-; rounded up below); big_madd keeps no 0 byte on top. Then it only
-; shrinks (big_shr, no_div). 24 bytes in the S builds, 32 in the D.
-.if DOUBLES
-NO_MB   = DMB
-.else
-NO_MB   = 3
-.endif
-NO_BIG  = .max(16, (8*NO_MB + ((NO_WANT+39)*3322+999)/1000 + 7)/8)
 
 ; FOUTBUF: a number's text, PRINT's, STR$'s and LIST's (and HEX$'s and
 ; OCT$'s, string.s; and DATE$'s and TIME$'s text, clock.s); in the D
@@ -85,6 +71,10 @@ fout_go:
         lda     #'0'
         jsr     dfo_put
         bra     no_end
+:       jsr     no_whole        ; a whole number under 65536: its
+        bcc     :+              ; digits from the 16 bits (as LINPRT)
+        jsr     no_dec16
+        bra     no_end
 :       jsr     no_digits
         ldy     no_pd           ; PRINT's digits, rounded by the next
         lda     dfo_d,y
@@ -103,7 +93,7 @@ no_ptr: lda     #<(FOUTBUF+1)
 ; type no_type, as LIST shows it, at FOUTBUF+1 ending in a 0; returns
 ; (Y,A) at FOUTBUF+1. Rounded to n digits, n = 1, 2, ..., each try read
 ; back by FIN as LOAD reads it, until one gives the same number of the
-; same type. Just below a power of two the numbers lie twice as close,
+; same type; when none does, the last try, no_want-1 digits. Just below a power of two the numbers lie twice as close,
 ; so there a try rounded down that fails is tried rounded up too.
 ; ----------------------------------------------------------------------------
 num_list:
@@ -122,9 +112,10 @@ num_list:
         jsr     dfo_put
         jsr     no_suffix
         bra     no_end
-:       jsr     no_digits
+:       jsr     no_size
         jsr     no_pow2
         ror     no_p2           ; bit 7: a power of two
+        jsr     no_scale
         lda     #1
 @try:   sta     no_try
         tay
@@ -300,16 +291,166 @@ no_pow2:
 
 ; ----------------------------------------------------------------------------
 ; no_digits — FAC (not 0; its sign is not looked at), a single or
-; (no_type VT_DBL) a double, as no_want exact digits: dfo_d holds them (0
-; to 9, the first not 0), cut off, not rounded, and FAC is .ddd*10^dfo_k.
-; no_mb: its mantissa bytes; no_pd: PRINT's digits, 7 or 16; no_want:
-; the digits worked out, PRINT's and one more to round them, or with
-; no_lst bit 7 LIST's 9 or 18 and one more. D's digits come from x =
-; INT((e-1)*77/256) - no_want, e the binary exponent (77/256 is a little
-; less than LOG10(2)), which gives D no_want to no_want+2 digits; only
-; the first no_want are kept.
+; (no_type VT_DBL) a double, as no_want digits: dfo_d holds them (0 to
+; 9, the first not 0), cut off, not rounded, and FAC is .ddd*10^dfo_k.
+; FAC is lost. no_size — no_mb: its mantissa bytes; no_pd: PRINT's
+; digits, 7 or 16; no_want: the digits made, PRINT's and one more to
+; round them, or with no_lst bit 7 LIST's 9 or 18 and one more. X and Y
+; lost. no_scale — no_digits after no_size.
+; The number lies from 10^x to 10^(x+1) or a little more, x = INT((e-1)*
+; 77/256), e the binary exponent (77/256 is a little less than
+; LOG10(2)); scaled by 10^-(x+1) it lies from about .09 to 2.2: its whole
+; part is the first digit or none, and nb holds it as a whole byte and
+; the mantissa's bits after it (dfo_x the lowest byte). Each digit after
+; that is what carries out of the top when the bits are times ten.
 ; ----------------------------------------------------------------------------
 no_digits:
+        jsr     no_size
+no_scale:
+.if DOUBLES
+        lda     VALTYP          ; the precision is the number's
+        pha
+        lda     no_type
+        sta     VALTYP
+.endif
+        stz     FACSIGN
+        stz     FACEXTENSION
+        stz     fp_sticky
+        lda     FAC             ; |e-1|*77, e-1 = FAC-$81: n + 4n +
+        sec                     ; 8n + 64n
+        sbc     #$81
+        php
+        bcs     :+
+        eor     #$FF
+        inc     a
+:       sta     ts_n
+        sta     ts_t
+        stz     ts_k
+        stz     ts_h
+        ldx     #2
+        jsr     @add
+        ldx     #1
+        jsr     @add
+        ldx     #3
+        jsr     @add
+        plp
+        lda     ts_k            ; its high byte, floored: x
+        bcs     :+
+        lda     #0
+        sec
+        sbc     ts_n
+        lda     #0
+        sbc     ts_k
+:       inc     a               ; FAC*10^-(x+1), and K = x+1
+        sta     dfo_k
+        eor     #$FF
+        inc     a
+        jsr     ten_scale
+        ldx     #NB-1           ; nb: 0 for the whole part, then the
+        stz     nb,x            ; mantissa, FACEXTENSION and a 0
+        ldy     #1
+:       dex
+        lda     FAC,y
+        sta     nb,x
+        iny
+        cpy     no_mb
+        bcc     :-
+        beq     :-
+        dex
+        lda     FACEXTENSION
+        sta     nb,x
+        dex                     ; then the byte below, 0
+        stz     nb,x
+        stx     dfo_x
+        lda     fp_sticky       ; the scaling cut something off: the
+        beq     @put0           ; true value lies above what is left,
+        dec     nb,x            ; by up to two steps of FACEXTENSION
+        inx                     ; (the S builds' FDIVX may make one bit
+        lda     nb,x            ; less) or a little more after several
+        clc                     ; steps: up by about three, so one that
+        adc     #2              ; is exactly halfway in the digits
+        sta     nb,x            ; rounds up, as it should
+        bcc     @put0
+:       inx
+        inc     nb,x
+        beq     :-
+@put0:
+        lda     #NB             ; Y = its bytes
+        sec
+        sbc     dfo_x
+        sta     ts_j
+        lda     FAC             ; the point after the whole byte: FAC
+        sec                     ; is .09 to 2.2, so up 2 bits at most,
+        sbc     #$80            ; down 3
+        beq     @dig
+        bmi     @down
+        tax
+@up:    ldy     ts_j
+        phx
+        ldx     dfo_x
+        clc
+:       rol     nb,x
+        inx
+        dey
+        bne     :-
+        plx
+        dex
+        bne     @up
+        bra     @dig
+@down:  tax
+@dn:    ldy     ts_j
+        phx
+        ldx     #NB-1
+        clc
+:       ror     nb,x
+        dex
+        dey
+        bne     :-
+        plx
+        inx
+        bne     @dn
+@dig:   lda     #NB             ; (nb_x10: to nb's top)
+        sta     nb_l
+        ldy     #0              ; the digits, the whole part first
+        lda     nb+NB-1
+        beq     @next
+        inc     dfo_k           ; 1 or 2: .IFFF*10^(x+2)
+@put:   sta     dfo_d,y
+        iny
+        cpy     no_want
+        beq     @end
+@next:  stz     nb+NB-1
+        ldx     dfo_x
+        lda     #0
+        jsr     nb_x10
+        lda     nb+NB-1
+        bne     @put
+        cpy     #0
+        bne     @put
+        dec     dfo_k           ; a 0 before the first digit
+        bra     @next
+@end:
+.if DOUBLES
+        pla
+        sta     VALTYP
+.endif
+        rts
+; @add — ts_k:ts_n += ts_h:ts_t * 2^X, which it is left.
+@add:   asl     ts_t
+        rol     ts_h
+        dex
+        bne     @add
+        lda     ts_n
+        clc
+        adc     ts_t
+        sta     ts_n
+        lda     ts_k
+        adc     ts_h
+        sta     ts_k
+        rts
+
+; no_size — see no_digits.
+no_size:
         ldx     #3
         ldy     #7
 .if DOUBLES
@@ -327,239 +468,77 @@ no_digits:
         iny
         iny
 :       sty     no_want
-        ldx     #0              ; M, low byte first
-        ldy     no_mb
-:       lda     FAC,y
-        sta     fin_b,x
-        inx
-        dey
-        bne     :-
-        stx     fin_bl
-        lda     FAC             ; |e-1|*77, e-1 = FAC-$81: n + 4n +
-        sec                     ; 8n + 64n
-        sbc     #$81
-        php
-        bcs     :+
-        eor     #$FF
-        inc     a
-:       sta     fin_s
-        sta     big_t
-        stz     fin_s+1
-        stz     big_h
-        ldx     #2
-        jsr     @add
-        ldx     #1
-        jsr     @add
-        ldx     #3
-        jsr     @add
-        plp
-        lda     fin_s+1         ; its high byte, floored: x + no_want
-        bcs     :+
-        lda     #0
-        sec
-        sbc     fin_s
-        lda     #0
-        sbc     fin_s+1
-:       sec
-        sbc     no_want
-        sta     dfo_x           ; x
-        bpl     @div
-        jsr     no_whole        ; x < 0 and a whole number: x = 0
-        bcc     @mul
-        stz     dfo_x
-@div:   jsr     dfo_shift       ; x >= 0: M*2^q, then divided by 10^x,
-        lda     dfo_x           ; 100 at a time
-        sta     fin_k
-:       lda     fin_k
-        beq     @d
-        ldx     #10
-        dec     fin_k
-        beq     :+
-        ldx     #100
-        dec     fin_k
-:       jsr     no_div
-        bra     :--
-@mul:   lda     dfo_x           ; x < 0: M*10^-x, then *2^q
-        eor     #$FF
-        inc     a
-        sta     fin_k
-:       lda     #0
-        jsr     big_madd
-        dec     fin_k
-        bne     :-
-        jsr     dfo_shift
-@d:     ldy     #0              ; D's digits, the last first, two at
-:       ldx     #100            ; a time
-        jsr     no_div
-        ldx     #'0'-1          ; A = 10*tens + ones
-        sec
-@ten:   inx
-        sbc     #10
-        bcs     @ten
-        adc     #10
-        sta     dfo_t,y
-        iny
-        txa
-        and     #$0F
-        sta     dfo_t,y
-        iny
-        lda     fin_bl
-        bne     :-
-        tya                     ; a 0 on top: not one of D's
-        tax
-        lda     dfo_t-1,x
-        bne     :+
-        dex
-:       txa                     ; K = x + the digits
-        clc
-        adc     dfo_x
-        sta     dfo_k
-        ldy     #0              ; the first no_want, the first first;
-:       lda     #0              ; 0s past D's
-        dex
-        bmi     :+
-        lda     dfo_t,x
-:       sta     dfo_d,y
-        iny
-        cpy     no_want
-        bne     :--
-        rts
-; @add — fin_s += big_h:big_t * 2^X, which it is left.
-@add:   asl     big_t
-        rol     big_h
-        dex
-        bne     @add
-        lda     fin_s
-        clc
-        adc     big_t
-        sta     fin_s
-        lda     fin_s+1
-        adc     big_h
-        sta     fin_s+1
         rts
 
-; no_div — fin_b = fin_b/X (10 or 100), A = the remainder; the top byte
-; goes when it comes to 0. Y kept. float.s's FIN calls it too (X = 10).
-no_div:
-        stx     big_c
-        lda     #0
-        ldx     fin_bl
-        beq     @rts
-        phy
-@byte:  dex
-        ldy     #8
-@bit:   asl     fin_b,x         ; a bit of the dividend in, a bit of
-        rol     a               ; the quotient back in its place
-        cmp     big_c
-        bcc     :+
-        sbc     big_c
-        inc     fin_b,x
-:       dey
-        bne     @bit
-        cpx     #0
-        bne     @byte
-        ldx     fin_bl
-        ldy     fin_b-1,x
-        bne     :+
-        dec     fin_bl
-:       ply
-@rts:   rts
-
-; no_whole — C=1 when FAC (no_mb mantissa bytes) is a whole number: its
-; bits after the point, no_mb*8 - (FAC-$80) of them, are all 0.
+; no_whole — C=1 when FAC (not 0) is a whole number from 1 to 65535:
+; ts_h:ts_t its 16 bits. FAC+3 on (a single's FAC+4 to FAC+7 are 0 in
+; the D builds) must be 0, and the bits shifted out below the units.
 no_whole:
         lda     FAC
-        sec
-        sbc     #$80
-        beq     @no             ; below 1
-        bcc     @no
-        sta     big_t
-        lda     no_mb
-        asl     a
-        asl     a
-        asl     a
-        sec
-        sbc     big_t
-        bcc     @yes            ; no bits after the point
-        ldx     no_mb
-@byte:  cmp     #8
-        bcc     @bits
-        ldy     FAC,x
+        cmp     #$81
+        bcc     @no             ; under 1
+        cmp     #$91
+        bcs     @no             ; 65536 or more
+        ldx     #BYTES_VAL-1
+:       lda     FAC,x
         bne     @no
         dex
-        sbc     #8              ; (C=1)
-        bra     @byte
-@bits:  tay
+        cpx     #3
+        bcs     :-
+        lda     FAC+1
+        sta     ts_h
+        lda     FAC+2
+        sta     ts_t
+        lda     #$90            ; to the units: 16 less the bits
+        sec
+        sbc     FAC
         beq     @yes
-        lda     FAC,x
-:       lsr     a
-        bcs     @no
-        dey
+        tax
+:       lsr     ts_h
+        ror     ts_t
+        bcs     @no             ; a bit after the point
+        dex
         bne     :-
 @yes:   sec
         rts
 @no:    clc
         rts
 
-; dfo_shift — fin_b *2^q, q = FAC - $80 - no_mb*8: left, or right cut off.
-; |q| is under 256: FAC is 1 to 255, $80+no_mb*8 152 or 184.
-dfo_shift:
-        lda     no_mb
-        asl     a
-        asl     a
-        asl     a
-        adc     #$80            ; (C=0)
-        sta     big_t
-        lda     FAC
-        sec
-        sbc     big_t
-        stz     fin_s+1         ; (big_shl reads it; stz keeps C)
-        bcs     :+              ; q >= 0: left
-        eor     #$FF            ; right, by -q (eor and inc keep C)
-        inc     a
-:       sta     fin_s
-        jcs     big_shl
-        ; falls into big_shr (C=0)
-
-; big_shr — fin_b = fin_b / 2^fin_s, cut off; fin_s under 256 (its low
-; byte only is read).
-big_shr:
-        lda     fin_s           ; the bytes: fin_s/8
-        lsr     a
-        lsr     a
-        lsr     a
-        beq     @bits
-        cmp     fin_bl
-        bcc     :+
-        stz     fin_bl          ; all of it goes
-        rts
-:       tax                     ; move down by A
-        ldy     #0
-:       lda     fin_b,x
-        sta     fin_b,y
-        iny
-        inx
-        cpx     fin_bl
-        bne     :-
-        sty     fin_bl
-@bits:  lda     fin_s
-        and     #7
-        beq     @rts
-        sta     big_t
-@bit:   ldx     fin_bl
-        clc
-:       dex
-        ror     fin_b,x
-        txa
-        bne     :-
-        ldx     fin_bl          ; the top byte gone to 0
-        lda     fin_b-1,x
+; no_dec16 — ts_h:ts_t (0 to 65535) in decimal, no leading zeros, after
+; the last character in FOUTBUF (dfo_put): 10000, 1000, 100 and 10 taken
+; away as often as they go, then the units.
+no_dec16:
+        ldx     #3
+        ldy     #0              ; not 0 once a digit is put
+@pow:   lda     #'0'
+        sta     ts_c
+@sub:   lda     ts_t
+        cmp     no_dlo,x
+        lda     ts_h
+        sbc     no_dhi,x
+        bcc     @dig            ; under it
+        sta     ts_h
+        lda     ts_t
+        sbc     no_dlo,x        ; (C=1)
+        sta     ts_t
+        inc     ts_c
+        bra     @sub
+@dig:   lda     ts_c
+        cpy     #0
         bne     :+
-        dec     fin_bl
-        beq     @rts
-:       dec     big_t
-        bne     @bit
-@rts:   rts
+        cmp     #'0'
+        beq     @next           ; a leading 0
+:       phy
+        jsr     dfo_put
+        ply
+        iny
+@next:  dex
+        bpl     @pow
+        lda     ts_t
+        ora     #'0'
+        jmp     dfo_put
+no_dlo: .byte   <10, <100, <1000, <10000
+no_dhi: .byte   >10, >100, >1000, >10000
 
 ; ----------------------------------------------------------------------------
 ; num_text — no_r's no_n digits, the number .ddd*10^no_rk, after the last
@@ -592,9 +571,9 @@ num_text:
 @le0:   lda     no_n            ; places after the point: n - K
         sec
         sbc     no_rk
-        sta     big_t
+        sta     ts_t
         lda     no_pd
-        cmp     big_t
+        cmp     ts_t
         bcc     @e
 @plain: lda     no_rk
         beq     @frac
@@ -689,20 +668,17 @@ dfo_put:
         rts
 
 ; no_type, no_mb, no_n, no_rk, no_form, dfo_y, no_lst, no_pd, no_want,
-; dfo_x and dfo_k are in zero page (ram.s). The rest are in num_u,
-; the number union (float.s). LIST's own (no_try to no_t) from BIGLEN
-; on: above the most of fin_b its read-back FIN (no_check) can use and
-; no_digits's big number, and over PRINT USING's number, which LIST never
+; dfo_x and dfo_k are in zero page or LOWBSS (ram.s). The rest are in
+; num_u, the number union (float.s). LIST's own (no_try to no_t) from
+; TS_END on: above all FIN uses (its read-back FIN, no_check) and the
+; digits being made, and over PRINT USING's number, which LIST never
 ; runs. The digits from PU_END on: above PRINT USING's number, which is
-; live with them. no_r lies over dfo_t: no_digits is done with D's digits
-; (copied to dfo_d) before num_round writes it.
-no_try          = num_u+BIGLEN  ; LIST: the digits tried
+; live with them.
+no_try          = num_u+TS_END  ; LIST: the digits tried
 no_p2           = no_try+1      ; LIST: bit 7, a power of two
 no_v            = no_p2+1       ; LIST: the number, packed, BYTES_VAL
 no_t            = no_v+BYTES_VAL ; and what its text reads back as
-dfo_d           = num_u+PU_END  ; its exact digits, NO_WANT
-dfo_t           = dfo_d+NO_WANT ; D's digits, the last first, NO_WANT+3
-no_r            = dfo_t         ; rounded, and a 0 after them, NO_WANT
-NO_END          = dfo_t+NO_WANT+3-num_u ; num_u's bytes numout reaches
-.assert BIGLEN >= NO_BIG, error, "num_u: LIST's own over the big number"
+dfo_d           = num_u+PU_END  ; its digits, NO_WANT
+no_r            = dfo_d+NO_WANT ; rounded, and a 0 after them, NO_WANT
+NO_END          = no_r+NO_WANT-num_u ; num_u's bytes numout reaches
 .assert no_t+BYTES_VAL <= num_u+PU_END, error, "num_u: LIST's own over its digits"

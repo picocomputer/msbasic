@@ -165,9 +165,12 @@ so a program runs without reading its digits again. `LIST` and `SAVE`
 show them in GW-BASIC's tidy form, in the base they were typed in:
 `&h0ff` lists as `&HFF`, `&17` as `&O17`, `1.50` as `1.5`, `007` as `7`,
 `12%` as `12`. A single or a double lists with the fewest digits that
-read back as exactly the same number (up to 9 for a single, 18 for a
-double), laid out as `PRINT` lays it out, so `SAVE` then `LOAD` never
-changes a program: `3.141593` lists as `3.141593`, `3.1415926` (in the
+read back as the same number (up to 9 for a single, 18 for a double),
+laid out as `PRINT` lays it out. Numbers are read and printed in
+floating point (see below), so now and then no form of up to 9 (18)
+digits reads back as the very same number; then it lists with 9 (18)
+digits, and `SAVE` then `LOAD` can move it by one step in its last
+place. `3.141593` lists as `3.141593`, `3.1415926` (in the
 S builds a single) as `3.1415925`, the single nearest to it, and in the
 D builds `1.234567890123456789` lists as `1.2345678901234568#` and
 `12345678901234567890` as `1.2345678901234568D+19`. A single that looks
@@ -333,16 +336,20 @@ two steps (`TAN` is the worst, at about 1.8; `SIN` about 1.4, `COS` and
 circle, so `SIN` is 0, `COS` 1 and `TAN` 0.
 
 A number read anywhere (a program line, `DATA`, `VAL`, `INPUT`, `INPUT
-#`) is the nearest value it can hold to its first 20 significant
-digits, rounded once: `16777217` is 16777216 and `16777219` is 16777220
+#`) is worked out in floating point, as the BASICs of the 1970s did:
+its first 20 significant digits make a whole number, which is then
+multiplied or divided by powers of ten that are exact, with 8 bits more
+than the number holds all the way, and rounded once at the end. So it
+is the nearest value it can hold, or now and then one step off in the
+last place, as the arithmetic is: most often for a number of more than
+about 9 digits (17 for a double), a very large or very small one, or one
+lying very near a halfway point (`1E-22` reads one step below the
+nearest single). `16777217` is 16777216 and `16777219` is 16777220
 (halfway goes to the even one), `3.141593` is the single nearest
 3141593/1E6. A number may be any length, but digits past the 20th are
 dropped: one before the point still counts toward the size
 (`123456789012345678901234567890` is about 1.23E+29), one after it
-changes nothing. So a number of up to 20 digits, which takes in every
-single and double that `LIST` writes, reads as the nearest; a longer one
-can be one step off in the last place, in the rare case where its
-dropped digits sit across a halfway point. A number from half the
+changes nothing. A number from half the
 smallest (2^-129, about 1.47E-39) up to the smallest (2^-128, about
 2.9E-39) is the smallest, that being the nearest (`1.5E-39` and
 `2.9E-39` are 2.938736E-39), and one of half the smallest or below is
@@ -551,9 +558,13 @@ GW-BASIC 3.23); a double limit or step is made a single.
 space after it (a sign or space before it), also when a comma follows.
 Both dialects print numbers the same way, as GW-BASIC lays them out: a
 single with 7 digits (a double with 16), the next digit rounding the
-last, half up, worked out exactly from the number's binary value (`1/3`
-is .3333333 and `1/7` is .1428571, where GW-BASIC 3.23 prints .3333334
-and .1428572). It is a plain decimal when the point comes after at most
+last, half up (`1/3` is .3333333 and `1/7` is .1428571, where GW-BASIC
+3.23 prints .3333334 and .1428572). The digits are worked out in
+floating point: the number is scaled by exact powers of ten, with 8
+bits more than it holds, and its digits taken one at a time; a whole
+number up to 65535 is printed from its bits. The last digit can now and
+then be one off where the next digit lies within a hair of 5 (about one
+number in a thousand). It is a plain decimal when the point comes after at most
 7 digits (`1234567`, then `1.234568E+07`), or before them with at most
 7 places after it in all (`.0000001` and `.0000123`, then `1E-08` and
 `1.234567E-04`); else E form. `STR$` gives the same text. Commas move
@@ -592,8 +603,8 @@ fields in both dialects: `!` and `\ \` for strings; `#`, `.`, a leading
 numbers; `%` before a number too wide for its field; and BASIC-80 5.0's
 `&` (the whole string) and `_` (the next character as it is). A field shows at most
 the digits `PRINT` shows, 7 for a single and 16 for a double, rounded
-once from the number's exact value where the field ends (or at the 7th
-or 16th digit); places past them are 0. Numbers are laid
+once where the field ends (or at the 7th or 16th digit), from the
+digits `PRINT` works out; places past them are 0. Numbers are laid
 out as GW-BASIC 3.23 lays them out: where the digits fill a `^^^^`
 field (or a `$` field) up to 7 digits, a leading `+` or `$` with no
 place left is not printed (`PRINT USING "+.#######^^^^";5` prints

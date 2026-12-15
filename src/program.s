@@ -1577,25 +1577,25 @@ o4_cpup:
         jmp     crunch_put
 
 ; crunch_sp is in ram.s. cn_end, cn_code, cn_tmp and cn_val lie
-; over numout's dfo_t (numout.s, ram.s "Unions in BUFFERS"): the
+; over numout's digits, dfo_d and no_r (numout.s, float.s num_u): the
 ; cruncher runs no FOUT, and they are dead once the number is in KBUF.
-cn_end          = dfo_t         ; past the number, in INBUF
+cn_end          = dfo_d         ; past the number, in INBUF
 cn_code         = cn_end+1      ; its code
 cn_tmp          = cn_code+1
 cn_val          = cn_tmp+1      ; its bytes, BYTES_VAL
 .if DIALECT = 5
 ; The cruncher's own (cr_item, cl_word), live through the whole line.
-; The cn_ above never touch them, nor does FIN's fin_b (BIGLEN bytes,
-; float.s): both asserted.
+; The cn_ above never touch them, nor does FIN (the conversions'
+; bytes, TS_END, float.s): both asserted.
 cr_prev         = cn_val+BYTES_VAL
 cr_pend         = cr_prev+1
 cr_ctx          = cr_pend+1
 cr_last         = cr_ctx+1
 cr_cut          = cr_last+1
-.assert cr_cut < dfo_t+NO_WANT+3, error, "cr_ over dfo_t"
-.assert cr_prev >= fin_b+BIGLEN, error, "cr_ over FIN's digits"
+.assert cr_cut < dfo_d+2*NO_WANT, error, "cr_ past numout's digits"
+.assert cr_prev >= num_u+TS_END, error, "cr_ over FIN's numbers"
 .else
-.assert cn_val+BYTES_VAL <= dfo_t+NO_WANT+3, error, "cn_ over dfo_t"
+.assert cn_val+BYTES_VAL <= dfo_d+2*NO_WANT, error, "cn_ past numout's digits"
 .endif
 
 ; ----------------------------------------------------------------------------

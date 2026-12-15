@@ -8,7 +8,9 @@ REM the exponent first (from MKS$), or as PRINT shows it.
 20 FOR I=1 TO N: READ X: S$=MKS$(X)
 30 FOR K=LEN(S$) TO 1 STEP -1: PRINT ASC(MID$(S$,K,1));: NEXT: PRINT: NEXT
 40 DATA 10
-REM A tie to the even one; a 20th digit counts, a 21st does not.
+REM A tie to the even one. A 20th digit is kept, but the float
+REM arithmetic that divides N by 10^12 holds about 10 digits, so here it
+REM does not tip the tie; a 21st is dropped.
 50 DATA 16777217,16777219,16777217.000000000001,16777217.0000000000001
 REM Long tails: zeros, a 1 far past the 20th digit, nines (the nearest
 REM to the first 20 digits).

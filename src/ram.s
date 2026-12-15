@@ -269,24 +269,26 @@ ovf_mode:      .res 1   ; overflow messages: 0 print every one; 1 print
 ; ----------------------------------------------------------------------------
 
 ; FIN's (float.s), IN THIS ORDER from fin_type to fin_e: FIN0 clears
-; fin_type..o1_fin0_end-1 in one loop. fin_bl, fin_k, fin_s and big_c to
-; big_t are a union: FIN's, and numout.s's while it prints (FOUT runs no
-; FIN, and LIST's read-back FIN runs after the digits are made). fin_b,
-; their digit buffer, is num_u (float.s).
+; fin_type..o1_fin0_end-1 in one loop. ts_n to ts_t are the conversions'
+; (float.s ten_scale, nb_x10, nb_fac): FIN's, and numout.s's while it
+; makes a number's digits (FOUT runs no FIN, and LIST's read-back FIN
+; runs after the digits are made). nb, N's digits, is num_u (float.s).
 fin_type:       .res    1
 fin_dbl:        .res    1       ; VT_DBL: make a double
-fin_bl:         .res    1       ; N = 0
-fin_nd:         .res    1       ; its digits, from the first that is not 0
+fin_nd:         .res    1       ; N's digits, from the first that is not 0
 fin_drop:       .res    1       ; digits past MAXDIG before the point
-fin_stk:        .res    1       ; not 0: a division by 10 left some
 fin_e:          .res    2       ; the exponent typed, then E (fin_cvt)
 o1_fin0_end:
-fin_k:          .res    1
-fin_t:          .res    1
-fin_s:          .res    2       ; the shift
-big_c:          .res    1
-big_h:          .res    1
-big_t:          .res    1
+ts_n:           .res    1       ; ten_scale: the power of ten left
+ts_k:           .res    1       ; the power this step
+ts_j:           .res    1       ; ten_pow: the power left
+ts_c:           .res    1       ; a count; nb_x10's carry
+ts_mb:          .res    1       ; the mantissa bytes: 3, or a double's 7
+ts_lo:          .res    1       ; bit 7: the extension byte was divided
+nb_l            = ts_lo         ; (before ten_scale) nb's bytes in use
+ts_x:           .res    1       ; not 0: a step cut something off
+ts_h:           .res    1
+ts_t:           .res    1
 
 ; numout.s's (the rest of its numbers are in num_u, float.s).
 no_type:        .res    1       ; VT_DBL: the number is a double
@@ -664,8 +666,8 @@ var_made:       .res 1  ; bit 7: PTRGET made a simple variable (SWAP)
 ; numout.s's colder ones (the rest are in zero page)
 no_lst:         .res 1  ; bit 7: LIST's digits
 no_pd:          .res 1  ; PRINT's digits: 7, or 16
-no_want:        .res 1  ; the exact digits worked out: 10, or 19
-dfo_x:          .res 1
+no_want:        .res 1  ; the digits worked out: PRINT's or LIST's, and one more
+dfo_x:          .res 1  ; nb's lowest byte the digits are made in
 dfo_k:          .res 1  ; the number is .ddd*10^dfo_k
 tty_width:      .res 1  ; the terminal's width (init.s)
 getln_vec:      .res 2  ; GETLN indirection; CHRIN by default, swapped by LOAD

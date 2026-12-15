@@ -11,7 +11,9 @@ REM (from MKD$), or as PRINT shows it.
 REM A tie to the even one; a 20th digit counts, a 21st does not.
 50 DATA 72057594037927937,72057594037927939
 60 DATA 72057594037927937.001,72057594037927937.0001
-REM Ties with 18 digits, 2^55 up: the step is 1.
+REM Ties with 18 digits, 2^55 up: the step is 1. The second one's N is
+REM over 56 bits, and its division by 10 in float arithmetic is not
+REM exact, so it reads one step under the even one.
 70 DATA 36028797018963968.5,36028797018963969.5
 REM Long tails: zeros, a 1 far past the 20th digit, nines (the nearest
 REM to the first 20 digits).
