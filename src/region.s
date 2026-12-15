@@ -251,10 +251,8 @@ rg_for:
         bra     @on
 @g:     cmp     #TOKEN_GOSUB
         beq     @sub
-        cmp     #EV_FRAME
-        bcc     @rts
-        cmp     #EV_FRAME+EV_N
-        bcs     @rts
+        cmp     #EV_FRAME       ; (the one event's: events.s)
+        bne     @rts
 @sub:   txa                     ; the frame and the return under it
         clc
         adc     #5+2

@@ -4,7 +4,9 @@
 ; GW-BASIC 3.23's traps (BIMISC.ASM 344-541, GOTRP; GWSTS.ASM 935-1290;
 ; GWMAIN.ASM 1670-1676 NEWSTT, 2154-2180 RETURN). The one event so far is
 ; TIMER (decisions "TIMER design", "ON TIMER in dialect 4"); the table
-; (ram.s) has a state byte and a line for each of EV_N events.
+; (ram.s) has a state byte and a line for each of EV_N events. The code
+; is written for the one: a second event means loops over the table
+; again (here, and region.s's stack walk).
 ;
 ; The state bits (defines.s), as GW-BASIC's:
 ;   EV_ON    on: the event is watched (ON; STOP keeps the bit)
@@ -34,6 +36,8 @@
 
 .segment "HEADER"
 
+.assert EV_N = 1 .and EV_TIMER = 0, error, "events.s is written for one event, TIMER"
+
 ; ev_init — every event off, with no line and no ON TIMER; NEWSTT back
 ; to ISCNTC.
 ev_init:
@@ -44,11 +48,7 @@ ev_init:
                                 ; on into ev_patch
 ; ev_patch — NEWSTT calls ev_hook while some event is on, else ISCNTC.
 ev_patch:
-        lda     #0
-        ldx     #EV_N-1
-:       ora     ev_state,x
-        dex
-        bpl     :-
+        lda     ev_state
         ldx     #<ISCNTC
         ldy     #>ISCNTC
         lsr     a               ; C: EV_ON (bit 0) in some event
@@ -61,35 +61,30 @@ ev_patch:
 
 ; ev_hook — NEWSTT's call before each statement while an event is on
 ; (SAVTXT and SAVSTK already set). The timer is counted (tm_tick), then
-; the first event that may run runs (GW-BASIC's GOTRP). Ends in ISCNTC,
-; by a JMP: a Break there pops NEWSTT's call (END4).
+; the event runs if it may (GW-BASIC's GOTRP). Ends in ISCNTC, by a
+; JMP: a Break there pops NEWSTT's call (END4).
 ev_hook:
         jsr     tm_tick
         bit     ONEFLG
         bmi     @none           ; an ON ERROR handler runs: wait
         jsr     ev_typed
         beq     @none           ; a typed line: wait
-        ldx     #EV_N-1
-@ev:    lda     ev_state,x
+        lda     ev_state
         cmp     #EV_ON|EV_REQ   ; on, happened, not stopped
-        bne     @next
-        lda     ev_hi,x
+        bne     @none
+        lda     ev_hi
         bne     @gosub
-@next:  dex
-        bpl     @ev
 @none:  jmp     ISCNTC
 
 ; The event's GOSUB, as GOSUB makes it, with its own token: the return
 ; that NEWSTT2's call pushes (NEWSTT_RET), TXTPTR (at this statement's
-; ":" or line end), CURLIN, then EV_FRAME + the event. RETURN (flow2.s)
-; puts TXTPTR and CURLIN back, so this statement runs next.
-@gosub: phx
-        lda     #$03            ; room for it, as GOSUB's (an error is
+; ":" or line end), CURLIN, then EV_FRAME. RETURN (flow2.s) puts
+; TXTPTR and CURLIN back, so this statement runs next.
+@gosub: lda     #$03            ; room for it, as GOSUB's (an error is
         jsr     CHKMEM          ; this statement's, before any change)
-        plx
         lda     #EV_REQ|EV_STOP ; happened -> stopped (GW-BASIC's FRETRP,
-        eor     ev_state,x      ; STPTRP)
-        sta     ev_state,x
+        eor     ev_state        ; STPTRP)
+        sta     ev_state
         pla                     ; NEWSTT's call
         pla
         lda     #>NEWSTT_RET
@@ -104,12 +99,10 @@ ev_hook:
         pha
         lda     CURLIN
         pha
-        txa
-        clc
-        adc     #EV_FRAME
+        lda     #EV_FRAME
         pha
-        lda     ev_lo,x
-        ldy     ev_hi,x
+        lda     ev_lo
+        ldy     ev_hi
         jsr     txt_set
         jmp     NEWSTT
 
@@ -124,19 +117,16 @@ ev_typed:
 ; X its place for RETURN's TXS (kept; called before the TXS, so its call
 ; writes below the frames): an event's GOSUB ends its event's stop if the
 ; event is still on (GW-BASIC's RSTTRP); anything else is RETURN without
-; GOSUB. Y changed.
+; GOSUB. Y kept.
 ev_ret:
-        sec
-        sbc     #EV_FRAME
-        cmp     #EV_N
-        bcs     @none
-        tay
-        lda     ev_state,y
+        cmp     #EV_FRAME
+        bne     @none
+        lda     ev_state
         lsr     a               ; C: on
         bcc     @rts
         rol     a
         and     #<~EV_STOP
-        sta     ev_state,y
+        sta     ev_state
 @rts:   rts
 @none:  ldx     #ERR_NOGOSUB
         jmp     ERROR
@@ -157,7 +147,6 @@ TIMER_STMT:
         tax
         jsr     CHRGET
         bne     @to_SYNERR
-        ldy     #EV_TIMER
         cpx     #TOKEN_STOP
         beq     @stop
         cpx     #TOKEN_OFF
@@ -168,16 +157,15 @@ TIMER_STMT:
         jmp     SYNERR
 @past_SYNERR:
         jsr     tm_start
-        ldy     #EV_TIMER
         lda     #EV_REQ         ; ON: a remembered event stays, a stop
-        and     ev_state,y      ; goes (GW-BASIC's ONTRP)
+        and     ev_state        ; goes (GW-BASIC's ONTRP)
         ora     #EV_ON
         bra     @set
 @stop:  lda     #EV_STOP        ; (GW-BASIC's STPTRP: on or not)
-        ora     ev_state,y
+        ora     ev_state
         .byte   $2C             ; BIT abs: skip the lda
 @off:   lda     #0
-@set:   sta     ev_state,y
+@set:   sta     ev_state
         jmp     ev_patch
 
 ; ----------------------------------------------------------------------------
@@ -253,8 +241,8 @@ ON_TIMER:
         ldx     LINNUM+1
         beq     @set
 :       jsr     lc_line         ; (misc1.s; none: Undefined line)
-@set:   sta     ev_lo+EV_TIMER
-        sty     ev_hi+EV_TIMER
+@set:   sta     ev_lo
+        sty     ev_hi
         ldx     #3              ; n in ms, low byte first
 :       lda     fs_num,x
         sta     tm_n,x
@@ -307,7 +295,7 @@ tm_wait:
 ; the next one is due n after this one was, so nothing drifts, and after
 ; a long stall the event comes once. A, X, Y changed.
 tm_tick:
-        lda     ev_state+EV_TIMER
+        lda     ev_state
         lsr     a               ; C: on (or stopped)
         bcc     tm_rts
         lda     tm_set
@@ -341,7 +329,7 @@ tm_tick:
         jsr     ev_typed
         beq     @add            ; a typed line: nothing remembered
         lda     #EV_REQ
-        tsb     ev_state+EV_TIMER
+        tsb     ev_state
 @add:   ldx     #0              ; tm_left + n
         ldy     #4
         clc

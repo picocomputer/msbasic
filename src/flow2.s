@@ -290,7 +290,7 @@ UNDERR:
         ldx     #ERR_UNDEFSTAT
         jmp     ERROR
 
-; A frame an event trap's GOSUB made (EV_FRAME up, events.s) is ended as
+; A frame an event trap's GOSUB made (EV_FRAME, events.s) is ended as
 ; a GOSUB's is, after ev_ret ends the event's stop; any other is RETURN
 ; without GOSUB (ev_ret raises it).
 POP:
