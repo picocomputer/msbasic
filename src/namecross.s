@@ -17,7 +17,7 @@
 ; to type it again. A hot loop's name across a page end is so read from
 ; NAMBUF each time, and not copied again. The place stands for the name
 ; till the text changes: ptr_off and prog_empty (program.s) clear
-; nam_key, as does a copy into NAMBUF (nam_cp1, nam_copy). A name in a
+; nam_key, as does a copy into NAMBUF (var.s nam_copy). A name in a
 ; typed line (pages 0 and 1) is never kept.
 ; It is cold code, so it sits low in CODE (msbasic.s), where its size
 ; moves none of the busy code; its bytes sit here too, not in BUFFERS
@@ -35,17 +35,14 @@ nk_x:           .byte   0
 nam_syn:
         jmp     SYNERR
 ; nam_long — the fast reader stopped past NAMLEN or wrapped (the first
-; letter is on the stack): a name too long on its own page is a Syntax
-; error; one that reaches the page's end is read on.
+; letter is on the stack): with TXTPTR at its page's first byte the name
+; is all on the page before, and too long; else it is read on
+; (nam_copy finds one too long there).
 nam_long:
         pla
-        lda     VARNAM          ; the bytes on its page: 255 less
-        eor     #$FF            ; VARNAM's low byte (0: TXTPTR at the
-        beq     nam_syn         ; page's start, the name all on it)
-        cmp     #3+NAMLEN+1
-        bcs     nam_syn         ; it is too long, there
-        lda     #$FF            ; (its letters run on: see nam_first)
-        sta     var_end
+        lda     VARNAM
+        inc     a
+        beq     nam_syn
         bra     nam_first
 ; nam_slow — the end's add carried: A is the end's low byte on the next
 ; page, C=1, X the type, Y the end's place less 1.
@@ -87,10 +84,8 @@ nam_next:
         jmp     CHRGOT
 
 ; nam_first — the name in the text at VARNAM, across its page's end: as
-; NAMBUF holds it, if nam_key says so; else nam_cp1 copies its bytes on
-; its own page, and nam_more the rest, unless the name and its suffix
-; are all on that page (var_end, the place of the byte after the
-; letters, not past it), when they are typed again as they are.
+; NAMBUF holds it, if nam_key says so; else nam_copy (var.s) copies it
+; there, reading on into the next page, and it is typed again.
 nam_first:
         lda     TXTPG
         cmp     nam_key+1
@@ -113,74 +108,20 @@ nam_first:
         tax
 :       ldy     nk_y
         jmp     nam_typed
-@copy:  jsr     nam_cp1         ; Y: the first index on the next page
-        cpy     var_end
-        bcc     nam_more
-        beq     nam_more
-        ldy     var_end         ; all on its page, a suffix at its end
-        bra     nam_again
-; nam_more — the name's bytes from Y (the next page's first) on, read
-; from that page's start and copied to NAMBUF after the first page's:
-; NAMPFX, the bucket and the first letter as they are, then letters,
-; digits and "." to the byte after them; past NAMLEN, a Syntax error.
-; VARNAM is pointed (for the reads) so that (VARNAM),Y is that page's
-; first byte: its low byte is the text's VARNAM's, kept by nam_cp1 in
-; nam_at; its high byte the page's frame less 1.
-nam_more:
-        phy
-        lda     TXTPG
-        inc     a
-        jsr     pg_r            ; (read: TXTPTR goes there after)
-        dec     a
-        sta     VARNAM+1
-        lda     nam_at
-        sta     VARNAM
-        ply
-@c:     lda     (VARNAM),y
-        sta     NAMBUF,y
-        cpy     #4              ; NAMPFX, the bucket, the first letter
-        bcc     @on
-        jsr     is_namech       ; then name_scan's letters (var.s; "/"
-        bcc     nam_again       ; is a token in the text, never a byte)
-        cpy     #3+NAMLEN
-        jcs     nam_syn         ; a letter past the 40th
-@on:    iny
-        bra     @c
-; nam_again — the name typed again from NAMBUF (nam_end), Y at the byte
-; after its letters.
+@copy:  lda     #$80            ; a copy: nam_next keeps it
+        sta     nk_new
+        lda     VARNAM          ; its 64 KB place (TXTPTR is past its
+        sta     nam_at          ; page's first byte, so VARNAM is in
+        lda     TXTPG           ; TXTPG's frame)
+        sta     nam_at+1
+        jsr     nam_copy        ; (var.s) Y at the byte after the letters
+; nam_again — the name typed again from NAMBUF, VARNAM there (nam_end),
+; Y at the byte after its letters.
 nam_again:
         lda     NAMBUF+3        ; (the first letter, pushed as name_scan
         pha                     ; pushes it)
-        jsr     nam_buf
         lda     NAMBUF,y
         jmp     nam_end
-; nam_cp1 — the name at VARNAM in the text, which reaches its page's
-; end: its bytes on that page (from 1: NAMPFX on) copied to NAMBUF
-; (nam_key cleared first: NAMBUF no longer holds its name, and nk_new
-; set: nam_next keeps this one); nam_at its 64 KB place (TXTPTR is past
-; its page's first byte, so VARNAM is in TXTPG's frame). Out: Y = the
-; first index on the next page. A and X changed (the name is typed
-; again after).
-nam_cp1:
-        stz     nam_key+1
-        lda     #$80
-        sta     nk_new
-        lda     VARNAM
-        sta     nam_at
-        lda     TXTPG
-        sta     nam_at+1
-        lda     VARNAM          ; the last index on the page: 255 less
-        eor     #$FF            ; VARNAM's low byte (not 0)
-        tax
-        tay
-:       lda     (VARNAM),y
-        sta     NAMBUF,y
-        dey
-        bne     :-
-        inx
-        txa
-        tay
-        rts
 ; nam_buf — VARNAM at NAMBUF. A changed.
 nam_buf:
         lda     #<NAMBUF

@@ -289,7 +289,7 @@ fn_phit: ply
 .if DIALECT = 5
 ; is_namech — C=1 when A is a name's character: an upper-case letter, a
 ; digit or "." (GW-BASIC's names, BIPTRG.ASM 88-127). A, X, Y kept. The
-; cruncher's (program.s) and nam_more's (namecross.s); name_scan tests
+; cruncher's (program.s) and nam_copy's (below); name_scan tests
 ; the same inline.
 is_namech:
         cmp     #'.'
@@ -817,21 +817,33 @@ nam_where:
 :       sty     nam_at+1
 @rts:   rts
 
-; nam_copy: var_end bytes from 1 on, copied to NAMBUF, VARNAM there (a
-; subscript may have read another name, and TXTPTR has moved on).
+; nam_copy: the name at nam_at copied to NAMBUF through SCN (across a
+; page end as need be), VARNAM there: from 1 on, NAMPFX, the bucket and
+; the first letter as they are, then letters, digits and "." to the byte
+; after them; a letter past the 40th is a Syntax error. Y = that byte's
+; place. ARRAY's (a subscript may have read another name, and TXTPTR
+; has moved on) and namecross.s's (a name across a page end). nam_key
+; cleared: NAMBUF no longer holds namecross.s's name. A and X changed.
 nam_copy:
-        stz     nam_key+1       ; NAMBUF no longer holds namecross.s's name
+        stz     nam_key+1
         jsr     nam_buf
         lda     nam_at+1
         jsr     scn_at
         ldy     nam_at
         ldx     #1
-:       SCN_INY
+@c:     SCN_INY
         lda     (SCN),y
         sta     NAMBUF,x
-        inx
-        cpx     var_end
-        bcc     :-
+        cpx     #4              ; NAMPFX, the bucket, the first letter
+        bcc     @on
+        jsr     is_namech       ; then name_scan's letters ("/" is a
+        bcc     @end            ; token in the text, never a byte)
+        cpx     #3+NAMLEN
+        jcs     nam_syn         ; a letter past the 40th
+@on:    inx
+        bra     @c
+@end:   txa
+        tay
         rts
 
 ; fn_cmp: the parameter's name in the DEF line (its letters from +3) is
