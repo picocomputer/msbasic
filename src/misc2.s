@@ -145,9 +145,7 @@ DEFSEG:
 @str:   jsr     FREFAK          ; A = its length, INDEX its text (the
         dec     a               ; temporary freed once it is read:
         bne     @iq             ; fr_late; an error drops it); 1 only
-        tay
-        jsr     idx_rd          ; (string.s: in the 64 KB)
-        jsr     fr_late
+        jsr     str_first       ; (string.s: in the 64 KB)
         and     #$DF            ; either case
         cmp     #'X'
         bne     @iq

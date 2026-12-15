@@ -123,9 +123,7 @@ OPEN:
         jsr     FRESTK                  ; A = length, INDEX = the text (the
         tay                             ; temporary freed once it is read:
         beq     open_badmode            ; fr_late)
-        ldy     #0
-        jsr     idx_rd                  ; (string.s: in the 64 KB)
-        jsr     fr_late
+        jsr     str_first               ; (string.s: in the 64 KB)
         and     #$DF
         ldx     #open_letters_end - open_letters
 :       cmp     open_letters-1,x
@@ -2119,9 +2117,7 @@ CVI_FN:
         ldy     #1                      ; (string.s idx_rd: the string may
         jsr     idx_rd                  ; cross a page)
         pha
-        dey
-        jsr     idx_rd
-        jsr     fr_late
+        jsr     str_first
         tay
         pla
         jmp     GIVINT          ; an integer

@@ -859,6 +859,11 @@ GETSTK:
         stz     VALTYP
         tay                     ; (Z: a null string)
         rts
+; str_first — A = the first byte of the string at INDEX (a 64 KB
+; address), then fr_late. Y = 0; X kept.
+str_first:
+        ldy     #0
+        jsr     idx_rd
 ; fr_late — FRESTK's temporary freed now, if it is the newest (FRETMS).
 ; A, X, Y, INDEX and the flags kept.
 fr_late:
@@ -1030,9 +1035,7 @@ GETSTR:
 ASC:
         jsr     GETSTK
         beq     GOIQ
-        ldy     #0
-        jsr     idx_rd
-        jsr     fr_late
+        jsr     str_first
         tay
         jmp     SNGFLT
 ; ----------------------------------------------------------------------------
@@ -1172,9 +1175,7 @@ STRING_FN:
         bra     @make
 @str:   jsr     GETSTK          ; as ASC
         beq     :--
-        ldy     #0
-        jsr     idx_rd
-        jsr     fr_late
+        jsr     str_first
         tax
 @make:  pla
 
