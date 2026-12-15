@@ -38,12 +38,8 @@
 RND_FN:
         cmp     #'('
         bne     @next                   ; RND alone: the next number
-        jsr     PARCHK
-        jsr     CHKNUM
-        jsr     FRCFLT                  ; RND(X%): as a single
-.if DOUBLES
-        jsr     FRCSNG                  ; RND(X#): the nearest single, as
-.endif                                  ; GW-BASIC 3.23 has it
+        jsr     par_sng                 ; RND(X%) or RND(X#): a single,
+                                        ; as GW-BASIC 3.23 has it
         lda     FAC
         beq     @value                  ; RND(0): the last number again
         bit     FACSIGN

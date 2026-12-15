@@ -184,12 +184,7 @@ TIMER_STMT:
 ON_TIMER:
         jsr     CHRGET          ; the TIMER token
         jsr     CHRGET          ; "("
-        jsr     PARCHK
-        jsr     CHKNUM
-        jsr     FRCFLT          ; a single
-.if DOUBLES
-        jsr     FRCSNG
-.endif
+        jsr     par_sng         ; a single (eval.s)
         lda     FACSIGN
         bmi     @fc
         lda     #<tm_max

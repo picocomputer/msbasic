@@ -37,6 +37,16 @@ NEXT_NOFOR:
         ldx     #ERR_NOFOR
 GERR:
         jmp     ERROR
+; par_sng — PARCHK's number made a single: an integer exactly (FRCFLT),
+; a double the nearest (FRCSNG): RND(X), TIMER(X), ON TIMER(n). X and Y
+; are lost.
+par_sng:
+        jsr     PARCHK
+        jsr     CHKNUM
+.if DOUBLES
+        jsr     FRCFLT
+        jmp     FRCSNG
+.endif
 ; FRCFLT — an integer (VT_INT) made a single, exactly; anything else is
 ; left as it is. X and Y are lost.
 FRCFLT:

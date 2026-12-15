@@ -95,12 +95,7 @@ tm_add:
 
 ; timer_arg — TIMER(x).
 timer_arg:
-        jsr     PARCHK
-        jsr     CHKNUM
-        jsr     FRCFLT          ; TIMER(X%): as a single
-.if DOUBLES
-        jsr     FRCSNG          ; TIMER(X#): the nearest single
-.endif
+        jsr     par_sng         ; TIMER(X%) or TIMER(X#): a single
         ldy     #3              ; the clock: 3 s, 2 ds, 1 cs, 0 ms
 @unit:  phy
         tya
