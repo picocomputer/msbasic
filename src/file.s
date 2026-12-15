@@ -1493,8 +1493,8 @@ rb_room:
 ; ------------------------------------------------------------
 ; rb_take — file f_cur has just opened: its record buffer is the page
 ; at VARTAB, the simple variables and the arrays moving up a page
-; (region.s rg_mv, with their fix-ups); the page is zeroed. rb_room has
-; made sure there is one.
+; (region.s rg_mv, with their fix-ups); the page is zeros (fresh,
+; paging.s pg_free). rb_room has made sure there is one.
 ; ------------------------------------------------------------
 rb_take:
         ldx     f_cur
@@ -1506,16 +1506,9 @@ rb_take:
         lda     #$A0                    ; the simple variables move too,
         sta     rg_what                 ; and the FOR frames' with them
         jsr     rg_mv
-        ldx     f_cur                   ; its page, zeroed
-        lda     f_bufhi,x
-        jsr     pg_w
-        sta     @put+2
-        lda     #0
-        tay
-@put:   sta     $FF00,y                 ; (the frame, set above)
-        iny
-        bne     @put
-        rts
+        ldx     VARTAB+1                ; its page, just below the simple
+        dex                             ; variables now: zeros
+        jmp     pg_free
 
 ; ------------------------------------------------------------
 ; rb_free — file X, a random file, is closing: its page is given up, and
