@@ -161,14 +161,14 @@ HIGHTR:        .res 2           ; and source top (text.s)
 TEMP2:         .res 1
 TOKBASE_TOKEN = TEMP2
 LSTATE       = TEMP2
-; INDX, EXPON, EXPSGN: FIN's digits after the point, exponent and its
-; sign; INDX is also array.s's dimension counter. LOWTR, a pointer
+; INDX, EXPSGN: FIN's digits after the point and its exponent's sign
+; (the exponent is fin_e, below); INDX is also array.s's dimension
+; counter. LOWTR, a pointer
 ; (FNDLIN, LIST, mv_up, array.s), is LOWTRX and EXPSGN: FIN writes
 ; EXPSGN, which is LOWTR's high byte, so whoever holds LOWTR across FIN
 ; saves it (numout.s's LIST pushes LOWTRX and LOWTRX+1).
 INDX:
 TMPEXP:        .res 1
-EXPON:         .res 1
 LOWTR:
 LOWTRX:        .res 1
 EXPSGN:        .res 1
@@ -278,7 +278,7 @@ ovf_mode:      .res 1   ; overflow messages: 0 print every one; 1 print
 ; family at a time; their comments are where they were.
 ; ----------------------------------------------------------------------------
 
-; FIN's (float.s), IN THIS ORDER from fin_type to fin_exh: FIN0 clears
+; FIN's (float.s), IN THIS ORDER from fin_type to fin_e: FIN0 clears
 ; fin_type..o1_fin0_end-1 in one loop. fin_bl, fin_k, fin_s and big_c to
 ; big_t are a union: FIN's, and numout.s's while it prints (FOUT runs no
 ; FIN, and LIST's read-back FIN runs after the digits are made). fin_b,
@@ -289,9 +289,8 @@ fin_bl:         .res    1       ; N = 0
 fin_nd:         .res    1       ; its digits, from the first that is not 0
 fin_drop:       .res    1       ; digits past MAXDIG before the point
 fin_stk:        .res    1       ; not 0: one of them was not 0
-fin_exh:        .res    1       ; the exponent's high byte (EXPON low)
+fin_e:          .res    2       ; the exponent typed, then E (fin_cvt)
 o1_fin0_end:
-fin_e:          .res    2       ; E (fin_cvt)
 fin_k:          .res    2
 fin_t:          .res    1
 fin_s:          .res    2       ; the shift

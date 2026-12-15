@@ -1197,11 +1197,10 @@ FIN0:
 .endif
         ldy     #$00            ; (A and C kept for fin_skip)
         ldx     #o1_fin0_end-fin_type-1
-:       stz     fin_type,x      ; fin_type to fin_exh (ram.s, in a row)
+:       stz     fin_type,x      ; fin_type to fin_e (ram.s, in a row)
         dex
         bpl     :-
         sty     INDX            ; digits after the point
-        sty     EXPON
         sty     LOWTR           ; bit 7 a point (bit 6 a second one),
         sty     EXPSGN          ; bit 1 a D, bit 0 an exponent
         sty     SERLEN          ; $FF: a minus
@@ -1386,43 +1385,22 @@ FIN9:
         bra     @next
 
 ; ----------------------------------------------------------------------------
-; ACCUMULATE DIGIT OF EXPONENT: EXPON (fin_exh its high byte) = EXPON*10
-; + the digit, held once it is 1000 or more: with 255 digits at most, the
-; number is then 0 or too big however much more it is.
+; ACCUMULATE DIGIT OF EXPONENT: fin_e = fin_e*10 + the digit, held once
+; it is 768 or more: with MAXDIG digits at most, the number is then 0 or
+; too big however much more it is.
 ; ----------------------------------------------------------------------------
 GETEXP:
         sbc     #'0'-1          ; C=0 for a digit: A = its value
-        sta     fin_t
-        lda     fin_exh
-        cmp     #>1000
+        ldx     fin_e+1
+        cpx     #>1000
         bcs     @held
-        lda     EXPON
-        asl     a               ; *2, kept in big_t and big_h
-        rol     fin_exh
-        sta     big_t
-        ldx     fin_exh
-        stx     big_h
-        asl     a               ; *8
-        rol     fin_exh
-        asl     a
-        rol     fin_exh
-        clc                     ; *10
-        adc     big_t
-        tax
-        lda     fin_exh
-        adc     big_h
-        sta     fin_exh
-        txa
-        clc                     ; and the digit
-        adc     fin_t
-        sta     EXPON
-        bcc     @held
-        inc     fin_exh
+        ldx     #fin_e
+        jsr     o4_x10          ; (misc1.s: under 768, so never refused)
 @held:  jmp     FIN4
 
 ; ----------------------------------------------------------------------------
 ; fin_cvt — FAC = N*10^E, N in fin_b (fin_stk: a little more), E =
-; +-EXPON - INDX + fin_drop, as fin_dbl: a double (VT_DBL) or a single;
+; +-fin_e - INDX + fin_drop, as fin_dbl: a double (VT_DBL) or a single;
 ; FM_ODD rounds a single to odd. The sign is SERLEN's. With t = E plus
 ; N's digits, N*10^E lies from 10^(t-1) to 10^t: under -39 it is 0, over
 ; 40 too big, whatever N is (a number lies from about 2.9E-39 to 1.7E38).
@@ -1439,8 +1417,8 @@ GETEXP:
 fin_cvt:
         lda     fin_bl
         beq     @to_zero        ; no digit that is not 0
-        lda     EXPON           ; E, 16 bits, in fin_e
-        ldx     fin_exh
+        lda     fin_e           ; E, 16 bits, back in fin_e
+        ldx     fin_e+1
         bit     EXPSGN
         bpl     :+
         eor     #$FF            ; (a minus)
@@ -1867,7 +1845,7 @@ fin_b           = num_u
 ; "The constant may not contain any characters other than the digits
 ; 0 - 9 or letters A - F, or a SYNTAX ERROR will occur"; in INPUT,
 ; ?REDO FROM START); GW-BASIC stops before it.
-; INDEX: the value; EXPON (0 from FIN): the hex digits.
+; INDEX: the value; fin_e (0 from FIN): the hex digits.
 ; ----------------------------------------------------------------------------
 fin_amp:
         stz     INDEX
@@ -1907,8 +1885,8 @@ fin_amp:
         bcs     @end
 .endif
         sbc     #'A'-10-1       ; C=0: A = 10 to 15
-@hdig:  inc     EXPON
-        ldx     EXPON
+@hdig:  inc     fin_e
+        ldx     fin_e
         cpx     #5
         bcs     @ovf            ; a fifth hex digit
 @add:   and     #$0F
