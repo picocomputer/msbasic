@@ -272,15 +272,12 @@ COLD_START:
         ldy #>QT_BANNER_END
         jsr STROUT
 
-        jsr fre_sum           ; FRE(0)'s bytes (gc.s)
-        sta FAC+1
-        sty FAC+2
-        ldx #$90
-        sec
-        jsr FLOAT2
-        ldy #$00
-        jsr FOUT1
-        jsr STROUT
+        jsr fre_sum           ; FRE(0)'s bytes (gc.s): A high, Y low
+        pha
+        tya
+        tax
+        pla
+        jsr LINPRTNS
         lda #<QT_BYTES_FREE
         ldy #>QT_BYTES_FREE
         jsr STROUT
