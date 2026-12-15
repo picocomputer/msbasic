@@ -511,10 +511,10 @@ ptr_off:
 @ptr:   sty     lc_at                   ; the code's place
         lda     SCNPG
         sta     lc_at+1
-        SCN_INY                         ; the pointer: its line at + 1
+        jsr     scn_iny                 ; the pointer: its line at + 1
         lda     (SCN),y
         pha
-        SCN_INY
+        jsr     scn_iny
         lda     (SCN),y
         tax
         pla

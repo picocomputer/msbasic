@@ -477,7 +477,7 @@ L2884:
         beq     @eol
         SCN_INY
         bra     @rem
-@fn:    SCN_INY
+@fn:    jsr     scn_iny
         bra     @scan
 @if:    inx
         bra     @scan
@@ -486,7 +486,7 @@ L2884:
         bne     @scan
         dex
         beq     @else
-        SCN_INY
+        jsr     scn_iny
         bra     @scan
 @spg:   jsr     scn_next
         bra     @sin

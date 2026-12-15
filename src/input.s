@@ -390,25 +390,25 @@ L2B48:
 ; DATAN is a scan (text.s): it goes on in SCN, across pages.
 FINDATA:
         jsr     DATAN               ; A: the byte it stopped at (0 or ":")
-        SCN_INY
+        jsr     scn_iny
         tax
         bne     L2B7C
         ldx     #ERR_NODATA
-        SCN_INY
+        jsr     scn_iny
         lda     (SCN),y
         beq     GERR
-        SCN_INY
+        jsr     scn_iny
         lda     (SCN),y
         sta     Z8C
-        SCN_INY
+        jsr     scn_iny
         lda     (SCN),y
-        SCN_INY
+        jsr     scn_iny
         sta     Z8C+1
 L2B7C:
         lda     (SCN),y             ; the statement's first word, past
         cmp     #' '                ; any spaces (GW-BASIC's DATLOP reads
         bne     :+                  ; it with CHRGTR, GWMAIN.ASM 3025):
-        SCN_INY                     ; 10 A=1: DATA 5 and an indented
+        jsr     scn_iny             ; 10 A=1: DATA 5 and an indented
         bra     L2B7C               ; 20   DATA 6 are found
 :       tax
         jsr     scn_go

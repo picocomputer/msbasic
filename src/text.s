@@ -172,6 +172,14 @@ scn_set:
         sta     SCN+1
         rts
 
+; scn_iny — SCN_INY out of line, where a few cycles do not matter (3
+; bytes a use, not 6): Y on one, and SCN onto the next page when it runs
+; off. A, X and Y kept; flags as SCN_INY leaves them.
+scn_iny:
+        iny
+        beq     scn_next
+        rts
+
 ; scn_next — Y has run off SCN's page (SCN_INY): SCN at the next one, to
 ; be read (scn_nextw: written). A, X and Y kept.
 scn_nextw:

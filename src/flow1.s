@@ -468,7 +468,7 @@ go_word:
         rts
 go_peek:
         jsr     scn_txt
-:       SCN_INY
+:       jsr     scn_iny
         lda     (SCN),y
         cmp     #' '
         beq     :-
@@ -479,7 +479,7 @@ go_peek:
         jne     SYNERR
         inx
         beq     @gosub          ; Y at the B, C=1 (CMP's equal)
-        SCN_INY
+        jsr     scn_iny
         lda     (SCN),y
         bra     @sub
 @gosub: lda     #TOKEN_GOSUB

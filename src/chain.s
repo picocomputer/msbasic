@@ -341,12 +341,12 @@ chn_paren:
         jsr     scn_txt
 @n:     lda     (SCN),y
         beq     @done           ; (never: the line was read)
-        SCN_INY
+        jsr     scn_iny
         cmp     #'"'
         bne     @np
 @q:     lda     (SCN),y
         beq     @done
-        SCN_INY
+        jsr     scn_iny
         cmp     #'"'
         bne     @q
         bra     @n
