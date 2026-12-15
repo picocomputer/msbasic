@@ -1447,15 +1447,16 @@ fin_cvt:
         jsr     nb_fac          ; FAC = N, then N*10^E
         lda     fin_e
         bpl     @up
-        lda     FAC             ; E < 0: N*2^32 is divided, so no step
-        clc                     ; comes near the smallest number, and
-        adc     #32             ; the 2^32 taken off at the end
-        sta     FAC
-        lda     fin_e
-        jsr     ten_scale
+        lda     FAC             ; E < 0: N is moved to the top of the
+        eor     #$FF            ; range (exponent $FF) and divided
+        sta     fin_e+1         ; there, so that no step's quotient,
+        lda     #$FF            ; nor its extension byte's (ten_scale),
+        sta     FAC             ; comes near the smallest number, which
+        lda     fin_e           ; would lose bits; the move is taken
+        jsr     ten_scale       ; off at the end (fin_e+1)
         lda     FAC
         sec
-        sbc     #32
+        sbc     fin_e+1
         sta     FAC
         beq     @min            ; 2^-129 up to 2^-128
         bcs     @sign
@@ -1577,11 +1578,11 @@ ten_scale:
 :
 .endif
         stx     ts_k            ; k = |n| less the most whole steps:
-:       cmp     ts_k            ; the odd step first, so that a last
-        beq     :+              ; division, the one that may come out
-        bcc     :+              ; near the smallest number, divides a
-        sbc     ts_k            ; V that is still far from it, whose
-        bra     :-              ; extension byte is then a number too
+:       cmp     ts_k            ; the odd step first
+        beq     :+
+        bcc     :+
+        sbc     ts_k
+        bra     :-
 :       sta     ts_k
         ldx     #ts_v-ts_u      ; V, FAC as it is
         jsr     ts_put
