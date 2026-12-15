@@ -312,11 +312,10 @@ NUMBERED_LINE:
         beq     @room                   ; line first, as GW-BASIC's DEL
         bcc     @room                   ; comes before its BLTU). After
         sta     rg_need                 ; CLEARC no string is left, so a
-        lda     sp_lo                   ; merge of the string pages could
-        sec                             ; free nothing. (CHAIN's strings stay;
-        sbc     ARYEND                  ; the room for its program is the
-        cmp     rg_need                 ; same as for LOAD's.)
-        bcc     @full
+        jsr     rg_test                 ; merge of the string pages could
+        bcc     @full                   ; free nothing. (CHAIN's strings
+                                        ; stay; the room for its program is
+                                        ; the same as for LOAD's.)
         lda     LOWTR+1                 ; (rg_to's walks take LOWTR and
         pha                             ; HIGHDS)
         lda     LOWTR

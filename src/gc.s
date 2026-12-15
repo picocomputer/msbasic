@@ -84,9 +84,7 @@ sp_reset:
 ; and each string page's free bytes (an empty page's 256, a locked one's
 ; in its lock). Out: A = the high byte, Y = the low. X changed.
 fre_sum:
-        lda     sp_lo
-        sec
-        sbc     ARYEND
+        jsr     rg_test         ; (region.s) the free pages
         sta     sp_seen
         ldy     #0
         ldx     sp_lo

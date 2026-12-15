@@ -53,19 +53,22 @@
 ; ----------------------------------------------------------------------------
 rg_room:
         sta     rg_need
-        jsr     @test
-        bcs     @rts
+        jsr     rg_test
+        bcs     rg_rts
         lda     lsav_chain
         bne     @mem
         jsr     sp_merge
-        jsr     @test
-        bcs     @rts
+        jsr     rg_test
+        bcs     rg_rts
 @mem:   jmp     MEMERR
-@test:  lda     sp_lo           ; the pages free
+; rg_test — A = the pages free (ARYEND up to sp_lo); C=1 when they are
+; rg_need or more.
+rg_test:
+        lda     sp_lo
         sec
         sbc     ARYEND
         cmp     rg_need
-@rts:   rts
+rg_rts: rts
 
 ; ----------------------------------------------------------------------------
 ; rg_grow — the simple variables need a page more (var.s vs_place): the
