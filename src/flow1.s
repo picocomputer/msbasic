@@ -36,9 +36,9 @@ FOR:
         cmp     #VN_DBL         ; GW-BASIC 3.23 has it
         jeq     L2C43
 .endif
+        lda     VALTYP+1        ; bit 7: an integer variable (for_lim;
+        sta     for_typ         ; NEXT finds it in the step)
 .if DIALECT = 5
-        lda     VALTYP+1        ; bit 7: an integer variable (for_isint;
-        sta     for_typ         ; NEXT finds it in the step: for_lim)
         jsr     CHKEQ
         lda     VALTYP          ; the start value must have the
         pha                     ; variable's type, as for LET
@@ -490,12 +490,11 @@ o6_sub: .byte   "SUB"         ; (the dialect 5 cruncher's too: program.s)
 ; are kept as integers, as NEXT counts in them (eval.s, next_int): their
 ; 16 bits at FAC+2, FAC+3 and FAC 0, so FRM_STACK3 rounds nothing. A =
 ; the sign, 1, 0 or $FF (SIGN), Z set for 0.
-; for_isint: N=1 when it is (dialect 4: bit 7 of its name's first byte;
-; dialect 5: for_typ). X, Y and INDEX are changed.
+; Whether it is: bit 7 of for_typ, from FOR's PTRGET or NEXT's frame.
 ; ----------------------------------------------------------------------------
 .if DIALECT = 5
 for_int:
-        jsr     for_isint
+        bit     for_typ
 .if DOUBLES
         bmi     :+
         jmp     FRCSNG          ; a single variable: the nearest single
@@ -509,23 +508,20 @@ for_int:
         jmp     GIVAYF
 .endif
 for_lim:
-        jsr     for_isint
+        bit     for_typ
         bmi     @int
 .if DOUBLES
         jsr     FRCSNG
 .endif
-.if DIALECT = 5
         lda     #$80            ; FLAG: bit 7 of the step's FAC+1 (at
         tsb     FAC+1           ; FR_STEP+1) is 1 for a single variable,
-.endif                          ; 0 for an integer one (@int): NEXT reads
+                                ; 0 for an integer one (@int): NEXT reads
         jmp     SIGN            ; the type there (eval.s). A single's
                                 ; mantissa has it set, but for 0; the
                                 ; loads and FCOMP never read it.
 @int:   jsr     FRCINT
         stz     FAC
-.if DIALECT = 5
         stz     FAC+1           ; (the type, above)
-.endif
         lda     FAC_LAST-1
         bmi     @neg
         ora     FAC_LAST
@@ -533,23 +529,7 @@ for_lim:
         lda     #$01
         rts
 @neg:   lda     #$FF
-        rts
-for_isint:
-.if DIALECT = 5
-        lda     for_typ         ; (FOR sets it, NEXT from the frame's
-.else                           ; step: a name's first letter is not
-                                ; always 2 bytes before its value)
-        lda     FORPNT+1        ; dialect 4: the name's first byte, 2
-        jsr     pg_vr           ; before the value (FORPNT, a 64 KB
-        sta     INDEX+1         ; address: an entry never crosses a
-        lda     FORPNT          ; page)
-        sec
-        sbc     #2
-        sta     INDEX
-        lda     (INDEX)
-.endif
-RTS_FI:
-        rts
+RTS_FI: rts
 
 
 .if DIALECT = 5

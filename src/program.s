@@ -100,6 +100,9 @@ ERRESM:
 ; ----------------------------------------------------------------------------
 prog_empty:
         stz     ln_hint+1               ; no line: no hint (ln_find)
+.if DIALECT = 5
+        stz     nam_key+1               ; nor a name kept (namecross.s)
+.endif
         stz     ptr_flg                 ; nor a line pointer (ptr_off)
         lda     #>TXTTAB                ; the 0 before line 1, and a zero
         jsr     scn_atw                 ; link: TXTTAB to TXTTAB+2, in
@@ -484,8 +487,13 @@ ln_sh_rts:
 ; it: prog_empty). Each line is scanned as REMN scans (a number's bytes
 ; stepped over: cn_skip); the target's number is in its header, at the
 ; pointer + 1 (ptr_num); the 3 bytes are written by lc_wr (misc1.s), and
-; may cross a page's end. A, X, Y, SCN, SCNPG, ln_h and lc_at changed.
+; may cross a page's end. Dialect 5's name kept across a page end goes
+; too (namecross.s): its place may hold another. A, X, Y, SCN, SCNPG,
+; ln_h and lc_at changed.
 ptr_off:
+.if DIALECT = 5
+        stz     nam_key+1               ; the text changes: no name kept
+.endif                                  ; at its place (namecross.s)
         bit     ptr_flg
         bpl     @rts
         stz     ptr_flg

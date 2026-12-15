@@ -185,53 +185,12 @@ inp_check:
         lda     #PG_INBUF
         sta     INPTR+1
 @var:   jsr     CHRGOT                  ; the variable: its kind, then
-.if DIALECT = 5
-        cmp     #NAMPFX                 ; past it (PTRGET's own reader,
-        bne     @to_syn                 ; var.s)
-        jsr     name_scan               ; X: its type, 0 to 3
-        pha
+        jsr     name_scan               ; past it (PTRGET's own reader,
+        pha                             ; var.s): X its type, 0 to 3
         lda     inp_fm,x
         tax
         pla
-        bra     @paren
-.else
-        jsr     ISLETC                  ; past it
-        bcc     @to_syn
-        and     #$1F                    ; Y: the first letter, for the
-        tay                             ; DEF table
-:       jsr     NUMGET                  ; a space ends the name, as in
-        bcc     :-                      ; PTRGET
-        jsr     ISLETC
-        bcs     :-
-        ; The kind, from the suffix, else (a second time through, Y=0
-        ; marking it) from the DEF table's '$', '%', '#' or 0; Y, the
-        ; first letter (1 to 26), is not needed after.
-@type:  ldx     #$FF                    ; X: $FF a string, else FIN's mode:
-        cmp     #'$'                    ; FM_ODD an integer, FM_DBL a
-        beq     @got                    ; double, FM_SNG a single
-        ldx     #FM_ODD
-        cmp     #'%'
-        beq     @got
-.if DOUBLES
-        ldx     #FM_DBL
-        cmp     #'#'
-        beq     @got
-.endif
-        ldx     #FM_SNG                 ; also for none, in the second time
-        cmp     #'!'
-        beq     @got
-        tya
-        beq     @def
-        lda     DEFTBL-1,y              ; no suffix after all
-        ldy     #0
-        bra     @type
-@got:   tya
-        beq     @def                    ; from the DEF table
-        jsr     CHRGET                  ; past the suffix
-        bra     @paren
-@def:   jsr     CHRGOT
-.endif
-@paren: cmp     #'('
+        cmp     #'('
         beq     :+
         cmp     #'['            ; brackets as subscripts (PTRGET)
         bne     @vdone
@@ -342,9 +301,7 @@ inp_check:
         jmp     RESPERR
 @syn:   jmp     SYNERR
 @kind:  .byte   0
-.if DIALECT = 5
 inp_fm: .byte   FM_SNG, FM_DBL, FM_ODD, $FF     ; by name_scan's type
-.endif
 
 ; ----------------------------------------------------------------------------
 ; "READ" STATEMENT

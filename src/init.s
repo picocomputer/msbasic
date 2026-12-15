@@ -60,6 +60,11 @@ COLD_START:
         stz ERRNUM                ; ERR; CLEARC (from SCRTCH) does the rest
 .if DIALECT = 5
         stz ovf_mode
+.else
+        lda #<NAMBUF              ; dialect 4's names are read there
+        sta VARNAM                ; (var.s name_scan)
+        lda #>NAMBUF
+        sta VARNAM+1
 .endif
 
         lda #$03

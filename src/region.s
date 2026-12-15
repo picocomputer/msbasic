@@ -10,8 +10,8 @@
 ;                       random file (file.s); its first page is the one
 ;                       after TXTEND's, rounded up (a CHAIN, or LOAD ,R,
 ;                       may leave a gap while its file is read)
-;   VARTAB .. VAREND    the simple variables and FN entries (var.s);
-;                       dialect 5's 32 bucket heads come first
+;   VARTAB .. VAREND    the simple variables and FN entries (var.s),
+;                       after the 32 bucket heads
 ;   ARYPG .. ARYEND     the arrays (array.s): ARYTAB the first, STREND
 ;                       the end of the last, ARYLAST the last
 ;   ... free pages ...
@@ -28,7 +28,7 @@
 ; the arrays (file.s rb_take), and one closed moves them back down; a
 ; program line that needs a page moves all three (rg_to). The pages are
 ; moved whole (pg_shift), so nothing in them changes place in its page.
-; What points at them is put right: the region pointers, dialect 5's
+; What points at them is put right: the region pointers, the chains'
 ; links (var_fixk), the FOR frames' variables (rg_for), the record
 ; buffers' pages (f_bufhi) and the strings FIELD put in them (rb_walk).
 ; Nothing else that points into them is kept across a move: a simple
@@ -111,8 +111,8 @@ rg_grow:
 ; the top by a move down are given up. Then everything that pointed
 ; into them gains rg_k pages: the arrays' pointers (ARYPG, ARYTAB,
 ; STREND, ARYEND, ARYLAST); with bit 7 of rg_what, the simple
-; variables' (VARTAB, VAREND) too, and with bit 6 RBTAB; dialect 5's
-; heads and links into them (var_fixk); with bit 5, the FOR frames'
+; variables' (VARTAB, VAREND) too, and with bit 6 RBTAB; the heads and
+; links into them (var_fixk); with bit 5, the FOR frames'
 ; variables (rg_for: only at a statement's level, where SAVSTK is the
 ; statement's). The record buffers are the caller's (rg_to, file.s).
 ; A, X and Y changed.
@@ -165,10 +165,7 @@ rg_mv:
         clc
         adc     RBTAB
         sta     RBTAB
-@fix:
-.if DIALECT = 5
-        jsr     var_fixk
-.endif
+@fix:   jsr     var_fixk
         lda     rg_what
         and     #$20
         beq     :+
@@ -287,9 +284,8 @@ rg_for:
         bcc     @f              ; (past the stack's top: the end)
 @rts:   rts
 
-.if DIALECT = 5
 ; ----------------------------------------------------------------------------
-; var_fixk — dialect 5: every head and link whose page is rg_from or
+; var_fixk — every head and link whose page is rg_from or
 ; above gains rg_k pages: the entries there have moved (rg_mv). Run
 ; after the move: the heads are at VARTAB, and each link is followed at
 ; its new value, where its entry is now. A, X, Y and INDEX changed.
@@ -323,17 +319,16 @@ var_fixk:
         cpx     #VAR_HEADS
         bcc     @head
         rts
-.endif
 
 ; ----------------------------------------------------------------------------
 ; THE ENTRIES, ONE BY ONE: ent_first and ent_next walk DEST over every
 ; simple variable and FN entry (from VARTAB, past the heads, to VAREND
 ; as it was at ent_first: ds_end), then every array (ARYTAB to STREND).
 ; DEST is a RAM pointer to the entry, its page in ds_pg; bit 7 of
-; ent_ary is set among the arrays. Dialect 5's simple entries leave a
-; gap at a page's end when the next does not fit there (var.s
-; vs_place): its key, at +2, is 0, or the gap is under 3 bytes; the
-; walk goes on at the next page. A caller may look other pages up
+; ent_ary is set among the arrays. The simple entries leave a gap at a
+; page's end when the next does not fit there (var.s vs_place): its
+; key, at +2, is 0, or the gap is under 3 bytes; the walk goes on at the
+; next page. A caller may look other pages up
 ; between steps: ent_next and ent_map look DEST up again (to be
 ; written: CHAIN changes what it walks). C=1: no entry left. A, X and Y
 ; changed.
@@ -367,9 +362,7 @@ ent_at:
         lda     ds_pg
         cmp     ds_end+1
         beq     @toary
-@s:
-.if DIALECT = 5
-        lda     DEST            ; a gap to the page's end?
+@s:     lda     DEST            ; a gap to the page's end?
         cmp     #$FE
         bcs     @np
         jsr     ent_map
@@ -379,7 +372,6 @@ ent_at:
 @np:    stz     DEST
         inc     ds_pg
         bra     ent_at
-.endif
 @map:   jsr     ent_map
 @ok:    clc
         rts
@@ -406,7 +398,6 @@ ent_map:
 ent_size:
         bit     ent_ary
         bmi     @ary
-.if DIALECT = 5
         ldy     #2              ; var_end (3 + its length) + its value's
         lda     (DEST),y
         pha
@@ -418,25 +409,14 @@ ent_size:
         jsr     val_size
         clc
         adc     ap_t
-.elseif DOUBLES
-        lda     (DEST)
-        jsr     o3_vsize
-.else
-        lda     #BYTES_PER_VARIABLE
-.endif
         ldx     #0
         rts
-@ary:
-.if DIALECT = 5
-        ldy     #2              ; the size at var_end
+@ary:   ldy     #2              ; the size at var_end
         lda     (DEST),y
         and     #$3F
         clc
         adc     #3
         tay
-.else
-        ldy     #2
-.endif
         lda     (DEST),y
         pha
         iny
@@ -497,16 +477,12 @@ ary_tail:
         lda     ARYLAST+1
         MAPW
         sta     INDEX+1
-.if DIALECT = 5
         ldy     #2              ; its size at var_end
         lda     (INDEX),y
         and     #$3F
         clc
         adc     #4
         tay
-.else
-        ldy     #3
-.endif
         pla
         sta     (INDEX),y
         dey
@@ -577,7 +553,7 @@ ary_zero:
 ; ones marked are kept (bit 7 of their number of dimensions, chain.s),
 ; and the mark comes off. Every array was placed so, so one that need
 ; not move stays. ARYTAB, STREND, ARYLAST and ARYEND are set again, and
-; the pages past the arrays given up. Dialect 5's chains must then be
+; the pages past the arrays given up. The chains must then be
 ; linked again (var_relink): links to the arrays that moved, or went,
 ; are wrong. A, X, Y, INDEX, DEST, LOWTR, STRNG2, EOLPNTR and the pk_
 ; bytes (in_u) changed.
@@ -682,10 +658,10 @@ ary_pack:
 :       jmp     ary_end
 
 ; pk_read — the array at pk_src (ary_pack): LOWTR at its header part (as
-; find_array leaves it, dialect 5 ary_at's: its size at (LOWTR),2, its
+; ary_at has it: its size at (LOWTR),2, its
 ; number of dimensions at (LOWTR),4), lowtr_pg its page; pk_nx: the next
 ; array; ap_h and ap_m: its header's size and its element's, less 1;
-; pk_ve: dialect 5's var_end. C=1 when it is dropped. A, X, Y changed.
+; pk_ve: its var_end. C=1 when it is dropped. A, X, Y changed.
 pk_read:
         lda     pk_src
         sta     LOWTR
@@ -693,7 +669,6 @@ pk_read:
         sta     lowtr_pg
         MAPR
         sta     LOWTR+1
-.if DIALECT = 5
         ldy     #2              ; the key: var_end, and the element size
         lda     (LOWTR),y
         pha
@@ -711,12 +686,6 @@ pk_read:
         clc
         adc     LOWTR
         sta     LOWTR
-.else
-        lda     (LOWTR)         ; the element size, by its name
-        jsr     el_size4        ; array.s
-        dec     a
-        sta     ap_m
-.endif
         clc                     ; pk_nx: past its size
         ldy     #2
         lda     (LOWTR),y
@@ -726,16 +695,12 @@ pk_read:
         lda     (LOWTR),y
         adc     pk_src+1
         sta     pk_nx+1
-        iny                     ; its header's size less 1: dialect 4
-        lda     (LOWTR),y       ; 4 + 2n, dialect 5 var_end + 2 + 2n
+        iny                     ; its header's size less 1: var_end +
+        lda     (LOWTR),y       ; 2 + 2n
         and     #$7F            ; (the mark: COMMON's)
         asl     a
-.if DIALECT = 5
         adc     pk_ve
         adc     #2
-.else
-        adc     #4
-.endif
         sta     ap_h
         bit     pk_mode
         bmi     @common
@@ -787,10 +752,10 @@ pk_own_len:
 
 ; ----------------------------------------------------------------------------
 ; var_pack — CHAIN's COMMON: the simple variables marked kept (chain.s
-; chn_mark) copied down in order, each where a new one would go
-; (vs_place, var.s), the mark taken off; the rest go. VAREND is set
+; chn_name: their link $FFxx, var_unlink) copied down in order, each
+; where a new one would go (vs_place, var.s); the rest go. VAREND is set
 ; again, and ARYPG to the page after it, rounded up (ary_pack then lays
-; the arrays out again). Dialect 5's chains must be linked again after
+; the arrays out again). The chains must be linked again after
 ; (var_relink). A, X, Y, DEST, LOWTR and INDEX changed.
 ; ----------------------------------------------------------------------------
 var_pack:
@@ -804,19 +769,10 @@ var_pack:
         bmi     @done
         jsr     ent_size
         sta     var_new
-.if DIALECT = 5
         ldy     #1              ; marked: its link $FFxx (var_unlink)
         lda     (DEST),y
         inc     a
         bne     @skip
-.else
-        tay                     ; marked: its last byte $FF
-        dey
-        lda     (DEST),y
-        inc     a
-        bne     @skip
-        sta     (DEST),y        ; the mark off (A = 0)
-.endif
         lda     DEST            ; its place: (DEST, ds_pg) kept
         pha
         lda     ds_pg
@@ -852,12 +808,12 @@ var_pack:
         sta     ARYPG
         rts
 
-.if DIALECT = 5
 ; ----------------------------------------------------------------------------
-; var_relink — dialect 5: the 32 chains made again from the entries,
+; var_relink — the 32 chains made again from the entries,
 ; each put first in its bucket's chain: the bucket is the sum of its
 ; name's characters (its first letter less var_kind's bits, which a
-; letter never has) AND $1F, as the cruncher works it out (program.s).
+; letter never has) AND $1F, as name_scan has it (var.s; dialect 5's
+; cruncher keeps it in the text, program.s).
 ; After ERASE and CHAIN have moved entries (ary_pack, var_pack). A, X,
 ; Y, DEST and INDEX changed.
 ; ----------------------------------------------------------------------------
@@ -897,7 +853,7 @@ var_relink:
         bra     @e
 @rts:   rts
 
-; var_unlink — dialect 5: the entry at LOWTR (lowtr_pg; var_find's, of
+; var_unlink — the entry at LOWTR (lowtr_pg; var_find's, of
 ; the name at VARNAM) taken out of its chain, its link made $FFxx:
 ; CHAIN's COMMON mark, which var_pack looks for. A, X, Y and INDEX
 ; changed.
@@ -942,4 +898,3 @@ var_unlink:
         pla
         sta     (INDEX),y
         rts
-.endif

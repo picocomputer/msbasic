@@ -169,22 +169,11 @@ BYTES_VAL           := BYTES_DBL    ; the most a value takes
 .else
 BYTES_VAL           := BYTES_FP
 .endif
-.if DIALECT = 4
-BYTES_PER_VARIABLE  := 8            ; a simple variable: its name, its
-                                    ; value and 2 spare bytes; a double's
-                                    ; is 16 (2 + 8 + 6), on a multiple of
-                                    ; 16 (var.s), so none crosses a page
-FN_ENTRY            := BYTES_VAL + 3 ; an FN parameter on the stack (misc2.s)
-.else
 FN_ENTRY            := BYTES_VAL + 4 ; an FN parameter on the stack (misc2.s):
-                                    ; a link, the name's place, its key
+                                    ; a link, the name's token, its key
 VAR_HEADS           := 64           ; the 32 bucket heads at VARTAB (var.s)
-.endif
-.if DIALECT = 5
 VAR_H               := VAR_HEADS    ; the bytes before the first simple
-.else                               ; variable, from VARTAB
-VAR_H               := 0
-.endif
+                                    ; variable, from VARTAB
 
 ; The types. VALTYP holds an expression's: $FF a string, 0 a single,
 ; VT_DBL a double (the D builds), VT_INT an integer (decision "Integers
@@ -193,9 +182,7 @@ VAR_H               := 0
 ; FRMTYP and the places that take an integer see VT_INT: FRMEVL makes it
 ; a single (FRCFLT) before it returns (eval.s). PTRGET leaves a
 ; variable's type in VALTYP ($FF a string) and VALTYP+1: $80 an integer,
-; VN_DBL a double, 0 a single. Dialect 4: a name's bytes show its type
-; (var.s): an integer has bit 7 set in both, a string in the second, a
-; double VN_DBL in the first. Dialect 5: an entry's key does (var.s).
+; VN_DBL a double, 0 a single. An entry's key holds it (var.s).
 VT_DBL              := $40
 VT_INT              := $20
 VN_DBL              := $20

@@ -72,21 +72,20 @@ NEXT3:
         stx     SAVSTK          ; inner FOR frames are gone for good
         ; From here FORPNT is the variable's RAM address, looked up once
         ; (written): the step's add, the store and the compare make no
-        ; other lookup. (The frame keeps its 64 KB address; dialect 4's
-        ; for_isint reads the name by it first.)
-.if DIALECT = 5
-        lda     STACK+FR_STEP+1,x ; the variable's type (for_isint): bit
-        eor     #$80            ; 7 clear there for an integer (FLAG:
+        ; other lookup. (The frame keeps its 64 KB address.)
+        lda     STACK+FR_STEP+1,x ; the variable's type (for_typ): bit 7
+        eor     #$80            ; clear there for an integer (FLAG:
         sta     for_typ         ; flow1.s's for_lim)
         lda     FORPNT+1
         FP_MAPW                 ; (macros.s: pg_vw inline)
         sta     FORPNT+1
+.if DIALECT = 5
         bit     for_first
         bmi     @step
         lda     #<for_val       ; the first pass: the start value (an
         ldy     #>for_val       ; integer already for an integer
         jsr     LOAD_FAC_FROM_YA ; variable: for_int)
-        jsr     for_isint
+        bit     for_typ
         bpl     @set
         jsr     FRCINT
         lda     FAC_LAST-1      ; (LETINT's store, at the RAM address)
@@ -96,15 +95,8 @@ NEXT3:
         sta     (FORPNT),y
         bra     o3_icmp
 @step:
-        jsr     for_isint
-.else
-        jsr     for_isint
-        pha
-        lda     FORPNT+1
-        FP_MAPW                 ; (macros.s: pg_vw inline)
-        sta     FORPNT+1
-        pla                     ; (N: for_isint's)
 .endif
+        bit     for_typ
         bmi     next_int
         tsx
         txa
@@ -929,7 +921,7 @@ uint_el:                        ; A,Y (high, low) as a number; CHRGET
 ; else looked up (an array's element on a later page); an FN parameter
 ; (page 1, the stack) is read as it is. FLAG: so every way PTRGET
 ; returns here leaves (lowtr_pg, LOWTR+1) a page and its frame, with no
-; lookup since: var_find, dialect 4's walk and find_array, and ARRAY
+; lookup since: var_find (find_array's too), and ARRAY
 ; (array.s), which looks the array's page up again after the subscripts
 ; or after MAKE_NEW_ARRAY. lowtr_pg is never 0 or 1.
 FRM_VARIABLE:

@@ -31,11 +31,11 @@
 ;
 ; How: first everything that can fail: each kept variable is made, and
 ; every string the kept ones hold that still lies in the program's text
-; is copied into string space. Then each kept one is marked (chn_mark),
-; the kept ones are packed down in their regions and the rest dropped
-; (region.s var_pack, ary_pack), and dialect 5 links its 32 chains
-; again. The variables, the strings and the DEF table stay where they
-; are while the file is read (lsav_chain: CLEARC and prog_empty keep
+; is copied into string space. Then each kept one is marked (chn_name,
+; chn_one), the kept ones are packed down in their regions and the rest
+; dropped (region.s var_pack, ary_pack), and the 32 chains are linked
+; again (var_relink). The variables, the strings and the DEF table stay
+; where they are while the file is read (lsav_chain: CLEARC and prog_empty keep
 ; them, program.s): the program's text grows past the record buffers'
 ; page by moving them, the variables and the arrays up (region.s
 ; rg_to). At the file's end (lsav_load_chrin, loadsave.s) chn_ret moves
@@ -140,9 +140,7 @@ CHAIN:
         lda     #$80
         sta     pk_mode
         jsr     ary_pack
-.if DIALECT = 5
         jsr     var_relink
-.endif
         jsr     sp_rebp         ; the kept strings' headers (gc.s: the
                                 ; descriptors moved)
 @kept:  jsr     sp_merge        ; (gc.s; the COMMON marks are off)
@@ -215,7 +213,6 @@ chn_ret:
 @fn:    bcs     @fndone         ; call is Undefined user function
         bit     ent_ary         ; (the simple entries only)
         bmi     @fndone
-.if DIALECT = 5
         ldy     #3              ; an FN entry: $80 in its first letter
         lda     (DEST),y
         bpl     @fnext
@@ -225,18 +222,6 @@ chn_ret:
         clc
         adc     #3
         tay
-.else
-        lda     (DEST)          ; an FN name: bit 7 in the first byte,
-        bpl     @fnext          ; and not an integer's (bit 7 in both;
-        ldy     #1              ; an integer or string FN has bit 5 in
-        lda     (DEST),y        ; the first, a double FN bit 6 clear
-        bpl     :+              ; there: var.s)
-        lda     (DEST)
-        and     #$60
-        cmp     #$40            ; bit 6 alone: an integer variable
-        beq     @fnext
-:       ldy     #2
-.endif
         lda     (DEST),y        ; its text, at or past chn_low: gone
         cmp     chn_low
         iny
@@ -319,9 +304,9 @@ chn_scan:
 ; chn_name — a COMMON's name at TXTPTR, given to chn_one: a simple
 ; variable (made if it is not there), or an array, if it is there,
 ; with its ( [n] ) after it (read only once: chn_paren passes over it
-; the second time). Dialect 5's second pass marks a simple variable
-; itself: it takes it out of its chain (region.s var_unlink), so a name
-; given twice is found once. Returns A and Z as CHRGOT after it all.
+; the second time). The second pass marks a simple variable itself: it
+; takes it out of its chain (region.s var_unlink), so a name given twice
+; is found once. Returns A and Z as CHRGOT after it all.
 chn_name:
         lda     #$01            ; PTRGET: the name only (var.s)
         sta     SUBFLG
@@ -330,7 +315,6 @@ chn_name:
         cmp     #'('
         beq     @arr
         stz     ent_ary
-.if DIALECT = 5
         bit     chn_ph
         bpl     :+
         stz     var_kind        ; found (made in the first pass), unless
@@ -338,9 +322,7 @@ chn_name:
         bcc     @done
         jsr     var_unlink
         bra     @done
-:
-.endif
-        jsr     L2F05           ; var.s: found or made, LOWTR at it
+:       jsr     L2F05           ; var.s: found or made, LOWTR at it
         jsr     chn_one
 @done:  jmp     CHRGOT
 @arr:   jsr     find_array      ; array.s: C=1, LOWTR at it
@@ -390,10 +372,10 @@ chn_paren:
 
 ; chn_one — a kept variable's entry at LOWTR (lowtr_pg; bit 7 of ent_ary
 ; for an array). The first pass (chn_ph 0) copies its strings out of
-; the program's text (chn_liftent); the second marks it kept: dialect
-; 4's simple variable by its last byte, $FF (a spare byte, 0 till then:
-; var.s), an array by bit 7 of its number of dimensions (never 128 or
-; more: array.s). var_pack and ary_pack (region.s) keep the marked.
+; the program's text (chn_liftent); the second marks an array kept, by
+; bit 7 of its number of dimensions (never 128 or more: array.s; a
+; simple variable is marked by chn_name). ary_pack (region.s) keeps the
+; marked.
 chn_one:
         lda     LOWTR
         sta     DEST
@@ -402,25 +384,12 @@ chn_one:
         bit     chn_ph
         bpl     chn_liftent
         jsr     ent_map         ; (region.s: written)
-        bit     ent_ary
-        bmi     @ary
-        jsr     ent_size
-        tay
-        dey
-        lda     #$FF
-        sta     (DEST),y
-        rts
-@ary:
-.if DIALECT = 5
         ldy     #2              ; its dimensions at var_end + 2
         lda     (DEST),y
         and     #$3F
         clc
         adc     #5
         tay
-.else
-        ldy     #4
-.endif
         lda     (DEST),y
         ora     #$80
         sta     (DEST),y
@@ -435,7 +404,6 @@ chn_liftent:
         jsr     ent_map
         bit     ent_ary
         bmi     @arr
-.if DIALECT = 5
         ldy     #2              ; a string variable: key $C0 up, and
         lda     (DEST),y        ; no FN ($80 in the first letter)
         cmp     #$C0
@@ -448,14 +416,6 @@ chn_liftent:
         and     #$3F            ; its descriptor at var_end
         adc     #2              ; (C=1 from the CMP: 3 + its length)
         tay
-.else
-        lda     (DEST)          ; a string variable: no bit 7 in the
-        bmi     @rts            ; first byte, bit 7 in the second
-        ldy     #1
-        lda     (DEST),y
-        bpl     @rts
-        iny
-.endif
         bra     chn_lift1
 @arr:   jsr     ent_size        ; chn_ae: the array's end
         clc
@@ -464,7 +424,6 @@ chn_liftent:
         txa
         adc     ds_pg
         sta     chn_ae+1
-.if DIALECT = 5
         ldy     #2              ; a string array: key $C0 up
         lda     (DEST),y
         cmp     #$C0
@@ -476,17 +435,6 @@ chn_liftent:
         asl     a
         sty     chn_t
         adc     chn_t
-.else
-        lda     (DEST)          ; a string array: as a string variable
-        bmi     @rts
-        ldy     #1
-        lda     (DEST),y
-        bpl     @rts
-        ldy     #4
-        lda     (DEST),y        ; the header's size less 1: 4 + 2n
-        asl     a
-        adc     #4
-.endif
         sec                     ; DEST at the first element
         adc     DEST
         sta     DEST
@@ -588,29 +536,17 @@ chn_drop:
 @e:     bcs     @rts
         bit     ent_ary
         bmi     @arr
-.if DIALECT = 5
         ldy     #1              ; marked: its link $FFxx (var_unlink)
         lda     (DEST),y
-.else
-        jsr     ent_size        ; marked: its last byte $FF
-        tay
-        dey
-        lda     (DEST),y
-.endif
         cmp     #$FF
         beq     @next
         bra     @drop
-@arr:
-.if DIALECT = 5
-        ldy     #2              ; marked: bit 7 of its dimensions
+@arr:   ldy     #2              ; marked: bit 7 of its dimensions
         lda     (DEST),y
         and     #$3F
         clc
         adc     #5
         tay
-.else
-        ldy     #4
-.endif
         lda     (DEST),y
         bmi     @next
 @drop:  lda     DEST

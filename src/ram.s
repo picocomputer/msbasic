@@ -107,13 +107,12 @@ DEST:          .res 2
 RESULT:        .res BYTES_FP
 RESULT_LAST  = RESULT + BYTES_FP-1
 ; Memory map pointers, 64 KB addresses (the regions: region.s). VARTAB:
-; the simple variables' first page (its low byte is 0); VAREND: the end
-; of the simple variables (dialect 4's PTRGET compares it at every
-; entry); STREND: the end of the arrays. String space (string.s
-; GETSPA, gc.s): sp_hint, the page a new string is tried in first, always
-; a string page; sp_bound, a bound on the free bytes (SPFREE) of every
-; page above it. FRESPC: the place GETSPA gave last, where str_copy
-; copies to.
+; the simple variables' first page (its low byte is 0; the 32 bucket
+; heads first: var.s); VAREND: the end of the simple variables; STREND:
+; the end of the arrays. String space (string.s GETSPA, gc.s): sp_hint,
+; the page a new string is tried in first, always a string page;
+; sp_bound, a bound on the free bytes (SPFREE) of every page above it.
+; FRESPC: the place GETSPA gave last, where str_copy copies to.
 VARTAB:        .res 2
 VAREND:        .res 2
 STREND:        .res 2
@@ -122,8 +121,8 @@ sp_bound:      .res 1
 FRESPC:        .res 2
 CURLIN:        .res 2
 INPTR:         .res 2           ; INPUT and READ: the reply or DATA
-VARNAM:        .res 2           ; dialect 4: the name's 2 bytes; dialect 5:
-                                ; a pointer to it (var.s, name_scan)
+VARNAM:        .res 2           ; a pointer to the name PTRGET read (var.s,
+                                ; name_scan; dialect 4: NAMBUF, always)
 FORPNT:        .res 2
 CPRTYP:        .res 1
 ; TEMP3: a union. FNCNAM: FN's value pointer (misc2.s); TOKBASE: the
@@ -486,18 +485,12 @@ for_val         = rnd_eof+1         ; the start value, BYTES_FP
 for_end         = for_val+BYTES_FP  ; the FOR statement's end, 2
 for_lin         = for_end+2         ; the line the look is in, 2
 for_depth       = for_lin+2         ; the FORs it has open
-.if DIALECT = 5
 for_typ         = for_depth+1       ; bit 7: FOR's or NEXT's variable is
-                                    ; an integer (for_isint)
-.endif
+                                    ; an integer (flow1.s for_lim, eval.s)
 ; FILES, KILL, NAME, CHDIR, MKDIR, RMDIR and OPEN's name (file.s). IN
 ; THIS ORDER: fs_len, fs_ptr and fs_len2, fs_ptr2, 3 bytes each (fs_swap
 ; swaps them as fs_len,x and fs_len2,x).
-.if DIALECT = 5
 fs_desc         = for_typ+1         ; a name's string descriptor, 2
-.else
-fs_desc         = for_depth+1
-.endif
 fs_len          = fs_desc+2         ; a name: its length and text (2)
 fs_ptr          = fs_len+1
 fs_len2         = fs_ptr+2          ; NAME's new name, the same
@@ -778,27 +771,30 @@ auto_on:        .res 1  ; AUTO: 0 off, else the mark (typed.s)
 dd_n:           .res 1  ; double.s's
 .endif
 buf_clr_end:
-.if DIALECT = 5
-; The name PTRGET (var.s) has read: VARNAM (zero page) points 1 byte
-; before its NAMPFX, in the text (CHRGET's frame) or at NAMBUF (below),
-; so the name is at (VARNAM),3 as an entry's is at (entry),3. var_key:
-; its type and length, as an entry keeps them; var_end: 3 + its length (the value's offset in an entry); var_kind:
+; The name PTRGET (var.s) has read: VARNAM (zero page) points at it,
+; laid out as an entry: its bucket at (VARNAM),2, its characters from
+; (VARNAM),3. var_key: its type and length, as an entry keeps them;
+; var_end: 3 + its length (the value's offset in an entry); var_kind:
 ; what PTRGET looks for, ORed into the first letter: 0 a variable, $20
-; an array, $80 an FN name.
+; an array, $80 an FN name. nam_at: the name's token (var.s nam_where).
 var_key:        .res 1
 var_end:        .res 1
 var_kind:       .res 1
-; NAMBUF: a name copied from the text (var.s nam_slow, for one that
-; reaches its page's end; nam_copy, ARRAY's): NAMPFX at +1, the bucket
-; at +2, the letters from +3, and the byte after them (at most
-; +3+NAMLEN: nam_slow stops at a name too long, a Syntax error, before
-; it writes past). VARNAM then points at NAMBUF. FLAG: NAMBUF (in
-; BUFFERS, the image's last segment) is on a page above every frame's,
-; so VARNAM's high byte alone tells a copy from a name in the text.
-; nam_at: where it is in the text, a 64 KB place laid out as VARNAM
-; (set by nam_slow, or by nam_where when it is wanted).
-NAMBUF:         .res 3+NAMLEN+1
 nam_at:         .res 2
+.if DIALECT = 5
+; NAMBUF: dialect 5's VARNAM points 1 byte before the name's NAMPFX, in
+; the text (CHRGET's frame), or at a copy here (namecross.s, for one that
+; reaches its page's end; nam_copy, ARRAY's): NAMPFX at +1, the
+; bucket at +2, the letters from +3, and the byte after them (at most
+; +3+NAMLEN: a name too long is a Syntax error before anything is
+; written past). FLAG: NAMBUF (in BUFFERS, the image's last segment) is
+; on a page above every frame's, so VARNAM's high byte alone tells a
+; copy from a name in the text.
+NAMBUF:         .res 3+NAMLEN+1
+.else
+; NAMBUF: dialect 4's name, where VARNAM always points (init.s): the
+; bucket (its characters' sum) at +2, its one or two characters from +3.
+NAMBUF:         .res 5
 .endif
 
 ; tools/link_dialect.py reads these: the image must end at SYS_LOADER

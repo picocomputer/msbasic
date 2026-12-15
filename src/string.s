@@ -279,7 +279,7 @@ OCT_FN:
 ; file.s's rb_desc (rb_walk), gc.s's sp_rebp and the test build's
 ; check (pgtest.s pgt_spchk). It follows the
 ; regions' rules (region.s): the temporaries, the FN entries on the
-; stack, the simple variables to VAREND, past dialect 5's gaps; each
+; stack, the simple variables to VAREND, past the gaps; each
 ; array by its size; a string array's elements 4 apart. INDEX is a
 ; RAM pointer to the descriptors walked, gc_pg its page (0: TEMPST in
 ; zero page; 1: FN entries on the stack: those are read as they are,
@@ -300,21 +300,11 @@ L333D:
 L3346:
         ldx     FNSTK           ; FN calls' string arguments and
         beq     @fndone         ; parameters, on the stack (misc2.s)
-.if DIALECT = 5
 @fn:    lda     $0104,x         ; the key: $C0 up, a string
         cmp     #$C0
         bcc     @next
         txa                     ; its value at $0105,X
         adc     #$04            ; (C=1 from the CMP)
-.else
-@fn:    lda     $0102,x         ; the name
-        bmi     @next           ; an integer
-        lda     $0103,x
-        bpl     @next           ; a number
-        txa
-        clc
-        adc     #$04
-.endif
         phx
         ldx     #>STACK
         jsr     gc_set
@@ -325,8 +315,8 @@ L3346:
         tax
         bne     @fn
 @fndone:
-        ; The simple variables and FN entries, from VARTAB (past dialect
-        ; 5's heads) to VAREND.
+        ; The simple variables and FN entries, from VARTAB (past the
+        ; heads) to VAREND.
         lda     #VAR_H
         ldx     VARTAB+1
         jsr     gc_set
@@ -336,8 +326,7 @@ L3352:
         cpx     VAREND+1
         beq     L335F
 L335A:
-.if DIALECT = 5
-        ; Dialect 5: each entry's size from its key; a string variable's
+        ; Each entry's size from its key; a string variable's
         ; descriptor is at var_end; an FN entry's value is no string. A
         ; key of 0, or under 3 bytes left, is a gap to the page's end.
         cmp     #$FE
@@ -374,17 +363,6 @@ L335A:
         inx
         jsr     gc_set
         bra     L3352
-.else
-.if DOUBLES
-        lda     (INDEX)         ; this one's size: a double's is 16
-        jsr     o3_vsize
-.else
-        lda     #BYTES_PER_VARIABLE
-.endif
-        sta     DSCLEN
-        jsr     CHECK_SIMPLE_VARIABLE
-        beq     L3352
-.endif
 L335F:
         lda     #$04            ; a string array's elements: 4 apart
         sta     DSCLEN
@@ -403,8 +381,7 @@ L336B:
         rts
 L3376:
         jsr     gc_set          ; INDEX at the array
-.if DIALECT = 5
-        ; Dialect 5's array entry (var.s, array.s): its size at var_end,
+        ; The array's entry (var.s, array.s): its size at var_end,
         ; from its start; a string array's key is $C0 up; its number of
         ; dimensions at var_end+2, its elements after the dimensions.
         ldy     #$02
@@ -430,31 +407,6 @@ L3376:
         asl     a               ; 1 is Y (var_end+2) + 2n
         sty     ap_t
         adc     ap_t            ; (C=0: the header is 256 bytes at most)
-.else
-        ldy     #$00            ; a string array: a string variable's
-        lda     (INDEX),y       ; name bits
-        tax
-        iny
-        lda     (INDEX),y
-        php
-        iny
-        lda     (INDEX),y       ; HIGHDS: the next array
-        clc
-        adc     HIGHDS
-        sta     HIGHDS
-        iny
-        lda     (INDEX),y
-        adc     HIGHDS+1
-        sta     HIGHDS+1
-        plp
-        bpl     L3367
-        txa
-        bmi     L3367
-        iny
-        lda     (INDEX),y       ; the dimensions: the header's size less
-        asl     a               ; 1 is 4 + 2n
-        adc     #$04
-.endif
         sec                     ; INDEX at the first element
         adc     INDEX
         sta     INDEX
@@ -486,19 +438,6 @@ gc_set:
         lda     INDEX
         ldx     gc_pg
         rts
-
-; ----------------------------------------------------------------------------
-; PROCESS A SIMPLE VARIABLE
-; ----------------------------------------------------------------------------
-.if DIALECT = 4
-CHECK_SIMPLE_VARIABLE:
-        lda     (INDEX),y
-        bmi     CHECK_BUMP
-        iny
-        lda     (INDEX),y
-        bpl     CHECK_BUMP
-        iny
-.endif
 
 ; ----------------------------------------------------------------------------
 ; A DESCRIPTOR AT (INDEX),Y: not empty, to dsc_fn, with A its text's

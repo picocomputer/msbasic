@@ -141,9 +141,6 @@ DEFSEG:
 FNC:
         lda     #TOKEN_FN
         jsr     SYNCHR          ; (and any spaces: FN A is FNA, as GW-BASIC)
-.if DIALECT = 4
-        ora     #$80
-.endif
         ldx     #$C0            ; a function's name, no arrays (PTRGET)
         stx     SUBFLG
         jsr     PTRGET3
@@ -154,14 +151,12 @@ FNC:
 ; ----------------------------------------------------------------------------
 ; A CALL OF A USER FUNCTION (FRM_ELEMENT). The arguments are worked out
 ; first, each in the caller's place and made its parameter's type, and
-; put on the stack, FN_ENTRY bytes each (7; 11 in the D builds, for a
-; double): a link, the parameter's name (typed by
-; the DEF table now, as GW-BASIC's call does) and its value, laid out as
-; a variable's. Dialect 5 (8; 12 in the D builds): a link, where the
-; parameter's name is in the DEF line (its 64 KB place, nam_at, var.s:
-; DEF runs only in a program, so the line stays put), its key, and its
-; value. Then the
-; formula runs with those entries as the
+; put on the stack, FN_ENTRY bytes each (8; 12 in the D builds, for a
+; double): a link, the token of the parameter's name (var.s nam_where:
+; dialect 5's is its place in the DEF line, which stays put, as DEF runs
+; only in a program; dialect 4's its two characters), its key (typed by
+; the DEF table now, as GW-BASIC's call does), and its value, laid out
+; as a variable's. Then the formula runs with those entries as the
 ; parameters: PTRGET looks there first (var.s), as GW-BASIC's looks in
 ; PARM1 (BIPTRG.ASM 188-196). So no variable is made or changed by a
 ; call, and a call inside the formula hides this one's parameters, as
@@ -173,8 +168,7 @@ FNC:
 ; Stack: the function's type (2), TEMPPT (1), the entries, the caller's
 ; TXTPTR (2), the outer call's fn_blk and fn_cur (2) and the entries'
 ; count (1). While an argument is worked out the stack also holds the
-; count, P, the parameter's name (and its key in dialect 5) and its
-; kind.
+; count, P, the parameter's name token, its key and its kind.
 ; fn_p (P): the definition's text, at the "(" or "," or ")" just read.
 ; ----------------------------------------------------------------------------
 L31F3:
@@ -222,22 +216,13 @@ L31F3:
         phx
         ldx     TXTPTR
         phx
-.if DIALECT = 5
-        jsr     nam_where       ; the name's 64 KB place (var.s; Y
-        lda     nam_at          ; changed, X kept)
+        jsr     nam_where       ; the name's token (var.s; Y changed, X
+        lda     nam_at          ; kept)
         pha
         lda     nam_at+1
         pha
-.else
-        lda     VARNAM
-        pha
-        lda     VARNAM+1
-        pha
-.endif
-.if DIALECT = 5
         lda     var_key
         pha
-.endif
         lda     VALTYP          ; its kind: $FF string, $80 integer,
         ora     VALTYP+1        ; VN_DBL double, 0 single
         pha
@@ -246,10 +231,8 @@ L31F3:
         jsr     txt_set
         jsr     FRMEVL
         plx
-.if DIALECT = 5
         pla                     ; the key: fn_c is free now
         sta     fn_c
-.endif
         pla
         sta     fn_a+1
         pla
@@ -331,10 +314,8 @@ L31F3:
         pha
         lda     fn_sdsc
 @push:  pha
-.if DIALECT = 5
         lda     fn_c            ; the key
         pha
-.endif
         lda     fn_a+1          ; the name
         pha
         lda     fn_a
@@ -452,11 +433,7 @@ L31F3:
 @sres:  pla
         jmp     CHKSTR
 
-.if DIALECT = 5
 FN_VAL = 5                      ; an FN entry's value at $0105,X
-.else
-FN_VAL = 4                      ; at $0104,X
-.endif
 ; fn_bp — the FN entry at $0101,X (FNSTK's newest), if it is a string's:
 ; its string's header names the entry (gc.s bp_set). A and Y changed; X
 ; kept.
@@ -489,19 +466,9 @@ fn_free:
 ; fn_kind — C=1 when the FN entry at $0101,X holds a string (as dsc_walk
 ; tells, string.s). A changed.
 fn_kind:
-.if DIALECT = 5
         lda     $0104,x         ; the key: $C0 up, a string
         cmp     #$C0
         rts
-.else
-        lda     $0102,x         ; the name: an integer's has bit 7
-        bmi     :+
-        lda     $0103,x         ; a string's has bit 7 in the second
-        asl     a
-        rts
-:       clc
-        rts
-.endif
 ; fn_err — ERROR inside an FN call: every entry still linked from FNSTK
 ; drops out of the chain, and its string dies. The stack is whole (SP
 ; is below the entries: an error inside an expression, never one from
