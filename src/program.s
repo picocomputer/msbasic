@@ -1438,7 +1438,6 @@ crunch_num:
         sta     cn_val
         lda     INDEX+1
         sta     cn_val+1
-        lda     #3
         bra     @emit
 @dec:   lda     FAC                     ; 32768 or more: a single
         cmp     #$90
@@ -1453,29 +1452,25 @@ crunch_num:
         bcs     @int1
         adc     #DIGCON                 ; 0 to 9: the code alone
         tax
-        lda     #1
         bra     @emit
 @int1:  ldx     #INT1CON
-        lda     #2
         bra     @emit
 @int2:  ldx     #INTCON
-        lda     #3
         bra     @emit
 @sng:   ldx     #<cn_val
         ldy     #>cn_val
         jsr     STORE_FAC_AT_YX_ROUNDED
         ldx     #SNGCON
-        lda     #BYTES_FP+1
 .if DOUBLES
         bra     @emit
 @dbl:   ldx     #<cn_val
         ldy     #>cn_val
         jsr     dstore
         ldx     #DBLCON
-        lda     #BYTES_DBL+1
 .endif
-@emit:  stx     cn_code                 ; X: the code, A: its length
-        sta     cn_tmp                  ; the bytes: the code, then cn_val
+@emit:  stx     cn_code                 ; X: the code; its length, the
+        lda     cn_size-OCTCON,x        ; code and its bytes (cn_size),
+        inc     a                       ; then cn_val, to cn_room's cn_tmp
         plx
         ply
         jsr     cn_room
