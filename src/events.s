@@ -253,7 +253,7 @@ tm_start:
         inx
         dey                     ; (keeps C)
         bne     :-
-        jsr     tm_read
+        jsr     clk_get         ; Y = 0 (the loop): the ms clock
         sta     tm_base
         stx     tm_base+1
 tm_rts: rts
@@ -289,7 +289,8 @@ tm_tick:
         bcc     tm_rts
         lda     tm_set
         beq     tm_rts
-        jsr     tm_read         ; A, X: now
+        ldy     #0              ; A, X: the ms clock's low 16 bits
+        jsr     clk_get         ; now (timer.s)
         tay
         sec
         sbc     tm_base         ; the ms gone, low byte
@@ -331,14 +332,6 @@ tm_tick:
         tax                     ; N: still negative
         bmi     @add
         rts
-
-; tm_read — A, X = the ms clock's low 16 bits. No OS call runs on an
-; interrupt: this runs only before a statement or in one.
-tm_read:
-        lda     #RIA_ATTR_CLK_RUN_MS
-        sta     RIA_A
-        lda     #RIA_OP_ATTR_GET
-        jmp     o6_call         ; A, X its low 16 bits
 
 tm_max:  .byte   $91,$28,$C0,$00 ; 86400, packed
 tm_1000: .byte   $8A,$7A,$00,$00 ; 1000, packed

@@ -20,9 +20,8 @@ chrout_fd:
 @write_fd:
         sty RIA_XSTACK
         lda out_fd
-        sta RIA_A
-        lda #RIA_OP_WRITE_XSTACK
-        jsr o6_call
+        ldx #RIA_OP_WRITE_XSTACK
+        jsr o6_callx
         bmi @write_err            ; rc<0 on failure
         lda RIA_A                 ; bytes_written, low byte
         cmp #1
@@ -77,9 +76,8 @@ o6_read1:
         ldx #$01
 o6_readx:
         stx RIA_XSTACK
-        sta RIA_A
-        lda #RIA_OP_READ_XSTACK
-        jsr o6_call
+        ldx #RIA_OP_READ_XSTACK
+        jsr o6_callx
         cmp #1
         rts
 
@@ -110,16 +108,14 @@ GETIN:
         phy
         lda in_fd
         jsr o6_read1              ; Z=1: one byte read
-        bne @no_data
+        bne :+
         lda RIA_XSTACK            ; pop the byte
-@done:
+        .byte $2C                 ; BIT abs: skips the LDA
+:       lda #$00
         ply                       ; PLY/PLX preserve A
         plx
         cmp #$00                  ; re-establish Z flag from A
         rts
-@no_data:
-        lda #$00
-        bra @done
 
 ; ------------------------------------------------------------
 ; ISCNTC — break detection via OS sidechannel.

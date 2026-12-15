@@ -22,10 +22,17 @@
 ria_open:
         sta     RIA_A
         lda     #RIA_OP_OPEN
-        jsr     o6_call
-        cpx     #$80                  ; C = X's sign: rc<0
-        rts
+        jmp     fs_op                 ; (file.s) C = X's sign: rc<0
 
+; ria_attr_set — set RIA attribute A to X (0-255).
+ria_attr_set:
+        stx     RIA_XSTACK            ; the upper bytes short-stack to 0
+        ldx     #RIA_OP_ATTR_SET
+        .byte   $2C                   ; BIT abs: skips the LDX
+; ria_attr_get — A, X and RIA_SREG = RIA attribute A.
+ria_attr_get:
+        ldx     #RIA_OP_ATTR_GET
+        .byte   $2C                   ; BIT abs: skips the LDX
 ; ------------------------------------------------------------
 ; ria_close
 ;   In:  A = kernel fd.
@@ -33,8 +40,11 @@ ria_open:
 ;   tty:/con: are no-ops in the OS so closing them is harmless.
 ; ------------------------------------------------------------
 ria_close:
+        ldx     #RIA_OP_CLOSE
+; o6_callx — the RIA operation X, with RIA_A = A. Out: as o6_call.
+o6_callx:
         sta     RIA_A
-        lda     #RIA_OP_CLOSE
+        txa
 ; o6_call — start the RIA operation A and wait for it. Out: RIA_SPIN's
 ;   A and X; RIA_SPIN ends with LDX, so N and Z are X's (the high byte):
 ;   callers' BMI after it test that. Y kept.
@@ -76,10 +86,3 @@ rp_loop:
         tya
         bne     rp_loop
 rp_rts: rts
-
-; ria_attr_set — set RIA attribute A to X (0-255).
-ria_attr_set:
-        stx RIA_XSTACK            ; the upper bytes short-stack to 0
-        sta RIA_A
-        lda #RIA_OP_ATTR_SET
-        bra o6_call

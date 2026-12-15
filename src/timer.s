@@ -147,9 +147,7 @@ timer_units:
 clk_get:
         tya
         ora     #RIA_ATTR_CLK_RUN_MS
-        sta     RIA_A
-        lda     #RIA_OP_ATTR_GET
-        jmp     o6_call
+        jmp     ria_attr_get
 
 ; timer_run — RUN (flow2.s): each clock's value now, so TIMER(x) counts
 ; from 0; then CLEARC, which RUN goes on into as before.

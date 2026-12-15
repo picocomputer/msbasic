@@ -129,9 +129,7 @@ COLD_START:
         ; once, here. PRINT, the column count, FILES and the LIST pager
         ; use it.
         lda #RIA_ATTR_RLN_WIDTH
-        sta RIA_A
-        lda #RIA_OP_ATTR_GET
-        jsr o6_call
+        jsr ria_attr_get
         cmp #2
         bcs :+
         lda #255
@@ -227,10 +225,7 @@ COLD_START:
         ; only seeding: nothing sets RND back after start-up (decision
         ; "RND seeding is once, at start-up").
         lda #RIA_ATTR_LRAND
-        sta RIA_A
-        lda #RIA_OP_ATTR_GET
-        sta RIA_OP
-        jsr RIA_SPIN
+        jsr ria_attr_get
         ; All of X, GW-BASIC's 24-bit state (rnd.s): any value is one of
         ; its states, so no step is needed. The low 24 of the 31 bits.
         sta RNDSEED
