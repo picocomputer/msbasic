@@ -26,7 +26,7 @@
 ; make room (rg_mv): a simple variable that does not fit moves the
 ; arrays (rg_grow); a random file opened moves the simple variables and
 ; the arrays (file.s rb_take), and one closed moves them back down; a
-; program line that needs a page moves all three (rg_to). The pages are
+; program line that needs a page moves all three (rg_step). The pages are
 ; moved whole (pg_shift), so nothing in them changes place in its page.
 ; What points at them is put right: the region pointers, the chains
 ; (linked again, var_relink), the FOR frames' variables (rg_for), the record
@@ -95,7 +95,7 @@ rg_grow:
 ; variables' (VARTAB, VAREND) too, and with bit 6 RBTAB; the chains,
 ; linked again (var_relink); with bit 5, the FOR frames'
 ; variables (rg_for: only at a statement's level, where SAVSTK is the
-; statement's). The record buffers are the caller's (rg_to, file.s).
+; statement's). The record buffers are the caller's (rg_step, file.s).
 ; A, X, Y, INDEX, DEST and the entry walk's (ent_first) changed.
 ; ----------------------------------------------------------------------------
 rg_mv:
@@ -138,13 +138,13 @@ rg_mv:
 :       rts
 
 ; ----------------------------------------------------------------------------
-; rg_to — the record buffers start at page A: they, the simple
+; rg_step — the record buffers start at page rg_dst: they, the simple
 ; variables and the arrays move there, by whole pages, with their
 ; fix-ups (rg_mv; the record buffers' pages in f_bufhi, and the strings
 ; FIELD put in them, rb_walk). A move up needs the room (rg_room: Out of
-; memory). rg_fit: to the page after the program's text, rounded up
-; (var_clear; CHAIN's end). rg_step: rg_dst set already (a line
-; entered, program.s). rg_k is signed, so a move of more than 128
+; memory). rg_step is for a line entered (program.s). rg_fit: rg_dst is
+; the page after the program's text, rounded up (var_clear; CHAIN's
+; end). rg_k is signed, so a move of more than 128
 ; pages (a long program gone) is made in steps of 128. A, X and Y
 ; changed.
 ; ----------------------------------------------------------------------------
@@ -153,7 +153,6 @@ rg_fit:
         cmp     #1
         lda     TXTEND+1
         adc     #0
-rg_to:
         sta     rg_dst
 rg_step:
         lda     rg_dst
@@ -687,9 +686,9 @@ pk_own_len:
 ; where a new one would go (vs_place, var.s); the rest go. VAREND is set
 ; again, and ARYPG to the page after it, rounded up (ary_pack then lays
 ; the arrays out again). The chains must be linked again after
-; (var_relink). FLAG: each kept entry goes at or below where it was, so
-; vs_place never moves the arrays here (rg_grow's var_relink would take
-; the marks off). A, X, Y, DEST, LOWTR and INDEX changed.
+; (var_relink). Each kept entry goes at or below where it was, so
+; vs_place never moves the arrays here. A, X, Y, DEST, LOWTR and INDEX
+; changed.
 ; ----------------------------------------------------------------------------
 var_pack:
         jsr     ent_first

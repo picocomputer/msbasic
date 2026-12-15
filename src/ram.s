@@ -162,8 +162,7 @@ LSTATE       = TEMP2
 ; (FNDLIN, LIST, mv_up, array.s), is LOWTRX and EXPSGN: FIN writes
 ; EXPSGN, which is LOWTR's high byte, so whoever holds LOWTR across FIN
 ; saves it (numout.s's LIST pushes LOWTRX and LOWTRX+1).
-INDX:
-TMPEXP:        .res 1
+INDX:          .res 1
 LOWTR:
 LOWTRX:        .res 1
 EXPSGN:        .res 1
@@ -372,11 +371,11 @@ mul_top:        .res    1
 ;   NAME): mw_tok 3, clear on entry, dead on return. Not 0 to 2, which
 ;   OPEN's f_new_mode (set in the loop around match_word) and f_new_len
 ;   hold across its calls.
-; - The record buffers' fix-up (file.s rb_free and region.s rg_to, and
+; - The record buffers' fix-up (file.s rb_free and region.s rg_step, and
 ;   rb_desc from string.s dsc_walk): rl_lo 0, rl_hi 1,
 ;   rl_d 2, rl_ep 3, rl_e 4. rb_free runs in CLOSE and wherever every
 ;   file closes (END, RUN, NEW, CLEAR, LOAD, a typed program line), and
-;   rg_to where the program's text changes size (a line entered, CHAIN's
+;   rg_step where the program's text changes size (a line entered, CHAIN's
 ;   end, CLEARC), none inside the statements above.
 st_u:           .res    10
 ren_cur         = st_u              ; RENUM: ren_find's new number so far
@@ -654,7 +653,7 @@ ARYTAB:         .res 2  ; the first array (ARYPG's start, or past a gap)
 ARYLAST:        .res 2  ; the last array (when ARYTAB is not STREND)
 rg_need:        .res 1  ; rg_room's pages
 ARYPG:          .res 1  ; the arrays' first page
-rg_dst:         .res 1  ; rg_to's page to go to
+rg_dst:         .res 1  ; rg_step's page to go to
 ARYEND:         .res 1  ; the page after the arrays' last: strings and
                         ; new pages start there or above
 rg_from:        .res 1  ; the first page that moves (rg_mv)

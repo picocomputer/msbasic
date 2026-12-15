@@ -304,7 +304,7 @@ NUMBERED_LINE:
         lda     HIGHDS                  ; its page, rounded up, past the
         cmp     #1                      ; record buffers' first: they and
         lda     HIGHDS+1                ; the regions above move up that
-        adc     #0                      ; many pages (region.s rg_to), if
+        adc     #0                      ; many pages (region.s rg_step), if
         bcs     @full                   ; (page $100: past the end)
         sta     rg_dst                  ; (rg_step's)
         sec                             ; there is room (tested here, so
@@ -316,7 +316,7 @@ NUMBERED_LINE:
         bcc     @full                   ; free nothing. (CHAIN's strings
                                         ; stay; the room for its program is
                                         ; the same as for LOAD's.)
-        lda     LOWTR+1                 ; (rg_to's walks take LOWTR and
+        lda     LOWTR+1                 ; (rg_step's walks take LOWTR and
         pha                             ; HIGHDS)
         lda     LOWTR
         pha

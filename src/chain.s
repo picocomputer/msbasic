@@ -38,7 +38,7 @@
 ; where they are while the file is read (lsav_chain: CLEARC and prog_empty keep
 ; them, program.s): the program's text grows past the record buffers'
 ; page by moving them, the variables and the arrays up (region.s
-; rg_to). At the file's end (lsav_load_chrin, loadsave.s) chn_ret moves
+; rg_step). At the file's end (lsav_load_chrin, loadsave.s) chn_ret moves
 ; them down to just after the new program.
 ; ============================================================
 
