@@ -2190,8 +2190,7 @@ L25E8:
 :       sty     FORPNT
 .if DIALECT = 5
         jsr     lst_tok                 ; the keyword, as LIST shows it
-        ldy     FORPNT
-        jmp     L25D1
+        jmp     lst_ny
 .else
         jsr     token_name
 @name:  lda     (INDEX)
@@ -2207,25 +2206,10 @@ L25E8:
 ; in that base (&HFF, &O17); a single or a double with the fewest digits
 ; that read back as exactly the same number and type, and the "!" or "#"
 ; it needs for that (num_list: 100!, 3.141593, 1.5#, 1D+16). A line
-; pointer (PTRCON, defines.s) is listed as its line's number (lst_ptr).
-lst_ptr:
-        iny                             ; the pointer, then its line's
-        lda     (LOWTRX),y              ; number from the header (ptr_num;
-        pha                             ; the line listed is pinned or
-        iny                             ; copied, ln_ram, with a frame left
-        lda     (LOWTRX),y              ; free for this lookup)
-        tax
-        pla
-        sty     FORPNT
-        jsr     ptr_num
-        ldx     ln_h+2
-        lda     ln_h+3
-        jsr     LINPRTNS
-        ldy     FORPNT
-        jmp     L25D1
+; pointer (PTRCON, defines.s) is listed as its line's number (@ptr).
 list_num:
         cmp     #PTRCON
-        beq     lst_ptr
+        beq     @ptr
 .if DIALECT = 5
         cmp     #NAMPFX                 ; a name: its prefix and bucket
         bne     @nnam                   ; print nothing, its letters are
@@ -2283,8 +2267,7 @@ list_num:
         ldy     #>FOUTBUF
         bra     @str
 @digit: sbc     #<(DIGCON-'0')           ; C=1: "0" to "9"
-        jsr     OUTDO
-        jmp     L25D1
+        jmp     L25CE
 @two:   iny
         lda     (LOWTRX),y
         tax
@@ -2296,9 +2279,20 @@ list_num:
         tax
         lda     #0
 @dec:   sty     FORPNT                  ; X low, A high
-        jsr     LINPRTNS
-        ldy     FORPNT
-        jmp     L25D1
+@decp:  jsr     LINPRTNS
+        bra     lst_ny
+@ptr:   iny                             ; the pointer, then its line's
+        lda     (LOWTRX),y              ; number from the header (ptr_num;
+        pha                             ; the line listed is pinned or
+        iny                             ; copied, ln_ram, with a frame left
+        lda     (LOWTRX),y              ; free for this lookup)
+        tax
+        pla
+        sty     FORPNT
+        jsr     ptr_num
+        ldx     ln_h+2
+        lda     ln_h+3
+        bra     @decp
 @flt:   stx     no_type                 ; its bytes, from (LOWTRX),Y+1
         sty     FORPNT
         tya
@@ -2324,7 +2318,7 @@ list_num:
         sta     FORPNT
         jsr     num_list
 @str:   jsr     STROUT
-        ldy     FORPNT
+lst_ny: ldy     FORPNT
         jmp     L25D1
 
 .if DIALECT = 5
