@@ -318,30 +318,32 @@ ent_map:
         sta     DEST+1
         rts
 
+; ent_ve — A = var_end of the entry at DEST: 3 + its name's length, from
+; its key (at +2). Y = 2, C=0. key_ve: from the key in A.
+ent_ve:
+        ldy     #2
+        lda     (DEST),y
+key_ve:
+        and     #$3F
+        clc
+        adc     #3
+        rts
+
 ; ent_size — A (low), X (high) = the size of the entry at DEST: a simple
 ; variable's or an FN's from its name or key, an array's from its size
 ; field (ent_ary). Y changed.
 ent_size:
         bit     ent_ary
         bmi     @ary
-        ldy     #2              ; var_end (3 + its length) + its value's
-        lda     (DEST),y
-        pha
-        and     #$3F
-        clc
-        adc     #3
+        jsr     ent_ve          ; var_end (3 + its length) + its value's
         sta     ap_t
-        pla
+        lda     (DEST),y
         jsr     val_size
         clc
         adc     ap_t
         ldx     #0
         rts
-@ary:   ldy     #2              ; the size at var_end
-        lda     (DEST),y
-        and     #$3F
-        clc
-        adc     #3
+@ary:   jsr     ent_ve          ; the size at var_end
         tay
         lda     (DEST),y
         pha
@@ -405,10 +407,9 @@ ary_tail:
         sta     INDEX+1
         ldy     #2              ; its size at var_end
         lda     (INDEX),y
-        and     #$3F
-        clc
-        adc     #4
+        jsr     key_ve
         tay
+        iny
         pla
         sta     (INDEX),y
         dey
@@ -601,9 +602,7 @@ pk_read:
         ldy     #2              ; the key: var_end, and the element size
         lda     (LOWTR),y
         pha
-        and     #$3F
-        clc
-        adc     #3
+        jsr     key_ve
         sta     pk_ve
         pla
         jsr     el_size         ; var.s
@@ -752,10 +751,7 @@ var_relink:
         jsr     var_heads       ; the heads empty (var.s)
         jsr     ent_first
 @e:     bcs     @rts
-        ldy     #2
-        lda     (DEST),y        ; var_end: 3 + its length
-        and     #$3F
-        adc     #3              ; (C=0 from ent_first or ent_next)
+        jsr     ent_ve          ; var_end: 3 + its length (Y = 2)
         sta     ap_t
         iny
         lda     (DEST),y

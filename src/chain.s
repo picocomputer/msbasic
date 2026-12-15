@@ -208,11 +208,7 @@ chn_ret:
         ldy     #3              ; an FN entry: $80 in its first letter
         lda     (DEST),y
         bpl     @fnext
-        dey
-        lda     (DEST),y        ; its value at var_end, 3 + its length
-        and     #$3F
-        clc
-        adc     #3
+        jsr     ent_ve          ; its value at var_end, 3 + its length
         tay
         lda     (DEST),y        ; its text, at or past chn_low: gone
         cmp     chn_low
@@ -378,12 +374,10 @@ chn_one:
 ; chn_dims — A = the number of dimensions of the array at DEST, Y its
 ; place (var_end + 2); N its bit 7, CHAIN's mark.
 chn_dims:
-        ldy     #2
-        lda     (DEST),y
-        and     #$3F
-        clc
-        adc     #5
+        jsr     ent_ve
         tay
+        iny
+        iny
         lda     (DEST),y
         rts
 
@@ -403,10 +397,7 @@ chn_liftent:
         iny
         lda     (DEST),y
         bmi     @rts
-        dey
-        lda     (DEST),y
-        and     #$3F            ; its descriptor at var_end
-        adc     #2              ; (C=1 from the CMP: 3 + its length)
+        jsr     ent_ve          ; its descriptor at var_end
         tay
         bra     chn_lift1
 @arr:   jsr     ent_size        ; chn_ae: the array's end
