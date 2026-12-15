@@ -28,8 +28,8 @@
 ; the arrays (file.s rb_take), and one closed moves them back down; a
 ; program line that needs a page moves all three (rg_to). The pages are
 ; moved whole (pg_shift), so nothing in them changes place in its page.
-; What points at them is put right: the region pointers, the chains'
-; links (var_fixk), the FOR frames' variables (rg_for), the record
+; What points at them is put right: the region pointers, the chains
+; (linked again, var_relink), the FOR frames' variables (rg_for), the record
 ; buffers' pages (f_bufhi) and the strings FIELD put in them (rb_walk).
 ; Nothing else that points into them is kept across a move: a simple
 ; variable is made only at a statement's level (in an expression a
@@ -89,11 +89,11 @@ rg_grow:
 ; the top by a move down are given up. Then everything that pointed
 ; into them gains rg_k pages: the arrays' pointers (ARYPG, ARYTAB,
 ; STREND, ARYEND, ARYLAST); with bit 7 of rg_what, the simple
-; variables' (VARTAB, VAREND) too, and with bit 6 RBTAB; the heads and
-; links into them (var_fixk); with bit 5, the FOR frames'
+; variables' (VARTAB, VAREND) too, and with bit 6 RBTAB; the chains,
+; linked again (var_relink); with bit 5, the FOR frames'
 ; variables (rg_for: only at a statement's level, where SAVSTK is the
 ; statement's). The record buffers are the caller's (rg_to, file.s).
-; A, X and Y changed.
+; A, X, Y, INDEX, DEST and the entry walk's (ent_first) changed.
 ; ----------------------------------------------------------------------------
 rg_mv:
         lda     rg_from
@@ -143,7 +143,7 @@ rg_mv:
         clc
         adc     RBTAB
         sta     RBTAB
-@fix:   jsr     var_fixk
+@fix:   jsr     var_relink
         lda     rg_what
         and     #$20
         beq     :+
@@ -259,42 +259,6 @@ rg_for:
 @on:    tax
         bcc     @f              ; (past the stack's top: the end)
 @rts:   rts
-
-; ----------------------------------------------------------------------------
-; var_fixk — every head and link whose page is rg_from or
-; above gains rg_k pages: the entries there have moved (rg_mv). Run
-; after the move: the heads are at VARTAB, and each link is followed at
-; its new value, where its entry is now. A, X, Y and INDEX changed.
-; ----------------------------------------------------------------------------
-var_fixk:
-        ldx     #0              ; the head's offset at VARTAB
-@head:  phx
-        stx     fx_lo
-        lda     VARTAB+1
-        sta     fx_pg
-@link:  lda     fx_lo
-        sta     INDEX
-        lda     fx_pg
-        jsr     pg_w
-        sta     INDEX+1
-        ldy     #1
-        lda     (INDEX),y       ; the link's page: 0, the chain's end
-        beq     @next
-        cmp     rg_from
-        bcc     :+              ; below the move: as it is
-        clc
-        adc     rg_k
-        sta     (INDEX),y
-:       sta     fx_pg
-        lda     (INDEX)
-        sta     fx_lo
-        bra     @link
-@next:  plx
-        inx
-        inx
-        cpx     #VAR_HEADS
-        bcc     @head
-        rts
 
 ; ----------------------------------------------------------------------------
 ; THE ENTRIES, ONE BY ONE: ent_first and ent_next walk DEST over every
@@ -732,7 +696,9 @@ pk_own_len:
 ; where a new one would go (vs_place, var.s); the rest go. VAREND is set
 ; again, and ARYPG to the page after it, rounded up (ary_pack then lays
 ; the arrays out again). The chains must be linked again after
-; (var_relink). A, X, Y, DEST, LOWTR and INDEX changed.
+; (var_relink). FLAG: each kept entry goes at or below where it was, so
+; vs_place never moves the arrays here (rg_grow's var_relink would take
+; the marks off). A, X, Y, DEST, LOWTR and INDEX changed.
 ; ----------------------------------------------------------------------------
 var_pack:
         jsr     ent_first
@@ -794,16 +760,7 @@ var_pack:
 ; Y, DEST and INDEX changed.
 ; ----------------------------------------------------------------------------
 var_relink:
-        lda     VARTAB+1        ; the heads empty (their high bytes, as
-        jsr     pg_w            ; var_clear)
-        sta     INDEX+1
-        stz     INDEX
-        lda     #0
-        ldy     #VAR_HEADS-1
-:       sta     (INDEX),y
-        dey
-        dey
-        bpl     :-
+        jsr     var_heads       ; the heads empty (var.s)
         jsr     ent_first
 @e:     bcs     @rts
         ldy     #2

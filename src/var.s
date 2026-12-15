@@ -936,9 +936,13 @@ var_clear:
         sta     LOWTR
         pla
         sta     LOWTR+1
-        lda     VARTAB+1        ; each head's high byte: 0 ends a chain,
-        jsr     pg_w            ; and no reader looks at the low byte
-        sta     INDEX+1         ; then (var_find, var_fixk, ent_link)
+; var_heads — every chain empty: each head's high byte 0, which ends a
+; chain; no reader looks at the low byte then (var_find, ent_link).
+; A, Y and INDEX changed.
+var_heads:
+        lda     VARTAB+1
+        jsr     pg_w
+        sta     INDEX+1
         stz     INDEX
         lda     #0
         ldy     #VAR_HEADS-1

@@ -652,7 +652,7 @@ rg_from:        .res 1  ; the first page that moves, and what moves
 rg_what:        .res 1  ; with the arrays (rg_mv)
 rg_need:        .res 1  ; rg_room's pages
 rg_dst:         .res 1  ; rg_to's page to go to
-fx_lo:          .res 1  ; var_fixk's place in a chain, dialect 5: a head
+fx_lo:          .res 1  ; var_unlink's place in a chain: a head
 fx_pg:          .res 1  ; or link at (fx_lo, page fx_pg)
 var_made:       .res 1  ; bit 7: PTRGET made a simple variable (SWAP)
 ds_pg:          .res 1  ; ent_first's walk: DEST's page, bit 7 when it is
