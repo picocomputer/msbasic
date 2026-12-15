@@ -154,35 +154,37 @@ LET_EQ:                         ; FOR: the variable found already
         pla
 ; LET2 — FAC to the variable at FORPNT, of type A (VALTYP+1): an
 ; integer by FRCINT (an integer, VT_INT, as it is), a single the nearest,
-; a double (the D builds) made one.
+; a double (the D builds) made one. FORPNT is a 64 KB address (PTRGET's):
+; looked up first, as fp_map does, inline, into INDEX (X changed); the
+; conversions make no lookup, and keep INDEX.
 LET2:
+        tay                     ; the type (FP_MAPW keeps Y)
+        lda     FORPNT+1
+        FP_MAPW
+        sta     INDEX+1
+        lda     FORPNT
+        sta     INDEX
+        tya
         bpl     L2923
         ldx     VALTYP
         cpx     #VT_INT
         beq     LETINT
         jsr     ROUND_FAC
         jsr     FRCINT          ; out of range: Overflow
-; LETINT — the integer in FAC_LAST-1, FAC_LAST to the variable at FORPNT.
+; LETINT — the integer in FAC_LAST-1, FAC_LAST to the variable at INDEX.
 ; (Left unrolled: a loop saves 1 byte and costs every integer LET about
-; 8 cycles.) FORPNT is a 64 KB address (PTRGET's): looked up here, as
-; fp_map does, inline (X changed).
+; 8 cycles.)
 LETINT:
-        lda     FORPNT+1
-        FP_MAPW
-        sta     INDEX+1
-        lda     FORPNT
-        sta     INDEX
         lda     FAC_LAST-1
         sta     (INDEX)
         ldy     #$01
         lda     FAC_LAST
         sta     (INDEX),y
         rts
-L2923:
-
 ; ----------------------------------------------------------------------------
 ; REAL VARIABLE = EXPRESSION
 ; ----------------------------------------------------------------------------
+L2923:
 .if DOUBLES
         pha
         jsr     FRCFLT          ; an integer: a single first
@@ -193,18 +195,11 @@ L2923:
 .else
         jsr     FRCFLT          ; an integer: a single first
 .endif
-        lda     FORPNT+1        ; (fp_map, inline)
-        FP_MAPW
-        tay
-        ldx     FORPNT
-        jmp     STORE_FAC_AT_YX_ROUNDED
+        jmp     o1_sto          ; (float.s)
 .if DOUBLES
 @dbl:   jsr     CDBLF
-        lda     FORPNT+1
-        FP_MAPW
-        tay
-        ldx     FORPNT
-        jmp     dstore
+        ldy     #BYTES_DBL-1    ; (double.s dstore, at INDEX)
+        jmp     o1_pack
 .endif
 LETSTRING:
         pla
