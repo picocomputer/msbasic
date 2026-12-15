@@ -629,11 +629,8 @@ o1_mbs: tay
 ; (as for singles), CDBL, MKD$ (with dcmpm, above), CVD; UNARY passes them
 ; the double as it is.
 ; ----------------------------------------------------------------------------
-; CDBL and CVD sit here, not with the other double functions, for speed:
+; CVD sits here, not with the other double functions, for speed:
 ; see msbasic.s on where code sits.
-CDBL_FN:
-        jmp     CDBLF
-
 CVD_FN:
         jsr     GETSTK
         cpy     #BYTES_DBL

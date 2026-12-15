@@ -503,10 +503,14 @@ ATN:
         pha
         cmp     #$81
         bcc     @le1            ; below 1
+.if DOUBLES
+        jsr     o2_recip        ; 1/X (mathfn.s)
+.else
         ldk     KS_ONE          ; 1/X
         jsr     g_ldak
         jsr     g_div
         jsr     g_round
+.endif
 @le1:   ldk     KS_TAN_PI12
         jsr     g_cmpk
         pha                     ; $FF: X below TAN(PI/12)

@@ -146,9 +146,7 @@ g_lda:  bit     VALTYP
         jmp     dload_arg
 g_st:   bit     VALTYP
         jvc     STORE_FAC_AT_YX_ROUNDED
-        phx
-        jsr     dround
-        plx
+        jsr     dround          ; (X and Y kept)
         jmp     dstore
 o2_lsub:
         jsr     o2_lda
@@ -322,16 +320,13 @@ g_restore:
         rts
 
 ; g_float — FAC = A, -128 to 127, in the precision in use.
-; o2_z4: (D builds) FAC+4 to FAC+7 0, the double's low bytes (pw_getx).
+.if DOUBLES
 g_float:
         jsr     FLOAT
-.if DOUBLES
-o2_z4:  ldx     #3
-:       stz     FAC+4,x
-        dex
-        bpl     :-
+        jmp     o1_zlo          ; (double.s: FAC+4 to FAC+7 0)
+.else
+g_float         := FLOAT
 .endif
-        rts
 
 ; ldpoly — (Y,A) at the single's polynomial, or the double's.
 .macro ldpoly sng, dbl
@@ -401,12 +396,11 @@ g_sermain:
         ldy     STRNG2+1
 @term:  jsr     g_lda           ; times the coefficient (first) or X
         jsr     g_mul
-        lda     #BYTES_FP       ; on to the next coefficient
 .if DOUBLES
-        bit     VALTYP
-        bvc     :+
-        lda     #BYTES_DBL
-:
+        jsr     o2_sz           ; on to the next coefficient: its
+        inc     a               ; bytes, the size and the exponent
+.else
+        lda     #BYTES_FP       ; on to the next coefficient
 .endif
         clc
         adc     STRNG2
@@ -445,13 +439,8 @@ SQR:    lda     FAC
 :
         bit     FACSIGN
         jmi     IQERR
-        ldx     #MANTISSA_BYTES
-.if DOUBLES
-        bit     VALTYP
-        bvc     :+
-        ldx     #DMB
-:
-.endif
+        jsr     o2_sz           ; N
+        tax
         stx     sq_n
         txa                     ; L = 3N+4 bytes of R and the radicand,
         asl     a               ; R first: N+2 bytes
@@ -929,12 +918,14 @@ L3DD6:
         lda     FAC
         beq     @log
         bit     pw_ysign
-        bpl     @rts
-        ldk     KS_ONE          ; 1/X^N
+        bmi     o2_recip
+        rts
+; o2_recip — FAC = 1/FAC, rounded: 1/X^N here, and ATN's 1/X (trig.s).
+o2_recip:
+        ldk     KS_ONE
         jsr     g_ldak
         jsr     g_div
         jmp     g_round
-@rts:   rts
 .else
         ; The S builds: X^N by Knuth's binary method in 48 bits (xm_mul),
         ; then for Y < 0 1/X^N by long division, rounded once: within a
@@ -1202,7 +1193,7 @@ pw_getx:
         stz     FACEXTENSION
 .if DOUBLES
         bit     VALTYP          ; a single: FAC+4 to FAC+7 0
-        jvc     o2_z4
+        jvc     o1_zlo
 .endif
         rts
 

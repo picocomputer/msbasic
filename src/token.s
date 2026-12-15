@@ -148,7 +148,7 @@
         keyword_fn "ABS", ABS
         keyword_fn "FIX", FIX_FN
 .if DOUBLES
-        keyword_fn "CDBL", CDBL_FN, TOKEN_CDBL
+        keyword_fn "CDBL", CDBLF, TOKEN_CDBL
 .else
         keyword_fn "CDBL", SYNERR, TOKEN_CDBL
 .endif
