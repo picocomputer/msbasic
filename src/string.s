@@ -1104,9 +1104,7 @@ L35C4:
         ldx     #FM_VAL|FM_DBL  ; a double in the D builds, unless it has
         jsr     FIN             ; a "!" (GW-BASIC 3.23's VAL)
         jsr     val_back
-        lda     STRNG2          ; TXTPTR back
-        ldy     STRNG2+1
-        jsr     txt_set
+        jsr     txt_s2          ; TXTPTR back
         jmp     fr_late
 
 ; val_back — the byte VAL zeroed put back, if one is (val_end, a 64 KB
@@ -1131,9 +1129,7 @@ val_back:
 ; ----------------------------------------------------------------------------
 POINT:
         phy
-        lda     STRNG2
-        ldy     STRNG2+1
-        jsr     txt_set
+        jsr     txt_s2
         ply
         rts
 

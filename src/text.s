@@ -78,6 +78,10 @@ txt_prev:
 ; (macros.s) is the same inline, for the busiest places.
 ; txt_pg — the same when page Y is not TXTPG's (TXTPTR's low byte set):
 ; TXTPG = Y, TXTPTR+1 = its frame, pinned (MAPR's lookup, by Y).
+; txt_s2 — txt_set to STRNG2 (where a caller kept TXTPTR).
+txt_s2:
+        lda     STRNG2
+        ldy     STRNG2+1
 txt_set:
         sta     TXTPTR
         cpy     TXTPG

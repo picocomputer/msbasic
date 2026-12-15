@@ -949,9 +949,7 @@ in_assign:
         jsr     CHRGET                  ; read as the variable takes it
         jsr     var_fin                 ; (3d2 is 300 in the D builds);
                                         ; FLAG: A and C as CHRGET left them
-        lda     STRNG2
-        ldy     STRNG2+1
-        jsr     txt_set
+        jsr     txt_s2
         lda     VALTYP+1
         jmp     LET2
 @str:   jsr     inbuf_str               ; the item, a string in INBUF
