@@ -10,7 +10,7 @@
     .byte    .strat(str,.strlen(str)-1) | $80
 .endmacro
 
-; Keyword tokens (decision "Keyword tokens over 128", GW-BASIC's scheme).
+; Keyword tokens (GW-BASIC's scheme).
 ; Statements and syntax words are one-byte tokens, $80 up to $FE.
 ; Functions are two bytes: $FF, then $80 up to $FF. Both bytes of every
 ; token have bit 7 set, so no line scanner mistakes one for a colon, a

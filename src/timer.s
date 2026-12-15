@@ -1,5 +1,4 @@
-; TIMER (decisions "TIMER design", "TIMER clocks restart on RUN only"),
-; both dialects, every build. Always a single, a whole number.
+; TIMER, both dialects, every build. Always a single, a whole number.
 ;
 ;   TIMER       seconds since midnight, local time, as GW-BASIC's. The
 ;               OS gives whole seconds only (RIA_OP_TIME_GET), so there

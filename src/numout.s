@@ -2,8 +2,8 @@
 
 ; ----------------------------------------------------------------------------
 ; NUMBERS AS TEXT: PRINT, STR$, PRINT USING's digits and LIST's numbers.
-; One way in every build (decision "Printing numbers: one way in every
-; build"): a single shows 7 digits, a double 16, the next digit rounding
+; One way in every build:
+; a single shows 7 digits, a double 16, the next digit rounding
 ; the last (half up), laid out as GW-BASIC lays them out: plain while it
 ; fits, else d.ddd with E (a double's D), the sign and two digits. LIST
 ; shows the same digits. The number is multiplied or divided by a power of

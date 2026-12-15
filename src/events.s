@@ -1,9 +1,9 @@
 ; ----------------------------------------------------------------------------
-; EVENT TRAPPING (decision "Event trapping"), both dialects: ON event GOSUB
+; EVENT TRAPPING, both dialects: ON event GOSUB
 ; line and event ON / OFF / STOP, checked before each statement, as
 ; GW-BASIC 3.23's traps (BIMISC.ASM 344-541, GOTRP; GWSTS.ASM 935-1290;
 ; GWMAIN.ASM 1670-1676 NEWSTT, 2154-2180 RETURN). The one event so far is
-; TIMER (decisions "TIMER design", "ON TIMER in dialect 4"); the table
+; TIMER; the table
 ; (ram.s) has a state byte and a line for each of EV_N events. The code
 ; is written for the one: a second event means loops over the table
 ; again (here, and region.s's stack walk).
@@ -175,7 +175,7 @@ TIMER_STMT:
 ; seconds, fractions too, more than 0 and at most 86400 (GW-BASIC's
 ; most; it takes no fraction, and nothing under 1). n is made whole
 ; milliseconds (rounded; under half of one is Illegal function call)
-; and counted down to the millisecond (tm_tick, owner 2026-12-13), so
+; and counted down to the millisecond (tm_tick), so
 ; the first event comes n after the count starts and the rest n apart,
 ; as GW-BASIC's. A line of 0 is no subroutine: the event is remembered
 ; but nothing runs, as in GW-BASIC. A missing line is Undefined line

@@ -76,8 +76,8 @@ file:
                          source (only a --script's seed command does, and
                          this runner does not use --script).
 
-BASIC drops the keys typed while a program ran when the program ends
-(decision 51), so the runner types as a person does: a line is typed once
+BASIC drops the keys typed while a program ran when the program ends,
+so the runner types as a person does: a line is typed once
 BASIC has asked for it. It counts the prompts BASIC owes: one at the start
 (the banner's, or the end of the program a file named in #! args runs),
 one for each typed line without a number (a direct statement, which may
@@ -154,7 +154,7 @@ pages all the time. That build skips tests/skipped-frames4.txt.
 CI (.github/workflows/ci.yml) runs this for 4S, 4D, 5S and 5D, as
 parallel jobs, besides ctest.
 
-Rules for tests (owner, from the test audit of 2026-12-12):
+Rules for tests:
 
  1. One behaviour per case. The name says what it guards, and every line
     of output has a label (PRINT "NEG GT";1>-1, not PRINT 1>-1), so a
@@ -475,8 +475,8 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
         with grew:
             grew.notify_all()
 
-    # BASIC drops the keys typed while a program ran when it ends
-    # (decision 51), so a line waits until BASIC has asked for it, as a
+    # BASIC drops the keys typed while a program ran when it ends,
+    # so a line waits until BASIC has asked for it, as a
     # person waits. The runner counts the prompts (Ok) BASIC owes: one
     # for the banner (or for the end of the program a file named in
     # #! args runs), one for each typed line without a number (a direct

@@ -4,8 +4,8 @@
 ; matches, so a keyword comes before any shorter keyword that begins it
 ; (kw_order checks).
 ; Size: compressing the keyword names (and error.s's texts) is a
-; candidate for a few hundred bytes in a future pass; not done (owner,
-; 2026-12-12: it makes the code much harder to keep).
+; candidate for a few hundred bytes in a future pass; not done:
+; it makes the code much harder to keep.
 
         init_token_tables
 
@@ -73,7 +73,7 @@
         keyword_rts "SWAP", SWAP
         keyword_rts "ERASE", ERASE
         ; Program commands (typed.s): statements, in a program too, as
-        ; GW-BASIC 3.23 has them (decision 151 item 12).
+        ; GW-BASIC 3.23 has them.
         keyword_rts "RENUM", RENUM, TOKEN_RENUM
         keyword_rts "DELETE", DELETE, TOKEN_DELETE
         keyword_rts "CONT", CONT
@@ -88,7 +88,7 @@
         keyword_rts "OPTION", OPTION
         .assert TOKEN_WEND = TOKEN_WHILE + 1, error, "blk_scan: WEND follows WHILE"
         ; Last: the statements above keep the tokens they had before
-        ; these came back (decision 239), and the cruncher, which tries
+        ; these came back, and the cruncher, which tries
         ; the names in order, reaches those older words before these.
         keyword_rts "AUTO", AUTO, TOKEN_AUTO    ; typed.s
         keyword_rts "WAIT", WAIT                ; poke.s
@@ -197,9 +197,8 @@
         keyword_fn "RIGHT$", RIGHTSTR
         keyword_fn "MID$", MIDSTR, TOKEN_MIDSTR
         ; From INSTR on, a function reads its own arguments: UNARY jumps
-        ; to it with A the character after the name. RND may have none
-        ; (decision "Remaining questions settled by the split rule"),
-        ; and TIMER (decision "TIMER design"); DATE$ and TIME$ take none,
+        ; to it with A the character after the name. RND and
+        ; TIMER may have none; DATE$ and TIME$ take none,
         ; and are statements too (DATE$=, TIME$=: string.s MIDSTMT).
         keyword_fn "INSTR", INSTR_FN, TOKEN_INSTR
         keyword_fn "STRING$", STRING_FN

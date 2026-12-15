@@ -1,4 +1,4 @@
-# AUTO's start line and increment both default to 10 (owner decision):
+# AUTO's start line and increment both default to 10:
 # AUTO n, with no AUTO before it counts by 10, AUTO ,20 starts at 10, and
 # AUTO, starts at 10 with the increment last used.
 wait "Ok\r\n"

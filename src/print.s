@@ -410,7 +410,7 @@ out_col:
 
 ; col_adv — X = the column after character A from column X, as the
 ; terminal moves: CR to 0, tab to the next multiple of 8, backspace back
-; one (not past 0; decision "Column counting"), other control characters
+; one (not past 0), other control characters
 ; none, the rest one; counting up to 255 and staying there. A and Y
 ; kept.
 col_adv:

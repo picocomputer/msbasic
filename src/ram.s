@@ -14,7 +14,7 @@
 ; $00 up to $E6 is ours (the ZP memory area in dialect.cfg); CHRGET runs at
 ; $E7-$FF (chrget.s). The loader and the OS use no zero page. Nothing
 ; outside BASIC reads or patches any of it: there are no vectors here for
-; machine code to change (decision: this BASIC is not mixed with machine
+; machine code to change (this BASIC is not mixed with machine
 ; code), so what lives here is only what pays for itself.
 ;
 ; A variable here costs 1 byte less per reference than one in plain RAM,
@@ -29,7 +29,7 @@
 ; next_txt, for_first), the expression evaluator (LASTOP, CPRTYP,
 ; CPRMASK, ARGTYP); PRINT's and numout.s's busiest; then use count.
 ;
-; One layout for every build (decision, batch G): the same variables
+; One layout for every build: the same variables
 ; are here in 4S, 4D, 5S and 5D; one that only a build's own code has
 ; (the D builds' DRES and o1_cur, the S builds' mul_top, dialect 5's
 ; ovf_mode, next_txt and for_first) is only in that build. 5D's is

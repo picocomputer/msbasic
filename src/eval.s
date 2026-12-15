@@ -159,8 +159,8 @@ L2C22:                          ; C=1: the sbc above came out 0
         jsr     NEXT1
 .endif
 
-; An integer variable counts in integers (decision "Integers stay
-; integers in expressions"; GW-BASIC's INTNXT, NEXT86.ASM 118-121): FOR
+; An integer variable counts in integers
+; (GW-BASIC's INTNXT, NEXT86.ASM 118-121): FOR
 ; made the step and the limit integers (for_lim), their 16 bits at
 ; FR_STEP+2 and FR_LIMIT+2, high first. A step that takes the variable
 ; outside -32768 to 32767 is Overflow, in NEXT's line, the variable
@@ -406,8 +406,8 @@ chk_left:                       ; the left operand of operator Y; A kept
 ; RESULT IN FAC.  WORKS FOR BOTH STRING AND NUMERIC
 ; EXPRESSIONS.
 ;
-; Integers stay integers inside a formula (decision "Integers stay
-; integers in expressions", as GW-BASIC 3.23's typed evaluator): an
+; Integers stay integers inside a formula
+; (as GW-BASIC 3.23's typed evaluator): an
 ; integer constant, % variable or integer function is VT_INT, and
 ; + - * \ MOD, unary minus, the relations and the logical operators work
 ; in 16 bits when both sides are integers; a side becomes a single (or
@@ -631,7 +631,7 @@ EXIT:
 ; A unary op has been done (L2CA4, PREFNC) and its result is the right
 ; operand of the stacked op. A relation takes a string; any other
 ; operator, unary minus included, is a Type mismatch on one (-"A" is
-; one in both dialects, by owner decision).
+; one in both dialects).
 perform_stacked:
         cmp     #$64
         beq     FRM_PERFORM2
@@ -659,7 +659,7 @@ L2D36:                          ; a number the cruncher kept as typed: the
         jsr     FIN
         jsr     CHRGOT          ; no D exponents without doubles: 1D2
         cmp     #'D'            ; is a Syntax error, not 1 and D2
-        beq     SYNERR          ; (decision "D exponents")
+        beq     SYNERR
         rts
 .endif
 L2D39:
@@ -1059,8 +1059,8 @@ L2DF4:
 @numtyp:
 .if DOUBLES
         ; A double argument: INT, ABS, FIX, CDBL, STR$, MKD$ and SQR to
-        ; ATN take it as it is (decision "Maths functions in double
-        ; precision"); CSNG and MKS$ the nearest single; the rest, which
+        ; ATN take it as it is;
+        ; CSNG and MKS$ the nearest single; the rest, which
         ; want a whole number, a single rounded to odd, so theirs is the
         ; double's (FRCSNG, FRCSNGI).
         cpy     #<(TOKEN_CSNG*2)
@@ -1403,8 +1403,8 @@ op_div:
 .else
         jmp     FDIVT
 .endif
-; ^ as /: in doubles when either side is one (decision "Maths functions
-; in double precision"), FPWRT working in VALTYP's precision.
+; ^ as /: in doubles when either side is one,
+; FPWRT working in VALTYP's precision.
 op_pwr:
         jsr     op_flt
         lda     FAC             ; FLAG: Z from FAC for FPWRT's jeq EXP

@@ -5,7 +5,7 @@
 ; route through CONTROL_C_TYPED with C=1 so PRINT_ERROR_LINNUM
 ; prints "?BREAK IN <line>" before RESTART.
 ;
-; Keyboard INPUT is GW-BASIC's in both dialects (owner decision): two
+; Keyboard INPUT is GW-BASIC's in both dialects: two
 ; passes, as GWMAIN.ASM 2759-2866. The first (inp_check) checks the whole
 ; reply against the variable list and assigns nothing; the second
 ; (PROCESS_INPUT_LIST, shared with READ) assigns. Only the messages
@@ -25,7 +25,7 @@
 ; prints "Overflow" (dialect 4: OVERFLOW), then ?Redo from start, as
 ; GW-BASIC's CKOVER does (see inp_check and OVERFLOW), or is trapped
 ; when ON ERROR is set. An integer variable's reply outside its range
-; (40000 or -32769 for A%) is the same (owner decision; GW-BASIC stops
+; (40000 or -32769 for A%) is the same (GW-BASIC stops
 ; with Overflow at the assignment, a side effect of its second pass). An
 ; &H or &O reply over 16 bits prints "Overflow" and asks again even when
 ; ON ERROR is set, as GW-BASIC 3.23 has it. A bad &H or &O constant

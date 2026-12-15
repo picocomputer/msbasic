@@ -29,9 +29,8 @@ DIM:
 ;        = $C0 AN FN NAME (FNC)
 ;        = $01 THE NAME ONLY (ERASE, AN FN CALL'S PARAMETERS)
 ; ----------------------------------------------------------------------------
-; Both dialects keep their variables the same way (decisions "Variable
-; storage: a chained hash table, no legacy layout", and "Dialect 4
-; variables into the variables batch"). The 32 bucket heads are in plain
+; Both dialects keep their variables the same way.
+; The 32 bucket heads are in plain
 ; RAM (vh_lo and vh_hi, ram.s), so a lookup starts with no page to look
 ; up; the entries lie in the 64 KB (region.s):
 ;
@@ -65,8 +64,7 @@ DIM:
 ; a name so in the text (NAMPFX, the bucket, the characters), and it is
 ; read there; dialect 4's text holds the name as typed, and name_scan
 ; puts it in NAMBUF, where VARNAM always points, working the bucket out
-; (its two characters added: decision "Dialect 4 variables into the
-; variables batch").
+; (its two characters added).
 ; ----------------------------------------------------------------------------
 ; name_scan — the name at TXTPTR, A as CHRGOT left it there: not a name
 ; is a Syntax error. Out: VARNAM at it (as above); var_end, var_key;
@@ -132,8 +130,8 @@ nam_end:                        ; (namecross.s nam_again comes here, the
         sty     var_end         ; stop at NAMPFX, Y=1 (tests/pager/name_wrap)
 .else
 ; Dialect 4: a name is a letter, then any letters and digits, read as
-; Altair BASIC 4.x reads them: a space ends it (decision "Spaces end
-; names and numbers"), and only its first two characters count. They go
+; Altair BASIC 4.x reads them: a space ends it,
+; and only its first two characters count. They go
 ; to NAMBUF, and their sum, the bucket, before them. Each byte is read
 ; by stepping TXTPTR (CHRGET's way, onto the next page as need be), so
 ; a name across a page end costs what one inside a page does.

@@ -1,5 +1,5 @@
-REM 10^N, from N = -38 to 38, is the nearest single (decision "10^N comes
-REM out as the nearest single"); the constant 1EN, read in float
+REM 10^N, from N = -38 to 38, is the nearest single;
+REM the constant 1EN, read in float
 REM arithmetic, can be one step off it, never more. Each prints as 1E+N or
 REM 1E-N.
 10 FOR N=-38 TO 38:READ X

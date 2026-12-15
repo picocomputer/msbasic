@@ -37,7 +37,7 @@ MAKINT:
 ; Conversion of FAC to a 16-bit integer, in FAC_LAST-1 (high) and FAC_LAST.
 ;
 ; Dialect 4 drops the fraction downwards, as Altair BASIC 4.x does
-; (CINT(X)=INT(X), decision "Floors"); dialect 5 rounds, half away from
+; (CINT(X)=INT(X)); dialect 5 rounds, half away from
 ; zero, as GW-BASIC's FRCINT does (MATH2.ASM): -32768.4 is -32768.
 ; Outside -32768 to 32767 is "Overflow" in both, everywhere (an ordinary
 ; error, not the arithmetic overflow that goes on). AYINT and FRCINT are

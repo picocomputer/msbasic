@@ -1,5 +1,5 @@
 REM BSAVE "file",address,length and BLOAD "file",address,length: a raw
-REM copy of memory, no header (decision "BLOAD and BSAVE"). DEF SEG picks
+REM copy of memory, no header. DEF SEG picks
 REM RAM or XRAM. RAM: the end of INBUF, which a running program leaves
 REM alone, and BASIC's own code (read only); XRAM: anywhere.
 10 A={{INBUF}}+192

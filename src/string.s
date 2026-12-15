@@ -438,7 +438,7 @@ CAT:
         cmp     #TOKEN_PLUS     ; GW-BASIC's EVAL: its unary signs are
         beq     @sign           ; taken here, not by FRM_ELEMENT (whose
         cmp     #TOKEN_MINUS    ; MIN and NOT carry on in FRMEVL's frame)
-        beq     cat_mismatch    ; -"Y" is a Type mismatch (owner decision)
+        beq     cat_mismatch    ; -"Y" is a Type mismatch
         cmp     #TOKEN_NOT      ; NOT gives a number
         beq     cat_mismatch
         stz     VALTYP
@@ -1148,8 +1148,7 @@ SPACE_FN:
 ; ----------------------------------------------------------------------------
 ; "STRING$" FUNCTION: STRING$(I,J) is I characters of code J; STRING$(I,
 ; X$) I of the first character of X$. I and J 0 to 255, X$ not null,
-; else Illegal function call (Altair 4.0 manual, STRING$; decision "Small
-; shared forms confirmed" for X$; GW-BASIC's STRNG$, BISTRS.ASM 659-681:
+; else Illegal function call (Altair 4.0 manual, STRING$; GW-BASIC's STRNG$, BISTRS.ASM 659-681:
 ; I is read first, then the second argument, then its kind).
 ; A: the character after the name.
 ; ----------------------------------------------------------------------------
@@ -1256,7 +1255,7 @@ fout_base:
 ; on (1 when I is left out); 0 when I > LEN(X$), X$ is null or Y$ is not
 ; there; I when Y$ is null (Altair 4.0 manual, INSTR). I is 1 to 255,
 ; else Illegal function call, in both dialects (GW-BASIC's INSTR,
-; BISTRS.ASM 855-866; for dialect 4 an owner decision: strings count
+; BISTRS.ASM 855-866; in dialect 4 too: strings count
 ; from 1, so I = 0 means nothing, though the Altair manual has 0<=I).
 ; A: the character after the name.
 ; ----------------------------------------------------------------------------

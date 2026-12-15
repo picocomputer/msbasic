@@ -1,4 +1,4 @@
-REM Decision "Double maths functions to about one step": double LOG, EXP
+REM Double LOG, EXP
 REM and ^ are worked out unrounded and rounded once. A whole Y multiplies
 REM only while every product is exact (10#^23 is exact), else EXP(LOG(X)*Y)
 REM with LOG good to 2^-66. Results as MKD$ bytes, the exponent first;

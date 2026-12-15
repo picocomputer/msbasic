@@ -3,21 +3,18 @@
 SIN_COS_TAN_ATN:
 ; ----------------------------------------------------------------------------
 ; SIN, COS AND TAN, by GW-BASIC's method (MATH1.ASM, $SIN, $COS, $TAN
-; AND RR), but correct (decisions "Maths audit fixes", "Single SIN/COS/TAN
-; to about one step"): the angle is reduced as a fraction of a circle,
+; AND RR), but correct:
+; the angle is reduced as a fraction of a circle,
 ; X * 1/(2*PI), the product kept whole. A single is multiplied by 96
 ; bits of 1/(2*PI), so the fraction is good for every single below 2^56;
 ; from 2^56 up no fraction is kept, so SIN is 0 and COS 1. A double (the
-; D builds, decision "Maths functions in double precision") is
+; D builds) is
 ; multiplied by 192 bits, so the reduction stays good up to the largest
 ; double (2^127). The fraction's quarter of the circle sets the sign and
 ; folds it to F, 0 to 1/4.
 ;
-; Then SIN(2*PI*F). S builds (decision "Maths libraries", batch G: the
-; S builds are for speed, within about 2 steps): a single's series at
-; single size (trig_sc), TAN with a series of its own. D builds
-; (decision "S dialect for speed, D dialect for accuracy": no D result
-; less accurate than at 94fcc9f): a single is worked out as a double
+; Then SIN(2*PI*F). S builds: a single's series at
+; single size (trig_sc), TAN with a series of its own. D builds: a single is worked out as a double
 ; and rounded once to a single (trig_dbl); a double rounds F and each
 ; step of the series (a minimax POLY_SIN_D; below 2^-30 F is just times
 ; 2*PI), TAN = SIN/COS.
@@ -130,7 +127,7 @@ TAN:
 ; x = 2*PI*(1/4-F) and SIN = COS(x) = 1 + u*R(u); u = x^2. x is kept to
 ; 32 bits in FAC (2*PI in two parts) and only the small part is worked
 ; out from it rounded, so the big part is never rounded: SIN and COS
-; within about 1.2 steps. TAN (decision "Faster TAN in the S builds"):
+; within about 1.2 steps. TAN:
 ; the same x, TAN(x) = x + x*u*P(u)/Q(u) (POLY_TANP, POLY_TANQ), the
 ; small part from x rounded as SIN's; from 1/8 (TAN(PI/2-x) =
 ; 1/TAN(x)) one divide, made good to TAN(x)'s 32 bits by a Newton step:

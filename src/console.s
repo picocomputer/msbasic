@@ -113,7 +113,7 @@ GETIN:
 ;        STKINI resets SP. On the way, L2701's prog_flush drops the
 ;        keys typed while a program ran, the Ctrl-C's own $03 with
 ;        them (a CONT'd GET never sees it), as every way back to the
-;        prompt from a program does (decision 51).
+;        prompt from a program does.
 ; ------------------------------------------------------------
 ISCNTC:
         bit RIA_IRQ               ; V = bit 6 (sigint latch); read clears

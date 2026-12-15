@@ -132,8 +132,8 @@ prog_empty:
 
 ERRFATAL:
         stz     ONEFLG
-        jsr     prog_flush              ; a program's keys go (decision
-                                        ; 51): after err_clean, which
+        jsr     prog_flush              ; a program's keys go:
+                                        ; after err_clean, which
                                         ; empties the XSTACK its read needs
         jsr     CRDONZ                  ; (io_restore in err_clean put
                                         ; the terminal's column in POSX)
@@ -582,8 +582,8 @@ inbuf_set:
 ; A line number after GOTO and the like becomes LINCON and its 2 bytes
 ; (@state, @linum); a constant becomes binary in GW-BASIC's forms
 ; (crunch_num), or stays as typed when it can't (crunch_typed). Entering
-; a line never fails because of what is in it (decision "Numbers in
-; program lines"): only a line too long is refused.
+; a line never fails because of what is in it:
+; only a line too long is refused.
 ; A byte with bit 7 set outside a string, DATA or a remark becomes $7F;
 ; one below 32 there a space (GW-BASIC's NOTRS5), so a number's code
 ; byte is found nowhere else. No control character reaches here: the
@@ -910,7 +910,7 @@ PARSE_INPUT_LINE:
 ; name's place in its list, TOKBASE the name, TOKBASE_TOKEN which list
 ; ($FF: the functions).
 ; Dialect 5 reads as GW-BASIC 3.23's KRUNCH (GWMAIN.ASM 1068-1136, 1376-
-; 1395; decision "Dialect 5 reads keywords as GW-BASIC"). Only at a run's
+; 1395). Only at a run's
 ; start, and a run starts after anything that is no name: the first
 ; keyword that matches, which counts only when no letter,
 ; digit or "." follows it (FN, and the keywords that end in "(", TAB( and
@@ -1082,8 +1082,8 @@ PARSE_INPUT_LINE:
         ; GO, a space and any more, then TO with no letter, digit or "."
         ; after it (GW-BASIC 3.23 takes GO TO20 for names), or SUB, are
         ; the one token GOTO or GOSUB, and LIST shows them so; the spaces
-        ; between go. Any number of spaces before SUB too (decision "GO TO
-        ; and GO SUB spacing"; GW-BASIC 3.23 takes one). Anything else: GO
+        ; between go. Any number of spaces before SUB too
+        ; (GW-BASIC 3.23 takes one). Anything else: GO
         ; is a name, as GW-BASIC has no GO keyword. The GO token is never
         ; stored in dialect 5. X ends at the word's last letter, as @take
         ; wants it.
@@ -1131,8 +1131,8 @@ PARSE_INPUT_LINE:
 ; page (ram.s).
 
 .if DIALECT = 5
-; ---LIST'S SPACES, AND THE ONES THAT GO (decision "Dialect 5 drops the
-; single space LIST puts back")------------------------------------------
+; ---LIST'S SPACES, AND THE ONES THAT GO
+; ------------------------------------------
 ; LIST puts a space between two items as GW-BASIC's does (LS_VAR), so a
 ; space typed in just such a place is one LIST will print again: it goes
 ; when the line is crunched, and the listing is what was typed. Only a
@@ -1233,8 +1233,8 @@ cr_rem:
         inx
 :       rts
 
-; cl_word — the clause word that starts a name, cut off it (decision
-; "Clause words run into a name are split by the tokenizer"): where
+; cl_word — the clause word that starts a name, cut off it:
+; where
 ; OPEN, FIELD or NAME reads AS (after an operand: a name, a number, a
 ; string, ")"), or OPEN its mode (after FOR: OUTPUT, APPEND, RANDOM; and
 ; AS, which there is the Syntax error it is either way), and the name at
@@ -1331,8 +1331,8 @@ cn_room:
 .if !DOUBLES
 ; cn_dbl — the S builds: a number with a "#" after it where GW-BASIC
 ; takes it as a double's suffix (FIN's fin_dbl), with crunch_num's X and
-; Y on the stack. It goes in as typed, digits and a point (decision
-; 188: 12345678# is no single), but in the form GW-BASIC 3.23 lists the
+; Y on the stack. It goes in as typed, digits and a point
+; (12345678# is no single), but in the form GW-BASIC 3.23 lists the
 ; double in: no leading zeros, no zeros ending the fraction, no point at
 ; the end, and 0 for nothing left (0.50# lists as .5#, 1.# as 1#, 007#
 ; as 7#, 0.0# as 0#). The "#" stays for the cruncher. Returns X and Y
@@ -1536,8 +1536,8 @@ crunch_typed:
 .endif
 .if DOUBLES || DIALECT = 5
         cmp     #'D'            ; dialect 5's S builds too: 1D3 stays
-        beq     @ecp            ; whole, the Syntax error it is (decision
-.endif                          ; "D exponents"), not 1 and the name D3
+        beq     @ecp            ; whole, the Syntax error it is,
+.endif                          ; not 1 and the name D3
         cmp     #'E'
         bne     @rts
 @ecp:   jsr     @cp
@@ -1623,8 +1623,8 @@ cn_size:        ; the bytes after each code, OCTCON to CON_LAST
         .assert * - cn_size = CON_LAST + 1 - OCTCON, error, "cn_size: one per code"
 
 ; NUMGET — CHRGET that does not skip a space: the rest of a name, and a
-; number in program text, end at one (decision "Spaces end names and
-; numbers"). NUMGOT: the byte at TXTPTR so. A and the flags as CHRGET's:
+; number in program text, end at one.
+; NUMGOT: the byte at TXTPTR so. A and the flags as CHRGET's:
 ; Z=1 for a 0 or ":", C=0 for a digit. X and Y kept.
 NUMGET:
         inc     TXTPTR
@@ -1768,7 +1768,7 @@ CLEAR:
         jmp     SYNERR          ; any argument: there is nothing to set it
                                 ; to (no string space size, memory top or
                                 ; stack size here), so it is a Syntax error
-                                ; in both dialects (owner, 2026-12-13)
+                                ; in both dialects
 CLEARC:
         stz     def_seg                 ; DEF SEG: the 6502's memory
         jsr     ev_init                 ; every event trap off (events.s;
@@ -1887,7 +1887,7 @@ prog_stop:
         jsr     ev_typed                ; (events.s)
         beq     :+
         stz     OLDTEXT+1
-        jsr     tty_flush               ; a program's keys go (decision 51)
+        jsr     tty_flush               ; a program's keys go
 :       ply                             ; this call's return
         pla
         ldx     SAVSTK
@@ -2267,8 +2267,8 @@ lst_ny: ldy     FORPNT
         jmp     L25D1
 
 .if DIALECT = 5
-; LIST's spaces (dialect 5; decision "Dialect 5 LIST spaces keywords as
-; GW"), as GW-BASIC 3.23's LIST puts them (GWLIST.ASM 404-470, 548-660,
+; LIST's spaces (dialect 5),
+; as GW-BASIC 3.23's LIST puts them (GWLIST.ASM 404-470, 548-660,
 ; its TEMPA): each item has a class (lst_cls): a name, a number, an
 ; upper-case letter, a digit or "." is LS_VAR; a keyword whose name
 ; starts with a letter (a function too) is LS_KW; anything else, a space
@@ -2431,8 +2431,8 @@ list_count:
 
 ; ----------------------------------------------------------------------------
 ; kbuf_fits — a numbered line, crunched in KBUF, whose listing would be
-; longer than LINE_MAX characters is refused with Line buffer overflow
-; (owner decision): the line editor and LOAD read no longer line, so SAVE
+; longer than LINE_MAX characters is refused with Line buffer overflow:
+; the line editor and LOAD read no longer line, so SAVE
 ; would write one that could not be read back. As RENUM measures its
 ; lines.
 ; ----------------------------------------------------------------------------

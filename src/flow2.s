@@ -208,8 +208,7 @@ GOTO:
         cmp     #LINCON         ; no line number after GOTO or GOSUB, or
         bne     JSYNERR         ; in ON's chosen place, is a Syntax error,
                                 ; as GW-BASIC's GOTO2 (GWMAIN.ASM 2098-
-                                ; 2106), in both dialects (decision "GOTO
-                                ; with no line number")
+                                ; 2106), in both dialects
         jsr     linget_con
 goto_num:
         lda     CURLIN          ; the whole number, not just its high
@@ -411,8 +410,8 @@ IF:
         jsr     CHRGET
 :       cmp     #TOKEN_GOTO             ; IF c GOTO: the GOTO runs as the
         beq     L2884                   ; clause, so a line number must
-.if DIALECT = 4                         ; follow it (decision "IF c GOTO
-        cmp     #TOKEN_GO               ; followed by a statement"). GO
+.if DIALECT = 4                         ; follow it. GO
+        cmp     #TOKEN_GO
         bne     L287F                   ; TO, not GO SUB (GW-BASIC crunches
         jsr     go_peek                 ; GO SUB to GOSUB, which IF does
         cmp     #TOKEN_GOTO             ; not take; so does dialect 5's

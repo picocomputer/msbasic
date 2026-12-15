@@ -133,9 +133,8 @@ SNGCON              := $1D
 DBLCON              := $1F      ; the D builds: a double, its 8 bytes
 .if DIALECT = 5
 ; Dialect 5: every name in a line (a variable, an array, an FN name) is
-; NAMPFX, then its bucket byte, then its characters as typed, upper case
-; (decisions "Hash stored in the program text", "Names in program text:
-; prefix, bucket, name"): `10 A=1` holds $10, 1, "A", the = token, $12.
+; NAMPFX, then its bucket byte, then its characters as typed, upper case:
+; `10 A=1` holds $10, 1, "A", the = token, $12.
 ; The bucket byte's bits 0-4 are the name's bucket in the variable table
 ; (var.s): the sum of its characters, suffix left out, AND $1F; bits 5-7
 ; are spare, written 0, and every reader masks them off. Only the
@@ -172,8 +171,8 @@ FN_ENTRY            := BYTES_VAL + 4 ; an FN parameter on the stack (misc2.s):
 VAR_HEADS           := 32           ; the variables' buckets (var.s)
 
 ; The types. VALTYP holds an expression's: $FF a string, 0 a single,
-; VT_DBL a double (the D builds), VT_INT an integer (decision "Integers
-; stay integers in expressions"): its 16 bits in FAC_LAST-1 (high) and
+; VT_DBL a double (the D builds), VT_INT an integer:
+; its 16 bits in FAC_LAST-1 (high) and
 ; FAC_LAST, as AYINT leaves them. Only the formula evaluator's inside,
 ; FRMTYP and the places that take an integer see VT_INT: FRMEVL makes it
 ; a single (FRCFLT) before it returns (eval.s). PTRGET leaves a

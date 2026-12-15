@@ -1,14 +1,14 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
-; DATE$ and TIME$, read and set, local time, both dialects (decision
-; "Time"; batch M), as GW-BASIC's (GWSTS.ASM 1864-2195, the MS-DOS
+; DATE$ and TIME$, read and set, local time, both dialects
+; (batch M), as GW-BASIC's (GWSTS.ASM 1864-2195, the MS-DOS
 ; version). DATE$ is "mm-dd-yyyy" and TIME$ "hh:mm:ss" (DATEF, TIMEF),
 ; from TIME_GET and LOCALTIME. DATE$=s$ and TIME$=s$ (MIDSTMT, string.s,
 ; sends them here) read s$ as PRSDAT and PRSTIM do: an empty one is
 ; Illegal function call, and so is anything they refuse.
-;   DATE$: m, "/" or "-", d, "/" or "-", y, and nothing more (owner,
-;     2026-12-13: GW-BASIC takes anything after y). A number is one
+;   DATE$: m, "/" or "-", d, "/" or "-", y, and nothing more
+;     (GW-BASIC takes anything after y). A number is one
 ;     digit or more; m and d past 255 are wrong. A year below
 ;     100 is 19yy from 78, else 20yy; 100 to 1977 or past 2099 is wrong.
 ;     Then the date must be a real one, 1980 or later, as MS-DOS's set
@@ -16,8 +16,8 @@
 ;     1979 there; DOSBox's lets 4-31 through, MS-DOS does not).
 ;   TIME$: h, then each of ":" or "." and m, s and hundredths, as far as
 ;     s$ goes (TIME$="12" is 12:00:00); a separator must have a number
-;     after it, and nothing may follow the last number (owner,
-;     2026-12-13: GW-BASIC takes anything after the hundredths, which are
+;     after it, and nothing may follow the last number
+;     (GW-BASIC takes anything after the hundredths, which are
 ;     not used). h below 24, m and s below 60, hundredths below 100.
 ; The rest of the local time is kept: LOCALTIME's struct tm with the new
 ; date or time, tm_isdst -1 (not known), goes through MKTIME to

@@ -2,7 +2,7 @@ REM Reading a number: its digits, 9 or 10 in the S builds and 19 or 20 in
 REM the D builds, then times or divided by a power of ten in floating
 REM point. The last digit can be off: the bytes (MKS$'s) are the nearest
 REM single's or one step off. From half the smallest number up to it is the
-REM smallest, under half is 0, as for a result (decision 191). A number for
+REM smallest, under half is 0, as for a result. A number for
 REM an integer variable is read as a single and then rounded.
 10 READ A$:IF A$="END" THEN 100
 20 A=VAL(A$+"!"):B$=MKS$(A)

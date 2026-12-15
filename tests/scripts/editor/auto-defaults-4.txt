@@ -1,5 +1,5 @@
 # Dialect 4: AUTO's start line and increment both default to 10 (Altair
-# 4.0 manual; owner decision for the increment before any AUTO): AUTO n,
+# 4.0 manual): AUTO n,
 # with no AUTO before it counts by 10, AUTO ,20 starts at 10, and AUTO,
 # starts at 10 with the increment last used.
 wait "Ok\r\n"

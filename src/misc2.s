@@ -60,8 +60,8 @@ L31AF:
 ; a2...)]. Any type, any number of parameters of any type, none at all
 ; (DEF FNR=RND(1), called FNR); the arguments are made the parameters'
 ; types and the result the function's (Altair 3.2 supplement, "USER-
-; DEFINED-FUNCTIONS"; Altair 4.0 manual, DEF; decision "Remaining
-; questions settled by the split rule" for no parameters in dialect 4).
+; DEFINED-FUNCTIONS"; Altair 4.0 manual, DEF;
+; dialect 4 takes one with no parameters too).
 ; As GW-BASIC's DEF and FNDOER (GWEVAL.ASM 1209-1440): DEF keeps where
 ; the text after the name is and makes the parameters; nothing after
 ; the list is read until the function is called. The function's
@@ -90,7 +90,7 @@ DEF:
 @param: lda     #$80            ; no arrays: A(1) is a Syntax error here,
         sta     SUBFLG          ; in the DEF's line (GW-BASIC takes it, and
                                 ; makes the array, but no call of the
-                                ; function can work: owner, 2026-12-13)
+                                ; function can work)
         jsr     PTRGET
         jsr     CHRGOT
         cmp     #')'
@@ -102,9 +102,9 @@ DEF:
 ; ----------------------------------------------------------------------------
 ; DEF SEG [=n]: which memory PEEK, POKE and WAIT reach (poke.s). DEF SEG
 ; and DEF SEG=0 select the 6502's memory; DEF SEG="X" selects XRAM, in
-; every build and both dialects (decisions 239, 259; 259 replaces 240).
+; every build and both dialects.
 ; Any other number, 1 included, is Illegal function call: numbers are
-; kept for real segments on a future machine (decision 239). Any other
+; kept for real segments on a future machine. Any other
 ; string is Illegal function call too, as a bad number is; "x" is "X",
 ; as OPEN's mode letter takes either case. CLEARC selects the 6502's
 ; memory again (program.s), so RUN, CLEAR, NEW, LOAD, CHAIN, a program

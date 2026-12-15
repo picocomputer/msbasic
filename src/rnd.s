@@ -1,14 +1,12 @@
 .segment "CODE"
 
 ; RND(X), and RND alone, which is RND(1) (BASIC-80 5.0; GW-BASIC's ISFUN
-; and RNDMON, GWEVAL.ASM 902-913, MATH1.ASM 2583-2592; decision
-; "Remaining questions settled by the split rule": both dialects).
+; and RNDMON, GWEVAL.ASM 902-913, MATH1.ASM 2583-2592),
+; in both dialects.
 ; A: the character after the name.
 ;
 ; Both dialects have GW-BASIC 3.23's generator and its RANDOMIZE
-; (decision 151, item 14; the owner's batch M decision "one random
-; number generator" gave it to dialect 4 too, in place of dialect 4's old
-; one, which repeated after 279 or 1861 numbers). It is seeded from the
+; statement. It is seeded from the
 ; OS once, at start-up (init.s), so a program that never seeds does not
 ; repeat, and nothing sets the sequence back after that.
 
@@ -26,13 +24,12 @@
 ; GW-BASIC 3.23 matches). $52 is X's low byte in GW-BASIC after a RUN
 ; (&H4FC752), so RANDOMIZE N gives GW-BASIC's numbers for N there.
 ; GW-BASIC keeps X's low byte as RND has stepped it instead, so there
-; two RANDOMIZE 5 in a row differ; here they give the same numbers
-; (decision "RANDOMIZE n sets the whole seed").
+; two RANDOMIZE 5 in a row differ; here they give the same numbers.
 ;
 ; X is set by exactly three things: the OS, once, at start-up (init.s),
 ; RND(-n) and RANDOMIZE; RND steps it. RUN, CLEAR, NEW, LOAD and a line
-; typed leave it where it is (decision "RND seeding is
-; once, at start-up"; GW-BASIC sets it back to &H4FC752 at RUN, which
+; typed leave it where it is
+; (GW-BASIC sets it back to &H4FC752 at RUN, which
 ; this does not copy).
 
 RND_FN:
@@ -67,8 +64,8 @@ RND_FN:
 ; ----------------------------------------------------------------------------
 ; "RANDOMIZE" STATEMENT, as GW-BASIC 3.23:
 ;   RANDOMIZE n   n any number. GW-BASIC takes the bytes of n as it is
-;                 stored, by its type (decision "Integers stay integers
-;                 in expressions"): an integer (RANDOMIZE 5, B%) is N
+;                 stored, by its type:
+;                 an integer (RANDOMIZE 5, B%) is N
 ;                 itself; a single (5!, 1.0, A, 2.5*2) gives N from its
 ;                 bytes (m3 m2 m1 exp, sign in m1): low (m1 xor m3), high
 ;                 (exp xor m2); 0 is 0. A string is Illegal function
@@ -80,8 +77,8 @@ RND_FN:
 ;                 (abc, 5,6, 12abc) is "?Redo from start" (dialect 4:
 ;                 ?REDO FROM START) and asks again; an empty one is 0.
 ;                 The number is rounded to an integer; one outside the
-;                 range (40000) is ?Redo from start too (the owner's
-;                 batch M decision: no bad reply asks again silently).
+;                 range (40000) is ?Redo from start too (no bad
+;                 reply asks again silently).
 ;                 A reply the number reader refuses (1E39: Overflow)
 ;                 gives that error, then ?Redo from start, in both
 ;                 dialects, as INPUT's reply does.

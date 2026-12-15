@@ -298,7 +298,7 @@ ln_next:
 
 ; GO TO, GO SUB (dialect 4: dialect 5 stores no GO, program.s @go);
 ; MID$(...)=, the one function that starts a statement (Altair 4.0
-; manual, MID$; decision "Function tokens as statements").
+; manual, MID$).
 LC721:
         cmp     #$FF-$80
 .if DIALECT = 4
@@ -335,8 +335,8 @@ PRGEND:
 ; ----------------------------------------------------------------------------
 ; "RESTORE" STATEMENT. RESTORE line: READ goes on from the first DATA at
 ; or after the line, which must exist (Undefined line number), as
-; GW-BASIC's RESTORE (BIMISC.ASM 547-560; decision "CLEAR arguments
-; ignored": both dialects). As there, what is not a line number reads as
+; GW-BASIC's RESTORE (BIMISC.ASM 547-560),
+; in both dialects. As there, what is not a line number reads as
 ; line 0.
 ; ----------------------------------------------------------------------------
 RESTORE:
@@ -407,7 +407,7 @@ END4:
 ; and the statements that end it (prog_stop) comes here: the program's
 ; end, END, STOP and every Break (Ctrl-C, the LIST pager's Q). prog_flush
 ; drops the keys typed while the program ran, a Ctrl-C's own $03 with
-; them (decision 51); a typed line (CURLIN 65535) drops none. CURLIN is
+; them; a typed line (CURLIN 65535) drops none. CURLIN is
 ; still the program's line here. PHP/PLP keep C round it.
 L2701:
         php                     ; C: "in n" wanted
@@ -445,8 +445,8 @@ o6_lowm1:
 :       rts
 
 ; ----------------------------------------------------------------------------
-; GO TO AND GO SUB WITH ANY NUMBER OF SPACES BETWEEN (DECISION "GO TO AND
-; GO SUB SPACING"; GW-BASIC 3.23'S ONE-SPACE LIMIT FOR GO SUB IS NOT
+; GO TO AND GO SUB WITH ANY NUMBER OF SPACES BETWEEN
+; (GW-BASIC 3.23'S ONE-SPACE LIMIT FOR GO SUB IS NOT
 ; KEPT). TXTPTR IS AT A GO TOKEN. DIALECT 4 ONLY: DIALECT 5'S CRUNCHER
 ; STORES GO TO AND GO SUB AS GOTO AND GOSUB, AS GW-BASIC'S (program.s).
 .if DIALECT = 4

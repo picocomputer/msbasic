@@ -1,6 +1,6 @@
 # A Ctrl-C that stops a program is one more way back to the prompt: the
-# keys typed while the program ran go, before the Ctrl-C and after it
-# (decision 51). A line typed at the prompt then runs.
+# keys typed while the program ran go, before the Ctrl-C and after it.
+# A line typed at the prompt then runs.
 wait "Ok\r\n"
 type "10 GOTO 10\rRUN\r"
 run 10

@@ -123,7 +123,7 @@ COLD_START:
         lda #RIA_ATTR_RLN_LENGTH
         jsr ria_attr_set
 
-        ; The terminal's width, into tty_width (decision "WIDTH": the
+        ; The terminal's width, into tty_width (the
         ; screen mode sets it); 255, no limit, when it has none. Read
         ; once, here. PRINT, the column count, FILES and the LIST pager
         ; use it.
@@ -224,8 +224,7 @@ COLD_START:
 
         ; Seed RND from the OS (RIA_ATTR_LRAND, 31 random bits), so a
         ; program that never seeds does not repeat (rnd.s). This is the
-        ; only seeding: nothing sets RND back after start-up (decision
-        ; "RND seeding is once, at start-up").
+        ; only seeding: nothing sets RND back after start-up.
         lda #RIA_ATTR_LRAND
         jsr ria_attr_get
         ; All of X, GW-BASIC's 24-bit state (rnd.s): any value is one of

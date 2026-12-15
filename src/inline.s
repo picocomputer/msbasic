@@ -14,10 +14,10 @@
 ;
 ; A line ends at LF or CR (the other of a CR LF is then an empty line,
 ; which the main loop passes by). A Ctrl-Z ends the file (GW-BASIC's
-; SAVE ,A writes one; decision "Batch D/E questions, part 1"): what
+; SAVE ,A writes one): what
 ; follows it is read and dropped. A last line needs no line end. A
-; control character can't be typed, so in a file it is corrupt
-; (decision "Control characters in loaded lines"): any byte 0-31 or 127,
+; control character can't be typed, so in a file it is corrupt:
+; any byte 0-31 or 127,
 ; in a string or a remark too, is a Syntax error, and ERROR's
 ; lsav_panic ends the LOAD (no program) or the MERGE (the lines before
 ; it in). A tab is the one exception: a space. A line of more than

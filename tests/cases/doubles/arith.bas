@@ -10,7 +10,7 @@ PRINT 5#\2;7# MOD 3;2.5# AND 7;NOT 1.5#;-(1#/3)
 REM ^ and the functions work in doubles on a double, as GW-BASIC's /D
 PRINT 2#^3;2#^.5;SQR(2#);SIN(1#);EXP(1#)
 REM Halfway to the even double; too close to zero is 0, but from 2^-129
-REM up to 2^-128 the nearest, 2^-128 (decision 191; 2.9D-39 too)
+REM up to 2^-128 the nearest, 2^-128 (2.9D-39 too)
 PRINT (1#+2^-56)-1;(1#+3*2^-56)-1;(1#-2^-57)-1
 PRINT 1D-38*1D-38;1D-38/1D10;-1D-38/1D5;2.9D-39;3D-39;1D-38-1D-38
 PRINT 1D38*10

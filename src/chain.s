@@ -21,8 +21,8 @@
 ; file is read, as the DELETE statement does (its range is checked
 ; first). A line that is not in the new program is Illegal function call,
 ; as in GW-BASIC 3.23, once the file is read. The file's dialect line
-; must name this dialect (Bad file mode otherwise, decision "Dialect
-; line in saved files"); after it, as after any error while the file is
+; must name this dialect (Bad file mode otherwise);
+; after it, as after any error while the file is
 ; read, the kept variables are gone (without MERGE, the program too).
 ; COMMON is passed over when it runs; CHAIN reads it, and reports its
 ; errors in its line, as GW-BASIC does: a name that is no variable yet

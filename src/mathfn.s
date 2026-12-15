@@ -2,13 +2,11 @@
 
 ; ----------------------------------------------------------------------------
 ; THE MATHS FUNCTIONS: SQR, LOG, EXP and X^Y here; SIN, COS, TAN and ATN
-; in trig.s. Decision "Maths functions: correct to about one step": SQR,
-; LOG and EXP give the true value to within about one step in the last
-; bit. Decision "Maths functions in double precision": in the D builds
+; in trig.s. In the D builds
 ; they and SIN, COS, TAN, ATN and ^ work in double precision when given
 ; a double, giving a double, by the same methods as for singles (as
-; GW-BASIC's /D switch); a single still gets a single. Decision "S
-; dialect for speed, D dialect for accuracy": in the D builds a single's
+; GW-BASIC's /D switch); a single still gets a single.
+; In the D builds a single's
 ; SIN, COS, TAN and X^Y are worked out as doubles and rounded once
 ; (sng_go, trig.s), and SQR is the exact root for both sizes; the S
 ; builds' are tuned for speed (Newton SQR, trig.s's single series).
@@ -435,8 +433,8 @@ g_sermain:
 ; is left over (any) fp_sticky. The exponent, $80+p, becomes
 ; ($80+p+129)/2. Q is found as on paper, two bits of the radicand at a
 ; time: R = 4R + the two bits; if R >= 4Q+1, R = R-(4Q+1) and the bit is
-; 1; Q = 2Q + the bit. T holds 4Q. The D builds' (decision "S dialect
-; for speed, D dialect for accuracy": Newton's method, the S builds'
+; 1; Q = 2Q + the bit. T holds 4Q. The D builds'
+; (Newton's method, the S builds'
 ; below, is not always the nearest, 0.504 steps worst for a single,
 ; 0.502 for a double, where this one always is).
 ; ----------------------------------------------------------------------------
@@ -564,8 +562,8 @@ sq_shl: ldx     sq_l
 
 .else
 ; ----------------------------------------------------------------------------
-; "SQR" FUNCTION, the S builds', by Newton's method (decision "Newton
-; SQR"): y = (y + X/y)/2, starting from X with its exponent halved
+; "SQR" FUNCTION, the S builds', by Newton's method:
+; y = (y + X/y)/2, starting from X with its exponent halved
 ; (within a factor of SQR(2) of the root), 4 rounds. Each y is rounded as
 ; it is stored; X/y and the sum keep their bits more, and the last y is
 ; rounded once. Within about half a step (worst 0.504 measured); a
@@ -700,7 +698,7 @@ ld_d:   ldx     #m_t1-o2_base
 ; is split in two too (the number in use, and what it leaves), so Z is
 ; good to the 8 bits more. X may come with those 8 bits more (from X^Y),
 ; which are kept; only 2^Z is rounded. A result from 2^-129 up to 2^-128
-; (X from about -89.416 to -88.723) is 2^-128, the nearest (decision 191).
+; (X from about -89.416 to -88.723) is 2^-128, the nearest.
 ; ----------------------------------------------------------------------------
 EXP:    jsr     g_save
         ldk     KS_LOG2E
@@ -772,8 +770,8 @@ EXP:    jsr     g_save
                                 ; jmp: its ZERO and JOVS drop this
                                 ; return (float.s), so return from EXP.
         lda     FAC             ; exponent 0, 2^-129 up to 2^-128: the
-.if DOUBLES                     ; nearest, 2^-128 (fac_min; decision
-        jmp     o1_dfmin        ; 191: EXP(-89) is 2.938736E-39). FLAG:
+.if DOUBLES                     ; nearest, 2^-128 (fac_min:
+        jmp     o1_dfmin        ; EXP(-89) is 2.938736E-39). FLAG:
 .else                           ; Z from FAC; o1_dfmin takes fp_l, the
         bne     :+              ; size g_poly's last g_add set, and the
         jmp     norm_low        ; S builds' norm_low a single's (Z set:

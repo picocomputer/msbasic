@@ -47,7 +47,7 @@ reset_exit:                       ; a reset comes here (init.s): with no
         jmp o6_callx              ; the RIA stops the 6502 in its spin
 
 ; ------------------------------------------------------------
-; prog_flush — decision 51: when a program ends, the keys typed while
+; prog_flush — when a program ends, the keys typed while
 ;   it ran are dropped before the editor reads its next line, in both
 ;   dialects. The callers are the ends: L2701 (flow1.s: END, STOP,
 ;   running off the end, and every Break: Ctrl-C, INPUT's Ctrl-C, the

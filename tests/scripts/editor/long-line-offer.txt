@@ -1,8 +1,7 @@
 # A typed line that would list longer than 254 characters is refused
 # with Line buffer overflow (the line editor and LOAD read no longer
 # line), and so is one too long to crunch. Either comes back in the line
-# editor at the next prompt, to be shortened and entered (owner
-# decisions).
+# editor at the next prompt, to be shortened and entered.
 # (Long lines are checked in halves: a script line has a length limit.)
 wait "Ok\r\n"
 type "1 ?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:REMXXXXXXXXXXX\r"

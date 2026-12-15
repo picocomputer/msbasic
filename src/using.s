@@ -6,8 +6,7 @@
 ; As the Altair 4.0 manual has it (section 5-5, and PRINT USING in the
 ; statement list) and as GW-BASIC's PRINUS does it (BIPRTU.ASM), with the
 ; numbers laid out as GW-BASIC's PUFOUT lays them out (MATH2.ASM 1551,
-; $PUF 1262-1496, $PUFE and $PUFXE MATH1.ASM 145-480; decision "PRINT
-; USING": the full GW set), except that a minus is never dropped: where
+; $PUF 1262-1496, $PUFE and $PUFXE MATH1.ASM 145-480), except that a minus is never dropped: where
 ; GW-BASIC leaves it out (no free place before the digits for it, in an
 ; E field or a fixed field with a $), the number keeps it, with a % when
 ; it then does not fit.
@@ -32,8 +31,8 @@
 ; _ prints the next character as it is (BASIC-80 5.0).
 ;
 ; Numbers show at most PRINT's digits, 7 for a single and 16 for a
-; double (the D builds; D in place of E), as GW-BASIC has them (decision
-; "Printing numbers: one way in every build"), rounded once from the
+; double (the D builds; D in place of E), as GW-BASIC has them,
+; rounded once from the
 ; digits numout.s makes (the last can be off);
 ; more places are printed as 0.
 ; ----------------------------------------------------------------------------
@@ -394,7 +393,7 @@ pu_lit:
 ; pu_number — print FAC in the field pu_flags, pu_e, pu_c, as GW-BASIC's
 ; PUFOUT does. The digits are numout.s's (no_digits), at
 ; most 7 (a double's 16), rounded once where the field ends or at the
-; 7th (16th), half up (decision "Batch D/E questions, part 2"); places past
+; 7th (16th), half up; places past
 ; them are 0. The part before
 ; the point is right-aligned in pu_e places, filled with spaces or *, a
 ; leading 0 dropped when a digit follows the point; when it still does

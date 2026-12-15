@@ -117,7 +117,7 @@ lsav_abort:
 ; (e.g. OOMERR while NUMBERED_LINE inserts a loaded line, or
 ; any future error path inside LIST during SAVE) without
 ; disturbing normal-error flow.
-; LOAD is atomic (decision 151 item 11): an error part-way through it
+; LOAD is atomic: an error part-way through it
 ; (a line too long, a bad line number, out of memory, a bad read, a
 ; direct statement in the file) leaves no program at all, never half of
 ; one. MERGE keeps the lines it has read.
@@ -197,7 +197,7 @@ lsav_load:
         sta     auto_run                ; Z=1: no RUN after it (STA keeps Z)
         bne     :+
         jsr     prog_flush              ; from a program it ends: its keys
-:       lda     #$80                    ; go (decision 51); ,R runs on
+:       lda     #$80                    ; go; ,R runs on
         sta     lsav_mode
         jsr     SCRTCH                 ; clear current program
 ; lsav_go — the end of LOAD, MERGE (typed.s) and CHAIN (chain.s), which

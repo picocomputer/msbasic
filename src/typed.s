@@ -1,6 +1,6 @@
 ; The program commands AUTO, CONT, RENUM, DELETE and MERGE: tokenized
 ; statements, which a program may use too, as
-; GW-BASIC 3.23 has them (decision 151 item 12; they were typed-only
+; GW-BASIC 3.23 has them (they were typed-only
 ; before). Each one that ends at the prompt does so as LIST does: from a
 ; program, the program ends and CONT can't continue (prog_stop). Also
 ; here: the current line "." (LINSPC), AUTO's part in the main loop, and
@@ -21,7 +21,7 @@ ren_nn:         .word   0       ; the first new number
 ren_mm:         .word   0       ; lines from this one are renumbered
 ; AUTO: 0 when off; else the character shown after the line number, " "
 ; or "*" when the line exists (GW-BASIC's AUTFLG). The next line and the
-; increment, which starts at 10 (owner decision: AUTO 100, with no AUTO
+; increment, which starts at 10 (AUTO 100, with no AUTO
 ; before it counts by 10; GW-BASIC's AUTINC is not set before, GWDATA.ASM
 ; 1224-1226).
 ; auto_on is in ram.s (BUFFERS, cleared at a cold start).
@@ -137,7 +137,7 @@ num_digits:
 ; AUTO [line][,[increment]] (Altair 4.0 manual, 1-3a; GW-BASIC's AUTO,
 ; GWMAIN.ASM 2539-2575): line 10 and increment 10 when not given; a
 ; comma with no increment after it takes the last AUTO's (10 before any).
-; A missing line before the comma is 10 too (owner decision; GW-BASIC's
+; A missing line before the comma is 10 too (GW-BASIC's
 ; LINSPC gives 0). An increment of 0 is an Illegal function call. The
 ; main loop does the rest (auto_prompt, auto_typed, auto_star,
 ; auto_next).
@@ -224,7 +224,7 @@ ofs_rts:
 ; line_lbo — Line buffer overflow for the line the main loop read. A line
 ; typed at the prompt, not one LOAD or MERGE reads, is still in INBUF
 ; (with its number) and is offered in the line editor at the next prompt,
-; so it can be shortened and entered (owner decision). A trapped error
+; so it can be shortened and entered. A trapped error
 ; drops the offer (ERROR).
 ; ------------------------------------------------------------
 line_lbo:
@@ -351,12 +351,12 @@ auto_next:
 
 ; ------------------------------------------------------------
 ; DELETE n, DELETE -n, DELETE n-m, DELETE n- (Altair 4.0 manual, DELETE;
-; decision 101 for n-; GW-BASIC's DELETE and SCNLIN, GWLIST.ASM 778-805,
+; GW-BASIC's DELETE and SCNLIN, GWLIST.ASM 778-805,
 ; GWMAIN.ASM 838-866). "." is the current line. The last line named must
 ; exist, and some line must be in the range, else Illegal function call;
 ; a range given backwards is one too. DELETE alone is Illegal function
-; call, as the GW-BASIC manual says (decision "DELETE with no line
-; numbers"); DELETE - deletes every line. The range is read as LIST
+; call, as the GW-BASIC manual says;
+; DELETE - deletes every line. The range is read as LIST
 ; reads it (program.s list_scan). What follows must be the end, else
 ; Syntax error (a "," checked after the lines, as GW-BASIC's EOSCHK is).
 ; Variables are cleared, as any change to the program does, and BASIC
@@ -367,7 +367,7 @@ DELETE:
         jsr     dl_do                   ; variables cleared, as an edit
         jsr     close_raise             ; does (program.s)
         jsr     prog_flush              ; from a program it ends: its
-        jmp     RESTART                 ; keys go (decision 51)
+        jmp     RESTART                 ; keys go
 
 ; dl_range — DELETE's range, entered as DELETE is (A and Z from CHRGET):
 ; LOWTR the first line in it, HIGHTR the line after its last; then the
@@ -466,7 +466,7 @@ mem_down:
 ; same number, and BASIC goes back to OK. What follows the name must be
 ; the end, else Syntax error, after the file is opened (as GW-BASIC). A
 ; first line that names this dialect is skipped; one that names another
-; dialect is Bad file mode (decision 76: a mismatch during MERGE is an
+; dialect is Bad file mode (a mismatch during MERGE is an
 ; error); any other line with no number is Direct statement in file.
 ; From a program, the program ends (prog_stop) and the file is read.
 ; ------------------------------------------------------------
@@ -696,8 +696,7 @@ ren_lc_line:
 ; (cn_skip). A 0 that does not mean line 0 is passed over: the 0 of ON
 ; ERROR GOTO 0 or GO TO 0 (trapping off, GW-BASIC's own exception), of
 ; RESUME 0 (the failed statement again; GW-BASIC's RENUM misses it) and
-; of ON TIMER(n) GOSUB 0 (no subroutine), by decision "Line number 0 as
-; a sentinel". ren_p1 to ren_p3 keep the
+; of ON TIMER(n) GOSUB 0 (no subroutine). ren_p1 to ren_p3 keep the
 ; bytes before, spaces left out, the nearest first.
 ren_next_lc:
 @byte:  iny

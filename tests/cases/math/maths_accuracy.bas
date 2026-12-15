@@ -1,4 +1,4 @@
-REM Decision "Maths functions: correct to about one step". SQR is the
+REM SQR is the
 REM exact root, rounded: a perfect square gives its root exactly.
 PRINT INT(SQR(26569));INT(SQR(60025));SQR(16777216);SQR(2.25);SQR(1E-36)
 10 C=0:FOR N=1 TO 4095:IF SQR(N*N)<>N THEN C=C+1

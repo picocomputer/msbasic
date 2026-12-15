@@ -1,5 +1,5 @@
-10 REM Integers stay integers (decision "Integers stay integers in
-20 REM expressions"), with GW-BASIC 3.23's rules: an integer result that
+10 REM Integers stay integers,
+20 REM with GW-BASIC 3.23's rules: an integer result that
 30 REM leaves -32768..32767 carries on as a single
 40 A%=7:B%=2:X%=-32768
 50 PRINT "OPS";A%+B%;A%-B%;A%*B%;A%/B%;A%\B%;A% MOD B%;A%^B%;-A%

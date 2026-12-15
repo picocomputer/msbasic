@@ -1,7 +1,7 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
-; STRING SPACE (the owner's direction, 2026-12-14: strings with
+; STRING SPACE (strings with
 ; back-pointers, every page packed).
 ;
 ; String space is the pages sp_lo up to $FF, at the top of the 64 KB. A

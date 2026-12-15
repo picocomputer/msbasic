@@ -10,10 +10,10 @@
 ; is VT_DBL (defines.s); a single in FAC then has FAC+4 to FAC+7 0.
 ; As in GW-BASIC, + - * / ^ and the relations are worked out as doubles
 ; when either side is one, and the functions SQR, LOG, EXP, SIN, COS, TAN
-; and ATN work in doubles on a double (as GW-BASIC's /D switch, decision
-; "Maths functions in double precision"; mathfn.s). Rounding and the
-; limits are the singles' rules (decisions "Rounding: halfway to even",
-; "Results too close to zero collapse to 0"): every result is the
+; and ATN work in doubles on a double (as GW-BASIC's /D switch;
+; mathfn.s). Rounding and the
+; limits are the singles' rules:
+; every result is the
 ; nearest double, a halfway one the even one; too close to zero is 0;
 ; too big is OVERFLOW.
 ; ----------------------------------------------------------------------------
@@ -191,8 +191,8 @@ dstore:
         jmp     o1_pack
 
 ; ----------------------------------------------------------------------------
-; THE D BUILDS' ARITHMETIC, ONE COPY FOR SINGLES AND DOUBLES (decision
-; "Maths libraries", batch G): + - * /, normalizing and rounding work on
+; THE D BUILDS' ARITHMETIC, ONE COPY FOR SINGLES AND DOUBLES
+; (batch G): + - * /, normalizing and rounding work on
 ; the size in fp_l (ram.s), the mantissa bytes: MANTISSA_BYTES (3)
 ; for a single, DMB (7) for a double. FAC is the exponent, FAC+1 to
 ; FAC+fp_l the mantissa, then FACEXTENSION and fp_sticky below it; ARG
@@ -200,8 +200,8 @@ dstore:
 ; Every entry sets the size: the single names the S builds have (FADDX,
 ; FMULX, FDIVX, FADDT, FSUBT, FMULTT, FDIVT, FADD, ROUND_FAC,
 ; NORMALIZE_FAC1, NORMALIZE_FAC2) a single's, the d names a double's.
-; The rules are the same for both (decisions "Rounding: halfway to even",
-; "Results too close to zero collapse to 0"): a result is the nearest
+; The rules are the same for both:
+; a result is the nearest
 ; number of its size, a halfway one the even one.
 ;
 ; Speed: the busiest steps are written out, not looped. The product's

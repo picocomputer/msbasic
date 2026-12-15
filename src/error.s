@@ -10,8 +10,8 @@
 ; "Unprintable error", as GW-BASIC prints for a number it has no words
 ; for.
 ; Size: compressing this text (and the keyword table's) is a candidate
-; for a few hundred bytes in a future pass; not done (owner, 2026-12-12:
-; it makes the code much harder to keep).
+; for a few hundred bytes in a future pass; not done:
+; it makes the code much harder to keep.
 
 init_error_table
 

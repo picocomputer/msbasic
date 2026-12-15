@@ -10,8 +10,8 @@ hop_SYNERR2:                    ; (in reach of ON, flow2.s)
 ; CHRGET: LINCON's number (the cruncher's), or PTRCON's pointer (a jump
 ; has used it: defines.s), then A and the flags from CHRGET after it.
 ; Digits there are a number the cruncher could not take as a line
-; number (past 65529, or 10.5), kept as typed: Syntax error (decision
-; "Numbers in program lines"). Anything else is no number: LINNUM = 0,
+; number (past 65529, or 10.5), kept as typed: Syntax error.
+; Anything else is no number: LINNUM = 0,
 ; A kept, C=1. X and Y are changed. linget_con: the same when TXTPTR is
 ; known to be at a LINCON or PTRCON (GOTO, GOSUB, ON TIMER). lc_tok keeps
 ; the code (0: no number) and lc_at its 64 KB place, for lc_put and
@@ -57,8 +57,8 @@ linget_con:
 
 ; linget_digits — the typed digits of a line's own number, at TXTPTR in
 ; INBUF (A and C from CHRGET; C=1, no digit, is 0). A space ends the
-; number, as it ends every number (decision "Spaces end names and
-; numbers"). Past 65529: Syntax error (Altair 4.0 manual; GW-BASIC's
+; number, as it ends every number.
+; Past 65529: Syntax error (Altair 4.0 manual; GW-BASIC's
 ; LINGET). Returns LINNUM, TXTPTR at the byte after the digits, and A and
 ; the flags from NUMGOT there. X and Y are changed.
 linget_digits:

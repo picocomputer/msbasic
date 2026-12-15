@@ -1152,10 +1152,10 @@ RTS17:
 ; and a number kept there as typed), FM_VAL for VAL, FM_INT for an
 ; integer variable, and in the D builds FM_DBL for a double variable and
 ; VAL, FM_SNG for a single variable. E and e are exponents everywhere; D
-; and d too in the D builds (decision "D exponents"): VAL, files and
+; and d too in the D builds: VAL, files and
 ; DATA may hold e or d.
-; A space ends the number, wherever it is read (decisions "Spaces end
-; names and numbers" and "A space ends a number in data too"): the
+; A space ends the number, wherever it is read:
+; the
 ; number is read with NUMGET, which does not skip spaces, so 1 2 is 1
 ; and then 2, never 12, and - 5 is a minus alone, 0, then 5. The number
 ; ends with TXTPTR on the byte after it, not past any spaces; the caller
@@ -1166,7 +1166,7 @@ RTS17:
 ; dropped, and one before the point still counts in the power of ten. N is
 ; then multiplied or divided by a power of ten (ten_scale) and rounded: the
 ; last digit can be off. Too big is OVERFLOW; too close to zero is 0 or the
-; smallest number, as for any result (decision 191).
+; smallest number, as for any result.
 ; What it is (fin_type, for the cruncher): bit 7 set for a single (a "."
 ; or an exponent, or a "!" after it); 0 for digits alone, or a "%" after
 ; them; 4 for &H, 3 for &O or &, with the 16 bits in INDEX; and in the D
@@ -1330,7 +1330,7 @@ FIN7:
         ; suffix (no exponent, no "!" or "%" before it). The number ends
         ; before it; fin_dbl not 0 (only here in the S builds) tells
         ; crunch_num (program.s) to keep its digits (cn_dbl), so 12345678#
-        ; lists as GW-BASIC lists it, not 1.2345678E+07# (decision 188).
+        ; lists as GW-BASIC lists it, not 1.2345678E+07#.
         sta     fin_dbl
         bra     @done
 .endif

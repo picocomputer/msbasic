@@ -680,7 +680,7 @@ hop_CRDO:
 ; are skipped; a string may be in
 ; quotes; an unquoted string ends at a comma or a line end and loses its
 ; trailing spaces; a number ends at a space, comma or line end. A line
-; end is LF, CR or CR LF (decision "Line endings"), each read as GW-BASIC
+; end is LF, CR or CR LF, each read as GW-BASIC
 ; reads CR and an optional LF. The end of the file ends an item; an item
 ; that finds nothing left, or only spaces, is "Input past end" (see
 ; in_item).
@@ -1264,7 +1264,7 @@ LOC_FN:
 
 ; LOF(n): the length of a file in bytes; 0 for a device. GW-BASIC gives
 ; it as a double (DSKLOF, GIODSK.ASM 116-127, sets VALTYP 8); here it is
-; a single in every build (decided with the D builds' record numbers),
+; a single in every build,
 ; so lengths past 2^24 round.
 LOF_FN:
         jsr     fn_file
@@ -1752,8 +1752,8 @@ lset_dsc:
 ; a random file, from 1; with no record, the one after the last.
 ; Records run to 16,777,215 in the S builds, as the GW-BASIC 3.2 manual
 ; has them (the largest a single holds exactly), and to 4,294,967,295
-; in the D builds, as GW-BASIC 3.23 takes them as doubles (owner review
-; of the GW 3.23 "keep" items, item 1); others are "Bad record number". GET past the end of the file reads
+; in the D builds, as GW-BASIC 3.23 takes them as doubles;
+; others are "Bad record number". GET past the end of the file reads
 ; zeros where there is nothing, as GW-BASIC (and Altair BASIC) did,
 ; and EOF is true when the record does not lie wholly inside the file,
 ; as GW-BASIC 3.23 has it; PUT leaves EOF alone. On a device the record number is not used: GET

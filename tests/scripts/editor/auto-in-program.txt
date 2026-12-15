@@ -1,5 +1,5 @@
 # AUTO run from a program ends the program (the keys typed while it ran
-# go, decision 51) and reads numbered lines from its number, 65529 here,
+# go) and reads numbered lines from its number, 65529 here,
 # in every build. A typed case can't do this: AUTO's number shows only in
 # the line editor, so the line for it can only be typed once the console
 # shows it. (These were the cases auto_in_program and the end of

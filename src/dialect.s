@@ -62,7 +62,7 @@ dialect_load_line:
         jmp     L2351                   ; this dialect: read on
 @switch:
         ldx     #ERR_BADMODE            ; MERGE and ,R can't switch: Bad
-        lda     lsav_mode               ; file mode (decision 75: a mismatch
+        lda     lsav_mode               ; file mode (a mismatch
         and     #$01                    ; during MERGE or CHAIN is an error;
         ora     lsav_chain              ; ,R keeps
         ora     lsav_keep
@@ -141,8 +141,8 @@ o6_index:
 ; It starts with REM; the label is the one word after the last DIALECT
 ; (a whole word, in either case), 1 to 15 characters, with only blanks
 ; after it. A blank is a space: the line comes from a file, whose tabs
-; are made spaces as it loads (decision "Control characters in loaded
-; lines"). On a match, C=0 and
+; are made spaces as it loads.
+; On a match, C=0 and
 ; INDEX and dialect_label point at the label, upper-cased and ended with
 ; a NUL in the line. C=1 otherwise.
 ; ------------------------------------------------------------
