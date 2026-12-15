@@ -1170,35 +1170,34 @@ SPG:            .res 16
 sp_alt:         .res 1
 sp_avoid:       .res 1
 sp_stop:        .res 1
-sp_seen:        .res 1
-sp_gmax:        .res 1
 ; The locks: each one's page (0: free) and F.
 lk_pg:          .res SP_LOCKS
+.if !DOUBLES                    ; from here, LOWBSS's last 28 bytes (ram.s)
+.segment "LOWBSS"
+.endif
 lk_f:           .res SP_LOCKS
+.if DOUBLES                     ; from here, its last 24 (cst_b is longer)
+.segment "LOWBSS"
+.endif
+sp_seen:        .res 1          ; (sp_stop's)
+sp_gmax:        .res 1
 ; sp_free's: the length, the text's low byte and page, F, the lock, the
 ; header.
 sf_l:           .res 1
 sf_t:           .res 1
 sf_p:           .res 1
 sf_f:           .res 1
-.if !DOUBLES                    ; from here, LOWBSS's last 19 bytes (ram.s)
-.segment "LOWBSS"
-.endif
 sf_k:           .res 1
 sf_o:           .res 1
 ; sp_fix's: the page, from, to, what the low byte gains, the new page.
 fx_p:           .res 1
 fx_x:           .res 1
-.if DOUBLES                     ; from here, its last 15 (cst_b is longer)
-.segment "LOWBSS"
-.endif
 fx_e:           .res 1
 fx_d:           .res 1
 fx_n:           .res 1
 ; A code (bp_dl low, bp_h high), a descriptor's page; tmp_bp's and
 ; tmp_drop's. bp_t, sp_unlock's header, is bp_dp: never while bp_set
 ; runs.
-bp_dl:          .res 1
 bp_h:           .res 1
 bp_dp:          .res 1
 bp_t            = bp_dp

@@ -32,12 +32,10 @@
 ; One layout for every build (decision, batch G): the same variables
 ; are here in 4S, 4D, 5S and 5D; one that only a build's own code has
 ; (the D builds' DRES and o1_cur, the S builds' mul_top, dialect 5's
-; ovf_mode, next_txt and for_first) is only in that build. 5D has 8
-; bytes free ($DF-$E6), kept for the paging's own (the error trap's
-; number and line, the cruncher's and INPUT's saved stack, LIST's
-; counters and the like went out to BUFFERS for it; program text took
-; 4: TXTPG, SCN, SCNPG; the regions 1, lowtr_pg, VAREND taking
-; ARYTAB's place); the other builds have more. Before
+; ovf_mode, next_txt and for_first) is only in that build. 5D's is
+; full (to $E6); the other builds have bytes free. The last bytes went
+; to the paging's and the walks' busiest (the pins, PTRGET's var_end,
+; the block moves' counts, dsc_walk's page, bp_dl, rg_k). Before
 ; adding a variable here, move a colder one out to BUFFERS (or share a
 ; union): what the benchmark never runs and few instructions name is
 ; out there already.
@@ -312,6 +310,19 @@ no_pd:          .res    1       ; PRINT's digits: 7, or 16
 no_want:        .res    1       ; the exact digits worked out: 10, or 19
 dfo_x:          .res    1
 dfo_k:          .res    1       ; the number is .ddd*10^dfo_k
+
+; The paging's and the walks' busiest (from LOWBSS: ram.s's cold
+; variables, gc.s's bp_dl), by use count. Set before they are read.
+; PIN0..PIN2 IN THIS ORDER (pgtest.s indexes them).
+PIN0:           .res 1  ; pinned frames, which the clock passes by; 0:
+PIN1:           .res 1  ; none. PIN0: CHRGET's; PIN1 and PIN2: one
+PIN2:           .res 1  ; primitive's two pointers (ERROR clears them)
+var_end:        .res 1  ; PTRGET's name: 3 + its length (below, var_key)
+mv_cnt:         .res 2  ; mv_up's and mv_down's bytes left (text.s),
+mv_k:           .res 1  ; and their part's size less 1
+gc_pg:          .res 1  ; dsc_walk: INDEX's page (string.s)
+bp_dl:          .res 1  ; a code's low byte (gc.s, with bp_h)
+rg_k:           .res 1  ; a region move: the pages it moves by (signed)
 
 ; These had the value 0 in the loaded image (they were .byte, .word or
 ; .res in CODE): COLD_START (init.s) clears zp_clr..zp_clr_end, so each
@@ -631,9 +642,6 @@ swap_pos:       .res 1  ; basic.tmp's position / 256, to skip a seek; 0:
 pg_lo:          .res 1  ; the clock's frames: pg_lo up to pg_hi, not
 pg_hi:          .res 1  ; pg_hi itself
 pg_hand:        .res 1  ; the frame the clock looked at last
-PIN0:           .res 1  ; pinned frames, which the clock passes by; 0:
-PIN1:           .res 1  ; none. PIN0: CHRGET's; PIN1 and PIN2: one
-PIN2:           .res 1  ; primitive's two pointers (ERROR clears them)
 pm_p:           .res 1  ; pm_rot: the two runs of pages, pm_p up to pm_q
 pm_q:           .res 1  ; and pm_q up to pm_r; pm_rev's (and pg_rel's)
 pm_r:           .res 1  ; place
@@ -653,15 +661,13 @@ ARYEND:         .res 1  ; the page after the arrays' last: strings and
                         ; new pages start there or above
 rg_from:        .res 1  ; the first page that moves (rg_mv)
 RBTAB:          .res 1  ; the record buffers' first page
-rg_k:           .res 1  ; a region move: the pages it moves by (signed),
-rg_what:        .res 1  ; and what moves with the arrays (rg_mv)
+rg_what:        .res 1  ; what moves with the arrays (rg_mv)
 .assert ARYLAST = ARYTAB+2 && ARYPG = ARYTAB+5 && ARYEND = ARYTAB+7 && RBTAB = ARYTAB+9, error, "rg_mv: ARYTAB to RBTAB out of order"
 var_made:       .res 1  ; bit 7: PTRGET made a simple variable (SWAP)
 ds_pg:          .res 1  ; ent_first's walk: DEST's page, bit 7 when it is
 ent_ary:        .res 1  ; among the arrays, and the simple variables' end
 ds_end:         .res 2
 el_pg:          .res 1  ; ent_link's entry's page
-gc_pg:          .res 1  ; dsc_walk: INDEX's page (string.s)
 ap_h:           .res 1  ; ary_place: an array's header size less 1, its
 ap_m:           .res 1  ; element size less 1, and a sum
 ap_t:           .res 1
@@ -729,8 +735,6 @@ lc_tok:         .res 1
 lc_at:          .res 2
 ptr_flg:        .res 1
 ren_at          = lst_at    ; RENUM's (typed.s), which runs no LIST
-mv_cnt:         .res 2      ; mv_up's and mv_down's bytes left,
-mv_k:           .res 1      ; and their part's size less 1
 cst_b:          .res BYTES_VAL ; a constant's bytes, copied when they
                             ; cross a page (eval.s CONST_EL)
 INPUTFLG:       .res 1  ; $00 INPUT, $98 READ (input.s)
@@ -793,7 +797,6 @@ buf_clr_end:
 ; an array, $80 an FN name. nam_at: the name's token (var.s nam_where).
 .segment "LOWBSS"
 var_key:        .res 1
-var_end:        .res 1
 var_kind:       .res 1
 nam_at:         .res 2
 .segment "BUFFERS"
