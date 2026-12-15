@@ -66,9 +66,7 @@ reset_exit:                       ; a reset comes here (init.s): with no
 ;   call). Flags: the loop reads o6_readx's CMP #1.
 ; ------------------------------------------------------------
 prog_flush:
-        lda CURLIN
-        and CURLIN+1
-        inc a
+        jsr ev_typed              ; (events.s)
         beq flush_rts             ; a typed line
 tty_flush:
         ldx #$7F                  ; up to 127 bytes a read

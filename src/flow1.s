@@ -304,9 +304,7 @@ LC721:
 ; the end of the program has forgotten its RESUME (GW-BASIC's PRGEND).
 ; ----------------------------------------------------------------------------
 PRGEND:
-        lda     CURLIN
-        and     CURLIN+1
-        inc     a
+        jsr     ev_typed        ; (events.s)
         beq     @done           ; a typed line, or the fake end one
                                 ; resumes at
         bit     ONEFLG

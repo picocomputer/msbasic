@@ -1948,9 +1948,7 @@ list_stop:
         clc
         jmp     L2701
 prog_stop:
-        lda     CURLIN+1
-        and     CURLIN
-        inc     a
+        jsr     ev_typed                ; (events.s)
         beq     :+
         stz     OLDTEXT+1
         jsr     tty_flush               ; a program's keys go (decision 51)
