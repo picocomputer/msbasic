@@ -240,14 +240,12 @@ next_txt:      .res 2   ; NEXT's place (eval.s; flow1.s FOR's first pass)
 ; PRINT's: the output's width (out_width) and the terminal's
 ; (init.s COLD_START reads it at every start).
 pr_width:      .res 1
-tty_width:     .res 1
 
 tty_fd:        .res 1   ; fd for RP6502 tty: device
 out_fd:        .res 1   ; current output fd; tty_fd by default
 lsav_fd:       .res 1   ; SAVE/LOAD active fd
-; getln_vec and chrout_vec are changed by BASIC itself (LOAD, tab
-; completion, the LIST pager), so they stay vectors.
-getln_vec:     .res 2   ; GETLN indirection; CHRIN by default, swapped by LOAD
+; getln_vec (LOWBSS) and chrout_vec are changed by BASIC itself (LOAD,
+; tab completion, the LIST pager), so they stay vectors.
 chrout_vec:    .res 2   ; CHROUT dispatch target: chrout_fd (default), chrout_buf
                         ; (tab completion), or chrout_pager (LIST --More-- hook).
 
@@ -305,11 +303,7 @@ no_n:           .res    1       ; no_r's digits, less the 0s at the end
 no_rk:          .res    1       ; no_r is .ddd*10^no_rk
 no_form:        .res    1       ; what num_text wrote (bit 7 E, bit 6 .)
 dfo_y:          .res    1       ; FOUTBUF's last
-no_lst:         .res    1       ; bit 7: LIST's digits
-no_pd:          .res    1       ; PRINT's digits: 7, or 16
-no_want:        .res    1       ; the exact digits worked out: 10, or 19
-dfo_x:          .res    1
-dfo_k:          .res    1       ; the number is .ddd*10^dfo_k
+; (no_lst, no_pd, no_want, dfo_x and dfo_k: LOWBSS)
 
 ; The paging's and the walks' busiest (from LOWBSS: ram.s's cold
 ; variables, gc.s's bp_dl), by use count. Set before they are read.
@@ -323,6 +317,10 @@ mv_k:           .res 1  ; and their part's size less 1
 gc_pg:          .res 1  ; dsc_walk: INDEX's page (string.s)
 bp_dl:          .res 1  ; a code's low byte (gc.s, with bp_h)
 rg_k:           .res 1  ; a region move: the pages it moves by (signed)
+ln_h:           .res 4  ; a line's header (text.s hdr_rd, hdr_wr)
+ds_pg:          .res 1  ; ent_first's walk: DEST's page, bit 7 when it is
+ent_ary:        .res 1  ; among the arrays, and the simple variables' end
+ds_end:         .res 2  ; (IN THIS ORDER: pgtest.s pgt_spchk)
 
 ; These had the value 0 in the loaded image (they were .byte, .word or
 ; .res in CODE): COLD_START (init.s) clears zp_clr..zp_clr_end, so each
@@ -664,9 +662,14 @@ RBTAB:          .res 1  ; the record buffers' first page
 rg_what:        .res 1  ; what moves with the arrays (rg_mv)
 .assert ARYLAST = ARYTAB+2 && ARYPG = ARYTAB+5 && ARYEND = ARYTAB+7 && RBTAB = ARYTAB+9, error, "rg_mv: ARYTAB to RBTAB out of order"
 var_made:       .res 1  ; bit 7: PTRGET made a simple variable (SWAP)
-ds_pg:          .res 1  ; ent_first's walk: DEST's page, bit 7 when it is
-ent_ary:        .res 1  ; among the arrays, and the simple variables' end
-ds_end:         .res 2
+; numout.s's colder ones (the rest are in zero page)
+no_lst:         .res 1  ; bit 7: LIST's digits
+no_pd:          .res 1  ; PRINT's digits: 7, or 16
+no_want:        .res 1  ; the exact digits worked out: 10, or 19
+dfo_x:          .res 1
+dfo_k:          .res 1  ; the number is .ddd*10^dfo_k
+tty_width:      .res 1  ; the terminal's width (init.s)
+getln_vec:      .res 2  ; GETLN indirection; CHRIN by default, swapped by LOAD
 el_pg:          .res 1  ; ent_link's entry's page
 ap_h:           .res 1  ; ary_place: an array's header size less 1, its
 ap_m:           .res 1  ; element size less 1, and a sum
@@ -724,7 +727,6 @@ more_rows_left: .res 1  ; LIST pager: rows of headroom before next --More--
 ; Program text's (text.s): a line's header (hdr_rd, hdr_wr), and
 ; ln_ram's line: its address and its length (bnc_w and bnc_fr are
 ; below, in buf_clr).
-ln_h:           .res 4
 bnc_at:         .res 2
 bnc_len:        .res 1
 lst_at:         .res 2      ; LIST's line (program.s L25A6X)
