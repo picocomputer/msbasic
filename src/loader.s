@@ -61,6 +61,7 @@ fatal:  lda     #'?'
 
 real:   lda     #2                      ; the load address
         jsr     read
+        bmi     fatal                   ; N: RIA_SPIN's (its LDX)
         lda     RIA_XSTACK
         sta     @store+1
         sta     $FFFC

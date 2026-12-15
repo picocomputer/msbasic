@@ -14,7 +14,7 @@
 ; SYS_LOAD.
 
 SYS_LOAD        = $FEFD
-SYS_LOADER      = $FE61
+SYS_LOADER      = $FE5F
 
 ; Calling SYS_LOAD: push the dialect's label, such as "4S", onto the
 ; XSTACK, its last character first; A = the mode (SYS_MODE_*), X = the
