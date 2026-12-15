@@ -584,10 +584,8 @@ RENUM:
 ; Each line is read whole through a RAM pointer, HIGHTR (text.s ln_ram:
 ; its frames pinned, or a copy), while ren_find walks the headers; ren_at
 ; is the line's 64 KB address.
-@chk:   lda     #<(TXTTAB+1)            ; no line may list past 254
-        sta     ren_at                  ; characters after it
-        lda     #>(TXTTAB+1)
-        sta     ren_at+1
+@chk:   jsr     ren_first               ; no line may list past 254
+                                        ; characters after it
 @cl:    jsr     ren_line                ; LOWTRX = HIGHTR = it, in RAM
         beq     @go
         ldy     #2                      ; ren_val = the line's own number
@@ -612,10 +610,7 @@ RENUM:
 :       jsr     ren_nextl
         bra     @cl
 
-@go:    lda     #<(TXTTAB+1)            ; every line number in the text
-        sta     ren_at
-        lda     #>(TXTTAB+1)
-        sta     ren_at+1
+@go:    jsr     ren_first               ; every line number in the text
 @line:  lda     #$80                    ; to be changed (ln_rams)
         jsr     ren_linew
         beq     @hdrs
@@ -662,6 +657,14 @@ RENUM:
         bra     @hdr
 @done:  jsr     ln_free                 ; (text.s)
         jmp     list_stop               ; from a program it ends
+
+; ren_first — ren_at at the program's first line. A changed.
+ren_first:
+        lda     #<(TXTTAB+1)
+        sta     ren_at
+        lda     #>(TXTTAB+1)
+        sta     ren_at+1
+        rts
 
 ; ren_line — the line at ren_at, whole, in RAM (text.s ln_ram): LOWTRX
 ; and HIGHTR point at it. Z=1 at the end of the program, where there is
