@@ -1989,12 +1989,9 @@ NEGOP:
         lda     VALTYP
         cmp     #VT_INT
         bne     @flt
-        sec
-        lda     #$00
-        sbc     FAC_LAST
-        tay
-        lda     #$00
-        sbc     FAC_LAST-1
+        lda     FAC_LAST-1
+        ldy     FAC_LAST
+        jsr     o3_neg          ; (eval.s: V set only for -32768)
         jvc     GIVINT          ; (no hop: the usual way)
         jsr     FRCFLT          ; -32768: as a single, then negated
 @flt:   lda     FAC

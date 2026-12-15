@@ -1313,7 +1313,8 @@ MOD_OP:
 @neg:   jsr     o3_neg          ; 32768 at most: an integer
         jmp     GIVINT
 ; o3_neg — A (high), Y (low) negated, 16 bits; N and Z from the high
-; byte (imul tests them). X kept, no memory used.
+; byte (imul tests them), V set only for -32768 (NEGOP tests it). X
+; kept, no memory used.
 o3_neg: pha
         tya
         eor     #$FF
