@@ -649,7 +649,6 @@ write_item:
         beq     :+
         cmp     #','
         beq     :+
-hop_SYNERR:
         jmp     SYNERR
 :       jsr     CHRGET
         lda     #','

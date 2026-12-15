@@ -138,7 +138,9 @@ o6_index:
 ; dialect_shebang — is the line at TXTPTR "REM ... DIALECT <label>"?
 ; It starts with REM; the label is the one word after the last DIALECT
 ; (a whole word, in either case), 1 to 15 characters, with only blanks
-; (spaces or tabs) after it. On a match, C=0 and
+; after it. A blank is a space: the line comes from a file, whose tabs
+; are made spaces as it loads (decision "Control characters in loaded
+; lines"). On a match, C=0 and
 ; INDEX and dialect_label point at the label, upper-cased and ended with
 ; a NUL in the line. C=1 otherwise.
 ; ------------------------------------------------------------
@@ -155,7 +157,7 @@ dialect_shebang:
         dey
         lda     (INDEX),y
         iny
-        cmp     #' '                    ; a blank (o6: see dialect_blank)
+        cmp     #' '                    ; a blank
         bne     @nxt
 :       phy
         ldx     #dialect_kw_dialect - dialect_pats
@@ -163,7 +165,7 @@ dialect_shebang:
         bne     :+
         lda     (INDEX),y               ; and a blank or the end after it
         beq     @hit
-        cmp     #' '                    ; a blank (o6: see dialect_blank)
+        cmp     #' '                    ; a blank
         bne     :+
 @hit:   sty     @last                   ; just after it
 :       ply
@@ -172,16 +174,16 @@ dialect_shebang:
 @end:   ldy     @last
         beq     @fail
         lda     (INDEX),y               ; at least one blank
-        cmp     #' '                    ; a blank (o6: see dialect_blank)
+        cmp     #' '                    ; a blank
         bne     @fail
 :       iny
         lda     (INDEX),y
-        cmp     #' '                    ; a blank (o6: see dialect_blank)
+        cmp     #' '                    ; a blank
         beq     :-
         sty     @last                   ; the label starts here
 @label: lda     (INDEX),y
         beq     @ends
-        cmp     #' '                    ; a blank (o6: see dialect_blank)
+        cmp     #' '                    ; a blank
         beq     @ends
         jsr     dialect_upper
         sta     (INDEX),y
@@ -197,7 +199,7 @@ dialect_shebang:
 :       lda     (INDEX),y               ; only blanks after it
         beq     :+
         iny
-        cmp     #' '                    ; a blank (o6: see dialect_blank)
+        cmp     #' '                    ; a blank
         beq     :-
         ply
 @fail:  sec
@@ -234,12 +236,6 @@ o6_word:
         inx
         bra     o6_word
 @wrts:  rts
-
-; dialect_blank was "Z=1 if A is a space or a tab"; it is CMP #' ' at
-; each place now. A loaded line has every tab made a space before it is
-; read (decision "Control characters in loaded lines"), and the dialect
-; line is only read from a file, so no tab ever reaches here. "Spaces
-; and tabs both separate words" still holds: the tab is a space by then.
 
 ; dialect_upper — A in upper case, if a letter. Also used by file.s (FILES
 ; patterns), program.s and float.s.
