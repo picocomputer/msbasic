@@ -106,43 +106,27 @@ rg_mv:
         clc
         adc     rg_k
         jsr     pg_rel
-@ptr:   lda     rg_k
-        tax
+@ptr:   ldx     #9              ; the arrays' (and RBTAB, bit 6) page
+        bit     rg_what         ; bytes: ARYTAB+9 down to +1 (ram.s)
+        bvs     @ary
+        ldx     #7
+@ary:   lda     ARYTAB,x
         clc
-        adc     ARYPG
-        sta     ARYPG
-        txa
+        adc     rg_k
+        sta     ARYTAB,x
+        dex
+        dex
+        bpl     @ary
+        ldx     #STREND+1-VARTAB ; STREND's; with bit 7 VAREND's and
+@var:   lda     VARTAB,x        ; VARTAB's too
         clc
-        adc     ARYEND
-        sta     ARYEND
-        txa
-        clc
-        adc     ARYTAB+1
-        sta     ARYTAB+1
-        txa
-        clc
-        adc     STREND+1
-        sta     STREND+1
-        txa
-        clc
-        adc     ARYLAST+1
-        sta     ARYLAST+1
+        adc     rg_k
+        sta     VARTAB,x
         bit     rg_what
         bpl     @fix
-        txa
-        clc
-        adc     VARTAB+1
-        sta     VARTAB+1
-        txa
-        clc
-        adc     VAREND+1
-        sta     VAREND+1
-        bit     rg_what         ; (the ADCs set V)
-        bvc     @fix
-        txa
-        clc
-        adc     RBTAB
-        sta     RBTAB
+        dex
+        dex
+        bpl     @var
 @fix:   jsr     var_relink
         lda     rg_what
         and     #$20

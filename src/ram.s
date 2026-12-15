@@ -106,7 +106,8 @@ DEST:          .res 2
 ; written by it (SHIFT_RIGHT touches 1,x to 3,x only).
 RESULT:        .res BYTES_FP
 RESULT_LAST  = RESULT + BYTES_FP-1
-; Memory map pointers, 64 KB addresses (the regions: region.s). VARTAB:
+; Memory map pointers, 64 KB addresses (the regions: region.s), IN THIS
+; ORDER (rg_mv adds to their high bytes by index). VARTAB:
 ; the simple variables' first page (its low byte is 0; the 32 bucket
 ; heads first: var.s); VAREND: the end of the simple variables; STREND:
 ; the end of the arrays. String space (string.s GETSPA, gc.s): sp_hint,
@@ -116,6 +117,7 @@ RESULT_LAST  = RESULT + BYTES_FP-1
 VARTAB:        .res 2
 VAREND:        .res 2
 STREND:        .res 2
+.assert VAREND = VARTAB+2 && STREND = VARTAB+4, error, "rg_mv: VARTAB, VAREND, STREND out of order"
 sp_hint:       .res 1
 sp_bound:      .res 1
 FRESPC:        .res 2
@@ -640,17 +642,20 @@ pm_a:           .res 1
 ; zero page). Pages are named by their number (a 64 KB address's
 ; high byte).
 TXTEND:         .res 2  ; the program's end: the byte after its last link
-RBTAB:          .res 1  ; the record buffers' first page
-ARYPG:          .res 1  ; the arrays' first page
+; IN THIS ORDER, ARYTAB to RBTAB: rg_mv adds to the page bytes as
+; ARYTAB+1, +3, +5, +7, +9 (rg_need, rg_dst and rg_from fill the gaps).
 ARYTAB:         .res 2  ; the first array (ARYPG's start, or past a gap)
+ARYLAST:        .res 2  ; the last array (when ARYTAB is not STREND)
+rg_need:        .res 1  ; rg_room's pages
+ARYPG:          .res 1  ; the arrays' first page
+rg_dst:         .res 1  ; rg_to's page to go to
 ARYEND:         .res 1  ; the page after the arrays' last: strings and
                         ; new pages start there or above
-ARYLAST:        .res 2  ; the last array (when ARYTAB is not STREND)
+rg_from:        .res 1  ; the first page that moves (rg_mv)
+RBTAB:          .res 1  ; the record buffers' first page
 rg_k:           .res 1  ; a region move: the pages it moves by (signed),
-rg_from:        .res 1  ; the first page that moves, and what moves
-rg_what:        .res 1  ; with the arrays (rg_mv)
-rg_need:        .res 1  ; rg_room's pages
-rg_dst:         .res 1  ; rg_to's page to go to
+rg_what:        .res 1  ; and what moves with the arrays (rg_mv)
+.assert ARYLAST = ARYTAB+2 && ARYPG = ARYTAB+5 && ARYEND = ARYTAB+7 && RBTAB = ARYTAB+9, error, "rg_mv: ARYTAB to RBTAB out of order"
 fx_lo:          .res 1  ; var_unlink's place in a chain: a head
 fx_pg:          .res 1  ; or link at (fx_lo, page fx_pg)
 var_made:       .res 1  ; bit 7: PTRGET made a simple variable (SWAP)
