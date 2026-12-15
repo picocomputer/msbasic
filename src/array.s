@@ -525,10 +525,10 @@ L3124:
         sta     STRNG2+1
         ; The element's offset, STRNG2, times its size, by shifts (the
         ; type in var_key's bits 7-6: a single 4, a double 8, an integer
-        ; 2, a string 4), not MULTIPLY_SUBS1's 16 rounds. No carry out:
-        ; the subscripts are in range, and the array's size, made when it
-        ; was, fits (MAKE_NEW_ARRAY's GME). So every ROL leaves C=0 (FLAG:
-        ; for the ADCs at @add).
+        ; 2, a string 4), not MULTIPLY_SUBSCRIPT's 16 rounds. No carry
+        ; out: the subscripts are in range, and the array's size, made
+        ; when it was, fits (MAKE_NEW_ARRAY's GME). So every ROL leaves
+        ; C=0 (FLAG: for the ADCs at @add).
         bit     var_key
         bpl     @num
         asl     STRNG2          ; an integer or a string: 2
@@ -554,9 +554,6 @@ L3124:
         lda     VARPNT
 RTS9:
         rts
-
-
-
 
 ; ----------------------------------------------------------------------------
 ; FLOAT THE SIGNED INTEGER IN A,Y
@@ -586,7 +583,6 @@ MULTIPLY_SUBSCRIPT:
         sta     RESULT_LAST-2
         dey
         lda     (LOWTR),y
-MULTIPLY_SUBS1:
         sta     RESULT_LAST-1
         lda     #$10
         sta     INDX

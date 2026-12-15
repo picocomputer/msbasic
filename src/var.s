@@ -124,8 +124,8 @@ name_scan:
         bcc     @ch             ; "." or a digit
         cmp     #'A'
         bcs     @ch
-nam_end:                        ; (nam_slow comes here with the name in
-        cpy     #3+NAMLEN+1     ; NAMBUF, Y at the byte after it)
+nam_end:                        ; (namecross.s nam_again comes here, the
+        cpy     #3+NAMLEN+1     ; name in NAMBUF, Y at the byte after it)
         bcs     nam_long_j      ; too long, or read past the page
         cpy     #4              ; Y wrapped past 255: read on through a
         bcc     nam_long_j      ; next frame of name characters, it may

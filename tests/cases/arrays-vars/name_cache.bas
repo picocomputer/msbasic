@@ -1,6 +1,6 @@
 #! timeout 60
-1 REM Dialect 5 keeps the last name read across a page end (var.s
-2 REM nam_slow, nam_key), by its place in the text. Line 10 is typed
+1 REM Dialect 5 keeps the last name it reads across a page end
+2 REM (namecross.s nam_key), by its place in the text. Line 10 is typed
 3 REM again shorter each time, so the names of line 20 move down and
 4 REM another name comes to the place of one kept: each edit (and NEW)
 5 REM must drop the one kept, or the wrong variable is read.

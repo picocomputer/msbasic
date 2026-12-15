@@ -10,7 +10,7 @@ out.append('2 REM lines 1000-1255 hold the same text, an odd number of bytes lon
 out.append('3 REM so each name falls once at each place in a page. Each line first')
 out.append('4 REM sends the page after its own out of RAM (PGT 13: its frame is')
 out.append('5 REM filled with $EE), so a name read on past its frame without a')
-out.append('6 REM lookup reads $EE, or another page (var.s name_scan, nam_slow).')
+out.append('6 REM lookup reads $EE, or another page (name_scan and namecross.s).')
 out.append('10 PGT 0,64,71:P=1:W=2:GOTO 1000')
 for n in range(1000, 1256):
     out.append(f'{n} {body}')

@@ -2,7 +2,7 @@
 1 REM Names at every offset in a page: lines 1000-1255 hold the same
 2 REM text, an odd number of bytes long once crunched, so each name
 3 REM (and its suffix, and the byte after it) falls once at each place
-4 REM in a page, and across each page end (var.s name_scan, nam_slow).
+4 REM in a page, and across each page end (name_scan and namecross.s).
 10 P=1:W=2:GOTO 1000
 1000 A=A+1:BC%=BC%+2:HJKLMN=HJKLMN+A:S$="Q":DEF FNQ(X)=X+A:F=F+FNQ(BC%):DIM Z(2):Z(1)=A:G=G+Z(1):ERASE Z:T=T+Y(3)+1:ERASE Y:SWAP P,W:FOR K=1 TO 2:NEXT K:READ R:RESTORE:E2=E2+R
 1001 A=A+1:BC%=BC%+2:HJKLMN=HJKLMN+A:S$="Q":DEF FNQ(X)=X+A:F=F+FNQ(BC%):DIM Z(2):Z(1)=A:G=G+Z(1):ERASE Z:T=T+Y(3)+1:ERASE Y:SWAP P,W:FOR K=1 TO 2:NEXT K:READ R:RESTORE:E2=E2+R

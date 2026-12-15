@@ -3,7 +3,7 @@
 3 REM so each name falls once at each place in a page. Each line first
 4 REM sends the page after its own out of RAM (PGT 13: its frame is
 5 REM filled with $EE), so a name read on past its frame without a
-6 REM lookup reads $EE, or another page (var.s name_scan, nam_slow).
+6 REM lookup reads $EE, or another page (name_scan and namecross.s).
 10 PGT 0,64,71:P=1:W=2:GOTO 1000
 1000 PGT 13,PEEK({{TXTPG}})+1:A=A+1:BC%=BC%+2:HJKLMN=HJKLMN+A:DEF FNQ(X)=X+A:F=F+FNQ(BC%):DIM Z(2):Z(1)=A:G=G+Z(1):ERASE Z:T=T+Y(3)+1:ERASE Y:SWAP P,W:FOR K=1 TO 2:NEXT K:E2=E2+K:
 1001 PGT 13,PEEK({{TXTPG}})+1:A=A+1:BC%=BC%+2:HJKLMN=HJKLMN+A:DEF FNQ(X)=X+A:F=F+FNQ(BC%):DIM Z(2):Z(1)=A:G=G+Z(1):ERASE Z:T=T+Y(3)+1:ERASE Y:SWAP P,W:FOR K=1 TO 2:NEXT K:E2=E2+K:
