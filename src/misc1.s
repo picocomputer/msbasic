@@ -329,11 +329,11 @@ L2963:
         jmp     sp_free
 ; fp_map — INDEX = the RAM address of the variable at FORPNT, a 64 KB
 ; address, to be written (a descriptor in zero page, such as FN's
-; fn_sdsc, as it is: FP_MAPW). A and X changed.
+; fn_sdsc, as it is: pg_vw). A and X changed.
 fp_map:
         lda     FORPNT
         sta     INDEX
         lda     FORPNT+1
-        FP_MAPW
+        jsr     pg_vw
         sta     INDEX+1
         rts
