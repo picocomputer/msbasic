@@ -391,11 +391,13 @@ lsav_rd1:
         ldy     lsav_fd
         lda     #RIA_OP_READ_XSTACK
         jsr     o5_opy                 ; N: the result's sign (RIA_SPIN)
-        bmi     :++
+        bmi     lsav_oserr
         cmp     #$01                   ; C=1: one byte (the count is 0 or 1)
         bcc     :+
         lda     RIA_XSTACK             ; pop the byte
 :       rts
+lsav_oserr:                            ; (and BLOAD's and BSAVE's open)
+        jmp     os_error
 
 ; ============================================================
 ; BSAVE "name",address,length and BLOAD "name",address,length (both
@@ -457,10 +459,7 @@ BLOAD:
         jsr     fs_push                 ; freed once the OS has read it
         lda     bl_op
         jsr     ria_open
-        bcc     :++
-:
-        jmp     os_error
-:
+        bcs     lsav_oserr
         sta     lsav_fd
         sta     out_fd                  ; BSAVE writes through it (BLOAD
         jsr     fs_drop                 ; writes nothing)
