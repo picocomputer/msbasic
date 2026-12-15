@@ -248,11 +248,7 @@ line_lbo:
 ; ------------------------------------------------------------
 offer_poke:
         ldy     offer_len
-:       dey
-        lda     INBUF,y
-        sta     RIA_XSTACK
-        tya
-        bne     :-
+        jsr     push_inbuf              ; (tabcomp.s)
         lda     #'@'                    ; CSI n @ (ICH), then CSI H (Home),
         sta     RIA_XSTACK              ; pushed last to first
         ldy     #0                      ; (numbuf: the last digit first)

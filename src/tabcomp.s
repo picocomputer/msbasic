@@ -110,15 +110,23 @@ ria_tab_completion:
         ; ×256 wipes the line), then the listing bytes; the
         ; trailing 0 terminator comes from short-stacking past the
         ; bottom.
-@push_list:
+        jsr push_inbuf
+        ldx #(esc_clear_line_end - esc_clear_line - 1)
+        bra o4_poke               ; Phase E in o4_poke
+@done:
+        rts
+
+; ------------------------------------------------------------
+; push_inbuf — INBUF's first Y bytes (Y not 0) pushed to xstack, last
+; first. A and Y changed (Y = 0). Tab completion and offer_poke
+; (typed.s).
+; ------------------------------------------------------------
+push_inbuf:
         dey
         lda INBUF,y
         sta RIA_XSTACK
         tya
-        bne @push_list
-        ldx #(esc_clear_line_end - esc_clear_line - 1)
-        bra o4_poke               ; Phase E in o4_poke
-@done:
+        bne push_inbuf
         rts
 
 ; ------------------------------------------------------------
