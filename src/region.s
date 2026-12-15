@@ -680,7 +680,7 @@ pk_own_len:
 
 ; ----------------------------------------------------------------------------
 ; var_pack — CHAIN's COMMON: the simple variables marked kept (chain.s
-; chn_name: their link $FFxx, var_unlink) copied down in order, each
+; chn_one: bit 6 of the first letter clear) copied down in order, each
 ; where a new one would go (vs_place, var.s); the rest go. VAREND is set
 ; again, and ARYPG to the page after it, rounded up (ary_pack then lays
 ; the arrays out again). The chains must be linked again after
@@ -699,10 +699,10 @@ var_pack:
         bmi     @done
         jsr     ent_size
         sta     var_new
-        ldy     #1              ; marked: its link $FFxx (var_unlink)
-        lda     (DEST),y
-        inc     a
-        bne     @skip
+        ldy     #3              ; marked: bit 6 of its first letter
+        lda     (DEST),y        ; clear (chain.s chn_one)
+        asl     a
+        bmi     @skip
         lda     DEST            ; its place: (DEST, ds_pg) kept
         pha
         lda     ds_pg
@@ -721,6 +721,10 @@ var_pack:
         iny
         cpy     var_new
         bne     :-
+        ldy     #3              ; the mark off
+        lda     (LOWTR),y
+        ora     #$40
+        sta     (LOWTR),y
         stz     PIN1
 @skip:  lda     var_new         ; on past it (its bytes may be written
         clc                     ; over now)
@@ -767,49 +771,3 @@ var_relink:
         jsr     ent_next
         bra     @e
 @rts:   rts
-
-; var_unlink — the entry at LOWTR (lowtr_pg; var_find's, of
-; the name at VARNAM) taken out of its chain, its link made $FFxx:
-; CHAIN's COMMON mark, which var_pack looks for. A, X, Y and INDEX
-; changed.
-var_unlink:
-        ldy     #2              ; the holder: from the head
-        lda     (VARNAM),y
-        and     #$1F
-        asl     a
-        sta     fx_lo
-        lda     VARTAB+1
-        sta     fx_pg
-@hold:  lda     fx_lo
-        sta     INDEX
-        lda     fx_pg
-        jsr     pg_w
-        sta     INDEX+1
-        ldy     #1
-        lda     (INDEX),y
-        tax
-        lda     (INDEX)
-        cpx     lowtr_pg
-        bne     @on
-        cmp     LOWTR
-        beq     @found
-@on:    sta     fx_lo
-        stx     fx_pg
-        bra     @hold
-@found: lda     lowtr_pg        ; the entry's link to the holder; the
-        jsr     pg_w            ; mark in it
-        sta     LOWTR+1
-        lda     (LOWTR),y
-        pha
-        lda     (LOWTR)
-        pha
-        lda     #$FF
-        sta     (LOWTR),y
-        lda     fx_pg
-        jsr     pg_w
-        sta     INDEX+1
-        pla
-        sta     (INDEX)
-        pla
-        sta     (INDEX),y
-        rts

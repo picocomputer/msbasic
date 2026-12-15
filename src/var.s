@@ -98,7 +98,7 @@ nam_long_j:
 ; letter only indexes DEFTBL. With TXTPTR at a page's first byte
 ; VARNAM is in the RAM page below, which is never read (the name is read
 ; from Y=1). The lookups that follow (var_find, vs_place, ent_name,
-; fn_cmp, ARRAY's find_array, ERASE, COMMON's var_unlink) read VARNAM
+; fn_cmp, ARRAY's find_array, ERASE, COMMON's var_find) read VARNAM
 ; while TXTPTR is still on that page, whose frame PIN0 holds; ARRAY
 ; copies the name (nam_copy) before its subscripts move TXTPTR on.
 name_scan:

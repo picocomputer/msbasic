@@ -286,26 +286,26 @@ chn_scan:
 ; chn_name — a COMMON's name at TXTPTR, given to chn_one: a simple
 ; variable (made if it is not there), or an array, if it is there,
 ; with its ( [n] ) after it (read only once: chn_paren passes over it
-; the second time). The second pass marks a simple variable itself: it
-; takes it out of its chain (region.s var_unlink), so a name given twice
-; is found once. Returns A and Z as CHRGOT after it all.
+; the second time). The second pass finds a simple variable only if it
+; is not marked yet (chn_one: its first letter no longer matches), so a
+; name given twice is marked once. Returns A and Z as CHRGOT after it
+; all.
 chn_name:
         lda     #$01            ; PTRGET: the name only (var.s)
         sta     SUBFLG
         jsr     PTRGET          ; A: the byte after it
         stz     SUBFLG
+        stz     ent_ary         ; ($FF for an array, below)
         cmp     #'('
         beq     @arr
-        stz     ent_ary
         bit     chn_ph
         bpl     :+
         stz     var_kind        ; found (made in the first pass), unless
         jsr     var_find        ; marked already
-        bcc     @done
-        jsr     var_unlink
+        bcs     @one
         bra     @done
 :       jsr     L2F05           ; var.s: found or made, LOWTR at it
-        jsr     chn_one
+@one:   jsr     chn_one
 @done:  jmp     CHRGOT
 @arr:   jsr     find_array      ; array.s: C=1, LOWTR at it
         bcc     :+
@@ -354,10 +354,11 @@ chn_paren:
 
 ; chn_one — a kept variable's entry at LOWTR (lowtr_pg; bit 7 of ent_ary
 ; for an array). The first pass (chn_ph 0) copies its strings out of
-; the program's text (chn_liftent); the second marks an array kept, by
-; bit 7 of its number of dimensions (never 128 or more: array.s; a
-; simple variable is marked by chn_name). ary_pack (region.s) keeps the
-; marked.
+; the program's text (chn_liftent); the second marks it kept: an
+; array by bit 7 of its number of dimensions (never 128 or more:
+; array.s), a simple variable by bit 6 of its first letter, cleared (a
+; letter always has it, so no name matches a marked one). ary_pack and
+; var_pack (region.s) keep the marked; var_pack takes the mark off.
 chn_one:
         lda     LOWTR
         sta     DEST
@@ -366,9 +367,15 @@ chn_one:
         bit     chn_ph
         bpl     chn_liftent
         jsr     ent_map         ; (region.s: written)
+        bit     ent_ary
+        bpl     @var
         jsr     chn_dims
         ora     #$80
-        sta     (DEST),y
+        bra     @put
+@var:   ldy     #3              ; the first letter's bit 6 off
+        lda     (DEST),y
+        and     #$BF
+@put:   sta     (DEST),y
         rts
 
 ; chn_dims — A = the number of dimensions of the array at DEST, Y its
@@ -519,10 +526,10 @@ chn_drop:
 @e:     bcs     @rts
         bit     ent_ary
         bmi     @arr
-        ldy     #1              ; marked: its link $FFxx (var_unlink)
-        lda     (DEST),y
-        inc     a
-        beq     @next
+        ldy     #3              ; marked: bit 6 of its first letter
+        lda     (DEST),y        ; clear (chn_one)
+        asl     a
+        bpl     @next
         bra     @drop
 @arr:   jsr     chn_dims        ; marked: bit 7 of its dimensions
         bmi     @next

@@ -656,8 +656,6 @@ RBTAB:          .res 1  ; the record buffers' first page
 rg_k:           .res 1  ; a region move: the pages it moves by (signed),
 rg_what:        .res 1  ; and what moves with the arrays (rg_mv)
 .assert ARYLAST = ARYTAB+2 && ARYPG = ARYTAB+5 && ARYEND = ARYTAB+7 && RBTAB = ARYTAB+9, error, "rg_mv: ARYTAB to RBTAB out of order"
-fx_lo:          .res 1  ; var_unlink's place in a chain: a head
-fx_pg:          .res 1  ; or link at (fx_lo, page fx_pg)
 var_made:       .res 1  ; bit 7: PTRGET made a simple variable (SWAP)
 ds_pg:          .res 1  ; ent_first's walk: DEST's page, bit 7 when it is
 ent_ary:        .res 1  ; among the arrays, and the simple variables' end

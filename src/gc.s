@@ -1181,19 +1181,19 @@ sf_l:           .res 1
 sf_t:           .res 1
 sf_p:           .res 1
 sf_f:           .res 1
-sf_k:           .res 1
-sf_o:           .res 1
-.if !DOUBLES                    ; from here, LOWBSS's last 17 bytes (ram.s)
+.if !DOUBLES                    ; from here, LOWBSS's last 19 bytes (ram.s)
 .segment "LOWBSS"
 .endif
+sf_k:           .res 1
+sf_o:           .res 1
 ; sp_fix's: the page, from, to, what the low byte gains, the new page.
 fx_p:           .res 1
 fx_x:           .res 1
-fx_e:           .res 1
-fx_d:           .res 1
-.if DOUBLES                     ; from here, its last 13 (cst_b is longer)
+.if DOUBLES                     ; from here, its last 15 (cst_b is longer)
 .segment "LOWBSS"
 .endif
+fx_e:           .res 1
+fx_d:           .res 1
 fx_n:           .res 1
 ; A code (bp_dl low, bp_h high), a descriptor's page; tmp_bp's and
 ; tmp_drop's. bp_t, sp_unlock's header, is bp_dp: never while bp_set
