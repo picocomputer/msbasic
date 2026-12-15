@@ -27,7 +27,11 @@ more_prompt:
         pha                               ; save caller's byte
         phx
         ldx     #0
-        jsr     o4_more_out
+:       lda     more_prompt_str,x
+        beq     @wait_first
+        jsr     chrout_fd
+        inx
+        bra     :-
 
 @wait_first:                              ; state: WAIT
         jsr     tm_tick                   ; ON TIMER keeps counting
@@ -63,9 +67,16 @@ more_prompt:
         bcs     @wait_csi                 ; ≥$7F: not a CSI final byte
         ; $40..$7E → CSI final → END, fall through to erase
 
-@erase:
-        ldx     #more_erase_str-more_prompt_str
-        jsr     o4_more_out
+@erase: ldx     #24                       ; BS x8, SP x8, BS x8: X 24 to
+:       lda     #' '                      ; 17 BS, 16 to 9 SP, 8 to 1 BS
+        cpx     #17
+        bcs     :+
+        cpx     #9
+        bcs     @out
+:       lda     #$08
+@out:   jsr     chrout_fd
+        dex
+        bne     :--
         ldx     more_height               ; refill row budget for next page
         dex
         stx     more_rows_left
@@ -76,19 +87,7 @@ more_prompt:
 @break:
         jmp     break_to_stop
 
-; o4_more_out — print more_prompt_str+X to its 0, by chrout_fd.
-o4_more_out:
-        lda     more_prompt_str,x
-        beq     @rts
-        jsr     chrout_fd
-        inx
-        bra     o4_more_out
-@rts:   rts
-
 more_prompt_str: .byte "--MORE--", 0
-more_erase_str:  .byte $08, $08, $08, $08, $08, $08, $08, $08
-                 .byte $20, $20, $20, $20, $20, $20, $20, $20
-                 .byte $08, $08, $08, $08, $08, $08, $08, $08, 0
 
 ; ------------------------------------------------------------
 ; chrout_pager — chrout_vec target while the LIST pager is
@@ -156,9 +155,8 @@ chrout_pager:
         ldy     more_rows_left
         beq     @wrap_check               ; already 0: skip dec, don't underflow
         dec     more_rows_left
-@wrap_check:
-        ldy     more_rows_left
         bne     @wrap_emit
+@wrap_check:
         jsr     more_prompt
 @wrap_emit:
         ldy     #1                        ; use Y so A keeps the byte for emit
