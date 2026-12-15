@@ -289,7 +289,8 @@ fn_phit: ply
 .if DIALECT = 5
 ; is_namech — C=1 when A is a name's character: an upper-case letter, a
 ; digit or "." (GW-BASIC's names, BIPTRG.ASM 88-127). A, X, Y kept. The
-; cruncher's (program.s); name_scan and nam_more test the same inline.
+; cruncher's (program.s) and nam_more's (namecross.s); name_scan tests
+; the same inline.
 is_namech:
         cmp     #'.'
         beq     @yes

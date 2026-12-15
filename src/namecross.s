@@ -140,15 +140,9 @@ nam_more:
         sta     NAMBUF,y
         cpy     #4              ; NAMPFX, the bucket, the first letter
         bcc     @on
-        cmp     #'.'            ; then name_scan's letters
-        bcc     nam_again
-        cmp     #'Z'+1
-        bcs     nam_again
-        cmp     #':'
-        bcc     :+
-        cmp     #'A'
-        bcc     nam_again
-:       cpy     #3+NAMLEN
+        jsr     is_namech       ; then name_scan's letters (var.s; "/"
+        bcc     nam_again       ; is a token in the text, never a byte)
+        cpy     #3+NAMLEN
         jcs     nam_syn         ; a letter past the 40th
 @on:    iny
         bra     @c
