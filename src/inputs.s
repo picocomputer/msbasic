@@ -24,7 +24,7 @@ INPUTS_FN:
         jsr     CHKOPN
         jsr     GETBYT          ; X = n; A and the flags: CHRGOT's
         cpx     #255            ; (254 at most)
-        beq     @fc
+        jeq     IQERR
         phx
         stz     f_cur           ; the keyboard
         cmp     #','
@@ -36,15 +36,45 @@ INPUTS_FN:
         stx     f_cur
 @close: jsr     CHKCLS
         pla                     ; n
-        beq     @fc
+        jeq     IQERR
         jsr     STRSPA          ; FAC: the new string, A long, made a
         jsr     PUTNEW          ; temporary at once: a Break or an error
         ldy     #0              ; on the way frees it (gc.s tmp_drop)
 @next:  phy
         lda     f_cur
         beq     @key
-        jsr     fget_req
-        bra     @put
+        jsr     fget_req        ; one byte as any file is read (its wait,
+        ply                     ; Ctrl-C, the look-ahead, the end), then
+        jsr     @byte           ; as many more as there are, in one read
+        ldx     f_cur
+        lda     f_mode,x
+        cmp     #FM_RANDOM      ; (a record: from its buffer)
+        beq     @more
+        phy                     ; DEST = the string, looked up before the
+        ldx     LASTPT          ; bytes are on the XSTACK
+        lda     1,x
+        sta     DEST
+        lda     2,x
+        jsr     pg_w
+        sta     DEST+1
+        pla                     ; how many it needs
+        pha
+        eor     #$FF
+        sec
+        adc     FAC
+        sta     RIA_XSTACK      ; (the high byte short-stacks to 0)
+        lda     #RIA_OP_READ_XSTACK
+        jsr     o5_fdop
+        jmi     os_error
+        tax
+        ply
+:       dex
+        cpx     #$FF
+        beq     @more
+        lda     RIA_XSTACK
+        sta     (DEST),y
+        iny
+        bra     :-
 @key:   jsr     wr_wait         ; Ctrl-C: a Break (A, X, Y kept if not)
         lda     tty_fd
         jsr     o6_read1        ; Z=1: a key
@@ -54,13 +84,14 @@ INPUTS_FN:
         bne     @put            ; Break once the latch shows it, else
         jsr     wr_wait         ; it is a character like any other
 @put:   ply                     ; (PLY keeps A)
-        ldx     LASTPT          ; its slot's address (string.s: a 64 KB
-        inx                     ; address, after the byte is off the
-        jsr     wr64            ; XSTACK)
-        iny
-        cpy     FAC
+        jsr     @byte
+@more:  cpy     FAC
         bne     @next
         pla
         sta     f_cur
         rts
-@fc:    jmp     IQERR
+@byte:  ldx     LASTPT          ; A to its place: the slot's address
+        inx                     ; (string.s: a 64 KB address, after the
+        jsr     wr64            ; byte is off the XSTACK)
+        iny
+        rts
