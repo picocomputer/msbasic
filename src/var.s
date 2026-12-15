@@ -519,21 +519,10 @@ SWAP:
         lda     STACK+3,x
         jsr     pg_vw
         sta     DEST+1
-        ldy     #BYTES_FP-1     ; a number: 4 bytes
-        bit     VALTYP+1
-        bpl     :+
-        ldy     #1              ; an integer: 2
-:
-.if DOUBLES
-        lda     VALTYP+1
-        cmp     #VN_DBL
-        bne     :+
-        ldy     #BYTES_DBL-1    ; a double: 8
-:
-.endif
-        bit     VALTYP
-        bpl     @swap
-        ldy     #2              ; a string's descriptor: 3
+        lda     var_key         ; the size less 1 (the second's key: the
+        jsr     val_size        ; types are the same)
+        tay
+        dey
 @swap:  lda     (INDEX),y
         pha
         lda     (DEST),y
@@ -552,12 +541,10 @@ SWAP:
         lda     sw_b
         ldy     sw_b+1
         jsr     bp_set
-:       tsx
-        txa
-        clc
-        adc     #4
-        tax
-        txs
+:       pla                     ; the first's address and VALTYP
+        pla
+        pla
+        pla
         rts
 @tm:    jmp     L2C43           ; Type mismatch
 @fc:    jmp     IQERR
