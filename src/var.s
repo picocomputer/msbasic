@@ -219,6 +219,11 @@ sfx_map:
 vt1_tab:        .byte   0, VN_DBL, $80, 0
 key3_tab:       .byte   <-3, $40-3, $80-3, $C0-3
 
+; PTRNAM — PTRGET for the name only (SUBFLG 1: ERASE, COMMON, an FN
+; call's parameter): A the character after it, as CHRGOT.
+PTRNAM:
+        lda     #$01
+        sta     SUBFLG
 PTRGET:
         ldx     #$00            ; (no CHRGOT: PTRGET3 has it)
 PTRGET2:
@@ -237,10 +242,11 @@ PTRGET3:
         cmp     #'['
         bne     L2F05
 :       jmp     ARRAY
-o3_sub: dey                     ; ERASE (SUBFLG 1) wants the name only:
+o3_sub: stz     SUBFLG          ; (Y holds it)
+        dey                     ; PTRNAM (SUBFLG 1) wants the name only:
         beq     L2F3C           ; A the character after it, as before
-        lda     SUBFLG          ; $C0: an FN name, kind $80; $80 (FOR,
-        stz     SUBFLG          ; DEF's parameters): 0
+        iny                     ; $C0: an FN name, kind $80; $80 (FOR,
+        tya                     ; DEF's parameters): 0
         asl     a
         sta     var_kind
         bne     L2F05V          ; an FN name is no parameter
@@ -552,10 +558,7 @@ SWAP:
 ; (region.s ary_pack).
 ; ----------------------------------------------------------------------------
 ERASE:
-        lda     #$01            ; PTRGET: the name only
-        sta     SUBFLG
-        jsr     PTRGET
-        stz     SUBFLG
+        jsr     PTRNAM          ; the name only
         jsr     find_array      ; LOWTR, lowtr_pg: its entry
         bcc     @fc
         lda     LOWTR

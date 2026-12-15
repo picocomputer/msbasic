@@ -291,10 +291,7 @@ chn_scan:
 ; name given twice is marked once. Returns A and Z as CHRGOT after it
 ; all.
 chn_name:
-        lda     #$01            ; PTRGET: the name only (var.s)
-        sta     SUBFLG
-        jsr     PTRGET          ; A: the byte after it
-        stz     SUBFLG
+        jsr     PTRNAM          ; the name only (var.s); A: the byte
         stz     ent_ary         ; ($FF for an array, below)
         cmp     #'('
         beq     @arr

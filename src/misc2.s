@@ -223,10 +223,7 @@ L31F3:
         ldy     fn_p+1
         jsr     txt_set
         jsr     CHRGET          ; past the "(" or ","
-        lda     #$01            ; its name and type only
-        sta     SUBFLG
-        jsr     PTRGET
-        stz     SUBFLG
+        jsr     PTRNAM          ; its name and type only (var.s)
         ldx     fn_n
         phx
         ldx     TXTPG
