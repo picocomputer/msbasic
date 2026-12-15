@@ -536,18 +536,16 @@ ln_find:
         ldx     ln_hint+1
         beq     @all
         lda     ln_hint
-        jsr     hdr_rd                  ; its header (text.s)
-        lda     ln_h+1
-        beq     @all                    ; the end: no number to compare
-        lda     LINNUM
-        cmp     ln_h+2
-        lda     LINNUM+1
-        sbc     ln_h+3
-        bcc     @all                    ; below the hint's number
-        lda     ln_hint
-        ldx     ln_hint+1
-        jmp     FL1
+        jsr     FL1                     ; from the hint: it stops there
+        bcs     @rts                    ; (C=0) only when the line is below
+        lda     LOWTR                   ; the hint's, or the hint is the
+        eor     ln_hint                 ; end: then from the start (EOR
+        bne     @rts                    ; keeps C)
+        lda     LOWTR+1
+        eor     ln_hint+1
+        bne     @rts
 @all:   jmp     FNDLIN
+@rts:   rts
 
 ln_hint:        .word   0               ; ln_find's line (in the image: 0
                                         ; when a dialect is loaded)
