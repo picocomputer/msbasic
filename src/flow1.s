@@ -270,18 +270,31 @@ SYNERR1:
 
 ; nst_far — NEWSTT at a line's end whose next header crosses a page.
 nst_far:
-        ldy     #$02
-        jsr     txt_pk
+        jsr     ln_next
         clc                     ; C=0 for PRGEND
         beq     PRGEND
-        iny
-        jsr     txt_pk
         sta     CURLIN
+        stx     CURLIN+1
+        bra     nst_trace
+
+; ln_next — at a line's end (TXTPTR at its 0), its next header, whose
+; bytes may be on the next page (txt_pk): Z=1 at the program's end (the
+; link's high byte 0, as NEWSTT tests it); else Z=0, A (low) and X (high)
+; the next line's number, TXTPTR at its last byte. Y changed.
+ln_next:
+        ldy     #$02
+        jsr     txt_pk
+        beq     @rts
         iny
         jsr     txt_pk
-        sta     CURLIN+1
-        jsr     ADDON           ; TXTPTR on by 4, to the next page
-        bra     nst_trace
+        pha
+        iny
+        jsr     txt_pk
+        tax
+        jsr     ADDON           ; (flow2.s)
+        pla
+        ldy     #$01            ; Z=0
+@rts:   rts
 
 ; GO TO, GO SUB (dialect 4: dialect 5 stores no GO, program.s @go);
 ; MID$(...)=, the one function that starts a statement (Altair 4.0
@@ -597,13 +610,9 @@ blk_scan:
         lda     TXTPTR          ; the next line's header: read in place
         cmp     #$FC            ; when all 4 bytes are on this page
         bcs     @tfar           ; (TXTPTR low $FB or less), as NEWSTT
-        ldy     #$01
+        ldy     #$02
         lda     (TXTPTR),y
-        sta     for_lin
-        iny
-        lda     (TXTPTR),y
-        ora     for_lin
-        beq     @err            ; the link 0: the end
+        beq     @err            ; the link's high byte 0: the end
         iny
         lda     (TXTPTR),y
         sta     for_lin
@@ -614,22 +623,13 @@ blk_scan:
         adc     TXTPTR          ; the CMP; no carry: on this page)
         sta     TXTPTR
         bra     @stmt
-@tfar:  ldy     #$01            ; the next line's link: 0, the end (its
-        jsr     txt_pk          ; bytes may be on the next page)
+@tfar:  jsr     ln_next         ; (its bytes may be on the next page)
+        beq     @err
         sta     for_lin
-        iny
-        jsr     txt_pk
-        ora     for_lin
-        bne     :+
+        stx     for_lin+1
+        bra     @stmt
 @err:   ldx     #ERR_NONEXT     ; (patched: the error)
         jmp     ERROR
-:       iny
-        jsr     txt_pk
-        sta     for_lin
-        iny
-        jsr     txt_pk
-        sta     for_lin+1
-        jsr     ADDON           ; at the number's last byte
 @stmt:  jsr     CHRGET          ; a statement's first byte
         beq     @term
         cmp     #TOKEN_ELSE

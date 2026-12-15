@@ -264,16 +264,10 @@ chn_scan:
         lda     CURLIN+1
         pha
         jsr     STXTPT          ; the 0 before the first line
-@line:  ldy     #2              ; (bytes that may be on the next page:
-        jsr     txt_pk          ; text.s)
-        beq     @done           ; the link's high byte: 0 at the end
-        iny
-        jsr     txt_pk
+@line:  jsr     ln_next         ; (flow1.s) the next line, if any
+        beq     @done
         sta     CURLIN
-        iny
-        jsr     txt_pk
-        sta     CURLIN+1
-        jsr     ADDON           ; flow2.s: at the number's last byte
+        stx     CURLIN+1
 @stmt:  jsr     CHRGET
         beq     @term
         cmp     #TOKEN_COMMON
