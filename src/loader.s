@@ -34,21 +34,32 @@ load:
         dex
         bpl     :-
         lda     #O_RDONLY
-        sta     RIA_A
-        lda     #RIA_OP_OPEN
-        jsr     call
+        ldx     #RIA_OP_OPEN
+        jsr     callx
         bmi     @no                     ; N: RIA_SPIN's (its LDX): failed
         sta     fd
-        bcc     @real
+        bcc     real
         jsr     close_a                 ; a trial: it opens
         clc
-        bra     @back
-@no:    bcc     fatal                   ; a real load: no way back
 @back:  plx
         pla
         rts
+@no:    bcs     @back                   ; a trial: it doesn't
+                                        ; on into fatal: a real load
+; A real load that can't open or read the asset: part of the image may
+; be in memory already, so nothing can run. Prints "?" and exits with
+; code 1.
+fatal:  lda     #'?'
+        sta     RIA_XSTACK
+        lda     #1                      ; stdout
+        ldx     #RIA_OP_WRITE_XSTACK
+        jsr     callx
+        stz     RIA_X                   ; (X is the code's high byte)
+        lda     #1
+        ldx     #RIA_OP_EXIT
+        bra     callx                   ; the RIA stops the 6502
 
-@real:  lda     #2                      ; the load address
+real:   lda     #2                      ; the load address
         jsr     read
         lda     RIA_XSTACK
         sta     @store+1
@@ -83,23 +94,10 @@ read:   sta     RIA_XSTACK
         .byte   $2C                     ; BIT abs: skips the LDX
 close_a:
         ldx     #RIA_OP_CLOSE
-callx:  sta     RIA_A
+callx:  sta     RIA_A                   ; call X, with RIA_A = A, and wait
         txa
-call:   sta     RIA_OP                  ; start an API call and wait for it
+        sta     RIA_OP
         jmp     RIA_SPIN
-
-; A real load that can't open or read the asset: part of the image may
-; be in memory already, so nothing can run. Prints "?" and exits with
-; code 1.
-fatal:  lda     #'?'
-        sta     RIA_XSTACK
-        lda     #1                      ; stdout
-        ldx     #RIA_OP_WRITE_XSTACK
-        jsr     callx
-        stz     RIA_X                   ; (X is the code's high byte)
-        lda     #1
-        ldx     #RIA_OP_EXIT
-        bra     callx                   ; the RIA stops the 6502
 
 prefix: .byte   "ROM:dialect-"
 prefix_end:
