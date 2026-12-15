@@ -138,18 +138,6 @@ num_digits:
         bne     @div
         rts
 
-; offer_set_ — offer the first X bytes of INBUF in the line editor at
-; the next read of con:. Their count's digits are made now, so offer_poke
-; follows that read with as little delay as can be: keys typed ahead are
-; taken by the line editor while the 6502 runs. DEST is changed.
-.macro  offer_set_
-        stx     offer_len
-        stx     DEST
-        stz     DEST+1
-        jsr     num_digits
-        sty     offer_nd
-.endmacro
-
 ; ------------------------------------------------------------
 ; AUTO [line][,[increment]] (Altair 4.0 manual, 1-3a; GW-BASIC's AUTO,
 ; GWMAIN.ASM 2539-2575): line 10 and increment 10 when not given; a
@@ -197,11 +185,11 @@ AUTO:
 ; ------------------------------------------------------------
 auto_prompt:
         lda     auto_on
-        beq     @rts
+        beq     ofs_rts
         lda     offer_len               ; a refused line is offered
-        bne     @rts
+        bne     ofs_rts
         lda     lsav_fd                 ; LOAD or MERGE is reading
-        bne     @rts
+        bne     ofs_rts
         ldx     #auto_line-o4_words
         jsr     o4_fndx                 ; C=1: the line exists
         lda     LINNUM                  ; DEST = the number, for
@@ -221,13 +209,20 @@ auto_prompt:
         bne     :-
         lda     auto_on
         sta     INBUF,x
-        inx
-        bra     offer_set
-@rts:   rts
+        inx                             ; on into offer_set
 
-; offer_set — line_lbo's offer_set, for auto_prompt.
+; offer_set — offer the first X bytes of INBUF in the line editor at
+; the next read of con: (auto_prompt, line_lbo). Their count's digits
+; are made now, so offer_poke follows that read with as little delay as
+; can be: keys typed ahead are taken by the line editor while the 6502
+; runs. DEST is changed.
 offer_set:
-        offer_set_
+        stx     offer_len
+        stx     DEST
+        stz     DEST+1
+        jsr     num_digits
+        sty     offer_nd
+ofs_rts:
         rts
 
 ; ------------------------------------------------------------
@@ -244,7 +239,7 @@ line_lbo:
 :       inx
         lda     INBUF,x
         bne     :-
-        offer_set_
+        jsr     offer_set
 @err:   ldx     #ERR_LBO
         jmp     ERROR
 
