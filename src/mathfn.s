@@ -308,6 +308,14 @@ g_save:
         lda     FACEXTENSION
         sta     g_sv+FACSIGN-FAC+1
         rts
+; t1_rest — FAC to m_t1, the FAC g_save kept back, and X = m_t1 for the
+; o2_l operation that follows (LOG, EXP).
+t1_rest:
+        ldx     #m_t1-o2_base
+        jsr     o2_st
+        jsr     g_restore
+        ldx     #m_t1-o2_base
+        rts
 g_restore:
         ldx     #FACSIGN-FAC
 :       lda     g_sv,x
@@ -661,20 +669,14 @@ LOGX:   jsr     SIGN
         jsr     g_save
         ldx     #m_t1-o2_base   ; t = q - q*r/d, as (m-1)/(m+1) is
         jsr     o2_lmul         ; q*(1-r/d) to well past the last bit
-        ldx     #m_t1-o2_base
-        jsr     o2_st
-        jsr     g_restore
-        ldx     #m_t1-o2_base
+        jsr     t1_rest
         jsr     o2_lsub
         jsr     NEGOP
         jsr     g_save
         ldpoly  POLY_LOG, POLY_LOG_D
         jsr     g_polyodd       ; t*P(t^2)
-        ldx     #m_t1-o2_base
-        jsr     o2_st
-        jsr     g_restore
-        ldx     #m_t1-o2_base   ; t + t*P(t^2)
-        jsr     o2_ladd
+        jsr     t1_rest
+        jsr     o2_ladd         ; t + t*P(t^2)
         lda     FAC             ; times 2
         beq     :+
         inc     FAC
@@ -746,10 +748,7 @@ EXP:    jsr     g_save
         jsr     o2_ldf
         ldk     KS_LN2HI
         jsr     g_mulk
-        ldx     #m_t1-o2_base
-        jsr     o2_st
-        jsr     g_restore       ; N*LN2HI - X, exact
-        ldx     #m_t1-o2_base
+        jsr     t1_rest         ; N*LN2HI - X, exact
         jsr     o2_lsub
         ldx     #m_t2-o2_base   ; + N*LN2LO: -(X - N*LN 2)
         jsr     o2_ladd
