@@ -130,7 +130,7 @@ nam_more:
         phy
         lda     TXTPG
         inc     a
-        MAPR                    ; (read: TXTPTR goes there after)
+        jsr     pg_r            ; (read: TXTPTR goes there after)
         dec     a
         sta     VARNAM+1
         lda     nam_at

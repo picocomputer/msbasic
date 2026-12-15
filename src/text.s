@@ -65,7 +65,7 @@ txt_prev:
         phx
         dec     TXTPG
         lda     TXTPG
-        MAPR
+        jsr     pg_r
         sta     TXTPTR+1
         sta     PIN0
         plx
@@ -132,7 +132,7 @@ txt_pk:
         tay                             ; its place in the next page
         lda     TXTPG
         inc     a
-        MAPR
+        jsr     pg_r
         sta     @ld+2
 @ld:    lda     $FF00,y                 ; (the frame, set above)
         ply
@@ -163,7 +163,7 @@ scn_txt:
 ; = the page; Y kept.
 scn_atw:
         sta     SCNPG
-        MAPW
+        jsr     pg_w
         bra     scn_set
 scn_at:
         sta     SCNPG
@@ -179,7 +179,7 @@ scn_nextw:
         phx
         inc     SCNPG
         lda     SCNPG
-        MAPW
+        jsr     pg_w
         bra     scn_nset
 scn_next:
         pha
@@ -345,10 +345,8 @@ ln_rams:
                                         ; header)
 @map:   bit     bnc_w                   ; page A's frame, to be read or
         bmi     :+                      ; written
-        MAPR
-        rts
-:       MAPW
-        rts
+        jmp     pg_r
+:       jmp     pg_w
 
 ; ln_done — the line from ln_ram is done with: a copy to be changed
 ; (ln_ramw) is written back to the 64 KB, and the pins go. A, X and Y
@@ -542,12 +540,12 @@ mv_map:
         lda     1,y
         pha
         lda     1,x
-        MAPR
+        jsr     pg_r
         sta     PIN1
         sta     mv_ul+2
         sta     mv_dl+2
         pla
-        MAPW
+        jsr     pg_w
         sta     mv_us+2
         sta     mv_ds+2
         sta     PIN2
@@ -568,7 +566,7 @@ mv_fpt: lda     mv_cnt
         lda     DEST
         sta     mv_fs+1
         lda     DEST+1
-        MAPW
+        jsr     pg_w
         sta     mv_fs+2
         ldy     #0
 mv_fb:  lda     #$FF                    ; (patched: the byte)

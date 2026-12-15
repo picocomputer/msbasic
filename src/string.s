@@ -86,7 +86,7 @@ L3298:
         beq     sl_ld
         lda     STRNG1+1        ; on in the next page
         inc     a
-        MAPR
+        jsr     pg_r
         dec     a
         sta     sl_ld+2
 sl_ld:    lda     $FFFF,y         ; (patched: the text's frame and place)
@@ -600,7 +600,7 @@ str_copy:
         sta     cp_k+1
         lda     INDEX+1         ; the second page, its frame less 1, so
         inc     a               ; the same Y goes on into it
-        MAPR
+        jsr     pg_r
         dec     a
         sta     cp_s2+2
         ldx     INDEX
@@ -692,7 +692,7 @@ rd64:
         lda     1,x
         adc     #0
         phx
-        MAPR
+        jsr     pg_r
         plx
         sta     @ld+2
 @ld:    lda     $FFFF           ; (patched: the byte)
@@ -709,7 +709,7 @@ wr64:
         lda     1,x
         adc     #0
         phx
-        MAPW
+        jsr     pg_w
         plx
         sta     @st+2
         pla
@@ -758,7 +758,7 @@ str_map:
         sta     sb_n
         lda     INDEX+1
         inc     a
-        MAPR
+        jsr     pg_r
         sta     PIN2
         dec     a
         sta     sb_2+2          ; its frame less 1: the same Y goes on
@@ -1257,7 +1257,7 @@ str_fill:
         tay
         beq     fl_none
         lda     FAC+2
-        MAPW
+        jsr     pg_w
         sta     fl_st+2
         ldx     FAC+1           ; less 1 (2 at least: past its header)
         dex

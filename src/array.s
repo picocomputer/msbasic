@@ -357,7 +357,7 @@ MAKE_NEW_ARRAY:
 :       jsr     ary_gap         ; the gap before it: zeros (region.s)
         lda     ap_s+1          ; its header, written: LOWTR
         sta     lowtr_pg
-        MAPW
+        jsr     pg_w
         sta     LOWTR+1
         sta     DEST+1
         lda     ap_s
@@ -446,7 +446,7 @@ L309A:
         sta     STREND+1
         jsr     ary_end         ; (region.s)
         lda     lowtr_pg        ; its own size, at (LOWTR),2
-        MAPW
+        jsr     pg_w
         sta     LOWTR+1
         sec
         lda     STREND
@@ -469,7 +469,7 @@ L309A:
         lda     DIMFLG
         bne     RTS9
         lda     lowtr_pg        ; (looked up again: ent_link's lookups)
-        MAPR
+        jsr     pg_r
         sta     LOWTR+1
         ldy     #$04
 

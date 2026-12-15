@@ -1073,7 +1073,7 @@ fskip_lf:
 rb_get:
         jsr     rb_next
         phx
-        MAPR
+        jsr     pg_r
         plx
         sta     rb_ptr+1
         lda     (rb_ptr),y
@@ -1086,7 +1086,7 @@ rb_put:
         pha
         ldx     CURDVC
         jsr     rb_next
-        MAPW
+        jsr     pg_w
         sta     rb_ptr+1
         pla
         sta     (rb_ptr),y
@@ -1112,12 +1112,12 @@ rb_next:
 rb_mapw:
         ldx     f_cur
         lda     f_bufhi,x
-        MAPW
+        jsr     pg_w
         bra     rb_dest
 rb_map:
         ldx     f_cur
         lda     f_bufhi,x
-        MAPR
+        jsr     pg_r
 rb_dest:
         sta     DEST+1
         stz     DEST
@@ -1510,7 +1510,7 @@ rb_take:
         jsr     rg_mv
         ldx     f_cur                   ; its page, zeroed
         lda     f_bufhi,x
-        MAPW
+        jsr     pg_w
         sta     @put+2
         lda     #0
         tay

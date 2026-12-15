@@ -647,7 +647,7 @@ vs_place:
         bcs     :+
         sta     LOWTR
         txa
-        MAPW
+        jsr     pg_w
         sta     LOWTR+1
         ldy     #2
         lda     #0
@@ -675,7 +675,7 @@ vs_place:
         adc     #0
         sta     VAREND+1
         txa
-        MAPW
+        jsr     pg_w
         sta     LOWTR+1
         lda     #$80
         sta     var_made
@@ -729,7 +729,7 @@ ent_link:
         sta     el_pg
         stx     INDEX
         lda     VARTAB+1
-        MAPW
+        jsr     pg_w
         sta     INDEX+1
         ldy     #1
         lda     (INDEX),y
@@ -740,7 +740,7 @@ ent_link:
         sta     (INDEX)
         lda     el_pg
         sta     (INDEX),y
-        MAPW                    ; (Y kept)
+        jsr     pg_w            ; (Y kept)
         sta     DEST+1
         pla
         sta     (DEST)
@@ -937,7 +937,7 @@ var_clear:
         pla
         sta     LOWTR+1
         lda     VARTAB+1        ; each head's high byte: 0 ends a chain,
-        MAPW                    ; and no reader looks at the low byte
+        jsr     pg_w            ; and no reader looks at the low byte
         sta     INDEX+1         ; then (var_find, var_fixk, ent_link)
         stz     INDEX
         lda     #0

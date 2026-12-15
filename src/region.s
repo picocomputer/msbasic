@@ -275,7 +275,7 @@ var_fixk:
 @link:  lda     fx_lo
         sta     INDEX
         lda     fx_pg
-        MAPW
+        jsr     pg_w
         sta     INDEX+1
         ldy     #1
         lda     (INDEX),y       ; the link's page: 0, the chain's end
@@ -364,7 +364,7 @@ ent_at:
         rts
 ent_map:
         lda     ds_pg
-        MAPW
+        jsr     pg_w
         sta     DEST+1
         rts
 
@@ -451,7 +451,7 @@ ary_tail:
         lda     ARYLAST
         sta     INDEX
         lda     ARYLAST+1
-        MAPW
+        jsr     pg_w
         sta     INDEX+1
         ldy     #2              ; its size at var_end
         lda     (INDEX),y
@@ -504,7 +504,7 @@ ary_zero:
         cpy     ap_e
         bcs     @rts
 :       txa
-        MAPW                    ; (X: the page)
+        jsr     pg_w            ; (X: the page)
         sta     @full+2
         sta     @part+2
         lda     #0
@@ -559,7 +559,7 @@ ary_pack:
         bit     pk_mode         ; COMMON: the mark off (then copied)
         bpl     :+
         lda     lowtr_pg
-        MAPW
+        jsr     pg_w
         sta     LOWTR+1
         ldy     #4
         lda     (LOWTR),y
@@ -643,7 +643,7 @@ pk_read:
         sta     LOWTR
         lda     pk_src+1
         sta     lowtr_pg
-        MAPR
+        jsr     pg_r
         sta     LOWTR+1
         ldy     #2              ; the key: var_end, and the element size
         lda     (LOWTR),y
@@ -795,7 +795,7 @@ var_pack:
 ; ----------------------------------------------------------------------------
 var_relink:
         lda     VARTAB+1        ; the heads empty (their high bytes, as
-        MAPW                    ; var_clear)
+        jsr     pg_w            ; var_clear)
         sta     INDEX+1
         stz     INDEX
         lda     #0
@@ -844,7 +844,7 @@ var_unlink:
 @hold:  lda     fx_lo
         sta     INDEX
         lda     fx_pg
-        MAPW
+        jsr     pg_w
         sta     INDEX+1
         ldy     #1
         lda     (INDEX),y
@@ -858,7 +858,7 @@ var_unlink:
         stx     fx_pg
         bra     @hold
 @found: lda     lowtr_pg        ; the entry's link to the holder; the
-        MAPW                    ; mark in it
+        jsr     pg_w            ; mark in it
         sta     LOWTR+1
         lda     (LOWTR),y
         pha
@@ -867,7 +867,7 @@ var_unlink:
         lda     #$FF
         sta     (LOWTR),y
         lda     fx_pg
-        MAPW
+        jsr     pg_w
         sta     INDEX+1
         pla
         sta     (INDEX)
