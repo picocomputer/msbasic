@@ -1031,7 +1031,7 @@ FCOMP2:
         sty     DEST+1
 .if DOUBLES
         ldx     #MANTISSA_BYTES ; a single; o1_cmp: DEST set, X the
-o1_cmp: stx     fp_l            ; mantissa bytes (double.s dcmp: a double)
+o1_cmp: stx     fp_l            ; mantissa bytes (double.s dcmpm: a double)
 .endif
         ldy     #$00
         lda     (DEST),y

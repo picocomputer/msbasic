@@ -236,12 +236,9 @@ op_flt:
         eor     FACSIGN
         sta     SGNCPR
 .if DOUBLES
-        lda     VALTYP
-        cmp     #VT_DBL
-        beq     @dbl
-        lda     ARGTYP
-        cmp     #VT_DBL
-        beq     @dbl
+        lda     VALTYP          ; 0 or VT_DBL each, here
+        ora     ARGTYP
+        bne     @dbl
 .endif
         lda     FAC             ; FLAG: Z from FAC, which FADDT, FSUBT,
         clc                     ; FMULTT and FDIVT need on entry in the
@@ -1348,8 +1345,7 @@ op_add:
 @flt:   jsr     op_flt
 .if DOUBLES
         jcc     FADDT
-        jsr     dadd
-        bra     op_done
+        jmp     dadd
 .else
         jmp     FADDT
 .endif
@@ -1366,8 +1362,7 @@ op_sub:
 @flt:   jsr     op_flt
 .if DOUBLES
         jcc     FSUBT
-        jsr     dsub
-        bra     op_done
+        jmp     dsub
 .else
         jmp     FSUBT
 .endif
@@ -1380,8 +1375,7 @@ op_mul:
 @flt:   jsr     op_flt
 .if DOUBLES
         jcc     FMULTT
-        jsr     dmul
-        bra     op_done
+        jmp     dmul
 .else
         jmp     FMULTT
 .endif
@@ -1389,11 +1383,7 @@ op_div:
         jsr     op_flt
 .if DOUBLES
         jcc     FDIVT
-        jsr     ddiv
-op_done:
-        lda     #VT_DBL
-        sta     VALTYP
-        rts
+        jmp     ddiv
 .else
         jmp     FDIVT
 .endif
@@ -1429,18 +1419,18 @@ RELOPS:
 @cmp:   tax
         bra     NUMCMP
 @flt:   jsr     op_flt
-.if DOUBLES
-        bcc     :+
-        jsr     dcmp            ; either a double: compared as doubles
-        bra     @cmp
-:
-.endif
-        lda     ARGSIGN
+        lda     ARGSIGN         ; ARG packed in place (C kept)
         ora     #$7F
         and     ARG+1
         sta     ARG+1
         lda     #<ARG
-        ldy     #$00
+        ldy     #>ARG
+.if DOUBLES
+        bcc     :+
+        jsr     dcmpm           ; either a double: compared as doubles
+        bra     @cmp
+:
+.endif
         jsr     FCOMP
         tax
         bra     NUMCMP

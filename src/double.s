@@ -546,24 +546,16 @@ o1_drts:
 .assert o1_dror_x - (P_ror+2) = 4*2, error, "P_ror: 4 steps of 2 bytes"
 
 ; ----------------------------------------------------------------------------
-; dcmp and MKD$ sit here, not with the other double functions below, for
+; dcmpm and MKD$ sit here, not with the other double functions below, for
 ; speed: see msbasic.s on where code sits (a taken branch that crosses a
 ; page costs a cycle: the multiply's bit loop o1_mbd and dnorm's o1_nbit
 ; can cost 3% of a multiply).
 ; ----------------------------------------------------------------------------
-; dcmp — compare ARG with FAC, two doubles: A = 1 when ARG < FAC, 0 when
-; they are the same, $FF when ARG > FAC (as FCOMP gives): ARG packed in
-; place (its sign into ARG+1, as RELOPS does for a single) and compared
-; by FCOMP at a double's size (float.s o1_cmp). dcmpm — FAC compared with
-; the packed double at (Y,A) (mathfn.s g_cmp, using.s).
+; dcmpm — FAC compared with the packed double at (Y,A), as FCOMP
+; compares with a single: A = 1 when it is less than FAC, 0 when they are
+; the same, $FF when it is more (float.s o1_cmp, at a double's size).
+; RELOPS (ARG packed in place), mathfn.s g_cmp, using.s.
 ; ----------------------------------------------------------------------------
-dcmp:
-        lda     ARGSIGN
-        ora     #$7F
-        and     ARG+1
-        sta     ARG+1
-        lda     #<ARG
-        ldy     #>ARG
 dcmpm:  sta     DEST
         sty     DEST+1
         ldx     #DMB
@@ -632,7 +624,7 @@ o1_mbs: tay
 
 ; ----------------------------------------------------------------------------
 ; The doubles' functions: INT_FN and FIX_FN's double (dint, dfix), ABS
-; (as for singles), CDBL, MKD$ (with dcmp, above), CVD; UNARY passes them
+; (as for singles), CDBL, MKD$ (with dcmpm, above), CVD; UNARY passes them
 ; the double as it is.
 ; ----------------------------------------------------------------------------
 ; CDBL and CVD sit here, not with the other double functions, for speed:
