@@ -316,31 +316,34 @@ no_scale:
         stz     FACSIGN
         stz     FACEXTENSION
         stz     fp_sticky
-        lda     FAC             ; |e-1|*77, e-1 = FAC-$81: n + 4n +
-        sec                     ; 8n + 64n
+        lda     FAC             ; |e-1|*77, e-1 = FAC-$81, by shift
+        sec                     ; and add: ts_n:ts_k
         sbc     #$81
         php
         bcs     :+
         eor     #$FF
         inc     a
-:       sta     ts_n
-        sta     ts_t
-        stz     ts_k
-        stz     ts_h
-        ldx     #2
-        jsr     @add
-        ldx     #1
-        jsr     @add
-        ldx     #3
-        jsr     @add
+:       sta     ts_t
+        lda     #77
+        sta     ts_h
+        lda     #0
+        ldx     #8
+@mul:   lsr     ts_h
+        bcc     :+
+        clc
+        adc     ts_t
+:       ror     a
+        ror     ts_k
+        dex
+        bne     @mul
+        sta     ts_n
         plp
-        lda     ts_k            ; its high byte, floored: x
-        bcs     :+
+        bcs     :+              ; its high byte, floored: x
         lda     #0
         sec
-        sbc     ts_n
-        lda     #0
         sbc     ts_k
+        lda     #0
+        sbc     ts_n
 :       inc     a               ; FAC*10^-(x+1), and K = x+1
         sta     dfo_k
         eor     #$FF
@@ -435,20 +438,6 @@ no_scale:
         sta     VALTYP
 .endif
         rts
-; @add — ts_k:ts_n += ts_h:ts_t * 2^X, which it is left.
-@add:   asl     ts_t
-        rol     ts_h
-        dex
-        bne     @add
-        lda     ts_n
-        clc
-        adc     ts_t
-        sta     ts_n
-        lda     ts_k
-        adc     ts_h
-        sta     ts_k
-        rts
-
 ; no_size — see no_digits.
 no_size:
         ldx     #3

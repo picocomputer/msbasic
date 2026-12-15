@@ -1368,22 +1368,10 @@ FIN9:
         bne     @sig
         cmp     #0
         beq     @scale          ; a 0 before the first digit: the scale
-        ldx     #NB-1           ; the first digit: N = it, one byte
-:       stz     nb,x
-        dex
-        bne     :-
-        sta     nb
-        lda     #1
-        sta     nb_l
-        bra     @count
 @sig:   cpx     #MAXDIG
         bcs     @drop
-        ldx     #0              ; N = N*10 + the digit, a byte longer
-        jsr     nb_x10          ; when it carries out of the top
-        beq     @count
-        ldx     nb_l
-        sta     nb,x
-        inc     nb_l
+        ldx     #0              ; N = N*10 + the digit (nb_l 0 at
+        jsr     nb_x10          ; first)
 @count: inc     fin_nd
 @scale: bit     LOWTR
         bpl     @next
@@ -1548,8 +1536,9 @@ var_fin:
 ; more; each power is one that is exact (ten_pow), so each step loses
 ; only what falls below those 8 bits.
 ; ----------------------------------------------------------------------------
-; nb's bytes: FIN's N, 20 digits, is under 2^67; a double's digits need
-; the whole byte, the 7 mantissa bytes, FACEXTENSION and one more.
+; nb's bytes: FIN's N, 20 digits, is under 2^67, and ten_pow's 10^24 (a
+; double's) under 2^80; a double's digits need the whole byte, the 7
+; mantissa bytes, FACEXTENSION and one more.
 .if DOUBLES
 NB              = 10
 TS_MB           = DMB
@@ -1561,13 +1550,13 @@ TS_MB           = MANTISSA_BYTES
 ; A from -128 to 127, not rounded. 10^k at a time, k up to 10 for a
 ; single and 24 for a double, the most for which 10^k is exact (5^10
 ; fits 24 bits, 5^24 fits 56), the odd step first: FAC times it, or
-; divided by it. A
-; division takes FAC's mantissa as its dividend, so FACEXTENSION is
-; divided on its own and the two added (a step of FIN's 20 digits, or
-; of a number already divided once, needs it). The result is FAC: an
-; overflow on the way is OVERFLOW's, as for any arithmetic (dialect 5
-; goes on with the largest number); too close to zero is 0. fp_sticky
-; is left not 0 when any step (or fp_sticky on entry) cut anything off.
+; divided by it. A division takes FAC's mantissa alone as its dividend,
+; so FACEXTENSION is divided on its own and the two added (a step of
+; FIN's 20 digits, or of a number already divided once, needs it). The
+; result is FAC: an overflow on the way is OVERFLOW's, as for any
+; arithmetic (dialect 5 goes on with the largest number); too close to
+; zero is 0. fp_sticky is left not 0 when any step (or fp_sticky on
+; entry) cut anything off.
 ten_scale:
         sta     ts_n
         jsr     ts_size
@@ -1676,37 +1665,65 @@ ten_scale:
 @to_step:
         jmp     @step
 
-; ten_pow — FAC = 10^ts_k, exactly (ts_k 1 to 24; past 10 only for a
-; double, as 10^16 is a double's alone): the table's powers, the largest
-; first (KS_E16 down to KS_E1, mathfn.s), the first loaded and the rest
-; multiplied in. ts_k kept.
+; ten_pow — FAC = 10^ts_k (1 to 24), exactly: made in nb as a whole
+; number, 1 times 10 ts_k times (under 2^80), then nb_fac. ts_k kept.
 ten_pow:
-        lda     ts_k
-        sta     ts_j
-        stz     FAC             ; none yet
-        lda     #16
-        sta     ts_c
-        ldx     #KS_E16-KS
-@try:   lda     ts_j
-        cmp     ts_c
-        bcc     @next
-        sbc     ts_c            ; (C=1)
-        sta     ts_j
-        phx
-        lda     FAC
-        bne     @mul
-        jsr     g_ldfk
-        bra     :+
-@mul:   jsr     g_ldak
-        jsr     g_mul
-:       plx
-@next:  dex
-        dex
-        dex
-        dex
-        lsr     ts_c
-        bne     @try
+        lda     #1
+        sta     nb
+        sta     nb_l
+        ldy     ts_k
+:       ldx     #0
+        txa
+        jsr     nb_x10          ; (Y kept)
+        dey
+        bne     :-
+        ; falls into nb_fac
+
+; nb_fac — FAC = N, nb's nb_l bytes (not 0, its top byte not 0), in
+; VALTYP's precision, not rounded: its top bits the mantissa, the next 8
+; FACEXTENSION, whether any below is not 0 fp_sticky; FACSIGN 0. nb is
+; shifted up until its top bit is 1.
+nb_fac: jsr     ts_size
+        lda     nb_l            ; N's exponent, nb's top bit its first
+        asl     a
+        asl     a
+        asl     a
+        adc     #$80            ; (C=0: nb_l is 9 at most)
+        sta     FAC
+@shl:   ldx     nb_l
+        lda     nb-1,x
+        bmi     @put
+        dec     FAC
+        ldx     #0
+        ldy     nb_l
+        clc
+:       rol     nb,x
+        inx
+        dey
+        bne     :-
+        bra     @shl
+@put:   ldx     nb_l            ; the top byte first; 0s below nb
+        ldy     #0
+:       jsr     @next
+        sta     FAC+1,y
+        iny
+        cpy     ts_mb
+        bne     :-
+        jsr     @next
+        sta     FACEXTENSION
+        lda     #0
+:       dex
+        bmi     :+
+        ora     nb,x
+        bra     :-
+:       sta     fp_sticky
+        stz     FACSIGN
         rts
+@next:  lda     #0              ; A = nb's byte X-1, X one less
+        dex
+        bmi     :+
+        lda     nb,x
+:       rts
 
 ; ts_size — ts_mb = the mantissa bytes of VALTYP's precision: a single's
 ; 3, a double's 7.
@@ -1754,10 +1771,13 @@ ts_get: phy
 :       rts
 
 ; nb_x10 — nb's bytes X to nb_l-1 (low byte first) = them*10 + A (A
-; < 10); A = what carries out of the top, Z set from it. Y kept. FIN's N;
-; numout.s's digits.
+; < 10); what carries out of the top is a new top byte (nb_l one more).
+; Y kept. FIN's N, ten_pow's power; numout.s's digits (whose top byte
+; takes each digit, so nothing carries out).
 nb_x10: sta     ts_c
-@byte:  lda     nb,x            ; b*10 + c, ts_h:A: (b*4 + b)*2 + c.
+@byte:  cpx     nb_l
+        beq     @end
+        lda     nb,x            ; b*10 + c, ts_h:A: (b*4 + b)*2 + c.
         sta     ts_t            ; Each rol ts_h leaves C=0 (ts_h is 9
         stz     ts_h            ; at most), so no clc is needed
         asl     a
@@ -1775,55 +1795,11 @@ nb_x10: sta     ts_c
         adc     #0
         sta     ts_c
         inx
-        cpx     nb_l
-        bne     @byte
-        lda     ts_c
-        rts
-
-; nb_fac — FAC = N, nb's nb_l bytes (not 0, its top byte not 0), in
-; VALTYP's precision, not rounded: its top bits the mantissa, the next 8
-; FACEXTENSION, whether any below is not 0 fp_sticky; FACSIGN 0. nb is
-; shifted up until its top bit is 1.
-nb_fac: jsr     ts_size
-        lda     nb_l            ; N's exponent, nb's top bit its first
-        asl     a
-        asl     a
-        asl     a
-        adc     #$80            ; (C=0: nb_l is 9 at most)
-        sta     FAC
-@shl:   ldx     nb_l
-        lda     nb-1,x
-        bmi     @put
-        dec     FAC
-        ldx     #0
-        ldy     nb_l
-        clc
-:       rol     nb,x
-        inx
-        dey
-        bne     :-
-        bra     @shl
-@put:   ldx     nb_l            ; the top byte first; 0s below nb
-        ldy     #0
-:       jsr     @next
-        sta     FAC+1,y
-        iny
-        cpy     ts_mb
-        bne     :-
-        jsr     @next
-        sta     FACEXTENSION
-        lda     #0
-:       dex
-        bmi     :+
-        ora     nb,x
-        bra     :-
-:       sta     fp_sticky
-        stz     FACSIGN
-        rts
-@next:  lda     #0              ; A = nb's byte X-1, X one less
-        dex
-        bmi     :+
-        lda     nb,x
+        bra     @byte
+@end:   lda     ts_c
+        beq     :+
+        sta     nb,x            ; (X = nb_l)
+        inc     nb_l
 :       rts
 
 fin_mode:

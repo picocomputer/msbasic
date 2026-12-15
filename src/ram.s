@@ -278,14 +278,14 @@ fin_dbl:        .res    1       ; VT_DBL: make a double
 fin_nd:         .res    1       ; N's digits, from the first that is not 0
 fin_drop:       .res    1       ; digits past MAXDIG before the point
 fin_e:          .res    2       ; the exponent typed, then E (fin_cvt)
+nb_l:           .res    1       ; nb's bytes in use (N's; numout's NB)
 o1_fin0_end:
 ts_n:           .res    1       ; ten_scale: the power of ten left
 ts_k:           .res    1       ; the power this step
-ts_j:           .res    1       ; ten_pow: the power left
+ts_j:           .res    1       ; no_scale: nb's bytes the digits use
 ts_c:           .res    1       ; a count; nb_x10's carry
 ts_mb:          .res    1       ; the mantissa bytes: 3, or a double's 7
 ts_lo:          .res    1       ; bit 7: the extension byte was divided
-nb_l            = ts_lo         ; (before ten_scale) nb's bytes in use
 ts_x:           .res    1       ; not 0: a step cut something off
 ts_h:           .res    1
 ts_t:           .res    1

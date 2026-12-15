@@ -427,14 +427,14 @@ pu_number:
 .if DOUBLES
         bit     no_type         ; (VT_DBL, bit 6)
         bvc     :+
-        lda     #<KD_E16        ; (a double against a double's 10^16)
-        ldy     #>KD_E16
+        lda     #<DCON_1E16     ; (a double against a double's 10^16)
+        ldy     #>DCON_1E16
         jsr     dcmpm
         bra     @c16
 :
 .endif
-        lda     #<KS_E16        ; 10^16 or more: % and the number as
-        ldy     #>KS_E16      ; PRINT has it ($PUF)
+        lda     #<CON_1E16      ; 10^16 or more: % and the number as
+        ldy     #>CON_1E16      ; PRINT has it ($PUF)
         jsr     FCOMP
 @c16:   bmi     @scale
         lda     #'%'
@@ -782,3 +782,9 @@ pu_getdig:
 @z:     lda     #'0'
         rts
 
+CON_1E16:
+        .byte   $B6,$0E,$1B,$CA
+.if DOUBLES
+DCON_1E16:
+        .byte   $B6,$0E,$1B,$C9,$BF,$04,$00,$00
+.endif

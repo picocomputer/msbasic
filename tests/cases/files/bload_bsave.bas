@@ -1,7 +1,6 @@
 REM BSAVE "file",address,length and BLOAD "file",address,length: a raw
 REM copy of memory, no header (decision "BLOAD and BSAVE"). DEF SEG picks
-REM RAM or XRAM; files are moved 255 bytes at a time, so 1000 bytes take
-REM four steps. RAM: the end of INBUF, which a running program leaves
+REM RAM or XRAM. RAM: the end of INBUF, which a running program leaves
 REM alone, and BASIC's own code (read only); XRAM: anywhere.
 10 A={{INBUF}}+192
 20 FOR I=0 TO 15:POKE A+I,I*17:NEXT
