@@ -215,8 +215,7 @@ gs_place_take:
         bne     :+
         lda     #0              ; empty: 256
 :       jsr     gs_less
-        sta     SPFREE,y
-        sec
+        sta     SPFREE,y        ; (C=1 from gs_less)
         rts
 gs_place_none:
         clc
@@ -1005,12 +1004,7 @@ mg_l0:  lda     $FFFF
         stx     mg_d
         txa
         tay
-        lda     SPFREE,y
-        cmp     #255
-        bne     :+
-        lda     #0              ; empty: 256
-:       jsr     gs_less
-        sta     SPFREE,y
+        jsr     gs_place_take   ; its room taken: A = its new F
         sta     mg_h
         lda     mg_s            ; the copy, header and text
         jsr     pg_r
