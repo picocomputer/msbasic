@@ -192,16 +192,15 @@ o3_iovf:                        ; Overflow (also array.s, float.s, string.s)
 
 ; next_txt, this NEXT's place, is in ram.s.
 
-; int_both — C=1 when both operands are integers (VT_INT).
+; int_both — C=0 when both operands are integers (VT_INT). Each type is
+; 0, VT_INT or VT_DBL here (both are numbers), so the AND is VT_INT only
+; for two integers.
 int_both:
         lda     VALTYP
-        cmp     #VT_INT
-        bne     :+
-        lda     ARGTYP
-        cmp     #VT_INT
-        beq     :++             ; C=1
-:       clc
-:       rts
+        and     ARGTYP
+        eor     #VT_INT
+        cmp     #1
+        rts
 
 ; op_flt — the operands as floats: an integer side made a single
 ; (exactly), SGNCPR set from the signs. In the D builds, when either side
@@ -1338,7 +1337,7 @@ o3_neg: pha
 ; ----------------------------------------------------------------------------
 op_add:
         jsr     int_both
-        bcc     @flt
+        bcs     @flt
         clc
         lda     ARG_LAST
         adc     FAC_LAST
@@ -1356,7 +1355,7 @@ op_add:
 .endif
 op_sub:
         jsr     int_both
-        bcc     @flt
+        bcs     @flt
         sec
         lda     ARG_LAST
         sbc     FAC_LAST
@@ -1375,7 +1374,7 @@ op_sub:
 op_int: jmp     GIVINT
 op_mul:
         jsr     int_both
-        bcc     @flt
+        bcs     @flt
         jsr     imul
         bcc     op_int
 @flt:   jsr     op_flt
@@ -1412,7 +1411,7 @@ RELOPS:
         jsr     CHKVAL          ; FLAG: C from FRM_PERFORM2's lsr (the
         bcs     STRCMP          ; left operand is a string); C kept
         jsr     int_both
-        bcc     @flt
+        bcs     @flt
         sec                     ; two integers: A = 1, 0 or $FF as ARG
         lda     ARG_LAST        ; is less than, equal to or more than FAC
         sbc     FAC_LAST
