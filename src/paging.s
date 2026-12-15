@@ -232,11 +232,15 @@ pg_victim:
 ; sp_junk). The frame is then empty. A and Y changed; X kept.
 pg_drop:
         ldy     PGSTATE,x
-        beq     @gone
+        beq     pg_gone
         cpy     #PG_JUNK
-        beq     @gone
+        beq     pg_gone
         jsr     pg_out
-@gone:  ldy     PG2FR,x
+; pg_gone — page X leaves its frame, unwritten. With none, the 0 goes to
+; FR2PG's entry for frame 0, which is no frame's. A and Y changed; X
+; kept.
+pg_gone:
+        ldy     PG2FR,x
         lda     #0
         sta     FR2PG,y
         stz     PG2FR,x
@@ -287,12 +291,8 @@ pg_give:
 ; pg_free — page X is given up (a region that shrinks): it loses its
 ; frame, unwritten, and is fresh again, zeros. A and Y changed; X kept.
 pg_free:
-        ldy     PG2FR,x
-        beq     @out
-        lda     #0
-        sta     FR2PG,y
-        stz     PG2FR,x
-@out:   stz     PGUSED,x
+        jsr     pg_gone
+        stz     PGUSED,x
         lda     #PG_FRESH
         sta     PGSTATE,x
         rts
