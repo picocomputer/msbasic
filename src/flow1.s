@@ -47,7 +47,7 @@ FOR:
         jsr     for_int         ; an integer variable: CINT, Overflow
         ldx     #<for_val
         ldy     #>for_val
-        jsr     STORE_FAC_AT_YX_ROUNDED
+        jsr     STORE_FAC_AT_YX
         jsr     DATAN           ; the FOR statement's end, a 64 KB
         sty     for_end         ; address: Y in page SCNPG
         lda     SCNPG
@@ -149,8 +149,8 @@ L2619:
 ; "STEP" PHRASE OF "FOR" STATEMENT
 ; ----------------------------------------------------------------------------
 STEP:
-        lda     #<CON_ONE
-        ldy     #>CON_ONE
+        lda     #<con_one
+        ldy     #>con_one
         jsr     LOAD_FAC_FROM_YA
         jsr     CHRGOT
         cmp     #TOKEN_STEP
@@ -494,7 +494,7 @@ o6_sub: .byte   "SUB"         ; (the dialect 5 cruncher's too: program.s)
 ; is an integer, as a single.
 ; for_lim (the limit and the step): the same, but an integer variable's
 ; are kept as integers, as NEXT counts in them (eval.s, next_int): their
-; 16 bits at FAC+2, FAC+3 and FAC 0, so FRM_STACK3 rounds nothing. A =
+; 16 bits at FAC+2, FAC+3 and FAC 0. A =
 ; the sign, 1, 0 or $FF (SIGN), Z set for 0.
 ; Whether it is: bit 7 of for_typ, from FOR's PTRGET or NEXT's frame.
 ; ----------------------------------------------------------------------------

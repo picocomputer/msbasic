@@ -31,7 +31,7 @@
 ; _ prints the next character as it is (BASIC-80 5.0).
 ;
 ; Numbers show at most PRINT's digits, 7 for a single and 16 for a
-; double (the D builds; D in place of E), as GW-BASIC has them,
+; double (D in place of E), as GW-BASIC has them,
 ; rounded once from the
 ; digits numout.s makes (the last can be off);
 ; more places are printed as 0.
@@ -429,8 +429,11 @@ pu_number:
         lda     pu_flags
         lsr     a
         bcs     @scale          ; E form
-        ldx     #KS_1E16-KS     ; 10^16 or more: % and the number as
-        jsr     g_cmpk          ; PRINT has it ($PUF)
+        jsr     fp_val          ; 10^16 or more: % and the number as
+        ldx     #k_e16          ; PRINT has it ($PUF)
+        jsr     fp_ldk
+        jsr     fp_cmp
+        tax
         bmi     @scale
         lda     #'%'
         jsr     OUTDO

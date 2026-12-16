@@ -52,12 +52,10 @@
 .include "string.s"
 .include "poke.s"
 .include "float.s"
-.include "double.s"
+.include "fp.s"
 .include "numout.s"
-.include "mathfn.s"
 .include "rnd.s"
 .include "events.s"
-.include "trig.s"
 ; Settled, cold code, after the busy code for speed: placed here, it
 ; moves the busy code to where fewer of its taken branches cross a page.
 .include "inputs.s"

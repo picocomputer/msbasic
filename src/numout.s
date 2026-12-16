@@ -117,11 +117,11 @@ num_round:
 ; With x = INT((e-1)*77/256), e the binary exponent (77/256 is a little
 ; less than LOG10(2)), the number lies from 10^x to 10^(x+1), or a little
 ; off either end. So times 10^(no_w-2-x) it is a whole number of no_w
-; digits or one or two fewer, which fits the mantissa and FACEXTENSION.
+; digits or one or two fewer, which fits the mantissa with its guard byte.
 ; ----------------------------------------------------------------------------
 no_digits:
         jsr     no_prec
-        stz     FACEXTENSION
+        jsr     fp_val
         lda     FAC             ; x+39 = INT((FAC*77+51)/256), by shift
         sta     ts_n            ; and add
         lda     #51
@@ -140,27 +140,30 @@ no_digits:
         sec
         sbc     dfo_k
         jsr     ten_scale
-        jsr     o2_sz           ; its units to the bottom bit of
-        jsr     o1_len          ; FACEXTENSION
-        lda     fp_l
-        inc     a
-        asl     a
+        lda     fp_len          ; its units to the bottom bit of the guard
+        asl     a               ; byte
         asl     a
         asl     a
         ora     #$80
         sec
         sbc     FAC
-        jsr     dshr
-        ldx     fp_l            ; FACEXTENSION after the mantissa
-        lda     FACEXTENSION
-        sta     FAC+1,x
+        beq     @whole
+        sta     ts_n
+@down:  ldx     #0
+        ldy     fp_len
+        clc
+:       ror     FACM,x
         inx
-        stx     ts_c            ; its bytes
+        dey
+        bne     :-
+        dec     ts_n
+        bne     @down
+@whole:
         lda     no_w
         sta     ts_n
 @digit: ldx     #$FF            ; divided by ten: what is left over is
 @skip:  inx                     ; the digit, from the last. From the
-        cpx     ts_c            ; first byte that is not 0
+        cpx     fp_len            ; first byte that is not 0
         beq     @put            ; (none: 0)
         lda     FAC+1,x
         beq     @skip
@@ -175,7 +178,7 @@ no_digits:
         bne     @bit
         rol     FAC+1,x
         inx
-        cpx     ts_c
+        cpx     fp_len
         bne     @byte
 @put:   dec     ts_n
         ldx     ts_n
@@ -208,15 +211,18 @@ no_prec:
         rts
 
 ; no_whole — C=1 when FAC (not 0) is a whole number from 1 to 65535:
-; ts_h:ts_t its 16 bits. FAC+3 on (a single's FAC+4 to FAC+7 are 0 in
-; the D builds) must be 0, and the bits shifted out below the units.
+; ts_h:ts_t its 16 bits. The mantissa from FAC+3 on must be 0, and the
+; bits shifted out below the units.
 no_whole:
         lda     FAC
         cmp     #$81
         bcc     @no             ; under 1
         cmp     #$91
         bcs     @no             ; 65536 or more
-        ldx     #BYTES_VAL-1
+        ldx     #BYTES_FP-1
+        bit     VALTYP
+        bvc     :+
+        ldx     #BYTES_DBL-1
 :       lda     FAC,x
         bne     @no
         dex

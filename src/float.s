@@ -1,80 +1,7 @@
 .segment "CODE"
 
-MANTISSA_BYTES     := BYTES_FP - 1
-
 ; ----------------------------------------------------------------------------
-; THE S BUILDS' ARITHMETIC: + - * /, normalizing and rounding, for
-; singles, written for their 3 mantissa bytes. The D builds have one copy
-; for singles and doubles instead, taking the size (double.s); what both
-; use (ZERO_FAC, fac_min, OVERFLOW, SHIFT_RIGHT for QINT, the packing,
-; FCOMP's ends, ...) is outside the .if blocks.
-; ----------------------------------------------------------------------------
-
-; ----------------------------------------------------------------------------
-; SET FAC = 0
-; (ONLY NECESSARY TO ZERO EXPONENT AND SIGN CELLS)
-; ----------------------------------------------------------------------------
-ZERO_FAC:
-        lda     #$00
-STA_IN_FAC_SIGN_AND_EXP:
-        sta     FAC
-STA_IN_FAC_SIGN:
-        sta     FACSIGN
-        rts
-
-fac_min:
-        lda     FAC+1
-        eor     #$80
-        ora     FACEXTENSION
-        ora     fp_sticky
-        sta     FAC+1
-:       ora     FAC,x           ; anything below the top bit: not halfway
-        stz     FAC,x
-        dex
-        bne     :-
-        stz     FACEXTENSION
-        stz     fp_sticky
-        tay
-        beq     ZERO_FAC
-        lda     #$80
-        sta     FAC+1
-        inx
-        stx     FAC
-        rts
-
-; ----------------------------------------------------------------------------
-; 2'S COMPLEMENT OF FAC
-; ----------------------------------------------------------------------------
-COMPLEMENT_FAC:
-        jsr     o1_negsgn
-
-; ----------------------------------------------------------------------------
-; 2'S COMPLEMENT OF FAC MANTISSA ONLY
-; ----------------------------------------------------------------------------
-; FAC+1 to FAC+3 and FACEXTENSION taken from 0. X kept (QINT holds a
-; count in it across the call); Y comes back 0; A and the flags are not
-; used by the callers (NORMALIZE_FAC2 sets them, QINT does txa).
-; o1_negm — the same for Y mantissa bytes (dneg_mant: a double's 7).
-; ----------------------------------------------------------------------------
-COMPLEMENT_FAC_MANTISSA:
-        ldy     #MANTISSA_BYTES
-o1_negm:
-        sec
-        lda     #$00
-        sbc     FACEXTENSION
-        sta     FACEXTENSION
-:       lda     #$00
-        sbc     FAC,y
-        sta     FAC,y
-        dey
-        bne     :-
-        rts
-
-; ----------------------------------------------------------------------------
-; OVERFLOW: reached where an rts goes back to whoever asked for the
-; arithmetic (JOVP has dropped a level where there is one).
-; Armed by X^Y (pw_arm): FAC 0, FACSIGN kept, C=1, back from the routine
-; that armed it, with no message or error.
+; OVERFLOW: a result is too big. In dialect 5 it returns (fp.s jumps here).
 ; Armed by keyboard INPUT's first pass around FIN (input.s inp_check):
 ; unless ON ERROR is set, print "Overflow" (dialect 4:
 ; OVERFLOW) on a line of its own, drop FIN's frames and go to RESPERR,
@@ -83,23 +10,12 @@ o1_negm:
 ; trapped. Not armed: dialect 4, an error, as Altair BASIC had it.
 ; Dialect 5, as GW-BASIC's OVFLS: an error if ON ERROR is set, else
 ; print "Overflow" and go on with the largest number of the right sign.
-; X, Y and INDEX are kept: ROUND_FAC's callers need them.
+; INDEX is kept (LET2's FRCSNG, misc1.s).
 ; ----------------------------------------------------------------------------
 OVERFLOW:
-        lda     pw_sp           ; X^Y (pw_arm)
-        beq     :+
-        tax
-        txs
-        stz     pw_sp
-        stz     FAC
-        sec
-        rts
-:
 .if DIALECT = 5
         lda     crunch_sp       ; the cruncher's FIN: the number stays
         jne     crunch_unwind   ; as typed (dialect 4 gets there by ERROR)
-        phx
-        phy
         ldx     #ERR_OVERFLOW
         jsr     fp_report
         lda     input_fin_sp
@@ -123,10 +39,7 @@ inp_unwind:
         jmp     RESPERR
 ovf_error:
 .if DIALECT = 5
-        jsr     fp_saturate
-        ply
-        plx
-        rts
+        bra     fp_saturate
 .else
         jmp     ERROR
 .endif
@@ -201,83 +114,32 @@ fp_done:
         rts
 
 ; ----------------------------------------------------------------------------
-; fp_saturate — FAC = the largest number, sign as FACSIGN (GW-BASIC's
-; DOINF: "machine infinity").
+; fp_saturate — FAC = the largest number of the size in use, sign as FACSIGN
+; (GW-BASIC's DOINF: "machine infinity").
 ; ----------------------------------------------------------------------------
-; In the D builds a double's too (GW-BASIC's largest double,
-; 1.701411834604692D+38). X is lost (no caller needs it). Returns N=1,
-; Z=0 (from the dex to $FF), as the lda #$FF it had left them.
 fp_saturate:
+        ldx     fp_len
         lda     #$FF
-        ldx     #BYTES_VAL-1
-:       sta     FAC,x
+:       sta     FACM-1,x
         dex
-        bpl     :-
-        stz     FACEXTENSION
+        bne     :-
+        sta     FAC
+        ldx     fp_len
+        stz     FACM-1,x        ; (the guard byte)
+        stz     fp_stk
         rts
 .endif
 
 ; ----------------------------------------------------------------------------
-; SHIFT 1,X THRU 3,X RIGHT
-; (A) = NEGATIVE OF SHIFT COUNT
-; (X) = POINTER TO BYTES TO BE SHIFTED
-;
-; RETURN WITH (Y)=0, CARRY=0, EXTENSION BITS IN A-REG
-; BITS SHIFTED OUT BELOW THE EXTENSION SET fp_sticky.
+; ZERO_FAC — FAC = 0.
+; LOAD_ARG_FROM_YA — ARG = the packed single at (Y,A). LOAD_FAC_FROM_YA —
+; FAC the same. Finished numbers: the guard byte 0. INDEX is used; Y comes
+; back 0, X is kept.
 ; ----------------------------------------------------------------------------
-SHIFT_RIGHT2:
-        ldy     FACEXTENSION    ; the byte that falls off the end
-        beq     :+
-        sty     fp_sticky
-:       ldy     3,x
-        sty     FACEXTENSION
-        ldy     2,x
-        sty     3,x
-        ldy     1,x
-        sty     2,x
-        ldy     SHIFTSIGNEXT
-        sty     1,x
-
-; ----------------------------------------------------------------------------
-; MAIN ENTRY TO RIGHT SHIFT SUBROUTINE
-; ----------------------------------------------------------------------------
-SHIFT_RIGHT:
-        adc     #$08
-        bmi     SHIFT_RIGHT2
-        beq     SHIFT_RIGHT2
-        sbc     #$08
-        tay
-        lda     FACEXTENSION
-        bcs     SHIFT_RIGHT5
-LB588:
-        asl     1,x
-        bcc     LB58E
-        inc     1,x
-LB58E:
-        ror     1,x
-        ror     1,x
-
-; ----------------------------------------------------------------------------
-; ENTER HERE FOR SHORT SHIFTS WITH NO SIGN EXTENSION
-; ----------------------------------------------------------------------------
-SHIFT_RIGHT4:
-        ror     2,x
-        ror     3,x
-        ror     a
-        bcc     :+
-        rol     fp_sticky       ; C=1: a bit fell off the end
-:       iny
-        bne     LB588
-SHIFT_RIGHT5:
-        clc
+ZERO_FAC:
+        stz     FAC
+        stz     FACSIGN
         rts
-
-
-; ----------------------------------------------------------------------------
-; UNPACK NUMBER AT (Y,A) INTO ARG
-; FLAGS: it ends with lda FAC, so Z is set from FAC for FADDX, FMULX and
-; FDIVX, which test it first (FADD falls into FADDT).
-; ----------------------------------------------------------------------------
 LOAD_ARG_FROM_YA:
         sta     INDEX
         sty     INDEX+1
@@ -290,97 +152,17 @@ LOAD_ARG_FROM_YA:
         dey
         lda     (INDEX),y
         sta     ARGSIGN
-        eor     FACSIGN
-        sta     SGNCPR
-        lda     ARGSIGN
         ora     #$80
         sta     ARG+1
         dey
         lda     (INDEX),y
         sta     ARG
-        lda     FAC
-fmul_rts:                       ; (FMULX's 0 * ARG)
+        sty     ARG+4
         rts
-
-
-; ----------------------------------------------------------------------------
-; ADD EXPONENTS OF ARG AND FAC
-; (CALLED BY FMULX)
-;
-; ALSO CHECK FOR OVERFLOW, AND SET RESULT SIGN
-; ----------------------------------------------------------------------------
-; add_exp_nz — the same with A = ARG's exponent and no test for a 0 ARG
-; (A = 0 is not taken for one): EXP's N+$81 (mathfn.s). The only entry
-; in the D builds, which multiply in double.s.
-add_exp_nz:
-        clc
-        adc     FAC
-        bcc     L393C
-        bmi     JOVS
-        clc
-        .byte   $2C
-L393C:
-        bpl     ZERO
-        adc     #$80            ; (0: the product may still round up to
-                                ; the smallest number, norm_low)
-o1_setexp:                      ; FAC = A, FACSIGN = SGNCPR (FDIVX too)
-        sta     FAC
-        lda     SGNCPR
-        sta     FACSIGN
-        rts
-
-; ----------------------------------------------------------------------------
-; IF (FAC) IS POSITIVE, GIVE "OVERFLOW" ERROR
-; IF (FAC) IS NEGATIVE, SET FAC=0, POP ONE RETURN, AND RTS
-; CALLED FROM "EXP" FUNCTION
-; ----------------------------------------------------------------------------
-OUTOFRNG:
-        lda     FACSIGN
-        eor     #$FF
-        bmi     JOVP
-
-; ----------------------------------------------------------------------------
-; POP RETURN ADDRESS AND SET FAC=0 (also double.s o1_dsgn, for dmulx and
-; ddivx)
-; ----------------------------------------------------------------------------
-ZERO:
-        pla
-        pla
-        jmp     ZERO_FAC
-; Overflow in ADD_EXPONENTS: the sign is SGNCPR's. It and OUTOFRNG are
-; called by FMULT, FDIV and EXP: drop that return, so OVERFLOW returns
-; from FMULT, FDIV or EXP.
-JOVS:
-        lda     SGNCPR
-        sta     FACSIGN
-JOVP:
-        pla
-        pla
-JOV:
-        jmp     OVERFLOW
-
-; Division by zero. Dialect 5, as GW-BASIC's DIV0S: an error if ON ERROR
-; is set, else print "Division by zero" and go on with the largest
-; number, sign as the dividend's.
-L3A02:
-        ldx     #ERR_ZERODIV
-.if DIALECT = 5
-        jsr     fp_report
-        lda     ARGSIGN
-        sta     FACSIGN
-        jmp     fp_saturate
-.else
-        jmp     ERROR
-.endif
-
-
-; ----------------------------------------------------------------------------
-; UNPACK (Y,A) INTO FAC
-; ----------------------------------------------------------------------------
 LOAD_FAC_FROM_YA:
         sta     INDEX
         sty     INDEX+1
-        ldy     #MANTISSA_BYTES
+        ldy     #BYTES_FP-1
         lda     (INDEX),y
         sta     FAC+3
         dey
@@ -394,8 +176,35 @@ LOAD_FAC_FROM_YA:
         dey
         lda     (INDEX),y
         sta     FAC
-        sty     FACEXTENSION
+        sty     FAC+4
         rts
+
+; dload_fac — FAC = the packed double at (Y,A); VALTYP VT_DBL. INDEX is
+; used; X is kept.
+dload_fac:
+        sta     INDEX
+        sty     INDEX+1
+        ldy     #BYTES_DBL-1
+:       lda     (INDEX),y
+        sta     FAC,y
+        dey
+        bne     :-
+        lda     (INDEX)
+        sta     FAC
+        lda     FAC+1
+        sta     FACSIGN
+        ora     #$80
+        sta     FAC+1
+        stz     FAC+BYTES_DBL
+        lda     #VT_DBL
+        sta     VALTYP
+        rts
+
+; FADD — FAC = (Y,A) + FAC, singles (NEXT).
+FADD:
+        jsr     LOAD_ARG_FROM_YA
+        jsr     fp_sng
+        jmp     FADDT
 
 ; ----------------------------------------------------------------------------
 ; fin_skip — before the number, past a tab or line feed at A (and the
@@ -417,7 +226,7 @@ fin_skip:
 @rts:   rts
 
 ; ----------------------------------------------------------------------------
-; ROUND FAC, AND STORE WHERE FORPNT POINTS: a RAM address here (NEXT has
+; STORE FAC, A SINGLE, WHERE FORPNT POINTS: a RAM address here (NEXT has
 ; looked it up, eval.s; LET looks it up itself, misc1.s fp_map)
 ; ----------------------------------------------------------------------------
 SETFOR:
@@ -425,18 +234,16 @@ SETFOR:
         ldy     FORPNT+1
 
 ; ----------------------------------------------------------------------------
-; ROUND FAC, AND STORE AT (Y,X). A 0 is four 0 bytes, whatever the
-; arithmetic left in FAC's mantissa (so MKS$ of any 0 is four zeros).
-; Returns A = FAC, Y = 0, and the flags of lda FAC (FAC = 0: Z=1, N=0).
-; o1_sto — the same at INDEX (misc1.s LET2). o1_pack — FAC packed at
-; INDEX, Y = its last byte: 3, or a double's 7 (dstore); the same
-; returns.
+; STORE FAC, A SINGLE, AT (Y,X). A 0 is four 0 bytes, whatever is in FAC's
+; mantissa (so MKS$ of any 0 is four zeros).
+; o1_sto — the same at INDEX (misc1.s LET2). dstore — FAC, a double, at
+; (Y,X). o1_pack — FAC packed at INDEX, Y = its last byte: 3, or a double's
+; 7.
 ; ----------------------------------------------------------------------------
-STORE_FAC_AT_YX_ROUNDED:
+STORE_FAC_AT_YX:
         stx     INDEX
         sty     INDEX+1
-o1_sto: jsr     ROUND_FAC
-        ldy     #MANTISSA_BYTES
+o1_sto: ldy     #BYTES_FP-1
 o1_pack:
         lda     FAC
         bne     @byte
@@ -457,7 +264,11 @@ o1_pack:
         lda     FAC
         sta     (INDEX)
         rts
-
+dstore:
+        stx     INDEX
+        sty     INDEX+1
+        ldy     #BYTES_DBL-1
+        bra     o1_pack
 
 ; ----------------------------------------------------------------------------
 ; TEST FAC FOR ZERO AND SIGN
@@ -476,46 +287,31 @@ SIGN2:
         lda     #$FF
         bcs     RTS15
         lda     #$01
-RTS15:                          ; FLAG: for FAC > 0, C=0 here (the rol of
-        rts                     ; a clear sign bit): mathfn.s's LOGX
-                                ; reads it in its sbc #$7F
+RTS15:
+        rts
 
-; ----------------------------------------------------------------------------
-; CONVERT (A) INTO FAC, AS SIGNED VALUE -128 TO +127
-; ----------------------------------------------------------------------------
-FLOAT:
+; con_one — 1, a packed single (FOR's STEP).
+con_one:
+        .byte   $81,$00,$00,$00
+
+; o3_uflt — FAC = the whole number of A (high) and Y (low), 0 to 65535, a
+; single (FRE, ERL, a line number, 32768). o3_flt2: FACSIGN set already
+; (GIVAYF, array.s). VALTYP 0.
+o3_uflt:
+        stz     FACSIGN
+o3_flt2:
+        stz     VALTYP
         sta     FAC+1
-        lda     #$00
-        sta     FAC+2
-        ldx     #$88
-
-; ----------------------------------------------------------------------------
-; FLOAT UNSIGNED VALUE IN FAC+1,2
-; (X) = EXPONENT
-; ----------------------------------------------------------------------------
-FLOAT1:
-        lda     FAC+1
-        eor     #$FF
-        rol     a
-
-; ----------------------------------------------------------------------------
-; FLOAT UNSIGNED VALUE IN FAC+1,2
-; (X) = EXPONENT
-; C=0 TO MAKE VALUE NEGATIVE
-; C=1 TO MAKE VALUE POSITIVE
-; ----------------------------------------------------------------------------
-FLOAT2:
-        lda     #$00
-        sta     FAC+3
-LDB21:
-        stx     FAC
-        sta     FACEXTENSION
-        sta     FACSIGN
-        jmp     NORMALIZE_FAC1
+        sty     FAC+2
+        stz     FAC+3
+        stz     FAC+4
+        lda     #$90
+        sta     FAC
+        jmp     S::norm
 
 ; ----------------------------------------------------------------------------
 ; "FIX" FUNCTION: SGN(X)*INT(ABS(X)), the whole part (Altair 4.0 manual,
-; FIX); a double's by dfix. "CSNG" FUNCTION: X as a single (Altair 4.0
+; FIX). "CSNG" FUNCTION: X as a single (Altair 4.0
 ; manual, CSNG): UNARY has made a double the nearest single already.
 ; UNARY checks the argument is a number first. INT and FIX of an integer
 ; are the integer (GW-BASIC's VINT).
@@ -525,8 +321,6 @@ FIX_FN:
         lda     VALTYP
         cmp     #VT_INT
         beq     CSNG_FN
-        cmp     #VT_DBL         ; a double: dfix (double.s)
-        jeq     dfix
         lda     FACSIGN
         pha
         stz     FACSIGN
@@ -541,7 +335,7 @@ CSNG_FN:
 ; ----------------------------------------------------------------------------
 ; COMPARE FAC WITH PACKED # AT (Y,A)
 ; RETURN A=1,0,-1 AS (Y,A) IS <,=,> FAC
-; (FAC IS A ROUNDED SINGLE: ARITHMETIC LEAVES IT SO, SEE FADDT)
+; (FAC IS A SINGLE)
 ; ----------------------------------------------------------------------------
 FCOMP:
         sta     DEST
@@ -552,8 +346,6 @@ FCOMP:
 ; ----------------------------------------------------------------------------
 FCOMP2:
         sty     DEST+1
-        ldx     #MANTISSA_BYTES ; a single; o1_cmp: DEST set, X the
-o1_cmp: stx     fp_l            ; mantissa bytes (double.s dcmpm: a double)
         ldy     #$00
         lda     (DEST),y
         iny
@@ -568,89 +360,22 @@ o1_cmp: stx     fp_l            ; mantissa bytes (double.s dcmpm: a double)
         ora     #$80
         cmp     FAC+1
         bne     L3B0A
-:       iny                     ; the rest, to the size in fp_l
+        iny
         lda     (DEST),y
-        cmp     FAC,y
+        cmp     FAC+2
         bne     L3B0A
-        cpy     fp_l
-        bcc     :-
-        lda     #$00            ; equal: A=0, Z=1, C=1 (the cpy), as the
-        rts                     ; S builds' sbc leaves them
+        iny
+        lda     (DEST),y
+        sec
+        sbc     FAC+3
+        bne     L3B0A
+        rts                     ; A=0: equal
 L3B0A:                          ; (FLAGS: C from the cmp or sbc before
         lda     FACSIGN         ; it: 1, (DEST) bigger in size)
         bcc     L3B10
         eor     #$FF
 L3B10:
         bra     SIGN2
-
-; ----------------------------------------------------------------------------
-; QUICK INTEGER FUNCTION
-;
-; CONVERTS FP VALUE IN FAC TO INTEGER VALUE
-; IN FAC+1...FAC+3, BY SHIFTING RIGHT WITH SIGN
-; EXTENSION UNTIL FRACTIONAL BITS ARE OUT.
-;
-; THIS SUBROUTINE ASSUMES THE EXPONENT < 24.
-; ----------------------------------------------------------------------------
-QINT:
-        lda     FAC
-        beq     QINT3
-        sec
-        sbc     #120+8*BYTES_FP
-        bit     FACSIGN
-        bpl     L3B27
-        tax
-        lda     #$FF
-        sta     SHIFTSIGNEXT
-        jsr     COMPLEMENT_FAC_MANTISSA
-        txa
-L3B27:
-        ldx     #FAC
-        cmp     #$F9
-        bpl     QINT2
-        jsr     SHIFT_RIGHT
-        sty     SHIFTSIGNEXT
-L3B32:
-        rts
-QINT2:
-        tay
-        lda     FACSIGN
-        and     #$80
-        lsr     FAC+1
-        ora     FAC+1
-        sta     FAC+1
-        jsr     SHIFT_RIGHT4
-        sty     SHIFTSIGNEXT
-        rts
-
-; ----------------------------------------------------------------------------
-; "INT" FUNCTION
-;
-; USES QINT TO CONVERT (FAC) TO INTEGER FORM,
-; AND THEN REFLOATS THE INTEGER.
-; ----------------------------------------------------------------------------
-INT:
-        lda     FAC
-        cmp     #120+8*BYTES_FP
-        bcs     RTS17
-        jsr     QINT            ; (it comes back with Y=0, used below)
-        sty     FACEXTENSION
-        lda     FACSIGN
-        sty     FACSIGN
-        eor     #$80            ; FLAGS: C = not the sign, for
-        rol     a               ; NORMALIZE_FAC1 (C=0: complement)
-        lda     #120+8*BYTES_FP
-        sta     FAC
-        lda     FAC_LAST
-        sta     CHARAC
-        jmp     NORMALIZE_FAC1
-QINT3:
-        sta     FAC+1
-        sta     FAC+2
-        sta     FAC+3
-        tay
-RTS17:
-        rts
 
 ; ----------------------------------------------------------------------------
 ; CONVERT STRING TO FP VALUE IN FAC
@@ -661,9 +386,9 @@ RTS17:
 ; ----------------------------------------------------------------------------
 ; (X) = THE MODE, FM_* (defines.s): 0 for program text (the cruncher,
 ; and a number kept there as typed), FM_VAL for VAL, FM_INT for an
-; integer variable, and in the D builds FM_DBL for a double variable and
+; integer variable, FM_DBL for a double variable and
 ; VAL, FM_SNG for a single variable. E and e are exponents everywhere; D
-; and d too in the D builds: VAL, files and
+; and d too: VAL, files and
 ; DATA may hold e or d.
 ; A space ends the number, wherever it is read:
 ; the
@@ -671,18 +396,18 @@ RTS17:
 ; and then 2, never 12, and - 5 is a minus alone, 0, then 5. The number
 ; ends with TXTPTR on the byte after it, not past any spaces; the caller
 ; takes spaces after it as it takes them anywhere (CHRGOT).
-; The digits are taken as a whole number N, times ten and add, 4 bytes (the
-; D builds 8) in FAC's mantissa, with no size limit on what is typed: once
-; N has no room for one more, 9 or 10 digits (19 or 20), digits are
-; dropped, and one before the point still counts in the power of ten. N is
-; then multiplied or divided by a power of ten (ten_scale) and rounded: the
-; last digit can be off. Too big is OVERFLOW; too close to zero is 0 or the
+; The digits are taken as a whole number N, times ten and add, in the 8 bytes
+; of FAC's mantissa, with no size limit on what is typed: once N has no room
+; for one more, after 19 or 20 digits, digits are dropped, and one before the
+; point still counts in the power of ten. N, its first 32 bits for a single,
+; is then multiplied or divided by a power of ten (ten_scale) and rounded: the
+; last bit can be one off. Too big is OVERFLOW; too close to zero is 0 or the
 ; smallest number, as for any result.
 ; What it is (fin_type, for the cruncher): bit 7 set for a single (a "."
 ; or an exponent, or a "!" after it); 0 for digits alone, or a "%" after
 ; them; 4 for &H, 3 for &O or &, with the 16 bits in INDEX; and in the D
 ; builds VT_DBL for a double: more than 7 digits, a D exponent, or a "#"
-; after it, as GW-BASIC 3.23 has them. In the D builds a double is made
+; after it, as GW-BASIC 3.23 has them. A double is made
 ; (VALTYP VT_DBL) for VT_DBL, and in FM_DBL for anything with no "!";
 ; else a single (VALTYP 0), and always a single in FM_INT and FM_SNG.
 ; ----------------------------------------------------------------------------
@@ -728,7 +453,7 @@ FIN2:
 FIN3:
         cmp     #'.'
         beq     FIN10
-        ora     #$20            ; E or e; D or d in the D builds
+        ora     #$20            ; E or e; D or d
         cmp     #'e'
         beq     @e
         cmp     #'d'
@@ -796,7 +521,7 @@ FIN7:
         ; A % or ! after a number with no exponent is stepped over and
         ; changes nothing (12% is 12, 12.5% is 12.5), everywhere, keyboard
         ; INPUT too, in both dialects, as GW-BASIC 3.23; a ! makes it a
-        ; single, and in the D builds a # a double. After an exponent
+        ; single, and a # a double. After an exponent
         ; they are not: the number ends before them, so 1E2% is 100 and
         ; then a Syntax error in program text and DATA, and ?Redo from
         ; start in keyboard INPUT; VAL and INPUT # read 100.
@@ -924,21 +649,15 @@ GETEXP:
 ; with over a hundred zeros could pass it.
 ; ----------------------------------------------------------------------------
 fin_cvt:
-        lda     FACSIGN         ; N's lowest byte
-        sta     FACEXTENSION
-        stz     fp_sticky
         lda     SERLEN
         sta     FACSIGN
         lda     #$80+8*BYTES_VAL
         sta     FAC
-        lda     #DMB
-        jsr     o1_len
-        jsr     dnorm
+        stz     fp_stk
+        jsr     D::norm
         lda     fin_dbl
         sta     VALTYP
-        bne     :+
-        jsr     dbl_low         ; a single: the rest below it
-:
+        jsr     fp_val          ; (a single: N's first 32 bits)
         lda     fin_e
         bit     EXPSGN
         bpl     :+
@@ -959,10 +678,7 @@ fin_cvt:
         bcc     @go
         lda     #39
 @go:    jsr     ten_scale
-        jsr     g_round
-        bit     VALTYP          ; a single: no double's bytes (an
-        jvc     o1_zlo          ; Overflow's largest number has them)
-        rts
+        jmp     fp_rnd
 
 ; ----------------------------------------------------------------------------
 ; var_fin — FIN for a variable of type VALTYP+1, in its mode (X):
@@ -987,47 +703,39 @@ var_fin:
 
 ; ----------------------------------------------------------------------------
 ; ten_scale — FAC = FAC*10^A, not rounded, by the maths functions'
-; arithmetic (mathfn.s) in VALTYP's precision; A from -38 to 63. FIN's
+; arithmetic (fp.s) in the size in use; A from -38 to 63. FIN's
 ; numbers and numout.s's digits. Up: times 10, 100, 1E4, ... 1E32, as A's
-; bits say (KS_TEN); down: divided by 10^-A, made the same way.
+; bits say (k_e1 on); down: divided by 10^-A, made the same way.
 ; ----------------------------------------------------------------------------
 ten_scale:
         tax
         bpl     ten_up
         pha
-        ldx     #ts_v-o2_base
-        jsr     o2_st
+        jsr     fp_stt0
         lda     #1
-        jsr     g_float
+        jsr     fp_byte
         pla
         eor     #$FF
         inc     a
         jsr     ten_up
-        jsr     g_round
-        ldx     #ts_v-o2_base
-        jmp     o2_ldiv
+        jsr     fp_ldt0
+        jmp     fp_div
 ten_up: sta     ts_n
-        ldx     #KS_TEN-KS
+        ldx     #k_e1
 @bit:   lsr     ts_n
         bcc     :+
         phx
-        jsr     g_mulk
+        jsr     fp_mulk
         plx
 :       inx                     ; the next constant
-        inx
-        inx
-        inx
         lda     ts_n
         bne     @bit
         rts
 
-fin_mode:
-        .byte   0
-
 ; num_u, the number union, plain RAM here in the code. From its start:
-; - ten_scale's number, ts_v, to TS_END: while FIN reads a number and
+; - ten_scale's number, fp_t0, to TS_END: while FIN reads a number and
 ;   while no_digits works out a number's digits.
-; - the maths functions' numbers, g_sv to M_B (mathfn.s, MATH_LEN), while
+; - the maths functions' numbers, fp_t0 to fp_t3 (fp.s, MATH_LEN), while
 ;   SQR, LOG, EXP, ^, SIN, COS, TAN or ATN runs.
 ; - PRINT USING's number, pu_sign to pu_buf (using.s), TS_END to
 ;   PU_END, while pu_number lays out one value (and pu_k between two,
@@ -1049,10 +757,14 @@ fin_mode:
 ; NUM_U_LEN is the most any of them reaches, written out here because
 ; .res needs it before the later files say it; the assert below keeps it
 ; exact.
-NUM_U_LEN       = 113
+NUM_U_LEN       = 74
 num_u:          .res    NUM_U_LEN
-ts_v            = num_u         ; ten_scale's number, packed
-TS_END          = BYTES_VAL
+fp_t0           = num_u         ; the maths functions' numbers (fp.s: the
+fp_t1           = fp_t0+10      ; sign, the exponent, the mantissa);
+fp_t2           = fp_t1+10      ; fp_t0 is ten_scale's too
+fp_t3           = fp_t2+10
+MATH_LEN        = 40
+TS_END          = 10
 .assert NUM_U_LEN = .max(.max(TS_END, MATH_LEN), .max(PU_END, NO_END)), error, "num_u: set NUM_U_LEN to the most its users reach"
 .assert pu_sign >= num_u + TS_END, error, "num_u: PRINT USING's number over the conversions'"
 
@@ -1241,7 +953,5 @@ INT_FN:
         lda     VALTYP
         cmp     #VT_INT
         beq     @rts
-        cmp     #VT_DBL
-        jeq     dint
         jmp     INT
 @rts:   rts

@@ -25,12 +25,8 @@ STACK               := $0100
 STACK_TOP           := $FF
 ; Headroom CHKMEM keeps above each operation's 2*N reservation so
 ; the deepest non-re-gated sub-tree fits before the next gate fires.
-; Audited deepest chain: FRMEVL -> ^ -> LOG -> POLYNOMIAL_ODD ->
-; SERMAIN -> FMULT -> LOAD_ARG_FROM_YA, 24 bytes from gate; FRMEVL's
-; 2*N=2 covers the first two, so S>=22 suffices. The maths functions'
-; g_ layer (mathfn.s) keeps that depth: LOGX -> g_polyodd -> g_sermain
-; -> g_lda, which jumps to LOAD_ARG_FROM_YA; in the D builds a double's
-; dload_arg -> dload pushes one byte more (25). Plus a handful for
+; The maths goes 12 bytes deep at most, in X^Y (measured over fp.s's
+; routines); this leaves room for FRMEVL's own above it, and a handful for
 ; when we forget to check this with a future change.
 SPACE_FOR_GOSUB     := $20
 
@@ -121,7 +117,7 @@ INT1CON             := $0F
 DIGCON              := $11      ; $11 to $1A: 0 to 9
 INTCON              := $1C
 SNGCON              := $1D
-DBLCON              := $1F      ; the D builds: a double, its 8 bytes
+DBLCON              := $1F      ; a double, its 8 bytes
 .if DIALECT = 5
 ; Dialect 5: every name in a line (a variable, an array, an FN name) is
 ; NAMPFX, then its bucket byte, then its characters as typed, upper case:
@@ -142,10 +138,11 @@ CON_LAST            := DBLCON   ; the last code
 ; Floating point and var size in bytes. A number is 4 bytes: an
 ; exponent byte and a 24-bit mantissa whose top bit holds the sign
 ; when stored (Microsoft's 6-digit format, upstream CONFIG_SMALL).
-; The D builds add doubles, 8 bytes: the same exponent byte and a 56-bit
+; A double is 8 bytes: the same exponent byte and a 56-bit
 ; mantissa (GW-BASIC's double, 16 digits), laid out the same way, so a
 ; double's first 4 bytes are the single it starts with. Unpacked in FAC
-; and ARG, the 4 bytes more follow FAC+3 and ARG+3 (ram.s).
+; and ARG they are a sign, the exponent, the mantissa and a guard byte
+; (ram.s, fp.s).
 BYTES_FP            := 4
 BYTES_DBL           := 8
 BYTES_VAL           := BYTES_DBL    ; the most a value takes
@@ -154,7 +151,7 @@ FN_ENTRY            := BYTES_VAL + 4 ; an FN parameter on the stack (misc2.s):
 VAR_HEADS           := 32           ; the variables' buckets (var.s)
 
 ; The types. VALTYP holds an expression's: $FF a string, 0 a single,
-; VT_DBL a double (the D builds), VT_INT an integer:
+; VT_DBL a double, VT_INT an integer:
 ; its 16 bits in FAC_LAST-1 (high) and
 ; FAC_LAST, as AYINT leaves them. Only the formula evaluator's inside,
 ; FRMTYP and the places that take an integer see VT_INT: FRMEVL makes it

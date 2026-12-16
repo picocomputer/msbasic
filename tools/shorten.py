@@ -51,7 +51,9 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "src")
-SKIP_FILES = {"loader.s", "boot.s"}
+# fparith.s is assembled twice, once for each size of number (fp.s), so no
+# one answer holds for a branch in it.
+SKIP_FILES = {"loader.s", "boot.s", "fparith.s", "fpconst.s"}
 SHORT = {"jeq": "beq", "jne": "bne", "jcc": "bcc", "jcs": "bcs",
          "jmi": "bmi", "jpl": "bpl", "jvc": "bvc", "jvs": "bvs",
          "jmp": "bra"}

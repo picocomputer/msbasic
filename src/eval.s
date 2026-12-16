@@ -215,10 +215,9 @@ int_both:
         cmp     #1
         rts
 
-; op_flt — the operands as floats: an integer side made a single
-; (exactly), SGNCPR set from the signs. In the D builds, when either side
-; is a double both are made doubles and C=1; else C=0. A = FAC, Z set
-; for 0, as the single routines are entered.
+; op_flt — the operands as floats: an integer side made a single (exactly);
+; when either side is a double, both made doubles. fp.s's size is set for
+; them.
 op_flt:
         lda     ARGTYP
         cmp     #VT_INT
@@ -245,21 +244,17 @@ op_flt:
         bra     @norm
 @exp:   stx     ARG
 @fac:   jsr     FRCFLT
-        lda     ARGSIGN
-        eor     FACSIGN
-        sta     SGNCPR
-        lda     VALTYP          ; 0 or VT_DBL each, here
-        ora     ARGTYP
-        bne     @dbl
-        lda     FAC             ; FLAG: Z from FAC, which FADDT, FSUBT,
-        clc                     ; FMULTT and FDIVT need on entry in the
-        rts                     ; S builds (float.s; the D builds'
-                                ; double.s ones do not); clc keeps it
-                                ; (op_add's jcc)
-@dbl:   jsr     CDBLF
-        jsr     arg_dbl
-        sec
-        rts
+        lda     ARGTYP          ; 0 or VT_DBL each, here
+        bne     @adbl
+        stz     ARG+4           ; (a single's guard byte)
+        lda     VALTYP
+        jeq     fp_sng
+        stz     ARG+5
+        stz     ARG+6
+        stz     ARG+7
+@adbl:  stz     ARG+8           ; (a double's)
+        jsr     CDBLF
+        jmp     fp_dbl
 
 ; imul — ARG times FAC, two integers: C=0 and A (high), Y (low) when the
 ; product is -32768 to 32767, else C=1. The sizes are multiplied, 16 by
@@ -612,9 +607,7 @@ FRM_PERFORM2:
         sta     ARGTYP
         lda     #$40
         trb     ARGSIGN
-:       lda     ARGSIGN
-        eor     FACSIGN
-        sta     SGNCPR
+:
 EXIT:
         lda     FAC
         rts
@@ -1024,19 +1017,16 @@ L2DF4:
 @int:
         bra     @keep
 @numtyp:
-        ; A double argument: INT, ABS, FIX, CDBL, STR$, MKD$ and SQR to
-        ; ATN take it as it is;
-        ; CSNG and MKS$ the nearest single; the rest, which
-        ; want a whole number, a single rounded to odd, so theirs is the
-        ; double's (FRCSNG, FRCSNGI).
+        ; A double argument: CSNG and MKS$ get the nearest single, the rest
+        ; the double itself.
         cpy     #<(TOKEN_CSNG*2)
         bcc     @keep
         cpy     #<(TOKEN_SGN*2)
-        bcs     @odd
+        bcs     @keep
+        phy
         jsr     FRCSNG
-        bra     @keep
-@odd:   jsr     FRCSNGI
-@keep:
+        ply
+@keep:  jsr     fp_val          ; (fp.s's size, for SQR to ATN and INT)
 .if DIALECT = 5
         lda     #$01            ; a function prints one overflow message
         sta     ovf_mode        ; at most, as GW-BASIC's dispatch has it;
@@ -1070,9 +1060,8 @@ unary_self:             ; A: the character after the name, kept; the
 FRM_STACK1:
         ldx     MATHTBL,y       ; X: the precedence, which FRM_RECURSE's
                                 ; FRMEVL1 pushes
-        ; An integer: its 16 bits where a single's last two bytes go, not
-        ; rounded (FRM_STACK2 skips ROUND_FAC for it), and the sign byte
-        ; $20, which FRM_PERFORM2 takes for VT_INT (a number's sign byte
+        ; An integer: its 16 bits where a single's last two bytes go, and the
+        ; sign byte $20, which FRM_PERFORM2 takes for VT_INT (a number's sign byte
         ; has bit 5 clear, so it is never $20; nor is STEP's 0, 1, 2 or
         ; $FF). The two bytes under them are FAC+1 and FAC, which nothing
         ; reads.
@@ -1084,8 +1073,8 @@ FRM_STACK1:
 @num:
         ; A double's low bytes go first, under the sign and the single's
         ; bytes FRM_STACK2 and FRM_STACK3 push (FOR pushes only singles),
-        ; and the sign byte has bit 6 set for it: a single takes no more
-        ; room than in the S builds. FRM_PERFORM2 takes them back to ARG
+        ; and the sign byte has bit 6 set for it, so a single takes only
+        ; its own. FRM_PERFORM2 takes them back to ARG
         ; and ARGTYP.
         cmp     #VT_DBL
         bne     @sng
@@ -1124,16 +1113,12 @@ o3_stk2:                        ; Y: the sign byte; INDEX: the return - 1
         inc     INDEX+1
 LEB69:
         phy
-        cpy     #$20            ; an integer (FRM_STACK1): not rounded
-        beq     o3_stk3
 
 ; ----------------------------------------------------------------------------
 ; ENTER HERE FROM "FOR", WITH (INDEX) = STEP,
 ; TO PUSH INITIAL VALUE OF "FOR" VARIABLE
 ; ----------------------------------------------------------------------------
 FRM_STACK3:
-        jsr     ROUND_FAC
-o3_stk3:
         lda     FAC+3
         pha
         lda     FAC+2
@@ -1233,6 +1218,7 @@ MOD_OP:
         lda     DEST
         sta     FACSIGN
         stz     VALTYP          ; a single
+        jsr     fp_sng
         jmp     fp_saturate
 .else
         jmp     ERROR
@@ -1305,7 +1291,7 @@ o3_neg: pha
 ; 3.23's ISUB stops with Overflow for 0-(-32768), a slip in its -32768
 ; case; here it is 32768, as 0+32768 and -1*-32768 are there). / and ^
 ; always work on floats (GW-BASIC's INTDIV and EXPSTK): 7/2 is 3.5. A
-; double on either side makes both doubles (D builds), else an integer
+; double on either side makes both doubles, else an integer
 ; side is made a single.
 ; ----------------------------------------------------------------------------
 op_add:
@@ -1319,8 +1305,7 @@ op_add:
         adc     FAC_LAST-1
         bvc     op_int
 @flt:   jsr     op_flt
-        jcc     FADDT
-        jmp     dadd
+        jmp     FADDT
 op_sub:
         jsr     int_both
         bcs     @flt
@@ -1332,8 +1317,7 @@ op_sub:
         sbc     FAC_LAST-1
         bvc     op_int
 @flt:   jsr     op_flt
-        jcc     FSUBT
-        jmp     dsub
+        jmp     FSUBT
 op_int: jmp     GIVINT
 op_mul:
         jsr     int_both
@@ -1341,18 +1325,14 @@ op_mul:
         jsr     imul
         bcc     op_int
 @flt:   jsr     op_flt
-        jcc     FMULTT
-        jmp     dmul
+        jmp     FMULTT
 op_div:
         jsr     op_flt
-        jcc     FDIVT
-        jmp     ddiv
-; ^ as /: in doubles when either side is one,
-; FPWRT working in VALTYP's precision.
+        jmp     FDIVT
+; ^ as /: in doubles when either side is one.
 op_pwr:
         jsr     op_flt
-        lda     FAC             ; FLAG: Z from FAC for FPWRT's jeq EXP
-        jmp     FPWRT           ; (mathfn.s)
+        jmp     FPWRT
 
 ; ----------------------------------------------------------------------------
 ; PERFORM RELATIONAL OPERATIONS
@@ -1372,19 +1352,8 @@ RELOPS:
 @cmp:   tax
         bra     NUMCMP
 @flt:   jsr     op_flt
-        lda     ARGSIGN         ; ARG packed in place (C kept)
-        ora     #$7F
-        and     ARG+1
-        sta     ARG+1
-        lda     #<ARG
-        ldy     #>ARG
-        bcc     :+
-        jsr     dcmpm           ; either a double: compared as doubles
+        jsr     fp_cmp          ; FAC against ARG
         bra     @cmp
-:
-        jsr     FCOMP
-        tax
-        bra     NUMCMP
 
 ; ----------------------------------------------------------------------------
 ; STRING COMPARISON

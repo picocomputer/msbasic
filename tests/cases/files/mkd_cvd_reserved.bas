@@ -1,5 +1,5 @@
-REM MKD$ and CVD are a Syntax error in the S builds, which have no
-REM doubles, and never array elements; the D builds have them.
+REM MKD$ and CVD are functions, never
+REM array elements.
 PRINT MKD$(1)
 PRINT CVD("12345678")
 X$=MKD$(2):PRINT LEN(X$)

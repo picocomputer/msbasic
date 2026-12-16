@@ -117,7 +117,6 @@ GETADR:
         lda     VALTYP
         cmp     #VT_INT
         beq     @done           ; an integer: its 16 bits
-        jsr     FRCSNGI         ; a double: as its single rounded to odd
         lda     FACSIGN
         bmi     @int
         lda     FAC
@@ -125,7 +124,13 @@ GETADR:
         bne     @int            ; under 32768, or too big for FRCINT
         lda     #<NEG65536
         ldy     #>NEG65536
-        jsr     FADD
+        jsr     LOAD_ARG_FROM_YA
+        stz     ARG+5           ; (a double's, for one)
+        stz     ARG+6
+        stz     ARG+7
+        stz     ARG+8
+        jsr     fp_val
+        jsr     FADDT
 @int:   jsr     FRCINT
 @done:  lda     FAC_LAST-1
         ldy     FAC_LAST

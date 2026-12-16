@@ -938,7 +938,7 @@ in_assign:
         txa
         jsr     txt_set
         jsr     CHRGET                  ; read as the variable takes it
-        jsr     var_fin                 ; (3d2 is 300 in the D builds);
+        jsr     var_fin                 ; (3d2 is 300);
                                         ; FLAG: A and C as CHRGET left them
         jsr     txt_s2
         lda     VALTYP+1
@@ -1287,13 +1287,14 @@ float_pos:
         lda     fs_num+1
         sta     FAC+3
         lda     fs_num
-        sta     FACEXTENSION
+        sta     FAC+4           ; the guard byte
         stz     FACSIGN
-        stz     fp_sticky       ; all 32 bits are there: nothing below
+        stz     fp_stk          ; all 32 bits are there: nothing below
         lda     #$A0
         sta     FAC
-        jsr     NORMALIZE_FAC2
-        jmp     ROUND_FAC       ; to the nearest single
+        jsr     fp_sng
+        jsr     fp_norm
+        jmp     fp_rnd          ; to the nearest single
 
 ; pos_blocks — f_pos = f_pos / 128 (its top bit is dropped first, as
 ; it always was; LOC keeps only 16 bits of the result).
@@ -1744,9 +1745,7 @@ lset_dsc:
 ; ============================================================
 ; GET [#]n[,record] and PUT [#]n[,record] — read or write record n of
 ; a random file, from 1; with no record, the one after the last.
-; Records run to 16,777,215 in the S builds, as the GW-BASIC 3.2 manual
-; has them (the largest a single holds exactly), and to 4,294,967,295
-; in the D builds, as GW-BASIC 3.23 takes them as doubles;
+; Records run to 4,294,967,295, as GW-BASIC 3.23 takes them as doubles;
 ; others are "Bad record number". GET past the end of the file reads
 ; zeros where there is nothing, as GW-BASIC (and Altair BASIC) did,
 ; and EOF is true when the record does not lie wholly inside the file,
@@ -1909,9 +1908,8 @@ hop_os_error:
         jmp     os_error
 
 ; rec_get — rnd_rec = the record number in FAC, its fraction dropped, as
-; GW-BASIC 3.23 does (GET 1,2.9 is record 2; .9 is 0); 1 to 16,777,215
-; (the D builds: 4,294,967,295, from a double too), else "Bad record
-; number".
+; GW-BASIC 3.23 does (GET 1,2.9 is record 2; .9 is 0); 1 to
+; 4,294,967,295, else "Bad record number".
 rec_get:
         jsr     CDBLF                   ; a single as the same double
         lda     FACSIGN
@@ -1943,9 +1941,8 @@ rec_get:
 
 ; rec_offset — f_pos = (rnd_rec - 1) * file f_cur's record length,
 ; where the record starts. Where the OS can go is the OS's to say: the
-; seek refuses what it can't reach, through the one table. Only in the D
-; builds can the start be 2^32 or more, which no seek can be given:
-; "Bad record number". (In the S builds 16,777,214 * 255 is less.)
+; seek refuses what it can't reach, through the one table. A start of
+; 2^32 or more, which no seek can be given, is "Bad record number".
 rec_offset:
         lda     rnd_rec
         sec
@@ -2021,13 +2018,13 @@ MKS_FN:
         jsr     CHKNUM
         ldx     #<cv_num
         ldy     #>cv_num
-        jsr     STORE_FAC_AT_YX_ROUNDED
+        jsr     STORE_FAC_AT_YX
         lda     #4
         jsr     STRSPA
         ldy     #3
 ; mk_copy — cv_num's first Y+1 bytes, reversed, into the new string
 ; (FAC+1, a 64 KB address: string.s wr64), which is then the result.
-; double.s's MKD$ too.
+; fp.s's MKD$ too.
 mk_copy:
         sty     cv_k
         ldy     #0
@@ -2064,7 +2061,7 @@ CVS_FN:
         jsr     cv_copy
         jmp     LOAD_FAC_FROM_YA
 ; cv_copy — the string's (INDEX) first Y+1 bytes, reversed, into cv_num;
-; (Y,A) = cv_num. CVS and double.s's CVD.
+; (Y,A) = cv_num. CVS and fp.s's CVD.
 cv_copy:
         ldx     #0
 :       jsr     idx_rd                  ; (string.s: it may cross a page)

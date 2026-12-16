@@ -41,8 +41,7 @@ RND_FN:
         beq     @value                  ; RND(0): the last number again
         bit     FACSIGN
         bpl     @next
-        jsr     ROUND_FAC               ; the single X's mantissa
-        lda     FAC+3
+        lda     FAC+3                   ; the single X's mantissa
         sta     RNDSEED
         lda     FAC+2
         sta     RNDSEED+1
@@ -55,11 +54,12 @@ RND_FN:
         sta     FAC+2
         lda     RNDSEED
         sta     FAC+3
-        stz     FACEXTENSION
+        stz     FAC+4
         stz     FACSIGN
         lda     #$80
         sta     FAC
-        jmp     NORMALIZE_FAC2
+        jsr     fp_sng
+        jmp     fp_norm
 
 ; ----------------------------------------------------------------------------
 ; "RANDOMIZE" STATEMENT, as GW-BASIC 3.23:
@@ -69,7 +69,7 @@ RND_FN:
 ;                 itself; a single (5!, 1.0, A, 2.5*2) gives N from its
 ;                 bytes (m3 m2 m1 exp, sign in m1): low (m1 xor m3), high
 ;                 (exp xor m2); 0 is 0. A string is Illegal function
-;                 call. A double (5D) gives N from its first 4 bytes as
+;                 call. A double gives N from its first 4 bytes as
 ;                 a single's.
 ;   RANDOMIZE     prints "Random number seed (-32768 to 32767)" (dialect
 ;                 4: in upper case), with no
@@ -96,11 +96,8 @@ RANDOMIZE:
         ldy     FAC_LAST-1
         bra     @seed
 :
-        cmp     #VT_DBL         ; a double: N from its first 4 bytes as
-        beq     :+              ; they are, a single's bytes cut off, not
-        jsr     ROUND_FAC       ; rounded (GW-BASIC 3.23)
-:
-        stz     VALTYP
+        stz     VALTYP          ; a double: N from its first 4 bytes as they
+                                ; are, a single's, not rounded (GW-BASIC 3.23)
         lda     FAC
         tay                     ; 0: N is 0
         beq     @seed

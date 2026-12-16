@@ -164,7 +164,6 @@ PUTEMP:
         sta     2,x
         stx     FAC_LAST-1
         stz     FAC_LAST
-        stz     FACEXTENSION
         ldy     #$FF
         sty     VALTYP
         stx     LASTPT
@@ -1101,7 +1100,7 @@ L35C4:
         ldy     INDEX+1         ; address)
         jsr     txt_set
         jsr     CHRGOT
-        ldx     #FM_VAL|FM_DBL  ; a double in the D builds, unless it has
+        ldx     #FM_VAL|FM_DBL  ; a double, unless it has
         jsr     FIN             ; a "!" (GW-BASIC 3.23's VAL)
         jsr     val_back
         jsr     txt_s2          ; TXTPTR back

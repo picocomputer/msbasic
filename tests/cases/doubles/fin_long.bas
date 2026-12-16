@@ -1,5 +1,5 @@
 REM Long numbers: no error for any length. A digit past those FIN has
-REM room for (9 or 10, the D builds 19 or 20) still counts in the power of
+REM room for (19 or 20) still counts in the power of
 REM ten before the point and changes nothing after it, and leading zeros do
 REM not count. The last bit can be off. Each is printed as its packed bytes,
 REM the exponent first (from MKD$), or as PRINT shows it.

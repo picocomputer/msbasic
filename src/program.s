@@ -1334,16 +1334,13 @@ cn_room:
 ; in binary, in GW-BASIC's forms (GWMAIN.ASM 1292-1350): read by FIN as
 ; program text, so a space ends it; an integer 0 to 32767 with no ".",
 ; exponent or "!" (DIGCON+n, INT1CON, INTCON); &H and &O as HEXCON and
-; OCTCON; in the D builds a double as GW-BASIC 3.23 has one (more than 7
+; OCTCON; a double as GW-BASIC 3.23 has one (more than 7
 ; digits, a D exponent or a "#": DBLCON); anything else a single
 ; (SNGCON). Returns X past it and Y past what went in. Every number FIN
 ; reads goes in binary: LIST shows it with PRINT's digits. It stays as typed
 ; (crunch_typed) only when FIN can't read it (1E39 and &H10000 Overflow,
 ; &O8 Syntax error: FIN's error, through ERROR or OVERFLOW, comes back
-; here by crunch_unwind, with nothing printed and ERR as it was), and in
-; the S builds when a D follows it (1D3: no D exponents there, so it runs
-; as the Syntax error it is). In the S builds a double's "#" after it
-; keeps its digits too, in GW-BASIC's form (cn_dbl).
+; here by crunch_unwind, with nothing printed and ERR as it was).
 crunch_num:
         phy
         phx
@@ -1372,7 +1369,7 @@ crunch_num:
 @dec:   lda     FAC                     ; 32768 or more: a single
         cmp     #$90
         bcs     @sng
-        jsr     QINT
+        jsr     FITRND
         lda     FAC_LAST
         sta     cn_val
         ldx     FAC_LAST-1
@@ -1389,7 +1386,7 @@ crunch_num:
         bra     @emit
 @sng:   ldx     #<cn_val
         ldy     #>cn_val
-        jsr     STORE_FAC_AT_YX_ROUNDED
+        jsr     STORE_FAC_AT_YX
         ldx     #SNGCON
         bra     @emit
 @dbl:   ldx     #<cn_val
@@ -1433,8 +1430,8 @@ cn_fail:
         ply
 ; crunch_typed — the number at INBUF+X into KBUF at Y as typed, upper
 ; case, as FIN would read it: & then H and hex digits, or O and digits,
-; or digits; else digits and points, then E (or D in the D builds), a
-; sign and digits, or a "#" after the digits in the D builds. Returns X
+; or digits; else digits and points, then E or D, a
+; sign and digits, or a "#" after the digits. Returns X
 ; and Y past it.
 crunch_typed:
         lda     INBUF,x
@@ -1475,8 +1472,8 @@ crunch_typed:
 @exp:   jsr     dialect_upper
         cmp     #'#'
         beq     @cp
-        cmp     #'D'            ; dialect 5's S builds too: 1D3 stays
-        beq     @ecp            ; whole, the Syntax error it is,
+        cmp     #'D'
+        beq     @ecp
         cmp     #'E'
         bne     @rts
 @ecp:   jsr     @cp
@@ -1752,7 +1749,6 @@ stk_clean:
         stz     val_end+1
         stz     SUBFLG
         stz     input_fin_sp      ; no INPUT is parsing a reply now
-        stz     pw_sp             ; nor a power being worked out
 .if DIALECT = 5
         stz     ovf_mode          ; every overflow message prints again
 .endif

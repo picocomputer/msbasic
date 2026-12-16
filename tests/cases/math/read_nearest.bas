@@ -1,5 +1,5 @@
-REM Reading a number: its digits, 9 or 10 in the S builds and 19 or 20 in
-REM the D builds, then times or divided by a power of ten in floating
+REM Reading a number: its digits, the first 19 or 20,
+REM then times or divided by a power of ten in floating
 REM point. The last digit can be off: the bytes (MKS$'s) are the nearest
 REM single's or one step off. From half the smallest number up to it is the
 REM smallest, under half is 0, as for a result. A number for

@@ -1,5 +1,5 @@
-REM Doubles (the D builds): + - * / as doubles when a side is one, as
-REM GW-BASIC 3.23; the S builds have no # and no D exponent.
+REM Doubles: + - * / as doubles when a side is one, as
+REM GW-BASIC 3.23.
 PRINT 1#/3;2#/3;-1#/3;1#/7;22#/7
 PRINT .1#+.2#;.1#*3;1#/7*7;1D16-1;9999999999999999#
 PRINT 12345678.9#*98765432.1#;123456789#*10;1D10/3

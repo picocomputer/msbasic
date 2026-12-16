@@ -1,6 +1,6 @@
-REM In the D builds SQR,
+REM SQR,
 REM LOG, EXP, SIN, COS, TAN, ATN and ^ work in doubles on a double and
-REM give a double; a single still gets a single. The S builds have no #.
+REM give a double; a single still gets a single.
 PRINT SQR(2#);SQR(1D30);SQR(26569#);LOG(2#);LOG(10#);LOG(1#)
 PRINT EXP(1#);EXP(10#);EXP(0#);EXP(-1#)
 REM EXP from 2^-129 up to 2^-128 is 2^-128

@@ -70,8 +70,8 @@ DIM:
 ; is a Syntax error. Out: VARNAM at it (as above); var_end, var_key;
 ; VALTYP and VALTYP+1 as PTRGET leaves them; X = the type, 0 single, 1
 ; double, 2 integer, 3 string; TXTPTR past the name and any suffix,
-; then CHRGOT (A and the flags its). The type: the suffix (! $ %, and #
-; in the D builds), else the default the DEF table holds for the first
+; then CHRGOT (A and the flags its). The type: the suffix (! $ % #),
+; else the default the DEF table holds for the first
 ; letter (DEFINT, DEFSNG, DEFSTR, DEFDBL; the Altair 4.0 manual and
 ; GW-BASIC). The suffix is not part of the name: TOTAL and TOTAL% are
 ; two variables, one after DEFINT T. PTRGET and INPUT's first pass
@@ -207,7 +207,7 @@ nam_typed:
 
 ; By the type, X = 0 single, 1 double, 2 integer, 3 string: VALTYP+1,
 ; and the key's type bits less 3. sfx_map: the type of each suffix from
-; "!" to "%", $FF where there is none (the quote; "#" in the S builds).
+; "!" to "%", $FF where there is none (the quote).
 sfx_map:
         .byte   0, $FF, 1, 3, 2
 vt1_tab:        .byte   0, VN_DBL, $80, 0

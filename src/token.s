@@ -29,7 +29,6 @@
         keyword_rts "ON", ON, TOKEN_ON
         keyword_rts "LOAD", LOAD
         keyword_rts "SAVE", SAVE
-        ; DEFDBL is a Syntax error in the S builds, which have no doubles.
         keyword_rts "DEFINT", DEFINT
         keyword_rts "DEFSNG", DEFSNG
         keyword_rts "DEFSTR", DEFSTR
@@ -134,13 +133,10 @@
 
 ; Functions: $FF, then a token byte from $80. UNARY reads one argument
 ; in parentheses up to LEFT$, a string and a number from LEFT$ to MID$.
-; In the D builds UNARY gives a double argument as it is to INT up to
-; ATN, the nearest single to CSNG and MKS$, and to the rest from SGN
-; a single rounded to odd (FRCSNGI): keep the groups together. An
+; UNARY gives a double argument as it is to all but CSNG and MKS$, which
+; get the nearest single: keep the groups together. An
 ; integer argument is made a single for CDBL up to MKS$, and given as it
-; is to INT, ABS, FIX and the rest (eval.s, L2DF4). CDBL,
-; MKD$ and CVD are a Syntax error in the S builds, which have no
-; doubles, so a type-in that uses them stops. A string argument goes
+; is to INT, ABS, FIX and the rest (eval.s, L2DF4). A string argument goes
 ; only to FRE and POS, LEN to ASC and CVI to CVD, else Type mismatch
 ; before the function runs (L2DF4): keep those groups together.
         keyword_fn "INT", INT_FN, TOKEN_FN1

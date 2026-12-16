@@ -23,17 +23,15 @@
 ; the speed benchmark (/home/rumble/scratch/opt/speed) runs most, then
 ; what the most instructions name; the rest is in BUFFERS (the end of
 ; this file). In order of what it buys: the maths' work areas (FAC, ARG,
-; RESULT, DRES and the arithmetic's scratch); the interpreter's main
+; fp_r and the arithmetic's scratch); the interpreter's main
 ; loop (TXTPTR in CHRGET, CURLIN, SAVTXT, SAVSTK), variable lookup
 ; (VARNAM, VARPNT, VAREND, lowtr_pg, SUBFLG), FOR/NEXT and GOSUB (FORPNT,
 ; next_txt, for_first), the expression evaluator (LASTOP, CPRTYP,
 ; CPRMASK, ARGTYP); PRINT's and numout.s's busiest; then use count.
 ;
-; One layout for every build: the same variables
-; are here in 4S, 4D, 5S and 5D; one that only a build's own code has
-; (the D builds' DRES and o1_cur, the S builds' mul_top, dialect 5's
-; ovf_mode, next_txt and for_first) is only in that build. 5D's is
-; nearly full; the other builds have more bytes free. The last went to
+; One layout for both dialects; one that only a dialect's own code has
+; (dialect 5's ovf_mode, next_txt and for_first) is only in that one.
+; Dialect 5's is full. The last went to
 ; the paging's and the walks' busiest (the pins, PTRGET's var_end,
 ; the block moves' counts, dsc_walk's page, bp_dl, rg_k). Before
 ; adding a variable here, move a colder one out to BUFFERS (or share a
@@ -45,8 +43,8 @@
 ;   FRESPC, INPTR, FORPNT, FNCNAM/TOKBASE, DSCPTR, HIGHDS, HIGHTR, LOWTR,
 ;   FAC_LAST-1, ARG_LAST-1, STRNG1, STRNG2, fn_p, val_end, rb_ptr, TXTPTR.
 ; - anything whose address is passed in X as a one-byte pointer (0,x):
-;   LINNUM (misc1.s, tabcomp.s), INDEX, DEST, RESULT (eval.s iabs), FAC
-;   and ARG (float.s SHIFT_RIGHT, double.s dload), TEMPST (string.s).
+;   LINNUM (misc1.s, tabcomp.s), INDEX, DEST, RESULT (eval.s iabs),
+;   TEMPST (string.s).
 ; - the string temporaries TEMPST and FN's fn_sdsc: a descriptor's address
 ;   is kept as one byte with a high byte of 0 (TEMPPT, LASTPT, FAC_LAST-1
 ;   with FAC_LAST = 0, FORPNT+1 = 0 in misc2.s FN).
@@ -90,18 +88,22 @@ POSX:          .res 1
 TEMPPT:        .res 1
 LASTPT:        .res 2
 TEMPST:        .res 3*NUMTMP
+; fp_r, 16 bytes: a product's or a quotient's mantissa as it is worked out
+; (fparith.s). A single's uses the first 4 and a double's product all of
+; them, so its last 8 are INDEX, DEST, HIGHDS and HIGHTR, IN THIS ORDER:
+; none of them is live across a multiply, a divide or a maths function. INDEX is kept
+; by adding, comparing, rounding and the conversions.
+; RESULT is its first 4: eval.s's integer product and remainder, array.s's
+; subscript size.
+fp_r:
+RESULT:        .res 8
+RESULT_LAST  = RESULT + BYTES_FP-1
 ; INDEX, DEST: pointers ((INDEX),y everywhere) and 16-bit scratch; eval.s
 ; passes their addresses in X (iabs, the integer \ and *).
 INDEX:         .res 2
 DEST:          .res 2
-; RESULT: the S builds' FMULX and FDIVX product or quotient mantissa (3
-; bytes; the D builds use DRES), eval.s's integer product (4 bytes) and
-; remainder, array.s's subscript size.
-; SHIFT_RIGHT1 shifts RESULT..RESULT+2 as 1,x..3,x with X = RESULT-1, so
-; the byte before RESULT is the "exponent" slot of that call: never
-; written by it (SHIFT_RIGHT touches 1,x to 3,x only).
-RESULT:        .res BYTES_FP
-RESULT_LAST  = RESULT + BYTES_FP-1
+HIGHDS:        .res 2           ; mv_up's block move: destination top,
+HIGHTR:        .res 2           ; and source top (text.s)
 ; Memory map pointers, 64 KB addresses (the regions: region.s), IN THIS
 ; ORDER (rg_mv adds to their page bytes by index). VARPG:
 ; the simple variables' first page; VAREND: their end; STREND: the end of
@@ -133,15 +135,12 @@ TEMP3:         .res 2
 TOKBASE      = TEMP3
 lst_ta       = TEMP3
 DSCPTR:        .res 2
-ARGEXTENSION:  .res 1
 ; inbuf_off to EXPSGN: rg_room (region.s) may merge the string pages (gc.s
 ; sp_merge), which writes none of them: its callers hold HIGHDS, HIGHTR
 ; and LOWTR.
 ; inbuf_off: where chrout_buf (tabcomp.s) puts the next character in
 ; INBUF: a listed line, or PRINT USING's number.
 inbuf_off:     .res 1
-HIGHDS:        .res 2           ; mv_up's block move: destination top,
-HIGHTR:        .res 2           ; and source top (text.s)
 ; TEMP2: a union. TOKBASE_TOKEN: the tokenizer's list, $00 or $FF;
 ; LSTATE: LIST's state, tokens, DATA, string or remark (both program.s,
 ; never at once).
@@ -156,44 +155,38 @@ INDX:          .res 1
 LOWTR:
 LOWTRX:        .res 1
 EXPSGN:        .res 1
-; FAC to STRNG2, IN THIS ORDER:
-; - FAC: the exponent, then the mantissa, FAC+1 to FAC+3 (the D builds:
-;   to FAC+7 through FACLO). FACSIGN is exactly BYTES_VAL past FAC:
-;   double.s dload stores the sign at BYTES_DBL,x with X = FAC or ARG,
-;   and its @zero loop clears FAC..FAC+7 and then FACSIGN.
-; - ARG mirrors FAC (ARGSIGN BYTES_VAL past ARG), so FAC and ARG are one
-;   layout reached through X (FADD2, SHIFT_RIGHT, dload); COPY_ARG_TO_FAC
-;   copies ARG-1+X to FAC-1+X; mathfn.s copies ARG..ARGSIGN and
-;   FAC..FACSIGN as blocks (pw_x, g_sv).
-; - FACSIGN, SERLEN, SHIFTSIGNEXT sit between them: SERLEN is a union,
-;   FIN's sign ($FF minus) and the series' term count (mathfn.s).
-; - STRNG1 is a union: a string pointer (string.s) or SGNCPR (FAC's and
-;   ARG's signs XORed, bit 7) in its first byte and FACEXTENSION (FAC's
-;   rounding byte) in its second, during arithmetic. g_sv saves
-;   FACEXTENSION with FAC, as the byte after FACSIGN's copy.
-FAC:           .res BYTES_FP
-FAC_LAST     = FAC + BYTES_FP-1
-FACLO:         .res BYTES_DBL-BYTES_FP  ; a double's low mantissa bytes:
-                                        ; FAC+1 to FAC+7 is its mantissa
+; FACSIGN to ARG, IN THIS ORDER. FAC and ARG are the floating point
+; accumulator and the left operand, unpacked: the sign (bit 7), the exponent,
+; then the mantissa from its top byte, its top bit set: 3 bytes of a single's
+; and a guard byte, or 7 and a guard byte (fp.s). fp.s copies them whole from
+; the sign, and finds the one from the other by ARGSIGN-FACSIGN.
+; FAC also holds an integer (VT_INT), in FAC_LAST-1 (high) and FAC_LAST, and a
+; string's descriptor. FIN makes its number in all 8 bytes of the mantissa,
+; and clears INDX to SERLEN in one loop. SERLEN: FIN's sign ($FF minus).
 FACSIGN:       .res 1
+FAC:           .res 1+BYTES_DBL
+FAC_LAST     = FAC + BYTES_FP-1
+FACM         = FAC+1
 SERLEN:        .res 1
-SHIFTSIGNEXT:  .res 1
-ARG:           .res BYTES_FP
-ARG_LAST     = ARG + BYTES_FP-1
-ARGLO:         .res BYTES_DBL-BYTES_FP
 ARGSIGN:       .res 1
-STRNG1:        .res 2
-SGNCPR       = STRNG1
-FACEXTENSION = STRNG1+1
+ARG:           .res 1+BYTES_DBL
+ARG_LAST     = ARG + BYTES_FP-1
+ARGM         = ARG+1
+STRNG1:        .res 2           ; string pointers (string.s)
 STRNG2:        .res 2
-fp_sticky:     .res 1   ; not 0: bits fell off below FACEXTENSION in the
-                        ; arithmetic now under way (float.s, ROUND_FAC)
-
 ARGTYP:        .res 1   ; the left operand's VALTYP, with ARG (eval.s)
-DRES:          .res BYTES_DBL-1 ; a product or quotient's mantissa
-                                ; (double.s, both sizes)
-fp_l:          .res 1   ; the mantissa bytes of the arithmetic under way:
-                        ; 3 single, 7 double (double.s; every entry sets it)
+
+; The arithmetic's (fp.s, fparith.s). Nothing is live in them between calls
+; but the size, which every caller sets (fp_sng, fp_dbl, fp_val).
+fp_mode:       .res 1   ; bit 7: doubles
+fp_len:        .res 1   ; the mantissa's bytes and the guard byte, 4 or 8
+fp_stk:        .res 1   ; not 0: something was cut off below the guard byte
+fp_mb:         .res 1   ; the multiplier's bits left; a count
+fp_t:          .res 1
+fp_xb:         .res 1   ; a product's byte below the guard byte
+fp_eh:         .res 1   ; the exponent's high byte while it is worked out
+fp_p:          .res 2   ; the constants
+fp_cn:         .res 1   ; the series' terms left; a count
 
 ; The interpreter's busiest, moved in from plain RAM (batch G).
 VARPNT:        .res 2   ; PTRGET: the variable found or made (64 KB)
@@ -227,7 +220,6 @@ chrout_vec:    .res 2   ; CHROUT's target: chrout_fd; while a line is listed
                         ; chrout_buf for PRINT USING's number
 wr_len:        .res 1   ; strprt_m's string: its length (print.s)
 wr_n:          .res 1   ; wr_to's: the bytes written,
-wr_end:        .res 1   ; and where to stop
 in_at:         .res 1   ; INLIN's line, its place in INBUF (inline.s),
 in_nx:         .res 1   ; and the place after it
 
@@ -256,6 +248,10 @@ ovf_mode:      .res 1   ; overflow messages: 0 print every one; 1 print
 ; family at a time; their comments are where they were.
 ; ----------------------------------------------------------------------------
 
+; A union, 17 bytes: the maths functions' own (fp.s), which no conversion of a
+; number to or from text uses, and those conversions' (FIN, FOUT), which run no
+; maths function.
+fp_u:                           ; a series' X: the sign, exponent, mantissa
 ; FIN's (float.s)
 fin_type:       .res    1
 fin_dbl:        .res    1       ; VT_DBL: make a double
@@ -275,6 +271,13 @@ no_n:           .res    1       ; dfo_d's digits, less the 0s at the end
 dfo_k:          .res    1       ; the number is .ddd*10^dfo_k
 no_form:        .res    1       ; what num_text wrote (bit 7 E, bit 6 .)
 dfo_y:          .res    1       ; FOUTBUF's last
+                .res    2
+fp_w            = fp_u+10       ; 2: whole numbers shifted out
+fp_ik           = fp_w+2        ; 2: the whole numbers taken off (fp_split)
+fp_ex           = fp_ik+2       ; LOG2's exponent; X^Y's bits left
+fp_fl           = fp_ex+1       ; ATN's, X^Y's
+fp_sg           = fp_fl+1       ; the result's sign
+.assert fp_sg = dfo_y+2, error, "fp_u: the union's length"
 
 ; The paging's and the walks' busiest (from LOWBSS: ram.s's cold
 ; variables, gc.s's bp_dl), by use count. Set before they are read.
@@ -315,14 +318,6 @@ cr_name:        .res    1       ; bit 7: the cruncher is in a name (dialect
 for_first:      .res    1       ; bit 7 clear while NEXT runs as FOR's
                                 ; first pass (eval.s, flow1.s)
 .endif
-; double.s's
-dd_e:           .res    2
-dd_top:         .res    1
-; o1_cur: the size double.s's self-modifying arithmetic is patched for
-; now (o1_len). 0 at every start (each load of the dialect),
-; which is no size, so the first o1_len patches the code.
-o1_cur:         .res    1
-
 ; st_u: a union of statements' own scratch. Each group is used by one
 ; statement (or its own routines) while it runs and is dead when it
 ; ends; none of these statements runs inside another, and no function
@@ -730,8 +725,7 @@ fn_blk:         .res 1  ; and where the running call's first is (SP-1)
 val_byte:       .res 1  ; the byte VAL zeroed (val_end)
 OLDLIN:         .res 2  ; CONT's line and text
 OLDTEXT:        .res 2
-pw_sp:          .res 1  ; X^Y: the SP OVERFLOW unwinds to (pw_arm, an
-                        ; overflow part-way is not the answer); 0 = not armed
+wr_end:         .res 1  ; wr_to's (print.s): where to stop
 f_save:         .res 4  ; file.s: a file position kept
 rnd_cnt:        .res 1  ; GET/PUT: bytes moved so far (file.s)
 .segment "BUFFERS"
@@ -758,8 +752,8 @@ tm_base:        .res 2  ; when last read. Low byte first (events.s)
 auto_on:        .res 1  ; AUTO: 0 off, else the mark (typed.s)
 def_seg:        .res 1  ; DEF SEG: bit 7 set XRAM, 0 the 6502's memory
                         ; (misc2.s, poke.s)
-dd_n:           .res 1  ; double.s's
 buf_clr_end:
+fin_mode:       .res 1  ; FIN's mode (float.s)
 ; The name PTRGET (var.s) has read: VARNAM (zero page) points at it,
 ; laid out as an entry: its bucket at (VARNAM),2, its characters from
 ; (VARNAM),3. var_key: its type and length, as an entry keeps them;

@@ -70,7 +70,6 @@ COLD_START:
         lda #$03
         sta DSCLEN
 
-        stz SHIFTSIGNEXT
         stz LASTPT+1
         lda #$FF              ; no PRINT # under way (file.s)
         sta CURDVC

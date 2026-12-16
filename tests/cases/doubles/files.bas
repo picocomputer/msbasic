@@ -17,8 +17,8 @@ REM variable; MKD$ and CVD in a random file's record.
 150 CLOSE #2:KILL "R.DAT"
 RUN
 NEW
-REM Record numbers: 4,294,967,295 at most in the D builds (16,777,215
-REM in the S builds); a GET past the end, past 2 GB too, reads zeros.
+REM Record numbers: 4,294,967,295 at most;
+REM a GET past the end, past 2 GB too, reads zeros.
 10 ON ERROR GOTO 100
 20 OPEN "R.DAT" AS #1 LEN=1
 30 GET #1,16777216

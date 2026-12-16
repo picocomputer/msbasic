@@ -15,14 +15,7 @@ FRE:
         jsr     sp_merge
 L3188:
         jsr     fre_sum         ; float it unsigned
-o3_uflt:
-        sec                     ; positive
-o3_flt2:
-        stz     VALTYP
-        sta     FAC+1
-        sty     FAC+2
-        ldx     #$90
-        jmp     FLOAT2
+        jmp     o3_uflt         ; (float.s)
 ; POS(x): the column count, from 0 in dialect 4 (Altair BASIC 4.x:
 ; "Leftmost position =0"), from 1 in dialect 5 (GW-BASIC). It stops at 255.
 POS:
@@ -168,8 +161,7 @@ FNC:
 ; ----------------------------------------------------------------------------
 ; A CALL OF A USER FUNCTION (FRM_ELEMENT). The arguments are worked out
 ; first, each in the caller's place and made its parameter's type, and
-; put on the stack, FN_ENTRY bytes each (8; 12 in the D builds, for a
-; double): a link, the token of the parameter's name (var.s nam_where:
+; put on the stack, FN_ENTRY bytes each (12): a link, the token of the parameter's name (var.s nam_where:
 ; dialect 5's is its place in the DEF line, which stays put, as DEF runs
 ; only in a program; dialect 4's its two characters), its key (typed by
 ; the DEF table now, as GW-BASIC's call does), and its value, laid out
@@ -274,8 +266,7 @@ L31F3:
         bra     @pack
 @sng:   jsr     FRCSNG
         jsr     fn_pad
-@pack:
-        jsr     ROUND_FAC       ; single: packed, as in a variable
+@pack:                          ; single: packed, as in a variable
         lda     FAC+3
         pha
         lda     FAC+2

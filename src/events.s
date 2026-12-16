@@ -195,7 +195,8 @@ ON_TIMER:
         beq     @fc
         lda     #<tm_1000
         ldy     #>tm_1000
-        jsr     LOAD_ARG_FROM_YA ; (Z from FAC, for FMULTT)
+        jsr     LOAD_ARG_FROM_YA
+        jsr     fp_sng
         jsr     FMULTT          ; n * 1000, under 2^27
         lda     FAC
         cmp     #$80

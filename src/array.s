@@ -44,16 +44,12 @@ MAKINT:
 ; the same: RNDINT's error with the dialect's conversion.
 ; RNDINT: the rounding conversion in both dialects; MKI$ uses it, as file
 ; I/O is one implementation in both (GW-BASIC 3.23).
-; In the D builds a double in FAC (VALTYP VT_DBL) is first made a single
-; rounded to odd (FRCSNGI), which gives the same whole number as the
-; double itself: 2.4999999999# is 2, not the single 2.5's 3.
+; A double is converted itself: 2.4999999999# is 2, not the single 2.5's 3.
 ; MKINT: the same, then "Illegal function call" if negative.
 ; FITINT, FITRND: the conversion without the error: C=1 when out of range
-; (FAC is then lost), else C=0. Keyboard INPUT uses it to ask again.
+; , else C=0. Keyboard INPUT uses it to ask again.
 ; An integer (VT_INT) is taken as it is, its 16 bits where these leave
-; them; VALTYP is not changed. FLAG: so VALTYP must describe FAC; after
-; the S builds' FIN (which leaves VALTYP alone) the callers clear it
-; (inp_check in input.s, RANDOMIZE in rnd.s).
+; them, and VALTYP kept; a number's VALTYP is 0 after.
 ; ----------------------------------------------------------------------------
 MKINT:
         jsr     CHKNUM
@@ -66,24 +62,6 @@ AYINT           := FRCINT
 FRCINT:
         jsr     FITINT
         bra     fit_err         ; C=1: out of range
-FITINT:
-        lda     VALTYP
-        cmp     #VT_INT
-        beq     fit_int
-        jsr     FRCSNGI         ; a double: as its single rounded to odd
-        lda     FAC
-        cmp     #$90
-        bcc     @fit            ; under 32768 in size
-        lda     #<NEG32768
-        ldy     #>NEG32768
-        jsr     FCOMP
-        tay                     ; only -32768 itself
-        beq     @fit
-        sec
-        rts
-@fit:   jsr     QINT
-        clc
-        rts
 .else
 FRCINT          := RNDINT
 FITINT          := FITRND
@@ -92,60 +70,45 @@ FITINT          := FITRND
 RNDINT:
         jsr     FITRND
 fit_err:                        ; FITINT's or FITRND's C: 1 out of range
-        bcc     :+
+        bcc     fit_rts
         jmp     o3_iovf         ; eval.s: Overflow
-:       rts
+.if DIALECT = 4
+FITINT:
+        clc                     ; downwards
+        .byte   $24             ; BIT zp: skip the sec
+.endif
 FITRND:
+        sec                     ; rounded
+        php
         lda     VALTYP
         cmp     #VT_INT
-        beq     fit_int
-        jsr     FRCSNGI         ; a double: as its single rounded to odd
-        lda     FAC
-        cmp     #$80
-        bcs     @half           ; 0.5 or more in size
-        stz     FAC_LAST-1
-        stz     FAC_LAST
-        clc
-        rts
-@half:  cmp     #$91
-        bcs     @ovf            ; 65536 or more
-        lda     #$98            ; shift the mantissa right until only
-        sec                     ; the whole part is left; the last bit
-        sbc     FAC             ; out is the half, added back
-        tax
-:       lsr     FAC+1
-        ror     FAC+2
-        ror     FAC+3
-        dex
-        bne     :-
-        lda     FAC+3
-        adc     #0
-        sta     FAC+3
-        lda     FAC+2
-        adc     #0
-        sta     FAC+2
-        bcs     @ovf
+        beq     @int
+        plp
+        jsr     fp_whole        ; (fp.s) fp_w: its size
+        bcs     fit_rts
+        stz     VALTYP
+        lda     fp_w+1
+        ldy     fp_w
         bit     FACSIGN
         bmi     @neg
         tax                     ; 32767 at most
         bmi     @ovf
-        rts                     ; (C=0)
+        bra     @set
 @neg:   cmp     #$80            ; 32768 at most
         bcc     :+
         bne     @ovf
-        lda     FAC+3
+        cpy     #0
         bne     @ovf
-:       lda     FAC+2
-        ldy     FAC+3
-        jsr     o3_neg
-        sta     FAC+2
-        sty     FAC+3
+:       jsr     o3_neg
+@set:   sta     FAC_LAST-1
+        sty     FAC_LAST
+        clc
+        rts
+@int:   plp
         clc
         rts
 @ovf:   sec
-        rts
-fit_int:
-        clc
+fit_rts:
         rts
 
 ; ----------------------------------------------------------------------------
@@ -524,18 +487,18 @@ RTS9:
 
 ; ----------------------------------------------------------------------------
 ; FLOAT THE SIGNED INTEGER IN A,Y
-; o3_uflt (misc2.s): the same for 0 to 65535 (FRE, ERL, a line number,
+; o3_uflt (float.s): the same for 0 to 65535 (FRE, ERL, a line number,
 ; 32768).
 ; Both make VALTYP a single (0); X is lost. (GIVAYF is here, not in
 ; misc2.s with the rest, for speed: where it sits moves the code around
 ; it, and so which busy branches cross a page; see msbasic.s.)
 ; ----------------------------------------------------------------------------
 GIVAYF:
-        pha
-        eor     #$FF            ; C = positive, as FLOAT1 works it out
-        asl     a
-        pla
-        jmp     o3_flt2
+        sta     FACSIGN
+        tax                     ; (N)
+        bpl     :+
+        jsr     o3_neg
+:       jmp     o3_flt2         ; (float.s)
 
 ; ----------------------------------------------------------------------------
 ; MULTIPLY (STRNG2) BY ((LOWTR),Y)

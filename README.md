@@ -23,13 +23,13 @@ basic [-d<label>] [<filename>]
 
 | Flag         | Effect                                                    |
 | ------------ | --------------------------------------------------------- |
-| `-d<label>`  | Start in dialect `<label>`: `5S` (default), `5D`, `4S`, `4D` |
+| `-d<label>`  | Start in dialect `<label>`: `5` (default) or `4`              |
 | `<name>`     | Auto-`LOAD` the file, then `RUN` it                       |
 
 ## Dialects
 
-The ROM holds four builds of BASIC, each a named asset
-`dialect-<label>`. Dialect 4 reads typed letters as upper case;
+The ROM holds two dialects of BASIC, 4 and 5, each a named asset
+`dialect-<label>`. Both have singles and doubles. Dialect 4 reads typed letters as upper case;
 dialect 5 takes them as typed.
 
 - `NEW DIALECT <label>`, typed at the prompt, clears the program and
@@ -42,7 +42,7 @@ dialect 5 takes them as typed.
 - When reading, the dialect line works like a shebang: only the very
   first line of the file may be one, and it is any line that starts with
   `REM` and ends with `DIALECT <label>`, in either case, whatever stands
-  between (`rem dialect 4s`, `REM I am a teapot dialect 4S`). The label is
+  between (`rem dialect 4`, `REM I am a teapot dialect 4`). The label is
   the one word after the last `DIALECT` that is a whole word; spaces and
   tabs both separate words. Any other line without a number,
   a blank line before the dialect line included, is "Direct statement in
@@ -130,15 +130,11 @@ GW-BASIC's `CLEAR [n][,[m][,k]]` and the older BASICs' `CLEAR n` set
 (string space, memory top, stack) do not exist here, so any argument is
 a Syntax error, and a program that gives one must be changed (`CLEAR
 3000` to `CLEAR`). `E` or `e` is an
-exponent wherever a number is read. The builds without doubles (4S, 5S)
-read a `D` exponent nowhere: `VAL("2d2")` is 2, and `2d2` is not a
-number in `DATA`, `INPUT` or `INPUT #`; `DEFDBL`, `#`, `CDBL`, `MKD$`
-and `CVD` are a Syntax error there. The D builds (4D, 5D) have doubles
-(see Doubles) and take `D` or `d` as an exponent everywhere, as a
-double (`VAL("2d2")` is 200). A `%` or `!` after a number with no
+exponent wherever a number is read, and so is `D` or `d`, as a double
+(see Doubles; `VAL("2d2")` is 200). A `%` or `!` after a number with no
 exponent is stepped over and changes nothing but making a `!` number a
 single, as GW-BASIC does: `12%` is 12, `12.5%` is the single 12.5, and
-`40000%` is 40000, not an Overflow; in the D builds a `#` there makes it
+`40000%` is 40000, not an Overflow; a `#` there makes it
 a double. After an exponent it ends the number: `1E2%` is 100 and then
 a Syntax error in the program and in `DATA`, where `VAL` and `INPUT #`
 read 100.
@@ -161,17 +157,16 @@ it back to 0.
 
 Numbers in a program line are kept in binary from the moment the line
 goes in (typed or loaded), in GW-BASIC's forms: integers 0 to 32767,
-`&H` and `&O` constants (16 bits), singles, and in the D builds doubles,
+`&H` and `&O` constants (16 bits), singles and doubles,
 so a program runs without reading its digits again. `LIST` and `SAVE`
 show them in GW-BASIC's tidy form, in the base they were typed in:
 `&h0ff` lists as `&HFF`, `&17` as `&O17`, `1.50` as `1.5`, `007` as `7`,
 `12%` as `12`. A single or a double lists with the digits `PRINT` shows,
 7 for a single and 16 for a double, laid out as `PRINT` lays them out:
-`3.141593` lists as `3.141593`, `3.1415926` (in the S builds a single)
-as `3.141593` too, and in the D builds `1.234567890123456789` as
-`1.234567890123457#`. The last digit of a number is not always accurate,
+`3.141593` lists as `3.141593`, `3.1415926`, a double, as `3.1415926#`,
+and `1.234567890123456789` as `1.234567890123457#`. The last digit of a number is not always accurate,
 so now and then `LIST`, or `SAVE` then `LOAD`, changes it by one: `9E9`
-lists as `8.999999E+09`, as `PRINT` shows it. A single over 1.7014115E38
+lists as `8.999999E+09`, as `PRINT` shows it. A single (`1.7014116E38!`) over 1.7014115E38
 lists as 1.701412E+38, which is an "Overflow" when it is read again. A
 single that looks like a whole number gets a `!` so it reads back as a
 single: `1E2` lists as `100!`, `32768` as `32768!`, `1.0` as `1!`. A
@@ -181,13 +176,7 @@ would pass 254 characters is refused (see Line length). A number that
 can't be kept in binary stays as it was typed and lists as typed. That
 is a number the number reader would refuse (`1E39` and `&H10000`,
 "Overflow"; `&O8`, "Syntax error"), which gives its error when the line
-runs, as reading it does anywhere; and in the S builds one with a `D`
-after it (`1D3`, see above), or a `#` where GW-BASIC takes it as a
-double's (no exponent and no `!` or `%` before it). That one keeps its
-digits but lists in GW-BASIC's form for the double: no leading zeros, no
-zeros ending the fraction and no point at the end, so `12345678#` and
-`1000000#` list as typed, `0.50#` as `.5#` and `1.#` as `1#`, as
-GW-BASIC lists them; the line is a "Syntax error" when it runs. After an
+runs, as reading it does anywhere. After an
 exponent a `#` is not part of the number, so `1E6#` lists as
 `1000000!#`, as in GW-BASIC. `DATA`'s items, strings and remarks are
 kept as typed; dialect 5 keeps the case of `DATA`'s items too, as
@@ -263,10 +252,9 @@ as singles instead, so `32767+1` is 32768 and `300*300` is 90000, and
 stops `0-(-32768)` with "Overflow"; here it is 32768 as well). `/` and
 `^` always work on floats (`7/2` is 3.5). An integer with a single is
 worked out as singles, and with a double as doubles, the integer being
-exactly the same number; so in the D builds `A#=32767*32767` is
+exactly the same number; so `A#=32767*32767` is
 1073676288, the single nearest the product, and `A#=7%/3` is a single's
-2.333333253860474. `FRE`, `ERL` and `LOF` give singles (`VAL` a single,
-in the D builds a double). An integer `FOR` variable counts in integers:
+2.333333253860474. `FRE`, `ERL` and `LOF` give singles (`VAL` a double). An integer `FOR` variable counts in integers:
 its limit and step are made integers at `FOR` (see Numbers to integers),
 and a step that would take it past 32767 or -32768 is "Overflow" in the
 `NEXT`'s line, the variable keeping its value.
@@ -279,62 +267,41 @@ halfway between two singles the even one, as IEEE 754 has it (so
 close to zero for a single is 0, with no message or error. One over
 half the smallest number is the smallest, that being the nearest
 (`2.938736E-39*.99999994` is 2.938736E-39; `2.938736E-39/2` is 0), and
-the same for doubles and `+` and `-`. `X^Y` with a whole `Y` of -32767 to
-32767 is worked out by multiplying. In the S builds that is done with
-48 bits all the way, and a negative `Y` gives `1/X^-Y` from those 48
-bits, rounded once: a power that is a single comes out exactly (`N^2` is
-`N*N`, `2^23` is 8388608, `10^10` is 1E+10, `2^-127` is 5.877472E-39
-and `2^-128` 2.938736E-39) and any other as the nearest single but for
-a near tie, so every `10^N` is the single `1EN` (`10^16` is 1E+16;
-`10^28`, like `1E28`, prints as 9.999999E+27, that being the single
-nearest it). In the D builds a whole `Y` multiplies only while every
-product is exact, and a single `X^Y` is worked out in doubles and
-rounded once, with the same results. Other powers, and in the D builds
-whole ones whose products are not exact, are `EXP(LOG(X)*Y)` worked out
-with 8 bits more all the way, to within about two steps in the last bit
-for a single (`1.0001^10000` is 2.718597) and about one and a half for
-a double (its `LOG` is good to 2^-66 there, so its error is not
-multiplied up).
-A negative `X` with a `Y`
-that is not whole, or of 2^24 or more (a double's 2^56), is "Illegal
-function call". As for any arithmetic, a result too close to zero is 0
+the same for doubles and `+` and `-`.
+
+A single is worked out as a single and a double as a double, so singles
+are the fast ones, four to five times as fast in the functions, and
+doubles the accurate ones. A single's mantissa is 24 bits and a double's
+56, so epsilon, the step from 1 to the next number, is 2^-23 and 2^-55.
+The format is Microsoft's, not IEEE 754's: a double has 3 bits more than
+IEEE's and a shorter range, the same as a single's, and there are no
+infinities, NaNs or denormals.
+
+`SQR` gives the nearest number, as `+ - * /` do. The other functions work
+with 8 bits more and round once at the end, to within about .5 to .8 of an
+epsilon of the true value. A perfect square gives its root exactly
+(`SQR(26569)` is 163), `LOG(1)` is 0 and `EXP(0)` is 1. `SIN`, `COS` and
+`TAN` are right to about one epsilon of 1 for a single up to about 1000;
+past that they lose about 8 bits each time `X` grows 256 times (`SIN(1E5)`
+is 3.576004E-02, where the true value is .0357488), and a single from about
+3.4E9 up, or a double from about 1.4D19 up, has nothing of the circle left, so
+`SIN` is 0 and `COS` 1. `EXP` goes down to the smallest number
+(`EXP(-88.5)` is 3.672302E-39; from about `EXP(-88.72)` to `EXP(-89.41)`
+the result is the smallest, 2.938736E-39, as for any result).
+
+`X^Y` with a whole `Y` from -63 to 63 is worked out by multiplying, so a
+power that is a number exactly comes out exactly (`N^2` is `N*N`, `2^-127`
+is 5.877472E-39, `10^10` is 1E+10; `10^28` prints as 9.999999E+27, that
+being the single nearest it). Any other is 2^(Y*LOG2(X)), good to about an
+epsilon (`1.0001^10000` is 2.718597). A negative `X` with a `Y` that is not
+whole is "Illegal function call"; a whole `Y` too big to be odd is even
+(`(-1)^1E10` is 1). As for any arithmetic, a result too close to zero is 0
 (`2^-200`, `10^-39`, where GW-BASIC 3.23 says "Overflow") and one too
 big is "Overflow" (`.7375644^-287`, about 8.7381E+37, fits).
 
-`SQR`, `LOG` and `EXP` give the true value to within about one step in
-the last bit, singles and doubles alike, which is better than GW-BASIC.
-In the S builds `SQR` uses Newton's method, `y=(y+X/y)/2` from a first
-guess within a factor of `SQR(2)`, 4 rounds: within about half a step;
-in the D builds it works the root out bit by bit and gives the nearest,
-singles and doubles. Either way a perfect square gives its root exactly
-(`SQR(26569)` is 163). `LOG` works out `(m-1)/(m+1)` directly, so nothing is lost near 1
-(`LOG(1.001)` is 9.99547E-04, and `LOG(1)` is exactly 0), and `EXP`
-takes the whole multiples of LN 2 off exactly, so its error does not
-grow with `X`, down to the smallest number (`EXP(-88.5)` is
-3.672302E-39; from about `EXP(-88.72)` to `EXP(-89.41)` the result lies
-between half the smallest number and it, so it is the smallest,
-2.938736E-39, as for any result); both use a split LN 2, and `EXP` a split LOG2(E). Both
-work unrounded and round once at the end, doubles too. `EXP` uses GW-BASIC's coefficients
-(Hart 1302) for singles and `ATN` GW-BASIC's method (a `SQR(3)` step
-above `TAN(PI/12)`, then Hart 4940). `SIN`, `COS` and `TAN`
-reduce their argument with 96 bits of 1/(2*PI), so `SIN(1E5)` is the
-sine of 100000 itself and `COS` of the single nearest PI/2 is about
--4.37E-08, not 0. In the S builds a single then works a short series
-out at single size, with 8 bits more on the way, and rounds once (`TAN`
-has a series of its own, and past 45 degrees one divide): `SIN` and
-`COS` are within one step in the last bit and `TAN` within about one
-and a quarter (`SIN(2)` is .9092974), every single below 2^56 (about
-7.2E16), which is better than GW-BASIC (`SIN(1E10)` is -.487506, where
-GW-BASIC 3.23 gives -.487508). In the D builds a single is worked out
-as a double and rounded once, so it is the nearest single but for a
-near tie. A double works its series out in doubles, to within about
-two steps (`TAN` is the worst, at about 1.8; `SIN` about 1.4, `COS` and
-`ATN` about one). From 2^56 up a single keeps no fraction of a
-circle, so `SIN` is 0, `COS` 1 and `TAN` 0.
-
 A number read anywhere (a program line, `DATA`, `VAL`, `INPUT`, `INPUT
 #`) is worked out in floating point, as the BASICs of the 1970s did: its
-digits, the first 9 or 10 of them (19 or 20 in the D builds), make a
+digits, the first 19 or 20 of them, make a
 whole number, which is then multiplied or divided by a power of ten. The
 last bit can be one off, mostly with an exponent past 10 or many digits;
 an ordinary number, such as `.1` or `3.14159`, comes out the nearest
@@ -516,7 +483,7 @@ a name, as every keyword is.
 
 ### Doubles
 
-The D builds (4D, 5D) add GW-BASIC's double precision: 8-byte numbers
+Both dialects have GW-BASIC's double precision: 8-byte numbers
 with the single's exponent range (about 2.9D-39 to 1.7D+38) and 16
 digits. A double is a variable with `#` (`A#`) or a letter of `DEFDBL`,
 a constant of more than 7 digits, with a `D` exponent or a `#` after it
@@ -529,9 +496,8 @@ with a double is exactly the same number (`.1!+0#` is
 .1000000014901161). `^` works in doubles when either side is one, and
 `SQR`, `LOG`, `EXP`, `SIN`, `COS`, `TAN` and `ATN` work in doubles on a
 double and give a double, as GW-BASIC's do with its `/D` switch, by the
-same methods as for singles (a single still gets a single): `SIN`, `COS` and `TAN` reduce a double with 192 bits
-of 1/(2*PI), so `SIN(1D5)` is right to the last digit, and a double
-stays right up to the largest. `INT`, `FIX`
+same methods as for singles (a single still gets a single; see Language for
+how close they are). `INT`, `FIX`
 and `ABS` keep a double, `CSNG` makes the nearest
 single, and anything that wants a whole number (`CINT`, a subscript,
 `AND`, `MOD`, `CHR$`, an integer variable, ...) takes the double's own
@@ -680,8 +646,7 @@ keyboard, with no echo and no line editing, waiting for each:
 `A$=INPUT$(1)` is "press any key". Ctrl-C while it waits is a Break,
 and `CONT` asks again; the keys read before it are lost, as in
 GW-BASIC. As in GW-BASIC, INPUT$ is the `INPUT` keyword and a `$`.
-`MKD$` and `CVD` are a Syntax error in the S builds, which have no
-doubles. `EOF` on a device is
+`EOF` on a device is
 true when nothing is waiting, and `EOF(0)` is 0. `LOC` works as in
 GW-BASIC: an integer (past 32767 it wraps to negative numbers) counting
 128-byte blocks since the open. Opening for input reads the first
@@ -721,11 +686,9 @@ its record length (default 128, 1 to 255): a 256-byte page of the
 working memory, taken when it opens and given back when it closes, so
 `FRE(0)` drops by 256 while it is open. `FIELD` points string variables into the buffer, `LSET` and
 `RSET` fill them in place, and `GET` and `PUT` move a record between the
-buffer and the file. Records are numbered from 1 to 16,777,215 in the
-S builds and to 4,294,967,295 in the D builds, as GW-BASIC 3.23 takes
+buffer and the file. Records are numbered from 1 to 4,294,967,295, as GW-BASIC 3.23 takes
 them. Where the file can reach is the OS's to say: a `PUT` that starts
-past 2 GB is refused by the OS's seek, through the one table (in the D
-builds a record that would start at 4 GB or more, which no seek can be
+past 2 GB is refused by the OS's seek, through the one table (a record that would start at 4 GB or more, which no seek can be
 given, is "Bad record number"); a
 record number's fraction is dropped, as GW-BASIC does (`GET 1,.9` is
 "Bad record number"). `GET` or `PUT` with a file number that is not an
