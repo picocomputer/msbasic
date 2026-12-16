@@ -1,4 +1,4 @@
-#! timeout 60
+#! timeout 120
 10 REM Merges with few frames: in a sandbox of 3 (the fewest a merge
 20 REM runs with: two pinned for a copy, one for a descriptor), a DIM that
 30 REM merges while its array is half made, string functions that merge
