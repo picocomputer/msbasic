@@ -465,15 +465,12 @@ for_lin         = for_end+2         ; the line the look is in, 2
 for_depth       = for_lin+2         ; the FORs it has open
 for_typ         = for_depth+1       ; bit 7: FOR's or NEXT's variable is
                                     ; an integer (flow1.s for_lim, eval.s)
-; FILES, KILL, NAME, CHDIR, MKDIR, RMDIR and OPEN's name (file.s). IN
-; THIS ORDER: fs_len, fs_ptr and fs_len2, fs_ptr2, 3 bytes each (fs_swap
-; swaps them as fs_len,x and fs_len2,x).
+; FILES, KILL, NAME, CHDIR, MKDIR, RMDIR and OPEN's name (file.s). 
 fs_desc         = for_typ+1         ; a name's string descriptor, 2
 fs_len          = fs_desc+2         ; a name: its length and text (2)
 fs_ptr          = fs_len+1
-fs_len2         = fs_ptr+2          ; NAME's new name, the same
-fs_ptr2         = fs_len2+1
-fs_nlen         = fs_ptr2+2         ; the entry's name length
+fs_len2         = fs_ptr+2          ; NAME's new name's length
+fs_nlen         = fs_len2+1         ; the entry's name length
 fs_attr         = fs_nlen+1         ; the entry's attributes
 fs_found        = fs_attr+1         ; not 0: an entry matched
 fs_spec         = fs_found+1        ; bit 7: there is a spec
@@ -486,8 +483,7 @@ fs_w            = fs_ylen+1
 fs_ok           = fs_w+1
 fs_neg          = fs_ok+1
 fs_nm           = fs_neg+1          ; a name's most characters
-fs_lp           = fs_nm+1
-fs_cnt          = fs_lp+1
+fs_cnt          = fs_nm+1
 fs_star         = fs_cnt+1          ; fs_match's
 fs_starn        = fs_star+1
 fs_ch           = fs_starn+1

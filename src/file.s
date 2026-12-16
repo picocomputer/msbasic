@@ -2133,17 +2133,6 @@ fs_eval_end:
         jsr     fs_eval
         jmp     CHKEND
 
-; fs_peek — Y = the length of fs_desc's string, STRNG2 = its text (a 64
-; KB address); Z set when it is empty.
-fs_peek:
-        lda     fs_desc
-        ldy     fs_desc+1
-        jsr     dsc_get                 ; (string.s)
-        stx     STRNG2
-        sty     STRNG2+1
-        tay
-        rts
-
 ; fs_borrow — a frame borrowed from the cache into fs_fr+X. X kept; A
 ; = the frame, Y changed.
 fs_borrow:
@@ -2191,12 +2180,15 @@ fs_drop:
 
 ; fs_push — push fs_len bytes at fs_ptr for an OS call, last first.
 fs_push:
-        lda     fs_ptr
+        jsr     fs_idx
+        lda     fs_len
+        jmp     ria_push_name
+; fs_idx — INDEX = fs_ptr. A changed.
+fs_idx: lda     fs_ptr
         sta     INDEX
         lda     fs_ptr+1
         sta     INDEX+1
-        lda     fs_len
-        jmp     ria_push_name
+        rts
 
 ; fs_call — make OS call A with the name at fs_ptr on the XSTACK. C=1
 ; when it failed.
@@ -2213,7 +2205,7 @@ fs_op:  jsr     o6_call                 ; extra.s
 fs_stat:
         lda     #RIA_OP_STAT
         jsr     fs_call
-        bcs     :++
+        bcs     fs_oserr
         ldx     #12                     ; fsize, fdate, ftime, crdate,
 :       lda     RIA_XSTACK              ; crtime: 12 bytes, then fattrib
         dex
@@ -2239,7 +2231,8 @@ NAME:
         jsr     fs_borrow               ; may come once the old is pushed
         jsr     fs_copy
         jsr     fs_drop                 ; (copied: its temporary is freed)
-        jsr     fs_swap
+        lda     fs_len
+        sta     fs_len2
         pla
         sta     fs_desc+1
         pla
@@ -2256,23 +2249,7 @@ NAME:
         php
         jsr     fs_give
         plp
-        bcc     :++
-:
-        jmp     os_error
-:
-        jmp     fs_drop                 ; the old name's temporary
-
-; fs_swap — swap the old and new names (C kept).
-fs_swap:
-        ldx     #2
-:       lda     fs_len,x
-        ldy     fs_len2,x
-        sta     fs_len2,x
-        tya
-        sta     fs_len,x
-        dex
-        bpl     :-
-        rts
+        bra     fs_cd_end               ; (and the old name's temporary)
 
 ; ------------------------------------------------------------
 ; CHDIR path$, MKDIR path$ — the OS calls, nothing more: an OS error
@@ -2280,15 +2257,17 @@ fs_swap:
 ; ------------------------------------------------------------
 CHDIR:
         lda     #RIA_OP_CHDIR
-        bra     :+
-MKDIR:
+        .byte   $2C                     ; BIT abs: skips the LDA (it reads
+MKDIR:                                  ; $28A9, RAM)
         lda     #RIA_OP_MKDIR
-:       pha
+        pha
         jsr     fs_eval_end
         jsr     fs_take
         pla
         bra     fs_call_drop
 
+fs_oserr:
+        jmp     os_error
 fs_pathnf:
         ldx     #ERR_PATHNF
         jmp     ERROR
@@ -2315,19 +2294,19 @@ RMDIR:
 ; ------------------------------------------------------------
 KILL:
         jsr     fs_eval_end
-        jsr     fs_peek                 ; the temporary stays for now
+        jsr     fs_take                 ; the temporary stays for now
+        jsr     fs_idx
+        ldy     fs_len
         beq     @one
-        ldx     #STRNG2
 :       dey                             ; a pattern?
-        jsr     rd64                    ; (string.s)
+        jsr     idx_rd                  ; (string.s)
         cmp     #'*'
         beq     kill_pat
         cmp     #'?'
         beq     kill_pat
         tya
         bne     :-
-@one:   jsr     fs_take
-        jsr     fs_stat
+@one:   jsr     fs_stat
         and     #FA_DIR
         jne     fs_notfound             ; a directory
 fs_remove:
@@ -2336,6 +2315,7 @@ fs_remove:
 ; temporary is freed (fs_drop).
 fs_call_drop:
         jsr     fs_call
+fs_cd_end:
         bcs     :+
         jmp     fs_drop
 kill_pat:
@@ -2456,7 +2436,7 @@ fs_header:
         lda     #0                      ; its path, over the spec (opened
         jsr     o5_cwd_page             ; already)
 @back:  ror     fs_ok                   ; bit 7: no path (C: fs_chdir1's
-        sta     fs_c                    ; or fs_cwd's; A: fs_cwd's length)
+                                        ; or fs_cwd's)
         lda     fs_ylen                 ; back to the drive's folder
         beq     :+
         lda     #2
@@ -2471,9 +2451,8 @@ fs_header:
         bmi     @rts
         lda     #0
         jsr     fs_page
-        lda     fs_c
-@print: sta     fs_c                    ; fs_c bytes at INDEX, a page's
-        lda     tty_width               ; start; in lines of at most 126
+@print:                                 ; fs_c bytes (fs_cwd's) at INDEX, a
+        lda     tty_width               ; page's start; in lines of at most 126
         cmp     #126+1
         bcc     :+
         lda     #126
@@ -2607,9 +2586,7 @@ fs_entry:
         lda     fs_shift,x              ; the last bit shifted out
         tax
         jsr     fs_shr
-        phy
         jsr     fs_div10
-        ply
         ora     #'0'
         sta     fs_tenth
         lda     #3                      ; "%3u.%u%c "
@@ -2701,7 +2678,6 @@ fs_cmpsize:
 ; line buffer at Y (Y moves past it); "%*u".
 fs_digits:
         sta     fs_w
-        sty     fs_lp
         stz     fs_cnt
 :       jsr     fs_div10
         ora     #'0'
@@ -2714,7 +2690,6 @@ fs_digits:
         bpl     @nz
         tax                             ; Z: fs_num is 0
         bne     :-
-        ldy     fs_lp
 :       lda     fs_cnt
         cmp     fs_w
         bcs     :+
@@ -2748,7 +2723,7 @@ fs_shr:
         bra     :-
 @rts:   rts
 
-; fs_div10 — fs_num = fs_num / 10, A = the remainder. Clobbers X.
+; fs_div10 — fs_num = fs_num / 10, A = the remainder. X = 0; Y kept.
 fs_div10:
         lda     #0
         ldx     #40
@@ -2804,10 +2779,7 @@ fs_setup:
 ; last "/", "\" or ":"); DEST = the pattern after it, or fs_all when
 ; there is none.
 fs_copy:
-        lda     fs_ptr
-        sta     INDEX
-        lda     fs_ptr+1
-        sta     INDEX+1
+        jsr     fs_idx
         jsr     fs_path
         ldy     #0
         sty     fs_dlen
@@ -2948,10 +2920,8 @@ fs_match:
 :       cmp     #'?'
         beq     @one
         jsr     dialect_upper
-        cmp     fs_ch
-        bne     @back
-        cmp     #0
-        beq     @back
+        cmp     fs_ch                   ; (not 0: the pattern's end is no
+        bne     @back                   ; match)
 @one:   iny
         inx
         bra     @loop
