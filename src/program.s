@@ -2259,8 +2259,7 @@ lst_ny: ldy     FORPNT
 ; after a number, would be read as part of it, so that the number keeps its
 ; mark: another number (5%2; not &H or &O), with bit 6 set too; a name that
 ; FIN would take for an exponent, E or D and a digit (5%E3), or E or D alone
-; with + or - and a number after it (5%E+3); or a mark of its own (5%#).
-; A and Y lost.
+; with + or - and a number after it (5%E+3). A and Y lost.
 lst_on: stz     num_nx
         jsr     @num
         bcc     @two
@@ -2276,12 +2275,6 @@ lst_on: stz     num_nx
         beq     @exp
         cmp     #'E'
         beq     @exp
-        lsr     a                       ; ! # % are the odd ones of $21
-        bcc     @no                     ; to $25
-        cmp     #'!'/2
-        bcc     @no
-        cmp     #'%'/2+1
-        bcc     @one
 @no:    lda     #0
         rts
 @exp:   iny
