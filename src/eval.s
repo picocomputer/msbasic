@@ -226,9 +226,8 @@ op_flt:
         ldy     ARG_LAST
         lda     ARG_LAST-1      ; the sign
         sta     ARGSIGN
-        bpl     @pos
-        jsr     o3_neg          ; negative: its size
-@pos:   sta     ARG+1           ; ARG+1, ARG+2: the size, shifted up
+        jsr     iabs
+        sta     ARG+1           ; ARG+1, ARG+2: the size, shifted up
         sty     ARG+2           ; until its top bit is set
         stz     ARG+3
         ldx     #$90
@@ -257,31 +256,61 @@ op_flt:
         jmp     fp_dbl
 
 ; imul — ARG times FAC, two integers: C=0 and A (high), Y (low) when the
-; product is -32768 to 32767, else C=1. The sizes are multiplied, 16 by
-; 16 bits into RESULT (4 bytes, low first), then the sign is put on.
-; INDEX, DEST and RESULT are used.
+; product is -32768 to 32767, else C=1. INDEX and RESULT are used.
 imul:
+        jsr     int_sizes
+        jsr     umul
+        lda     RESULT+3
+        ora     RESULT+2
+        cmp     #1
+        bcs     sg_rts
+        lda     RESULT+1
+        ldy     RESULT
+int_qsg:                        ; the sign of a product or a quotient
+        pha
         lda     ARG_LAST-1
         eor     FAC_LAST-1
-        php                     ; N: the product's sign
-        lda     ARG_LAST
-        sta     INDEX
+        tax
+        pla
+; int_sgn — the size A (high), Y (low), negative when X's bit 7 is set, as
+; an integer, in A and Y: C=1 when it does not fit, A and Y kept.
+int_sgn:
+        cpx     #$80
+        bcs     @neg
+        cmp     #$80            ; 32767 at most
+        rts
+@neg:   cmp     #$80            ; 32768 at most
+        bcc     @do
+        bne     sg_rts
+        cpy     #1
+        bcs     sg_rts
+@do:    jsr     o3_neg
+        clc
+sg_rts: rts
+
+; int_sizes — INDEX = the size of ARG's integer, RESULT that of FAC's.
+int_sizes:
+        ldy     ARG_LAST
         lda     ARG_LAST-1
+        jsr     iabs
         sta     INDEX+1
-        ldx     #INDEX
-        jsr     iabs
-        lda     FAC_LAST
-        sta     DEST
+        sty     INDEX
+        ldy     FAC_LAST
         lda     FAC_LAST-1
-        sta     DEST+1
-        ldx     #DEST
         jsr     iabs
-        stz     RESULT+2
+        sta     RESULT+1
+        sty     RESULT
+        rts
+
+; umul — RESULT, 4 bytes, low first = INDEX times RESULT, 16 bits each.
+; umul_x: X bits of RESULT only, the product 16-X places up. INDEX and Y
+; kept.
+umul:   ldx     #16
+umul_x: stz     RESULT+2
         stz     RESULT+3
-        ldx     #16
-@loop:  lsr     DEST+1
-        ror     DEST
-        bcc     @rot
+        lsr     RESULT+1        ; each bit comes out as the product goes in
+        ror     RESULT
+@bit:   bcc     @rot
         clc
         lda     RESULT+2
         adc     INDEX
@@ -294,41 +323,8 @@ imul:
         ror     RESULT+1
         ror     RESULT
         dex
-        bne     @loop
-        lda     RESULT+3
-        ora     RESULT+2
-        bne     @big
-        plp
-        bmi     @neg
-        lda     RESULT+1
-        bmi     @ovf            ; 32768 or more
-        ldy     RESULT
-        clc
+        bne     @bit
         rts
-@neg:   lda     RESULT+1        ; 32768 at most
-        ldy     RESULT
-        jsr     o3_neg
-        bmi     @ok
-        bne     @ovf
-        cpy     #$00
-        bne     @ovf
-@ok:    clc
-        rts
-@big:   plp
-@ovf:   sec
-        rts
-
-; iabs — the 16-bit number at X (low), X+1 (high) made its size.
-iabs:   lda     1,x
-        bpl     @rts
-        lda     #$00
-        sec
-        sbc     0,x
-        sta     0,x
-        lda     #$00
-        sbc     1,x
-        sta     1,x
-@rts:   rts
 
 ; ----------------------------------------------------------------------------
 ; EVALUATE EXPRESSION, MAKE SURE IT IS NUMERIC
@@ -1187,8 +1183,8 @@ IMP_OP:
 ; supplement); dialect 5 as GW-BASIC's IDIV/IMOD, which go to DIV0S:
 ; "Division by zero" (an error under ON ERROR) and the largest number
 ; with the dividend's sign.
-; RESULT, RESULT+1: the divisor's size, then the remainder;
-; INDEX: the dividend's size, then the quotient; DEST: the signs.
+; RESULT: the divisor's size; INDEX: the dividend's size, then the
+; quotient; DEST: the remainder.
 ; ----------------------------------------------------------------------------
 IDIV_OP:
         clc
@@ -1196,81 +1192,57 @@ IDIV_OP:
 MOD_OP:
         sec
         php
-        jsr     FRCINT          ; the divisor
-        lda     FAC_LAST-1
-        sta     RESULT+1
-        lda     FAC_LAST
-        sta     RESULT
-        lda     ARG_LAST-1      ; the dividend, an integer since int_left
-        sta     INDEX+1
-        sta     DEST            ; its sign
-        eor     RESULT+1
-        sta     DEST+1          ; the quotient's sign
-        lda     ARG_LAST
-        sta     INDEX
-        lda     RESULT
-        ora     RESULT+1
+        jsr     FRCINT          ; the divisor; the dividend is an integer
+        lda     FAC_LAST-1      ; since int_left
+        ora     FAC_LAST
         bne     @nonzero
         plp
-        ldx     #ERR_ZERODIV
 .if DIALECT = 5
-        jsr     fp_report
-        lda     DEST
-        sta     FACSIGN
+        lda     ARG_LAST-1      ; the dividend's sign, for div0
+        sta     ARG
+        sta     ARGSIGN
         stz     VALTYP          ; a single
         jsr     fp_sng
-        jmp     fp_saturate
-.else
-        jmp     ERROR
 .endif
+        jmp     div0            ; (fp.s)
 @nonzero:
-        ldx     #INDEX          ; sizes
-        jsr     iabs
-        ldx     #RESULT
-        jsr     iabs
-        lda     RESULT          ; the divisor to ARG
-        sta     ARG
-        lda     RESULT+1
-        sta     ARG+1
-        stz     RESULT
-        stz     RESULT+1
+        jsr     int_sizes
+        stz     DEST
+        stz     DEST+1
         ldx     #16
 @shift: asl     INDEX
         rol     INDEX+1
-        rol     RESULT
-        rol     RESULT+1
-        lda     RESULT
+        rol     DEST
+        rol     DEST+1
+        lda     DEST
         sec
-        sbc     ARG
+        sbc     RESULT
         tay
-        lda     RESULT+1
-        sbc     ARG+1
+        lda     DEST+1
+        sbc     RESULT+1
         bcc     :+
-        sta     RESULT+1
-        sty     RESULT
+        sta     DEST+1
+        sty     DEST
         inc     INDEX
 :       dex
         bne     @shift
         plp
         bcc     @quot
-        lda     DEST            ; MOD: the remainder, the dividend's sign
-        sta     DEST+1
-        lda     RESULT+1
-        ldy     RESULT
-        bra     @float
+        lda     DEST+1          ; MOD: the remainder, the dividend's sign
+        ldy     DEST
+        ldx     ARG_LAST-1
+        jsr     int_sgn
+        bra     @give
 @quot:  lda     INDEX+1
         ldy     INDEX
-; A = high, Y = low of the size; DEST+1 bit 7: negative.
-@float: bit     DEST+1
-        bmi     @neg
-        cmp     #$80
-        jcc     GIVINT          ; (no hop: the usual result)
+        jsr     int_qsg
+@give:  jcc     GIVINT          ; (no hop: the usual result)
         jmp     o3_uflt         ; 32768 (-32768\-1): a single
-@neg:   jsr     o3_neg          ; 32768 at most: an integer
-        jmp     GIVINT
 ; o3_neg — A (high), Y (low) negated, 16 bits; N and Z from the high
 ; byte (imul tests them), V set only for -32768 (NEGOP tests it). X
 ; kept, no memory used.
+; iabs — the integer A (high), Y (low) made its size; N from A on entry.
+iabs:   bpl     neg_rts
 o3_neg: pha
         tya
         eor     #$FF
@@ -1280,6 +1252,7 @@ o3_neg: pha
         pla
         eor     #$FF
         adc     #$00
+neg_rts:
         rts
 ; ----------------------------------------------------------------------------
 ; + - * / ^: the operators' entries in MATHTBL (token.s). The left operand

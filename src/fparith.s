@@ -359,11 +359,19 @@ ldb:    lda     (fp_p)          ; ARG = the constant at (fp_p), fp_p past it
         sta     ARGSIGN
         ora     #$80
         sta     ARGM
+.if N > 4
+:       iny
+        lda     (fp_p),y
+        sta     ARG,y
+        cpy     #N
+        bne     :-
+.else
         .repeat N-1,I
         iny
         lda     (fp_p),y
         sta     ARGM+1+I
         .endrepeat
+.endif
         tya
         sec
         adc     fp_p

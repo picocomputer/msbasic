@@ -43,7 +43,7 @@
 ;   FRESPC, INPTR, FORPNT, FNCNAM/TOKBASE, DSCPTR, HIGHDS, HIGHTR, LOWTR,
 ;   FAC_LAST-1, ARG_LAST-1, STRNG1, STRNG2, fn_p, val_end, rb_ptr, TXTPTR.
 ; - anything whose address is passed in X as a one-byte pointer (0,x):
-;   LINNUM (misc1.s, tabcomp.s), INDEX, DEST, RESULT (eval.s iabs),
+;   LINNUM (misc1.s, tabcomp.s), INDEX, DEST, RESULT (eval.s umul),
 ;   TEMPST (string.s).
 ; - the string temporaries TEMPST and FN's fn_sdsc: a descriptor's address
 ;   is kept as one byte with a high byte of 0 (TEMPPT, LASTPT, FAC_LAST-1
@@ -93,13 +93,12 @@ TEMPST:        .res 3*NUMTMP
 ; them, so its last 8 are INDEX, DEST, HIGHDS and HIGHTR, IN THIS ORDER:
 ; none of them is live across a multiply, a divide or a maths function. INDEX is kept
 ; by adding, comparing, rounding and the conversions.
-; RESULT is its first 4: eval.s's integer product and remainder, array.s's
-; subscript size.
+; RESULT is its first 4: umul's product and the integer \'s divisor
+; (eval.s), array.s's subscript size.
 fp_r:
 RESULT:        .res 8
-RESULT_LAST  = RESULT + BYTES_FP-1
-; INDEX, DEST: pointers ((INDEX),y everywhere) and 16-bit scratch; eval.s
-; passes their addresses in X (iabs, the integer \ and *).
+; INDEX, DEST: pointers ((INDEX),y everywhere) and 16-bit scratch
+; (eval.s: the integer \ and *).
 INDEX:         .res 2
 DEST:          .res 2
 HIGHDS:        .res 2           ; mv_up's block move: destination top,

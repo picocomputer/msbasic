@@ -979,13 +979,7 @@ NEGOP:
         jvc     GIVINT          ; (no hop: the usual way)
         jsr     FRCFLT          ; -32768: as a single, then negated
 @flt:   lda     FAC
-        beq     L3E0F
-; o1_negsgn — FACSIGN turned over; A = it, N and Z from it.
-o1_negsgn:
-        lda     FACSIGN
-        eor     #$FF
-        sta     FACSIGN
-L3E0F:
+        jne     fp_neg
         rts
 
 ; "ABS" FUNCTION. Of an integer an integer, as GW-BASIC's $IABS; of

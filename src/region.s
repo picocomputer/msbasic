@@ -664,7 +664,6 @@ pk_own_len:
 :       jsr     MULTIPLY_SUBSCRIPT ; array.s: STRNG2 times it, X,A
         stx     STRNG2
         sta     STRNG2+1
-        ldy     INDEX
         iny
         iny
         dec     EOLPNTR

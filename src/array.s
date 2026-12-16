@@ -89,25 +89,14 @@ FITRND:
         stz     VALTYP
         lda     fp_w+1
         ldy     fp_w
-        bit     FACSIGN
-        bmi     @neg
-        tax                     ; 32767 at most
-        bmi     @ovf
-        bra     @set
-@neg:   cmp     #$80            ; 32768 at most
-        bcc     :+
-        bne     @ovf
-        cpy     #0
-        bne     @ovf
-:       jsr     o3_neg
-@set:   sta     FAC_LAST-1
+        ldx     FACSIGN
+        jsr     int_sgn         ; (eval.s)
+        bcs     fit_rts
+        sta     FAC_LAST-1
         sty     FAC_LAST
-        clc
         rts
 @int:   plp
         clc
-        rts
-@ovf:   sec
 fit_rts:
         rts
 
@@ -352,7 +341,6 @@ L309A:
         jsr     MULTIPLY_SUBSCRIPT
         stx     STRNG2
         sta     STRNG2+1
-        ldy     INDEX
         dec     EOLPNTR
         bne     L308A
         lda     ap_s            ; HIGHDS: the elements' start, past the
@@ -442,11 +430,11 @@ FAE3:
         clc
         beq     L3124
         jsr     MULTIPLY_SUBSCRIPT
+        pha
         txa
         adc     FAC_LAST-1      ; (FLAG: C=0 from MULTIPLY_SUBSCRIPT)
         tax
-        tya
-        ldy     INDEX
+        pla
 L3124:
         adc     FAC_LAST
         stx     STRNG2
@@ -496,48 +484,31 @@ RTS9:
 GIVAYF:
         sta     FACSIGN
         tax                     ; (N)
-        bpl     :+
-        jsr     o3_neg
-:       jmp     o3_flt2         ; (float.s)
+        jsr     iabs            ; (eval.s)
+        jmp     o3_flt2         ; (float.s)
 
 ; ----------------------------------------------------------------------------
-; MULTIPLY (STRNG2) BY ((LOWTR),Y)
-; LEAVING PRODUCT IN A,X.  (HI-BYTE ALSO IN Y.)
+; MULTIPLY (STRNG2) BY ((LOWTR),Y-1), (LOWTR),Y its low byte: the product
+; in A (high), X (low). Y kept.
 ; USED ONLY BY ARRAY SUBSCRIPT ROUTINES
-; FLAG: returns C=0 (every carry out goes to GME): FIND_ARRAY_ELEMENT's
-; adc FAC_LAST-1 counts on it.
+; FLAG: returns C=0: FIND_ARRAY_ELEMENT's adc FAC_LAST-1 counts on it.
 ; ----------------------------------------------------------------------------
 MULTIPLY_SUBSCRIPT:
-        sty     INDEX
         lda     (LOWTR),y
-        sta     RESULT_LAST-2
+        sta     RESULT
         dey
         lda     (LOWTR),y
-        sta     RESULT_LAST-1
-        lda     #$10
-        sta     INDX
-        ldx     #$00
-        ldy     #$00
-L3163:
-        txa
-        asl     a
-        tax
-        tya
-        rol     a
-        tay
-@gme:   bcs     GME
-        asl     STRNG2
-        rol     STRNG2+1
-        bcc     L317C
+        sta     RESULT+1
+        iny
+        lda     STRNG2
+        sta     INDEX
+        lda     STRNG2+1
+        sta     INDEX+1
+        jsr     umul            ; (eval.s)
+        lda     RESULT+2
+        ora     RESULT+3
+        bne     GME
         clc
-        txa
-        adc     RESULT_LAST-2
-        tax
-        tya
-        adc     RESULT_LAST-1
-        tay
-        bcs     @gme            ; (GME is out of reach: the BCS there)
-L317C:
-        dec     INDX
-        bne     L3163
+        ldx     RESULT
+        lda     RESULT+1
         rts

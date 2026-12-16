@@ -354,11 +354,7 @@ fp_split:
         lsr     a
         cmp     fp_len
         bcs     is_no           ; no fraction left
-        bit     fp_mode
-        bmi     :+
-        jsr     S::shly
-        bra     is_0
-:       jsr     D::shly
+        jsr     fp_shl
 is_0:   lda     FACSIGN
         pha
         bit     FACM

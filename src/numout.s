@@ -241,32 +241,18 @@ no_digits:
         jsr     no_prec
         lda     FACM            ; V = 256*(e-1) + the mantissa less its top
         asl     a               ; bit: 256*LOG2, near enough, + 128*256
-        sta     fp_mb
+        sta     INDEX
         lda     FAC
         dec     a
-        sta     fp_t
-        stz     ts_h            ; V*77/65536, and .53 more, is LOG10 + 39
-        stz     ts_t
+        sta     INDEX+1
+        lda     #77             ; V*77/65536, and .53 more, is LOG10 + 39
+        sta     RESULT
         ldx     #8
-        lda     #77
-        sta     fp_xb
-@mul:   lsr     fp_xb
-        bcc     :+
-        clc
-        lda     ts_t
-        adc     fp_mb
-        sta     ts_t
-        lda     ts_h
-        adc     fp_t
-        sta     ts_h
-:       ror     ts_h
-        ror     ts_t
-        dex
-        bne     @mul
-        lda     ts_t            ; (V*77)/256
+        jsr     umul_x          ; (eval.s)
+        lda     RESULT+2        ; (V*77)/256
         clc
         adc     #$87
-        lda     ts_h
+        lda     RESULT+3
         adc     #0
         sec
         sbc     #38             ; LOG10 + 1
