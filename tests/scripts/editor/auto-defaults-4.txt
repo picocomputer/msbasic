@@ -3,7 +3,7 @@
 # with no AUTO before it counts by 10, AUTO ,20 starts at 10, and AUTO,
 # starts at 10 with the increment last used.
 wait "Ok\r\n"
-type "NEW DIALECT 4S\r"
+type "NEW DIALECT 4\r"
 wait "BYTES FREE\r\n"
 wait "OK\r\n"
 type "AUTO 500,\r"

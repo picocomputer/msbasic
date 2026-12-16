@@ -6,7 +6,7 @@ a 2-byte branch only when the target is behind them and in reach; a
 forward one is always an inverted branch over a JMP, 5 bytes. A plain
 JMP is 3 bytes; a BRA is 2 and, like JMP, sets no flags. This tool
 finds every jxx and JMP whose target is in reach (-128..+127 from the
-end of a 2-byte branch) in all four builds (4S, 4D, 5S, 5D), since one
+end of a 2-byte branch) in both builds (dialects 4 and 5), since one
 source serves them all, and rewrites it as the
 matching bxx or BRA. Shortening one can bring another in reach, so it
 repeats until nothing changes.
@@ -155,8 +155,8 @@ def builds(build):
             continue
         m = re.search(r"dialect-(\w+)\.dir", e["command"])
         result.append((m.group(1), argv, e.get("directory", build)))
-    if len(result) != 4:
-        raise SystemExit("shorten.py: expected 4 dialect builds in "
+    if len(result) != 2:
+        raise SystemExit("shorten.py: expected 2 dialect builds in "
                          "compile_commands.json, found %d" % len(result))
     ld65 = None
     with open(os.path.join(build, "CMakeCache.txt")) as f:
@@ -277,8 +277,8 @@ def one_pass(build):
 # the two, a new @ label (@to_T); else an unnamed label (":", reached as
 # :+ / :- with a sign for each unnamed label passed, those in macros
 # too). A new ":" changes what every :+ / :- across it means: those get
-# one sign more. Unnamed labels are counted in each of the four builds
-# (.if DIALECT, DOUBLES), and an edit is made only if it is
+# one sign more. Unnamed labels are counted in each of the two builds
+# (.if DIALECT), and an edit is made only if it is
 # right in every build that assembles the line; :+++ at most, and a new
 # ":" only where the branch to it is in every build the ":" is (ca65
 # warns of a ":" nothing refers to). Else, for a plain JMP, a new normal
@@ -297,8 +297,7 @@ REPEAT = re.compile(r"^\s*\.(?:include|repeat|endrep\w*)\b", re.IGNORECASE)
 IFLINE = re.compile(r"^\s*\.(if|ifdef|ifndef|elseif|else|endif)\b\s*(.*)$",
                     re.IGNORECASE)
 # The release builds: the test builds' switches (CMakeLists.txt) are off.
-BUILDS = [{"DIALECT": d, "DOUBLES": x, "CACHE_FRAMES": 0, "PAGER_TEST": 0}
-          for d in (4, 5) for x in (0, 1)]
+BUILDS = [{"DIALECT": d, "CACHE_FRAMES": 0, "PAGER_TEST": 0} for d in (4, 5)]
 MACRO_ON = re.compile(r"^\s*\.macro\s+(\w+)", re.IGNORECASE)
 MACRO_OFF = re.compile(r"^\s*\.endmacro\b", re.IGNORECASE)
 UDEF = re.compile(r"^\s*:(?=\s|$)")

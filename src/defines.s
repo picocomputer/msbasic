@@ -1,14 +1,10 @@
 ; --- dialect build switches (CMake passes them; see CMakeLists.txt) ---
 ; DIALECT 4: Altair Disk BASIC 4.x behaviour. DIALECT 5: BASIC-80 5.0
-; behaviour with GW-BASIC features. DOUBLES 1 adds double precision.
+; behaviour with GW-BASIC features. Both have singles and doubles.
 .ifndef DIALECT
 DIALECT = 4
 .endif
-.ifndef DOUBLES
-DOUBLES = 0
-.endif
 .assert DIALECT = 4 || DIALECT = 5, error, "DIALECT must be 4 or 5"
-.assert DOUBLES = 0 || DOUBLES = 1, error, "DOUBLES must be 0 or 1"
 ; CACHE_FRAMES: the most RAM frames the pager may use (paging.s); 0 is
 ; all the free RAM. A small number is for testing the paging under
 ; pressure. At least 4: three may be pinned, and one must be free.
@@ -90,16 +86,11 @@ FM_VAL              := $80  ; VAL: a tab or line feed before the number
                             ; is a blank too, and a number ended by byte
                             ; 28, 29 or 31 is 0
 FM_INT              := $40  ; for an integer variable: a single
-.if DOUBLES
 FM_DBL              := $10  ; a number with no "!" is a double (VAL, and
                             ; a double variable's READ and INPUT), as
                             ; GW-BASIC's FIN reads them
 FM_SNG              := $08  ; for a single variable: a single, whatever
                             ; was typed
-.else
-FM_DBL              := 0
-FM_SNG              := 0
-.endif
 
 ; CR/LF are universal ASCII
 CR                  := 13
@@ -146,11 +137,7 @@ DBLCON              := $1F      ; the D builds: a double, its 8 bytes
 NAMPFX              := $10
 NAMLEN              := 40       ; a name's most characters (GW-BASIC's)
 .endif
-.if DOUBLES
 CON_LAST            := DBLCON   ; the last code
-.else
-CON_LAST            := SNGCON
-.endif
 
 ; Floating point and var size in bytes. A number is 4 bytes: an
 ; exponent byte and a 24-bit mantissa whose top bit holds the sign
@@ -161,11 +148,7 @@ CON_LAST            := SNGCON
 ; and ARG, the 4 bytes more follow FAC+3 and ARG+3 (ram.s).
 BYTES_FP            := 4
 BYTES_DBL           := 8
-.if DOUBLES
 BYTES_VAL           := BYTES_DBL    ; the most a value takes
-.else
-BYTES_VAL           := BYTES_FP
-.endif
 FN_ENTRY            := BYTES_VAL + 4 ; an FN parameter on the stack (misc2.s):
                                     ; a link, the name's token, its key
 VAR_HEADS           := 32           ; the variables' buckets (var.s)

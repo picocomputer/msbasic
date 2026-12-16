@@ -50,5 +50,5 @@ RUN
 RUN
 1d2
 7
-#! prompt 4D
-#! prompt 5D
+#! prompt 4
+#! prompt 5

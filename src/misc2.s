@@ -260,7 +260,6 @@ L31F3:
         txa
         bmi     @notsng
         jsr     CHKNUM
-.if DOUBLES
         cpx     #VN_DBL
         bne     @sng
         jsr     CDBLF           ; double: its last 4 bytes, then as a
@@ -276,7 +275,6 @@ L31F3:
 @sng:   jsr     FRCSNG
         jsr     fn_pad
 @pack:
-.endif
         jsr     ROUND_FAC       ; single: packed, as in a variable
         lda     FAC+3
         pha
@@ -293,9 +291,7 @@ L31F3:
         beq     @str
         jsr     CHKNUM          ; integer: Overflow out of range
         jsr     FRCINT
-.if DOUBLES
         jsr     fn_pad
-.endif
         lda     #$00
         pha
         pha
@@ -317,9 +313,7 @@ L31F3:
         sta     FORPNT
         pla
         sta     FORPNT+1
-.if DOUBLES
         jsr     fn_pad
-.endif
         lda     #$00
         pha
         lda     fn_sdsc+2
@@ -435,13 +429,9 @@ L31F3:
         jsr     CHKNUM
         tax
         bmi     @ires
-.if DOUBLES
         cpx     #VN_DBL
         jeq     CDBLF           ; a double function
         jmp     FRCSNG          ; a single one
-.else
-        rts
-.endif
 @ires:  jsr     FRCINT          ; an integer function: an integer, as
         jmp     o3_setint       ; GW-BASIC's
 @sres:  pla
@@ -498,7 +488,6 @@ fn_err: jsr     val_back
         bne     :-
         rts
 
-.if DOUBLES
 ; fn_pad — 4 bytes of 0 on the stack under the caller's return: an FN
 ; entry's value is a double's 8 bytes, and a single's, integer's or
 ; string's takes 4. A = 0; X and Y lost. (It kept A once; no caller
@@ -514,4 +503,3 @@ fn_pad:
         phx
         phy
         rts
-.endif

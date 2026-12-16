@@ -17,7 +17,7 @@ AMB
 Ok
 Ok
 Ok
-REM Picocomputer 6502 BASIC dialect 5S
+REM Picocomputer 6502 BASIC dialect 5
 10 GOSUB 58:GOTO 512
 58 PRINT "A";:RETURN
 256 PRINT "B":END

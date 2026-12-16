@@ -56,7 +56,7 @@ file:
                          line editor's offer of a refused line (Line buffer
                          overflow), which a line typed later would be added
                          to; follow that one with #! prompt. With a dialect
-                         (4, 5, 5D, ...), only in that one
+                         (4 or 5), only in that one
   #! prompt [<dialect>]  the line before is answered with a prompt (Ok) the
                          runner can't foresee: a numbered line that is
                          refused (a number past 65529, a missing line to
@@ -102,8 +102,7 @@ Ctrl-C: the runner feeds stdin through a pipe, and by design only a terminal
 turns 0x03 into SIGINT, so tests of breaking a program are emulator scripts
 in tests/scripts, which type Ctrl-C as a key.
 
-With --dialect, name.<label>.out (such as name.5S.out), else
-name.<dialect>.out (name.5.out), when it exists, is what that dialect must
+With --dialect 5, name.5.out, when it exists, is what that dialect must
 print in place of name.out.
 
 Two ways to run it:
@@ -111,10 +110,7 @@ Two ways to run it:
   tests/basic.py [--update] [--dialect L] [-j N] [--emu E] [--rom R] [case-or-folder...]
       Runs many cases at once, by default every case under tests/cases.
       --update writes each .out from what BASIC printed (review the diff).
-      In a dialect other than 4S, a difference goes to name.<dialect>.out
-      from that dialect's S build (5S writes name.5.out), else to
-      name.<label>.out (5D writes name.5D.out, as name.5.out is 5S's
-      too; 4D writes name.4D.out). Nothing is written when the output
+      In dialect 5, a difference goes to name.5.out. Nothing is written when the output
       matches the file it was compared with. A run ends with the cases'
       own times summed (the wall time depends on -j) and the slowest
       five, so growth shows as it happens.
@@ -151,7 +147,7 @@ every case's time limit by N, for a build that runs slower on purpose,
 such as one with BASIC_CACHE_FRAMES=4 (preset cc65/Frames4), which
 pages all the time. That build skips tests/skipped-frames4.txt.
 
-CI (.github/workflows/ci.yml) runs this for 4S, 4D, 5S and 5D, as
+CI (.github/workflows/ci.yml) runs this for 4 and 5, as
 parallel jobs, besides ctest.
 
 Rules for tests:
@@ -203,8 +199,8 @@ SLOW = [1.0]
 # A case that prints more than this is a runaway; its output is cut here.
 MAX_OUTPUT = 256 * 1024
 # The dialect that name.out is written for. Other dialects use
-# name.<label>.out or name.<dialect>.out where they print something else.
-BASE_DIALECT = "4S"
+# name.<label>.out where they print something else.
+BASE_DIALECT = "4"
 # Failed runs whose work folders are kept (see the top of this file).
 KEEP_FAILED = 3
 # How many of the slowest cases a run of many names at its end.
@@ -337,12 +333,11 @@ class Case:
 
     def expected_paths(self, label=None):
         """The .out files that may hold what this case must print, most
-        specific first: name.<label>.out (such as name.5S.out), then
-        name.<dialect>.out (name.5.out), then name.out."""
+        specific first: name.<label>.out (name.5.out), then name.out."""
         base = self.path[:-4]
         paths = []
         if label and label.upper() != BASE_DIALECT:
-            paths += [f"{base}.{label}.out", f"{base}.{label[0]}.out"]
+            paths += [f"{base}.{label}.out"]
         return paths + [base + ".out"]
 
     def expected_path(self, label=None):
@@ -391,8 +386,8 @@ def dialect_symbols(label):
 
 
 def start_label(case):
-    """The dialect the case starts in: its last -d<label>, else 5S."""
-    label = "5S"
+    """The dialect the case starts in: its last -d<label>, else 5."""
+    label = "5"
     for a in case.args:
         if a[:2].lower() == "-d":
             label = a[2:].upper()
@@ -597,7 +592,7 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     # first, and its count of free bytes on the drive is compared.
     text = re.sub(rb"(?im)^\d+( BYTES FREE)", rb"N\1", text)
     # and the version, which is the build time on a developer's machine.
-    text = re.sub(rb"(?im)^(picocomputer basic ).*\n", rb"\1VERSION\n", text)
+    text = re.sub(rb"(?im)^(picocomputer 6502 basic ).*\n", rb"\1VERSION\n", text)
     if case.sentinel:
         cut = text.find(SENTINEL)
         if cut >= 0:
@@ -630,7 +625,7 @@ def show(data):
 
 def prompts(case, text):
     """<text> with dialect 5's prompt line, Ok, read as dialect 4's OK when
-    the case starts in dialect 5, so that a .out written for 4S serves both
+    the case starts in dialect 5, so that a .out written for 4 serves both
     when nothing else differs. A case marked "#! banner" is compared as
     printed: the banner cases pin each dialect's prompt."""
     if case.banner or start_label(case)[0] != "5":
@@ -656,16 +651,8 @@ def _check(case, emu, rom, workdir, label, update, save_file, memseed):
             with open(expected_path, "rb") as f:
                 old = f.read()
         if old is None or prompts(case, old) != prompts(case, got):
-            # In another dialect, a difference goes to name.<dialect>.out
-            # when the label is that dialect's S build (5S writes
-            # name.5.out), else to name.<label>.out (5D, and 4D, whose
-            # name.4.out would be read by no other label), unless a more
-            # specific file already holds this case.
-            paths = case.expected_paths(label)
-            if len(paths) > 1 and expected_path in paths[1:]:
-                shared = label[0] != BASE_DIALECT[0] and label.upper()[1:] == "S"
-                if expected_path == paths[-1] or not shared:
-                    expected_path = paths[1] if shared else paths[0]
+            # In dialect 5, a difference goes to name.5.out.
+            expected_path = case.expected_paths(label)[0]
             with open(expected_path, "wb") as f:
                 f.write(got)
             return True, f"updated {os.path.relpath(expected_path, ROOT)}"
@@ -752,10 +739,10 @@ def main():
     parser.add_argument("--save-file", help="the .sav for the one case")
     parser.add_argument("--emu", help="the emulator; default $RP6502_EMU, or the one beside the ROM")
     parser.add_argument("--rom", help="the ROM; default the release build")
-    parser.add_argument("--dialect", metavar="LABEL", default="4S",
+    parser.add_argument("--dialect", metavar="LABEL", default="4",
                         help="run each case in this dialect (adds -d<LABEL> unless the "
                              "case picks one) and compare with name.<LABEL>.out where "
-                             "there is one; default 4S")
+                             "there is one; default 4")
     parser.add_argument("--update", action="store_true", help="write .out files from the output")
     parser.add_argument("--memseed", type=int,
                         help="fill memory from this seed; default a seed from the case's name")

@@ -247,15 +247,6 @@ inp_check:
         stx     input_fin_sp            ; never 0: the GOSUB and FOR
         ldx     @kind                   ; checks keep stack headroom
         jsr     FIN
-.if !DOUBLES
-        ; FLAG: FITINT below reads VALTYP (VT_INT: FAC an integer). The S
-        ; builds' FIN leaves VALTYP as it was (the D builds' sets it), so
-        ; an X%=5 or a comparison before this INPUT would let 40000 for
-        ; B% pass the range check and stop with Overflow at the
-        ; assignment. (A STROUT in between, ?Redo from start or TRON's
-        ; [n], used to set $FF and hide this; it takes no string now.)
-        stz     VALTYP                  ; FIN made a single
-.endif
         jsr     CHRGOT                 ; a bad number (12%, 40000X) asks
         beq     :+                      ; again before the range check,
         cmp     #','                    ; so with no Overflow, as

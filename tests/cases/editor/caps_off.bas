@@ -1,4 +1,4 @@
-#! args -d5S
+#! args -d5
 10 print "lower"
 20 PRINT "Mixed Case"
 30 rem lower Case

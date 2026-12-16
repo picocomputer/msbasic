@@ -90,14 +90,9 @@ dialect_unable:
 ; CRDO's new line on the terminal (print.s).
 msg_crlf:
     .byte   CR, LF, 0
-; This dialect's label, from its build: 4S, 4D, 5S or 5D (dialect.s
+; This dialect's label, from its build: 4 or 5 (dialect.s
 ; also matches a label against it).
 dialect_self:
-    .byte   '0' + DIALECT
-.if DOUBLES
-    .byte   "D", 0
-.else
-    .byte   "S", 0
-.endif
+    .byte   '0' + DIALECT, 0
 msgs_end:
     .assert msgs_end - msgs <= 256, error, "msg_out: the messages must lie within 256 bytes of msgs"

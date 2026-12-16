@@ -43,10 +43,8 @@ GERR:
 par_sng:
         jsr     PARCHK
         jsr     CHKNUM
-.if DOUBLES
         jsr     FRCFLT
         jmp     FRCSNG
-.endif
 ; FRCFLT — an integer (VT_INT) made a single, exactly; anything else is
 ; left as it is. X and Y are lost.
 FRCFLT:
@@ -250,22 +248,18 @@ op_flt:
         lda     ARGSIGN
         eor     FACSIGN
         sta     SGNCPR
-.if DOUBLES
         lda     VALTYP          ; 0 or VT_DBL each, here
         ora     ARGTYP
         bne     @dbl
-.endif
         lda     FAC             ; FLAG: Z from FAC, which FADDT, FSUBT,
         clc                     ; FMULTT and FDIVT need on entry in the
         rts                     ; S builds (float.s; the D builds'
                                 ; double.s ones do not); clc keeps it
                                 ; (op_add's jcc)
-.if DOUBLES
 @dbl:   jsr     CDBLF
         jsr     arg_dbl
         sec
         rts
-.endif
 
 ; imul — ARG times FAC, two integers: C=0 and A (high), Y (low) when the
 ; product is -32768 to 32767, else C=1. The sizes are multiplied, 16 by
@@ -604,7 +598,6 @@ FRM_PERFORM2:
         ldx     #VT_INT
         stx     ARGTYP
 :
-.if DOUBLES
         and     #$40            ; a double (FRM_STACK1): its low bytes
         beq     :+
         pla
@@ -620,7 +613,6 @@ FRM_PERFORM2:
         lda     #$40
         trb     ARGSIGN
 :       lda     ARGSIGN
-.endif
         eor     FACSIGN
         sta     SGNCPR
 EXIT:
@@ -653,15 +645,7 @@ FRM_ELEMENT_GOT:                ; entry with the first character got and
         bcs     L2D39           ; VALTYP clear (CAT)
 L2D36:                          ; a number the cruncher kept as typed: the
         ldx     #0              ; number reader gives its error (1E39,
-.if DOUBLES                     ; &H10000 Overflow; &O8 Syntax error)
         jmp     FIN
-.else
-        jsr     FIN
-        jsr     CHRGOT          ; no D exponents without doubles: 1D2
-        cmp     #'D'            ; is a Syntax error, not 1 and D2
-        beq     SYNERR
-        rts
-.endif
 L2D39:
         beq     MOERR           ; the statement ends where an operand
 .if DIALECT = 5                 ; should be (GW-BASIC's MOERR)
@@ -675,14 +659,7 @@ L2D39:
         cmp     #$2E
         beq     L2D36
         cmp     #'&'            ; &H, &O, & constants
-.if DOUBLES
         beq     L2D36           ; (no D check there)
-.else
-        bne     :+
-        ldx     #0
-        jmp     FIN
-:
-.endif
         cmp     #TOKEN_MINUS
         beq     MIN
         cmp     #TOKEN_PLUS
@@ -835,10 +812,8 @@ L2D7C:
 CONST_EL:
         cmp     #SNGCON
         beq     @sng
-.if DOUBLES
         cmp     #DBLCON
         beq     @sng
-.endif
         ldx     #0              ; X: the high byte
         cmp     #INTCON
         beq     @two
@@ -884,13 +859,11 @@ CONST_EL:
         bra     @give
 @sng:
         ldy     #4              ; its 4 bytes (a double's 8), packed: in
-.if DOUBLES                     ; place, or copied to cst_b when they
         tax                     ; cross onto the next page
         cpx     #DBLCON         ; SNGCON or DBLCON
         bne     :+
         ldy     #BYTES_DBL
 :
-.endif
         tya
         clc
         adc     TXTPTR
@@ -906,14 +879,12 @@ CONST_EL:
         lda     #<cst_b
         ldy     #>cst_b
 @load:
-.if DOUBLES
         cpx     #DBLCON
         bne     :+
         jsr     dload_fac
         ldy     #BYTES_DBL
         bra     @addon
 :
-.endif
         jsr     LOAD_FAC_FROM_YA
         ldy     #4
 @addon: jsr     ADDON
@@ -956,10 +927,8 @@ var_ny: sty     FAC_LAST        ; (Y,A a RAM address)
         lda     (FAC_LAST-1)
         jmp     GIVINT          ; an integer variable
 L2DC2:
-.if DOUBLES
         cpx     #VN_DBL
         jeq     dload_fac       ; a double variable
-.endif
         jmp     LOAD_FAC_FROM_YA
 var_look:
         cpy     #2              ; the stack's FN parameters as they are
@@ -1053,11 +1022,8 @@ L2DF4:
         jsr     FRCFLT
         ply
 @int:
-.if DOUBLES
         bra     @keep
-.endif
 @numtyp:
-.if DOUBLES
         ; A double argument: INT, ABS, FIX, CDBL, STR$, MKD$ and SQR to
         ; ATN take it as it is;
         ; CSNG and MKS$ the nearest single; the rest, which
@@ -1071,7 +1037,6 @@ L2DF4:
         bra     @keep
 @odd:   jsr     FRCSNGI
 @keep:
-.endif
 .if DIALECT = 5
         lda     #$01            ; a function prints one overflow message
         sta     ovf_mode        ; at most, as GW-BASIC's dispatch has it;
@@ -1117,7 +1082,6 @@ FRM_STACK1:
         lda     #$20
         bra     FRM_STACK2
 @num:
-.if DOUBLES
         ; A double's low bytes go first, under the sign and the single's
         ; bytes FRM_STACK2 and FRM_STACK3 push (FOR pushes only singles),
         ; and the sign byte has bit 6 set for it: a single takes no more
@@ -1144,10 +1108,6 @@ FRM_STACK1:
         bra     o3_stk2
 @sng:   lda     FACSIGN
         and     #$9F
-.else
-        lda     FACSIGN
-        and     #$DF
-.endif
 
 ; ----------------------------------------------------------------------------
 ; ENTER HERE FROM "STEP", TO PUSH STEP SIGN AND VALUE
@@ -1359,12 +1319,8 @@ op_add:
         adc     FAC_LAST-1
         bvc     op_int
 @flt:   jsr     op_flt
-.if DOUBLES
         jcc     FADDT
         jmp     dadd
-.else
-        jmp     FADDT
-.endif
 op_sub:
         jsr     int_both
         bcs     @flt
@@ -1376,12 +1332,8 @@ op_sub:
         sbc     FAC_LAST-1
         bvc     op_int
 @flt:   jsr     op_flt
-.if DOUBLES
         jcc     FSUBT
         jmp     dsub
-.else
-        jmp     FSUBT
-.endif
 op_int: jmp     GIVINT
 op_mul:
         jsr     int_both
@@ -1389,20 +1341,12 @@ op_mul:
         jsr     imul
         bcc     op_int
 @flt:   jsr     op_flt
-.if DOUBLES
         jcc     FMULTT
         jmp     dmul
-.else
-        jmp     FMULTT
-.endif
 op_div:
         jsr     op_flt
-.if DOUBLES
         jcc     FDIVT
         jmp     ddiv
-.else
-        jmp     FDIVT
-.endif
 ; ^ as /: in doubles when either side is one,
 ; FPWRT working in VALTYP's precision.
 op_pwr:
@@ -1434,12 +1378,10 @@ RELOPS:
         sta     ARG+1
         lda     #<ARG
         ldy     #>ARG
-.if DOUBLES
         bcc     :+
         jsr     dcmpm           ; either a double: compared as doubles
         bra     @cmp
 :
-.endif
         jsr     FCOMP
         tax
         bra     NUMCMP

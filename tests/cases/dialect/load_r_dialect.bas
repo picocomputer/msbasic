@@ -1,10 +1,10 @@
 #! file P5.BAS
-REM Picocomputer 6502 BASIC dialect 5S
-10 PRINT "IN 5S"
+REM Picocomputer 6502 BASIC dialect 5
+10 PRINT "IN 5"
 #! endfile
 #! file P4.BAS
-REM Picocomputer 6502 BASIC dialect 4S
-10 PRINT "IN 4S"
+REM Picocomputer 6502 BASIC dialect 4
+10 PRINT "IN 4"
 #! endfile
 #! file PZ.BAS
 REM Picocomputer 6502 BASIC dialect ZZ

@@ -2,7 +2,7 @@
 # 0, as the Altair 4.0 manual's sessions show ("[20]" then "BREAK IN 20"
 # on the next line, and no blank line before OK).
 wait "Ok\r\n"
-type "NEW DIALECT 4S\r"
+type "NEW DIALECT 4\r"
 wait "BYTES FREE\r\n"
 wait "OK\r\n"
 type "10 GOTO 10\rRUN\r"

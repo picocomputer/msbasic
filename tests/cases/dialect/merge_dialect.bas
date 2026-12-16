@@ -1,18 +1,18 @@
 #! file D4.BAS
-REM Picocomputer 6502 BASIC dialect 4S
-10 PRINT "FROM 4S"
+REM Picocomputer 6502 BASIC dialect 4
+10 PRINT "FROM 4"
 #! endfile
 #! file D5.BAS
-rem dialect 5s
-20 PRINT "FROM 5S"
+rem dialect 5
+20 PRINT "FROM 5"
 #! endfile
 #! file LATE.BAS
 30 PRINT "LATE"
-REM dialect 4S
+REM dialect 4
 #! endfile
 #! file BLANK.BAS
 
-REM dialect 4S
+REM dialect 4
 40 PRINT "AFTER A BLANK LINE"
 #! endfile
 MERGE "D4.BAS"

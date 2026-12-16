@@ -1,3 +1,3 @@
-#! args -d5S nope.bas
+#! args -d5 nope.bas
 print "Still Here"
 LIST

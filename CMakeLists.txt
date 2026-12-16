@@ -23,10 +23,10 @@ set_source_files_properties(src/msbasic.s PROPERTIES OBJECT_DEPENDS ${version_in
 
 # The ROM. basic_rom(<target>) makes <target>.rp6502: start-up
 # code at $0200 that reads -d<label>, the loader in the system page
-# (src/system.inc), and the four dialect images as named assets,
-# dialect-<label>. The default dialect, 5S, comes first, since the
+# (src/system.inc), and the dialect images as named assets,
+# dialect-<label>. The default dialect, 5, comes first, since the
 # RIA searches named assets in order. Each dialect is assembled from the
-# same source with two switches, then linked by tools/link_dialect.py
+# same source with a switch, then linked by tools/link_dialect.py
 # so that it ends at the system page.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
@@ -55,18 +55,11 @@ function(basic_rom target)
         src/boot.s
     )
     set(out ${CMAKE_CURRENT_BINARY_DIR})
-    foreach(label 5S 5D 4S 4D)
-        string(SUBSTRING ${label} 0 1 dialect)
-        if(label MATCHES "D$")
-            set(doubles 1)
-        else()
-            set(doubles 0)
-        endif()
+    foreach(label 5 4)
         set(lib dialect-${label})
         add_library(${lib} OBJECT src/msbasic.s)
         target_compile_options(${lib} PRIVATE
-            "SHELL:--asm-define DIALECT=${dialect}"
-            "SHELL:--asm-define DOUBLES=${doubles}"
+            "SHELL:--asm-define DIALECT=${label}"
             "SHELL:--asm-define CACHE_FRAMES=${BASIC_CACHE_FRAMES}"
             "SHELL:--asm-define PAGER_TEST=${basic_pager_test}"
             "SHELL:--asm-include-dir ${CMAKE_CURRENT_BINARY_DIR}"
@@ -110,12 +103,19 @@ else()
     set(basic_case_dir cases)
 endif()
 file(GLOB_RECURSE basic_cases CONFIGURE_DEPENDS tests/${basic_case_dir}/*.bas)
+# basic.<name> runs in dialect 4, basic5.<name> in dialect 5; a case that
+# picks its own dialect (#! args -d<label>) runs once.
 foreach(case IN LISTS basic_cases)
     file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests/${basic_case_dir} ${case})
     string(REGEX REPLACE "\\.bas$" "" name ${name})
     string(REPLACE "/" "." name ${name})
     rp6502_test(NAME basic.${name} COMMAND tests/basic.py --case ${case}
         $<TARGET_PROPERTY:basic,RP6502_ROM>)
+    file(STRINGS ${case} own REGEX "^#! (args .*-[dD]|default)")
+    if(NOT own)
+        rp6502_test(NAME basic5.${name} COMMAND tests/basic.py --dialect 5 --case ${case}
+            $<TARGET_PROPERTY:basic,RP6502_ROM>)
+    endif()
 endforeach()
 if(BASIC_PAGER_TEST)
     set(basic_scripts)

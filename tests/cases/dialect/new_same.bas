@@ -1,7 +1,7 @@
-#! args -d4S
+#! args -d4
 10 PRINT "GONE"
-NEW DIALECT 4S
+NEW DIALECT 4
 LIST
-PRINT "STILL 4S"
-new   dialect   4s   
+PRINT "STILL 4"
+new   dialect   4   
 LIST

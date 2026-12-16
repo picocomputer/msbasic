@@ -117,9 +117,7 @@ GETADR:
         lda     VALTYP
         cmp     #VT_INT
         beq     @done           ; an integer: its 16 bits
-.if DOUBLES
         jsr     FRCSNGI         ; a double: as its single rounded to odd
-.endif
         lda     FACSIGN
         bmi     @int
         lda     FAC

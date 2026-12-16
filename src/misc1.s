@@ -185,22 +185,16 @@ LETINT:
 ; REAL VARIABLE = EXPRESSION
 ; ----------------------------------------------------------------------------
 L2923:
-.if DOUBLES
         pha
         jsr     FRCFLT          ; an integer: a single first
         pla
         cmp     #VN_DBL
         beq     @dbl
         jsr     FRCSNG
-.else
-        jsr     FRCFLT          ; an integer: a single first
-.endif
         jmp     o1_sto          ; (float.s)
-.if DOUBLES
 @dbl:   jsr     CDBLF
         ldy     #BYTES_DBL-1    ; (double.s dstore, at INDEX)
         jmp     o1_pack
-.endif
 LETSTRING:
         pla
 

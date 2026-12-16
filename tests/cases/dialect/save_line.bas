@@ -1,4 +1,4 @@
-#! args -d4S
+#! args -d4
 10 PRINT "A"
 SAVE "S.BAS"
 900 OPEN "I",1,"S.BAS":INPUT #1,A$:PRINT A$:INPUT #1,A$:PRINT A$:CLOSE 1:END

@@ -70,9 +70,7 @@ FITINT:
         lda     VALTYP
         cmp     #VT_INT
         beq     fit_int
-.if DOUBLES
         jsr     FRCSNGI         ; a double: as its single rounded to odd
-.endif
         lda     FAC
         cmp     #$90
         bcc     @fit            ; under 32768 in size
@@ -101,9 +99,7 @@ FITRND:
         lda     VALTYP
         cmp     #VT_INT
         beq     fit_int
-.if DOUBLES
         jsr     FRCSNGI         ; a double: as its single rounded to odd
-.endif
         lda     FAC
         cmp     #$80
         bcs     @half           ; 0.5 or more in size

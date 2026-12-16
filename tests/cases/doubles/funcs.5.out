@@ -1,34 +1,32 @@
 Ok
 Ok
-Syntax error
+ .3333333432674408  .3333333  3 -3 -2  .3333333333333333 -1  0 
 Ok
-Syntax error
+ 2  2 -2  1000000000000000 -3 
 Ok
-Syntax error
+ 12345678901 -12345678901  10000  1D+20  0 -1 
 Ok
-Syntax error
+ 2  65  2  2 
 Ok
-Syntax error
+  |AB
 Ok
-Syntax error
+ 32767  32767 
 Ok
-Syntax error
+Overflow
 Ok
- 1.234568  1  1.1 
-Syntax error
+ 1.23456789012345  100  1.1  .3333333333333333  1.100000023841858 
 Ok
- 1.234568E+07  1.5  1  1.1 
-Syntax error
+ 12345678  1.5  1  1.1 
 Ok
-Syntax error
+ 1.5154920703537D-22 -1.5  8 
 Ok
-Syntax error
+ 0  0  0  0  0  0  192  129 
 Ok
-Syntax error
+ 171  170  170  170  170  170  42  127 
 Ok
-Syntax error
+-1  .3333333 -1 
 Ok
-Syntax error
+FF10BA
 Ok
-Syntax error
+Illegal function call
 Ok

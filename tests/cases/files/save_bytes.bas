@@ -1,4 +1,4 @@
-#! args -d4S
+#! args -d4
 10 PRINT "HI"
 20 GOTO 10
 SAVE "S.BAS"

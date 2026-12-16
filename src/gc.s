@@ -1170,13 +1170,8 @@ sp_avoid:       .res 1
 sp_stop:        .res 1
 ; The locks: each one's page (0: free) and F.
 lk_pg:          .res SP_LOCKS
-.if !DOUBLES                    ; from here, LOWBSS's last 30 bytes (ram.s)
-.segment "LOWBSS"
-.endif
 lk_f:           .res SP_LOCKS
-.if DOUBLES                     ; from here, its last 26 (cst_b is longer)
 .segment "LOWBSS"
-.endif
 sp_seen:        .res 1          ; (sp_stop's)
 sp_gmax:        .res 1
 ; sp_free's: the length, the text's low byte and page, F, the lock, the

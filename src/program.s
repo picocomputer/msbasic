@@ -1328,51 +1328,6 @@ cn_room:
         tya
         rts
 
-.if !DOUBLES
-; cn_dbl — the S builds: a number with a "#" after it where GW-BASIC
-; takes it as a double's suffix (FIN's fin_dbl), with crunch_num's X and
-; Y on the stack. It goes in as typed, digits and a point
-; (12345678# is no single), but in the form GW-BASIC 3.23 lists the
-; double in: no leading zeros, no zeros ending the fraction, no point at
-; the end, and 0 for nothing left (0.50# lists as .5#, 1.# as 1#, 007#
-; as 7#, 0.0# as 0#). The "#" stays for the cruncher. Returns X and Y
-; past it, as crunch_typed.
-cn_dbl:
-        plx
-        ply
-.if DIALECT = 5
-        lda     #'0'                    ; its class (a digit's or the
-        jsr     cr_item                 ; point's): the space before it
-.endif                                  ; goes now, if it goes, so cn_tmp
-        dex                             ; is right (crunch_typed's own
-                                        ; cr_item then finds none to drop)
-:       inx                             ; leading zeros go
-        lda     INBUF,x
-        cmp     #'0'
-        beq     :-
-        cmp     #'.'                    ; but when no digit or point is
-        beq     :+                      ; left, the last one stays, for
-        eor     #'0'                    ; crunch_typed (0# and 00#: 0);
-        cmp     #10                     ; (a digit: 0 to 9)
-        bcc     :+
-        dex
-:       sty     cn_tmp                  ; where it starts in KBUF (above)
-        jsr     crunch_typed            ; the digits and the point
-        bit     fin_type                ; FLAG: bit 7, a point (no exponent
-        bpl     @rts                    ; or "!" here: FIN, float.s)
-:       lda     KBUF-5,y                ; zeros ending the fraction go (the
-        dey                             ; point stops it), then the point
-        cmp     #'0'                    ; when nothing is after it
-        beq     :-
-        cmp     #'.'
-        beq     :+
-        iny
-:       cpy     cn_tmp
-        bne     @rts
-        lda     #'0'                    ; nothing left (0.0#, .#): 0, its
-        bra     crunch_put              ; class as the point's (cr_prev)
-@rts:   rts
-.endif
 
 ; ----------------------------------------------------------------------------
 ; crunch_num — the number at INBUF+X (a digit, "." or "&") into KBUF at Y
@@ -1399,23 +1354,13 @@ crunch_num:
         ldx     #0
         jsr     FIN
         stz     crunch_sp
-.if !DOUBLES
-        lda     fin_dbl                 ; a "#" where GW-BASIC has a
-        bne     cn_dbl                  ; double's suffix (FIN, float.s)
-        lda     (TXTPTR)                ; after it, a D or d
-        ora     #$20
-        cmp     #'d'
-        beq     cn_fail
-.endif
         jsr     inbuf_x
         stx     cn_end
         lda     fin_type
         bmi     @sng
         beq     @dec
-.if DOUBLES
         cmp     #VT_DBL
         beq     @dbl
-.endif
         clc                             ; &H 4, &O 3: HEXCON, OCTCON
         adc     #OCTCON-3
         tax
@@ -1446,13 +1391,11 @@ crunch_num:
         ldy     #>cn_val
         jsr     STORE_FAC_AT_YX_ROUNDED
         ldx     #SNGCON
-.if DOUBLES
         bra     @emit
 @dbl:   ldx     #<cn_val
         ldy     #>cn_val
         jsr     dstore
         ldx     #DBLCON
-.endif
 @emit:  stx     cn_code                 ; X: the code; its length, the
         lda     cn_size-OCTCON,x        ; code and its bytes (cn_size),
         inc     a                       ; then cn_val, to cn_room's cn_tmp
@@ -1530,14 +1473,10 @@ crunch_typed:
 :       jsr     @cp
         bra     @dec
 @exp:   jsr     dialect_upper
-.if DOUBLES
         cmp     #'#'
         beq     @cp
-.endif
-.if DOUBLES || DIALECT = 5
         cmp     #'D'            ; dialect 5's S builds too: 1D3 stays
         beq     @ecp            ; whole, the Syntax error it is,
-.endif                          ; not 1 and the name D3
         cmp     #'E'
         bne     @rts
 @ecp:   jsr     @cp
@@ -1617,9 +1556,7 @@ cn_size:        ; the bytes after each code, OCTCON to CON_LAST
 .endif
         .byte   0, 0, 0, 0, 0, 0, 0, 0, 0, 0    ; DIGCON: 0 to 9
         .byte   0, 2, 4                         ; $1B, INTCON, SNGCON
-.if DOUBLES
         .byte   0, 8                            ; $1E, DBLCON
-.endif
         .assert * - cn_size = CON_LAST + 1 - OCTCON, error, "cn_size: one per code"
 
 ; NUMGET — CHRGET that does not skip a space: the rest of a name, and a
@@ -2169,11 +2106,9 @@ list_num:
         jmp     L25D1
 @nnam:
 .endif
-.if DOUBLES
         ldx     #VT_DBL
         cmp     #DBLCON
         beq     @flt
-.endif
         ldx     #0
         cmp     #SNGCON
         beq     @flt
@@ -2248,14 +2183,12 @@ list_num:
         adc     #0
         tay
         pla
-.if DOUBLES
         cpx     #0
         beq     :+
         jsr     dload_fac
         lda     #BYTES_DBL
         bra     @len
 :
-.endif
         jsr     LOAD_FAC_FROM_YA
         lda     #BYTES_FP
 @len:   clc

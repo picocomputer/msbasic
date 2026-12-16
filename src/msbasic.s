@@ -52,9 +52,7 @@
 .include "string.s"
 .include "poke.s"
 .include "float.s"
-.if DOUBLES
 .include "double.s"
-.endif
 .include "numout.s"
 .include "mathfn.s"
 .include "rnd.s"

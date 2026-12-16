@@ -16,7 +16,7 @@ Ok
 40 KILL "Q.DAT":RMDIR "D":X=MKD$(1)+CVD("12345678")
 Ok
  5  1 
-Syntax error in 40
+Type mismatch in 40
 Ok
 Ok
 Ok

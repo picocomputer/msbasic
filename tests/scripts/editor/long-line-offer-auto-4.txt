@@ -1,7 +1,7 @@
 # In AUTO a typed line refused with Line buffer overflow comes back in
 # the line editor with its number, and AUTO goes on (dialect 4).
 wait "Ok\r\n"
-type "NEW DIALECT 4S\r"
+type "NEW DIALECT 4\r"
 wait "BYTES FREE\r\n"
 wait "OK\r\n"
 # In AUTO: the line comes back with its number.

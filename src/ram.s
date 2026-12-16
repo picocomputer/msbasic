@@ -173,18 +173,14 @@ EXPSGN:        .res 1
 ;   FACEXTENSION with FAC, as the byte after FACSIGN's copy.
 FAC:           .res BYTES_FP
 FAC_LAST     = FAC + BYTES_FP-1
-.if DOUBLES
 FACLO:         .res BYTES_DBL-BYTES_FP  ; a double's low mantissa bytes:
                                         ; FAC+1 to FAC+7 is its mantissa
-.endif
 FACSIGN:       .res 1
 SERLEN:        .res 1
 SHIFTSIGNEXT:  .res 1
 ARG:           .res BYTES_FP
 ARG_LAST     = ARG + BYTES_FP-1
-.if DOUBLES
 ARGLO:         .res BYTES_DBL-BYTES_FP
-.endif
 ARGSIGN:       .res 1
 STRNG1:        .res 2
 SGNCPR       = STRNG1
@@ -194,12 +190,10 @@ fp_sticky:     .res 1   ; not 0: bits fell off below FACEXTENSION in the
                         ; arithmetic now under way (float.s, ROUND_FAC)
 
 ARGTYP:        .res 1   ; the left operand's VALTYP, with ARG (eval.s)
-.if DOUBLES
 DRES:          .res BYTES_DBL-1 ; a product or quotient's mantissa
                                 ; (double.s, both sizes)
 fp_l:          .res 1   ; the mantissa bytes of the arithmetic under way:
                         ; 3 single, 7 double (double.s; every entry sets it)
-.endif
 
 ; The interpreter's busiest, moved in from plain RAM (batch G).
 VARPNT:        .res 2   ; PTRGET: the variable found or made (64 KB)
@@ -265,9 +259,7 @@ ovf_mode:      .res 1   ; overflow messages: 0 print every one; 1 print
 ; FIN's (float.s)
 fin_type:       .res    1
 fin_dbl:        .res    1       ; VT_DBL: make a double
-.if DOUBLES
 fin_nd:         .res    1       ; the digits, from the first that is not 0
-.endif
 fin_e:          .res    1       ; the exponent typed
 fin_l:          .res    1       ; N's bytes in use come after FAC+fin_l
 ; The conversions' (float.s FIN and ten_scale; numout.s)
@@ -313,11 +305,7 @@ zp_clr:
 f_cur:          .res    1       ; the file being read or measured
 f_pos:          .res    4       ; a file position, low byte first
 fs_num:         .res    5       ; FILES: a number to print
-.if DOUBLES
 rnd_rec:        .res    4       ; the record number (REC_BYTES, file.s)
-.else
-rnd_rec:        .res    3
-.endif
 ; program.s's, eval.s's and flow1.s's
 .if DIALECT = 4
 cr_name:        .res    1       ; bit 7: the cruncher is in a name (dialect
@@ -327,7 +315,6 @@ cr_name:        .res    1       ; bit 7: the cruncher is in a name (dialect
 for_first:      .res    1       ; bit 7 clear while NEXT runs as FOR's
                                 ; first pass (eval.s, flow1.s)
 .endif
-.if DOUBLES
 ; double.s's
 dd_e:           .res    2
 dd_top:         .res    1
@@ -335,10 +322,6 @@ dd_top:         .res    1
 ; now (o1_len). 0 at every start (each load of the dialect),
 ; which is no size, so the first o1_len patches the code.
 o1_cur:         .res    1
-.else
-; mul_top: bit 7, FMULX took FAC's exponent one less (float.s).
-mul_top:        .res    1
-.endif
 
 ; st_u: a union of statements' own scratch. Each group is used by one
 ; statement (or its own routines) while it runs and is dead when it
@@ -775,9 +758,7 @@ tm_base:        .res 2  ; when last read. Low byte first (events.s)
 auto_on:        .res 1  ; AUTO: 0 off, else the mark (typed.s)
 def_seg:        .res 1  ; DEF SEG: bit 7 set XRAM, 0 the 6502's memory
                         ; (misc2.s, poke.s)
-.if DOUBLES
 dd_n:           .res 1  ; double.s's
-.endif
 buf_clr_end:
 ; The name PTRGET (var.s) has read: VARNAM (zero page) points at it,
 ; laid out as an entry: its bucket at (VARNAM),2, its characters from

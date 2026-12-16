@@ -33,11 +33,7 @@
         keyword_rts "DEFINT", DEFINT
         keyword_rts "DEFSNG", DEFSNG
         keyword_rts "DEFSTR", DEFSTR
-.if DOUBLES
         keyword_rts "DEFDBL", DEFDBL
-.else
-        keyword_rts "DEFDBL", SYNERR
-.endif
         keyword_rts "DEF", DEF
         keyword_rts "PRINT", PRINT, TOKEN_PRINT
         keyword_rts "LIST", LIST, TOKEN_LIST
@@ -150,17 +146,9 @@
         keyword_fn "INT", INT_FN, TOKEN_FN1
         keyword_fn "ABS", ABS
         keyword_fn "FIX", FIX_FN
-.if DOUBLES
         keyword_fn "CDBL", CDBLF, TOKEN_CDBL
-.else
-        keyword_fn "CDBL", SYNERR, TOKEN_CDBL
-.endif
         keyword_fn "STR$", STR
-.if DOUBLES
         keyword_fn "MKD$", MKD_FN
-.else
-        keyword_fn "MKD$", SYNERR
-.endif
         keyword_fn "SQR", SQR
         keyword_fn "LOG", LOG
         keyword_fn "EXP", EXP
@@ -183,11 +171,7 @@
         keyword_fn "MKI$", MKI_FN
         keyword_fn "CVI", CVI_FN, TOKEN_CVI
         keyword_fn "CVS", CVS_FN
-.if DOUBLES
         keyword_fn "CVD", CVD_FN, TOKEN_CVD
-.else
-        keyword_fn "CVD", SYNERR, TOKEN_CVD
-.endif
         keyword_fn "CINT", CINT_FN
         keyword_fn "HEX$", HEX_FN
         keyword_fn "OCT$", OCT_FN

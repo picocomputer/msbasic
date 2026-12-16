@@ -1,7 +1,7 @@
 # Dialect 4: Ctrl-C ends AUTO and BASIC goes back to OK, as the Altair
 # 4.0 manual's example shows ("120 ^C" then "OK").
 wait "Ok\r\n"
-type "NEW DIALECT 4S\r"
+type "NEW DIALECT 4\r"
 wait "BYTES FREE\r\n"
 wait "OK\r\n"
 type "AUTO 100,10\r"

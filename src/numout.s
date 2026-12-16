@@ -12,20 +12,12 @@
 ; from 1 to 65535 is taken from its 16 bits (as LINPRT).
 ; ----------------------------------------------------------------------------
 
-.if DOUBLES
 NO_WANT = 19                    ; the digits made: a double's 16, and 3 more
-.else
-NO_WANT = 10                    ; a single's 7, and 3 more
-.endif
 
 ; FOUTBUF: a number's text, PRINT's, STR$'s and LIST's (and HEX$'s and
 ; OCT$'s, string.s; and DATE$'s and TIME$'s text, clock.s). Plain RAM in
 ; the code.
-.if DOUBLES
 FOUTBUF:        .res    24
-.else
-FOUTBUF:        .res    17
-.endif
 
 ; ----------------------------------------------------------------------------
 ; FOUT — FAC, a double when VALTYP is VT_DBL, else a single, as PRINT
@@ -73,13 +65,11 @@ no_end: ldy     dfo_y
 num_list:
         ldy     #0
         jsr     FOUT1
-.if DOUBLES
         lda     #'#'
         bit     no_form
         bmi     no_end          ; a D, or a single's E
         bit     VALTYP
         bvs     @put
-.endif
         lda     no_form
         bne     no_end          ; a point or an E
         lda     #'!'
@@ -150,7 +140,6 @@ no_digits:
         sec
         sbc     dfo_k
         jsr     ten_scale
-.if DOUBLES
         jsr     o2_sz           ; its units to the bottom bit of
         jsr     o1_len          ; FACEXTENSION
         lda     fp_l
@@ -167,28 +156,11 @@ no_digits:
         sta     FAC+1,x
         inx
         stx     ts_c            ; its bytes
-.else
-@down:  lda     FAC             ; its units to the bottom bit of
-        cmp     #$A0            ; FACEXTENSION
-        bcs     :+
-        lsr     FAC+1
-        ror     FAC+2
-        ror     FAC+3
-        ror     FACEXTENSION
-        inc     FAC
-        bra     @down
-:       lda     FACEXTENSION    ; FACEXTENSION after the mantissa
-        sta     FACSIGN
-.endif
         lda     no_w
         sta     ts_n
 @digit: ldx     #$FF            ; divided by ten: what is left over is
 @skip:  inx                     ; the digit, from the last. From the
-.if DOUBLES
         cpx     ts_c            ; first byte that is not 0
-.else
-        cpx     #BYTES_VAL
-.endif
         beq     @put            ; (none: 0)
         lda     FAC+1,x
         beq     @skip
@@ -203,11 +175,7 @@ no_digits:
         bne     @bit
         rol     FAC+1,x
         inx
-.if DOUBLES
         cpx     ts_c
-.else
-        cpx     #BYTES_VAL
-.endif
         bne     @byte
 @put:   dec     ts_n
         ldx     ts_n
@@ -229,12 +197,10 @@ no_digits:
 ; digits made. X and Y kept.
 no_prec:
         lda     #7+3
-.if DOUBLES
         bit     VALTYP
         bvc     :+
         lda     #16+3
 :
-.endif
         sta     no_w
         sec
         sbc     #3
@@ -365,12 +331,10 @@ num_text:
 ; from -99 to 99, into FOUTBUF (dfo_put). PRINT USING's too.
 o2_enn: pha
         lda     #'E'
-.if DOUBLES
         bit     VALTYP
         bvc     :+
         lda     #'D'
 :
-.endif
         jsr     dfo_put
         ldx     #'+'
         pla                     ; (N from A)

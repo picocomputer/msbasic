@@ -1,61 +1,45 @@
 Ok
-Syntax error
+% 1D+16
 Ok
-%123456800000.00
-Syntax error
+%123456789012.34
 Ok
-1
-Syntax error
+10
 Ok
-Syntax error
+ 1.00D+16 1.00D-04
 Ok
-1.000000000000000
-Syntax error
+0.333333333333333
 Ok
-Syntax error
+% 1D+16% 1D+17
 Ok
-0.10000000000000000000E+01
-Syntax error
+0.33333333333333330000D+00
 Ok
-Syntax error
++1.0D+11+1.5D-30
 Ok
-%$1,234,568.00
-Syntax error
+%$1,234,567.89
 Ok
- -1.00
-Syntax error
+ -0.33
 Ok
-******2.000
-Syntax error
+******0.667
 Ok
 12345.68-
-Syntax error
 Ok
 %100.00
-Syntax error
 Ok
-0.00E+00
-Syntax error
+0.00D+00
 Ok
-1234568000000000.0
-Syntax error
+1234567890123457.0
 Ok
-123,456,800,000.00
-Syntax error
+123,456,789,012.34
 Ok
-Syntax error
+% 1D+23
 Ok
-1.0000000000000000000000
-Syntax error
+0.1428571428571429000000
 Ok
- 12.500
-Syntax error
+ 12.500  0.000  0.000
 Ok
 %100000
-Syntax error
 Ok
-Syntax error
+ 1.00D+11 9.99D+10
 Ok
-12.35
-Syntax error
+12.3412.35
 Ok

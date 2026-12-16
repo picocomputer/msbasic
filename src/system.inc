@@ -16,7 +16,7 @@
 SYS_LOAD        = $FEFD
 SYS_LOADER      = $FE5F
 
-; Calling SYS_LOAD: push the dialect's label, such as "4S", onto the
+; Calling SYS_LOAD: push the dialect's label, such as "4", onto the
 ; XSTACK, its last character first; A = the mode (SYS_MODE_*), X = the
 ; open program file's fd for SYS_MODE_LOAD and SYS_MODE_RUN (any byte for
 ; the others); then JSR SYS_LOAD. The loader opens ROM:dialect-<label>.

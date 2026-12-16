@@ -1,2 +1,2 @@
-#! args -d5S -D4S
+#! args -d5 -D4
 print "four"

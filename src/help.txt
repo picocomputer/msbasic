@@ -11,7 +11,7 @@ Key changes and notes:
   RUN "name" loads a program and runs it.
   RENUM, DELETE, MERGE and CONT are statements, as in GW-BASIC.
   Keywords and variable names may be entered in lower case.
-  NEW DIALECT <label> switches dialect: 4S, 4D, 5S or 5D.
+  NEW DIALECT <label> switches dialect: 4 or 5.
   Dialect 5 reads keywords as GW-BASIC: FORI=1TO9 holds the name FORI.
   Its names keep 40 characters; dialect 4's keep 2, and FORI=1TO9 runs.
   RND is seeded with hardware entropy once, at cold-start; RUN does
@@ -23,7 +23,7 @@ Key changes and notes:
   A$=INPUT$(1) waits for one key. CHAIN and COMMON pass variables on.
 
 Launch arguments:
-  -d<label>  start in dialect <label> (default 5S)
+  -d<label>  start in dialect <label> (default 5)
   <name>     program is loaded and run automatically
 
 RP6502 Monitor:

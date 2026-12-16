@@ -2,8 +2,8 @@ OK
 OK
 OK
 OK
-Picocomputer BASIC VERSION
-Microsoft BASIC 5 dialect, single precision (5S)
+Picocomputer 6502 BASIC VERSION
+Microsoft BASIC 5 dialect
 N Bytes free
 Ok
 10 PRINT "HELLO FROM FIVE"
@@ -11,5 +11,5 @@ Ok
 Typed in five
 Ok
 Ok
-REM Picocomputer 6502 BASIC dialect 5S
+REM Picocomputer 6502 BASIC dialect 5
 Ok

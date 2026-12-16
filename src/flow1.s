@@ -31,11 +31,9 @@ FOR:
         lda     #$80
         sta     SUBFLG
         jsr     PTRFOR          ; file.s
-.if DOUBLES
         lda     VALTYP+1        ; a double variable: Type mismatch, as
         cmp     #VN_DBL         ; GW-BASIC 3.23 has it
         jeq     L2C43
-.endif
         lda     VALTYP+1        ; bit 7: an integer variable (for_lim;
         sta     for_typ         ; NEXT finds it in the step)
 .if DIALECT = 5
@@ -503,13 +501,9 @@ o6_sub: .byte   "SUB"         ; (the dialect 5 cruncher's too: program.s)
 .if DIALECT = 5
 for_int:
         bit     for_typ
-.if DOUBLES
         bmi     :+
         jmp     FRCSNG          ; a single variable: the nearest single
 :
-.else
-        bpl     RTS_FI
-.endif
         jsr     FRCINT
         lda     FAC_LAST-1
         ldy     FAC_LAST
@@ -518,9 +512,7 @@ for_int:
 for_lim:
         bit     for_typ
         bmi     @int
-.if DOUBLES
         jsr     FRCSNG
-.endif
         lda     #$80            ; FLAG: bit 7 of the step's FAC+1 (at
         tsb     FAC+1           ; FR_STEP+1) is 1 for a single variable,
                                 ; 0 for an integer one (@int): NEXT reads

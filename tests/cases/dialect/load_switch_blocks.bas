@@ -1,6 +1,6 @@
-#! args -d4S
+#! args -d4
 #! file P.BAS crlf noend
-REM Picocomputer 6502 BASIC dialect 5S
+REM Picocomputer 6502 BASIC dialect 5
 10 REM AAA
 20 REM BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
 30 REM CCCCCC
@@ -18,7 +18,7 @@ REM Picocomputer 6502 BASIC dialect 5S
 160 PRINT "LAST, IN FIVE"
 #! endfile
 #! file S.BAS
-REM Picocomputer 6502 BASIC dialect 5S
+REM Picocomputer 6502 BASIC dialect 5
 10 x=1:print "SHORT";x
 #! endfile
 REM LOAD's first block holds lines after the one that names the dialect:
@@ -27,7 +27,7 @@ REM goes on from them (dialect.s, inline.s), here and when RUN loads.
 LOAD "P.BAS"
 LIST
 RUN
-NEW DIALECT 4S
+NEW DIALECT 4
 RUN "S.BAS"
 PRINT 7/2
 LIST

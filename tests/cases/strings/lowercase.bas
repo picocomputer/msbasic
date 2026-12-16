@@ -1,4 +1,4 @@
-#! args -d5S
+#! args -d5
 PRINT "lower typed in dialect 5"
 PRINT ASC("a")
 PRINT "abc";ASC("a");ASC("z")

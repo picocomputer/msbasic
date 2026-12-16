@@ -262,12 +262,6 @@ COLD_START:
         lda #<QT_BANNER
         ldy #>QT_BANNER
         jsr STROUT
-        lda #<dialect_self
-        ldy #>dialect_self
-        jsr STROUT
-        lda #<QT_BANNER_END
-        ldy #>QT_BANNER_END
-        jsr STROUT
 
         jsr fre_sum           ; FRE(0)'s bytes (gc.s): A high, Y low
         pha
@@ -512,28 +506,14 @@ init_fd:
 
 .if DIALECT = 4
 QT_BANNER:
-        .byte   "PICOCOMPUTER BASIC ", BASIC_VERSION_UPPER, CR, LF
-  .if DOUBLES
-        .byte   "MICROSOFT BASIC 4 DIALECT, DOUBLE PRECISION ("
-  .else
-        .byte   "MICROSOFT BASIC 4 DIALECT, SINGLE PRECISION ("
-  .endif
-        .byte   0
-QT_BANNER_END:
-        .byte   ")", CR, LF, 0
+        .byte   "PICOCOMPUTER 6502 BASIC ", BASIC_VERSION_UPPER, CR, LF
+        .byte   "MICROSOFT BASIC 4 DIALECT", CR, LF, 0
 QT_BYTES_FREE:
         .byte   " BYTES FREE", CR, LF, 0
 .else
 QT_BANNER:
-        .byte   "Picocomputer BASIC ", BASIC_VERSION, CR, LF
-  .if DOUBLES
-        .byte   "Microsoft BASIC 5 dialect, double precision ("
-  .else
-        .byte   "Microsoft BASIC 5 dialect, single precision ("
-  .endif
-        .byte   0
-QT_BANNER_END:
-        .byte   ")", CR, LF, 0
+        .byte   "Picocomputer 6502 BASIC ", BASIC_VERSION, CR, LF
+        .byte   "Microsoft BASIC 5 dialect", CR, LF, 0
 QT_BYTES_FREE:
         .byte   " Bytes free", CR, LF, 0
 .endif

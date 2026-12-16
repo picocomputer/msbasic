@@ -209,11 +209,7 @@ nam_typed:
 ; and the key's type bits less 3. sfx_map: the type of each suffix from
 ; "!" to "%", $FF where there is none (the quote; "#" in the S builds).
 sfx_map:
-.if DOUBLES
         .byte   0, $FF, 1, 3, 2
-.else
-        .byte   0, $FF, $FF, 3, 2
-.endif
 vt1_tab:        .byte   0, VN_DBL, $80, 0
 key3_tab:       .byte   <-3, $40-3, $80-3, $C0-3
 
@@ -408,11 +404,9 @@ fn_param:
 T_DEFSTR        := 3            ; the type (name_scan's sfx_map)
 T_DEFINT        := 2
 T_DEFDBL        := 1
-.if DOUBLES
 DEFDBL:
         lda     #T_DEFDBL
         .byte   $2C
-.endif
 DEFSTR:
         lda     #T_DEFSTR
         .byte   $2C

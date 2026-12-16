@@ -62,10 +62,8 @@ f_rechi_t:      .res F_MAX              ;  output: the OPEN's position, its
 f_rechi         = f_rechi_t-1           ;  low 24 bits (LOC)
 f_recbk_t:      .res F_MAX
 f_recbk         = f_recbk_t-1
-.if DOUBLES
 f_rec4_t:       .res F_MAX              ; random: the record's top byte
 f_rec4          = f_rec4_t-1
-.endif
 ; f_bpos and f_lab: one array, a union by the file's mode.
 ; - f_bpos: a random file's place in its record buffer, where PRINT #
 ;   and INPUT # are (rb_next, write_end, unget); OPEN zeroes it, and GET
@@ -102,11 +100,7 @@ f_errno:        .res 2                  ;  its RIA_ERRNO (close_raise)
 clr_keep:       .byte 0                 ; CLEARC keeps a close error (edit)
 tty_posx:       .byte 0                 ; terminal column during PRINT #
 ; Random files
-.if DOUBLES
 REC_BYTES       = 4                     ; a record number's bytes
-.else
-REC_BYTES       = 3
-.endif
 ; f_rnd, f_new_num, mw_want, rnd_put, rnd_eof, fld_used, lset_flag and
 ; lset_pad are statements' own, in INBUF (in_u, ram.s).
 cv_num:         .res BYTES_VAL          ; MKS$, CVS, MKD$, CVD: a packed number
@@ -1787,11 +1781,9 @@ PUT:    sec
         lda     f_recbk,x
         adc     #0
         sta     rnd_rec+2
-.if DOUBLES
         lda     f_rec4,x
         adc     #0
         sta     rnd_rec+3
-.endif
         jcs     bad_rec
 @have:  ldx     f_cur
         lda     f_mode,x
@@ -1805,10 +1797,8 @@ PUT:    sec
         sta     f_rechi,x
         lda     rnd_rec+2
         sta     f_recbk,x
-.if DOUBLES
         lda     rnd_rec+3
         sta     f_rec4,x
-.endif
         lda     f_mode,x
         jmi     rnd_dev
         bit     rnd_put
@@ -1923,7 +1913,6 @@ hop_os_error:
 ; (the D builds: 4,294,967,295, from a double too), else "Bad record
 ; number".
 rec_get:
-.if DOUBLES
         jsr     CDBLF                   ; a single as the same double
         lda     FACSIGN
         bmi     bad_rec
@@ -1951,25 +1940,6 @@ rec_get:
         dex
         bne     :-
 @rts:   rts
-.else
-        lda     FACSIGN
-        bmi     bad_rec
-        lda     FAC
-        cmp     #$98
-        beq     @big                    ; 2^23 or more: the mantissa is it
-        bcs     bad_rec                 ; 2^24 or more
-        jsr     QINT
-@big:   lda     FAC+3
-        sta     rnd_rec
-        lda     FAC+2
-        sta     rnd_rec+1
-        lda     FAC+1
-        sta     rnd_rec+2
-        ora     rnd_rec+1
-        ora     rnd_rec
-        beq     bad_rec
-        rts
-.endif
 
 ; rec_offset — f_pos = (rnd_rec - 1) * file f_cur's record length,
 ; where the record starts. Where the OS can go is the OS's to say: the
@@ -1987,13 +1957,9 @@ rec_offset:
         lda     rnd_rec+2
         sbc     #0
         sta     f_save+2
-.if DOUBLES
         lda     rnd_rec+3
         sbc     #0
         sta     f_save+3
-.else
-        stz     f_save+3
-.endif
         ldx     #3
 :       stz     f_pos,x
         dex
@@ -2012,20 +1978,16 @@ rec_offset:
         inx
         dey
         bne     :-
-.if DOUBLES
         bcs     @to_bad_rec             ; 2^32 or more
-.endif
 @shift: lda     rnd_cnt
         beq     @end
         asl     f_save
         rol     f_save+1
         rol     f_save+2
         rol     f_save+3
-.if DOUBLES
         bcc     @past_bad_rec
 @to_bad_rec: jmp     bad_rec            ; more to add, and it is 2^32 or
 @past_bad_rec:
-.endif                                  ; more
         bra     @bit
 @end:   rts
 
@@ -2099,13 +2061,11 @@ CVS_FN:
         jmp     IQERR
 :
         ldy     #3
-.if DOUBLES
         jsr     cv_copy
         jmp     LOAD_FAC_FROM_YA
 ; cv_copy — the string's (INDEX) first Y+1 bytes, reversed, into cv_num;
 ; (Y,A) = cv_num. CVS and double.s's CVD.
 cv_copy:
-.endif
         ldx     #0
 :       jsr     idx_rd                  ; (string.s: it may cross a page)
         sta     cv_num,x
@@ -2115,11 +2075,7 @@ cv_copy:
         jsr     fr_late                 ; (string.s: the string read)
         lda     #<cv_num
         ldy     #>cv_num
-.if DOUBLES
         rts
-.else
-        jmp     LOAD_FAC_FROM_YA
-.endif
 
 ; ============================================================
 ; Directories, as GW-BASIC has them, in both dialects:
