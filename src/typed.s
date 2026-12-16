@@ -338,9 +338,8 @@ auto_next:
         lda     LINNUM+1
         adc     auto_inc+1
         bcs     @stop
-        cmp     #>65530
+        cmp     #>65530                 ; ($FF: no higher)
         bcc     @ok
-        bne     @stop
         cpx     #<65530
         bcs     @stop
 @ok:    stx     auto_line

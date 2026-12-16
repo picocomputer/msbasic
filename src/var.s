@@ -102,8 +102,7 @@ nam_long_j:
 name_scan:
         cmp     #NAMPFX         ; a raw letter is no name (as in "AS K":
         bne     SYNERR3         ; file.s match_word)
-        lda     TXTPTR
-        sec
+        lda     TXTPTR          ; (C=1 from the CMP)
         sbc     #1
         sta     VARNAM
         lda     TXTPTR+1
@@ -634,8 +633,8 @@ vs_place:
         lda     #0
         bra     @fit
 @in:    lda     VAREND
-@fit:   cmp     #0              ; at ARYPG's start: the simple variables
-        bne     @at             ; are full
+@fit:   bne     @at             ; (Z from the LDA) at ARYPG's start: the
+                                ; simple variables are full
         cpx     ARYPG
         bne     @at
         pha

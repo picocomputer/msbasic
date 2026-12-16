@@ -231,7 +231,7 @@ chn_ret:
         ldy     chn_line+1
         sta     LINNUM
         sty     LINNUM+1
-        ora     chn_line+1
+        ora     LINNUM+1
         beq     :+
         jsr     FNDLIN          ; the line: Illegal function call if
         jcc     IQERR           ; it is not there (GW-BASIC 3.23)

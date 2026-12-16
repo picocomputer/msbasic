@@ -1347,7 +1347,6 @@ cn_room:
 :
         inc     a               ; $FF: no room for the 0
         beq     :--
-        tya
         rts
 
 

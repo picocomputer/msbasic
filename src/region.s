@@ -610,11 +610,10 @@ pk_read:
         sta     ap_m
         lda     pk_ve           ; LOWTR + var_end - 2 (ary_at)
         sec
-        sbc     #2
-        clc
+        sbc     #3              ; (var_end is 3 or more: C=1, the third)
         adc     LOWTR
-        sta     LOWTR
-        clc                     ; pk_nx: past its size
+        sta     LOWTR           ; pk_nx: past its size (C=0: still on the
+                                ; page)
         ldy     #2
         lda     (LOWTR),y
         adc     pk_src
@@ -637,8 +636,7 @@ pk_read:
         bne     @kept
         lda     pk_src+1
         cmp     pk_drop+1
-        bne     @kept
-        sec
+        bne     @kept           ; (C=1: the CMP's)
         rts
 @kept:  clc
         rts

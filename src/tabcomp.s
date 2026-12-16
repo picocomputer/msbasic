@@ -65,12 +65,9 @@ ria_tab_completion:
                                   ; on, but the editor holds under 256)
 
 @space:
-        ; Accept a single space after the digits
-        cpy #0
-        beq @bad
+        ; Accept a single space after the digits (none: @parsed sees it)
         lda RIA_XSTACK
-        bne @bad                  ; more bytes after the space → not a bare lineno
-        bra @parsed
+        beq @parsed               ; more bytes after the space → not a bare lineno
 
 @bad:
         ; Bail with leftover digits on xstack — caller drains.
