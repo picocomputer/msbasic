@@ -86,28 +86,6 @@ lsav_close:
         rts                            ; (N: lsav_abort's close)
 
 ; ============================================================
-; lsav_abort — release SAVE-mid-LIST state when Ctrl-C interrupts
-; LIST's iteration. Restores out_fd to the terminal so the BREAK
-; message goes there (not into the save file), closes the file
-; fd, and clears the LOAD-active flag. A no-op when out_fd is
-; already tty (the only redirector is SAVE). Called from
-; ISCNTC before the Break (brk_end); STKINI in the Break→RESTART
-; path resets SP, so we don't preserve registers.
-; Flags out: N=1 when the close failed (RIA_SPIN's LDX of the result's
-; high byte; the STZ after it keeps N), N=0 when no file was open.
-; lsav_close reads N.
-; ============================================================
-lsav_abort:
-        lda     tty_fd
-        sta     out_fd
-        lda     lsav_fd
-        beq     @done
-        jsr     ria_close
-        stz     lsav_fd                ; STZ: N stays the close's
-@done:
-        rts
-
-; ============================================================
 ; lsav_panic — recover I/O state on any BASIC error mid-LOAD or
 ; mid-SAVE. Restores out_fd to tty, ends LOAD's reading (lsav_mode),
 ; closes lsav_fd if open, and cancels any
@@ -131,16 +109,29 @@ lsav_panic:
 :       bit     lsav_mode              ; LOAD (not MERGE) reading a file?
         bpl     :+
         jsr     prog_empty             ; then no program
-:       lda     tty_fd
-        sta     out_fd
-        sta     in_fd
-        stz     auto_run
+:       stz     auto_run
         stz     lsav_mode
-        stz     lsav_keep
+        stz     lsav_keep              ; on into lsav_abort
+
+; ============================================================
+; lsav_abort — release SAVE-mid-LIST state when Ctrl-C interrupts
+; LIST's iteration. Restores out_fd to the terminal so the BREAK
+; message goes there (not into the save file), closes the file
+; fd, and clears the LOAD-active flag. A no-op when out_fd is
+; already tty (the only redirector is SAVE). Called from
+; ISCNTC before the Break (brk_end); STKINI in the Break→RESTART
+; path resets SP, so we don't preserve registers.
+; Flags out: N=1 when the close failed (RIA_SPIN's LDX of the result's
+; high byte; the STZ after it keeps N), N=0 when no file was open.
+; lsav_close reads N.
+; ============================================================
+lsav_abort:
+        lda     tty_fd
+        sta     out_fd
         lda     lsav_fd
         beq     @done
-        stz     lsav_fd
-        jmp     ria_close
+        jsr     ria_close
+        stz     lsav_fd                ; STZ: N stays the close's
 @done:
         rts
 
@@ -179,11 +170,7 @@ lsav_load:
         bne     lsav_syn
         jsr     CHRGET
         bne     lsav_syn
-        plx                            ; ,R: run it, keep the files
-        pla
-        lda     #$01
-        pha
-        phx
+        lda     #$01                   ; ,R: run it, keep the files
         sta     lsav_keep
         bra     @open
 @close: jsr     close_all_files        ; (lsav_fd is still 0)
@@ -194,6 +181,7 @@ lsav_load:
 @open:  pla
         sta     lsav_fd
         pla
+        ora     lsav_keep
         sta     auto_run                ; Z=1: no RUN after it (STA keeps Z)
         bne     :+
         jsr     prog_flush              ; from a program it ends: its keys
@@ -256,8 +244,8 @@ BSAVE:  sec
         .byte   $24                     ; BIT zp: skips the CLC
 BLOAD:  clc
         ror     bl_op
-        jsr     FRMEVL                  ; the name, kept as a temporary
-        jsr     o5_fs_eval1             ; (fs_desc) until the OS has it
+        jsr     fs_eval                 ; the name, kept as a temporary
+                                        ; (fs_desc) until the OS has it
         jsr     CHKCOM
         jsr     FRMADR                  ; the address
         lda     LINNUM+1

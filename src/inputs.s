@@ -62,8 +62,7 @@ INPUTS_FN:
         lda     2,x
         jsr     pg_w
         sta     DEST+1
-        pla                     ; how many it needs
-        pha
+        tya                     ; how many it needs
         eor     #$FF
         sec
         adc     FAC

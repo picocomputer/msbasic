@@ -95,7 +95,6 @@ COLD_START:
         jsr ria_open
         sta tty_fd
         sta out_fd
-        sta in_fd
         ldx #7                    ; "con:"
         jsr o6_push4
         lda #O_RDONLY

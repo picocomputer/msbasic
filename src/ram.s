@@ -706,7 +706,6 @@ INPUTFLG:       .res 1  ; $00 INPUT, $98 READ (input.s)
 Z8C:            .res 2  ; INPUT/READ: where the reply is (input.s)
 DATPTR:         .res 2  ; READ's place in the DATA
 con_fd:         .res 1  ; fd for RP6502 con: device
-in_fd:          .res 1  ; current input fd; tty_fd by default
 more_height:    .res 1  ; LIST pager: terminal rows
 more_width:     .res 1  ; LIST pager: terminal cols
 FNSTK:          .res 1  ; every FN entry on the stack, linked, newest
@@ -723,6 +722,7 @@ OLDTEXT:        .res 2
 wr_end:         .res 1  ; wr_to's (print.s): where to stop
 f_save:         .res 4  ; file.s: a file position kept
 rnd_cnt:        .res 1  ; GET/PUT: bytes moved so far (file.s)
+fin_mode:       .res 1  ; FIN's mode (float.s)
 .segment "BUFFERS"
 buf_clr:
 bnc_w:          .res 1  ; ln_ram's line: bit 7 to be written, bit 0 a copy
@@ -749,7 +749,6 @@ auto_on:        .res 1  ; AUTO: 0 off, else the mark (typed.s)
 def_seg:        .res 1  ; DEF SEG: bit 7 set XRAM, 0 the 6502's memory
                         ; (misc2.s, poke.s)
 buf_clr_end:
-fin_mode:       .res 1  ; FIN's mode (float.s)
 ; The name PTRGET (var.s) has read: VARNAM (zero page) points at it,
 ; laid out as an entry: its bucket at (VARNAM),2, its characters from
 ; (VARNAM),3. var_key: its type and length, as an entry keeps them;

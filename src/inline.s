@@ -58,7 +58,7 @@ INLIN:
 @end:   stx in_nx                 ; what comes after the line end
         dex
 @term:  stz INBUF,x
-        lda #0
+@a0:    lda #0
         rts
 
 @more:  jsr in_shift              ; (X = what is left: part of a line)
@@ -114,8 +114,7 @@ INLIN:
         sta INBUF,x
         dex
         bpl :-
-        lda #0
-        rts
+        bra @a0
 @run:   .byte "RUN", 0
 
 ; in_shift — what INBUF still holds, from in_nx up to in_len, moves down

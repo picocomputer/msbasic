@@ -80,14 +80,14 @@ o6_readx:
 
 ; ------------------------------------------------------------
 ; GETIN
-;   Non-blocking read of one byte from in_fd (tty:). Returns A=char
+;   Non-blocking read of one byte from tty:. Returns A=char
 ;   or A=0/Z=1 if no byte ready. Preserves X, Y. Used by the LIST
 ;   pager.
 ; ------------------------------------------------------------
 GETIN:
         phx
         phy
-        lda in_fd
+        lda tty_fd
         jsr o6_read1              ; Z=1: one byte read
         bne :+
         lda RIA_XSTACK            ; pop the byte
