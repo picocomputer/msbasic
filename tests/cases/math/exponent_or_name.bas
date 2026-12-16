@@ -16,6 +16,7 @@ RUN
 NEW
 10 INPUT A:PRINT "INPUT";A
 RUN
+#! reply 3
 5E
 5E+
 5E+1
