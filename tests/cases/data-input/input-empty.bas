@@ -3,5 +3,6 @@
 30 INPUT N
 40 PRINT "N=";N
 RUN
+#! reply 2
 
 5

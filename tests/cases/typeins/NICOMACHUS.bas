@@ -34,6 +34,7 @@ X=RND(-1)
 270 GOTO 20
 999 END
 RUN
+#! reply 10
 2
 3
 2
@@ -44,3 +45,4 @@ YES
 MAYBE
 NO
 X
+#! reply

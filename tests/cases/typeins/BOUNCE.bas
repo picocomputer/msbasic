@@ -53,6 +53,8 @@ X=RND(-1)
 430 GOTO 135
 440 END
 RUN
+#! reply 3
 .1
 30
 .5
+#! reply

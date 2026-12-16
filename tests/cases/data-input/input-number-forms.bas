@@ -1,4 +1,5 @@
 10 INPUT A,B,C,D,E
 20 PRINT A;B;C;D;E
 RUN
+#! reply
 .5,-0,1E-40,+7,  -1.25E+2

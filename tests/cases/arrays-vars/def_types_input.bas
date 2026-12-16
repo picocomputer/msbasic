@@ -5,6 +5,7 @@
 50 INPUT "W";S$,N%:PRINT S$;N%
 60 DATA 2.7,HELLO,1.5
 RUN
+#! reply 3
 3.6,WORLD,2.5
 A LINE
 WORD,7

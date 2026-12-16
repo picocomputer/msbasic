@@ -51,6 +51,7 @@ X=RND(-1)
 730 RETURN
 999 END
 RUN
+#! reply 9
 5,5
 2,8
 1,1
@@ -60,3 +61,4 @@ RUN
 0,0
 3,3
 X
+#! reply

@@ -54,9 +54,11 @@ X=RND(-1)
 650 GOTO 280
 660 END
 RUN
+#! reply 6
 YES
 50
 70
 66
 50
 X
+#! reply

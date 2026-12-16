@@ -135,6 +135,7 @@
 LOAD "WSP.BAS"
 X=RND(-1)
 RUN
+#! reply 17
 41
 YES
 10
@@ -152,3 +153,4 @@ GRAPE
 1
 
 
+#! reply

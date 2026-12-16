@@ -4,6 +4,7 @@ PRINT #1,"REM Picocomputer 6502 BASIC dialect 5"
 PRINT #1,"10 print ";Q$;"Hello from five";Q$
 CLOSE 1
 LOAD "P.BAS"
+#! dialect 5
 LIST
 print "Typed in five"
 SAVE "Q.BAS"

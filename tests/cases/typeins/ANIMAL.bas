@@ -71,6 +71,7 @@ X=RND(-1)
 680 GOTO 120
 999 END
 RUN
+#! reply 20
 MAYBE
 YES
 YES
@@ -91,3 +92,4 @@ Y
 LIST
 NO
 NO
+#! reply

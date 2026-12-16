@@ -5,4 +5,5 @@ PRINT #1,"10 print ";Q$;"Running in five";Q$
 PRINT #1,"20 print ";Q$;"Line 20";Q$
 CLOSE 1
 RUN "P.BAS"
+#! dialect 5
 print "Prompt in five"

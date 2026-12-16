@@ -26,4 +26,5 @@ RUN
 NEW
 10 DIM A(41):INPUT A(40),A(41):PRINT A(40);A(41)
 RUN
+#! reply
 1,2

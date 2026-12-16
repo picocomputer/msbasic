@@ -4,5 +4,6 @@
 40 PRINT "VAL";VAL("1E50")
 50 DATA 1E40
 RUN
+#! reply 2
 1E39
 5

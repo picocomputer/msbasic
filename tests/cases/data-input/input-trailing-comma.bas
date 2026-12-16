@@ -5,6 +5,7 @@
 50 INPUT G
 60 PRINT "G";G
 RUN
+#! reply 4
 1,2,
 ,5
 ,

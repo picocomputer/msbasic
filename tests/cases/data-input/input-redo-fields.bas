@@ -5,6 +5,7 @@
 50 INPUT E
 60 PRINT "E=";E
 RUN
+#! reply 6
 12X
 -1.5E2
 1,,3

@@ -2,6 +2,7 @@
 20 IF X%<9 THEN INPUT C%:PRINT "C%=";C%
 30 X%=5:TRON:INPUT D%:TROFF:PRINT "D%=";D%
 RUN
+#! reply 7
 ABC
 40000
 7

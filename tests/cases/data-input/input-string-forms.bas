@@ -7,6 +7,7 @@
 70 INPUT E$
 80 PRINT "[";E$;"]"
 RUN
+#! reply 4
 123
 "A:B,C"
 "X" , Y

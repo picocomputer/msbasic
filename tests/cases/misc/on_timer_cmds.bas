@@ -6,20 +6,11 @@
 60 END
 100 C=C+1:RETURN
 RUN
-#! wait Ok
 T=TIMER(.01):FOR I=1 TO 1:IF TIMER(.01)-T<10 THEN I=0:NEXT
-#! wait Ok
 PRINT C
-#! wait Ok
 CONT
-#! wait Ok
 RUN 30
-#! wait Ok
 LIST 10-50
-#! wait Ok
 RENUM 1000,,5
-#! wait Ok
 LIST 1000
-#! wait Ok
 TIMER ON:PRINT "TYPED"
-#! wait Ok

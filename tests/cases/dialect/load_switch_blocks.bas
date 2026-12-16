@@ -25,9 +25,11 @@ REM LOAD's first block holds lines after the one that names the dialect:
 REM the switch moves them to INBUF's start, and the new dialect's LOAD
 REM goes on from them (dialect.s, inline.s), here and when RUN loads.
 LOAD "P.BAS"
+#! dialect 5
 LIST
 RUN
 NEW DIALECT 4
 RUN "S.BAS"
+#! dialect 5
 PRINT 7/2
 LIST

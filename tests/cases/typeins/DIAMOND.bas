@@ -27,4 +27,5 @@ X=RND(-1)
 95 NEXT L
 99 END
 RUN
+#! reply
 9

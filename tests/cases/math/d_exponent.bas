@@ -22,6 +22,7 @@ RUN
 NEW
 10 INPUT A:PRINT A:IF A<>0 THEN 10
 RUN
+#! reply 4
 2d2
 1D2%
 -2.5D-1

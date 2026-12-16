@@ -94,6 +94,7 @@ X=RND(-1)
 1000 STOP
 1002 END
 RUN
+#! reply 6
 1
 1
 N

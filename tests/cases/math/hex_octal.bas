@@ -17,4 +17,5 @@ PRINT VAL("&H1F");VAL("&o17");VAL("&h8000")
 LIST
 RUN
 INPUT N:PRINT N
+#! reply
 &H1F

@@ -1,13 +1,17 @@
 A$=STR$(12):B$=STR$(-345):PRINT A$;B$
 PRINT 99:PRINT A$;B$
 INPUT C$,D$
+#! reply
 HELLO,WORLD
 INPUT E$
+#! reply
 AGAIN
 PRINT C$;D$;E$
 LINE INPUT F$
+#! reply
 A LINE
 LINE INPUT G$
+#! reply
 NEXT LINE
 PRINT F$;"/";G$
 H$="TYPED":I$=MID$("ALSO TYPED",6)

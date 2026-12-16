@@ -1,16 +1,22 @@
 INPUT A:PRINT A*2
+#! reply
 21
 INPUT "X";X$:PRINT "[";X$;"]"
+#! reply
 hello
 LINE INPUT A$:PRINT "<";A$;">"
+#! reply
 a line, with comma
 FOR I=1 TO 2:INPUT Q:PRINT Q;:NEXT:PRINT "DONE"
+#! reply 2
 3
 4
 INPUT A
+#! reply 2
 X
 5
 PRINT A
 10 INPUT A$:RETURN
 GOSUB 10:PRINT "BACK ";A$
+#! reply
 ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ

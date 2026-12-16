@@ -1,4 +1,5 @@
 10 INPUT A$
 20 PRINT "GOT ";A$
 RUN
+#! reply
 HELLO

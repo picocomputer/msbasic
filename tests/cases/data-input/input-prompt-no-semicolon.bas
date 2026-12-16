@@ -1,4 +1,5 @@
 10 INPUT "NAME",N$
 20 PRINT N$
 RUN
+#! reply
 BOB

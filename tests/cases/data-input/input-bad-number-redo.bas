@@ -1,5 +1,6 @@
 10 INPUT N:PRINT N
 RUN
+#! reply 6
 &H1G
 &O9
 &H12345
@@ -8,10 +9,12 @@ RUN
 &H1F
 10 A=-1:B=-1:INPUT A,B:PRINT A;B
 RUN
+#! reply 3
 1
 1E99
 3,4
 10 INPUT A,B:PRINT A;B
 RUN
+#! reply 2
 1,&O8
 5,&H10

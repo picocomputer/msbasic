@@ -7,6 +7,7 @@ PRINT VAL("12.5%");VAL("12%");VAL("1E2%")
 20 READ B,C:PRINT B;C
 30 DATA 12.5%,7%
 RUN
+#! reply 3
 12%
 1E2%
 99

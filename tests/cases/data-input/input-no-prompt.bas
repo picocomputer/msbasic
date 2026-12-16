@@ -3,5 +3,6 @@
 30 INPUT A$
 40 PRINT "A$=";A$
 RUN
+#! reply 2
 3.5
 TEXT

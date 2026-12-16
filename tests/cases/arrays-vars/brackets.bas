@@ -5,6 +5,7 @@ PRINT A[1
 10 INPUT A[1],S$[2]
 20 PRINT A[1];S$[2]
 RUN
+#! reply 2
 LIST
 4,ZZ
 SWAP A[1],A[2]:PRINT A[1];A(2)

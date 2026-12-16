@@ -3,6 +3,7 @@
 30 INPUT A,B
 40 PRINT A;B
 RUN
+#! reply 4
 ABC
 12
 1,X

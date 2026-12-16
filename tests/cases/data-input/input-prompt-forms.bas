@@ -6,6 +6,7 @@
 70 INPUT ;"r",A:PRINT "|";POS(0)
 80 INPUT "s";A,B:PRINT "|";A;B
 RUN
+#! reply 10
 1,x
 2,y
 3

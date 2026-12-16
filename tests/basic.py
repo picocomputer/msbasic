@@ -7,12 +7,26 @@ A case is a pair of files:
   name.out   what BASIC must print in reply
 
 The emulator runs under its script language (--script -), with no window and
-no speed limit. The runner types a line, lets BASIC run until it waits for the
-keyboard, and types the next, so a line reaches whatever is asking: the
-prompt, an INPUT, the pager, the line editor. Nothing is guessed from what
-BASIC prints, and what it prints is compared at the end: output after the
-first OK (the banner is dropped). A case that meets an INPUT it did not expect
-shows it in the difference, at once.
+no speed limit. The runner decides when to type from what the console shows,
+never from how long BASIC has run. The OS line editor starts each line it reads
+with ESC [4l ESC [?2004h (insert mode, then bracketed paste on; term.rst, Modes)
+and ends it, at Enter, with ESC [?2004l. Those bytes are on the console only,
+so what BASIC printed is left whole for the comparison. Each wait looks only
+after what the last one found:
+
+  after a direct statement   the prompt, Ok (OK in dialect 4), and right after
+                             it the start of a line. BASIC throws away the keys
+                             typed while a program ran before it prints Ok, so
+                             nothing typed then is lost
+  after a numbered or an     the start of a line: BASIC owes no prompt
+  empty line
+  where a direction says     what the direction waits for (below)
+
+The end of a case waits the same way. A wait that does not come, because the
+program never ends, stopped to ask a question, or left BASIC, fails the case
+when the case's time is up, and the failure says what was typed last, what the
+runner waited for and what BASIC printed. Everything BASIC printed is compared
+at the end: output after the first OK (the banner is dropped).
 
 Line endings are compared as \\n. In a banner, the version line reads as
 VERSION and the number that starts a "<n> BYTES FREE" line as N. In a case
@@ -25,9 +39,9 @@ dialect's prompt. Characters past 127 are UTF-8 in both files.
 Lines at the top of name.bas that start with "#!" are directions to the
 runner, not typed:
 
-  #! timeout <seconds>   how long BASIC may run for one line, default 10, in
-                         its own time: a program that never ends takes about
-                         a tenth of that to fail
+  #! timeout <seconds>   how long one wait may last, default 10, in the
+                         machine's own time: a program that never ends takes
+                         about a tenth of that to fail
   #! args <word>...      arguments for BASIC (argv[1..])
   #! banner              keep the banner in the output
   #! startup             keep what BASIC prints after the BYTES FREE line,
@@ -45,17 +59,28 @@ runner, not typed:
                          make any number of files; lines between are not
                          typed, and no direction inside is read.
 
-These directions stand between typed lines:
+These directions stand between typed lines, or before the first:
 
-  #! wait <text>         type the next line once <text> is on the screen
-                         after the last one typed, for a program that looks
-                         for keys without stopping for them (INKEY$, TTY:, a
-                         prompt with ON TIMER on), which the runner can't see
-                         waiting. "Ok" is for either dialect's prompt. At the
-                         end of a case that never ends, the output is compared
-                         up to it
-  #! ahead [<4|5>]       type the next line at once, while the program runs
-                         (with a dialect, only in that one)
+  #! reply [<n>]         the next line, or each of the next <n>, is typed when
+                         BASIC reads a line, with no prompt first: the answer
+                         to INPUT, LINE INPUT or RANDOMIZE, or what follows
+                         the last line AUTO numbers. An "#! only" line is one
+                         of the <n> in either dialect. With no line after it,
+                         the case ends when BASIC asks for one
+  #! wait <text>         the next line is typed once <text> is on the console
+                         after the last one typed: for a program that reads
+                         keys with no line editor (INKEY$, INPUT$, TTY:), and
+                         for the number AUTO offers. At the end of a case that
+                         never ends, the output is compared up to it
+  #! ahead               the next line is typed at once, while the program runs
+  #! prompt              one more prompt comes first: after a line typed ahead
+                         that BASIC keeps, so there are two
+  #! dialect <4|5|same>  the line before this one changed BASIC to that
+                         dialect, so its prompt is the one to wait for. A typed
+                         NEW DIALECT 4 or 5 needs no mark, but one that fails
+                         is marked "same"
+  #! exit                the line before this one ends BASIC: the case ends
+                         here, when it has
   #! key <name>          press a key, named as the emulator's key command
                          names it, such as c+ctrl
   #! only <4|5> <line>   type <line> only when the case starts in that
@@ -162,16 +187,22 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 CASES = os.path.join(HERE, "cases")
 DEFAULT_ROM = os.path.join(ROOT, "build", "cc65", "release", "basic", "basic.rp6502")
-# How long BASIC may run for one typed line, in its own seconds (60 frames).
+# How long one wait may last, in the machine's own seconds (60 frames).
 DEFAULT_TIMEOUT = 10.0
 # --slow: every case's time limit is multiplied by this.
 SLOW = [1.0]
 # Seconds of real time after which an emulator that does not answer is killed.
 WALL_LIMIT = 120
-# The RIA's registers from $FFEF while BASIC waits for the keyboard: the OS
-# call it is in (RIA_OP_READ_XSTACK), errno (2 bytes), BUSY, an opcode, and
-# the call's A, the fd: 4 is BASIC's own tty:, a file's is never that.
-READING = re.compile(r"16 .. .. FE A9 04")
+# What the line editor writes when it starts to read a line, and when it ends
+# one (term.rst, Modes: 4 and ?2004).
+LINE_START = b"\x1b[4l\x1b[?2004h"
+LINE_END = b"\x1b[?2004l"
+# The directions that stand between typed lines, or before the first.
+STEP_DIRECTIONS = (b"reply", b"wait", b"ahead", b"prompt", b"dialect", b"exit", b"key", b"only")
+# Each dialect's prompt, as the console shows it.
+PROMPTS = {b"4": b"OK\r\n", b"5": b"Ok\r\n"}
+# How many of the last lines BASIC printed a failed wait shows.
+SHOWN_LINES = 10
 # The dialect that name.out is written for. Other dialects use
 # name.<label>.out where they print something else.
 BASE_DIALECT = "4"
@@ -193,7 +224,7 @@ class Case:
         self.startup = False
         self.default = False
         self.steps = []   # (kind, bytes, dialect or None): kind "type" or
-                          # "ahead"
+                          # the name of a direction between typed lines
         self.files = []   # (name, bytes): made before BASIC starts
         with open(path, "rb") as f:
             raw = f.read()
@@ -201,6 +232,15 @@ class Case:
         if body and body[-1] == b"":
             body.pop()
         directives = True
+        replies = 0      # how many of the next lines #! reply covers
+
+        def typed(line, dialect=None):
+            nonlocal replies
+            if replies:
+                self.steps.append(("reply", b"", dialect))
+                replies -= 1
+            self.steps.append(("type", line + b"\n", dialect))
+
         making = None     # [name, options, lines] while in a #! file
         for line in body:
             line = line.rstrip(b"\r")
@@ -217,6 +257,8 @@ class Case:
                     raise ValueError(f"{path}: #! file needs a name")
                 making = [words[1], words[2:], []]
                 continue
+            if line.split()[1:2] and line.split()[1] in STEP_DIRECTIONS:
+                directives = False
             if directives and line.startswith(b"#!"):
                 self._directive(line[2:].decode().split())
                 continue
@@ -225,17 +267,25 @@ class Case:
                 self.steps.append(("wait", line[8:], None))
             elif line.startswith(b"#! key "):
                 self.steps.append(("key", line[7:], None))
-            elif re.fullmatch(rb"#! ahead( [45])?", line):
-                self.steps.append(("ahead", b"", line[9:].decode() or None))
+            elif re.fullmatch(rb"#! reply( \d+)?", line):
+                replies = int(line[9:] or 1)
+            elif line in (b"#! ahead", b"#! prompt", b"#! exit"):
+                self.steps.append((line[3:].decode(), b"", None))
+            elif line in (b"#! dialect 4", b"#! dialect 5", b"#! dialect same"):
+                self.steps.append(("dialect", line[11:], None))
             elif line.startswith(b"#! only "):
                 m = re.match(rb"#! only ([45]) (.*)", line)
                 if not m:
                     raise ValueError(f"{path}: #! only needs 4 or 5, then a line")
-                self.steps.append(("type", m.group(2) + b"\n", m.group(1).decode()))
+                typed(m.group(2), m.group(1).decode())
             elif line.startswith(b"#!"):
                 raise ValueError(f"{path}: unknown direction {line.decode('latin-1')}")
             else:
-                self.steps.append(("type", line + b"\n", None))
+                typed(line)
+        if replies == 1:    # the case ends at a question
+            self.steps.append(("reply", b"", None))
+        elif replies:
+            raise ValueError(f"{path}: #! reply counts {replies} lines too many")
         if making is not None:
             raise ValueError(f"{path}: #! file {making[0]} has no #! endfile")
 
@@ -296,12 +346,8 @@ class Case:
     def plan(self):
         """The steps of the dialect the case starts in."""
         label = start_label(self)
-        steps = [step[:2] for step in self.steps
-                 if step[2] is None or label.startswith(step[2])]
-        if label.startswith("4"):       # "#! wait Ok" is for either prompt
-            steps = [("wait", b"OK") if step == ("wait", b"Ok") else step
-                     for step in steps]
-        return steps
+        return [step[:2] for step in self.steps
+                if step[2] is None or label.startswith(step[2])]
 
 
 # Where the dialects' .dbg files are: set by main from the ROM it was given.
@@ -364,7 +410,11 @@ def find_emu(rom):
 
 
 class Stopped(Exception):
-    """The emulator ended, or a case went past its time: why."""
+    """A command failed or the emulator ended: why, and the status line."""
+
+    def __init__(self, why, status=""):
+        super().__init__(why)
+        self.exited = " EXIT=" in status
 
 
 class Machine:
@@ -375,6 +425,9 @@ class Machine:
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, cwd=cwd)
         self.err = bytearray()
+        self.failed = False     # a failed command ended the run
+        self.editing = False    # the line editor was seen to start, and what
+                                # is typed next goes to it
         self.err_thread = threading.Thread(
             target=lambda: self.err.extend(self.proc.stderr.read()), daemon=True)
         self.err_thread.start()
@@ -392,51 +445,49 @@ class Machine:
             raise Stopped("the emulator stopped")
         answer = self.proc.stdout.readline().decode("utf-8", "replace").rstrip("\n")
         if answer != "ok" and not answer.startswith("ok "):
-            raise Stopped(f"{line}: {answer or 'the emulator stopped'}")
+            self.failed = True
+            # A failure ends the run. The status line is next, and then what
+            # the program printed, which close reads.
+            raise Stopped(answer.removeprefix("fail ") or "the emulator stopped",
+                          self.proc.stdout.readline().decode("utf-8", "replace"))
         return answer[3:]
 
-    def ready(self, need=2):
-        """Lets BASIC run until it waits for a line or a key, or has exited:
-        True when it waits. It waits when it is reading the keyboard in <need>
-        frames in a row: two, so that what was typed has been taken; one will
-        do after a program line, which runs nothing. A case that runs past its
-        time is Stopped."""
-        waits = 0
-        for _ in range(self.frames):
-            self.command("run 1")
-            if READING.fullmatch(self.command("dump $FFEF 6")):
-                waits += 1
-                if waits == need:
-                    return True
-            else:
-                waits = 0
-                if " EXIT=" in self.command("status"):
-                    return False
-        raise Stopped(f"BASIC was still running after {self.frames / 60:g}s")
+    def wait(self, data):
+        """Until <data> is on the console, after what the last wait found."""
+        self.command(f"wait console {self.quoted(data)} {self.frames}")
+
+    def wait_line(self, prompt=b""):
+        """Until BASIC reads a line in the line editor, right after
+        <prompt>."""
+        self.wait(prompt + LINE_START)
+        self.editing = True
+
+    def wait_text(self, text):
+        """Until <text> is on the console after the last line typed, not in
+        its echo."""
+        if self.editing:
+            self.wait(LINE_END)
+            self.editing = False
+        self.wait(text)
 
     def quoted(self, data):
-        return '"' + "".join("\\r" if c == "\n" else "\\" + c if c in '"\\' else c
-                             if c >= " " else f"\\x{ord(c):02X}"
+        return '"' + "".join("\\" + c if c in '"\\' else c if c >= " "
+                             else f"\\x{ord(c):02X}"
                              for c in data.decode("latin-1")) + '"'
 
     def type(self, data):
-        self.command("discard console")
-        self.command(f"type {self.quoted(data)} {self.frames}")
-
-    def wait(self, text):
-        """Until <text> is on the console, after what was typed last."""
-        self.command(f"wait console {self.quoted(text)} {self.frames}")
+        keys = self.quoted(data.replace(b"\n", b"\r"))
+        self.command(f"type {keys} {self.frames}")
 
     def close(self):
-        """Ends the emulator and returns what BASIC printed: a check that
+        """Ends the emulator and returns what BASIC printed: a command that
         fails makes the emulator print all of it."""
-        try:
-            self.command('expect console "\\x01\\x02\\x03"')
-        except Stopped:
-            pass
+        if not self.failed:
+            try:
+                self.command('expect console "\\x01\\x02\\x03"')
+            except Stopped:
+                pass
         out = self.proc.stdout.read()
-        if out.startswith(b"PC="):          # the status line of the failure
-            out = out[out.index(b"\n") + 1:]
         self.guard.cancel()
         self.proc.kill()
         self.proc.wait()
@@ -475,39 +526,75 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
         cmd += ["--"] + case.args
     machine = Machine(cmd, workdir, case.timeout * SLOW[0])
     problem = None
+    # The prompt to wait for, and the one before the last line typed. A
+    # dialect that is neither 4 nor 5 never gets to a prompt.
+    before = prompt = PROMPTS.get(start_label(case).encode(), PROMPTS[b"5"])
     last = "BASIC started"
-    ahead = False
-    need = 2
+    # What comes before the next thing typed: "prompt", "line" (BASIC reads a
+    # line, with no prompt) or None (nothing is left to wait for).
+    owed = "prompt"
+    marked = False      # a direction says when the next line is typed, so
+                        # that line is for a program, whatever it looks like
+    waiting = ""
+
+    def settle():
+        nonlocal waiting
+        if owed == "prompt":
+            waiting = f"the prompt {prompt.strip().decode()}"
+            machine.wait_line(prompt)
+        elif owed == "line":
+            waiting = "BASIC to read a line"
+            machine.wait_line()
+
     try:
         machine.command(f"seed {memseed}")
         for kind, data in plan:
-            if kind == "ahead":
-                ahead = True
-                continue
-            if kind == "wait":
-                last = f"waiting for {data.decode('latin-1')!r}"
-                machine.wait(data)
-                ahead = True
-                continue
-            if not ahead and not machine.ready(need):
-                problem = f"BASIC exited after {last}"
+            if kind == "reply":
+                owed, marked = "line", True
+            elif kind == "ahead":
+                owed, marked = None, True
+            elif kind == "prompt":
+                settle()
+                owed = "prompt"
+            elif kind == "dialect":
+                prompt = before if data == b"same" else PROMPTS[data]
+            elif kind == "wait":
+                waiting = repr(data.decode("latin-1"))
+                machine.wait_text(data)
+                owed, marked = None, True
+            elif kind == "exit":
+                waiting = "BASIC to exit"
+                machine.command(f"wait exit {machine.frames}")
+                owed = None
                 break
-            ahead = False
-            if kind == "key":
+            elif kind == "key":
+                settle()
                 last = f"key {data.decode()}"
                 machine.command(last)
-                continue
-            machine.type(data)
-            need = 1 if data[:1].isdigit() else 2
-            last = repr(data.rstrip(b"\n").decode("latin-1")) + " was typed"
-        else:
-            if not ahead:
-                machine.ready()
+                owed, marked = "line", False
+            else:
+                settle()
+                last = repr(data.rstrip(b"\n").decode("latin-1")) + " was typed"
+                waiting = "room to type"
+                machine.type(data)
+                numbered = re.match(rb" *(\d|$)", data)
+                owed = "line" if numbered and not marked else "prompt"
+                marked = False
+                m = re.fullmatch(rb"(?i) *new +dialect +([45]) *\n", data)
+                before = prompt
+                if m:
+                    prompt = PROMPTS[m.group(1)]
+        settle()
     except Stopped as e:
-        problem = f"{e}, after {last}"
+        why = "BASIC exited" if e.exited else str(e) if "timed out" not in str(e) \
+            else f"not in {machine.frames / 60:g}s"
+        problem = f"after {last}, waited for {waiting}: {why}"
     text = machine.close().replace(b"\r\n", b"\n")
     if problem:
-        problem += f" (memseed {memseed})"
+        tail = text.decode("latin-1").splitlines()[-SHOWN_LINES:]
+        problem += f" (memseed {memseed})\n" \
+            + ("BASIC printed last:\n" if tail else "BASIC printed nothing\n") \
+            + "".join(f"  {line}\n" for line in tail)
     # A banner after a dialect switch shows the free memory, which changes
     # with every change to the interpreter.
     # Only a banner's line starts with the number: FILES prints a space
@@ -526,7 +613,7 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
         text = re.sub(rb"(?s)(.*" + re.escape(plan[-1][1]) + rb"\n?).*", rb"\1", text)
     err = re.sub(rb"(?m)^rp6502-emu: .*\n?", b"", bytes(machine.err)).strip()
     if err:
-        problem = (problem + "; " if problem else "") + "stderr: " + err.decode("latin-1")
+        problem = (problem or "") + "stderr: " + err.decode("latin-1")
     return text, problem
 
 

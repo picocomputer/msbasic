@@ -5,3 +5,4 @@ PRINT #4,"REM Picocomputer 6502 BASIC dialect 5"
 PRINT #4,"10 for i=1 to 7:open ";Q$;"o";Q$;",i,";Q$;"f";Q$;"+chr$(48+i):print i;:next"
 CLOSE 4
 RUN "P.BAS"
+#! dialect 5

@@ -143,4 +143,5 @@ X=RND(-1)
 1072 NEXT J
 1073 END
 RUN
+#! reply
 10,10

@@ -6,6 +6,7 @@
 100 PRINT "ERR";ERR: E=E+1: IF E>8 THEN END
 110 RESUME
 RUN
+#! reply 32
 5
 abc
 7
@@ -41,12 +42,15 @@ abc
 NEW
 10 RANDOMIZE:PRINT "DONE"
 RUN
+#! reply 2
 1e39
 -7
 RUN
+#! reply 3
 40000
 -32769
 7
 RUN
+#! reply
 1d2
 7

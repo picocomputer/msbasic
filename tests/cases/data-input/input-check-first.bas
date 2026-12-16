@@ -9,6 +9,7 @@
 90 END
 900 PRINT "ERR";ERR;ERL;"A";A;"B";B;"B%";B%:RESUME NEXT
 RUN
+#! reply 15
 
 
 

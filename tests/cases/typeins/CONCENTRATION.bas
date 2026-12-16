@@ -85,6 +85,7 @@ X=RND(-1)
 905 DATA "KC"
 910 END
 RUN
+#! reply 53
 1
 2
 3

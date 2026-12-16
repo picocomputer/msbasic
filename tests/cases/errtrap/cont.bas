@@ -18,5 +18,6 @@ RUN
 CONT
 10 INPUT A:PRINT "GOT";A
 RUN
+#! reply 2
 X
 5

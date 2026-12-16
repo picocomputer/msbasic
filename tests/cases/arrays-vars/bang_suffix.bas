@@ -5,6 +5,7 @@ PRINT 1E2!
 DIM C!(3):C!(2)=2.5:PRINT C!(2);C(2)
 X=VAL("3!"):PRINT X
 INPUT "N";N:PRINT N
+#! reply
 2.5!
 LIST
 10 Q!=1.25:PRINT Q!;Q

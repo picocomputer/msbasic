@@ -6,5 +6,6 @@
 60 a$="mixed Case"
 70 print a$;len(a$)
 RUN
+#! reply
 bob
 LIST

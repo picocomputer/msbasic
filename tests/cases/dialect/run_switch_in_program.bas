@@ -6,3 +6,4 @@ CLOSE 1
 10 PRINT "BEFORE"
 20 RUN "P.BAS"
 RUN
+#! dialect 5

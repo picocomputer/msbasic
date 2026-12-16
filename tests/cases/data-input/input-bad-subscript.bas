@@ -2,4 +2,5 @@
 20 INPUT A(5)
 30 PRINT "NOT REACHED"
 RUN
+#! reply
 7

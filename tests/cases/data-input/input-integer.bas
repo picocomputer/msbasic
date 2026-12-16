@@ -3,6 +3,7 @@
 30 INPUT D%
 40 PRINT D%
 RUN
+#! reply 3
 3.7,-3.7,-32768
 40000
 9

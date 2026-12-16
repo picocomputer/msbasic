@@ -81,6 +81,7 @@ X=RND(-1)
 990 PRINT "BYE NOW"
 999 END
 RUN
+#! reply 7
 L
 SEQUENCE
 Z

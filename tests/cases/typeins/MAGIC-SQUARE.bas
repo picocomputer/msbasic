@@ -95,9 +95,11 @@ X=RND(-1)
 990 RETURN
 999 END
 RUN
+#! reply 6
 5,5
 1,8
 9,9
 8,8
 6,7
 X
+#! reply

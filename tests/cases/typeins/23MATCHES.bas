@@ -64,6 +64,7 @@ X=RND(-1)
 560 STOP
 570 END
 RUN
+#! reply 6
 0
 1
 1

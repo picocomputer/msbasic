@@ -66,6 +66,7 @@ X=RND(-1)
 640 GOTO 210
 650 END
 RUN
+#! reply 4
 .*
 . *
 ***

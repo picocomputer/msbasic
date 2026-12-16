@@ -51,6 +51,7 @@ X=RND(-1)
 400 GOTO 10
 410 END
 RUN
+#! reply 7
 3.27
 5
 10
@@ -58,3 +59,4 @@ RUN
 4.99
 100
 X
+#! reply

@@ -70,6 +70,7 @@ X=RND(-1)
 620 IF LEFT$(A$,1)="Y" THEN 30
 630 END
 RUN
+#! reply 3
 10
 5.9
 NO

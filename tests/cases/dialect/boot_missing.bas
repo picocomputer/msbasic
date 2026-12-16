@@ -1,2 +1,3 @@
 #! args -dXY
 #! banner
+#! exit

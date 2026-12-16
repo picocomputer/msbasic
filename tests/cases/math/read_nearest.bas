@@ -17,4 +17,5 @@ REM an integer variable is read as a single and then rounded.
 110 DATA 2.4999999999,1.9999999999,2.49999999999999999999
 120 INPUT C%,D%:PRINT C%;D%
 RUN
+#! reply
 2.4999999999,1.9999999999

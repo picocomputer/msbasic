@@ -6,3 +6,4 @@
 60 PGT 1,204
 70 PRINT "NOT HERE"
 RUN
+#! exit

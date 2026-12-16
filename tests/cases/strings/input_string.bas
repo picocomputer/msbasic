@@ -7,6 +7,7 @@
 70 INPUT E$
 80 PRINT "<";E$;">";LEN(E$)
 RUN
+#! reply 4
   HELLO WORLD  
 ONE,TWO
 "QUOTED, WITH COMMA"

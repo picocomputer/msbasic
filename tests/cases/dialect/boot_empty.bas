@@ -1,2 +1,3 @@
 #! args -d
 #! banner
+#! exit

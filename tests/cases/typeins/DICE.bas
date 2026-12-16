@@ -31,6 +31,7 @@ X=RND(-1)
 224 IF Z$="YES" THEN 80
 240 END
 RUN
+#! reply 4
 1000
 YES
 10

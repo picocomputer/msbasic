@@ -2,9 +2,11 @@
 20 LINE INPUT "PROMPT> ";B$:PRINT "[";B$;"]"
 50 LINE INPUT X:PRINT "NOT REACHED"
 RUN
+#! reply 2
   leading, "quoted", trailing  
 a,b,c
 LINE INPUT A$:PRINT "{";A$;"}"
+#! reply
 typed, direct
 LINE A$
 LINE

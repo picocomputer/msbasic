@@ -74,4 +74,5 @@ LIST
 NEW
 OPEN "O",1,"L.BAS":PRINT #1,"Rem Dialect 4":PRINT #1,"10 PRINT 1":PRINT #1,"":PRINT #1,"20 PRINT 2":CLOSE 1
 LOAD "L.BAS"
+#! dialect 4
 LIST

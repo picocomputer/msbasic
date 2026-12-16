@@ -4,5 +4,6 @@
 40 INPUT C$
 50 PRINT "[";C$;"]"
 RUN
+#! reply 2
 "ONE, TWO","  PAD  "
    LEAD AND TRAIL   

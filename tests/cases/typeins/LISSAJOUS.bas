@@ -43,6 +43,10 @@ X=RND(-1)
 2030 RETURN
 2040 END
 RUN
-3
-2
-.5
+#! reply 3
+#! only 4 3
+#! only 4 2
+#! only 4 .5
+#! only 5 3
+#! only 5 2
+#! only 5 .5

@@ -6,6 +6,7 @@ RUN
 20 PRINT USING A$;A
 30 GOTO 10
 RUN
+#! reply 52
 ##,12
 ###,12
 #####,12

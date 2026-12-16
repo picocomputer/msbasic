@@ -16,5 +16,6 @@ RUN
 NEW
 OPEN "O",1,"d1":POKE {{LFTAB}},99
 NEW DIALECT 4
+#! dialect same
 LIST
 OPEN "O",1,"x1":PRINT "OPEN AGAIN"
