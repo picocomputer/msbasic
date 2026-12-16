@@ -464,10 +464,10 @@ fn_kind:
         lda     $0104,x         ; the key: $C0 up, a string
         cmp     #$C0
         rts
-; fn_err — ERROR inside an FN call: every entry still linked from FNSTK
+; fn_err — ERROR or a Break inside an FN call: every entry still linked from FNSTK
 ; drops out of the chain, and its string dies. The stack is whole (SP
-; is below the entries: an error inside an expression, never one from
-; RETURN), so a jsr is safe; VAL's byte is back first (val_back). A, X
+; is below the entries: inside an expression, never in RETURN), so a
+; jsr is safe; VAL's byte is back first (val_back). A, X
 ; and Y changed.
 fn_err: jsr     val_back
         ldx     FNSTK

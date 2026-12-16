@@ -1,0 +1,19 @@
+# A Ctrl-C while a DEF FN's formula waits for a key ends the calls: the
+# parameters go, the program's own variables show again, and the strings
+# the parameters held are freed.
+wait "Ok\r\n"
+type "10 X$=\"GLO\"+\"BAL\":Y=7:DEF FNA$(X$,Y)=INPUT$(1)+X$:DEF FNB$(Y)=FNA$(\"IN\"+STR$(Y),Y+1)\r"
+type "20 FOR I=1 TO 2:F=FRE(0)\r30 PRINT \"KEY\":A$=FNB$(5):PRINT A$:NEXT\rRUN\r"
+wait "KEY\r\n"
+run 10
+key c+ctrl
+wait "Break in 30\r\nOk\r\n"
+type "PRINT X$;Y;FRE(0)-F\r"
+wait "GLOBAL 7  0 \r\nOk\r\n"
+type "CONT\r"
+run 10
+type "a"
+wait "aIN 5\r\nKEY\r\n"
+run 10
+type "b"
+wait "bIN 5\r\nOk\r\n"

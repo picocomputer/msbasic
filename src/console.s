@@ -108,9 +108,9 @@ GETIN:
 ;        iteration; otherwise the BREAK message would land in the
 ;        save file (out_fd) instead of the terminal.
 ;     2. Turn the LIST pager off.
-;     3. Go in at brk_end (flow1.s) with C=1 for "Break in n". END4's
-;        `pla; pla` pops our caller's JSR ISCNTC frame; RESTART →
-;        STKINI resets SP. On the way, L2701's prog_flush drops the
+;     3. Go in at brk_end (flow1.s) with C=1 for "Break in n". END4
+;        puts SP back to where the statement started, so any call of
+;        ISCNTC will do. On the way, L2701's prog_flush drops the
 ;        keys typed while a program ran, the Ctrl-C's own $03 with
 ;        them (a CONT'd GET never sees it), as every way back to the
 ;        prompt from a program does.

@@ -61,8 +61,7 @@ ev_patch:
 
 ; ev_hook — NEWSTT's call before each statement while an event is on
 ; (SAVTXT and SAVSTK already set). The timer is counted (tm_tick), then
-; the event runs if it may (GW-BASIC's GOTRP). Ends in ISCNTC, by a
-; JMP: a Break there pops NEWSTT's call (END4).
+; the event runs if it may (GW-BASIC's GOTRP). Ends in ISCNTC.
 ev_hook:
         jsr     tm_tick
         bit     ONEFLG

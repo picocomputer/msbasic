@@ -193,8 +193,7 @@ NEWSTT:
 ; before each statement costs nothing while no trap is on. It comes after
 ; SAVTXT and SAVSTK, so an error ev_hook raises (Out of memory for the
 ; trap's GOSUB) is the statement's own, with the stack it starts with.
-; ISCNTC's Break pops this call's return (END4): ev_hook therefore
-; jumps to ISCNTC, never calls it.
+; ISCNTC's Break goes back to SAVSTK (END4).
 ev_jsr: jsr     ISCNTC
         lda     (TXTPTR)
         bne     COLON; new: 1 cycle more on ":" case
@@ -389,8 +388,8 @@ brk_drop:
         php
         pha
         phy
-        ldx     #TEMPST
-        jsr     tmp_drop
+        jsr     fn_err          ; a Break in a DEF FN's formula: the calls
+        jsr     stk_clean       ; end, as at an ERROR
         ply
         pla
         plp
@@ -399,8 +398,9 @@ brk_drop:
         beq     END4
         jsr     o6_old          ; keeps C
 END4:
-        pla
-        pla
+        ldx     SAVSTK          ; the stack as the statement found it,
+        txs                     ; however deep in it the Break came: the
+                                ; FOR, WHILE and GOSUB frames stay
 ; Every way back to the prompt from a program but an error (ERRFATAL)
 ; and the statements that end it (prog_stop) comes here: the program's
 ; end, END, STOP and every Break (Ctrl-C, the LIST pager's Q). prog_flush

@@ -126,12 +126,8 @@ L2A9E:
         ; INLIN signals cancel via A=$03 (console.s con_read).
         ; Bail through upstream's CONTROL_C_TYPED with C=1 so L2701's
         ; `bcc L270E` falls through to PRINT_ERROR_LINNUM — prints
-        ; "?BREAK IN <line>" before landing at RESTART. The whole
-        ; INLIN chain has already RTS'd back here, so END4's pla;pla
-        ; just pops the EXECUTE_STATEMENT frame (the POSX pushed above
-        ; goes first).
+        ; "?BREAK IN <line>" before landing at RESTART.
         bne     @no_cancel          ; Z from inlin_nl's cmp #$03
-        pla
         sec
         jmp     CONTROL_C_TYPED
 @no_cancel:
