@@ -33,7 +33,7 @@
 ; Nothing else that points into them is kept across a move: a simple
 ; variable is made only at a statement's level (in an expression a
 ; name not there reads as 0, var.s NAMENOTFOUND), with no array's
-; address held, and OPEN and CLOSE are statements.
+; address held but SWAP's first, which it puts right, and OPEN and CLOSE are statements.
 ;
 ; A RAM address from a lookup (MAPR, MAPW) is good only until the next
 ; lookup, unless its frame is pinned: a variable's address (PTRGET's

@@ -632,7 +632,7 @@ rg_from:        .res 1  ; the first page that moves (rg_mv)
 RBTAB:          .res 1  ; the record buffers' first page
 rg_what:        .res 1  ; what moves with the arrays (rg_mv)
 .assert ARYLAST = ARYTAB+2 && ARYPG = ARYTAB+5 && ARYEND = ARYTAB+7 && RBTAB = ARYTAB+9, error, "rg_mv: ARYTAB to RBTAB out of order"
-var_made:       .res 1  ; bit 7: PTRGET made a simple variable (SWAP)
+sw_ary:         .res 1  ; ARYPG when SWAP has its first variable (var.s)
 tty_width:      .res 1  ; the terminal's width (init.s)
 list_cnt:       .res 2  ; list_len's count (program.s)
 var_new:        .res 1  ; a new simple variable's size (var.s)

@@ -341,8 +341,7 @@ LD015:
 ; MAKE A NEW SIMPLE VARIABLE
 ;
 ; It goes at VAREND (vs_place: past a gap, or with the arrays moved up
-; a page, as need be), its name and a value of 0; var_made is set
-; (SWAP).
+; a page, as need be), its name and a value of 0.
 ; ----------------------------------------------------------------------------
 ; The entry, var_new bytes (the name's and the value's), is linked in at
 ; its bucket's head (ent_link).
@@ -465,25 +464,19 @@ name_step:
 
 ; ----------------------------------------------------------------------------
 ; "SWAP" STATEMENT: SWAP v,w exchanges two values; either may be an array
-; element. Types differ: Type mismatch. A simple variable with no value
-; yet: Illegal function call (Altair 4.0 manual, SWAP: "If one or both
-; of the variables are non-array variables which have not had values
-; assigned to them"). Dialect 5 as GW-BASIC's SWAP (BIMISC.ASM 675-725),
-; which finds out only for the second (it notes whether making it moved
-; the arrays); the first is made, with 0 or "". var_made (set when
-; PTRGET makes one) tells.
+; element. Types differ: Type mismatch. A variable with no value yet is
+; made, with 0 or "" (GW-BASIC makes only the first, and the Altair
+; neither: Illegal function call). Making the second may move the arrays
+; up (rg_grow), so the first's page, when it is an element, moves by as
+; much as ARYPG has since (sw_ary).
 ; Stack: the first value's 64 KB address (2), its VALTYP (2).
 ; ----------------------------------------------------------------------------
 SWAP:
-.if DIALECT = 5
-        jsr     PTRGET          ; the first: made if it is not there
-.endif
-        stz     var_made
-.if DIALECT = 4
         jsr     PTRGET
-.endif
         pha
         phy
+        lda     ARYPG
+        sta     sw_ary
         lda     VALTYP
         pha
         lda     VALTYP+1
@@ -500,9 +493,14 @@ SWAP:
         lda     VALTYP
         cmp     STACK+2,x
         bne     @tm
-        bit     var_made
-        bmi     @fc
-        tya                     ; the second, written: its frame pinned
+        lda     STACK+3,x       ; the first's page: an array's?
+        cmp     sw_ary
+        bcc     :+
+        sbc     sw_ary          ; (C=1)
+        clc
+        adc     ARYPG
+        sta     STACK+3,x
+:       tya                     ; the second, written: its frame pinned
         jsr     pg_vw           ; while the first is looked up (a value
         sta     INDEX+1         ; never crosses a page)
         sta     PIN1
@@ -540,7 +538,6 @@ SWAP:
         pla
         rts
 @tm:    jmp     L2C43           ; Type mismatch
-@fc:    jmp     IQERR
 
 ; ----------------------------------------------------------------------------
 ; "ERASE" STATEMENT: ERASE a[,b...] removes whole arrays, which may then
@@ -608,8 +605,8 @@ DEFTBL_END:
 ; entries pass by (region.s ent_at, string.s dsc_walk). When the simple
 ; variables have no room left (VAREND at ARYPG), the arrays move up a
 ; page (rg_grow: Out of memory if none is free). Out: LOWTR at the
-; place, a RAM address (written), lowtr_pg its page; VAREND past it;
-; var_made set. DEST is kept (region.s var_pack). A, X and Y changed.
+; place, a RAM address (written), lowtr_pg its page; VAREND past it.
+; DEST is kept (region.s var_pack). A, X and Y changed.
 ; ----------------------------------------------------------------------------
 vs_place:
         lda     VAREND
@@ -653,8 +650,6 @@ vs_place:
         txa
         jsr     pg_w
         sta     LOWTR+1
-        lda     #$80
-        sta     var_made
         rts
 
 ; ----------------------------------------------------------------------------
