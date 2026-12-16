@@ -329,7 +329,8 @@ for_first:      .res    1       ; bit 7 clear while NEXT runs as FOR's
 ; - FILES and KILL (file.s): fs_c 0, fs_dlen 1.
 ; - LSET, RSET and FIELD (file.s): lset_len 0.
 ; - INPUT # and LINE INPUT # (file.s): f_cnt 0.
-; - INPUT and LINE INPUT from the console (input.s, file.s): lin_semi 1.
+; - INPUT, LINE INPUT and RANDOMIZE's question (file.s inlin_nl):
+;   lin_semi 1.
 ;   (?Redo from start, and CONT after a Break while the reply is typed,
 ;   run the statement again from its start, which sets it again.)
 ; - OPEN (file.s): f_new_mode 0, f_new_len 1-2.
@@ -465,7 +466,7 @@ for_lin         = for_end+2         ; the line the look is in, 2
 for_depth       = for_lin+2         ; the FORs it has open
 for_typ         = for_depth+1       ; bit 7: FOR's or NEXT's variable is
                                     ; an integer (flow1.s for_lim, eval.s)
-; FILES, KILL, NAME, CHDIR, MKDIR, RMDIR and OPEN's name (file.s). 
+; FILES, KILL, NAME, CHDIR, MKDIR, RMDIR and OPEN's name (file.s).
 fs_desc         = for_typ+1         ; a name's string descriptor, 2
 fs_len          = fs_desc+2         ; a name: its length and text (2)
 fs_ptr          = fs_len+1
