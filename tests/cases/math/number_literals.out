@@ -4,7 +4,8 @@ DOTS 5  .5  .5  12  0
 OK
 SPACES 1  0  1.5  0  2 
 OK
-BARE E 1  1  2 
+BARE E 1  0  1 
+?SYNTAX ERROR
 OK
 ZERO EXP 0  0 
 OK

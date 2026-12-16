@@ -1452,8 +1452,8 @@ cn_fail:
         ply
 ; crunch_typed — the number at INBUF+X into KBUF at Y as typed, upper
 ; case, as FIN would read it: & then H and hex digits, or O and digits,
-; or digits; else digits and points, then E or D, a
-; sign and digits, or a "#" after the digits. Returns X
+; or digits; else digits and points, then E or D and digits, with a sign
+; before them or none, or a "#" after the digits. Returns X
 ; and Y past it.
 crunch_typed:
         lda     INBUF,x
@@ -1463,7 +1463,7 @@ crunch_typed:
         lda     KBUF-5,y                ; its last character: LIST takes
         sta     cr_prev                 ; each as an item of its own, so
         rts                             ; the class after it is that one's
-@typed:                                 ; (1D2: LS_VAR; 1D+: 0)
+@typed:                                 ; (1D2: LS_VAR; 1#: 0)
 .endif
         cmp     #'&'
         bne     @dec
@@ -1498,13 +1498,17 @@ crunch_typed:
         beq     @ecp
         cmp     #'E'
         bne     @rts
-@ecp:   jsr     @cp
-        lda     INBUF,x
+@ecp:   lda     INBUF+1,x
         cmp     #'+'
         beq     :+
         cmp     #'-'
-        bne     @digits
-:       jsr     @cp
+        bne     :++
+:       lda     INBUF+2,x
+:       eor     #'0'
+        cmp     #10
+        bcs     @rts                    ; no digit: E or D starts a name
+        jsr     @cp
+        jsr     @cp
 @digits:
         lda     INBUF,x
         cmp     #'0'

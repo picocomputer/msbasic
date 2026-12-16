@@ -131,7 +131,11 @@ GW-BASIC's `CLEAR [n][,[m][,k]]` and the older BASICs' `CLEAR n` set
 a Syntax error, and a program that gives one must be changed (`CLEAR
 3000` to `CLEAR`). `E` or `e` is an
 exponent wherever a number is read, and so is `D` or `d`, as a double
-(see Doubles; `VAL("2d2")` is 200). A `%` or `!` after a number with no
+(see Doubles; `VAL("2d2")` is 200), but only when a digit comes next, or
+a sign and then a digit. Otherwise the number ends before the letter:
+`PRINT 5E` prints 5 and the variable `E`, `5E+X` is 5 and then `E+X`,
+`5ELSE` is 5 and then `ELSE`, `X=5E` is a Syntax error, `5E` in a reply
+to `INPUT` is asked for again, and `VAL("5E")` is 5. A `%` or `!` after a number with no
 exponent is stepped over and changes nothing but making a `!` number a
 single, as GW-BASIC does: `12%` is 12, `12.5%` is the single 12.5, and
 `40000%` is 40000, not an Overflow; a `#` there makes it

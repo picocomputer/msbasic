@@ -393,7 +393,8 @@ L3B10:
 ; integer variable, FM_DBL for a double variable and
 ; VAL, FM_SNG for a single variable. E and e are exponents everywhere; D
 ; and d too: VAL, files and
-; DATA may hold e or d.
+; DATA may hold e or d. Only with a digit next, or a sign and a digit:
+; else the number ends before the letter, which is left for the caller.
 ; A space ends the number, wherever it is read:
 ; the
 ; number is read with NUMGET, which does not skip spaces, so 1 2 is 1
@@ -457,36 +458,32 @@ FIN2:
 FIN3:
         cmp     #'.'
         beq     FIN10
-        ora     #$20            ; E or e; D or d
-        cmp     #'e'
-        beq     @e
-        cmp     #'d'
-        bne     FIN7
-        lda     #$02            ; a D: a double
-        tsb     LOWTR
-        bra     @exp
-@e:     ldy     #1              ; E then L or Q is ELSE or EQV, not an
-        jsr     txt_pk          ; exponent: the number ends before it
-        ora     #$20            ; (GW-BASIC's $CHKEL, MATH1.ASM 2972),
-        cmp     #'l'            ; so 5ELSE is 5 and ELSE
-        beq     FIN7
-        cmp     #'q'
-        beq     FIN7
-@exp:
+        ora     #$20            ; E or e, D or d: an exponent only when a
+        cmp     #'e'            ; digit comes next, or a sign and a digit.
+        beq     @e              ; Else the number ends before the letter:
+        cmp     #'d'            ; 5ELSE is 5 and ELSE, 5E+X is 5 and E+X.
+        bne     FIN7            ; Nothing is taken until that is known
+@e:     tax                     ; (crunch_typed, program.s, does the same)
+        ldy     #1
+        jsr     txt_pk
+        cmp     #'+'
+        beq     @sign
+        cmp     #'-'
+        bne     @digit
+@sign:  iny
+        jsr     txt_pk
+@digit: eor     #'0'            ; a digit: 0 to 9
+        cmp     #10
+        bcs     FIN7
         lda     #$01            ; an exponent: no suffix after it
-        tsb     LOWTR
+        cpx     #'d'
+        bne     :+
+        lda     #$03            ; a D: a double
+:       tsb     LOWTR
         jsr     NUMGET
         bcc     FIN5
-        cmp     #TOKEN_MINUS
-        beq     L3BA6
         cmp     #'-'
-        beq     L3BA6
-        cmp     #TOKEN_PLUS
-        beq     FIN4
-        cmp     #'+'
-        beq     FIN4
-        bra     FIN7
-L3BA6:
+        bne     FIN4
         ror     EXPSGN          ; C=1: a minus
 FIN4:
         jsr     NUMGET

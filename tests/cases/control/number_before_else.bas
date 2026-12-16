@@ -1,5 +1,5 @@
-REM A number right before ELSE or EQV ends before the E (GW-BASIC's
-REM $CHKEL): 5ELSE is 5 then ELSE, not an exponent.
+REM A number right before ELSE or EQV ends before the E, as no digit comes
+REM after it: 5ELSE is 5 then ELSE, not an exponent.
 80 IF 1 THEN B=5ELSE B=6
 85 PRINT B
 90 IF 0 THEN B=5ELSE B=6
