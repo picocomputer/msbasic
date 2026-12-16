@@ -181,7 +181,11 @@ A single gets a `!` when it is listed with no point and no exponent, or with
 more than 7 digits and no exponent: `1E2` lists as `100!`, `32768` as
 `32768!`, `1.0` as `1!`. A double gets a `#` unless it shows a `D` (`1.5#`,
 `12345678#`, `1D+17`). A single also keeps its `!`, and an integer its `%`,
-when what follows would read as part of the number (`1.5!E3`, `5%E3`).
+when the number and what follows would read as one number: another number
+(`5%2`), or a name that would be its exponent (`1.5!E3`, `5%E3`, `5%E+3`).
+Otherwise the mark goes: `5%EX` lists as `5EX`. A number that lists with an
+exponent takes no mark, so a space goes between it and another number:
+`100000000000!5` lists as `1E+11 5`.
 Since numbers can list longer than they were typed, a line whose listing
 would pass 254 characters is refused (see Line length).
 

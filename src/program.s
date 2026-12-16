@@ -2109,7 +2109,7 @@ L25E8:
 ; integer in decimal with no leading zeros; &H and &O with their digits
 ; in that base (&HFF, &O17); a single or a double with the fewest digits
 ; that read back the same, and the "!" or "#" it needs to read back as its
-; type (num_list: 100!, 3.141593, 1.5#, 1D+17). A line
+; type, or the space (num_list: 100!, 3.141593, 1.5#, 1D+17). A line
 ; pointer (PTRCON, defines.s) is listed as its line's number (@ptr).
 list_num:
         sta     num_nx                  ; the code (@pct)
@@ -2194,7 +2194,7 @@ list_num:
         ldy     FORPNT
         iny
         jsr     lst_on
-        bcc     lst_ny
+        bpl     lst_ny
         lda     #'%'
         jsr     OUTDO
         bra     lst_ny
@@ -2221,7 +2221,6 @@ list_num:
         adc     #BYTES_DBL-BYTES_FP-1   ; (C=1)
 :       tay
         jsr     lst_on
-        ror     num_nx
         ldx     VALTYP
         ply
         tya
@@ -2248,10 +2247,15 @@ list_num:
 lst_ny: ldy     FORPNT
         jmp     L25D1
 
-; lst_on — C=1 when the item at (LOWTRX),Y, straight after a number, would be
-; read as part of it: a name that starts with E or D, or another number (not
-; &H or &O). The number then keeps its mark, as 1.5!E3 and 5%2. Y lost.
-lst_on: lda     (LOWTRX),y
+; lst_on — num_nx bit 7 (and N) set when the item at (LOWTRX),Y, straight
+; after a number, would be read as part of it, so that the number keeps its
+; mark: another number (5%2; not &H or &O), with bit 6 set too; a name that
+; FIN would take for an exponent, E or D and a digit (5%E3), or E or D alone
+; with + or - and a number after it (5%E+3); or a mark of its own (5%#).
+; A and Y lost.
+lst_on: stz     num_nx
+        jsr     @num
+        bcc     @two
 .if DIALECT = 5
         cmp     #NAMPFX
         bne     :+
@@ -2261,16 +2265,46 @@ lst_on: lda     (LOWTRX),y
 :
 .endif
         cmp     #'D'
-        beq     @yes
+        beq     @exp
         cmp     #'E'
+        beq     @exp
+        lsr     a                       ; ! # % are the odd ones of $21
+        bcc     @no                     ; to $25
+        cmp     #'!'/2
+        bcc     @no
+        cmp     #'%'/2+1
+        bcc     @one
+@no:    lda     #0
+        rts
+@exp:   iny
+        lda     (LOWTRX),y
+        cmp     #TOKEN_PLUS
+        beq     @sign
+        cmp     #TOKEN_MINUS
+        beq     @sign
+        eor     #'0'
+        cmp     #10
+        bra     @if
+@sign:  iny
+        jsr     @num
+@if:    bcs     @no
+        bra     @one
+@two:   sec                             ; a number: bit 6 too
+        ror     num_nx
+@one:   sec
+        ror     num_nx                  ; (N from this)
+        rts
+; A = the byte at (LOWTRX),Y; C=0: a number's code.
+@num:   lda     (LOWTRX),y
+        cmp     #INT1CON                ; (NAMPFX is the next)
         beq     @yes
-        cmp     #INT1CON
-        bcc     @rts
-        cmp     #DBLCON+1               ; C=0: a number's code
-        bcs     @no
-@yes:   sec
-@rts:   rts
-@no:    clc
+        cmp     #DIGCON
+        bcc     @none
+        cmp     #DBLCON+1
+        rts
+@none:  sec
+        rts
+@yes:   clc
         rts
 
 .if DIALECT = 5

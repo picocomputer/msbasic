@@ -18,7 +18,7 @@ NO_WANT = 19                    ; the digits made, a double's 18, and the half
 ; OCT$'s, string.s; and DATE$'s and TIME$'s text, clock.s). Plain RAM in
 ; the code.
 ; The longest: a byte before it, 1.23456789012345678D+29, and the 0.
-FOUTBUF:        .res    25
+FOUTBUF:        .res    26
 FOUTBUF_END:
 
 ; ----------------------------------------------------------------------------
@@ -68,12 +68,14 @@ no_end: ldy     dfo_y
 ; or a whole number up to 2^24 (2^56); else with E or D. Then the mark it
 ; needs to read back as its type: "#" for a double with no D, "!" for a
 ; single with no point and no E, or with more than 7 digits and no E, or
-; when num_nx says that the next thing in the line would read on.
+; when num_nx says that the next thing in the line would read on. After an
+; E or a D no mark may stand: a space, when that thing is a number.
 ; ----------------------------------------------------------------------------
 nl_x            = fp_t1+1       ; the number: the exponent, the mantissa
 nl_k            = fp_t1         ; its dfo_k
 nl_d            = fp_t2         ; its digits, as no_digits made them
-num_nx:         .byte   0       ; bit 7: the next thing would read on
+num_nx:         .byte   0       ; bit 7: the next thing would read on; bit 6:
+                                ; it is a number (lst_on, program.s)
 num_list:
         stz     no_form
         stz     dfo_y
@@ -170,7 +172,7 @@ num_list:
         jsr     num_text
 @mark:  lda     #'#'
         bit     no_form
-        bmi     @end            ; an E or a D
+        bmi     @exp            ; an E or a D
         bit     VALTYP
         bvs     @put
         lda     #'!'
@@ -183,6 +185,10 @@ num_list:
         bcc     @end
 @put:   jsr     dfo_put
 @end:   jmp     no_end
+@exp:   lda     #' '            ; 1E+11 5, not 1E+115
+        bit     num_nx
+        bvs     @put
+        bra     @end
 ; @round — the digits again, rounded to Y.
 @round: lda     nl_k
         sta     dfo_k
