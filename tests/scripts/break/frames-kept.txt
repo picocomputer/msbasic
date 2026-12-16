@@ -9,7 +9,7 @@ type "100 INPUT \"A\";A$:PRINT \"1 \";A$:RETURN\r"
 type "200 LINE INPUT \"B? \";A$:PRINT \"2 \";A$:RETURN\r"
 type "300 PRINT \"C\":A$=\"<\"+INPUT$(1):PRINT \"3 \";A$:RETURN\r"
 type "400 PRINT \"D\":GET 1:PRINT \"4 \";K$:RETURN\r"
-type "500 PRINT \"E\":WHILE INPUT$(1)<>\"q\":PRINT \"W\":WEND:PRINT \"5\":RETURN\r"
+type "500 PRINT \"E\":WHILE INPUT$(1)<>\"Q\":PRINT \"W\":WEND:PRINT \"5\":RETURN\r"
 type "RUN\r"
 wait "A? "
 run 10
@@ -51,7 +51,7 @@ key c+ctrl
 wait "Break in 500\r\nOk\r\n"
 type "CONT\r"
 run 10
-type "wq"
+type "WQ"
 wait "W\r\n5\r\nDONE 6 \r\nOk\r\n"
 type "NEW\r"
 type "10 ON TIMER(1) GOSUB 100:TIMER ON\r20 FOR I=1 TO 2:PRINT \"LOOP\":WHILE T<I:WEND:NEXT:PRINT \"DONE\":END\r"

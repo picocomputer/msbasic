@@ -1,0 +1,8 @@
+# 256 files that match a pattern are not none: FILES lists them and KILL
+# removes them, with no "File not found".
+wait "Ok\r\n"
+type "10 FOR I=1 TO 256:OPEN \"O\",1,\"F\"+MID$(STR$(I),2)+\".T\":CLOSE:NEXT\r"
+type "20 FILES \"*.T\":PRINT \"LISTED\"\r30 KILL \"*.T\":PRINT \"KILLED\"\r40 FILES \"*.T\"\rRUN\r"
+wait " F256.T\r\n" 6000
+wait "LISTED\r\nKILLED\r\n" 6000
+wait "File not found in 40\r\n"

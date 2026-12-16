@@ -2349,6 +2349,7 @@ kill_next:
         lda     fs_attr
         and     #FA_DIR
         bne     kill_next
+        stx     fs_found                ; (X: fs_readdir's, not 0)
         jsr     dir_close               ; the OS lists the directory again
         lda     fs_dlen                 ; after each removal
         clc
@@ -2365,7 +2366,6 @@ kill_next:
 :
         jmp     os_error
 :
-        inc     fs_found
         bra     kill_again
 
 ; ------------------------------------------------------------
@@ -2401,7 +2401,7 @@ FILES:
         jsr     fs_borrow
 @next:  jsr     fs_readdir
         bcs     o5_fs_end
-        inc     fs_found
+        stx     fs_found                ; (X: not 0)
         jsr     fs_entry
         bra     @next
 o5_fs_end:                              ; FILES and KILL: none is "File
@@ -2864,7 +2864,8 @@ fs_opendir:
 
 ; fs_readdir — the next entry that matches: C=0, its name at INDEX
 ; (frame B), fs_nlen, fs_attr and its size in fs_num's low 4 bytes. C=1
-; at the end. Ctrl-C is a Break. An entry the OS cannot read (ENOENT or
+; at the end. X = the name's length when C=0 (fs_match: not 0).
+; Ctrl-C is a Break. An entry the OS cannot read (ENOENT or
 ; EACCES) is skipped, as the OS goes on to the next one.
 fs_readdir:
         jsr     ISCNTC
