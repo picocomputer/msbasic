@@ -1,4 +1,3 @@
-#! nosentinel
 10 REM A write of basic.tmp that fails ends BASIC with the OS's error.
 20 REM The first eviction writes slot 200 and leaves the file at slot
 30 REM 201, so the second writes there with no seek.

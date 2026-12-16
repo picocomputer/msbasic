@@ -6,7 +6,6 @@ OPEN "O",1,"c1":POKE {{LFTAB}},99:CLEAR
 OPEN "O",1,"n1":POKE {{LFTAB}},99:RUN
 OPEN "O",1,"e1":POKE {{LFTAB}},99
 20 REM
-#! prompt
 LIST
 OPEN "O",1,"w1":POKE {{LFTAB}},99:NEW
 LIST

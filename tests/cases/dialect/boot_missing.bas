@@ -1,3 +1,2 @@
 #! args -dXY
 #! banner
-#! nosentinel

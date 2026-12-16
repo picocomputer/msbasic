@@ -6,10 +6,8 @@ INPUT E$
 AGAIN
 PRINT C$;D$;E$
 LINE INPUT F$
-#! ahead
 A LINE
 LINE INPUT G$
-#! ahead
 NEXT LINE
 PRINT F$;"/";G$
 H$="TYPED":I$=MID$("ALSO TYPED",6)

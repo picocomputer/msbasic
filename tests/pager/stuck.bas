@@ -1,4 +1,3 @@
-#! nosentinel
 10 REM With every frame pinned or lent, the clock finds none: BASIC says
 20 REM so and ends (a bug, never a program's error). ALL TAKEN is printed
 25 REM first (a string printed takes PIN1 and PIN2), and the rest is one

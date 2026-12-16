@@ -1,4 +1,3 @@
-#! nosentinel
 10 REM A collection that would start with PIN1 or PIN2 held (a primitive's
 20 REM pins: the collector's copies use them) stops the test build: a bug,
 30 REM never a program's error. The release build does not collect then.

@@ -6,6 +6,5 @@
 60 DATA 2.7,HELLO,1.5
 RUN
 3.6,WORLD,2.5
-#! ahead
 A LINE
 WORD,7

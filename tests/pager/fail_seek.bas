@@ -1,4 +1,3 @@
-#! nosentinel
 10 REM A seek of basic.tmp that fails ends BASIC with the OS's error:
 20 REM the sandbox's 4 frames hold stale pages, and the fifth page wants
 30 REM one of them written, at a place the pager does not know yet.

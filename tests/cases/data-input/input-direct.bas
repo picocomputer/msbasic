@@ -3,7 +3,6 @@ INPUT A:PRINT A*2
 INPUT "X";X$:PRINT "[";X$;"]"
 hello
 LINE INPUT A$:PRINT "<";A$;">"
-#! ahead
 a line, with comma
 FOR I=1 TO 2:INPUT Q:PRINT Q;:NEXT:PRINT "DONE"
 3

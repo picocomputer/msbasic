@@ -1,5 +1,4 @@
 10 INPUT "NAME",N$
 20 PRINT N$
 RUN
-#! wait NAME
 BOB

@@ -6,32 +6,34 @@ A case is a pair of files:
   name.bas   what is typed, a line at a time, exactly as a person types it
   name.out   what BASIC must print in reply
 
-The emulator runs headless with no speed limit. Every line of name.bas goes
-to the console as typed, then the runner types PRINT "<sentinel>" and reads
-what BASIC prints until the sentinel appears. What BASIC printed up to the
-first OK (the banner) is dropped, as is everything from the sentinel on.
+The emulator runs under its script language (--script -), with no window and
+no speed limit. The runner types a line, lets BASIC run until it waits for the
+keyboard, and types the next, so a line reaches whatever is asking: the
+prompt, an INPUT, the pager, the line editor. Nothing is guessed from what
+BASIC prints, and what it prints is compared at the end: output after the
+first OK (the banner is dropped). A case that meets an INPUT it did not expect
+shows it in the difference, at once.
+
 Line endings are compared as \\n. In a banner, the version line reads as
 VERSION and the number that starts a "<n> BYTES FREE" line as N. In a case
 that starts in dialect 5, a line that is just "Ok" (dialect 5's prompt)
 reads as "OK" (dialect 4's), in what BASIC printed and in the .out, so
 that one .out serves both when nothing else differs; a case marked
 "#! banner" is compared as printed, and the banner cases pin each
-dialect's prompt.
+dialect's prompt. Characters past 127 are UTF-8 in both files.
 
 Lines at the top of name.bas that start with "#!" are directions to the
 runner, not typed:
 
-  #! timeout <seconds>   wall-clock limit, default 20
+  #! timeout <seconds>   how long BASIC may run for one line, default 10, in
+                         its own time: a program that never ends takes about
+                         a tenth of that to fail
   #! args <word>...      arguments for BASIC (argv[1..])
   #! banner              keep the banner in the output
   #! startup             keep what BASIC prints after the BYTES FREE line,
                          such as an error from a file named in #! args
-  #! nosentinel          type nothing extra; read until BASIC exits
   #! default             start in the boot ROM's default dialect: the
                          runner adds no -d<label>
-  #! until <text>        type nothing extra; stop once <text> has been
-                         printed, and keep the output up to and including it
-                         (for a program left waiting for input)
   #! file <name> [crlf|cr] [noend] [escapes]
                          the lines that follow, up to "#! endfile", are
                          written to the file <name> in the folder BASIC
@@ -43,53 +45,26 @@ runner, not typed:
                          make any number of files; lines between are not
                          typed, and no direction inside is read.
 
-These directions may also stand between typed lines, anywhere in the
-file:
+These directions stand between typed lines:
 
-  #! wait <text>         type the next line once BASIC has printed <text>
-                         (searched from where the last wait matched), as a
-                         reply to a program
-  #! ahead [<dialect>]   type the next line at once, owing no prompt: a
-                         reply typed ahead of a program's question (one
-                         that does not end in "? ", or none, as LINE INPUT
-                         with no prompt asks), or a line typed ahead of the
-                         line editor's offer of a refused line (Line buffer
-                         overflow), which a line typed later would be added
-                         to; follow that one with #! prompt. With a dialect
-                         (4 or 5), only in that one
-  #! prompt [<dialect>]  the line before is answered with a prompt (Ok) the
-                         runner can't foresee: a numbered line that is
-                         refused (a number past 65529, a missing line to
-                         delete, Line buffer overflow, out of memory) or
-                         whose error runs an ON ERROR handler, or a line
-                         typed ahead with #! ahead that runs as a statement
+  #! wait <text>         type the next line once <text> is on the screen
+                         after the last one typed, for a program that looks
+                         for keys without stopping for them (INKEY$, TTY:, a
+                         prompt with ON TIMER on), which the runner can't see
+                         waiting. "Ok" is for either dialect's prompt. At the
+                         end of a case that never ends, the output is compared
+                         up to it
+  #! ahead [<4|5>]       type the next line at once, while the program runs
+                         (with a dialect, only in that one)
+  #! key <name>          press a key, named as the emulator's key command
+                         names it, such as c+ctrl
   #! only <4|5> <line>   type <line> only when the case starts in that
                          dialect (for the replies to a game that plays
                          differently there, as dialect 4 drops fractions
-                         where dialect 5 rounds). The type-ins that call RND
-                         type X=RND(-1) first, in both dialects: RND is
-                         seeded once, at start-up, from the OS, and
-                         nothing sets it back (not RUN, CLEAR, NEW, LOAD
-                         or a line typed), so the RND(-1) holds through
-                         the lines typed and RUN. The emulator's --memseed
-                         seeds the memory fill only, not the OS's random
-                         source (only a --script's seed command does, and
-                         this runner does not use --script).
+                         where dialect 5 rounds)
 
-BASIC drops the keys typed while a program ran when the program ends,
-so the runner types as a person does: a line is typed once
-BASIC has asked for it. It counts the prompts BASIC owes: one at the start
-(the banner's, or the end of the program a file named in #! args runs),
-one for each typed line without a number (a direct statement, which may
-run a program) and one for each #! prompt; numbered lines owe none, so a
-program goes in as fast as it is pasted. A line is typed once every prompt
-owed has been printed, or, as a reply, once all but the last have been and
-BASIC ends with a question ("? ", or RANDOMIZE's). A line after #! wait or
-#! ahead is a reply and owes none. Once AUTO has been typed, whose numbered
-lines print nothing, the rest of the case is typed as written. At the end,
-the prompts BASIC printed must be the prompts the runner counted: one more
-means a #! prompt is missing (the lines after it could reach a program
-before it ends, and be dropped), one fewer that a typed line was lost.
+The seed of the OS's random numbers and of the memory fill is the case's own,
+so a run repeats exactly; --memseed gives another.
 
 In a typed line, {{<name>}}, {{<name>+<n>}} or {{<name>-<n>}} is the
 address of the symbol <name> in the dialect the case starts in, in
@@ -97,10 +72,6 @@ decimal, from that dialect's dialect-<label>.dbg beside the ROM or in the
 folder above it (or --symbols). It is for a case that must reach one of
 BASIC's own bytes, such as POKE {{LFTAB}},99 (file 1's OS fd), which
 moves with every build.
-
-Ctrl-C: the runner feeds stdin through a pipe, and by design only a terminal
-turns 0x03 into SIGINT, so tests of breaking a program are emulator scripts
-in tests/scripts, which type Ctrl-C as a key.
 
 With --dialect 5, name.5.out, when it exists, is what that dialect must
 print in place of name.out.
@@ -161,7 +132,7 @@ Rules for tests:
  3. Small value tables: one value per edge or region, never all 256
     bytes or all N.
  4. Time: under 1 s per build per case. Over 2 s needs a reason in a
-    REM. A timeout over 20 s means memory is filled by brute force: fill
+    REM. A timeout over 60 s means memory is filled by brute force: fill
     it with DIM instead (only a program filling memory needs lines).
  5. Before adding a case, look for one to extend; a batch adds few.
  6. No name.<dialect>.out unless that dialect really prints something
@@ -191,13 +162,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 CASES = os.path.join(HERE, "cases")
 DEFAULT_ROM = os.path.join(ROOT, "build", "cc65", "release", "basic", "basic.rp6502")
-# No letters, so it survives any caps mode a case leaves set.
-SENTINEL = b"@@=#=#=#=@@"
-DEFAULT_TIMEOUT = 20.0
+# How long BASIC may run for one typed line, in its own seconds (60 frames).
+DEFAULT_TIMEOUT = 10.0
 # --slow: every case's time limit is multiplied by this.
 SLOW = [1.0]
-# A case that prints more than this is a runaway; its output is cut here.
-MAX_OUTPUT = 256 * 1024
+# Seconds of real time after which an emulator that does not answer is killed.
+WALL_LIMIT = 120
+# The RIA's registers from $FFEF while BASIC waits for the keyboard: the OS
+# call it is in (RIA_OP_READ_XSTACK), errno (2 bytes), BUSY, an opcode, and
+# the call's A, the fd: 4 is BASIC's own tty:, a file's is never that.
+READING = re.compile(r"16 .. .. FE A9 04")
 # The dialect that name.out is written for. Other dialects use
 # name.<label>.out where they print something else.
 BASE_DIALECT = "4"
@@ -207,26 +181,6 @@ KEEP_FAILED = 3
 SLOWEST = 5
 FAILED_MARK = "FAILED"
 STALE_SECONDS = 24 * 60 * 60
-# The prompt: dialect 4's OK or dialect 5's Ok, at the start of a line,
-# or after a question's "? " (stdout shows no echo of the reply, nor of
-# the Enter that ended it).
-PROMPT = re.compile(rb"(?m)(?:^|(?<=\? ))O[Kk]\r?\n")
-# The ends of what a program prints when it asks for a line: INPUT's
-# "? ", and RANDOMIZE's question, which ends with no "? " today.
-ASKS = (b"? ", b"(-32768 to 32767)", b"(-32768 TO 32767)")
-
-
-def typed_direct(line):
-    """True when the typed <line> runs as a direct statement, which ends
-    with a prompt: not blank, and no line number first."""
-    line = line.strip()
-    return line != b"" and not line[:1].isdigit()
-
-
-def typed_auto(line):
-    """True when the typed <line> is an AUTO statement."""
-    return line.lstrip().upper().startswith(b"AUTO")
-
 
 class Case:
     def __init__(self, path):
@@ -237,11 +191,9 @@ class Case:
         self.args = []
         self.banner = False
         self.startup = False
-        self.sentinel = True
-        self.until = None
         self.default = False
-        self.steps = []   # (kind, bytes, dialect or None): kind "type",
-                          # "wait" or "prompt"
+        self.steps = []   # (kind, bytes, dialect or None): kind "type" or
+                          # "ahead"
         self.files = []   # (name, bytes): made before BASIC starts
         with open(path, "rb") as f:
             raw = f.read()
@@ -269,12 +221,12 @@ class Case:
                 self._directive(line[2:].decode().split())
                 continue
             directives = False
-            if line.startswith(b"#! wait ") or line == b"#! wait":
+            if line.startswith(b"#! wait "):
                 self.steps.append(("wait", line[8:], None))
-            elif re.fullmatch(rb"#! ahead( [45][SD]?)?", line):
-                self.steps.append(("wait", b"", line[9:].decode() or None))
-            elif re.fullmatch(rb"#! prompt( [45][SD]?)?", line):
-                self.steps.append(("prompt", b"", line[10:].decode() or None))
+            elif line.startswith(b"#! key "):
+                self.steps.append(("key", line[7:], None))
+            elif re.fullmatch(rb"#! ahead( [45])?", line):
+                self.steps.append(("ahead", b"", line[9:].decode() or None))
             elif line.startswith(b"#! only "):
                 m = re.match(rb"#! only ([45]) (.*)", line)
                 if not m:
@@ -316,13 +268,8 @@ class Case:
             self.banner = True
         elif key == "startup":
             self.startup = True
-        elif key == "nosentinel":
-            self.sentinel = False
         elif key == "default":
             self.default = True
-        elif key == "until":
-            self.sentinel = False
-            self.until = " ".join(rest).encode("latin-1")
         else:
             raise ValueError(f"{self.path}: unknown direction #! {key}")
 
@@ -347,12 +294,13 @@ class Case:
         return self.expected_paths(label)[-1]
 
     def plan(self):
-        """The steps, with the sentinel line typed last when there is one."""
+        """The steps of the dialect the case starts in."""
         label = start_label(self)
-        steps = [step[:2] + (False,) for step in self.steps
+        steps = [step[:2] for step in self.steps
                  if step[2] is None or label.startswith(step[2])]
-        if self.sentinel:
-            steps.append(("type", b'PRINT "' + SENTINEL + b'"\n', True))
+        if label.startswith("4"):       # "#! wait Ok" is for either prompt
+            steps = [("wait", b"OK") if step == ("wait", b"Ok") else step
+                     for step in steps]
         return steps
 
 
@@ -415,13 +363,94 @@ def find_emu(rom):
     return "rp6502-emu"
 
 
+class Stopped(Exception):
+    """The emulator ended, or a case went past its time: why."""
+
+
+class Machine:
+    """BASIC in the emulator, driven by script commands (--script -, reply)."""
+
+    def __init__(self, cmd, cwd, seconds):
+        self.frames = round(seconds * 60)
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, cwd=cwd)
+        self.err = bytearray()
+        self.err_thread = threading.Thread(
+            target=lambda: self.err.extend(self.proc.stderr.read()), daemon=True)
+        self.err_thread.start()
+        # Only for an emulator that stops answering: BASIC's own time is
+        # counted in frames.
+        self.guard = threading.Timer(WALL_LIMIT, self.proc.kill)
+        self.guard.start()
+        self.command("reply on")
+
+    def command(self, line):
+        try:
+            self.proc.stdin.write(line.encode("latin-1") + b"\n")
+            self.proc.stdin.flush()
+        except OSError:
+            raise Stopped("the emulator stopped")
+        answer = self.proc.stdout.readline().decode("utf-8", "replace").rstrip("\n")
+        if answer != "ok" and not answer.startswith("ok "):
+            raise Stopped(f"{line}: {answer or 'the emulator stopped'}")
+        return answer[3:]
+
+    def ready(self, need=2):
+        """Lets BASIC run until it waits for a line or a key, or has exited:
+        True when it waits. It waits when it is reading the keyboard in <need>
+        frames in a row: two, so that what was typed has been taken; one will
+        do after a program line, which runs nothing. A case that runs past its
+        time is Stopped."""
+        waits = 0
+        for _ in range(self.frames):
+            self.command("run 1")
+            if READING.fullmatch(self.command("dump $FFEF 6")):
+                waits += 1
+                if waits == need:
+                    return True
+            else:
+                waits = 0
+                if " EXIT=" in self.command("status"):
+                    return False
+        raise Stopped(f"BASIC was still running after {self.frames / 60:g}s")
+
+    def quoted(self, data):
+        return '"' + "".join("\\r" if c == "\n" else "\\" + c if c in '"\\' else c
+                             if c >= " " else f"\\x{ord(c):02X}"
+                             for c in data.decode("latin-1")) + '"'
+
+    def type(self, data):
+        self.command("discard console")
+        self.command(f"type {self.quoted(data)} {self.frames}")
+
+    def wait(self, text):
+        """Until <text> is on the console, after what was typed last."""
+        self.command(f"wait console {self.quoted(text)} {self.frames}")
+
+    def close(self):
+        """Ends the emulator and returns what BASIC printed: a check that
+        fails makes the emulator print all of it."""
+        try:
+            self.command('expect console "\\x01\\x02\\x03"')
+        except Stopped:
+            pass
+        out = self.proc.stdout.read()
+        if out.startswith(b"PC="):          # the status line of the failure
+            out = out[out.index(b"\n") + 1:]
+        self.guard.cancel()
+        self.proc.kill()
+        self.proc.wait()
+        self.err_thread.join()
+        return out
+
+
 def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     """Runs one case and returns (output bytes, problem or None). The
     emulator runs in <workdir>/files, emptied first, so the files a case
     writes with SAVE or OPEN start from nothing on every run."""
     try:
-        plan = [(kind, with_symbols(case, data) if kind == "type" else data, last)
-                for kind, data, last in case.plan()]
+        plan = [(kind, with_symbols(case, data) if kind == "type" else data)
+                for kind, data in case.plan()]
     except ValueError as e:
         return b"", str(e)
     workdir = os.path.join(workdir, "files")
@@ -441,151 +470,44 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
             pass
     if memseed is None:
         memseed = int.from_bytes(hashlib.sha256(case.name.encode()).digest()[:4], "little")
-    cmd = [emu, "--headless", "--phi2", "0", "--memseed", str(memseed),
-           "--save-file", save_file, rom]
+    cmd = [emu, "--phi2", "0", "--script", "-", "--memseed", str(memseed), "--save-file", save_file, rom]
     if case.args:
         cmd += ["--"] + case.args
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, cwd=workdir)
-    out = bytearray()
-    err = bytearray()
-    done = threading.Event()
-    grew = threading.Condition()
-
-    def reader():
-        while True:
-            chunk = proc.stdout.read1(65536)
-            if not chunk:
-                break
-            with grew:
-                out.extend(chunk)
-                grew.notify_all()
-            if case.sentinel and SENTINEL in out:
-                break
-            if case.until and case.until in after_banner(out):
-                break
-            if len(out) > MAX_OUTPUT:
-                break           # a runaway program: stop reading
-        done.set()
-        with grew:
-            grew.notify_all()
-
-    # BASIC drops the keys typed while a program ran when it ends,
-    # so a line waits until BASIC has asked for it, as a
-    # person waits. The runner counts the prompts (Ok) BASIC owes: one
-    # for the banner (or for the end of the program a file named in
-    # #! args runs), one for each typed line without a number (a direct
-    # statement, which may run a program), and one for each #! prompt.
-    # A line is typed once every prompt owed has been printed, or all but
-    # the last when a program asks for a line (ASKS last); that line is
-    # its reply and owes none. A line after #! wait or #! ahead is typed
-    # at once, as a reply, and owes none. After AUTO, whose numbered
-    # lines print nothing, the rest of the case is typed as written.
-    # tally: [the prompts owed in all, the prompts the waits saw, where
-    # the last wait ended, False once AUTO was typed].
-    tally = [1, 0, 0, True]
-
-    def prompt(base, owed, typed):
-        """Waits for the prompts owed after <base> in the output, or all but
-        the last and a question printed after <typed> (where the output
-        ended when the last line was typed: a question before it is the
-        one that line answers). Returns (where the next wait counts from,
-        the prompts still owed), or None when BASIC has stopped printing
-        for good."""
-        with grew:
-            while True:
-                found = list(PROMPT.finditer(bytes(out[base:])))
-                if len(found) >= owed:
-                    return base + found[owed - 1].end(), 0
-                if len(found) == owed - 1 and len(out) > typed and out.endswith(ASKS):
-                    return len(out), 1
-                if done.is_set():
-                    return None
-                grew.wait(0.5)
-
-    def writer():
-        seek = 0
-        base = 0
-        typed = 0
-        owed = 1
-        held = False
-        auto = False
-        try:
-            for kind, data, sentinel in plan:
-                if kind == "type":
-                    reply = held
-                    if owed and not held and not auto:
-                        got = prompt(base, owed, typed)
-                        if got is None:
-                            return
-                        reply = got[1] == 1
-                        tally[1] += owed - got[1]
-                        base, owed = got
-                        tally[2] = base
-                    with grew:
-                        typed = len(out)
-                    proc.stdin.write(data)
-                    proc.stdin.flush()
-                    auto = auto or typed_auto(data)
-                    if not reply and typed_direct(data):
-                        owed += 1
-                        if not sentinel:
-                            tally[0] += 1
-                    tally[3] = tally[3] and not auto
-                    held = False
-                    continue
-                with grew:
-                    while True:
-                        at = bytes(out).find(data, seek)
-                        if at >= 0:
-                            seek = at + len(data)
-                            break
-                        if done.is_set():
-                            return
-                        grew.wait(0.5)
-                if kind == "prompt":
-                    owed += 1
-                    tally[0] += 1
-                else:
-                    held = True
-            if not case.sentinel and not case.until:
-                proc.stdin.close()
-        except (BrokenPipeError, ValueError, OSError):
-            pass
-
-    def err_reader():
-        for chunk in iter(lambda: proc.stderr.read1(65536), b""):
-            err.extend(chunk)
-
-    threading.Thread(target=reader, daemon=True).start()
-    threading.Thread(target=err_reader, daemon=True).start()
-    threading.Thread(target=writer, daemon=True).start()
-    finished = done.wait(case.timeout * SLOW[0])
+    machine = Machine(cmd, workdir, case.timeout * SLOW[0])
     problem = None
-    if len(out) > MAX_OUTPUT:
-        problem = f"printed more than {MAX_OUTPUT} bytes (memseed {memseed})"
-    elif not finished:
-        problem = f"timed out after {case.timeout * SLOW[0]:g}s (memseed {memseed})"
-    elif case.sentinel and SENTINEL not in out:
-        problem = f"BASIC exited (code {proc.poll()}) before the end of the test (memseed {memseed})"
-    elif case.until and case.until not in after_banner(out):
-        problem = f"BASIC exited (code {proc.poll()}) before it printed {case.until!r} (memseed {memseed})"
-    elif case.sentinel and tally[3]:
-        # Every prompt BASIC printed was one the runner counted on: a
-        # numbered line that BASIC answers with a prompt (an error as it
-        # goes in, or a handler that runs for it) needs a #! prompt after
-        # it, else the lines after it may be typed before a program ends,
-        # and dropped; fewer means a typed line was lost.
-        cut = bytes(out).find(SENTINEL)
-        printed = tally[1] + len(PROMPT.findall(bytes(out[tally[2]:cut])))
-        if printed != tally[0]:
-            problem = (f"BASIC printed {printed} prompts where the runner counted "
-                       f"{tally[0]}: a numbered line answered with a prompt needs "
-                       f"#! prompt after it (memseed {memseed})")
-    if proc.poll() is None:
-        proc.kill()
-    proc.wait()
-    text = bytes(out).replace(b"\r\n", b"\n")
+    last = "BASIC started"
+    ahead = False
+    need = 2
+    try:
+        machine.command(f"seed {memseed}")
+        for kind, data in plan:
+            if kind == "ahead":
+                ahead = True
+                continue
+            if kind == "wait":
+                last = f"waiting for {data.decode('latin-1')!r}"
+                machine.wait(data)
+                ahead = True
+                continue
+            if not ahead and not machine.ready(need):
+                problem = f"BASIC exited after {last}"
+                break
+            ahead = False
+            if kind == "key":
+                last = f"key {data.decode()}"
+                machine.command(last)
+                continue
+            machine.type(data)
+            need = 1 if data[:1].isdigit() else 2
+            last = repr(data.rstrip(b"\n").decode("latin-1")) + " was typed"
+        else:
+            if not ahead:
+                machine.ready()
+    except Stopped as e:
+        problem = f"{e}, after {last}"
+    text = machine.close().replace(b"\r\n", b"\n")
+    if problem:
+        problem += f" (memseed {memseed})"
     # A banner after a dialect switch shows the free memory, which changes
     # with every change to the interpreter.
     # Only a banner's line starts with the number: FILES prints a space
@@ -593,22 +515,18 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     text = re.sub(rb"(?im)^\d+( BYTES FREE)", rb"N\1", text)
     # and the version, which is the build time on a developer's machine.
     text = re.sub(rb"(?im)^(picocomputer 6502 basic ).*\n", rb"\1VERSION\n", text)
-    if case.sentinel:
-        cut = text.find(SENTINEL)
-        if cut >= 0:
-            text = text[:cut]
     if case.startup:
         m = re.search(rb"(?i)BYTES FREE\n", text)
         if m:
             text = text[m.end():]
     elif not case.banner:
         text = after_banner(text)
-    if case.until:
-        cut = text.find(case.until.replace(b"\r\n", b"\n"))
-        if cut >= 0:
-            text = text[:cut + len(case.until.replace(b"\r\n", b"\n"))]
+    if plan and plan[-1][0] == "wait":
+        # The program may go on: only the line waited for is compared.
+        text = re.sub(rb"(?s)(.*" + re.escape(plan[-1][1]) + rb"\n?).*", rb"\1", text)
+    err = re.sub(rb"(?m)^rp6502-emu: .*\n?", b"", bytes(machine.err)).strip()
     if err:
-        problem = (problem + "; " if problem else "") + "stderr: " + err.decode("latin-1").strip()
+        problem = (problem + "; " if problem else "") + "stderr: " + err.decode("latin-1")
     return text, problem
 
 
