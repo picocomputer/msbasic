@@ -145,7 +145,7 @@ once.
 Slow builds: --slow N, or the environment variable BASIC_SLOW, multiplies
 every case's time limit by N, for a build that runs slower on purpose,
 such as one with BASIC_CACHE_FRAMES=4 (preset cc65/Frames4), which
-pages all the time. That build skips tests/skipped-frames4.txt.
+pages all the time.
 
 CI (.github/workflows/ci.yml) runs this for 4 and 5, as
 parallel jobs, besides ctest.
