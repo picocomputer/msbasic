@@ -374,11 +374,13 @@ brk_end:
         lda     TXTPTR
         ldy     TXTPG
         bra     brk_drop
-; Ctrl-C at INPUT's prompt (C=1): CONT runs the INPUT again.
-; Flags: C here (from STOP, END or CONTROL_C_TYPED's callers) is not
+; Ctrl-C while a statement waits (INPUT's prompt, a key, a device):
+; CONT runs the statement again.
+; Flags: C here (from STOP, END, break_to_stop or the SEC) is not
 ; touched on the way to L2701's PHP, which keeps it as "in n wanted":
 ; nothing between may change C (o6_old does not).
 CONTROL_C_TYPED:
+        sec                     ; "Break in n"
         lda     SAVTXT          ; CONT runs the statement again from its
         ldy     SAVTXT+1        ; start
 ; STOP, END and Ctrl-C free the string temporaries (gc.s; GW-BASIC's

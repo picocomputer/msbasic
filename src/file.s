@@ -736,20 +736,9 @@ LINE:
 :       jsr     CHRGET
         jsr     STRPRT
 @var:   jsr     line_var
-        lda     POSX
-        pha
         jsr     inlin_nl
-        bne     :+                      ; Ctrl-C: Break, CONT asks again
-        sec
-        jmp     CONTROL_C_TYPED
-:       jsr     inbuf_str
-        pla
-        bit     lin_semi
-        bpl     :+
-        clc                             ; the cursor stayed after the text
-        adc     FAC
-        sta     POSX
-:       jmp     PUTSTR
+        jsr     inbuf_str
+        jmp     PUTSTR
 
 ; inbuf_str — the text in INBUF, to its 0, made a new string (STRLT2
 ; copies a buffer's text into string space; an error when it does not
@@ -763,11 +752,15 @@ inbuf_str:
         ldy     #PG_INBUF
         jmp     STRLT2
 
-; inlin_nl — INLIN with the line editor's newline suppressed when
-; lin_semi says so (INPUT; and LINE INPUT;), then turned back on.
-; Returns INLIN's A, and Z=1 when it is $03 (Ctrl-C). Used by LINE INPUT
-; and input.s's INPUT, which branch on that Z.
+; inlin_nl — INLIN for a statement: LINE INPUT, and input.s's INPUT.
+; Ctrl-C is a Break, and CONT asks again. When lin_semi says so (INPUT;
+; and LINE INPUT;) the line editor's newline is suppressed, then turned
+; back on, and POSX goes on from where it was over the reply, as if BASIC
+; had printed it: the editor wraps at the same width, and a reply that
+; fills a row leaves the cursor at the start of the next.
 inlin_nl:
+        lda     POSX
+        pha
         lda     lin_semi                ; 0 or $FF; only bit 0 is used
         jsr     @sup
         jsr     INLIN
@@ -775,8 +768,19 @@ inlin_nl:
         lda     #0
         jsr     @sup
         pla
+        plx
         cmp     #$03
-        rts
+        jeq     CONTROL_C_TYPED         ; (flow1.s)
+        bit     lin_semi
+        bpl     @done
+        stx     POSX
+        ldy     #0
+:       lda     INBUF,y
+        beq     @done
+        jsr     out_col                 ; (print.s; the pager is off)
+        iny
+        bra     :-
+@done:  rts
 @sup:   and     #$01
         tax
         lda     #RIA_ATTR_RLN_SUPPRESS_NL
@@ -1142,7 +1146,6 @@ dev_brk:
         lda     #$03
         sta     RIA_XSTACK
         jsr     o4_rlnpoke              ; tabcomp.s
-        sec
         jmp     CONTROL_C_TYPED
 
 ; ============================================================

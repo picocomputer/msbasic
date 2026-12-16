@@ -135,7 +135,6 @@ wr_wait:
         bvs :+
         rts
 :       jsr break_io
-        sec                       ; C=1: "Break in n"
         jmp CONTROL_C_TYPED
 
 ; break_to_stop — a Break at TXTPTR: ISCNTC, and the LIST pager's q,
@@ -175,7 +174,7 @@ in_read:
 ;   editor hands it over whole, with its LF, in one read of con:.
 ;   Out: C=0, X = its bytes, on the XSTACK; C=1 for Ctrl-C, with
 ;   nothing on it. The editor has echoed Enter as CR LF, so POSX is 0
-;   (INPUT; and LINE INPUT; put it right: RIA_ATTR_RLN_SUPPRESS_NL).
+;   (INPUT; and LINE INPUT; put it right: inlin_nl, file.s).
 ;
 ;   While the user types, it polls the Ctrl-C latch and
 ;   RIA_OP_RLN_LASTKEY, to catch a TAB and run line-number completion.

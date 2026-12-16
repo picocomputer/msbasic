@@ -107,12 +107,9 @@ RANDOMIZE:
         jsr     msg_out
 @ask:   lda     #QT_RND_SEED-msgs
         jsr     msg_out
-        jsr     INLIN
-        cmp     #$03                    ; Ctrl-C
-        bne     :+
-        sec
-        jmp     CONTROL_C_TYPED
-:       lda     TXTPG                   ; read the reply as a number:
+        stz     lin_semi
+        jsr     inlin_nl                ; (file.s; Ctrl-C is a Break)
+        lda     TXTPG                   ; read the reply as a number:
         pha                             ; TXTPTR's 64 KB place kept, and
         lda     TXTPTR                  ; TXTPTR at INBUF-1 (page 0)
         pha
