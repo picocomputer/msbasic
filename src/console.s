@@ -208,7 +208,7 @@ con_read:
         lda RIA_XSTACK            ; pop the key byte
         cmp #$09                  ; TAB?
         bne con_read              ; xstack already empty here
-        jsr ria_tab_completion
+        jsr ria_tab_completion    ; (C=1 from the CMP)
 @drain:
         ria_zxstack               ; idempotent: stz RIA_OP
         bra con_read

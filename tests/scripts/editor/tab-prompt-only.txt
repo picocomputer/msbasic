@@ -1,0 +1,54 @@
+# TAB after a line number recalls that line at BASIC's own prompt only:
+# not in LINE INPUT, INPUT or RANDOMIZE's question, in a program or typed
+# at the prompt, where the line editor leaves the key alone.
+wait "Ok\r\n"
+type "10 A$=\"OLD\":B=5:LINE INPUT \"L? \";A$:PRINT \"A$=\";A$;B\r"
+type "20 INPUT \"I\";C:PRINT \"C=\";C\r30 RANDOMIZE:PRINT \"SEEDED\"\rRUN\r"
+wait "L? "
+run 10
+type "10\t"
+run 10
+type "\r"
+wait "A$=10 5 \r\n"
+wait "I? "
+run 10
+type "20\t"
+run 10
+type "\r"
+wait "C= 20 \r\n"
+wait "32767)"
+run 10
+type "30\t"
+run 10
+type "\r"
+wait "SEEDED\r\nOk\r\n"
+type "LINE INPUT \"L? \";A$:PRINT \"A$=\";A$;B\r"
+wait "L? "
+run 10
+type "10\t"
+run 10
+type "\r"
+wait "A$=10 5 \r\nOk\r\n"
+type "INPUT \"I\";C:PRINT \"C=\";C\r"
+wait "I? "
+run 10
+type "20\t"
+run 10
+type "\r"
+wait "C= 20 \r\nOk\r\n"
+type "RANDOMIZE:PRINT \"SEEDED\"\r"
+wait "32767)"
+run 10
+type "30\t"
+run 10
+type "\r"
+wait "SEEDED\r\nOk\r\n"
+# At the prompt it works, also with a FOR left open by the program.
+type "FOR I=1 TO 2\r"
+wait "Ok\r\n"
+type "20\t"
+run 10
+type ":PRINT \"MORE\"\r"
+run 10
+type "LIST 20\r"
+wait "20 INPUT \"I\";C:PRINT \"C=\";C:PRINT \"MORE\"\r\n"

@@ -952,7 +952,8 @@ end of the file: reading stops there and anything after it is ignored.
    prompt, `CTRL-C` gives a fresh line and keeps what is typed after it.
    A long `LIST` stops
    at `--MORE--` each screenful; any key goes on, `Q` or `CTRL-C` stops.
- - Type a line number then press `TAB` to recall that line into the editor for in-place editing.
+ - At the prompt, type a line number then press `TAB` to recall that line
+   into the editor for in-place editing.
  - Keywords and variable names may be entered in lower case; they are normalized for tokenization and listing.
  - Line numbers run from 0 to 65529, as in Altair BASIC 4.x and GW-BASIC.
    A larger number is a Syntax error, after `GOTO`, `GOSUB`, `THEN` and

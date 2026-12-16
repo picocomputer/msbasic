@@ -15,7 +15,10 @@ chrout_buf:
 
 ; ------------------------------------------------------------
 ; ria_tab_completion
-;   Called from con_read's wait loop when the user presses TAB.
+;   Called from con_read's wait loop when the user presses TAB, C=1.
+;   Only the main loop's own read recalls a line: L2351 (program.s) sets
+;   SAVSTK and calls INLIN, which calls con_read, so SP is 6 below it
+;   here; a statement's read (INPUT, LINE INPUT, RANDOMIZE) is deeper.
 ;   Peeks the current readline buffer; if it parses as a single
 ;   decimal line number (with an optional single trailing space)
 ;   that exists in the program, replaces the editor's contents with
@@ -25,6 +28,11 @@ chrout_buf:
 ;   leave bytes on it).
 ; ------------------------------------------------------------
 ria_tab_completion:
+        tsx
+        txa
+        adc #6-1                  ; (C=1)
+        cmp SAVSTK
+        bne @bad                  ; not the prompt
         ; --- Phase A: peek current readline buffer onto xstack. ---
         lda #RIA_OP_RLN_PEEK
         jsr o6_call               ; extra.s
