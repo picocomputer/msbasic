@@ -148,7 +148,7 @@ if(BASIC_HOST_CXX AND NOT BASIC_PAGER_TEST)
             DEPENDS ${ftest_src} tests/float/emu.h tools/fpconst/fp.h
             VERBATIM)
         add_custom_target(ftest_program ALL DEPENDS ${ftest})
-        foreach(routine add sub mul div sqr sin cos tan atn log exp pow int cmp toint fromint pack)
+        foreach(routine add sub mul div sqr sin cos tan atn log exp pow int cmp toint fromint pack read digits list)
             foreach(size single double)
                 add_test(NAME float.${routine}.${size}
                     COMMAND ${ftest} ${CMAKE_CURRENT_BINARY_DIR}/dialect-4 ${routine} ${size})

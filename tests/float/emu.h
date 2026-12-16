@@ -1,4 +1,4 @@
-// A 65C02 with exact cycle counts (W65C02S, no decimal mode). BRK or an unknown opcode stops it.
+// A 65C02 with exact cycle counts (W65C02S; decimal mode for ADC only). BRK or an unknown opcode stops it.
 #pragma once
 #include <cstdint>
 #include <cstdio>
@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <map>
 #include <string>
-struct Cpu { uint8_t m[65536]; uint8_t a=0,x=0,y=0,s=0xff; bool c=0,z=0,n=0,v=0; uint16_t pc=0; uint64_t cy=0; bool bad=false, stopped=false; int stop=-1;
+struct Cpu { uint8_t m[65536]; uint8_t a=0,x=0,y=0,s=0xff; bool c=0,z=0,n=0,v=0,d=0; uint16_t pc=0; uint64_t cy=0; bool bad=false, stopped=false; int stop=-1;
   std::map<std::string,int> L;
   // a built dialect: B.bin, its load address first, and the symbols in B.dbg
   bool load(const std::string&b){ FILE*f=fopen((b+".bin").c_str(),"rb"); if(!f)return false; memset(m,0,sizeof m); int lo=fgetc(f),hi=fgetc(f); size_t n=fread(m+(hi<<8|lo),1,65536-(hi<<8|lo),f); (void)n; fclose(f); f=fopen((b+".dbg").c_str(),"r"); if(!f)return false; static char l[65536]; while(fgets(l,sizeof l,f)){char*p=strstr(l,"name=\""),*v=strstr(l,",val=0x");if(strncmp(l,"sym",3)||!p||!v)continue;p+=6;*strchr(p,'"')=0;if(*p!='@'&&!L.count(p))L[p]=strtol(v+7,0,16);} fclose(f); return true; }
@@ -18,7 +18,7 @@ struct Cpu { uint8_t m[65536]; uint8_t a=0,x=0,y=0,s=0xff; bool c=0,z=0,n=0,v=0;
   uint16_t ea(int md,bool pen){ uint16_t b,r; switch(md){ case 0:r=pc++;cy+=2;return r; case 1:cy+=3;return f(); case 2:cy+=4;return (uint8_t)(f()+x); case 3:cy+=4;return (uint8_t)(f()+y);
     case 4:cy+=4;return f2(); case 5:b=f2();r=b+x;cy+=4+(!pen||(b^r)>>8);return r; case 6:b=f2();r=b+y;cy+=4+(!pen||(b^r)>>8);return r;
     case 7:cy+=6;return zpw(f()+x); case 8:b=zpw(f());r=b+y;cy+=5+(!pen||(b^r)>>8);return r; case 9:cy+=5;return zpw(f()); } return 0; }
-  void adc(uint8_t q){int t=a+q+c;v=(~(a^q)&(a^t))>>7&1;c=t>255;a=t;nz(a);}
+  void adc(uint8_t q,bool dec=false){if(dec&&d){int l=(a&15)+(q&15)+c,h=(a>>4)+(q>>4);if(l>9){l-=10;h++;}c=h>9;if(c)h-=10;a=h<<4|l;nz(a);cy++;return;}int t=a+q+c;v=(~(a^q)&(a^t))>>7&1;c=t>255;a=t;nz(a);}
   void cmp(uint8_t r,uint8_t q){c=r>=q;nz(r-q);}
   void br(bool t){int8_t d=f();cy+=2;if(t){uint16_t o=pc;pc+=d;cy+=1+((o^pc)>>8?1:0);}}
   void push(uint8_t q){m[0x100+s--]=q;} uint8_t pull(){return m[0x100+ ++s];}
@@ -26,7 +26,7 @@ struct Cpu { uint8_t m[65536]; uint8_t a=0,x=0,y=0,s=0xff; bool c=0,z=0,n=0,v=0;
   bool step(){ uint8_t o=f(); int aaa=o>>5,bbb=(o>>2)&7,cc=o&3;
     static const int M1[8]={7,1,0,4,8,2,6,5};
     if(cc==1||(cc==2&&(o&0x1f)==0x12)){ int md=cc==2?9:M1[bbb]; if(o==0x89){uint8_t q=f();cy+=2;z=!(a&q);return true;}
-      if(aaa==4){uint16_t e=ea(md,false);m[e]=a;return true;} uint8_t q=m[ea(md,true)]; switch(aaa){case 0:a|=q;nz(a);break;case 1:a&=q;nz(a);break;case 2:a^=q;nz(a);break;case 3:adc(q);break;case 5:a=q;nz(a);break;case 6:cmp(a,q);break;case 7:adc(~q);break;} return true; }
+      if(aaa==4){uint16_t e=ea(md,false);m[e]=a;return true;} uint8_t q=m[ea(md,true)]; switch(aaa){case 0:a|=q;nz(a);break;case 1:a&=q;nz(a);break;case 2:a^=q;nz(a);break;case 3:adc(q,true);break;case 5:a=q;nz(a);break;case 6:cmp(a,q);break;case 7:adc(~q);break;} return true; }
     if(cc==2&&aaa<4&&(bbb==1||bbb==3||bbb==5||bbb==7)){ int md=bbb==1?1:bbb==3?4:bbb==5?2:5; uint16_t e=ea(md,true); cy+=2; m[e]=sh(aaa,m[e]); return true; }
     if(cc==2&&aaa<4&&bbb==2){cy+=2;a=sh(aaa,a);return true;}
     uint16_t e; uint8_t q; switch(o){
@@ -40,7 +40,7 @@ struct Cpu { uint8_t m[65536]; uint8_t a=0,x=0,y=0,s=0xff; bool c=0,z=0,n=0,v=0;
       case 0x04:case 0x0c: e=ea(o==4?1:4,false);cy+=2;z=!(a&m[e]);m[e]|=a;break; case 0x14:case 0x1c: e=ea(o==0x14?1:4,false);cy+=2;z=!(a&m[e]);m[e]&=~a;break;
       case 0x1a:cy+=2;nz(++a);break;case 0x3a:cy+=2;nz(--a);break; case 0xe8:cy+=2;nz(++x);break;case 0xca:cy+=2;nz(--x);break;case 0xc8:cy+=2;nz(++y);break;case 0x88:cy+=2;nz(--y);break;
       case 0xaa:cy+=2;nz(x=a);break;case 0x8a:cy+=2;nz(a=x);break;case 0xa8:cy+=2;nz(y=a);break;case 0x98:cy+=2;nz(a=y);break;
-      case 0x18:cy+=2;c=0;break;case 0x38:cy+=2;c=1;break;case 0xb8:cy+=2;v=0;break;case 0xea:cy+=2;break;
+      case 0x18:cy+=2;c=0;break;case 0x38:cy+=2;c=1;break;case 0xb8:cy+=2;v=0;break;case 0xf8:cy+=2;d=1;break;case 0xd8:cy+=2;d=0;break;case 0xea:cy+=2;break;
       case 0x48:cy+=3;push(a);break;case 0xda:cy+=3;push(x);break;case 0x5a:cy+=3;push(y);break;case 0x68:cy+=4;nz(a=pull());break;case 0xfa:cy+=4;nz(x=pull());break;case 0x7a:cy+=4;nz(y=pull());break;
       case 0x08:cy+=3;push(c|z<<1|0x30|v<<6|n<<7);break;case 0x28:cy+=4;q=pull();c=q&1;z=q>>1&1;v=q>>6&1;n=q>>7;break;
       case 0x10:br(!n);break;case 0x30:br(n);break;case 0x50:br(!v);break;case 0x70:br(v);break;case 0x90:br(!c);break;case 0xb0:br(c);break;case 0xd0:br(!z);break;case 0xf0:br(z);break;case 0x80:br(true);break;

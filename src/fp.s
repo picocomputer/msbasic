@@ -859,10 +859,15 @@ FRCSNG:
         cmp     #VT_DBL
         bne     frc_rts
         stz     VALTYP
-        lda     FACM+4          ; FACM+3 is the guard byte now
+        stz     fp_stk
+; frc_low — FAC, worked out as a double, made the nearest single: FACM+3 is
+; the guard byte now.
+frc_low:
+        lda     FACM+4
         ora     FACM+5
         ora     FACM+6
-        sta     fp_stk
+        ora     FACM+7
+        tsb     fp_stk
         jsr     fp_sng
         jmp     fp_rnd
 CDBLF:
@@ -871,6 +876,7 @@ CDBLF:
         beq     frc_rts
         lda     #VT_DBL
         sta     VALTYP
+fp_wide:                        ; (numout.s: a single's bytes as a double's)
         stz     FACM+3
         stz     FACM+4
         stz     FACM+5

@@ -3,21 +3,23 @@
 ; ----------------------------------------------------------------------------
 ; NUMBERS AS TEXT: PRINT, STR$, PRINT USING's digits and LIST's numbers.
 ; One way in every build:
-; a single shows 7 digits, a double 16, the next digit rounding
-; the last (half up), laid out as GW-BASIC lays them out: plain while it
+; a single shows 7 digits, a double 16, rounded to the nearest (a half up),
+; laid out as GW-BASIC lays them out: plain while it
 ; fits, else d.ddd with E (a double's D), the sign and two digits. LIST
-; shows the same digits. The number is multiplied or divided by a power of
-; ten (float.s ten_scale) to a whole number of a few digits more, whose
-; digits are then taken; the last one shown can be off. A whole number
+; shows as many as the number needs (num_list). The number is multiplied or
+; divided by a power of ten (float.s ten_scale) to a whole number of 9
+; digits, a double's 18, and those are taken. A whole number
 ; from 1 to 65535 is taken from its 16 bits (as LINPRT).
 ; ----------------------------------------------------------------------------
 
-NO_WANT = 19                    ; the digits made: a double's 16, and 3 more
+NO_WANT = 19                    ; the digits made, a double's 18, and the half
 
 ; FOUTBUF: a number's text, PRINT's, STR$'s and LIST's (and HEX$'s and
 ; OCT$'s, string.s; and DATE$'s and TIME$'s text, clock.s). Plain RAM in
 ; the code.
-FOUTBUF:        .res    24
+; The longest: a byte before it, 1.23456789012345678D+29, and the 0.
+FOUTBUF:        .res    25
+FOUTBUF_END:
 
 ; ----------------------------------------------------------------------------
 ; FOUT — FAC, a double when VALTYP is VT_DBL, else a single, as PRINT
@@ -57,24 +59,139 @@ no_end: ldy     dfo_y
 
 ; ----------------------------------------------------------------------------
 ; num_list — FAC, a constant from a program line (never negative), of
-; VALTYP's type, as LIST shows it, at FOUTBUF+1 ending in a 0; returns
-; (Y,A) at FOUTBUF+1: as PRINT does, then what it needs to read back as
-; its type: a "#" after a double with no D (1.5#, 100#), a "!" after a
-; single with no "." and no E (100!).
+; VALTYP's type, as LIST and SAVE show it, at FOUTBUF+1 ending in a 0;
+; returns (Y,A) at FOUTBUF+1. The fewest digits that read back as exactly
+; the number (ten_num, FIN's own way, says so): 7 digits are enough for a
+; single typed with no more and 16 for a double, and 9 and 18 for any. When
+; more than 7 (16) are needed and the number is exactly one of 9 (18) digits
+; or fewer, that. Plain in at most 7 (16) places or as many as the digits,
+; or a whole number up to 2^24 (2^56); else with E or D. Then the mark it
+; needs to read back as its type: "#" for a double with no D, "!" for a
+; single with no point and no E, or with more than 7 digits and no E, or
+; when num_nx says that the next thing in the line would read on.
 ; ----------------------------------------------------------------------------
+nl_x            = fp_t1+1       ; the number: the exponent, the mantissa
+nl_k            = fp_t1         ; its dfo_k
+nl_d            = fp_t2         ; its digits, as no_digits made them
+num_nx:         .byte   0       ; bit 7: the next thing would read on
 num_list:
+        stz     no_form
+        stz     dfo_y
+        lda     FAC
+        bne     :+
+        lda     #'0'
+        jsr     dfo_put
+        jmp     @mark
+:       jsr     no_whole        ; a whole number under 65536
+        bcc     :+
+        jsr     no_dec16
+        jmp     @mark
+:       jsr     fp_val
+        ldx     #fp_t1-fp_t0
+        jsr     fp_sta
+        jsr     no_digits
+        lda     dfo_k
+        sta     nl_k
+        ldx     #NO_WANT
+:       lda     dfo_d,x
+        sta     nl_d,x
+        dex
+        bpl     :-
+        ldy     no_pd           ; a double from 16 digits,
+        bit     VALTYP
+        bvs     @try
+        dey                     ; a single from 6, so one typed with 6 or
+@try:   phy                     ; fewer keeps its digits (9E9)
+        jsr     @round
+        stz     FACSIGN         ; the digits as N, for ten_num
+        ldx     #BYTES_VAL
+        stx     fin_l
+:       stz     FAC,x
+        dex
+        bne     :-
         ldy     #0
-        jsr     FOUT1
-        lda     #'#'
+:       lda     dfo_d,y
+        jsr     fin_dig
+        iny
+        cpy     no_n
+        bne     :-
+        lda     dfo_k
+        sec
+        sbc     no_n
+        stz     cr_ovf          ; (too big is not it, and no message)
+        dec     crunch_sp
+        jsr     ten_num
+        stz     crunch_sp
+        lda     cr_ovf
+        bne     @more
+        ldx     fp_len          ; (the size it was rounded to)
+        dex
+:       lda     FAC,x
+        cmp     nl_x,x
+        bne     @more
+        dex
+        bpl     :-
+        ply
+        bra     @show
+@more:  ply
+        cpy     no_pd
+        bne     :+
+        bit     nl_d+NO_WANT    ; exactly its 9 or 18 digits: those
+        bmi     :+
+        ldy     no_w
+        bra     @last
+:       iny
+        cpy     no_w
+        bcc     @try
+@last:  jsr     @round
+@show:  lda     no_pd           ; the places it may take
+        cmp     no_n
+        bcs     :+
+        lda     no_n
+:       ldx     dfo_k           ; a whole number up to 2^24 or 2^56: all
+        bmi     @text           ; it needs
+        ldx     no_n
+        cpx     dfo_k
+        beq     @whole
+        bcs     @text
+@whole: ldx     nl_x
+        ldy     #$98
+        bit     VALTYP
+        bvc     :+
+        ldy     #$B8
+:       sty     no_pd
+        cpx     no_pd
+        beq     :+
+        bcs     @text
+:       cmp     dfo_k
+        bcs     @text
+        lda     dfo_k
+@text:  sta     no_pd
+        jsr     num_text
+@mark:  lda     #'#'
         bit     no_form
-        bmi     no_end          ; a D, or a single's E
+        bmi     @end            ; an E or a D
         bit     VALTYP
         bvs     @put
-        lda     no_form
-        bne     no_end          ; a point or an E
         lda     #'!'
+        bit     no_form
+        bvc     @put            ; no point
+        bit     num_nx
+        bmi     @put
+        ldx     no_n
+        cpx     #8
+        bcc     @end
 @put:   jsr     dfo_put
-        bra     no_end
+@end:   jmp     no_end
+; @round — the digits again, rounded to Y.
+@round: lda     nl_k
+        sta     dfo_k
+        ldx     #NO_WANT
+:       lda     nl_d,x
+        sta     dfo_d,x
+        dex
+        bpl     :-
+        bra     num_round
 
 ; ----------------------------------------------------------------------------
 ; num_round — the digits cut to Y of them (0 to NO_WANT-1), the next one
@@ -112,102 +229,182 @@ num_round:
 
 ; ----------------------------------------------------------------------------
 ; no_digits — FAC (not 0; its sign is not looked at) as no_w digits, dfo_d
-; (0 to 9, the first not 0), cut off: FAC is .ddd*10^dfo_k. FAC, X and Y
-; are lost.
-; With x = INT((e-1)*77/256), e the binary exponent (77/256 is a little
-; less than LOG10(2)), the number lies from 10^x to 10^(x+1), or a little
-; off either end. So times 10^(no_w-2-x) it is a whole number of no_w
-; digits or one or two fewer, which fits the mantissa with its guard byte.
+; (0 to 9, the first not 0), cut off: FAC is .ddd*10^dfo_k. After them a 5
+; when what was cut is a half or more, else a 0, so num_round rounds right
+; at any of them; and dfo_d+NO_WANT: bit 7 clear when nothing was cut. FAC,
+; X and Y are lost.
+; LOG10 is guessed from the exponent and the mantissa's top byte, dfo_k one
+; more than it; the number times 10^(no_w-dfo_k) is a whole number of no_w
+; digits. One digit more or fewer, and the guess was one off: again.
 ; ----------------------------------------------------------------------------
 no_digits:
         jsr     no_prec
-        jsr     fp_val
-        lda     FAC             ; x+39 = INT((FAC*77+51)/256), by shift
-        sta     ts_n            ; and add
-        lda     #51
+        lda     FACM            ; V = 256*(e-1) + the mantissa less its top
+        asl     a               ; bit: 256*LOG2, near enough, + 128*256
+        sta     fp_mb
+        lda     FAC
+        dec     a
+        sta     fp_t
+        stz     ts_h            ; V*77/65536, and .53 more, is LOG10 + 39
+        stz     ts_t
         ldx     #8
-@mul:   lsr     ts_n
+        lda     #77
+        sta     fp_xb
+@mul:   lsr     fp_xb
         bcc     :+
         clc
-        adc     #77
-:       ror     a
+        lda     ts_t
+        adc     fp_mb
+        sta     ts_t
+        lda     ts_h
+        adc     fp_t
+        sta     ts_h
+:       ror     ts_h
+        ror     ts_t
         dex
         bne     @mul
+        lda     ts_t            ; (V*77)/256
+        clc
+        adc     #$87
+        lda     ts_h
+        adc     #0
         sec
-        sbc     #37             ; x+2: the point, if it has all no_w
+        sbc     #38             ; LOG10 + 1
         sta     dfo_k
+        jsr     fp_val          ; the number kept where its digits go
+        ldx     #dfo_d-fp_t0
+        jsr     fp_sta
+        bra     @go
+@big:   inc     dfo_k
+        .byte   $2C             ; BIT abs: skips the dec
+@small: dec     dfo_k
+        jsr     fp_val
+        ldx     #dfo_d-fp_t0
+        jsr     fp_ldfacx
+@go:    stz     fp_stk
         lda     no_w
         sec
         sbc     dfo_k
-        jsr     ten_scale
-        lda     fp_len          ; its units to the bottom bit of the guard
-        asl     a               ; byte
+        bit     fp_mode
+        bmi     :+
+        jsr     ten_fit         ; a single past 10^13 either way: as a
+        bcc     :+              ; double
+        pha
+        jsr     fp_wide
+        jsr     fp_dbl
+        pla
+:       jsr     ten_scale
+        lda     fp_len          ; its units to the mantissa's bottom bit
+        asl     a
         asl     a
         asl     a
         ora     #$80
         sec
         sbc     FAC
+        bcc     @big            ; (2^32 or more)
+        stz     ts_c            ; bit 0: the last bit that went, the half
         beq     @whole
         sta     ts_n
-@down:  ldx     #0
+@down:  lda     ts_c
+        tsb     fp_stk
+        ldx     #0
         ldy     fp_len
         clc
 :       ror     FACM,x
         inx
         dey
         bne     :-
+        stz     ts_c            ; (C to bit 0; the rest is in fp_stk)
+        rol     ts_c
         dec     ts_n
         bne     @down
-@whole:
-        lda     no_w
+@whole: lda     no_w            ; to decimal, two digits a byte, by doubling:
+        lsr     a               ; 5 bytes or 10 at fp_r
+        inc     a
         sta     ts_n
-@digit: ldx     #$FF            ; divided by ten: what is left over is
-@skip:  inx                     ; the digit, from the last. From the
-        cpx     fp_len            ; first byte that is not 0
-        beq     @put            ; (none: 0)
-        lda     FAC+1,x
-        beq     @skip
-        lda     #0
-@byte:  ldy     #8
-@bit:   rol     FAC+1,x         ; FLAG: C, the quotient's bit before
-        rol     a
-        cmp     #10
-        bcc     :+
-        sbc     #10             ; (C=1)
-:       dey
-        bne     @bit
-        rol     FAC+1,x
-        inx
-        cpx     fp_len
-        bne     @byte
-@put:   dec     ts_n
-        ldx     ts_n
-        sta     dfo_d,x
-        bne     @digit
-@lead:  lda     dfo_d           ; a 0 first: up one
-        bne     @rts
-        ldx     #0
-:       lda     dfo_d+1,x
-        sta     dfo_d,x
-        inx
-        cpx     no_w
+        ldx     #9
+:       stz     fp_r,x
+        dex
+        bpl     :-
+        ldy     #0
+        sed
+@byte:  lda     FACM,y
+        sta     fp_mb
+        phy
+        ldy     #8
+@bit:   ldx     ts_n
+        asl     fp_mb
+:       lda     fp_r-1,x
+        adc     fp_r-1,x
+        sta     fp_r-1,x
+        dex
         bne     :-
-        dec     dfo_k
-        bra     @lead
-@rts:   rts
+        dey
+        bne     @bit
+        ply
+        iny
+        cpy     fp_len
+        bne     @byte
+        cld
+        ldx     #0              ; a single: digit 1 of 0 to 9 is 0, then its
+        lda     fp_r            ; 9; a double: 0 and 1 of 0 to 19 are
+        bit     VALTYP
+        bvc     :+
+        tay
+        bne     @to_big
+        inx
+        lda     fp_r+1
+        cmp     #$10
+        bcc     @to_small
+        bra     @out
+:       cmp     #$10
+        bcc     @past_big
+@to_big:
+        jmp     @big
+@past_big:
+        tay
+        bne     @past_small
+@to_small:
+        jmp     @small
+@past_small:
+@out:   ldy     #0              ; X: the byte; Y: the digit
+        bit     VALTYP
+        bvc     @low            ; (a single's first is a byte's low one)
+@high:  lda     fp_r,x
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        sta     dfo_d,y
+        iny
+@low:   lda     fp_r,x
+        and     #$0F
+        sta     dfo_d,y
+        iny
+        inx
+        cpx     ts_n
+        bne     @high
+        lda     ts_c            ; the half
+        beq     :+
+        lda     #5
+:       sta     dfo_d,y
+        ora     fp_stk
+        beq     :+
+        lda     #$80
+:       sta     dfo_d+NO_WANT
+        rts
 
 ; no_prec — by VALTYP: no_pd, PRINT's digits (7, or 16); no_w, the
 ; digits made. X and Y kept.
 no_prec:
-        lda     #7+3
+        lda     #7
         bit     VALTYP
         bvc     :+
-        lda     #16+3
-:
+        lda     #16
+:       sta     no_pd
+        clc
+        adc     #2
         sta     no_w
-        sec
-        sbc     #3
-        sta     no_pd
         rts
 
 ; no_whole — C=1 when FAC (not 0) is a whole number from 1 to 65535:

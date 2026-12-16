@@ -266,7 +266,7 @@ ts_t:           .res    1
 
 ; numout.s's (the digits are in num_u, float.s)
 no_pd:          .res    1       ; PRINT's digits: 7, or a double's 16
-no_w:           .res    1       ; the digits made: 3 more
+no_w:           .res    1       ; the digits made: 9, or a double's 18
 no_n:           .res    1       ; dfo_d's digits, less the 0s at the end
 dfo_k:          .res    1       ; the number is .ddd*10^dfo_k
 no_form:        .res    1       ; what num_text wrote (bit 7 E, bit 6 .)
@@ -734,6 +734,7 @@ bnc_w:          .res 1  ; ln_ram's line: bit 7 to be written, bit 0 a copy
 bnc_fr:         .res 1  ; the frame ln_ram borrowed for a copy; 0: none
 fs_fr:          .res 3  ; the frames FILES, KILL and NAME borrowed (file.s);
                         ; 0: none
+cr_ovf:         .res 1  ; not 0: the line crunched had a number too big
 crunch_sp:      .res 1  ; the stack while FIN reads for crunch_num;
                         ; 0: not (program.s)
 dot:            .res 2  ; the current line, "." (typed.s)

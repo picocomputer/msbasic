@@ -33,7 +33,7 @@
 ; Numbers show at most PRINT's digits, 7 for a single and 16 for a
 ; double (D in place of E), as GW-BASIC has them,
 ; rounded once from the
-; digits numout.s makes (the last can be off);
+; digits numout.s makes;
 ; more places are printed as 0.
 ; ----------------------------------------------------------------------------
 

@@ -1,7 +1,6 @@
-REM Reading a number: its digits, the first 19 or 20,
-REM then times or divided by a power of ten in floating
-REM point. The last digit can be off: the bytes (MKS$'s) are the nearest
-REM single's or one step off. From half the smallest number up to it is the
+REM Reading a number: the bytes (MKS$'s) are the nearest single's, halfway
+REM to the even one; past 19 digits one step off at times.
+REM From half the smallest number up to it is the
 REM smallest, under half is 0, as for a result. A number for
 REM an integer variable is read as a single and then rounded.
 10 READ A$:IF A$="END" THEN 100

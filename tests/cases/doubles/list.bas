@@ -1,5 +1,5 @@
 REM Double constants in a program are kept in binary (DBLCON) and LIST
-REM shows them as PRINT does, with # unless there is a D.
+REM shows the fewest digits that read back the same, with # unless there is a D.
 20 A=1#+1.5#+12345678+1.2345678+123456789012345678+1D2+1.5D-3+1D38
 30 A=100#+1234567#+.1#+0#+1D0+3.141592653589793+3.1415926535897932+1.0D+05
 50 A=123456789#+1D16+1D15+1D-16+1D-17+12345678.9+1.23456789D-5+&H10

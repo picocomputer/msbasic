@@ -69,6 +69,14 @@ pg_stuck_msg:
     .byte   "Internal error: no frame free", 0
 .endif
 
+; A number too big, as its line goes in (program.s crunch_line)
+QT_OVERFLOW:
+.if DIALECT = 4
+    .byte   "OVERFLOW", 0
+.else
+    .byte   "Overflow", 0
+.endif
+
 .if DIALECT = 4
 ; Keyboard INPUT's &H or &O reply over 16 bits (float.s ovf_words)
 QT_INPUT_OVERFLOW:

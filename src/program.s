@@ -208,7 +208,7 @@ L2351:
         lda     lsav_fd
         jne     dialect_load_line
         jsr     dialect_new             ; NEW DIALECT is typed-only
-        jsr     PARSE_INPUT_LINE        ; the line runs from KBUF, so an
+        jsr     crunch_line             ; the line runs from KBUF, so an
                                         ; INPUT or LINE INPUT reply, read
                                         ; into INBUF, leaves it alone
                                         ; (GW-BASIC's KBUF and BUF)
@@ -220,6 +220,28 @@ L2351:
         sty     SAVTXT+1                ; NEWSTT)
         jsr     txt_set
         jmp     NEWSTT2                 ; (SAVSTK: L2351's)
+
+; crunch_line — PARSE_INPUT_LINE; then, when the line has a number too big,
+; which went in as the largest there is, "Overflow", and " in" its number
+; when a file is being read. Y kept.
+crunch_line:
+        stz     cr_ovf
+        jsr     PARSE_INPUT_LINE
+        lda     cr_ovf
+        beq     @rts
+        phy
+        lda     #QT_OVERFLOW-msgs
+        jsr     msg_out
+        lda     lsav_fd
+        beq     :+
+        lda     #QT_IN-msgs
+        jsr     msg_out
+        ldx     LINNUM
+        lda     LINNUM+1
+        jsr     LINPRT
+:       jsr     CRDO
+        ply
+@rts:   rts
 
 ; A fake end of program (GW-BASIC's ENDPRG) is at FAKE_END in the 64 KB
 ; (ram.s, init.s COLD_START): ":", then a line end and a zero link. RESUME
@@ -237,7 +259,7 @@ NUMBERED_LINE:
         stz     lsav_first              ; a file's dialect line comes first
         jsr     linget_digits
         jsr     auto_star               ; not the "*" AUTO showed
-        jsr     PARSE_INPUT_LINE
+        jsr     crunch_line
         sty     EOLPNTR
         ldx     #$FF                    ; nothing but spaces: a bare
 :       inx                             ; number, which deletes the line,
@@ -1335,10 +1357,11 @@ cn_room:
 ; program text, so a space ends it; an integer 0 to 32767 with no ".",
 ; exponent or "!" (DIGCON+n, INT1CON, INTCON); &H and &O as HEXCON and
 ; OCTCON; a double as GW-BASIC 3.23 has one (more than 7
-; digits, a D exponent or a "#": DBLCON); anything else a single
-; (SNGCON). Returns X past it and Y past what went in. Every number FIN
-; reads goes in binary: LIST shows it with PRINT's digits. It stays as typed
-; (crunch_typed) only when FIN can't read it (1E39 and &H10000 Overflow,
+; digits with no exponent, a D exponent or a "#": DBLCON); anything else
+; a single (SNGCON). Returns X past it and Y past what went in. Every number FIN
+; reads goes in binary: one too big as the largest there is (cr_ovf; crunch_line
+; says Overflow). It stays as typed
+; (crunch_typed) only when FIN can't read it (&H10000 Overflow,
 ; &O8 Syntax error: FIN's error, through ERROR or OVERFLOW, comes back
 ; here by crunch_unwind, with nothing printed and ERR as it was).
 crunch_num:
@@ -2081,13 +2104,14 @@ L25E8:
 ; list_num — list_line's number in binary, code A at (LOWTRX),Y, as
 ; GW-BASIC's LIST shows it (GWLIST.ASM, NUMLIN): a line number or an
 ; integer in decimal with no leading zeros; &H and &O with their digits
-; in that base (&HFF, &O17); a single or a double with PRINT's digits and
-; the "!" or "#" it needs to read back as its type (num_list: 100!,
-; 3.141593, 1.5#, 1D+16). A line
+; in that base (&HFF, &O17); a single or a double with the fewest digits
+; that read back the same, and the "!" or "#" it needs to read back as its
+; type (num_list: 100!, 3.141593, 1.5#, 1D+17). A line
 ; pointer (PTRCON, defines.s) is listed as its line's number (@ptr).
 list_num:
+        sta     num_nx                  ; the code (@pct)
         cmp     #PTRCON
-        beq     @ptr
+        jeq     @ptr
 .if DIALECT = 5
         cmp     #NAMPFX                 ; a name: its prefix and bucket
         bne     @nnam                   ; print nothing, its letters are
@@ -2104,10 +2128,13 @@ list_num:
 .endif
         ldx     #VT_DBL
         cmp     #DBLCON
-        beq     @flt
+        beq     @to_flt
         ldx     #0
         cmp     #SNGCON
-        beq     @flt
+        bne     @past_flt
+@to_flt:
+        jmp     @flt
+@past_flt:
         cmp     #INTCON
         beq     @two
         cmp     #DIGCON
@@ -2141,9 +2168,11 @@ list_num:
 :       jsr     fout_base
         lda     #<FOUTBUF
         ldy     #>FOUTBUF
-        bra     @str
+        jmp     @str
 @digit: sbc     #<(DIGCON-'0')           ; C=1: "0" to "9"
-        jmp     L25CE
+        sty     FORPNT
+        jsr     OUTDO
+        bra     @pct
 @two:   iny
         lda     (LOWTRX),y
         tax
@@ -2156,6 +2185,15 @@ list_num:
         lda     #0
 @dec:   sty     FORPNT                  ; X low, A high
 @decp:  jsr     LINPRTNS
+@pct:   lda     num_nx                  ; an integer, not a line number, gets a
+        cmp     #INT1CON                ; "%" when what follows would read on
+        bcc     lst_ny                  ; (5%E3)
+        ldy     FORPNT
+        iny
+        jsr     lst_on
+        bcc     lst_ny
+        lda     #'%'
+        jsr     OUTDO
         bra     lst_ny
 @ptr:   iny                             ; the pointer, then its line's
         lda     (LOWTRX),y              ; number from the header (ptr_num;
@@ -2171,6 +2209,18 @@ list_num:
         bra     @decp
 @flt:   stx     VALTYP                  ; its bytes, from (LOWTRX),Y+1
         sty     FORPNT
+        phy
+        tya                             ; past them: would it read on?
+        sec
+        adc     #BYTES_FP
+        cpx     #0
+        beq     :+
+        adc     #BYTES_DBL-BYTES_FP-1   ; (C=1)
+:       tay
+        jsr     lst_on
+        ror     num_nx
+        ldx     VALTYP
+        ply
         tya
         sec
         adc     LOWTRX
@@ -2194,6 +2244,31 @@ list_num:
 @str:   jsr     STROUT
 lst_ny: ldy     FORPNT
         jmp     L25D1
+
+; lst_on — C=1 when the item at (LOWTRX),Y, straight after a number, would be
+; read as part of it: a name that starts with E or D, or another number (not
+; &H or &O). The number then keeps its mark, as 1.5!E3 and 5%2. Y lost.
+lst_on: lda     (LOWTRX),y
+.if DIALECT = 5
+        cmp     #NAMPFX
+        bne     :+
+        iny
+        iny
+        lda     (LOWTRX),y
+:
+.endif
+        cmp     #'D'
+        beq     @yes
+        cmp     #'E'
+        beq     @yes
+        cmp     #INT1CON
+        bcc     @rts
+        cmp     #DBLCON+1               ; C=0: a number's code
+        bcs     @no
+@yes:   sec
+@rts:   rts
+@no:    clc
+        rts
 
 .if DIALECT = 5
 ; LIST's spaces (dialect 5),

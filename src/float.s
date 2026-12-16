@@ -13,9 +13,12 @@
 ; INDEX is kept (LET2's FRCSNG, misc1.s).
 ; ----------------------------------------------------------------------------
 OVERFLOW:
+        lda     crunch_sp       ; the cruncher's FIN: the largest number,
+        beq     :+              ; and the line says so once it is in
+        sta     cr_ovf          ; (program.s)
+        bra     fp_saturate
+:
 .if DIALECT = 5
-        lda     crunch_sp       ; the cruncher's FIN: the number stays
-        jne     crunch_unwind   ; as typed (dialect 4 gets there by ERROR)
         ldx     #ERR_OVERFLOW
         jsr     fp_report
         lda     input_fin_sp
@@ -113,6 +116,8 @@ fp_words:
 fp_done:
         rts
 
+.endif
+
 ; ----------------------------------------------------------------------------
 ; fp_saturate — FAC = the largest number of the size in use, sign as FACSIGN
 ; (GW-BASIC's DOINF: "machine infinity").
@@ -128,7 +133,6 @@ fp_saturate:
         stz     FACM-1,x        ; (the guard byte)
         stz     fp_stk
         rts
-.endif
 
 ; ----------------------------------------------------------------------------
 ; ZERO_FAC — FAC = 0.
@@ -506,13 +510,16 @@ FIN7:
         and     #$81
         beq     :+
         dec     fin_type
-:
-        lda     fin_nd          ; more than 7 digits, or a D: a double
+:       lda     LOWTR           ; an exponent's letter says which, however
+        lsr     a               ; many digits: E a single, D a double
+        bcs     @letter
+        lda     fin_nd          ; none: more than 7 digits, a double
         cmp     #8
-        bcs     @dbl
-        lda     LOWTR
-        and     #$02
-        beq     @got
+        bcc     @got
+        bra     @dbl
+@letter:
+        lsr     a
+        bcc     @got
 @dbl:   lda     #VT_DBL
         sta     fin_type
 @got:
@@ -578,10 +585,31 @@ FIN7:
 ; ----------------------------------------------------------------------------
 FIN9:
         sbc     #'0'-1          ; C=0 for a digit: A = its value
-        ldx     FAC+1
-        cpx     #25
+        jsr     fin_dig
         bcs     @drop
+        lda     fin_l           ; the digits from the first that is not 0
+        cmp     #BYTES_VAL      ; (more than 7: a double)
+        beq     :+
+        inc     fin_nd
+:       bit     LOWTR
+        bpl     @next
+        dec     INDX            ; one more after the point
+@next:  jmp     FIN1
+@drop:  lda     ts_c            ; no room: N is odd when anything but 0s
+        beq     :+              ; goes, so it is never taken for a tie
+        lda     #1
+        tsb     FACM+BYTES_VAL-1
+:       bit     LOWTR           ; after the point nothing more,
+        bmi     @next           ; before it ten times as much
+        inc     INDX
+        bra     @next
+; fin_dig — N = N*10 + A (0 to 9), C=0; C=1, and A in ts_c, when there may
+; be no room. Y kept.
+fin_dig:
         sta     ts_c
+        ldx     FACM
+        cpx     #25
+        bcs     @rts
         ldx     #BYTES_VAL
 @byte:  cpx     fin_l
         beq     @end
@@ -608,20 +636,8 @@ FIN9:
         beq     :+
         sta     FAC,x
         dec     fin_l
-:
-        lda     fin_l           ; the digits from the first that is not 0
-        cmp     #BYTES_VAL      ; (more than 7: a double)
-        beq     :+
-        inc     fin_nd
-:
-        bit     LOWTR
-        bpl     @next
-        dec     INDX            ; one more after the point
-@next:  jmp     FIN1
-@drop:  bit     LOWTR           ; no room: after the point nothing,
-        bmi     @next           ; before it ten times as much
-        inc     INDX
-        bra     @next
+:       clc
+@rts:   rts
 
 ; ----------------------------------------------------------------------------
 ; A DIGIT OF THE EXPONENT: fin_e = fin_e*10 + IT, held at 100 (0, or too
@@ -651,34 +667,48 @@ GETEXP:
 fin_cvt:
         lda     SERLEN
         sta     FACSIGN
-        lda     #$80+8*BYTES_VAL
-        sta     FAC
-        stz     fp_stk
-        jsr     D::norm
         lda     fin_dbl
         sta     VALTYP
-        jsr     fp_val          ; (a single: N's first 32 bits)
         lda     fin_e
         bit     EXPSGN
         bpl     :+
         eor     #$FF
         inc     a
 :       clc
-        adc     INDX            ; E
-        bpl     @up
-@down:  cmp     #<-38           ; 10^38 is the most that is a number: the
-        bcs     @go             ; rest of a smaller one after it
-        adc     #38
+        adc     INDX
+; ten_num — FAC = N*10^A, N the whole number in all 8 bytes of FAC's
+; mantissa, FACSIGN its sign: the nearest number of VALTYP's type. The one
+; way from digits to a number: FIN's, and LIST's check of its own digits
+; (numout.s). When N and the power of ten are exact in the size it is worked
+; out in, one multiply or divide gives the nearest, always; a single that
+; they are not is worked out as a double. Only a double with a power of ten
+; past 27 takes two, and can then be the next number to the nearest.
+ten_num:
         pha
-        lda     #<-38
+        lda     #$80+8*BYTES_VAL
+        sta     FAC
+        stz     fp_stk
+        jsr     fp_dbl
+        jsr     D::norm
+        bit     VALTYP
+        bvs     @go
+        lda     FACM+4          ; a single: N in 32 bits
+        ora     FACM+5
+        ora     FACM+6
+        ora     FACM+7
+        bne     @go
+        pla                     ; and 10^-13 to 10^13
+        pha
+        jsr     ten_fit
+        bcs     @go
+        jsr     fp_sng
+@go:    pla
         jsr     ten_scale
-        pla
-        bra     @down
-@up:    cmp     #39             ; 10^39 is too big for any N but 0
-        bcc     @go
-        lda     #39
-@go:    jsr     ten_scale
-        jmp     fp_rnd
+        bit     VALTYP
+        bvs     :+
+        bit     fp_mode
+        jmi     frc_low         ; (fp.s) a single, worked out as a double
+:       jmp     fp_rnd
 
 ; ----------------------------------------------------------------------------
 ; var_fin — FIN for a variable of type VALTYP+1, in its mode (X):
@@ -702,35 +732,75 @@ var_fin:
         jmp     FIN
 
 ; ----------------------------------------------------------------------------
-; ten_scale — FAC = FAC*10^A, not rounded, by the maths functions'
-; arithmetic (fp.s) in the size in use; A from -38 to 63. FIN's
-; numbers and numout.s's digits. Up: times 10, 100, 1E4, ... 1E32, as A's
-; bits say (k_e1 on); down: divided by 10^-A, made the same way.
+; ten_scale — FAC = FAC*10^A, A signed, not rounded, in the size in use: one
+; multiply or divide by a power of ten for each 27 (a single, 13), the most
+; that is exact with the guard byte, 5^27 being under 2^64 and 5^13 under
+; 2^32. The power is made from 10, 100, 1E4, 1E8 and 1E16 (k_e1 on).
 ; ----------------------------------------------------------------------------
-ten_scale:
-        tax
-        bpl     ten_up
+TEN_SNG         = 13
+TEN_DBL         = 27
+ten_fit:                        ; C=0 when A is from -13 to 13; A kept
         pha
-        jsr     fp_stt0
-        lda     #1
-        jsr     fp_byte
+        clc
+        adc     #TEN_SNG
+        cmp     #2*TEN_SNG+1
         pla
+        rts
+ten_scale:
+        sta     ts_c            ; what is left
+@step:  lda     ts_c
+        beq     @rts
+        bpl     :+
         eor     #$FF
         inc     a
-        jsr     ten_up
-        jsr     fp_ldt0
-        jmp     fp_div
-ten_up: sta     ts_n
-        ldx     #k_e1
+:       ldx     #TEN_SNG
+        bit     fp_mode
+        bpl     :+
+        ldx     #TEN_DBL
+:       stx     ts_n
+        cmp     ts_n
+        bcs     :+
+        sta     ts_n
+:       lda     fp_stk          ; what the step before cut off: FAC is odd,
+        beq     :+              ; so it is never taken for a tie
+        ldx     fp_len
+        lda     #1
+        ora     FACM-1,x
+        sta     FACM-1,x
+:       jsr     fp_stt0
+        lda     ts_c            ; its sign, and what is left after this
+        php
+        bmi     :+
+        sec
+        sbc     ts_n
+        bra     :++
+:       clc
+        adc     ts_n
+:       sta     ts_c
+        ldx     #k_e1           ; the power: the first constant as it is,
+        ldy     #0              ; times the others
 @bit:   lsr     ts_n
-        bcc     :+
+        bcc     @next
         phx
-        jsr     fp_mulk
-        plx
-:       inx                     ; the next constant
+        cpy     #0
+        bne     @times
+        jsr     fp_ldk
+        jsr     fp_b2a
+        bra     :+
+@times: jsr     fp_mulk
+:       plx
+        ldy     #1
+@next:  inx
         lda     ts_n
         bne     @bit
-        rts
+        jsr     fp_ldt0
+        plp
+        bmi     :+
+        jsr     fp_mul
+        bra     @step
+:       jsr     fp_div
+        bra     @step
+@rts:   rts
 
 ; num_u, the number union, plain RAM here in the code. From its start:
 ; - ten_scale's number, fp_t0, to TS_END: while FIN reads a number and

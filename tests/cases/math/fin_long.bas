@@ -1,6 +1,6 @@
 REM Long numbers: no error for any length. A digit past those FIN has
 REM room for (19 or 20) still counts in the power of
-REM ten before the point and changes nothing after it, and leading zeros do
+REM ten before the point, and one not 0 rounds a half up; leading zeros do
 REM not count. The last bit can be off. Each is printed as its packed bytes,
 REM the exponent first (from MKS$), or as PRINT shows it.
 10 READ N
