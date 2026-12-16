@@ -412,7 +412,7 @@ in_len          = INBUF1
 ;   subscripts: any expression, so any function (FIN, FOUT, the maths,
 ;   STR$, VAL, CVI, EOF, LOC, LOF...) may run then, and none may write
 ;   INBUF.
-; - INPUT # and LINE INPUT # (file.s scratch_setup): an item, from
+; - INPUT # and LINE INPUT # (file.s put): an item, from
 ;   in_item or in_line to in_assign (FIN, or a new string). Subscripts
 ;   are evaluated before the item is read.
 ; - init.s: the command line, at start-up (read into INBUF1's page).

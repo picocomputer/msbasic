@@ -96,7 +96,7 @@ o5_fzero_n      = (f_la - f_reclo) / F_MAX + 1
 f_in:           .byte 0                 ; the file INPUT # reads: a subscript
                                         ; may call EOF, which moves f_cur
 f_err:          .byte 0                 ; a close failed, not yet raised:
-f_errno:        .res 2                  ;  its RIA_ERRNO (close_raise)
+                                        ;  its BASIC error (close_raise)
 clr_keep:       .byte 0                 ; CLEARC keeps a close error (edit)
 tty_posx:       .byte 0                 ; terminal column during PRINT #
 ; Random files
@@ -337,28 +337,19 @@ fnum_get:
 ; FM_OUTPUT), else "Bad file mode". X kept.
 ; ------------------------------------------------------------
 fmode_check:
-        jsr     o5_fmode
-        bne     :+
-        rts
+        eor     f_mode,x
+        and     #$7F                    ; (not FM_DEVICE)
+        beq     fm_rts
+fm_bad: jmp     open_badmode
 
 ; fmode_not — file X must not have been opened in mode A (FM_INPUT or
 ; FM_OUTPUT), else "Bad file mode". X kept; A = the mode without
-; FM_DEVICE, as EOF_FN uses it.
+; FM_DEVICE, EOR the A it came with, as EOF_FN uses it.
 fmode_not:
-        jsr     o5_fmode
-        bne     :++
-:
-        jmp     open_badmode
-:
-        rts
-
-; o5_fmode — A = file X's mode without FM_DEVICE, compared with A.
-o5_fmode:
-        sta     @cmp+1                  ; (self-modifying)
-        lda     f_mode,x
+        eor     f_mode,x
         and     #$7F
-@cmp:   cmp     #0
-        rts
+        beq     fm_bad
+fm_rts: rts
 
 ; ------------------------------------------------------------
 ; match_word — match the word at mw_words+X (upper-case letters, then 0)
@@ -532,26 +523,23 @@ close_all_files:
         bcc     :+
         lda     f_err                   ; the first failure is the one
         bne     :+                      ; raised
-        dec     f_err
-        lda     RIA_ERRNO
-        sta     f_errno
-        lda     RIA_ERRNO+1
-        sta     f_errno+1
+        phx
+        jsr     errno_os
+        stx     f_err
+        plx
 :       dex
         bne     @loop
         lda     f_err
         cmp     #1                      ; C=1: one failed
 @done:  rts
 
-; close_raise — raise the close error close_all_files kept, through the
-; errno table as CLOSE does; return when there is none.
+; close_raise — raise the close error close_all_files kept; return when
+; there is none.
 close_raise:
-        lda     f_err
+        ldx     f_err
         beq     :+
         stz     f_err
-        lda     f_errno
-        ldy     f_errno+1
-        jmp     errno_error
+        jmp     ERROR
 :       rts
 
 ; ============================================================
@@ -716,14 +704,7 @@ LINE:
         jsr     in_line
         jmp     in_assign
 
-@keys:  stz     lin_semi
-        ; LINE INPUT; : Enter leaves the cursor on the line (BASIC-80
-        ; 5.0, GW-BASIC's SCNSEM), in both dialects.
-        cmp     #';'
-        bne     :+
-        dec     lin_semi
-        jsr     CHRGET
-:
+@keys:  jsr     in_semi
         cmp     #'"'
         bne     @var
         jsr     STRTXT                  ; FLAG: C=1 from the cmp (eval.s's
@@ -731,9 +712,8 @@ LINE:
         jsr     CHRGOT
         cmp     #','                    ; GW-BASIC's QTINP takes either
         beq     :+
-        cmp     #';'
-        jne     SYNERR
-:       jsr     CHRGET
+        lda     #';'
+:       jsr     SYNCHR
         jsr     STRPRT
 @var:   jsr     line_var
         jsr     inlin_nl
@@ -751,6 +731,17 @@ inbuf_str:
         lda     #<INBUF                 ; INBUF's 64 KB address
         ldy     #PG_INBUF
         jmp     STRLT2
+
+; in_semi — INPUT; and LINE INPUT; : a ";" at TXTPTR is passed over, and
+; lin_semi set: Enter leaves the cursor on the line (BASIC-80 5.0,
+; GW-BASIC's SCNSEM), in both dialects. A = the byte at TXTPTR.
+in_semi:
+        stz     lin_semi
+        cmp     #';'
+        bne     :+
+        dec     lin_semi
+        jmp     CHRGET
+:       rts
 
 ; inlin_nl — INLIN for a statement: LINE INPUT, and input.s's INPUT.
 ; Ctrl-C is a Break, and CONT asks again. When lin_semi says so (INPUT;
@@ -801,7 +792,7 @@ PTRFOR:
 
 ; ------------------------------------------------------------
 ; in_item — read one INPUT # item for a variable of type VALTYP into
-; the scratch buffer at DEST, ending it with 0. The end of the file
+; INBUF (put), ending it with 0. The end of the file
 ; before the item starts is "Input past end".
 ; Only spaces are skipped: a line end there ends the item empty, 0 or
 ; "", as GW-BASIC's INPDOR does (DSKCOM.ASM, ICASLF), so a blank line, or
@@ -809,7 +800,7 @@ PTRFOR:
 ; one implementation.
 ; ------------------------------------------------------------
 in_item:
-        jsr     scratch_setup
+        stz     f_cnt
 @skip:  jsr     fget                    ; leading spaces
         jcs     in_past
         cmp     #' '
@@ -858,7 +849,7 @@ in_item:
 @trim:  ldy     f_cnt                   ; an unquoted string drops its
         beq     in_end                  ; trailing spaces
         dey
-        lda     (DEST),y
+        lda     INBUF,y
         cmp     #' '
         bne     in_end
         sty     f_cnt
@@ -868,15 +859,15 @@ in_item:
 in_cr:  jsr     fskip_lf
 in_end: ldy     f_cnt
         lda     #0
-        sta     (DEST),y
+        sta     INBUF,y
         rts
 
 ; ------------------------------------------------------------
-; in_line — read one line for LINE INPUT # into the scratch buffer:
+; in_line — read one line for LINE INPUT # into INBUF (put):
 ; everything to a line end, which is dropped.
 ; ------------------------------------------------------------
 in_line:
-        jsr     scratch_setup
+        stz     f_cnt
         jsr     fget_req
 @l:     cmp     #CR
         beq     in_cr
@@ -889,7 +880,7 @@ in_line:
         bra     in_end
 
 ; ------------------------------------------------------------
-; scratch_setup — the item is read into INBUF: DEST = INBUF, room for up
+; The item is read into INBUF: room for up
 ; to LINE_MAX bytes and the 0 after them. INBUF holds no line now: INPUT #
 ; and LINE INPUT # are statements, and no statement runs while a line
 ; read into INBUF is still wanted (ram.s, INBUF's users). A
@@ -897,22 +888,15 @@ in_line:
 ; its own length, when in_assign makes it: a string that does not fit
 ; is an error there (Out of string space, after a merge: gc.s),
 ; never a line cut short.
-; ------------------------------------------------------------
-scratch_setup:
-        stz     f_cnt
-        lda     #<INBUF
-        sta     DEST
-        lda     #>INBUF
-        sta     DEST+1
-        rts
-
+;
 ; put — add A to the item (a 0 byte is dropped, as GW-BASIC does).
 ; C=1 when the item is full: LINE_MAX bytes, INBUF less the 0 after them.
+; ------------------------------------------------------------
 put:
         ora     #0
         beq     @nul
         ldy     f_cnt
-        sta     (DEST),y
+        sta     INBUF,y
         iny
         sty     f_cnt
         cpy     #LINE_MAX
@@ -921,7 +905,7 @@ put:
         rts
 
 ; ------------------------------------------------------------
-; in_assign — give the item at DEST to the variable at FORPNT, of type
+; in_assign — give the item in INBUF to the variable at FORPNT, of type
 ; VALTYP: a number is read as VAL reads it (what follows the number is
 ; ignored, as GW-BASIC does).
 ; ------------------------------------------------------------
@@ -932,14 +916,8 @@ in_assign:
         sta     STRNG2                  ; a 64 KB place
         lda     TXTPG
         sta     STRNG2+1
-        lda     DEST                    ; TXTPTR at DEST-1, in INBUF
-        sec                             ; (page 0 of the 64 KB, PG_INBUF,
-        sbc     #1                      ; is RAM page >INBUF1)
-        tax
-        lda     DEST+1
-        sbc     #>INBUF1 - PG_INBUF
-        tay
-        txa
+        lda     #<INBUF1                ; TXTPTR at INBUF-1 (page 0 of the
+        ldy     #PG_INBUF               ; 64 KB)
         jsr     txt_set
         jsr     CHRGET                  ; read as the variable takes it
         jsr     var_fin                 ; (3d2 is 300);
@@ -962,7 +940,7 @@ fget:
         cmp     #FM_RANDOM
         jeq     rb_get
         lda     f_la,x
-        bmi     @eof
+        bmi     fg_eof
         beq     @read
         stz     f_la,x
         lda     f_lab,x
@@ -978,12 +956,12 @@ fget:
 :       jmp     dev_break_byte          ; a Ctrl-C typed before the read
                                         ; returned: the byte may be it
 @file:  jsr     f_read1
-        bcc     @rts
+        bcc     fg_rts
         ldx     f_cur
-        lda     #$FF                    ; the end: no more reads
+fg_end: lda     #$FF                    ; the end: no more reads
         sta     f_la,x
-@eof:   sec
-@rts:   rts
+fg_eof: sec
+fg_rts: rts
 
 ; fget_req — fget at the start of an item: the end is "Input past end".
 fget_req:
@@ -1035,10 +1013,8 @@ in_peek:
         rts
 @no:    ldx     f_cur
         lda     f_mode,x
-        bmi     @none                   ; a device: nothing waiting now
-        lda     #$FF
-        sta     f_la,x                  ; a file: the end
-@none:  sec
+        bpl     fg_end                  ; a file: the end
+@none:  sec                             ; a device: nothing waiting now
         rts
 
 ; fskip_lf — after a CR: take the LF of a CR LF, if it is there.
@@ -1089,13 +1065,14 @@ rb_put:
 rb_next:
         lda     f_bpos,x
         cmp     f_reclen,x
-        beq     @over
+        beq     rb_over
         tay
         inc     f_bpos,x
         stz     rb_ptr
         lda     f_bufhi,x
         rts
-@over:  ldx     #ERR_FIELDOV
+rb_over:
+        ldx     #ERR_FIELDOV
         jmp     ERROR
 
 ; rb_mapw — DEST = file f_cur's record buffer, looked up, to be written.
@@ -1173,8 +1150,8 @@ EOF_FN:
         beq     fn_false
         jsr     fn_filex
         lda     #FM_OUTPUT
-        jsr     fmode_not               ; A = the mode (fmode_not)
-        cmp     #FM_RANDOM
+        jsr     fmode_not               ; A = the mode EOR FM_OUTPUT
+        cmp     #FM_RANDOM ^ FM_OUTPUT
         bne     @in
         lda     f_mode,x
         bmi     @in                     ; a random device: nothing waiting
@@ -1226,7 +1203,17 @@ LOC_FN:
         bne     @out
         lda     f_la,x
         bmi     :+                      ; the end seen: the byte there
-        jsr     pos_dec                 ; else the byte before (0 stays)
+        lda     f_pos                   ; else the byte before (0 stays)
+        ora     f_pos+1
+        ora     f_pos+2
+        ora     f_pos+3
+        beq     :+
+        ldx     #0
+@dec:   dec     f_pos,x                 ; a byte that was 0 borrows
+        lda     f_pos,x
+        inx
+        cmp     #$FF
+        beq     @dec
 :       jsr     pos_blocks
         inc     f_pos                   ; sector numbers count from 1
         bne     @int
@@ -1242,14 +1229,13 @@ LOC_FN:
         lda     f_pos+2
         sbc     f_recbk,x
         sta     f_pos+2
-        stz     f_pos+3
         jsr     pos_blocks
 @int:   lda     f_pos+1         ; an integer, as GW-BASIC's
         ldy     f_pos
-        jmp     GIVINT
+        bra     @giv
 @rec:   lda     f_rechi,x
         ldy     f_reclo,x
-        jmp     GIVINT
+@giv:   jmp     GIVINT
 @dev:   and     #$7F
         cmp     #FM_OUTPUT
         beq     fn_false
@@ -1257,7 +1243,7 @@ LOC_FN:
         bcs     fn_false
         lda     #0
         ldy     #1
-        jmp     GIVINT
+        bra     @giv
 
 ; LOF(n): the length of a file in bytes; 0 for a device. GW-BASIC gives
 ; it as a double (DSKLOF, GIODSK.ASM 116-127, sets VALTYP 8); here it is
@@ -1299,8 +1285,7 @@ float_pos:
         jsr     fp_norm
         jmp     fp_rnd          ; to the nearest single
 
-; pos_blocks — f_pos = f_pos / 128 (its top bit is dropped first, as
-; it always was; LOC keeps only 16 bits of the result).
+; pos_blocks — f_pos = f_pos / 128, its low 16 bits: all that LOC keeps.
 pos_blocks:
         lda     f_pos
         asl     a                       ; C = bit 7
@@ -1310,28 +1295,7 @@ pos_blocks:
         lda     f_pos+2
         rol     a
         sta     f_pos+1
-        lda     f_pos+3
-        rol     a
-        sta     f_pos+2
-        stz     f_pos+3
         rts
-
-; pos_dec — f_pos = f_pos - 1, C=1; when f_pos is 0 it stays 0, C=0.
-pos_dec:
-        lda     f_pos
-        ora     f_pos+1
-        ora     f_pos+2
-        ora     f_pos+3
-        clc
-        beq     @done
-        ldx     #0
-:       dec     f_pos,x                 ; a byte that was 0 borrows
-        lda     f_pos,x
-        inx
-        cmp     #$FF
-        beq     :-
-        sec
-@done:  rts
 
 ; ------------------------------------------------------------
 ; f_tell — f_pos = where file f_cur is. C=1 when it can't seek: a
@@ -1404,16 +1368,15 @@ o5_chk: bcc     o5_seek_rts             ; else on into os_error
 ; one table, as GW-BASIC words them. Anything else is "Device I/O Error".
 ; ============================================================
 os_error:
+        jsr     errno_os
+        jmp     ERROR                   ; (which empties the XSTACK)
+
+; errno_os — errno_num for the OS call that just failed. errno_num — X =
+; the BASIC error for the errno in A (low) and Y (high), through the one
+; table (and header.s fatal_errno). A and Y changed.
+errno_os:
         lda     RIA_ERRNO
         ldy     RIA_ERRNO+1
-; errno_error — the same for the errno in A (low) and Y (high).
-errno_error:
-        ria_zxstack
-        jsr     errno_num
-        jmp     ERROR
-
-; errno_num — X = the BASIC error for the errno in A (low) and Y (high),
-; through the one table (errno_error, and header.s fatal_errno).
 errno_num:
         ldx     #ERR_DEVIO
         cpy     #0
@@ -1564,19 +1527,16 @@ rb_desc:
         bcs     @done                   ; above it
         clc
         adc     rl_d
-        pha
+@put:   pha
         lda     gc_pg                   ; (written)
         jsr     pg_vw
         pla
         sta     (INDEX),y
-        bra     @done
-@empty: lda     gc_pg
-        jsr     pg_vw
-        dey
+@done:  jmp     CHECK_BUMP
+@empty: dey                             ; its length, 0
         dey
         lda     #0
-        sta     (INDEX),y
-@done:  jmp     CHECK_BUMP
+        bra     @put
 
 ; ============================================================
 ; FIELD [#]n, width AS v$ [, width AS v$ ...] — the variables point
@@ -1625,8 +1585,7 @@ FIELD:
         pla
         sta     fld_used
         bra     @next
-@over:  ldx     #ERR_FIELDOV
-        jmp     ERROR
+@over:  jmp     rb_over
 @done:  rts
 
 ; rnd_file — [#]n at TXTPTR: an open random file; X, f_cur and f_rnd.
@@ -1726,11 +1685,9 @@ RSET:   clc
         jsr     @pad
         pla
         sta     mv_cnt
-        stz     mv_cnt+1
         jmp     mv_down
 @pad:   lda     lset_pad                ; (DEST: past what went before)
-        sta     mv_cnt
-        stz     mv_cnt+1
+        sta     mv_cnt                  ; (mv_cnt+1 is 0 still)
         lda     #' '
         jmp     mv_fill
 @done:  rts

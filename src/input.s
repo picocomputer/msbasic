@@ -93,12 +93,8 @@ INPUT:
         ; a prompt and ";" are followed by "? ", a prompt and "," by
         ; nothing. ?Redo from start runs the statement again, so the
         ; prompt comes again in the same form.
-        stz     lin_semi
-        cmp     #';'
-        bne     :+
-        dec     lin_semi
-        jsr     CHRGET
-:       ldx     #$FF                    ; "? " after the prompt
+        jsr     in_semi                 ; (file.s)
+        ldx     #$FF                    ; "? " after the prompt
         cmp     #$22
         bne     L2A9E
         jsr     STRTXT              ; FLAG: C=1 from the cmp (eval.s's
