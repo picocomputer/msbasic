@@ -185,7 +185,7 @@ when the number and what follows would read as one number: another number
 (`5%2`), or a name that would be its exponent (`1.5!E3`, `5%E3`, `5%E+3`).
 Otherwise the mark goes: `5%EX` lists as `5EX`. A number that lists with an
 exponent takes no mark, so a space goes between it and another number:
-`100000000000!5` lists as `1E+11 5`.
+`100000000000!5` lists as `1E+11 5`; so too after `&H` and `&O`.
 Since numbers can list longer than they were typed, a line whose listing
 would pass 254 characters is refused (see Line length).
 

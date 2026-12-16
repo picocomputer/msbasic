@@ -2117,7 +2117,7 @@ L25E8:
 ; integer in decimal with no leading zeros; &H and &O with their digits
 ; in that base (&HFF, &O17); a single or a double with the fewest digits
 ; that read back the same, and the "!" or "#" it needs to read back as its
-; type, or the space (num_list: 100!, 3.141593, 1.5#, 1D+17). A line
+; type (num_list: 100!, 3.141593, 1.5#, 1D+17). A line
 ; pointer (PTRCON, defines.s) is listed as its line's number (@ptr).
 list_num:
         sta     num_nx                  ; the code (@pct)
@@ -2171,6 +2171,10 @@ list_num:
         lda     (LOWTRX),y
         sta     FAC_LAST-1
         sty     FORPNT
+        iny
+        jsr     lst_on
+        lda     #$80                    ; (no mark may follow it: @str)
+        sta     no_form
         pla
         ldy     #4                      ; bits a digit
         cmp     #'H'
@@ -2252,6 +2256,12 @@ list_num:
         sta     FORPNT
         jsr     num_list
 @str:   jsr     STROUT
+        bit     no_form                 ; after an exponent, or &H or &O, a
+        bpl     lst_ny                  ; space before a number: 1E+11 5,
+        bit     num_nx                  ; not 1E+115
+        bvc     lst_ny
+        lda     #' '
+        jsr     OUTDO
 lst_ny: ldy     FORPNT
         jmp     L25D1
 
