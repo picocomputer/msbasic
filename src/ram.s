@@ -746,7 +746,7 @@ ev_end:
 tm_n:           .res 4  ; n in ms; the ms left till the event, less 1
 tm_left:        .res 4  ; (negative: due); the ms clock's low 16 bits
 tm_base:        .res 2  ; when last read. Low byte first (events.s)
-auto_on:        .res 1  ; AUTO: 0 off, else the mark (typed.s)
+auto_on:        .res 1  ; AUTO: not 0 while it is on (typed.s)
 def_seg:        .res 1  ; DEF SEG: bit 7 set XRAM, 0 the 6502's memory
                         ; (misc2.s, poke.s)
 buf_clr_end:

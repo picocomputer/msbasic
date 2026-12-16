@@ -258,7 +258,7 @@ crunch_line:
 NUMBERED_LINE:
         stz     lsav_first              ; a file's dialect line comes first
         jsr     linget_digits
-        jsr     auto_star               ; not the "*" AUTO showed
+        jsr     num_space               ; (typed.s)
         jsr     crunch_line
         sty     EOLPNTR
         ldx     #$FF                    ; nothing but spaces: a bare
@@ -275,11 +275,6 @@ NUMBERED_LINE:
         jsr     ln_find
         ldx     #0                      ; OLD, the old line's length: 0,
         bcc     @none                   ; no line has this number
-        lda     EOLPNTR                 ; in AUTO, a bare number keeps
-        bne     :+                      ; its line (GW-BASIC: "Don't erase
-        lda     auto_on                 ; line on null input when in AUTO
-        bne     @keep                   ; mode")
-:
         lda     LOWTR                   ; else its link - LOWTR (a line is
         ldx     LOWTR+1                 ; under 256 bytes: EOLPNTR is a
         jsr     hdr_rd                  ; byte)

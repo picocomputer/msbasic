@@ -19,8 +19,7 @@
 o4_words:
 ren_nn:         .word   0       ; the first new number
 ren_mm:         .word   0       ; lines from this one are renumbered
-; AUTO: 0 when off; else the character shown after the line number, " "
-; or "*" when the line exists (GW-BASIC's AUTFLG). The next line and the
+; AUTO: 0 when off (GW-BASIC's AUTFLG). The next line and the
 ; increment, which starts at 10 (AUTO 100, with no AUTO
 ; before it counts by 10; GW-BASIC's AUTINC is not set before, GWDATA.ASM
 ; 1224-1226).
@@ -29,7 +28,7 @@ auto_line:      .word   0
 auto_inc:       .word   10
 ; The length of the text at INBUF to offer in the line editor at the
 ; prompt (offer_poke): a typed line refused with Line buffer overflow,
-; or AUTO's number and mark. Not 0 while the offer waits for
+; or AUTO's number or line. Not 0 while the offer waits for
 ; con_read.
 ; offer_len is in ram.s.
 offer_nd:       .byte   0       ; its digits, in numbuf, for CSI n @
@@ -139,8 +138,7 @@ num_digits:
 ; comma with no increment after it takes the last AUTO's (10 before any).
 ; A missing line before the comma is 10 too (GW-BASIC's
 ; LINSPC gives 0). An increment of 0 is an Illegal function call. The
-; main loop does the rest (auto_prompt, auto_typed, auto_star,
-; auto_next).
+; main loop does the rest (auto_prompt, auto_typed, auto_next).
 ; ------------------------------------------------------------
 AUTO:
         php
@@ -165,18 +163,17 @@ AUTO:
         sta     auto_inc
         lda     LINNUM+1
         sta     auto_inc+1
-@on:    lda     #' '
+@on:    lda     #1
         sta     auto_on
         jsr     prog_stop               ; from a program it ends
         jmp     L2351                   ; as GW-BASIC: no Ok
 
 ; ------------------------------------------------------------
 ; auto_prompt — before the main loop reads a typed line: in AUTO, the
-; line number and " ", or "*" when that line exists, waits in INBUF for
-; con_read to offer in the line editor, where it can be changed as if
-; typed. (GW-BASIC prints them on the screen, where its editor reads
-; them back with the line: MAIN, GWMAIN.ASM 609-622.) A refused line
-; waiting there already holds its number.
+; line number and " ", or the whole line when it exists, as TAB recalls it,
+; waits in INBUF for con_read to offer in the line editor, where it can be
+; changed as if typed. (GW-BASIC prints the number, with a "*" when the line
+; exists.) A refused line waiting there already holds its number.
 ; ------------------------------------------------------------
 auto_prompt:
         lda     auto_on
@@ -187,14 +184,17 @@ auto_prompt:
         bne     ofs_rts
         ldx     #auto_line-o4_words
         jsr     o4_fndx                 ; C=1: the line exists
-        lda     LINNUM                  ; DEST = the number, for
-        sta     DEST                    ; num_digits (C kept)
+        bcc     @new
+        lda     LOWTR
+        ldx     LOWTR+1
+        jsr     list_buf                ; (program.s)
+        jsr     ln_free
+        ldx     inbuf_off               ; its length
+        bra     offer_set
+@new:   lda     LINNUM                  ; DEST = the number, for
+        sta     DEST                    ; num_digits
         lda     LINNUM+1
         sta     DEST+1
-        lda     #' '
-        bcc     :+                      ; (C from FNDLIN)
-        lda     #'*'
-:       sta     auto_on
         jsr     num_digits
         ldx     #0
 :       lda     numbuf-1,y              ; (the last digit first)
@@ -202,7 +202,7 @@ auto_prompt:
         inx
         dey
         bne     :-
-        lda     auto_on
+        lda     #' '
         sta     INBUF,x
         inx                             ; on into offer_set
 
@@ -290,30 +290,23 @@ auto_typed:
 @done:  rts
 
 ; ------------------------------------------------------------
-; auto_star — NUMBERED_LINE calls this after LINGET, which leaves TXTPTR
+; num_space — NUMBERED_LINE calls this after LINGET, which leaves TXTPTR
 ; past any spaces after the number. As GW-BASIC's MAIN (GWMAIN.ASM
 ; 641-663): back up to just after the number (BAKSP, 1411-1421: over
 ; spaces; GW-BASIC also backs over tabs and line feeds, but none can
 ; reach INBUF: the line editor takes none and LOAD makes a tab a space
-; and refuses other control characters), step over the "*" AUTO showed
-; (NTASTC), then eat one space; any more spaces are kept as typed, and
-; LIST shows them after the one space it prints, so an indented listing
+; and refuses other control characters), then eat one space; any more
+; spaces are kept as typed, and LIST shows them after the one space it prints, so an indented listing
 ; lists back as it was typed.
 ; ------------------------------------------------------------
-auto_star:
+num_space:
         jsr     inbuf_x
 @back:  dex
         lda     INBUF,x
         cmp     #' '
         beq     @back
         inx
-        lda     auto_on
-        cmp     #'*'
-        bne     @space
-        cmp     INBUF,x
-        bne     @space
-        inx
-@space: lda     INBUF,x
+        lda     INBUF,x
         cmp     #' '
         bne     @done
         inx

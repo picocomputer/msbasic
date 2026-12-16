@@ -870,9 +870,9 @@ continue" when nothing stopped since `RUN`). Their names are keywords, so
  - `AUTO [line][,[increment]]` numbers the lines as they are typed, from
    10 by 10 unless given (`AUTO ,20` starts at 10); `AUTO 100,` keeps
    the last increment, 10 before any `AUTO`. Each
-   number is offered in the line editor, followed by a space, or by `*`
-   when the line exists (what is typed replaces it; Enter alone keeps
-   it). The number can be edited; AUTO goes on from the line entered.
+   number is offered in the line editor, followed by a space, or by the
+   line itself when it exists, as TAB recalls it (GW-BASIC shows a `*`
+   there). The number can be edited; AUTO goes on from the line entered.
    `CTRL-C` ends it, and AUTO stops by itself past 65529.
  - `RENUM [new][,[old][,increment]]` renumbers the lines from `old` (the
    first line if not given) as `new` (10), `new`+`increment` (10), and so

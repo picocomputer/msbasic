@@ -17,9 +17,9 @@ wait console "50 "
 key c+ctrl
 wait console "^C\r\n"
 type "AUTO,\r"
-wait console "10*"
+wait console "10 REM 10"
 type "\r"
-wait console "30*"
+wait console "30 REM 30"
 type "\r"
 wait console "50 "
 key c+ctrl
