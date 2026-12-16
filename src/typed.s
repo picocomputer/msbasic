@@ -351,10 +351,10 @@ auto_next:
 ; ------------------------------------------------------------
 ; DELETE n, DELETE -n, DELETE n-m, DELETE n- (Altair 4.0 manual, DELETE;
 ; GW-BASIC's DELETE and SCNLIN, GWLIST.ASM 778-805,
-; GWMAIN.ASM 838-866). "." is the current line. The last line named must
-; exist, and some line must be in the range, else Illegal function call;
-; a range given backwards is one too. DELETE alone is Illegal function
-; call, as the GW-BASIC manual says;
+; GWMAIN.ASM 838-866). "." is the current line. As in LIST, the lines named
+; need not exist (GW-BASIC wants the last one); none in the range is
+; Illegal function call, and so is a range given backwards. DELETE alone is
+; Illegal function call, as the GW-BASIC manual says;
 ; DELETE - deletes every line. The range is read as LIST
 ; reads it (program.s list_scan). What follows must be the end, else
 ; Syntax error (a "," checked after the lines, as GW-BASIC's EOSCHK is).
@@ -386,8 +386,6 @@ dl_range:
         and     LINNUM+1
         inc     a
         beq     @end
-        jsr     FNDLIN                  ; the last line must be there
-        bcc     @fc
         inc     LINNUM                  ; HIGHTR = the first line after it
         bne     @end                    ; (65535: the end)
         inc     LINNUM+1

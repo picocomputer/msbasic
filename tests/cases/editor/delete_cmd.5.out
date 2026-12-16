@@ -6,8 +6,6 @@ Illegal function call
 Ok
 Illegal function call
 Ok
-Illegal function call
-Ok
 Syntax error
 Ok
 Syntax error
@@ -76,4 +74,17 @@ Ok
 Ok
 Ok
 DELETE - LEAVES NO LINE
+Ok
+Ok
+Ok
+10 REM A
+40 REM D
+50 REM E
+Ok
+Ok
+40 REM D
+50 REM E
+Ok
+Ok
+40 REM D
 Ok

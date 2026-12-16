@@ -897,8 +897,9 @@ continue" when nothing stopped since `RUN`). Their names are keywords, so
    statement runs. A line that would list
    longer than 254 characters once its line numbers gain digits is "Line
    buffer overflow", before anything changes (see Line length).
- - `DELETE n`, `DELETE n-m`, `DELETE -n` and `DELETE n-` remove lines. The
-   last line named must exist, else Illegal function call. `DELETE`
+ - `DELETE n`, `DELETE n-m`, `DELETE -n` and `DELETE n-` remove lines. As
+   in `LIST`, the lines named need not exist (GW-BASIC 3.23 wants the last
+   one); no line in the range is Illegal function call. `DELETE`
    alone is Illegal function call, as the GW-BASIC manual says; `DELETE
    -` removes every line.
  - `.` is the current line in `LIST`, `DELETE`, `AUTO` and `RENUM`: the
