@@ -1048,13 +1048,14 @@ PARSE_INPUT_LINE:
         beq     @colon
         cmp     #TOKEN_SQUOTE
         bne     @put2
-@colon: pha                             ; a hidden ":" before ELSE and '
-        lda     #':'
+@colon:                                 ; a hidden ":" before ELSE and '
 .if DIALECT = 5
-        jsr     cr_put                  ; (ends OPEN's, FIELD's or NAME's
-.else                                   ; clause words, as any ":")
+        jsr     cr_item                 ; (a space before ELSE may go; LIST
+        stz     cr_ctx                  ; does not see the ":", but it ends
+.endif                                  ; the clause words, as any ":")
+        pha
+        lda     #':'
         jsr     crunch_put
-.endif
         pla
 @put2:  jmp     @put
 
@@ -2012,9 +2013,13 @@ L25E8:
         ; GW-BASIC's result, since a keyword comes after such text only
         ; past a ":" or a quote, whose class is 0 anyway (a string's
         ; opening quote stays in lst_ta: the same class as its closing).
+        ; A ":" is kept only once it is known to show (@nc): the hidden
+        ; one before ELSE is no item.
         bne     @go                     ; FLAG: N, Z from the LDX
         cmp     #$80                    ; (a keyword: @tok)
         bcs     @go
+        cmp     #':'
+        beq     @x0
         ldx     lst_ta
         sta     lst_ta                  ; (STA keeps N from the LDX)
         bpl     @x0                     ; no keyword before: no space
@@ -2053,6 +2058,9 @@ L25E8:
         cmp     #TOKEN_SQUOTE
         beq     L25D1
         lda     #':'
+.if DIALECT = 5
+        sta     lst_ta
+.endif
         bra     L25CE
 @nc:    cpx     #$20
         beq     L25CE                   ; in DATA's items
