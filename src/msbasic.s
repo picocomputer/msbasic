@@ -43,6 +43,7 @@
 .include "flow2.s"
 .include "misc1.s"
 .include "print.s"
+.include "screen.s"
 .include "input.s"
 .include "eval.s"
 .include "var.s"

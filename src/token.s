@@ -95,6 +95,10 @@
         keyword_rts "CHAIN", CHAIN
         keyword_rts "COMMON", DATA, TOKEN_COMMON ; CHAIN reads it; run,
                                                 ; it is passed over
+        ; GW-BASIC's screen statements (screen.s).
+        keyword_rts "CLS", CLS
+        keyword_rts "COLOR", COLOR
+        keyword_rts "LOCATE", LOCATE
 .if PAGER_TEST
         keyword_rts "PGT", PGT                  ; the test build's (pgtest.s)
 .endif
