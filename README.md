@@ -24,9 +24,6 @@ basic [-d<label>] [<filename>]
 | `-d<label>`  | Start in dialect `<label>`: `5` (default) or `4`          |
 | `<name>`     | Auto-`LOAD` the file, then `RUN` it                       |
 
-The ROM holds the two dialects of BASIC, 4 and 5, as named assets,
-`dialect-<label>`.
-
 ## License
 
 MIT: see [LICENSE](LICENSE). BASIC started from Microsoft's
@@ -53,24 +50,10 @@ array subscripts (`A[2]` is `A(2)`).
 `DATE$` and `TIME$` only read the clock: `DATE$=s$`
 and `TIME$=s$` are Syntax errors.
 
-### Doubles
-
-A `FOR` variable can't be a double ("Type mismatch", as in
-GW-BASIC 3.23); a double limit or step is made a single.
-
 ## File I/O
-
-Files are written with LF line ends; LF, CR or CR LF end a line when
-reading.
 
 `BSAVE` and `BLOAD` copy memory to a file and back. The file is a plain
 copy of the bytes, with no header, so any program can make or read one.
-
-## Line length
-
-`LOAD` is all or nothing: any error part-way through it (a line too
-long, a bad line number, a direct statement, out of memory, a bad read)
-leaves no program at all, never half of one.
 
 ## Editor and runtime conveniences
 
@@ -82,6 +65,3 @@ leaves no program at all, never half of one.
    program pasted in goes in whole, and so do lines typed while a typed
    line (not a program) runs. But a `RUN` inside the paste (or in text
    piped in) is a program that ends: the lines after it are dropped.
- - `GO TO` and `GO SUB` may be written with any number of spaces between
-   the words. Dialect 5 keeps
-   them as `GOTO` and `GOSUB`, as GW-BASIC does.
