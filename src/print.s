@@ -63,8 +63,8 @@ print_dispatch:
 ; whole items move: nothing is split, and an item longer than the line
 ; is printed whole for the terminal to wrap. No new line at column 0,
 ; nor to a file. The columns are counted as out_col counts them, so an
-; escape sequence's bytes after the ESC count as columns, and a CR
-; inside the item goes back to column 0. Returns A = the length,
+; escape sequence takes none, and a CR inside the item goes back to
+; column 0. Returns A = the length,
 ; INDEX and str_byte's string kept.
 ; ----------------------------------------------------------
 print_fit:
@@ -74,20 +74,27 @@ print_fit:
         beq @done                 ; no limit: a file
         ldx POSX
         beq @done                 ; at column 0 already
+        lda col_esc               ; (measured, not printed: col_esc
+        pha                       ; comes back)
         ldy #0
 @byte:  cpy #$00                  ; self-modified: the length
 @pflen = * - 1
-        beq @done
+        beq @fit
         jsr str_byte
         iny
         jsr col_adv               ; the column after it, as out_col counts
         cpx pr_width              ; (255, past the end, is past any
         bcc @byte                 ; width here)
         beq @byte
+        pla
+        sta col_esc
         lda #CR                   ; past the width: a new line (not CRDO,
         jsr OUTDO                 ; which would lose str_byte's string)
         lda #LF
         jsr OUTDO
+        bra @done
+@fit:   pla
+        sta col_esc
 @done:  lda @pflen
         rts
 
@@ -391,8 +398,8 @@ OUTDO:
 out_col:
         ldx POSX
         jsr col_adv
-        cmp #$20
-        bcc @keep                 ; a printable character: a line of
+        cpx POSX
+        beq @keep                 ; a character that moved it: a line of
         cpx tty_width             ; the terminal filled to its width:
         bne @keep                 ; the terminal goes on to the next
         cpx #255                  ; line at the next character, so the
@@ -409,31 +416,106 @@ out_col:
         rts
 
 ; col_adv — X = the column after character A from column X, as the
-; terminal moves: CR to 0, tab to the next multiple of 8, backspace back
-; one (not past 0), other control characters
-; none, the rest one; counting up to 255 and staying there. A and Y
-; kept.
+; terminal (term.rst) moves: a character one on, counting up to 255 and
+; staying there; CR to 0, tab to the next multiple of 8, backspace back one
+; (not past 0); the control codes the terminal shows (0x01-0x06,
+; 0x10-0x17, 0x19, 0x1C-0x1F) one on, the others and DEL none. An escape
+; sequence moves nothing: col_esc follows it across calls. A and Y kept.
+; col_esc: 0 none, else bit 7 and: 1 after ESC; 2 a CSI, to its final
+; byte (0x40 up); $43 (bit 6 too) a string (OSC, DCS, SOS, PM, APC), to
+; BEL or ST
+; (ESC \); 4 after an intermediate (0x20-0x2F: ESC ( 0, ESC # 6), to its
+; final byte; 6 and 5 VT52's ESC Y, its row and column bytes. C0 codes
+; act inside a sequence; ESC starts one again, CAN and SUB end it.
+col_esc:        .byte   0
 col_adv:
-        cmp #$20
-        bcs @inc                  ; (nearly always)
-        cmp #CR
-        bne :+
-        ldx #0
-        rts
-:       cmp #$09
-        bne :+
-        pha
-        txa
-        ora #$07
-        tax
-        pla
+        cmp     #$20
+        bcc     @ctl
+        bit     col_esc
+        bmi     @esc
+        cmp     #$7F            ; DEL: none
+        beq     @rts
 @inc:   inx
-        bne @rts
+        bne     @rts
         dex
 @rts:   rts
-:       cmp #$08
-        bne @rts
-        cpx #0
-        beq @rts
+@ctl:   cmp     #$1B            ; ESC, CAN, SUB: in any state
+        beq     @to1
+        cmp     #$18
+        beq     @to0
+        cmp     #$1A
+        beq     @to0
+        bit     col_esc         ; a string (bit 6): BEL ends it, the rest
+        bvc     @c0             ; nothing
+        cmp     #$07
+        bne     @rts
+@to0:   stz     col_esc
+        rts
+@to1:   pha
+        lda     #$81
+@setp:  sta     col_esc
+        pla
+        rts
+@c0:    cmp     #CR
+        bne     :+
+        ldx     #0
+        rts
+:       cmp     #$09
+        bne     :+
+        pha
+        txa
+        ora     #$07
+        tax
+        pla
+        bra     @inc
+:       cmp     #$08
+        bne     :+
+        cpx     #0
+        beq     @rts
         dex
         rts
+:       cmp     #$10            ; shown: 0x10 up (CAN, SUB and ESC are
+        bcs     @inc            ; taken above), and 0x01-0x06
+        cmp     #$07
+        bcs     @rts
+        cmp     #$01
+        bcs     @inc
+        rts
+@esc:   pha                     ; (A is 0x20 or more)
+        phy
+        ldy     col_esc
+        cpy     #$C3            ; a string: nothing
+        beq     @out
+        cpy     #$81
+        beq     @s1
+        cpy     #$85            ; VT52's ESC Y: two bytes
+        bcs     @y
+        cmp     #$30            ; a CSI ends at 0x40 up, an intermediate's
+        bcc     @out            ; sequence at 0x30 up
+        cpy     #$82
+        bne     @end
+        cmp     #$40
+        bcc     @out
+@end:   stz     col_esc
+@out:   ply
+        pla
+        rts
+@y:     dec     col_esc
+        cpy     #$86
+        beq     @out
+        bra     @end
+@s1:    ldy     #@tn-1          ; after ESC: what starts a sequence
+:       cmp     @tc,y
+        beq     :+
+        dey
+        bpl     :-
+        cmp     #$30            ; an intermediate, or one more: done (ST,
+        lda     #$84            ; SS2, ...)
+        bcc     @sety
+        bra     @end
+:       lda     @ts,y
+@sety:  sta     col_esc
+        bra     @out
+@tc:    .byte   "[]PX^_Y"
+@tn = * - @tc
+@ts:    .byte   $82, $C3, $C3, $C3, $C3, $C3, $86

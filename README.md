@@ -660,16 +660,15 @@ number keeps it and, too wide, gets the `%` (`".######^^^^";-5` prints
 `%-.500000E+01`, `"$$#.##";-12345` prints `%-$12345.00`, and
 `"#";-1E16` prints `%-1E+16`). A number that does not fit gets the `%`.
 
-The column that `POS`, `TAB` and the commas count goes back to 0 at a
-carriage return, on to the next multiple of 8 at a tab, `CHR$(9)`, and
-back one at a backspace, `CHR$(8)`, but not past 0. Other control
-characters do not move it, and escape sequences are not read: the
-escape character does not move it, but the characters after it do, each
-by one. The check for whether an item fits counts the same way. So put
-an escape sequence and the text it goes with in one string (join them
-with `+` first), never in separate items, and `PRINT` will never move
-the text to a new line without its escape sequence. A string that ends
-in a carriage return, `CHR$(13)`, leaves the column at 0.
+The column that `POS`, `TAB` and the commas count follows the terminal:
+it goes back to 0 at a carriage return, on to the next multiple of 8 at a
+tab, `CHR$(9)`, and back one at a backspace, `CHR$(8)`, but not past 0;
+the control codes the terminal shows take a column, the others and `DEL`
+none; and an escape sequence takes none, whatever its kind (CSI, OSC,
+DCS and the other strings, the character sets, VT52's `ESC Y`), across
+`PRINT` items too. The check for whether an item fits counts the same
+way. A sequence that moves the cursor, a double-width line, or tab stops
+set by the program are not followed.
 
 `INPUT` and `LINE INPUT` work typed at the prompt as well as in a
 program. Keyboard `INPUT` reads a reply as GW-BASIC does, in both
