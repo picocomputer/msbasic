@@ -266,9 +266,7 @@ OCT_FN:
         ply
         jsr     fout_16
         bra     @str
-@wide:  jsr     CDBLF
-        jsr     fp_dbl
-        jsr     wide_fix
+@wide:  jsr     wide_dbl        ; (eval.s)
         lda     FACM+4          ; -2^31 or more: the upper 32 bits go
         bpl     :+
         lda     FACM
@@ -1212,25 +1210,24 @@ fl_none:
 ; fout_base — the 64 bits in FACM, high byte first, as digits of Y bits each
 ; (4 hexadecimal, 3 octal), upper case, with no leading zeros (0 is "0"), at
 ; FOUTBUF, ending in a 0: HEX$, OCT$. fout_16: the 16 bits in FAC_LAST-1
-; (high) and FAC_LAST (low), for those and LIST's &H and &O constants. FAC and
-; DEST are changed.
+; (high) and FAC_LAST (low), put at FACM's top, for those and LIST's &H and
+; &O constants. FAC and DEST are changed.
 fout_16:
         lda     FAC_LAST-1
         ldx     FAC_LAST
-        sta     FACM+6
-        stx     FACM+7
-        ldx     #5
-:       stz     FACM,x
-        dex
-        bpl     :-
+        sta     FACM
+        stx     FACM+1
+        lda     #16             ; bits: 16, or 64
+        .byte   $2C             ; BIT abs: skip the next lda
 fout_base:
-        sty     DEST            ; bits a digit
         lda     #64
         sta     DEST+1          ; bits left
+        sty     DEST            ; bits a digit
         ldx     #0              ; FOUTBUF index
         cpy     #4
         beq     @digit
-        ldy     #1              ; (64 = 21*3 + 1: the first octal digit)
+        ldy     #1              ; (64 = 21*3 + 1, 16 = 5*3 + 1: the first
+                                ; octal digit)
 @digit: lda     #0
 :       asl     FACM+7
         rol     FACM+6

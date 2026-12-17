@@ -879,7 +879,7 @@ TS_END          = 10
 ; "The constant may not contain any characters other than the digits
 ; 0 - 9 or letters A - F, or a SYNTAX ERROR will occur"; in INPUT,
 ; ?REDO FROM START); GW-BASIC stops before it.
-; The value is FIN's N; fin_e (0 from FIN): the digits.
+; The value is FIN's N; fin_nd (0 from FIN): the digits.
 ; ----------------------------------------------------------------------------
 ; is_hexdig — A, a character: C=0 and A = its value (0 to 15) for a hex
 ; digit, either case; else C=1 and A = (the character, upper case) less
@@ -911,20 +911,8 @@ fin_amp:
 @oct1:  bcs     @end
         cmp     #'8'
         bcs     @bad
-        bra     @add
-@hex:   jsr     NUMGET          ; the hex digits are read as they come,
-        jsr     is_hexdig       ; spaces too (GW-BASIC's LOPHEX); X and
-.if DIALECT = 4                 ; Y kept
-        bcc     @hdig
-        cmp     #'Z'-'A'+1      ; G to Z straight after the digits
-        bcc     @bad
-        bra     @end
-.else
-        bcs     @end
-.endif
-@hdig:
 @add:   and     #$0F
-        inc     fin_e
+        inc     fin_nd
         pha
         phy
 @bit:   clc
@@ -940,13 +928,16 @@ fin_amp:
         lda     FACM            ; over 56 bits
         bne     fin_ovf
         cpy     #4
-        beq     @hex
-        bra     @oct
-@end:   ldx     #4              ; more digits than 16 bits take?
-        cpy     #4
-        beq     :+
-        ldx     #6
-:       cpx     fin_e
+        bne     @oct
+@hex:   jsr     NUMGET          ; the hex digits are read as they come,
+        jsr     is_hexdig       ; spaces too (GW-BASIC's LOPHEX); X and
+        bcc     @add            ; Y kept
+.if DIALECT = 4
+        cmp     #'Z'-'A'+1      ; G to Z straight after the digits
+        bcc     @bad
+.endif
+@end:   lda     @lim-3,y        ; more digits than 16 bits take?
+        cmp     fin_nd
         bcc     @wide
         lda     FACM+BYTES_VAL-3
         bne     @wide
@@ -957,9 +948,9 @@ fin_amp:
         sta     INDEX+1
         sty     INDEX
         jmp     GIVAYF
+@lim:   .byte   6, 4            ; octal, hex
 @wide:  lda     crunch_sp       ; the cruncher keeps it as typed
         bne     fin_ovf
-        stz     fin_e           ; (no exponent)
         ldx     #BYTES_VAL-4    ; over 24 bits: a double
 :       ora     FACM,x
         dex

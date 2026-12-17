@@ -58,11 +58,11 @@ f_bufhi         = f_bufhi_t-1
 ; together, in any order.
 f_reclo_t:      .res F_MAX              ; random: record last read/written,
 f_reclo         = f_reclo_t-1           ;  low byte first (LOC). Sequential
-f_rechi_t:      .res F_MAX              ;  output: the OPEN's position, its
-f_rechi         = f_rechi_t-1           ;  low 24 bits (LOC)
+f_rechi_t:      .res F_MAX              ;  output: where the OPEN began
+f_rechi         = f_rechi_t-1           ;  (LOC)
 f_recbk_t:      .res F_MAX
 f_recbk         = f_recbk_t-1
-f_rec4_t:       .res F_MAX              ; random: the record's top byte
+f_rec4_t:       .res F_MAX              ; (the top byte)
 f_rec4          = f_rec4_t-1
 ; f_bpos and f_lab: one array, a union by the file's mode.
 ; - f_bpos: a random file's place in its record buffer, where PRINT #
@@ -1237,11 +1237,7 @@ LOC_FN:
         sbc     f_rec4,x
         sta     f_pos+3
         jsr     pos_blocks
-@int:   ldx     #3
-:       lda     f_pos,x
-        sta     fs_num,x
-        dex
-        bpl     :-
+@int:   ldy     #0              ; f_pos's
         bra     float_pos
 @rec:   lda     f_reclo,x
         sta     fs_num
@@ -1251,31 +1247,24 @@ LOC_FN:
         sta     fs_num+2
         lda     f_rec4,x
         sta     fs_num+3
-        bra     float_pos
-@giv:   jmp     GIVINT
+        bra     float_fs
 @dev:   and     #$7F
         cmp     #FM_OUTPUT
-        beq     @to_fn_false
-        jsr     in_peek
-        bcc     @past_fn_false
-@to_fn_false:
-        jmp     fn_false
-@past_fn_false:
-        lda     #0
-        ldy     #1
-        bra     @giv
+        beq     :+                      ; (C=1)
+        jsr     in_peek                 ; C=0: a byte waiting
+:       lda     #0
+        tay
+        bcs     :+
+        iny
+:       jmp     GIVINT
 
-; LOF(n): the length of a file in bytes, the whole number, an integer when
-; it fits; 0 for a device. (GW-BASIC gives a double: DSKLOF, GIODSK.ASM
-; 116-127, sets VALTYP 8.)
+; LOF(n): the length of a file in bytes, a whole number in the smallest type
+; that holds it (whole_int); 0 for a device. (GW-BASIC gives a double:
+; DSKLOF, GIODSK.ASM 116-127, sets VALTYP 8.)
 LOF_FN:
         jsr     fn_file
         lda     f_mode,x
-        bpl     :+
-        lda     #0              ; a device: 0, a single
-        tay
-        jmp     GIVAYF
-:
+        jmi     fn_false        ; a device: 0
         jsr     o5_tell                 ; where it is
         jsr     o5_seek_end             ; f_pos = the length
         ldx     #3
@@ -1284,44 +1273,35 @@ LOF_FN:
         dex
         bpl     :-
         jsr     o5_seek_save            ; back where it was
+float_fs:
+        ldy     #fs_num-f_pos
 
-; float_pos — FAC = fs_num's low 4 bytes, unsigned, a whole number in the
-; smallest type that holds it (whole_int): LOC, LOF and TIMER.
+; float_pos — FAC = the 4 bytes at f_pos+Y, low byte first, unsigned, a
+; whole number in the smallest type that holds it (whole_int): LOC, LOF and
+; TIMER. float_fs: fs_num's.
 float_pos:
         lda     #VT_DBL
         sta     VALTYP          ; (the file number may have been VT_INT)
-        lda     fs_num+3
-        sta     FAC+1
-        lda     fs_num+2
-        sta     FAC+2
-        lda     fs_num+1
-        sta     FAC+3
-        lda     fs_num
-        sta     FAC+4
-        stz     FAC+5
-        stz     FAC+6
-        stz     FAC+7
-        stz     FAC+8
+        ldx     #3
+:       lda     f_pos,y         ; FACM's first 4 bytes, high first
+        sta     FACM,x
+        stz     FACM+4,x
+        iny
+        dex
+        bpl     :-
         stz     FACSIGN
-        stz     fp_stk
-        lda     #$A0
+        lda     #$80+32
         sta     FAC
-        jsr     fp_dbl
-        jsr     fp_norm
-        jmp     whole_int       ; (eval.s)
+        jmp     wide_nrm        ; (eval.s)
 
-; pos_blocks — f_pos = f_pos / 128, its 32 bits.
+; pos_blocks — f_pos = f_pos / 128 (an OS position is under 2^31).
 pos_blocks:
-        lda     f_pos
-        asl     a                       ; C = bit 7
-        rol     f_pos+1
-        rol     f_pos+2
-        rol     f_pos+3
-        ldx     #0
-:       lda     f_pos+1,x
-        sta     f_pos,x
+        asl     f_pos                   ; C = bit 7
+        ldx     #<-3
+:       lda     z:f_pos+4,x             ; (zero page wraps)
+        rol     a
+        sta     z:f_pos+3,x
         inx
-        cpx     #3
         bne     :-
         stz     f_pos+3
         rts

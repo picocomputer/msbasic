@@ -1,4 +1,5 @@
-; TIMER, both dialects, every build. Always a single, a whole number.
+; TIMER, both dialects, every build: a whole number in the smallest type
+; that holds it (file.s float_pos).
 ;
 ;   TIMER       seconds since midnight, local time, as GW-BASIC's. The
 ;               OS gives whole seconds only (RIA_OP_TIME_GET), so there
@@ -55,7 +56,7 @@ timer_now:
         ldy     #>3600
         jsr     tm_add
         stz     fs_num+3        ; (tm_add's K)
-        jmp     float_pos
+        jmp     float_fs
 
 ; tm_get — TIME_GET, then LOCALTIME: the local time's struct tm on the
 ; XSTACK, its int16 fields from the top (api.rst, "Chaining API Calls";
@@ -114,7 +115,7 @@ timer_arg:
 @clock: jsr     clk_get         ; now less the value at RUN
         sec
         sbc     timer_base,y
-        sta     fs_num          ; fs_num as LOF has it (file.s float_pos;
+        sta     fs_num          ; fs_num as LOF has it (file.s float_fs;
         txa                     ; FILES's, idle in an expression)
         sbc     timer_base+4,y
         sta     fs_num+1
@@ -125,7 +126,7 @@ timer_arg:
         sbc     timer_base+12,y
         and     #$7F            ; the clocks wrap at 31 bits
         sta     fs_num+3
-        jmp     float_pos
+        jmp     float_fs
 
 ; Each clock's unit, a packed single, in clock order.
 timer_units:

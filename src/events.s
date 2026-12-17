@@ -105,8 +105,8 @@ ev_hook:
         jsr     txt_set
         jmp     NEWSTT
 
-; ev_typed — Z=1: CURLIN is 65535, a typed line. A changed. (Also
-; PRGEND, prog_stop and prog_flush.)
+; ev_typed — Z=1: CURLIN is 65535, a typed line. A changed; C, X and Y
+; kept.
 ev_typed:
         lda     CURLIN
         and     CURLIN+1

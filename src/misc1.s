@@ -154,9 +154,10 @@ LET_EQ:                         ; FOR: the variable found already
         pla
 ; LET2 — FAC to the variable at FORPNT, of type A (VALTYP+1): an
 ; integer by FRCINT (an integer, VT_INT, as it is), a single the nearest
-; (a whole number it can't hold exactly, Overflow), a double made one. FORPNT is a 64 KB address (PTRGET's):
-; looked up first, as fp_map does, inline, into INDEX (X changed); the
-; conversions make no lookup, and keep INDEX.
+; (sng_fit: a whole number it can't hold exactly, Overflow), a double made
+; one. FORPNT is a 64 KB address (PTRGET's): looked up first, as fp_map
+; does, inline, into INDEX (X changed); the conversions make no lookup, and
+; keep INDEX.
 LET2:
         tay                     ; the type (FP_MAPW keeps Y)
         lda     FORPNT+1
@@ -203,9 +204,8 @@ sng_fit:
         jcs     o3_iovf
         jmp     FRCSNG
 sng_chk:
-        lda     VALTYP
-        cmp     #VT_DBL
-        bne     @fit
+        bit     VALTYP          ; a double?
+        bvc     @fit
         jsr     dbl_big         ; (eval.s)
         bne     @fit
         lda     FACM+3

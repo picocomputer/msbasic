@@ -193,7 +193,7 @@ inp_check:
         jsr     CHRGET
 @vdone: stx     @kind
         jsr     o6_to_reply             ; the reply's next item
-        jeq     @redo                   ; too few items
+        beq     @redo                   ; too few items
         jsr     CHRGET                  ; past the ","
         bit     @kind
         bpl     @num
@@ -222,21 +222,16 @@ inp_check:
         beq     :+                      ; again before the range check,
         cmp     #','                    ; so with no Overflow, as
         bne     @redo                   ; PC-BASIC's INPUT
-:       bit     @kind                   ; an integer out of range: the
-        bvs     @intv                   ; same, before anything is assigned
+:       lda     #FM_SNG                 ; an integer out of range, or a
+        bit     @kind                   ; whole number a single can't hold
+        bvs     @intv                   ; exactly: the same, before
         .assert FM_INT = $40, error, "inp_check: bit tests FM_INT as V"
-        lda     @kind
-        cmp     #FM_SNG
-        beq     @sngv
-        bra     @ok
+        beq     @ok                     ; anything is assigned (a double)
+        jsr     sng_chk                 ; (misc1.s)
+        bra     @fit
 @intv:  jsr     FITINT
-        bcs     @to_OVERFLOW
-        bra     @ok
-@sngv:  jsr     sng_chk                 ; a whole number a single variable
-        bcc     @past_OVERFLOW
-@to_OVERFLOW:
-        jmp     OVERFLOW                ; can't hold exactly (misc1.s)
-@past_OVERFLOW:
+@fit:   bcc     @ok
+        jmp     OVERFLOW
 @ok:    stz     input_fin_sp
         bra     @next
 @after: beq     @next                   ; the item must end the reply

@@ -209,16 +209,18 @@ icmp_t: bvs     @v
         rts
 ; next_moved — NEXT's new value (FAC) against the variable's: a step too
 ; small to change it, past 2^24, is Overflow, as an integer's past 32767,
-; the variable keeping its value; so is an add that overflowed (dialect 5
-; prints no message for it first). A step of 0 stays a loop that never
+; the variable keeping its value; so is an add that overflowed (dialect 5:
+; it prints no message for it first). A step of 0 stays a loop that never
 ; ends.
 next_moved:
+.if DIALECT = 5
         lda     FAC             ; the add overflowed to the largest single
-        and     FACM
+        and     FACM            ; (dialect 4's overflow is an error at once)
         and     FACM+1
         and     FACM+2
         inc     a
         beq     o3_iovf
+.endif
         tsx                     ; a step 2^24 times smaller, or less:
         lda     FAC             ; it may not change it
         sec
@@ -227,8 +229,7 @@ next_moved:
         bcc     nm_rts
         lda     FORPNT
         ldy     FORPNT+1
-        jsr     FCOMP
-        tax
+        jsr     FCOMP           ; (Z from A)
         bne     nm_rts
         tsx
         lda     STACK+FR_STEP+2,x ; (the return address is on top)
@@ -1211,13 +1212,13 @@ wide_num:                       ; FACM's 64 bits back to a number
         jsr     fp_negm
 :       lda     #WIDE_EXP
         sta     FAC
-        stz     fp_stk
-        jsr     D::norm
+wide_nrm:                       ; (file.s float_pos: FAC set, FACSIGN 0; from
+        jsr     D::norm         ; $A0 up the exponent never reaches fp_low)
         ; on into whole_int
 
 ; whole_int — the number in FAC made whole, the dialect's way (dialect 4
 ; down, dialect 5 to the nearest, a half away from 0), in the smallest type
-; that holds it exactly: an integer, a single up to 2^24, else a double.
+; that holds it exactly: an integer, a single under 2^24, else a double.
 ; A = VALTYP. ARG is kept; fp_t0 and fp_t1 are used.
 whole_int:
         lda     VALTYP
@@ -1255,19 +1256,10 @@ whole_int:
         jsr     fp_dbl
         ldx     #fp_t1-fp_t0
         jsr     fp_ldargx
-        bit     VALTYP          ; a double up to 2^24: a single
-        bvc     :++
-        lda     FAC
-        cmp     #$99
-        bcc     :+
-        bne     :++             ; 2^24 itself too
-        lda     FACM
-        eor     #$80
-        ora     FACM+1
-        ora     FACM+2
-        ora     FACM+3
-        bne     :++             ; (a double's whole: its low bytes are 0)
-:       jsr     FRCSNG          ; (exact: 24 bits)
+        lda     FAC             ; under 2^24: a single (exactly; FRCSNG
+        cmp     #$99            ; leaves a single as it is)
+        bcs     :+
+        jsr     FRCSNG
 :       lda     VALTYP
 @rts:   rts
 
@@ -1280,7 +1272,11 @@ both_dbl:
 ; wide_fix — FAC, a whole double, as a two's complement integer of 64 bits
 ; in FACM, high byte first. Outside of a double's whole numbers, -2^56 to
 ; 2^56-1 (57 bits with the sign): Overflow.
+; wide_dbl — the same, FAC (a single or a double) made a double first.
 WIDE_EXP        = $80+64
+wide_dbl:
+        jsr     CDBLF
+        jsr     fp_dbl
 wide_fix:
         lda     FAC
         beq     @zero
@@ -1321,9 +1317,7 @@ EQUOP:
         lda     FAC_LAST-1
         eor     #$FF
         jmp     GIVINT
-@wide:  jsr     CDBLF
-        jsr     fp_dbl
-        jsr     wide_fix
+@wide:  jsr     wide_dbl
         ldx     #7
 :       lda     FACM,x
         eor     #$FF
@@ -1361,13 +1355,8 @@ MOD_OP:
         bne     @nonzero
         plp
 .if DIALECT = 5
-        lda     ARGTYP          ; the dividend's sign, for div0
-        cmp     #VT_INT
-        bne     :+
-        lda     ARG_LAST-1
-        sta     ARG
-        sta     ARGSIGN
-:       stz     VALTYP          ; a single
+        jsr     op_flt          ; the dividend's sign, for div0
+        stz     VALTYP          ; a single
         jsr     fp_sng
 .endif
         jmp     div0            ; (fp.s)
@@ -1402,10 +1391,9 @@ MOD_OP:
         jsr     FSUBT           ; ARG - FAC, the sign dropped
         stz     FACSIGN
 :       lda     fp_t1+1
-        cmp     fp_ex
-        beq     @end
         dec     fp_t1+1
-        bra     @sub
+        cmp     fp_ex
+        bne     @sub
 @end:   pla
         ldx     FAC             ; (a 0 has no sign)
         beq     :+
@@ -1536,32 +1524,20 @@ op_wide:
 :       cmp     #$98
         bcc     op_do
 @whole: phx                     ; both sides whole numbers a single holds
-        ldx     #0              ; exactly, 2^25 at most?
-        jsr     sng_whole
-        bne     :+
+        ldx     #0              ; exactly, under 2^25? (Then the answer is
+        jsr     sng_whole       ; under 2^50: it can't overflow.)
+        bne     @sng
         ldx     #ARG-FAC
         jsr     sng_whole
-:       plx
-        tay                     ; (A: 0 for both whole; PLX set Z by X)
-        bne     op_do
-.if DIALECT = 5
-        lda     ovf_mode        ; one overflow message at most: the double's
-        pha                     ; (made a single, it would overflow again)
-        bne     :+
-        inc     ovf_mode
-:       jsr     @dbl
-        pla
-        sta     ovf_mode
-        rts
-.endif
-@dbl:   phx
+        bne     @sng
         jsr     CDBLF
         jsr     op_flt
         plx
         jsr     op_do
-        jsr     dbl_big         ; 2^24 to 2^56, and whole: a double
+        jsr     dbl_big         ; 2^24 to under 2^56, and whole: a double
         beq     op_ret
         jmp     FRCSNG
+@sng:   plx
 op_do:  dex
         bmi     @add
         beq     @sub
@@ -1570,15 +1546,14 @@ op_do:  dex
 @add:   jmp     FADDT
 
 ; sng_whole — Z=1 when the single at FAC+X (X 0, or ARG-FAC) is 0 or a whole
-; number up to 2^25. Y changed.
+; number under 2^25. Y changed.
 sng_whole:
         lda     FAC,x
         beq     op_ret          ; (Z=1)
         cmp     #$9A
         bcs     op_nz
         eor     #$FF            ; the bits after the point: $98-e, none
-        sec                     ; from 2^23 up
-        adc     #$98
+        adc     #$99            ; from 2^23 up (C=0)
         bmi     op_z
         cmp     #24
         bcs     op_nz           ; under 1
@@ -1586,8 +1561,8 @@ sng_whole:
         inx
         bra     frac_zero
 
-; dbl_big — Z=1 when FAC, a double, is a whole number from 2^24 to 2^56.
-; X and Y changed.
+; dbl_big — Z=1 when FAC, a double, is a whole number from 2^24 to under
+; 2^56. X and Y changed.
 dbl_big:
         lda     FAC
         cmp     #$99
@@ -1595,9 +1570,7 @@ dbl_big:
         cmp     #$B9
         bcs     op_nz
         eor     #$FF            ; the bits after the point: $B8-e, 0 to 31
-        sec
-        adc     #$B8
-        bmi     op_z            ; (2^56)
+        adc     #$B9            ; (C=0)
         ldx     #6
 ; frac_zero — Z=1 when the A lowest bits of the mantissa that ends at
 ; FACM+X are 0. Y changed.

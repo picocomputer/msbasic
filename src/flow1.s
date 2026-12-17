@@ -392,14 +392,12 @@ brk_drop:
         phy
         jsr     fn_err          ; a Break in a DEF FN's formula: the calls
         jsr     stk_clean       ; end, as at an ERROR
-        jsr     ev_typed
-        tax
         ply
-        pla
+        plx                     ; (A)
         plp
-        inx                     ; not in a typed line (C kept)
-        dex
+        jsr     ev_typed        ; not in a typed line (C, X, Y kept)
         beq     END4
+        txa
         jsr     o6_old          ; keeps C
 END4:
         ldx     SAVSTK          ; the stack as the statement found it,

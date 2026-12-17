@@ -1,8 +1,5 @@
 # Microsoft BASIC for the Picocomputer 6502
 
- - `INSTALL basic.rp6502` then `HELP basic` for usage.
- - `INFO basic.rp6502` for usage without installing.
-
 <!-- rp6502
 preset: cc65/Release
 publish: basic.zip
@@ -11,17 +8,10 @@ publish: basic.zip
 
 [Run it in your browser](https://picocomputer.github.io/msbasic/basic/).
 
-## License
+## Documentation
 
-MIT: see [LICENSE](LICENSE). BASIC started from Microsoft's
-[6502 BASIC](https://github.com/microsoft/BASIC-M6502) and learned the rest
-from [GW-BASIC](https://github.com/microsoft/GW-BASIC), both released by
-Microsoft under the MIT license; the rest is Rumbledethumps', under the same
-license. The files in `tools` build BASIC and are not part of it; one that
-names its own license is under that license.
-
-Thanks to mist64 for [msbasic](https://github.com/mist64/msbasic), the
-conversion of Microsoft's 6502 BASIC to cc65 that this BASIC started from.
+BASIC is documented in the
+[Picocomputer documentation](https://picocomputer.github.io/basic.html).
 
 ## Launch arguments
 
@@ -31,14 +21,13 @@ basic [-d<label>] [<filename>]
 
 | Flag         | Effect                                                    |
 | ------------ | --------------------------------------------------------- |
-| `-d<label>`  | Start in dialect `<label>`: `5` (default) or `4`              |
+| `-d<label>`  | Start in dialect `<label>`: `5` (default) or `4`          |
 | `<name>`     | Auto-`LOAD` the file, then `RUN` it                       |
 
-## Dialects
+The ROM holds the two dialects of BASIC, 4 and 5, as named assets,
+`dialect-<label>`.
 
-The ROM holds two dialects of BASIC, 4 and 5, each a named asset
-`dialect-<label>`. Both have singles and doubles. Dialect 4 reads typed letters as upper case;
-dialect 5 takes them as typed.
+## Dialects
 
 - `NEW DIALECT <label>`, typed at the prompt, clears the program and
   switches. Naming the running dialect is a plain `NEW`.
@@ -307,7 +296,7 @@ answer as a double, so `32767*32767` is 1073676289 and `HI*65536+LO` keeps
 every bit; any other answer is the nearest single, as before (GW-BASIC
 gives the single: 1.073676E+09). A whole-number answer of `\`, `MOD` and
 the logic operators, and `LOC`, `LOF` and `TIMER`, is in the smallest type
-that holds it exactly: an integer, a single up to 2^24, else a double.
+that holds it exactly: an integer, a single under 2^24, else a double.
 
 A single variable takes a whole number only when it holds it exactly: a
 whole number from 2^24 to 2^56 that it can't (`A=123456789`, `READ` of
@@ -740,8 +729,9 @@ block, so `LOC` is 1 at once, even for an empty file, and a block is
 read when BASIC first looks at a byte in it (`EOF` looks at the next
 byte). For output and append `LOC` is the bytes written since the open
 divided by 128 (1 at the 128th byte), whatever the file's length was.
-`LOF` is the length in bytes, a whole number of any size: an integer when
-it fits, else a double (always a double in GW-BASIC).
+`LOF` is the length in bytes, a whole number of any size in the smallest
+type that holds it: an integer, a single under 2^24, else a double (always
+a double in GW-BASIC).
 On a device `LOC` is 1 when a byte is waiting and `LOF` is 0. A read
 from a device waits for data, and Ctrl-C there is a Break.
 A write the OS takes nothing of, to a file or a device, is tried
@@ -1047,3 +1037,13 @@ end of the file: reading stops there and anything after it is ignored.
  - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Typing `RESET` at the monitor prompt ends BASIC, with no message, and leaves you at the monitor: BASIC's working memory, `SAVE:basic.tmp`, is on `SAVE:`, which the OS mounts only when a program is launched, not on a reset. The program and its variables are gone; launch BASIC again to go on.
  - BASIC keeps a working file, `SAVE:basic.tmp`, open while it runs, 64 KB, hidden and system so that `FILES` and `KILL` pass it by. It is BASIC's working memory: the program, its variables, its arrays, its strings and the random files' record buffers are there, in 256-byte pages, and the pages in use are kept in the 6502's free RAM. So a program has nearly 64 KB (`FRE(0)` is 64764 at the start), whatever the size of the dialect. Without the file BASIC can't run: when it can't be made, or reading or writing it fails, BASIC prints why and exits.
 
+## License
+
+MIT: see [LICENSE](LICENSE). BASIC started from Microsoft's
+[6502 BASIC](https://github.com/microsoft/BASIC-M6502) and learned the rest
+from [GW-BASIC](https://github.com/microsoft/GW-BASIC), both released by
+Microsoft under the MIT license; the rest is Rumbledethumps', under the same
+license.
+
+Thanks to mist64 for [msbasic](https://github.com/mist64/msbasic), the
+conversion of Microsoft's 6502 BASIC to cc65 that this BASIC started from.

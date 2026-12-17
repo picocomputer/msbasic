@@ -384,9 +384,8 @@ no_digits:
 
 ; no_prec — by VALTYP: no_pd, PRINT's digits (7, or 16); no_w, the
 ; digits made. A big whole number the type holds exactly, up to 2^24 (2^56),
-; has one digit more, so all of them show. X and Y kept.
+; has one digit more, so all of them show. X changed, Y kept.
 no_prec:
-        phx
         lda     #7
         ldx     #2              ; the mantissa's last byte
         bit     VALTYP
@@ -397,11 +396,12 @@ no_prec:
         clc
         adc     #2
         sta     no_w
-        lda     #$98
-        bit     VALTYP
-        bvc     :+
-        lda     #$B8
-:       sec
+        txa                     ; $98 or $B8: 2^23 or 2^55's exponent
+        asl     a
+        asl     a
+        asl     a
+        adc     #$88            ; (C=0)
+        sec
         sbc     FAC             ; the bits after the point
         cmp     #3
         bcc     @frac           ; (else under 2^22 or 2^54: it fits)
@@ -413,8 +413,9 @@ no_prec:
         dex
         bne     :-
         tax
-        beq     @big
-        bra     @rts
+        bne     @rts
+@big:   inc     no_pd
+@rts:   rts
 @frac:  pha
         lda     FACM,x
         plx
@@ -422,9 +423,6 @@ no_prec:
         bmi     @big
         lsr     a
         bcc     :-
-        bra     @rts
-@big:   inc     no_pd
-@rts:   plx
         rts
 
 ; no_whole — C=1 when FAC (not 0) is a whole number from 1 to 65535:
