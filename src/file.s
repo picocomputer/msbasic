@@ -742,12 +742,10 @@ in_semi:
 ; inlin_nl — INLIN for a statement: LINE INPUT, and input.s's INPUT.
 ; Ctrl-C is a Break, and CONT asks again. When lin_semi says so (INPUT;
 ; and LINE INPUT;) the line editor's newline is suppressed, then turned
-; back on, and POSX goes on from where it was over the reply, as if BASIC
-; had printed it: the editor wraps at the same width, and a reply that
-; fills a row leaves the cursor at the start of the next.
+; back on, and in_semi_nl tells con_read (console.s), so POSX and
+; tty_row go on from where they were over the reply, as if BASIC had
+; printed it.
 inlin_nl:
-        lda     POSX
-        pha
         lda     lin_semi                ; 0 or $FF; only bit 0 is used
         jsr     @sup
         jsr     INLIN
@@ -755,20 +753,11 @@ inlin_nl:
         lda     #0
         jsr     @sup
         pla
-        plx
         cmp     #$03
         jeq     CONTROL_C_TYPED         ; (flow1.s)
-        bit     lin_semi
-        bpl     @done
-        stx     POSX
-        ldy     #0
-:       lda     INBUF,y
-        beq     @done
-        jsr     out_col                 ; (print.s; the pager is off)
-        iny
-        bra     :-
-@done:  rts
+        rts
 @sup:   and     #$01
+        sta     in_semi_nl
         tax
         lda     #RIA_ATTR_RLN_SUPPRESS_NL
         jmp     ria_attr_set

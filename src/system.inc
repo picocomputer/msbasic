@@ -14,12 +14,13 @@
 ; SYS_LOAD.
 
 SYS_LOAD        = $FEFD
-SYS_LOADER      = $FE5F
+SYS_LOADER      = $FE5D
 
 ; Calling SYS_LOAD: push the dialect's label, such as "4", onto the
 ; XSTACK, its last character first; A = the mode (SYS_MODE_*), X = the
 ; open program file's fd for SYS_MODE_LOAD and SYS_MODE_RUN (any byte for
-; the others); then JSR SYS_LOAD. The loader opens ROM:dialect-<label>.
+; the others), Y = the terminal's cursor row, from 0, for CSRLIN (0 from
+; the boot ROM); then JSR SYS_LOAD. The loader opens ROM:dialect-<label>.
 ;
 ; SYS_MODE_TRIAL only tries the open: the loader closes the asset again and
 ; returns, C=0 when it opened, C=1 when not. It is the only call that
@@ -28,9 +29,9 @@ SYS_LOADER      = $FE5F
 ;
 ; Any other mode is a real load: the loader reads the asset's first 2
 ; bytes, the load address, into the reset vector ($FFFC), reads the image
-; to it and jumps there, as a reset would, with A = the mode and X = the
-; fd. A real load that fails, at the open or at a read, prints "?" and
-; exits with code 1. The loader uses no zero page.
+; to it and jumps there, as a reset would, with A = the mode, X = the
+; fd and Y = the row. A real load that fails, at the open or at a read,
+; prints "?" and exits with code 1. The loader uses no zero page.
 SYS_LABEL_MAX   = 15                ; the longest label a dialect line names
 
 SYS_MODE_BOOT   = 0                 ; started by the boot ROM: read argv

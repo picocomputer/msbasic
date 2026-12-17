@@ -93,7 +93,7 @@ boot:
         bcs     @unable
         lda     #SYS_MODE_BOOT          ; no return
 ; @call: the label onto the XSTACK, last character first, then the
-; loader with mode A.
+; loader with mode A, and Y = 0: CSRLIN's row (system.inc).
 @call:  pha
         ldy     len
 :       tya

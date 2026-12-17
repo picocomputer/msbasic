@@ -86,60 +86,41 @@ more_prompt_str: .byte "--MORE--", 0
 
 ; ------------------------------------------------------------
 ; pager_chk — out_col's (print.s), while the LIST pager is on
-; (more_height not 0): the byte A moves the pager's cursor, and C=1 when
-; it would land on an overflow row: the caller prints what comes before
-; it, then more_prompt. more_rows_left is full again for the new page.
+; (more_height not 0): C=1 when the byte A would land on an overflow
+; row: the caller prints what comes before it, then more_prompt.
+; more_rows_left counts the rows left on the page down, as the cursor
+; goes down them (print.s row_dn), and is full again for the new page.
 ;
-; Rule per byte:
-;   $0A (LF)        — row-advance. Its check comes first (rows_left == 0
-;                     means a prior advance already pushed us to
-;                     overflow); then dec rows_left.
-;   $0D (CR)        — more_col := 0. No row tracking.
-;   < $20 (other)   — no tracking.
-;   ≥ $20 printable — if more_col == more_width, the terminal
-;                     auto-wraps this byte to col 1 of the NEXT
-;                     row (no explicit CR/LF emitted). dec
-;                     rows_left (the wrap IS the row-advance), then
-;                     check the new state: the wrapped char is the first
-;                     of the new row. Else check, and inc more_col.
+;   $0A (LF)        — the row it leaves is checked: row_dn has counted
+;                     it, so the last row is rows_left $FF.
+;   < $20 (other)   — no check.
+;   ≥ $20 printable — the row it lands on (after a pending wrap) is
+;                     checked: the last row is rows_left 0.
 ;
 ; A and Y kept, X changed.
 ; ------------------------------------------------------------
 pager_chk:
+        ldx     #$FF                      ; LF: the row it leaves
         cmp     #$0A
-        beq     @lf
-        cmp     #$0D
-        beq     @cr
+        beq     :+
+        ldx     #0                        ; a character: the row it is on
         cmp     #$20
         bcc     @rts                      ; other control: C=0
-        ldx     more_col
-        inc     more_col
-        cpx     more_width
-        bne     @room
-        ldx     #1                        ; it wraps to col 1
-        stx     more_col
-        ldx     more_rows_left
-        beq     @room                     ; already 0: don't underflow
-        dec     more_rows_left
-@room:  ldx     more_rows_left
+:       cpx     more_rows_left
         clc
         bne     @rts
-        ldx     more_height               ; a new page: one row fewer, for
-        dex                               ; the prompt
-        stx     more_rows_left
+        pha                               ; the last row: a new page, its
+        txa                               ; rows less the prompt's, less
+        adc     more_height               ; the one an LF goes on to
+        sta     more_rows_left
+        pla
         sec
 @rts:   rts
-@cr:    stz     more_col
-        clc
-        rts
-@lf:    jsr     @room
-        dec     more_rows_left            ; (C kept) >0 after @room
-        rts
 
 ; ------------------------------------------------------------
 ; pager_arm — call at LIST entry. Validates the pager-enable
-; gates; on success takes the width read at start-up (tty_width)
-; and reads the height from RIA and primes the row budget; a
+; gates; on success takes the height read at start-up (tty_height),
+; less a row for the prompt, as more_height and the row budget; a
 ; more_height that is not 0 turns the pager on (out_col, print.s).
 ;
 ; Gates:
@@ -147,7 +128,7 @@ pager_chk:
 ;     running program keeps upstream's straight-through behavior.
 ;   - out_fd == tty_fd (not SAVE or LIST to a file: no --More--
 ;     bytes should land in saved files).
-;   - terminal dims ≥ 2 in each axis (degenerate values disable).
+;   - a terminal height (init.s: 255 when it has none).
 ;
 ; Preserves nothing; called once per LIST.
 ; ------------------------------------------------------------
@@ -157,16 +138,10 @@ pager_arm:
         bne     @ret
         jsr     o6_isterm                 ; (console.s)
         bne     @ret
-        lda     tty_width
-        cmp     #255                      ; no width
+        lda     tty_height
+        cmp     #255                      ; no height
         beq     @ret
-        sta     more_width
-        lda     #RIA_ATTR_RLN_HEIGHT
-        jsr     ria_attr_get            ; extra.s
-        cmp     #2
-        bcc     @ret
+        dec     a                         ; one row for the prompt
         sta     more_height               ; the pager is on
-        dec     a                         ; reserve one row for the prompt
         sta     more_rows_left
-        stz     more_col
 @ret:   rts

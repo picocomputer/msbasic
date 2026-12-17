@@ -4,8 +4,11 @@
 
 COLD_START:
         ; The loader jumps here, the first byte of the image, whenever
-        ; this dialect starts, with A = why (SYS_MODE_*, system.inc) and
-        ; X = the program file's fd for SYS_MODE_LOAD and SYS_MODE_RUN.
+        ; this dialect starts, with A = why (SYS_MODE_*, system.inc),
+        ; X = the program file's fd for SYS_MODE_LOAD and SYS_MODE_RUN,
+        ; and Y = the terminal's cursor row, CSRLIN's: 0 from the boot
+        ; ROM, the last dialect's from a switch.
+        sty tty_row
         ; First, a reset ends BASIC (header.s reset_exit): the OS
         ; mounts SAVE:, and so the working memory, only when a program
         ; is launched. Till now the reset vector was here, as the
@@ -121,16 +124,21 @@ COLD_START:
         lda #RIA_ATTR_RLN_LENGTH
         jsr ria_attr_set
 
-        ; The terminal's width, into tty_width (the
-        ; screen mode sets it); 255, no limit, when it has none. Read
-        ; once, here. PRINT, the column count, FILES and the LIST pager
-        ; use it.
-        lda #RIA_ATTR_RLN_WIDTH
-        jsr ria_attr_get
+        ; The terminal's width and height, into tty_width and
+        ; tty_height (the screen mode sets them); 255, no limit, when it
+        ; has none. Read once, here. PRINT, the column count, CSRLIN,
+        ; FILES and the LIST pager use them.
+        .assert RIA_ATTR_RLN_HEIGHT = RIA_ATTR_RLN_WIDTH | 1, error, "init: the height's attribute follows the width's"
+        ldy #1
+:       tya
+        ora #RIA_ATTR_RLN_WIDTH
+        jsr ria_attr_get          ; (Y kept)
         cmp #2
         bcs :+
         lda #255
-:       sta tty_width
+:       sta tty_width,y
+        dey
+        bpl :--
 
         ; BASIC's working memory, SAVE:basic.tmp, as swap_fd: made when
         ; it is not there, exactly 64 KB, and hidden and system, so FILES

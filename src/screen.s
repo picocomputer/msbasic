@@ -6,14 +6,15 @@
 ; Each argument is sent as it is read; one left out sends nothing.
 ;
 ; CLS: the screen cleared in the background color (ED 2), the cursor at
-; the top left (CUP); PRINT's column 0.
+; the top left (CUP); PRINT's column 0, CSRLIN's row 1.
 ; COLOR [fg][,bg]: the terminal's 256 colors (SGR 38;5;n, 48;5;n); COLOR
 ; alone, SGR 0. GW-BASIC's third argument, the border, is a Syntax error.
 ; LOCATE [row][,[col][,[cursor][,shape]]]: row (VPA) and column (CHA)
 ; from 1, as GW-BASIC's; cursor 0 hides it, 1 shows it (DECTCEM); shape
 ; is the terminal's DECSCUSR style, 0 to 6. GW-BASIC's fourth and fifth,
 ; the cursor's scan lines, do not port: a fifth is a Syntax error. The
-; column becomes PRINT's (POSX), so TAB and the commas go on from it.
+; column becomes PRINT's (POSX), so TAB and the commas go on from it, and
+; the row CSRLIN's (tty_row).
 ; ----------------------------------------------------------------------------
 COLOR:
         jsr     CHRGOT
@@ -45,6 +46,8 @@ CLS:
         ldx     #t_clr
         jsr     scr_out
         stz     POSX
+        stz     tty_row
+        stz     tty_wrap
 scr_rts:
         rts
 
@@ -91,20 +94,16 @@ LOCATE:
         jsr     scr_arg         ; row: VPA, ESC [ row d
         bcs     :+
         lda     #'d'
+        ldy     #1              ; CSRLIN's row (tty_row)
         jsr     scr_rc
+        sta     tty_row
 :       jsr     scr_comma
         jsr     scr_arg         ; column: CHA, ESC [ col G
         bcs     :+
-        phx
         lda     #'G'
+        ldy     #0              ; PRINT's column (POSX)
         jsr     scr_rc
-        plx
-        dex                     ; PRINT's column: col less 1, at most
-        cpx     tty_width       ; the last
-        bcc     @pos
-        ldx     tty_width
-        dex
-@pos:   stx     POSX
+        sta     POSX
 :       jsr     scr_comma
         jsr     scr_arg         ; cursor: 0 hides it, 1 shows it
         bcs     :+
@@ -127,14 +126,28 @@ LOCATE:
         jsr     OUTDO
         lda     #'q'
         jmp     OUTDO
-; scr_rc — ESC [, the row or column X (1 up), then A.
+; scr_rc — ESC [, the row or column X (1 up), then A; then A = X less
+; 1, at most the last of tty_width (Y 0) or tty_height (Y 1): the cursor
+; placed, no wrap is pending.
 scr_rc: cpx     #0
         beq     scr_fc
+        phx
+        phy
         pha
         jsr     scr_csi
         jsr     scr_dec
         pla
-        jmp     OUTDO
+        jsr     OUTDO
+        ply
+        plx
+        dex
+        txa
+        cmp     tty_width,y
+        bcc     :+
+        lda     tty_width,y
+        dec     a
+:       stz     tty_wrap
+        rts
 scr_fc: jmp     IQERR
 
 scr_txt:

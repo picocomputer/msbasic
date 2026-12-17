@@ -307,6 +307,7 @@ dialect_switch:
         jsr     in_shift                ; (inline.s)
         pla                             ; the mode: no return
         ldx     lsav_fd
+        ldy     tty_row                 ; CSRLIN's row goes on
         jmp     SYS_LOAD
 
 ; dialect_push — the label onto the XSTACK, its last character first.

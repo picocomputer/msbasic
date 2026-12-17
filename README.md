@@ -512,21 +512,8 @@ is a name.
 
 `DATE$` and `TIME$` are the local date and time, as in GW-BASIC, in
 both dialects: `DATE$` is `mm-dd-yyyy` (`12-25-2026`) and `TIME$` is
-`hh:mm:ss` (`09:05:00`, 24 hours). `DATE$=s$` and `TIME$=s$` set the
-clock, keeping the rest of the local time, and read `s$` as GW-BASIC
-3.23 does: `DATE$` takes the month, the day and the year, each separated
-by `/` or `-` (`12/25/26`, `12-25-2026`); a year below 100 is 19yy from
-78 up, else 20yy, and the date must be a real one from 1980 to 2099.
-`TIME$` takes the hours, then as far as `s$` goes the minutes, the
-seconds and hundredths, each after `:` or `.` (`TIME$="9"` is
-09:00:00); the hundredths are not used. Anything that is not exactly
-such a date or time is "Illegal function call": text after it
-(`DATE$="1-1-80XYZ"`, which GW-BASIC takes), a missing number
-(`DATE$="1-1-"`, `TIME$="12:"`) and an empty string too; a number is
-"Type mismatch". Only a
-Picocomputer can set its clock: elsewhere, the emulator included, the
-OS refuses with "Path/File Access Error", through the one table of OS
-errors.
+`hh:mm:ss` (`09:05:00`, 24 hours). They only read the clock: `DATE$=s$`
+and `TIME$=s$` are Syntax errors.
 
 ### Event trapping
 

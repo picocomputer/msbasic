@@ -1359,8 +1359,8 @@ MIDSTMT:
         ldy     #$01
         jsr     txt_pk          ; (the next page's when it crosses)
         cmp     #TOKEN_MIDSTR
-        jne     TIMER_STMT      ; TIMER ON/OFF/STOP (events.s), DATE$=,
-                                ; TIME$= (clock.s), else Syntax error
+        jne     TIMER_STMT      ; TIMER ON/OFF/STOP (events.s), else
+                                ; Syntax error
         jsr     CHRGET
         jsr     CHRGET
         jsr     CHKOPN

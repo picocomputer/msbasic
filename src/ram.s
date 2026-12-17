@@ -488,16 +488,8 @@ fs_cnt          = fs_nm+1
 fs_star         = fs_cnt+1          ; fs_match's
 fs_starn        = fs_star+1
 fs_ch           = fs_starn+1
-; DATE$= and TIME$= (timer.s): the text left, a number read, the values
-; (clk_v-1 takes TIME$'s hundredths), and the struct tm.
-clk_len         = fs_ch+1
-clk_acc         = LINNUM            ; 2, zero page: nothing from FRMSTK
-                                    ; to clk_set uses LINNUM (pg_miss too)
-clk_hund        = clk_len+1
-clk_v           = clk_hund+1        ; 3
-clk_tm          = clk_v+3           ; 18
 ; CHAIN (chain.s), until it starts reading the file.
-chn_mode        = clk_tm+18         ; 1 CHAIN, $81 CHAIN MERGE
+chn_mode        = fs_ch+1           ; 1 CHAIN, $81 CHAIN MERGE
 chn_all         = chn_mode+1        ; bit 7: ALL
 chn_del         = chn_all+1         ; bit 7: DELETE
 chn_ph          = chn_del+1         ; bit 7: the scan's second pass
@@ -634,7 +626,8 @@ RBTAB:          .res 1  ; the record buffers' first page
 rg_what:        .res 1  ; what moves with the arrays (rg_mv)
 .assert ARYLAST = ARYTAB+2 && ARYPG = ARYTAB+5 && ARYEND = ARYTAB+7 && RBTAB = ARYTAB+9, error, "rg_mv: ARYTAB to RBTAB out of order"
 sw_ary:         .res 1  ; ARYPG when SWAP has its first variable (var.s)
-tty_width:      .res 1  ; the terminal's width (init.s)
+tty_width:      .res 1  ; the terminal's width and height (init.s),
+tty_height:     .res 1  ; in this order
 list_cnt:       .res 2  ; list_len's count (program.s)
 var_new:        .res 1  ; a new simple variable's size (var.s)
 ap_h:           .res 1  ; ary_place: an array's header size less 1, its
@@ -688,7 +681,7 @@ auto_run:       .res 1  ; cold-boot auto-load + RUN state machine
                         ;          (INLIN)
 ERRNUM:         .res 1  ; ERR
 ERRLIN:         .res 2  ; ERL; $FFFF for a direct statement
-more_rows_left: .res 1  ; LIST pager: rows of headroom before next --More--
+more_rows_left: .res 1  ; LIST pager: rows left on the page (print.s row_dn)
 ; Program text's (text.s): a line's header (hdr_rd, hdr_wr), and
 ; ln_ram's line: its address and its length (bnc_w and bnc_fr are
 ; below, in buf_clr).
@@ -708,11 +701,12 @@ INPUTFLG:       .res 1  ; $00 INPUT, $98 READ (input.s)
 Z8C:            .res 2  ; INPUT/READ: where the reply is (input.s)
 DATPTR:         .res 2  ; READ's place in the DATA
 con_fd:         .res 1  ; fd for RP6502 con: device
-more_height:    .res 1  ; LIST pager: terminal rows
-more_width:     .res 1  ; LIST pager: terminal cols
+more_height:    .res 1  ; LIST pager: rows on a page, less the prompt's
+fin_mode:       .res 1  ; FIN's mode (float.s)
+tty_row:        .res 1  ; the terminal's cursor row, from 0, for CSRLIN:
+                        ; the loader's Y (init.s)
 FNSTK:          .res 1  ; every FN entry on the stack, linked, newest
                         ; first, 0 = none: dsc_walk's roots
-more_col:       .res 1  ; LIST pager: tracked column 0..more_width
 ERRTXT:         .res 2  ; SAVTXT of the statement that failed, for RESUME
 fn_c:           .res 2  ; FN calls (misc2.s): the caller's text,
 fn_a:           .res 2  ; a parameter's name,
@@ -724,7 +718,6 @@ OLDTEXT:        .res 2
 wr_end:         .res 1  ; wr_to's (print.s): where to stop
 f_save:         .res 4  ; file.s: a file position kept
 rnd_cnt:        .res 1  ; GET/PUT: bytes moved so far (file.s)
-fin_mode:       .res 1  ; FIN's mode (float.s)
 .segment "BUFFERS"
 buf_clr:
 bnc_w:          .res 1  ; ln_ram's line: bit 7 to be written, bit 0 a copy
@@ -750,6 +743,11 @@ tm_base:        .res 2  ; when last read. Low byte first (events.s)
 auto_on:        .res 1  ; AUTO: not 0 while it is on (typed.s)
 def_seg:        .res 1  ; DEF SEG: bit 7 set XRAM, 0 the 6502's memory
                         ; (misc2.s, poke.s)
+tty_wrap:       .res 1  ; $FF when a row filled to the width has the
+                        ; next character go on the next row (print.s
+                        ; out_col)
+in_semi_nl:     .res 1  ; 1 while INPUT; or LINE INPUT; reads its reply:
+                        ; Enter leaves the cursor on the line (con_read)
 buf_clr_end:
 ; The name PTRGET (var.s) has read: VARNAM (zero page) points at it,
 ; laid out as an entry: its bucket at (VARNAM),2, its characters from

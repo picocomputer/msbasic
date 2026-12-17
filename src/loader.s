@@ -20,7 +20,7 @@ LOADER_FILE = $FC80
 
 ; ------------------------------------------------------------
 ; load: open ROM:dialect-<label>, the label on the XSTACK; A = the mode,
-; X = the fd. A trial (SYS_MODE_TRIAL) closes it again and returns, C=0
+; X = the fd, Y = the cursor's row. A trial (SYS_MODE_TRIAL) closes it again and returns, C=0
 ; when it opened, C=1 when not. A real load does not return.
 ; ------------------------------------------------------------
 load:
@@ -59,7 +59,8 @@ fatal:  lda     #'?'
         ldx     #RIA_OP_EXIT
         bra     callx                   ; the RIA stops the 6502
 
-real:   lda     #2                      ; the load address
+real:   phy                             ; the cursor's row
+        lda     #2                      ; the load address
         jsr     read
         bmi     fatal                   ; N: RIA_SPIN's (its LDX)
         lda     RIA_XSTACK
@@ -83,6 +84,7 @@ real:   lda     #2                      ; the load address
         bra     @chunk
 @eof:   lda     fd
         jsr     close_a
+        ply                             ; the cursor's row
         plx                             ; the fd
         pla                             ; the mode
         jmp     ($FFFC)                 ; the new image, as a reset starts it

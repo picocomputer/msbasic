@@ -210,8 +210,7 @@ in_read:
 ; con_read — wait for a typed line (INBUF empty: in_len 0). The OS line
 ;   editor hands it over whole, with its LF, in one read of con:.
 ;   Out: C=0, X = its bytes, on the XSTACK; C=1 for Ctrl-C, with
-;   nothing on it. The editor has echoed Enter as CR LF, so POSX is 0
-;   (INPUT; and LINE INPUT; put it right: inlin_nl, file.s).
+;   nothing on it. POSX and tty_row follow the editor's echo (@line).
 ;
 ;   While the user types, it polls the Ctrl-C latch and
 ;   RIA_OP_RLN_LASTKEY, to catch a TAB and run line-number completion.
@@ -249,7 +248,26 @@ con_read:
         ria_zxstack               ; idempotent: stz RIA_OP
         bra con_read
 
-@line:  stz POSX
+        ; The line's characters, less its LF, as the editor echoed them
+        ; from the prompt's column: on the terminal POSX and tty_row go
+        ; past them (print.s out_col; the pager is off). A row they fill
+        ; the editor ends with CR LF itself; else Enter's newline comes
+        ; after them, but not for INPUT; and LINE INPUT; (in_semi_nl).
+@line:  phx
+        txa
+        tay
+        lda #' '
+:       dey
+        beq :+
+        jsr out_col               ; (A and Y kept)
+        bra :-
+:       bit tty_wrap
+        bmi @dn
+        lda in_semi_nl
+        bne @on
+        stz POSX
+@dn:    jsr row_dn
+@on:    plx
         clc
         rts
 
@@ -270,7 +288,8 @@ con_read:
         sta RIA_XSTACK
         jsr o4_rlnpoke            ; (tabcomp.s)
         bra @sdrain
-@sdone:
+@sdone:                           ; the editor ended its line with CR LF
         ria_zxstack
+        jsr row_dn
         sec
         rts

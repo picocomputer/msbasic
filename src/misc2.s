@@ -16,8 +16,27 @@ FRE:
 L3188:
         jsr     fre_sum         ; float it unsigned
         jmp     o3_uflt         ; (float.s)
+; CSRLIN (UNARY: no argument): the terminal's cursor row, from 1, in
+; both dialects (tty_row, print.s out_col). After a row filled to the
+; width it is the next row, as POS's column is that row's: where the next
+; character goes (but not past the last row: the screen scrolls there).
 ; POS(x): the column count, from 0 in dialect 4 (Altair BASIC 4.x:
 ; "Leftmost position =0"), from 1 in dialect 5 (GW-BASIC). It stops at 255.
+CSRLIN_FN:
+        ldy     tty_row
+        bit     tty_wrap
+        bpl     :+
+        iny
+        cpy     tty_height
+        bcc     :+
+        dey
+:
+.if DIALECT = 5
+        .byte   $2C             ; BIT abs: skips the LDY (POSX: zero page)
+.else
+        iny
+        bra     SNGFLT
+.endif
 POS:
         ldy     POSX
 .if DIALECT = 5

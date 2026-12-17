@@ -393,26 +393,55 @@ OUTDO:
         jmp (chrout_vec)          ; tail call
 
 ; out_col — A is about to go to out_fd: POSX moves past it, for PRINT's
-; commas, TAB and SPC. C=1 when the LIST pager wants a key first
-; (pager.s). A and Y kept, X changed.
+; commas, TAB and SPC, and on the terminal tty_row with it, for CSRLIN.
+; C=1 when the LIST pager wants a key first (pager.s). A and Y kept, X
+; changed.
 out_col:
         ldx POSX
         jsr col_adv
+        pha
+        jsr o6_isterm
+        bne @keep                 ; a file: its column alone
+        pla
+        pha
         cpx POSX
-        beq @keep                 ; a character that moved it: a line of
-        cpx tty_width             ; the terminal filled to its width:
-        bne @keep                 ; the terminal goes on to the next
-        cpx #255                  ; line at the next character, so the
-        beq @keep                 ; column is 0 (POS 1 in GW-BASIC).
-        pha                       ; Not with no width (255), nor to a
-        jsr o6_isterm             ; file.
-        bne :+
+        beq @still                ; a character that moved it: on the
+        bit tty_wrap              ; next row when a row was filled
+        bpl :+
+@dn:    jsr row_dn
+:       cpx tty_width             ; a line of the terminal filled to its
+        bne @keep                 ; width: the terminal goes on to the
+        cpx #255                  ; next line at the next character, so
+        beq @keep                 ; the column is 0 (POS 1 in GW-BASIC)
+        dex                       ; and the row waits for it (tty_wrap).
+        cmp #$09                  ; Not with no width (255), nor after a
+        beq @keep                 ; TAB: it stops at the last column.
         ldx #0
-:       pla
-@keep:  stx POSX
+        dec tty_wrap
+@still: eor #$08                  ; one that didn't: $08-$0F end the wait;
+        cmp #$08                  ; of them LF, VT and FF ($0A-$0C) go a
+        bcs @keep                 ; row down, the others (BS, CR) leave
+        sbc #1                    ; the row (C=0: less 2)
+        cmp #3
+        bcc @dn
+        stz tty_wrap
+@keep:  pla
+        stx POSX
         ldx more_height           ; not 0: the pager is on
         jne pager_chk
         clc
+        rts
+
+; row_dn — tty_row a row down, but not past the last row (tty_height):
+; the screen scrolls there. No wrap is pending then, and the LIST pager
+; has a row fewer left on its page (pager.s pager_chk). A changed.
+row_dn: dec more_rows_left
+        lda tty_row
+        inc a
+        cmp tty_height
+        bcs :+
+        sta tty_row
+:       stz tty_wrap
         rts
 
 ; col_adv — X = the column after character A from column X, as the
