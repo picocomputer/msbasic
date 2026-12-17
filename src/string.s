@@ -249,9 +249,10 @@ gs_h1:  stz     $FF01,x
 ; ----------------------------------------------------------------------------
 ; "HEX$" AND "OCT$" FUNCTIONS: the number in hexadecimal or octal. An integer
 ; is its 16 bits, unsigned (Altair 4.0 manual, HEX$ and OCT$): -1 is
-; FFFF. A whole number past 32767 is its bits, up to 56 (GW-BASIC's
-; FOUTH and FOUTO, MATH1.ASM 2541-2545: to 65535); one under -32768,
-; Overflow. Dialect 4 floors a fraction, dialect 5 rounds it (whole_int).
+; FFFF. Any other whole number of a double's is its bits too (GW-BASIC's
+; FOUTH and FOUTO, MATH1.ASM 2541-2545, take -32768 to 65535), a negative
+; one as 32 bits when it fits in them, else 64. Dialect 4 floors a fraction,
+; dialect 5 rounds it (whole_int).
 ; ----------------------------------------------------------------------------
 HEX_FN:
         ldy     #4              ; bits a digit
@@ -265,14 +266,23 @@ OCT_FN:
         ply
         jsr     fout_16
         bra     @str
-@wide:  bit     FACSIGN
-        bmi     :+
-        jsr     CDBLF
+@wide:  jsr     CDBLF           ; (whole_int leaves fp.s's size a double's)
         jsr     wide_fix
-        ply
+        lda     FACM+4          ; -2^31 or more: the upper 32 bits go
+        bpl     :+
+        lda     FACM
+        and     FACM+1
+        and     FACM+2
+        and     FACM+3
+        inc     a
+        bne     :+
+        sta     FACM            ; (A = 0)
+        sta     FACM+1
+        sta     FACM+2
+        sta     FACM+3
+:       ply
         jsr     fout_base
 @str:   jmp     LD353
-:       jmp     o3_iovf
 
 ; ----------------------------------------------------------------------------
 ; dsc_walk — every string descriptor in turn: each one whose length is
@@ -1198,7 +1208,7 @@ fl_none:
         pla
         jmp     PUTNEW
 
-; fout_base — the 56 bits in FACM+1, high byte first, as digits of Y bits each
+; fout_base — the 64 bits in FACM, high byte first, as digits of Y bits each
 ; (4 hexadecimal, 3 octal), upper case, with no leading zeros (0 is "0"), at
 ; FOUTBUF, ending in a 0: HEX$, OCT$. fout_16: the 16 bits in FAC_LAST-1
 ; (high) and FAC_LAST (low), for those and LIST's &H and &O constants. FAC and
@@ -1211,15 +1221,15 @@ fout_16:
         ldx     #5
 :       stz     FACM,x
         dex
-        bne     :-
+        bpl     :-
 fout_base:
         sty     DEST            ; bits a digit
-        lda     #56
+        lda     #64
         sta     DEST+1          ; bits left
         ldx     #0              ; FOUTBUF index
         cpy     #4
         beq     @digit
-        dey                     ; (56 = 18*3 + 2: the first octal digit)
+        ldy     #1              ; (64 = 21*3 + 1: the first octal digit)
 @digit: lda     #0
 :       asl     FACM+7
         rol     FACM+6
@@ -1228,6 +1238,7 @@ fout_base:
         rol     FACM+3
         rol     FACM+2
         rol     FACM+1
+        rol     FACM
         rol     a
         dec     DEST+1
         dey

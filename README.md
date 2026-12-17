@@ -282,8 +282,10 @@ it is a number that is never negative, a single up to 24 bits and a double to
 56: `&H10000` is 65536, `&H0FFFF` is 65535, and `&HFFFFFFFF` is 4294967295.
 `&O` is the same, an integer up to `&O177777`. GW-BASIC stops with "Overflow".
 A program line keeps these as typed. `HEX$` and `OCT$` of an integer show its
-16 bits (`HEX$(-1)` is FFFF), and of a whole number past 32767, all of its bits
-(`HEX$(70000)` is 11170); under -32768 is "Overflow".
+16 bits (`HEX$(-1)` is FFFF), and of any other whole number, all of its bits
+(`HEX$(70000)` is 11170). A negative one under -32768 is shown in 32 bits when
+it fits, else in 64 (`HEX$(-40000)` is FFFF63C0); GW-BASIC takes -32768 to
+65535.
 
 With the sign, the whole numbers are two's complement of 16, 25 and 57 bits:
 an integer's -32768 to 32767, a single's -16777216 to 16777215, a double's
@@ -431,8 +433,7 @@ The functions `FIX`, `CSNG`, `INSTR([I,]X$,Y$)`, `STRING$(I,J)` and
 describes them, and `RND` alone is `RND(1)` in both dialects. `INSTR`'s
 `I` of 0 is "Illegal function call" in both dialects, as in GW-BASIC:
 strings count from 1. `HEX$` and `OCT$` take
--32768 to 56 bits and show a negative number as its 16-bit two's
-complement. `VAL` reads `&H`, `&O` and `&` constants; it skips tabs
+any whole number (see Whole numbers past 16 bits). `VAL` reads `&H`, `&O` and `&` constants; it skips tabs
 and line feeds before the number as it skips spaces, and like a space
 they end it (`VAL("1"+CHR$(9)+"2")` is 1); a number ended by `CHR$(28)`,
 `CHR$(29)` or `CHR$(31)` is 0, as GW-BASIC 3.23's. `ABS`, `INT`
