@@ -47,13 +47,10 @@ before the branch is merged.
 
 ## Dialects
 
-- `NEW DIALECT <label>`, typed at the prompt, clears the program and
-  switches. Naming the running dialect is a plain `NEW`.
 - `SAVE` writes `REM Picocomputer 6502 BASIC dialect <label>` as the
   first line of the file, with no line number. `LOAD`, `RUN "file"` and a
   file named on the command line switch to that dialect when it is not the
-  running one, then go on reading the file. A file without the line loads
-  in the running dialect.
+  running one, then go on reading the file.
 - When reading, the dialect line works like a shebang: only the very
   first line of the file may be one, and it is any line that starts with
   `REM` and ends with `DIALECT <label>`, in either case, whatever stands
@@ -112,53 +109,31 @@ error" is never trapped and later errors are not either.
 
 In dialect 5, as in GW-BASIC, division by zero and overflow are trapped
 when `ON ERROR` is set; otherwise BASIC prints the message, uses the
-largest number of the right sign and goes on. In a program the message
-names the line (`Division by zero in 20`), and it always starts on a
-new line; GW-BASIC does neither. In dialect 4 they are ordinary errors,
-except in a reply to `INPUT` (see Printing). One `^` prints one message,
+largest number of the right sign and goes on. One `^` prints one message,
 however often its multiplying overflows.
-
-An error while `LOAD`, `MERGE`, `RUN "file"` or `CHAIN` reads a file names
-the last line that went in (`Syntax error after 100`), or none when the
-first line is the bad one. GW-BASIC names no line.
 
 A formula can hold 10 strings that are not yet used, as in GW-BASIC, in
 both dialects (the older BASICs: 3); one more is "String formula too
 complex". `"A"+"B"+"C"` needs few, however long; parentheses and functions
 need more (`"A"+("B"+("C"+"D"))` needs 4).
 
+An error while `LOAD`, `MERGE`, `RUN "file"` or `CHAIN` reads a file
+names no line when the first line is the bad one.
+
 ## Numbers to integers
 
-Where BASIC needs an integer (an integer variable, `CINT`, a subscript,
-`ON`, an integer `FOR` variable's limit and step, `CHR$`, `MID$` and the like,
-file numbers, `POKE`, `PEEK` and `WAIT`), dialect 4 drops the fraction downwards, as
-`INT` does (Altair BASIC: `CINT(X)=INT(X)`), and dialect 5 rounds half
-away from zero, as GW-BASIC does (`A%=2.5` is 3). Outside -32768 to
-32767 is "Overflow" in both dialects, everywhere. `MKI$` and an `OPEN` record length round in
-both dialects, as file I/O is the same in both. The operators `AND` `OR`
-`NOT` `XOR` `EQV` `IMP` `\` and `MOD` make their numbers whole in the same
-way, but take them past 32767 (see Whole numbers past 16 bits). An address (`POKE`,
+`MKI$` and an `OPEN` record length round in
+both dialects, as file I/O is the same in both. An address (`POKE`,
 `PEEK`, `WAIT`, `BLOAD` and `BSAVE`) is -32768
 to 65535, a negative one taken as 65536 plus it; outside that is
 "Overflow".
 
 ## Language
 
-Both dialects have the Altair BASIC 4.x Extended language: the `!` and
-`%` suffixes, `DEFINT`/`DEFSNG`/`DEFSTR` with letter ranges (`RUN`,
-`CLEAR`, `NEW` and editing the program set them back), `&H`, `&O` and
-`&` constants (16 bits: `&HFFFF` is -1; more digits make a bigger number,
-see Whole numbers past 16 bits), the operators `\` `MOD` `XOR`
-`EQV` `IMP` with the Altair precedence, `IF ... THEN ... ELSE` (each
-`ELSE` belongs to the nearest `THEN` before it that has none; a comma may
-stand before `THEN`), integer `FOR` variables, brackets around array
-subscripts (`A[2]` is `A(2)`), `SWAP`, `ERASE`, `TRON`
-and `TROFF`, `DEF FN` with any number of parameters (none, too) of any
-type, and `RESTORE <line>`. `CLEAR` takes no arguments: the sizes
-GW-BASIC's `CLEAR [n][,[m][,k]]` and the older BASICs' `CLEAR n` set
-(string space, memory top, stack) do not exist here, so any argument is
-a Syntax error, and a program that gives one must be changed (`CLEAR
-3000` to `CLEAR`). `E` or `e` is an
+Both dialects have the Altair BASIC 4.x Extended language:
+`&` constants, `IF ... THEN ... ELSE` (a comma may
+stand before `THEN`), and brackets around array
+subscripts (`A[2]` is `A(2)`). `E` or `e` is an
 exponent wherever a number is read, and so is `D` or `d`, as a double
 (see Doubles; `VAL("2d2")` is 200), but only when a digit comes next, or
 a sign and then a digit. Otherwise the number ends before the letter:
@@ -172,8 +147,7 @@ a double. After an exponent it ends the number: `1E2%` is 100 and then
 a Syntax error in the program and in `DATA`, where `VAL` and `INPUT #`
 read 100.
 
-Both dialects have `WHILE`/`WEND` and `OPTION BASE`, as GW-BASIC 3.23
-has them. `WHILE c` ... `WEND` runs what is between while `c` is not 0 (a
+`WHILE c` ... `WEND` runs what is between while `c` is not 0 (a
 string is "Type mismatch"). `WHILE` first looks ahead for its `WEND`,
 counting the pairs inside and passing over strings, remarks and `DATA`;
 none is "WHILE without WEND" in the `WHILE`'s line, even when `c` is
@@ -188,36 +162,6 @@ run, another base is "Duplicate Definition", as is a new base while any
 array exists. `RUN`, `CLEAR`, `NEW`, `LOAD` and editing the program set
 it back to 0.
 
-Numbers in a program line are kept in binary from the moment the line
-goes in (typed or loaded), in GW-BASIC's forms: integers 0 to 32767,
-`&H` and `&O` constants (16 bits), singles and doubles,
-so a program runs without reading its digits again. `LIST` and `SAVE`
-show them in GW-BASIC's tidy form, in the base they were typed in:
-`&h0ff` lists as `&HFF`, `&17` as `&O17`, `1.50` as `1.5`, `007` as `7`,
-`12%` as `12`. A single or a double lists with the fewest digits that read
-back as exactly the same number, at most 9 for a single and 18 for a double,
-so `SAVE` then `LOAD` never changes one. That can be more digits than `PRINT`
-shows: `3.1415927!` lists as `3.1415927!` and prints as 3.141593. Where that
-is more than 7 digits (16 for a double), and the number kept is itself no
-longer than 9 (18), the listing shows that number: `123456789!` lists as
-`123456792!`, which is what a single holds. A number is listed in plain
-decimal up to 7 places (16 for a double), or when that takes no more places
-than it has digits, or when it is a whole number up to 2^24 (2^56); otherwise
-with an exponent, `E` for a single and `D` for a double: `9E9` lists as
-`9E+09`.
-
-A single gets a `!` when it is listed with no point and no exponent, or with
-more than 7 digits and no exponent: `1E2` lists as `100!`, `32768` as
-`32768!`, `1.0` as `1!`. A double gets a `#` unless it shows a `D` (`1.5#`,
-`12345678#`, `1D+17`). A single also keeps its `!`, and an integer its `%`,
-when the number and what follows would read as one number: another number
-(`5%2`), or a name that would be its exponent (`1.5!E3`, `5%E3`, `5%E+3`).
-Otherwise the mark goes: `5%EX` lists as `5EX`. A number that lists with an
-exponent takes no mark, so a space goes between it and another number:
-`100000000000!5` lists as `1E+11 5`; so too after `&H` and `&O`.
-Since numbers can list longer than they were typed, a line whose listing
-would pass 254 characters is refused (see Line length).
-
 A number too big for its type (`1E39`) prints "Overflow" when its line goes
 in, and the largest number of that type is kept and listed
 (`1.7014117E+38`). Read from a file by `LOAD`, `MERGE`, `RUN` or `CHAIN`, it
@@ -225,9 +169,7 @@ is `Overflow in 10`, once for a line, and the reading goes on. `&O8` ("Syntax
 error") and an `&H` or `&O` number past 16 bits are not kept in binary: they
 stay and list as typed, and are read, or give their error, when the line runs. After an
 exponent a `#` is not part of the number, so `1E6#` lists as
-`1000000!#`, as in GW-BASIC. `DATA`'s items, strings and remarks are
-kept as typed; dialect 5 keeps the case of `DATA`'s items too, as
-GW-BASIC does (`DATA abc` reads `abc`).
+`1000000!#`, as in GW-BASIC.
 
 In a program line a space ends a name or a number (GW-BASIC's name
 reader takes its letters straight from the text): `NEXT T U` is `NEXT
@@ -237,11 +179,6 @@ is line 1, with the text `0 PRINT`, a Syntax error when it runs.
 
 Keywords and names are read differently in the two dialects:
 
-- Dialect 4 reads as the Altair releases do: a keyword is found wherever
-  it starts, so keywords need no spaces around them (`FORI=1TO9`), and a
-  name is known by its first two characters (`COUNT` and `COUNTER` are
-  one variable; a name may not hold a keyword: `TOTAL=5` is a Syntax
-  error, `TO` being inside it).
 - Dialect 5 reads as GW-BASIC 3.23 does: a keyword counts only when no
   letter, digit or `.` follows it (`FN`, `TAB(` and `SPC(` excepted, and
   the operators such as `+` and `=`); otherwise the whole run of
@@ -250,12 +187,8 @@ Keywords and names are read differently in the two dialects:
   Syntax errors when they run, and `TOTAL`, `FORMAT` and `PRINT1` are
   names. `GO TO` and `GO SUB` become `GOTO` and `GOSUB`, and list so,
   as in GW-BASIC (`GO SUB1000` works; `GO TO100` is a Syntax error, as
-  `TO100` is a name), and `GO` alone is a name. A name is a letter, then letters,
-  digits and `.`, and all of it counts up to 40 characters: `COUNT` and
-  `COUNTER` are two variables, `B`, `B.`, `B.1` and `B1` four. One of 41
-  characters or more is a Syntax error when the line runs. The suffix
-  (`$`, `%`, `!`, `#`) is not part of the name: `TOTAL` and `TOTAL$` are
-  two variables. A clause word that is no keyword (`AS` in `OPEN`,
+  `TO100` is a name), and `GO` alone is a name. One of 41
+  characters or more is a Syntax error when the line runs. A clause word that is no keyword (`AS` in `OPEN`,
   `FIELD` and `NAME`; `OUTPUT`, `APPEND` and `RANDOM` in `OPEN`) may run
   into what follows it, as in GW-BASIC: `OPEN "F" FOR OUTPUTAS2`,
   `FIELD #1,10 ASA$` and `NAME A$ ASB$` work. Where an expression may
@@ -269,8 +202,7 @@ Keywords and names are read differently in the two dialects:
   `A$THEN`, `(A)THEN` and `"A"AND` stay as they are. A single space
   typed in such a place is not kept in memory, since `LIST` puts it
   back: a line typed with ordinary spacing lists exactly as typed, and
-  takes less memory. Two or more spaces are all kept. Old listings
-  typed without spaces run in dialect 4.
+  takes less memory. Two or more spaces are all kept.
 
 A space ends a number in data too, so `1 2` is never 12: a keyboard
 `INPUT` reply of `1 2` for a number is "?Redo from start", `READ` of
@@ -284,73 +216,18 @@ allowed as before.
 
 ### Whole numbers past 16 bits
 
-Two integers in `\`, `MOD`, `AND`, `OR`, `XOR`, `EQV` or `IMP` are worked
-out as integers. When either number does not fit in one, GW-BASIC stops with
-"Overflow"; here the answer is worked out exactly, in both dialects, and is
-an integer when it fits and a double when it does not: `TIMER MOD 60`,
-`FRE(0)\1024`, and `4000000000\7` is 571428571. The logic operators work on
-the whole number, two's complement: `40000 AND 255` is 64, `40000 OR 1` is
-40001, `NOT X` is always `-X-1`, and `-1 AND 65535` is 65535.
+The logic operators, `&H` and `HEX$` stop with "Overflow" outside a
+double's whole numbers, but `\` and `MOD` take any number.
 
-`&H` with up to four digits is an integer, so `&HFFFF` is -1. With more digits
-it is a number that is never negative, a single up to 24 bits and a double to
-56: `&H10000` is 65536, `&H0FFFF` is 65535, and `&HFFFFFFFF` is 4294967295.
-`&O` is the same, an integer up to `&O177777`. GW-BASIC stops with "Overflow".
-A program line keeps these as typed. `HEX$` and `OCT$` of an integer show its
-16 bits (`HEX$(-1)` is FFFF), and of any other whole number, all of its bits
-(`HEX$(70000)` is 11170). A negative one under -32768 is shown in 32 bits when
-it fits, else in 64 (`HEX$(-40000)` is FFFF63C0); GW-BASIC takes -32768 to
-65535.
-
-With the sign, the whole numbers are two's complement of 16, 25 and 57 bits:
-an integer's -32768 to 32767, a single's -16777216 to 16777215, a double's
--72057594037927936 to 72057594037927935. The logic operators, `&H` and `HEX$`
-stop with "Overflow" outside a double's, but `\` and
-`MOD` take any number.
-
-`+`, `-` and `*` of two whole numbers below 2^25 (integers, or singles
-that hold them exactly) whose answer is from 2^24 to 2^56 give that exact
-answer as a double, so `32767*32767` is 1073676289 and `HI*65536+LO` keeps
-every bit; any other answer is the nearest single, as before (GW-BASIC
-gives the single: 1.073676E+09). A whole-number answer of `\`, `MOD` and
-the logic operators, and `LOC`, `LOF` and `TIMER`, is in the smallest type
-that holds it exactly: an integer, a single under 2^24, else a double.
-
-A single variable takes a whole number only when it holds it exactly: a
-whole number from 2^24 to 2^56 that it can't (`A=123456789`, `READ` of
-123456789, a single `DEF FN`'s parameter or answer, a `FOR` start) is
-"Overflow", and `INPUT` asks again (GW-BASIC rounds it). Fractions, numbers
-typed with `!` or an `E`, and `CSNG` round as before.
-`PRINT`, `STR$`, `WRITE` and `PRINT USING` show a whole number in its
-type's exact range with all its digits (a single's to 16777216, a
-double's to 72057594037927936): `16777215!` prints as 16777215, not
-1.677722E+07; any other number prints as GW-BASIC prints it.
+`-(-32768)`, `ABS(-32768)` and `-32768\-1` are 32768 (GW-BASIC 3.23 stops
+`0-(-32768)` with "Overflow"; here it is 32768 as well).
 
 A single `FOR` variable whose `STEP` no longer changes it (past 2^24) is
 "Overflow" in the `NEXT`'s line, as an integer's past 32767, instead of a
 loop that never ends; `STEP 0` still loops.
 
-`\` and `MOD` by zero are like `/`: an error
-in dialect 4; in dialect 5, "Division by zero" and the largest number,
-as GW-BASIC's.
-
-Integers stay integers in a formula, as in GW-BASIC 3.23, in both
-dialects, which makes them much faster than singles. An integer is a
-constant 0 to 32767, an `&H` or `&O` constant, a `%` variable, or what
-gives one: the relations, `AND` `OR` `XOR` `EQV` `IMP` `NOT` `\` and
-`MOD`, `CINT`, `SGN`, `ASC`, `LEN`, `INSTR`, `PEEK`, `POS`, `CVI`,
-`EOF`, `LOC`, `ERR`, `INT`, `FIX` and `ABS` of an integer, and a `DEF
-FN` whose name has a `%`. `+`, `-`, `*` and unary minus of integers give
-an integer; when the result is outside -32768 to 32767 it is worked out
-as singles instead, so `32767+1` is 32768 and `300*300` is 90000, and
-`-(-32768)`, `ABS(-32768)` and `-32768\-1` are 32768 (GW-BASIC 3.23
-stops `0-(-32768)` with "Overflow"; here it is 32768 as well). `/` and
-`^` always work on floats (`7/2` is 3.5). An integer with a single is
-worked out as singles, and with a double as doubles, the integer being
-exactly the same number; so `A#=32767*32767` is
-1073676288, the single nearest the product, and `A#=7%/3` is a single's
-2.333333253860474. `FRE` and `ERL` give singles, `LOC` and `LOF` whole numbers (`VAL` a double). An integer `FOR` variable counts in integers:
-its limit and step are made integers at `FOR` (see Numbers to integers),
+`FRE` and `ERL` give singles, `LOC` and `LOF` whole numbers (`VAL` a double). An integer `FOR` variable counts in integers:
+its limit and step are made integers at `FOR` (the manual's Converting Between Types),
 and a step that would take it past 32767 or -32768 is "Overflow" in the
 `NEXT`'s line, the variable keeping its value.
 
@@ -363,14 +240,6 @@ close to zero for a single is 0, with no message or error. One over
 half the smallest number is the smallest, that being the nearest
 (`2.938736E-39*.99999994` is 2.938736E-39; `2.938736E-39/2` is 0), and
 the same for doubles and `+` and `-`.
-
-A single is worked out as a single and a double as a double, so singles
-are the fast ones, four to five times as fast in the functions, and
-doubles the accurate ones. A single's mantissa is 24 bits and a double's
-56, so epsilon, the step from 1 to the next number, is 2^-23 and 2^-55.
-The format is Microsoft's, not IEEE 754's: a double has 3 bits more than
-IEEE's and a shorter range, the same as a single's, and there are no
-infinities, NaNs or denormals.
 
 `SQR` gives the nearest number, as `+ - * /` do. The other functions work
 with 8 bits more and round once at the end, to within about .5 to .8 of an
@@ -398,10 +267,9 @@ A number read anywhere (a program line, `DATA`, `VAL`, `INPUT`, `INPUT
 #`) comes out the nearest there is, halfway going to the even one:
 `16777217!` is 16777216 and `16777219!` is 16777220. Only a double with an
 exponent past 27 either way, or a number typed with more than 19 digits,
-can now and then be one step off. With no exponent, `!` makes a single and `#` a double; with
-neither, up to 7 digits is a single and 8 or more a double. With an
-exponent the letter decides, however many digits there are: `E` is a single
-and `D` a double (GW-BASIC 3.23 makes a double of `1.2345678E5`). A number
+can now and then be one step off. With an exponent the letter decides,
+however many digits there are: `E` is a single and `D` a double (GW-BASIC
+3.23 makes a double of `1.2345678E5`). A number
 may be any length; a digit past those kept still counts toward the size
 before the point (`123456789012345678901234567890` is about 1.23D+29).
 A number from half the smallest (2^-129, about 1.47E-39) up to
@@ -411,10 +279,7 @@ smallest or below is 0, as for a result. A number read for an integer
 variable is a single first, so `INPUT A%` with 2.4999999999 is 2.5 and
 then, in dialect 5, 3.
 
-`FOR` and `NEXT` follow the dialect. Dialect 4 works as the Microsoft
-releases before 5.0 did: the variable takes its start value, the body
-runs at least once (the limit is tested at `NEXT`), and a `NEXT` closes
-the loop of its variable wherever it stands. Dialect 5 works as
+Dialect 5 works as
 GW-BASIC 3.23 (and BASIC-80 5.0): `FOR` first looks ahead in the program
 text, from the `FOR` to the end of the program, for its `NEXT`, counting
 the `FOR`s and `NEXT`s on the way (each name of `NEXT A,B` counts) and
@@ -431,19 +296,13 @@ loop, so a `FOR I` inside a `FOR I` loop is a loop of its own. `STEP 0`
 loops for ever, even from past the limit. `NEXT A,` with no name after
 the comma is "NEXT without FOR".
 
-Both dialects have `RETURN line` of GW-BASIC 3.23: it ends the
-`GOSUB` as `RETURN` does, then goes to the line (in the `RETURN`'s
-line, "Undefined line number" if there is none, and the `GOSUB` stays
-ended). In both dialects `GOTO` or `GOSUB` with no line number after it,
+In both dialects `GOTO` or `GOSUB` with no line number after it,
 or an `ON ... GOTO`/`GOSUB` whose chosen place has none (`ON 2 GOTO
 10,`), is a Syntax error (line 0 is a line like any other), and so is
 `IF c GOTO` followed by anything but a line number (`IF A GOTO PRINT
 "YES"`; GW-BASIC 3.23 takes that `GOTO` as `THEN`, which nobody means).
 
-`RND` and `RANDOMIZE` are GW-BASIC 3.23's, in both dialects, and give
-its numbers bit for bit: `RND(n)` for `n` above 0, and `RND` alone, is the
-next number; `RND(0)` is the last one again; `RND(-n)` starts the
-sequence that `n` picks. `RANDOMIZE n` starts a new sequence (a string
+`RANDOMIZE n` starts a new sequence (a string
 is "Illegal function call"), from `n` as it is held, as GW-BASIC 3.23
 takes it: an integer from its value, a single (or a double) from its
 bytes, so `RANDOMIZE 5` and `B%=5:RANDOMIZE B%` seed alike, and
@@ -459,27 +318,15 @@ start-up, and nothing sets it back: `RUN`, `CLEAR`, `NEW`, `LOAD` and
 entering a program line leave the sequence where it is (GW-BASIC sets it
 back to one start value there). So a program that never seeds differs
 from one start-up to the next, and `RUN` twice gives two different runs.
-`RND(-n)` and `RANDOMIZE n` set the whole seed from `n` alone, so each
-starts the same sequence every time, whatever came before:
-`RANDOMIZE n` gives GW-BASIC 3.23's numbers for `n` as they come after
-a `RUN` there (GW-BASIC keeps part of the seed as `RND` has moved it,
-so there two `RANDOMIZE 5` in a row differ; here they do not).
 
-The functions `FIX`, `CSNG`, `INSTR([I,]X$,Y$)`, `STRING$(I,J)` and
-`STRING$(I,X$)`, `SPACE$`, `HEX$` and `OCT$` are as the Altair manual
-describes them, and `RND` alone is `RND(1)` in both dialects. `INSTR`'s
+`INSTR`'s
 `I` of 0 is "Illegal function call" in both dialects, as in GW-BASIC:
-strings count from 1. `HEX$` and `OCT$` take
-any whole number (see Whole numbers past 16 bits). `VAL` reads `&H`, `&O` and `&` constants; it skips tabs
+strings count from 1. `VAL` reads `&H`, `&O` and `&` constants; it skips tabs
 and line feeds before the number as it skips spaces, and like a space
 they end it (`VAL("1"+CHR$(9)+"2")` is 1); a number ended by `CHR$(28)`,
 `CHR$(29)` or `CHR$(31)` is 0, as GW-BASIC 3.23's. `ABS`, `INT`
 and unary minus of a string are "Type mismatch" in both dialects
 (GW-BASIC 3.23 passes the string through: `-"A"+"B"` is `"AB"` there).
-The statement
-`MID$(A$,I[,J])=B$` puts `B$` over `A$` from character `I`, `A$` keeping
-its length; a string that still lives in the program text (`A$="HELLO"`)
-is copied first, so the program is never changed.
 
 `PEEK(I)`, `POKE I,J`, `WAIT I,J[,K]`, `BLOAD` and `BSAVE` (see File
 I/O) reach the memory `DEF SEG` selects. `DEF SEG` and `DEF SEG=0` select the 6502's memory, the RIA's
@@ -495,46 +342,24 @@ the moment is BASIC's own, so a `POKE` into it can spoil the program.
 `WAIT` waits until the byte at `I`, XORed with `K` (0 if not given),
 has a bit of `J` set; `CTRL-C` breaks it.
 
-`TIMER` is the seconds since midnight, local time, as in GW-BASIC, in
-whole seconds: the OS gives no fraction. `TIMER(X)` times a program: for
+`TIMER(X)` times a program: for
 `X` of `.001`, `.01`, `.1` or `1` it is the milliseconds, hundredths,
 tenths or seconds since the program was started by `RUN`, `RUN n` or
 `RUN "file"` (`CLEAR`, `NEW`, `LOAD` and typed lines leave the clocks
 alone; before the first `RUN` in a dialect they count from the 6502's
-start). Any other `X` is "Illegal function call". Both dialects have
-`TIMER`, in every build. It is a whole number in the smallest type that
-holds it (an integer, a single, past 2^24 a double), so timing code runs
-the same everywhere. Each clock counts to 2147483647 (2^31-1) and then
-from 0 again (`TIMER(.001)` after about 24.8 days), and `TIMER(X)` is right
-across that, exactly. In dialect 4 `TIMER` is a keyword even inside a name,
-as every keyword is: `ATIMER=5` is a Syntax error; in dialect 5 `ATIMER`
-is a name.
+start). Any other `X` is "Illegal function call".
 
-`DATE$` and `TIME$` are the local date and time, as in GW-BASIC, in
-both dialects: `DATE$` is `mm-dd-yyyy` (`12-25-2026`) and `TIME$` is
-`hh:mm:ss` (`09:05:00`, 24 hours). They only read the clock: `DATE$=s$`
+`DATE$` and `TIME$` only read the clock: `DATE$=s$`
 and `TIME$=s$` are Syntax errors.
 
 ### Event trapping
 
-Both dialects trap events as GW-BASIC 3.23 does. The one event so far
-is the timer:
+`TIMER OFF` forgets an event not yet run; `TIMER STOP` remembers it.
 
-```basic
-ON TIMER(n) GOSUB line  : every n seconds, GOSUB line
-TIMER ON                : start watching, and start the count again
-TIMER STOP              : remember an event, but don't GOSUB yet
-TIMER OFF               : stop watching; forget an event not yet run
-```
-
-`n` is in seconds, more than 0 and up to 86400 (a day), and may have a
-fraction (`ON TIMER(.25)`; GW-BASIC takes whole seconds only). It is
-counted to the millisecond, so the first event comes `n` after the
-count starts, as in GW-BASIC. Under half a millisecond, 0, negative or over 86400
+Under half a millisecond, 0, negative or over 86400
 is "Illegal function call"; a line that does not exist is "Undefined
 line number", and then nothing changes. `GOSUB 0` gives no subroutine:
-the event is remembered, and runs once a line is given. `ON TIMER`
-starts the count again, as `TIMER ON` does; `TIMER STOP` lets it go on.
+the event is remembered, and runs once a line is given.
 Each event is due `n` after the one before, so the timer does not
 drift. The count goes on while BASIC waits (`INPUT`, `INPUT$`, a device
 with nothing to read or no room to write, `WAIT`, the `LIST` pager), and
@@ -563,29 +388,16 @@ a name, as every keyword is.
 
 ### Doubles
 
-Both dialects have GW-BASIC's double precision: 8-byte numbers
-with the single's exponent range (about 2.9D-39 to 1.7D+38) and 16
-digits. A double is a variable with `#` (`A#`) or a letter of `DEFDBL`,
+A double is a variable with `#` (`A#`) or a letter of `DEFDBL`,
 a constant of more than 7 digits and no exponent, or with a `D` exponent or
 a `#` after it (`12345678`, `1.5D3`, `2#`), and what `CDBL`, `CVD` and `VAL`
 give (`VAL` makes a double of anything with no `!`, as GW-BASIC's does).
-`+`, `-`, `*`, `/` and the relations work in doubles when either side
-is one, with the singles' rules: the nearest double, halfway to the
-even one, too close to zero is 0, too big is Overflow. A single used
-with a double is exactly the same number (`.1!+0#` is
-.1000000014901161). `^` works in doubles when either side is one, and
-`SQR`, `LOG`, `EXP`, `SIN`, `COS`, `TAN` and `ATN` work in doubles on a
-double and give a double, as GW-BASIC's do with its `/D` switch, by the
-same methods as for singles (a single still gets a single; see Language for
-how close they are). `INT`, `FIX`
+`INT`, `FIX`
 and `ABS` keep a double, `CSNG` makes the nearest
 single, and anything that wants a whole number (`CINT`, a subscript,
 `AND`, `MOD`, `CHR$`, an integer variable, ...) takes the double's own
 value (`CINT(2.4999999999#)` is 2). `MKD$` and `CVD` are 8 bytes of
-Microsoft Binary Format, as GW-BASIC's. A double prints as a single
-does (see Printing), with 16 digits and a `D` in place of `E` (`1#/3` is
-.3333333333333333, `1D16` is 1D+16, `1D-16` is .0000000000000001,
-`1D-17` is 1D-17). `PRINT USING` has 16 digits for a double and a `D`
+Microsoft Binary Format, as GW-BASIC's. `PRINT USING` has 16 digits for a double and a `D`
 in its E form. A `FOR` variable can't be a double ("Type mismatch", as in
 GW-BASIC 3.23); a double limit or step is made a single.
 
@@ -607,10 +419,7 @@ reply with too few or too many items, a bad number, or text after a
 quoted string is "?Redo from start" (dialect 4: `?REDO FROM START`) with
 nothing assigned. An empty item (`1,` for two numbers) is 0 or `""`, and
 so is an empty reply, which is one empty item: for `INPUT A,B`, Enter
-and `1` are asked for again, `1,` is 1 and 0. An unquoted string runs to
-a comma or the end of the reply, so a `:` is part of it. Unquoted
-strings in a reply or in `DATA` lose their leading and trailing spaces.
-A bad reply never stops the program; it is asked for again. A number
+and `1` are asked for again, `1,` is 1 and 0. A number
 too big for a float in a reply, or one outside -32768 to 32767 for an
 integer variable (40000 for `A%`, where GW-BASIC stops), is "Overflow"
 (dialect 4: `OVERFLOW`) then "?Redo from start", or is trapped when `ON
@@ -619,12 +428,7 @@ ERROR` is set, again with nothing assigned. An `&H` or `&O` reply over
 GW-BASIC 3.23 has it; a bad `&H` or `&O` constant (`&H1G`, `&O9`) is
 "?Redo from start". A number in a reply is read as in `DATA`, with `D`
 exponents too: `12%` is 12, `40000%` for `A%` is "Overflow", and `1E2%`
-is asked for again. A fraction for an integer variable is converted as
-the dialect's `CINT` does: 2.7 is 2 in dialect 4 and 3 in dialect 5.
-`INPUT [;]["prompt"{;|,}] variables` has BASIC-80 5.0's forms in both
-dialects: a `;` after the prompt prints `? ` after it, a `,` prints
-nothing, and a `;` straight after `INPUT` leaves the cursor on the line
-after Enter. `LINE INPUT [;]["prompt"{;|,}] v$` has the same forms in
+is asked for again. `LINE INPUT [;]["prompt"{;|,}] v$` has the same forms in
 both dialects (BASIC-80 5.0, GW-BASIC), and prints no `? ` after
 either.
 
@@ -776,14 +580,6 @@ the same table of OS errors as every other command, with no
 exceptions: a directory that isn't there is "File not found", as the OS
 says not found for both.
 
-`LOAD` and `SAVE` operate on plain ASCII — the same byte stream `LIST` emits — so program files are interchangeable with anything that produces text:
-
-```basic
-SAVE "prog.bas"
-LOAD "prog.bas"
-```
-
-`SAVE` always overwrites; `LOAD` replaces the program in memory.
 `RUN "prog.bas"` loads the file and runs it, so one program can start
 another. `LOAD` and `RUN "file"` close every open file; with `,R`
 (`LOAD "prog.bas",R` or `RUN "prog.bas",R`) the program runs and the
@@ -875,10 +671,7 @@ continue" when nothing stopped since `RUN`). Their names are keywords, so
 
  - `AUTO [line][,[increment]]` numbers the lines as they are typed, from
    10 by 10 unless given (`AUTO ,20` starts at 10); `AUTO 100,` keeps
-   the last increment, 10 before any `AUTO`. Each
-   number is offered in the line editor, followed by a space, or by the
-   line itself when it exists, as TAB recalls it (GW-BASIC shows a `*`
-   there). The number can be edited; AUTO goes on from the line entered.
+   the last increment, 10 before any `AUTO`. The number can be edited; AUTO goes on from the line entered.
    `CTRL-C` ends it, and AUTO stops by itself past 65529.
  - `RENUM [new][,[old][,increment]]` renumbers the lines from `old` (the
    first line if not given) as `new` (10), `new`+`increment` (10), and so
@@ -894,9 +687,7 @@ continue" when nothing stopped since `RUN`). Their names are keywords, so
    is left alone. A number that names no line is left as it is, with
    `Undefined line n in m`. Renumbering that would change the order of the lines or
    go past 65529 is an Illegal function call, before anything changes.
-   Those line numbers are kept in the program as 2-byte numbers, as
-   GW-BASIC keeps them, so `RENUM` changes them where they are: no line
-   changes length and nothing moves. `LIST` and `SAVE` write them in
+   `LIST` and `SAVE` write them in
    plain decimal, so `GOTO 0010` lists as `GOTO 10`; a number with a
    fraction (`GOTO 10.5`) or past 65529 (`GOTO 70000`) is no line
    number: it stays as it was typed, and is a Syntax error when the
@@ -914,7 +705,6 @@ continue" when nothing stopped since `RUN`). Their names are keywords, so
    statement during the break does not stop it, and `FOR` and `GOSUB`
    survive any error. After an error in a program line, `CONT` runs the
    failed statement again (GW-BASIC).
- - `LIST n` lists line n alone, line 0 too.
  - `LIST` goes back to the prompt when it is done, as GW-BASIC and the
    6502 releases do: the rest of its line does not run, and from a
    program the program ends and `CONT` can't continue. In both dialects
@@ -922,8 +712,7 @@ continue" when nothing stopped since `RUN`). Their names are keywords, so
    it (`LIST ,"all.txt"`); a comma with nothing after it is "Missing
    operand".
 
-`DELETE` and `MERGE` clear the variables, as entering a line does.
-`RENUM` keeps them, and open files, `FOR` and `GOSUB`, the `READ` place
+`RENUM` keeps the variables, and open files, `FOR` and `GOSUB`, the `READ` place
 and `ON ERROR`, as GW-BASIC's does. After a typed `RENUM`, `CONT` goes
 on (GW-BASIC), though the line number it keeps for messages is the old
 one.
@@ -965,21 +754,11 @@ end of the file: reading stops there and anything after it is ignored.
  - `CTRL-C` interrupts a running program or `LIST`. A program it stops
    drops its keys as above, those typed after the `CTRL-C` too. At the
    prompt, `CTRL-C` gives a fresh line and keeps what is typed after it.
-   A long `LIST` stops
-   at `--MORE--` each screenful; any key goes on, `Q` or `CTRL-C` stops.
- - At the prompt, type a line number then press `TAB` to recall that line
-   into the editor for in-place editing.
- - Keywords and variable names may be entered in lower case; they are normalized for tokenization and listing.
- - Line numbers run from 0 to 65529, as in Altair BASIC 4.x and GW-BASIC.
-   A larger number is a Syntax error, after `GOTO`, `GOSUB`, `THEN` and
+ - A line number larger than 65529 is a Syntax error, after `GOTO`, `GOSUB`, `THEN` and
    the others that take one (see `RENUM`) too, when it runs (GW-BASIC
    3.23 reads `GOTO 70000` as `GOTO 7000`, a mistake).
- - One space after a line number is dropped and any more are kept, as
-   GW-BASIC does, so an indented listing lists back as it was typed.
- - `'` starts a remark at the end of a statement (`10 PRINT A 'TOTAL`), as `REM` does.
  - `GO TO` and `GO SUB` may be written with any number of spaces between
    the words (GW-BASIC 3.23 takes only one in `GO SUB`). Dialect 5 keeps
    them as `GOTO` and `GOSUB`, as GW-BASIC does.
- - `RND` is seeded with hardware entropy once, at start-up, so it produces a different sequence on each boot without needing a manual seed; nothing sets it back after that (not `RUN`, `CLEAR`, `NEW`, `LOAD` or a typed line). `RND(-n)` and `RANDOMIZE n` start a repeatable sequence.
  - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Typing `RESET` at the monitor prompt ends BASIC, with no message, and leaves you at the monitor: BASIC's working memory, `SAVE:basic.tmp`, is on `SAVE:`, which the OS mounts only when a program is launched, not on a reset. The program and its variables are gone; launch BASIC again to go on.
- - BASIC keeps a working file, `SAVE:basic.tmp`, open while it runs, 64 KB, hidden and system so that `FILES` and `KILL` pass it by. It is BASIC's working memory: the program, its variables, its arrays, its strings and the random files' record buffers are there, in 256-byte pages, and the pages in use are kept in the 6502's free RAM. So a program has nearly 64 KB (`FRE(0)` is 64764 at the start), whatever the size of the dialect. Without the file BASIC can't run: when it can't be made, or reading or writing it fails, BASIC prints why and exits.
+ - BASIC keeps a working file, `SAVE:basic.tmp`, open while it runs, 64 KB, hidden and system so that `FILES` and `KILL` pass it by. `FRE(0)` is 64764 at the start, whatever the size of the dialect. Without the file BASIC can't run: when it can't be made, or reading or writing it fails, BASIC prints why and exits.
