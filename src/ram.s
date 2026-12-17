@@ -547,8 +547,6 @@ PGSTATE         = $0800             ; page -> 0: its slot holds it as it
                                     ; is; else the slot is stale
 PG_FRESH        = $40               ; PGSTATE of a page never written (any
                                     ; value but 0 and PG_JUNK would do)
-PG_AHEAD        = 8                 ; the fewest frames that read ahead
-                                    ; (paging.s pg_in)
 PG_JUNK         = $FF               ; PGSTATE of a string page whose old
                                     ; bytes are not wanted (gc.s): brought
                                     ; in, it is not zeroed, and it is not

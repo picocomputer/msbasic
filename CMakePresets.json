@@ -48,15 +48,15 @@
             }
         },
         {
-            "name": "cc65/Frames4",
-            "displayName": "cc65/Frames4",
-            "description": "cc65, optimized, with the pager held to 4 frames (BASIC_CACHE_FRAMES): every case pages hard; run tests/basic.py with --slow",
+            "name": "cc65/Frames7",
+            "displayName": "cc65/Frames7",
+            "description": "cc65, optimized, with the pager held to 7 frames (BASIC_CACHE_FRAMES), the fewest the cases pass with: every case pages hard; run tests/basic.py with --slow",
             "inherits": "base",
-            "binaryDir": "${sourceDir}/build/cc65/frames4",
+            "binaryDir": "${sourceDir}/build/cc65/frames7",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release",
                 "CC65_TARGET_SYSTEM": "rp6502",
-                "BASIC_CACHE_FRAMES": "4"
+                "BASIC_CACHE_FRAMES": "7"
             }
         }
     ],
@@ -86,9 +86,9 @@
             ]
         },
         {
-            "name": "cc65/Frames4",
-            "displayName": "cc65/Frames4",
-            "configurePreset": "cc65/Frames4",
+            "name": "cc65/Frames7",
+            "displayName": "cc65/Frames7",
+            "configurePreset": "cc65/Frames7",
             "targets": [
                 "all"
             ]

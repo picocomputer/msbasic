@@ -136,7 +136,7 @@ pg_load:
 ; X is in the program's text or the arrays, and so is the page after it,
 ; which is not in RAM and whose slot holds it and follows X's, that page
 ; comes too, in the same read, into a frame the clock gives up; with
-; fewer than PG_AHEAD frames, or none to give up, X comes alone. Out: A
+; none to give up, X comes alone. Out: A
 ; = X's frame, X kept. Y changed.
 pg_in:
         cpx     TXTEND+1          ; the next page is the text's
@@ -147,11 +147,7 @@ pg_in:
         inc     a
         cmp     ARYEND
         bcs     @one
-@next:  lda     pg_hi             ; (C=0: the frames less 1)
-        sbc     pg_lo
-        cmp     #PG_AHEAD-1
-        bcc     @one
-        lda     PGSTATE+1,x
+@next:  lda     PGSTATE+1,x
         ora     PG2FR+1,x
         bne     @one
         lda     PGSLOT,x
@@ -167,13 +163,11 @@ pg_in:
         plx
         bcs     @one              ; none
         sta     PG2FR+1,x
+        sta     PGUSED+1,x        ; a second chance, as any page has
         tay
-        lda     #1                ; a second chance, as any page has
-        sta     PGUSED+1,x
-        inx
         txa
+        inc     a
         sta     FR2PG,y
-        dex
         ldy     #2
         bra     @read
 @one:   ldy     #1
