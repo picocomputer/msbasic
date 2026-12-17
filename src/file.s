@@ -79,7 +79,8 @@ f_rec4          = f_rec4_t-1
 f_bpos_t:       .res F_MAX
 f_bpos          = f_bpos_t-1
 f_lab           = f_bpos
-f_col_t:        .res F_MAX              ; PRINT # column
+f_col_t:        .res F_MAX              ; PRINT # column; while PRINT #
+                                        ;  runs, the terminal's (col_swap)
 f_col           = f_col_t-1
 f_la_t:         .res F_MAX              ; look-ahead: 0 none, 1 f_lab holds
 f_la            = f_la_t-1              ;  a byte, $FF end of file seen.
@@ -98,7 +99,6 @@ f_in:           .byte 0                 ; the file INPUT # reads: a subscript
 f_err:          .byte 0                 ; a close failed, not yet raised:
                                         ;  its BASIC error (close_raise)
 clr_keep:       .byte 0                 ; CLEARC keeps a close error (edit)
-tty_posx:       .byte 0                 ; terminal column during PRINT #
 ; Random files
 REC_BYTES       = 4                     ; a record number's bytes
 ; f_rnd, f_new_num, mw_want, rnd_put, rnd_eof, fld_used, lset_flag and
@@ -561,10 +561,7 @@ file_out_open:
         bne     :+
         lda     #RB_FD
 :       sta     out_fd
-        lda     POSX
-        sta     tty_posx
-        lda     f_col,x
-        sta     POSX
+        jsr     col_swap
         jmp     CHRGOT
 
 ; io_restore — output back to the terminal after PRINT # or WRITE #,
@@ -574,16 +571,20 @@ io_restore:
         jsr     fs_give                 ; directory closed, and its (or
                                         ; NAME's) frames given back
         ldx     CURDVC
-        bmi     @done
-        lda     POSX
-        sta     f_col,x
-        lda     tty_posx
-        sta     POSX
+        bmi     :+
         lda     #$FF
         sta     CURDVC
         lda     tty_fd
         sta     out_fd
-@done:  rts
+; col_swap — POSX and file X's column (f_col) change places: the file's
+; column is POSX while PRINT # runs, the terminal's kept in f_col. A and
+; Y changed.
+col_swap:
+        lda     POSX
+        ldy     f_col,x
+        sta     f_col,x
+        sty     POSX
+:       rts
 
 ; ------------------------------------------------------------
 ; WRITE [#n,] list — items separated by commas, strings in quotes,
@@ -2342,6 +2343,14 @@ o5_fs_rts:
 ; The frames (above): the current directory in B, the drive's folder in
 ; C, the listed path in A, over the spec.
 fs_header:
+        lda     tty_width               ; lines of at most 126 (fs_w), and
+        cmp     #126+1                  ; a name at most 7 less (fs_nm,
+        bcc     :+                      ; fs_entry): when that is less
+        lda     #126                    ; than 0 it is 249 up, more than
+:       sta     fs_w                    ; a line holds, so all of it
+        sec
+        sbc     #7
+        sta     fs_nm
         stz     fs_ylen
         lda     #1                      ; the current directory, to B
         jsr     o5_cwd_page
@@ -2387,13 +2396,8 @@ fs_header:
         lda     #0
         jsr     fs_page
 @print:                                 ; fs_c bytes (fs_cwd's) at INDEX, a
-        lda     tty_width               ; page's start; in lines of at most 126
-        cmp     #126+1
-        bcc     :+
-        lda     #126
-:       sta     fs_w
-        lda     INDEX+1                 ; fs_tmp: the place in them
-        sta     fs_tmp+1
+        lda     INDEX+1                 ; page's start, in lines of fs_w;
+        sta     fs_tmp+1                ; fs_tmp: the place in them
         stz     fs_tmp
 @line:  lda     fs_c
         sec
@@ -2539,23 +2543,13 @@ fs_entry:
 @sp:    lda     #' '
         sta     (STRNG1),y
         iny
-@name:  lda     tty_width               ; the name: at most the width less
-        sec                             ; 7, and 119; all of it when the
-        sbc     #7                      ; width is less than 7
-        ror     fs_neg                  ; bit 7 clear: less than 7
-        cmp     #119+1
-        bcc     :+
-        lda     #119
-:       sta     fs_nm
-        stz     fs_c
+@name:  stz     fs_c                    ; the name: at most fs_nm (fs_header)
 @copy:  lda     fs_c
         cmp     fs_nlen
         beq     @nl
-        bit     fs_neg
-        bpl     :+
         cmp     fs_nm
         bcs     @nl
-:       cpy     #127                    ; snprintf's 128 bytes, 0 last
+        cpy     #127                    ; snprintf's 128 bytes, 0 last
         beq     @cut                    ; (C=1 from the CPY: @cut's ROR)
         phy
         ldy     fs_c
@@ -2568,9 +2562,7 @@ fs_entry:
 @nl:    cpy     #127                    ; the "\n", if it fits
 @cut:   ror     fs_ok                   ; bit 7: it does not
         sty     fs_c
-        bit     fs_neg                  ; a name cut short ends in "..."
-        bpl     @out
-        lda     fs_nm
+        lda     fs_nm                   ; a name cut short ends in "..."
         cmp     fs_nlen
         bcs     @out
         adc     #4

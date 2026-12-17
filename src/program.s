@@ -159,8 +159,8 @@ lsav_none:
 ; THE LAST LINE THAT WENT IN
 ; FALL INTO WARM RESTART
 ; ----------------------------------------------------------------------------
-PRINT_ERROR_LINNUM:                     ; A: a message (msg_out)
-        jsr     msg_out
+PRINT_ERROR_LINNUM:                     ; A: a message (msg_nl)
+        jsr     msg_nl
 PRINT_LINNUM:
         jsr     INPRT
         jsr     ev_typed                ; (events.s)
@@ -183,9 +183,8 @@ RESTART:
         lda     auto_run                ; cold-boot auto-load suppresses
         bne     L2351                   ; the first "OK" so the program
                                         ; runs straight from the banner
-        jsr     CRDONZ
         lda     #QT_OK-msgs
-        jsr     msg_out
+        jsr     msg_nl
         stz     more_height             ; disarms LIST's --More-- pager AFTER
                                         ; QT_OK so its CR LFs are counted
                                         ; (rather than scrolling unwatched).
@@ -244,9 +243,8 @@ crunch_line:
         lda     cr_ovf
         beq     @rts
         phy
-        jsr     CRDONZ
         lda     #QT_OVERFLOW-msgs
-        jsr     msg_out
+        jsr     msg_nl
         lda     lsav_fd
         beq     :+
         lda     #QT_IN-msgs
@@ -2568,12 +2566,10 @@ token_name:
 ; a gap, or past its end) prints as "Unprintable error". Nothing on the
 ; output path uses INDEX.
 err_line:
-        phx
         jsr     CRDONZ
 .if DIALECT = 4
         jsr     OUTQUES
 .endif
-        plx
 err_words:
 @search:
         lda     #<ERROR_MESSAGES

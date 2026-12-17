@@ -88,10 +88,7 @@ print_fit:
         beq @byte
         pla
         sta col_esc
-        lda #CR                   ; past the width: a new line (not CRDO,
-        jsr OUTDO                 ; which would lose str_byte's string)
-        lda #LF
-        jsr OUTDO
+        jsr CRDO                  ; past the width: a new line
         bra @done
 @fit:   pla
         sta col_esc
@@ -103,30 +100,32 @@ print_advance:
         jmp print_dispatch
 
 ; Commas: zones of 14 columns, as Altair BASIC 4.x and GW-BASIC have
-; them. From the last comma column on, a comma starts a new line instead
-; (GW-BASIC's COMPRT; Altair's NLPPOS). A file has no width: zones only.
+; them. When the next zone would not fit whole, a comma starts a new
+; line instead (GW-BASIC's COMPRT, from W - (W MOD 14) - 14 on; Altair's
+; NLPPOS). A file has no width: zones only.
 print_comma:
-        jsr out_width
-        inc a
-        beq @mod                  ; no limit
         lda POSX
-        cmp pr_comma
-        bcc @mod
-        jsr CRDO
-        bra print_advance
-@mod:   lda POSX
 :       sec
         sbc #14
         bcs :-
         eor #$FF
         inc a                     ; A = 14 - (POSX mod 14), 1 to 14
         tax
-        bra o6_xspaces
+        jsr out_width             ; (X kept)
+        inc a
+        beq o6_xspaces            ; no limit
+        txa                       ; (C=1: out_width's CPY, the terminal)
+        adc #12                   ; the next zone's start, plus 13: at the
+        adc POSX                  ; width or past it (or past 255), it
+        bcs :+                    ; does not fit
+        cmp pr_width
+        bcc o6_xspaces
+:       jsr CRDO
+        bra print_advance
 
 ; ----------------------------------------------------------
 ; out_width — A = pr_width = the width of the output: the terminal's,
-; or 255 for a file (no limit). pr_comma = the last comma column,
-; W - (W MOD 14) - 14 (GW-BASIC's PTRWDC).
+; or 255 for a file (no limit). X kept; C=1 for the terminal.
 ; ----------------------------------------------------------
 out_width:
         lda #255
@@ -135,19 +134,9 @@ out_width:
         bne :+
         lda tty_width
 :       sta pr_width
-:       sec                       ; W MOD 14, less 14
-        sbc #14
-        bcs :-
-        adc #28                   ; (W MOD 14) + 14
-        eor #$FF
-        sec
-        adc pr_width
-        sta pr_comma
-        lda pr_width
         rts
 
-; tty_width and pr_width are in ram.s; pr_comma in INBUF (in_u,
-; ram.s).
+; tty_width and pr_width are in ram.s.
 
 .if DIALECT = 4
 ; TAB(n) and SPC(n), as Altair BASIC 4.x: n is 0 to 255, else FC; TAB
@@ -222,9 +211,7 @@ print_tab_or_spc:
         sbc POSX
         beq o6_xsdone                 ; there now
         bcs @n                    ; ahead: the difference
-        phx
         jsr CRDO                  ; passed: on the next line
-        plx
         txa
 @n:     tax
 @spaces:
@@ -243,18 +230,17 @@ L29DD:
 ; ----------------------------------------------------------
 ; CRDO — end-of-line for current output target. tty: needs CR+LF
 ; (the terminal expects raw bytes; LF alone advances the row but
-; doesn't reset the column). Files use LF only. INDEX, A, X and Y
-; changed, and str_byte's string (STROUT).
+; doesn't reset the column). Files use LF only. A changed; X, Y,
+; INDEX and str_byte's string kept.
 ; ----------------------------------------------------------
 CRDO:
         jsr o6_isterm
         bne :+
-        lda #msg_crlf-msgs        ; (message.s)
-        jsr msg_out
-        bra :++
+        lda #CR
+        jsr OUTDO
 :       lda #LF
         jsr OUTDO
-:       stz POSX
+        stz POSX
         rts
 
 ; ----------------------------------------------------------
@@ -266,6 +252,13 @@ CRDONZ:
         lda POSX
         bne CRDO
         rts
+
+; msg_nl — msg_out on a line of its own (CRDONZ first). Falls into
+; msg_out.
+msg_nl:
+        pha
+        jsr CRDONZ
+        pla
 
 ; ----------------------------------------------------------
 ; msg_out — STROUT for one of message.s's messages: A = its offset from

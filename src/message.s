@@ -98,9 +98,6 @@ dialect_rem:
 dialect_unable:
     .byte   "Unable to load dialect ", 0
 .endif
-; CRDO's new line on the terminal (print.s).
-msg_crlf:
-    .byte   CR, LF, 0
 ; This dialect's label, from its build: 4 or 5 (dialect.s
 ; also matches a label against it).
 dialect_self:

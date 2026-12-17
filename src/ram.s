@@ -446,10 +446,8 @@ ren_p3          = ren_p2+1
 ren_tm          = ren_p3+1          ; bit 7: in ON TIMER's statement
 ren_end         = ren_tm+1          ; (ren_nn and ren_mm beside AUTO's
                                     ; words: typed.s o4_words)
-; PRINT (print.s)
-pr_comma        = ren_end           ; the last comma column (out_width)
 ; OPEN, FIELD, NAME (file.s): OPEN's file number; match_word's letter
-f_new_num       = pr_comma+1
+f_new_num       = ren_end+1
 mw_want         = f_new_num+1
 ; FIELD, LSET, RSET, GET, PUT (file.s)
 f_rnd           = mw_want+1         ; the file of FIELD, GET or PUT
@@ -482,8 +480,7 @@ fs_olen         = fs_tenth+1        ; the current directory's length
 fs_ylen         = fs_olen+1         ; the named drive's folder's
 fs_w            = fs_ylen+1
 fs_ok           = fs_w+1
-fs_neg          = fs_ok+1
-fs_nm           = fs_neg+1          ; a name's most characters
+fs_nm           = fs_ok+1          ; a name's most characters
 fs_cnt          = fs_nm+1
 fs_star         = fs_cnt+1          ; fs_match's
 fs_starn        = fs_star+1

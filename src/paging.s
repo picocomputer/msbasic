@@ -78,9 +78,8 @@ pg_miss:
 ; pg_stuck — the clock found no frame: every one is pinned or lent. A
 ; bug, so BASIC says so and ends, as fatal_os does (header.s).
 pg_stuck:
-        jsr     CRDONZ
         lda     #pg_stuck_msg-msgs      ; (message.s)
-        jsr     msg_out
+        jsr     msg_nl
         jmp     fatal_end
 .if PAGER_TEST
 pg_scn_bad:                             ; (the test build: pg_miss)

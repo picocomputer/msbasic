@@ -290,6 +290,7 @@ con_read:
         bra @sdrain
 @sdone:                           ; the editor ended its line with CR LF
         ria_zxstack
+        stz POSX
         jsr row_dn
         sec
         rts

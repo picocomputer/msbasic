@@ -886,9 +886,8 @@ ren_cur0:
 ; ren_undef — print "Undefined line <ren_val> in <ren_lnum>" on a line of
 ; its own (GW-BASIC's SCCLIN: CRDONZ, LINM, LINPRT, INPRT).
 ren_undef:
-        jsr     CRDONZ
         lda     #ren_msg-msgs
-        jsr     msg_out
+        jsr     msg_nl
         lda     ren_val+1
         ldx     ren_val
         jsr     LINPRTNS

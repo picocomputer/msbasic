@@ -279,9 +279,8 @@ dialect_switch:
         jsr     SYS_LOAD                ; C=1: it can't be loaded
         bcc     @go
         pla                             ; the mode
-        jsr     CRDONZ
         lda     #dialect_unable-msgs
-        jsr     msg_out
+        jsr     msg_nl
         lda     dialect_label
         ldy     dialect_label+1
         jsr     STROUT

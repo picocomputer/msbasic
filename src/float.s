@@ -112,17 +112,14 @@ fp_words:
         pha
         lda     INDEX+1
         pha
-        lda     POSX            ; in PRINT #, the file's column
-        pha
         lda     out_fd
         pha
-        cmp     tty_fd
-        beq     :+
-        lda     tty_posx
-        sta     POSX
-        lda     tty_fd
-        sta     out_fd
-:       jsr     err_line
+        lda     tty_fd          ; in PRINT #, the terminal's output and
+        sta     out_fd          ; column for now
+        phx
+        jsr     fp_swap
+        plx
+        jsr     err_line
         lda     input_fin_sp
         bne     @nl
         ldx     #dfo_y-ts_c
@@ -138,18 +135,18 @@ fp_words:
         bpl     :-
 @nl:    jsr     CRDO
         pla
-        plx
         sta     out_fd
-        cmp     tty_fd
-        beq     :+              ; not redirected: CRDO set POSX
-        stx     POSX
-        stz     tty_posx        ; the terminal is at a new line
-:       pla
+        jsr     fp_swap         ; the file's column back, the terminal's
+        pla                     ; at a new line
         sta     INDEX+1
         pla
         sta     INDEX
 fp_done:
         rts
+fp_swap:
+        ldx     CURDVC          ; (file.s)
+        bmi     fp_done
+        jmp     col_swap
 
 fp_keep         = FOUTBUF+8     ; past a space, 5 digits and the 0
 .assert fp_keep+dfo_y-ts_c < FOUTBUF_END, error, "fp_words: FOUTBUF is too short"
