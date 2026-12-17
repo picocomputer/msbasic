@@ -153,8 +153,8 @@ LET_EQ:                         ; FOR: the variable found already
         bne     LETSTRING
         pla
 ; LET2 — FAC to the variable at FORPNT, of type A (VALTYP+1): an
-; integer by FRCINT (an integer, VT_INT, as it is), a single the nearest,
-; a double made one. FORPNT is a 64 KB address (PTRGET's):
+; integer by FRCINT (an integer, VT_INT, as it is), a single the nearest
+; (a whole number it can't hold exactly, Overflow), a double made one. FORPNT is a 64 KB address (PTRGET's):
 ; looked up first, as fp_map does, inline, into INDEX (X changed); the
 ; conversions make no lookup, and keep INDEX.
 LET2:
@@ -189,11 +189,33 @@ L2923:
         pla
         cmp     #VN_DBL
         beq     @dbl
-        jsr     FRCSNG
+        jsr     sng_fit
         jmp     o1_sto          ; (float.s)
 @dbl:   jsr     CDBLF
         ldy     #BYTES_DBL-1    ; (float.s dstore, at INDEX)
         jmp     o1_pack
+; sng_fit — FRCSNG for a single variable (LET, a single FN's parameter and
+; its answer, FOR): a whole double from 2^24 to 2^56 that a single can't
+; hold exactly is Overflow (GW-BASIC rounds it). X and Y changed.
+; sng_chk: C=1 when it would be. X and Y changed.
+sng_fit:
+        jsr     sng_chk
+        jcs     o3_iovf
+        jmp     FRCSNG
+sng_chk:
+        lda     VALTYP
+        cmp     #VT_DBL
+        bne     @fit
+        jsr     dbl_big         ; (eval.s)
+        bne     @fit
+        lda     FACM+3
+        ora     FACM+4
+        ora     FACM+5
+        ora     FACM+6
+        cmp     #1              ; C=1: bits a single hasn't
+        rts
+@fit:   clc
+        rts
 LETSTRING:
         pla
 

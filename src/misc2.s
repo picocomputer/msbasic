@@ -263,7 +263,7 @@ L31F3:
         lda     FAC+4
         pha
         bra     @pack
-@sng:   jsr     FRCSNG
+@sng:   jsr     sng_fit
         jsr     fn_pad
 @pack:                          ; single: packed, as in a variable
         lda     FAC+3
@@ -421,7 +421,7 @@ L31F3:
         bmi     @ires
         cpx     #VN_DBL
         jeq     CDBLF           ; a double function
-        jmp     FRCSNG          ; a single one
+        jmp     sng_fit         ; a single one (misc1.s)
 @ires:  jsr     FRCINT          ; an integer function: an integer, as
         jmp     o3_setint       ; GW-BASIC's
 @sres:  pla

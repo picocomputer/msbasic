@@ -429,6 +429,9 @@ pu_number:
         lda     pu_flags
         lsr     a
         bcs     @scale          ; E form
+        lda     no_pd           ; a big whole double shows all 17 digits
+        cmp     #17
+        beq     @scale
         jsr     fp_val          ; 10^16 or more: % and the number as
         ldx     #k_e16          ; PRINT has it ($PUF)
         jsr     fp_ldk

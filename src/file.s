@@ -244,6 +244,8 @@ open_go:
         sta     f_rechi,x
         lda     f_pos+2
         sta     f_recbk,x
+        lda     f_pos+3
+        sta     f_rec4,x
 @file:  lda     #0
 @kind:  sta     mw_want
         lda     f_new_mode
@@ -1168,8 +1170,8 @@ fn_false:
         tay
         jmp     GIVINT          ; an integer, as GW-BASIC's
 
-; LOC(n), as GW-BASIC's (GIO86.ASM 610-616): an integer, through MAKINT,
-; so the count's low 16 bits as a signed number (40000 is -25536).
+; LOC(n), as GW-BASIC's (GIO86.ASM 610-616), but the whole number, an
+; integer when it fits (GW-BASIC keeps 16 bits: 40000 is -25536).
 ;   A random file: the record last read or written, 0 before any GET or
 ; PUT (DSKLOC, GIODSK.ASM 104-110, gives FD.LOG; the open zeroes it,
 ; 263-268; DSKRND sets it to the record, 480-490).
@@ -1187,7 +1189,7 @@ fn_false:
 ;   Output and append: n/128 after n bytes written since the OPEN, as
 ; GW-BASIC 3.23 has it (1 at the 128th byte; an append counts from 0
 ; whatever the file's length). OPEN keeps where it began in f_reclo..
-; f_recbk; only the low 24 bits matter, as LOC keeps 16 bits of n/128.
+; f_rec4.
 ;   A device: 1 when a byte is waiting, else 0. (GW-BASIC's COM: gives
 ; the characters waiting, 255 at most: COMLOC, GIOCOM.ASM 596-608.)
 LOC_FN:
@@ -1218,6 +1220,8 @@ LOC_FN:
         inc     f_pos                   ; sector numbers count from 1
         bne     @int
         inc     f_pos+1
+        bne     @int
+        inc     f_pos+2
         bra     @int
 @out:   sec                             ; n = less where the OPEN began
         lda     f_pos
@@ -1229,26 +1233,41 @@ LOC_FN:
         lda     f_pos+2
         sbc     f_recbk,x
         sta     f_pos+2
+        lda     f_pos+3
+        sbc     f_rec4,x
+        sta     f_pos+3
         jsr     pos_blocks
-@int:   lda     f_pos+1         ; an integer, as GW-BASIC's
-        ldy     f_pos
-        bra     @giv
-@rec:   lda     f_rechi,x
-        ldy     f_reclo,x
+@int:   ldx     #3
+:       lda     f_pos,x
+        sta     fs_num,x
+        dex
+        bpl     :-
+        bra     float_pos
+@rec:   lda     f_reclo,x
+        sta     fs_num
+        lda     f_rechi,x
+        sta     fs_num+1
+        lda     f_recbk,x
+        sta     fs_num+2
+        lda     f_rec4,x
+        sta     fs_num+3
+        bra     float_pos
 @giv:   jmp     GIVINT
 @dev:   and     #$7F
         cmp     #FM_OUTPUT
-        beq     fn_false
+        beq     @to_fn_false
         jsr     in_peek
-        bcs     fn_false
+        bcc     @past_fn_false
+@to_fn_false:
+        jmp     fn_false
+@past_fn_false:
         lda     #0
         ldy     #1
         bra     @giv
 
-; LOF(n): the length of a file in bytes; 0 for a device. GW-BASIC gives
-; it as a double (DSKLOF, GIODSK.ASM 116-127, sets VALTYP 8); here it is
-; a single in every build,
-; so lengths past 2^24 round.
+; LOF(n): the length of a file in bytes, the whole number, an integer when
+; it fits; 0 for a device. (GW-BASIC gives a double: DSKLOF, GIODSK.ASM
+; 116-127, sets VALTYP 8.)
 LOF_FN:
         jsr     fn_file
         lda     f_mode,x
@@ -1266,9 +1285,11 @@ LOF_FN:
         bpl     :-
         jsr     o5_seek_save            ; back where it was
 
-; float_pos — FAC = fs_num's low 4 bytes, unsigned, a single.
+; float_pos — FAC = fs_num's low 4 bytes, unsigned, a whole number in the
+; smallest type that holds it (whole_int): LOC, LOF and TIMER.
 float_pos:
-        stz     VALTYP          ; (the file number may have been VT_INT)
+        lda     #VT_DBL
+        sta     VALTYP          ; (the file number may have been VT_INT)
         lda     fs_num+3
         sta     FAC+1
         lda     fs_num+2
@@ -1276,25 +1297,33 @@ float_pos:
         lda     fs_num+1
         sta     FAC+3
         lda     fs_num
-        sta     FAC+4           ; the guard byte
+        sta     FAC+4
+        stz     FAC+5
+        stz     FAC+6
+        stz     FAC+7
+        stz     FAC+8
         stz     FACSIGN
-        stz     fp_stk          ; all 32 bits are there: nothing below
+        stz     fp_stk
         lda     #$A0
         sta     FAC
-        jsr     fp_sng
+        jsr     fp_dbl
         jsr     fp_norm
-        jmp     fp_rnd          ; to the nearest single
+        jmp     whole_int       ; (eval.s)
 
-; pos_blocks — f_pos = f_pos / 128, its low 16 bits: all that LOC keeps.
+; pos_blocks — f_pos = f_pos / 128, its 32 bits.
 pos_blocks:
         lda     f_pos
         asl     a                       ; C = bit 7
-        lda     f_pos+1
-        rol     a
-        sta     f_pos
-        lda     f_pos+2
-        rol     a
-        sta     f_pos+1
+        rol     f_pos+1
+        rol     f_pos+2
+        rol     f_pos+3
+        ldx     #0
+:       lda     f_pos+1,x
+        sta     f_pos,x
+        inx
+        cpx     #3
+        bne     :-
+        stz     f_pos+3
         rts
 
 ; ------------------------------------------------------------

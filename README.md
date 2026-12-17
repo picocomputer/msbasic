@@ -293,6 +293,28 @@ an integer's -32768 to 32767, a single's -16777216 to 16777215, a double's
 stop with "Overflow" outside a double's, but `\` and
 `MOD` take any number.
 
+`+`, `-` and `*` of two whole numbers below 2^25 (integers, or singles
+that hold them exactly) whose answer is from 2^24 to 2^56 give that exact
+answer as a double, so `32767*32767` is 1073676289 and `HI*65536+LO` keeps
+every bit; any other answer is the nearest single, as before (GW-BASIC
+gives the single: 1.073676E+09). A whole-number answer of `\`, `MOD` and
+the logic operators, and `LOC`, `LOF` and `TIMER`, is in the smallest type
+that holds it exactly: an integer, a single up to 2^24, else a double.
+
+A single variable takes a whole number only when it holds it exactly: a
+whole number from 2^24 to 2^56 that it can't (`A=123456789`, `READ` of
+123456789, a single `DEF FN`'s parameter or answer, a `FOR` start) is
+"Overflow", and `INPUT` asks again (GW-BASIC rounds it). Fractions, numbers
+typed with `!` or an `E`, and `CSNG` round as before.
+`PRINT`, `STR$`, `WRITE` and `PRINT USING` show a whole number in its
+type's exact range with all its digits (a single's to 16777216, a
+double's to 72057594037927936): `16777215!` prints as 16777215, not
+1.677722E+07; any other number prints as GW-BASIC prints it.
+
+A single `FOR` variable whose `STEP` no longer changes it (past 2^24) is
+"Overflow" in the `NEXT`'s line, as an integer's past 32767, instead of a
+loop that never ends; `STEP 0` still loops.
+
 `\` and `MOD` by zero are like `/`: an error
 in dialect 4; in dialect 5, "Division by zero" and the largest number,
 as GW-BASIC's.
@@ -312,7 +334,7 @@ stops `0-(-32768)` with "Overflow"; here it is 32768 as well). `/` and
 worked out as singles, and with a double as doubles, the integer being
 exactly the same number; so `A#=32767*32767` is
 1073676288, the single nearest the product, and `A#=7%/3` is a single's
-2.333333253860474. `FRE`, `ERL` and `LOF` give singles (`VAL` a double). An integer `FOR` variable counts in integers:
+2.333333253860474. `FRE` and `ERL` give singles, `LOC` and `LOF` whole numbers (`VAL` a double). An integer `FOR` variable counts in integers:
 its limit and step are made integers at `FOR` (see Numbers to integers),
 and a step that would take it past 32767 or -32768 is "Overflow" in the
 `NEXT`'s line, the variable keeping its value.
@@ -465,12 +487,11 @@ tenths or seconds since the program was started by `RUN`, `RUN n` or
 `RUN "file"` (`CLEAR`, `NEW`, `LOAD` and typed lines leave the clocks
 alone; before the first `RUN` in a dialect they count from the 6502's
 start). Any other `X` is "Illegal function call". Both dialects have
-`TIMER`, in every build, and it is always a single holding a whole
-number, so timing code runs the same everywhere. Each clock counts to
-2147483647 (2^31-1) and then from 0 again (`TIMER(.001)` after about
-24.8 days), and `TIMER(X)` is right across that; past 16777216 a single
-cannot hold every whole number, so the value rounds (`TIMER(.001)` after
-about 4.6 hours). In dialect 4 `TIMER` is a keyword even inside a name,
+`TIMER`, in every build. It is a whole number in the smallest type that
+holds it (an integer, a single, past 2^24 a double), so timing code runs
+the same everywhere. Each clock counts to 2147483647 (2^31-1) and then
+from 0 again (`TIMER(.001)` after about 24.8 days), and `TIMER(X)` is right
+across that, exactly. In dialect 4 `TIMER` is a keyword even inside a name,
 as every keyword is: `ATIMER=5` is a Syntax error; in dialect 5 `ATIMER`
 is a name.
 
@@ -704,14 +725,15 @@ and `CONT` asks again; the keys read before it are lost, as in
 GW-BASIC. As in GW-BASIC, INPUT$ is the `INPUT` keyword and a `$`.
 `EOF` on a device is
 true when nothing is waiting, and `EOF(0)` is 0. `LOC` works as in
-GW-BASIC: an integer (past 32767 it wraps to negative numbers) counting
-128-byte blocks since the open. Opening for input reads the first
+GW-BASIC, counting 128-byte blocks since the open, but it is the whole
+number, an integer when it fits (GW-BASIC's wraps past 32767 to negative
+numbers). Opening for input reads the first
 block, so `LOC` is 1 at once, even for an empty file, and a block is
 read when BASIC first looks at a byte in it (`EOF` looks at the next
 byte). For output and append `LOC` is the bytes written since the open
 divided by 128 (1 at the 128th byte), whatever the file's length was.
-`LOF` is the length in bytes, a single in every build (a double in
-GW-BASIC), so a length past 16,777,216 is rounded.
+`LOF` is the length in bytes, a whole number of any size: an integer when
+it fits, else a double (always a double in GW-BASIC).
 On a device `LOC` is 1 when a byte is waiting and `LOF` is 0. A read
 from a device waits for data, and Ctrl-C there is a Break.
 A write the OS takes nothing of, to a file or a device, is tried
@@ -753,7 +775,7 @@ past the end of the file reads zeros where there is nothing; `PUT` past
 the end fills the gap with zeros. `EOF` is true when the last `GET`
 read a record that is not wholly inside the file, a part of a record at
 the end too; a `PUT` leaves it as it was. `LOC` is the record last read or written (0
-before any), as an integer, so record 40000 gives -25536; it moves
+before any), a whole number (GW-BASIC's wraps: record 40000 gives -25536); it moves
 even when the `GET` or `PUT` then fails, as in GW-BASIC. A `LET` or `INPUT` into a fielded
 variable moves it out of the buffer, and closing the file empties the
 variables fielded into it. `MKI$` and `CVI` use two bytes, low byte

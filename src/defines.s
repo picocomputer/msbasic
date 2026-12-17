@@ -85,8 +85,8 @@ FM_INT              := $40  ; for an integer variable: a single
 FM_DBL              := $10  ; a number with no "!" is a double (VAL, and
                             ; a double variable's READ and INPUT), as
                             ; GW-BASIC's FIN reads them
-FM_SNG              := $08  ; for a single variable: a single, whatever
-                            ; was typed
+FM_SNG              := $08  ; for a single variable: a single, but a
+                            ; whole double stays one (LET2 checks it)
 
 ; CR/LF are universal ASCII
 CR                  := 13

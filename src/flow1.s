@@ -506,7 +506,7 @@ o6_sub: .byte   "SUB"         ; (the dialect 5 cruncher's too: program.s)
 for_int:
         bit     for_typ
         bmi     :+
-        jmp     FRCSNG          ; a single variable: the nearest single
+        jmp     sng_fit         ; a single variable (misc1.s)
 :
         jsr     FRCINT
         lda     FAC_LAST-1

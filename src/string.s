@@ -266,7 +266,8 @@ OCT_FN:
         ply
         jsr     fout_16
         bra     @str
-@wide:  jsr     CDBLF           ; (whole_int leaves fp.s's size a double's)
+@wide:  jsr     CDBLF
+        jsr     fp_dbl
         jsr     wide_fix
         lda     FACM+4          ; -2^31 or more: the upper 32 bits go
         bpl     :+

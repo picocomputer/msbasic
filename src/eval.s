@@ -101,7 +101,7 @@ NEXT3:
         ldy     #$01
         lda     FAC_LAST
         sta     (FORPNT),y
-        bra     o3_icmp
+        jmp     o3_icmp
 @step:
 .endif
         bit     for_typ
@@ -117,7 +117,15 @@ NEXT3:
         sta     FACSIGN
         lda     FORPNT          ; the variable, a packed number
         ldy     FORPNT+1
+.if DIALECT = 5
+        ldx     #2              ; no overflow message: next_moved stops it
+        stx     ovf_mode
         jsr     FADD
+        stz     ovf_mode
+.else
+        jsr     FADD
+.endif
+        jsr     next_moved
 @set:   jsr     SETFOR
         tsx
         txa
@@ -199,6 +207,33 @@ icmp_t: bvs     @v
 @v:     bmi     @gt             ; overflowed: the sign is the other way
 @lt:    lda     #$FF
         rts
+; next_moved — NEXT's new value (FAC) against the variable's: a step too
+; small to change it, past 2^24, is Overflow, as an integer's past 32767,
+; the variable keeping its value; so is an add that overflowed (dialect 5
+; prints no message for it first). A step of 0 stays a loop that never
+; ends.
+next_moved:
+        lda     FAC             ; the add overflowed to the largest single
+        and     FACM
+        and     FACM+1
+        and     FACM+2
+        inc     a
+        beq     o3_iovf
+        tsx                     ; a step 2^24 times smaller, or less:
+        lda     FAC             ; it may not change it
+        sec
+        sbc     STACK+FR_STEP+2,x ; (the step's exponent, packed)
+        cmp     #24
+        bcc     nm_rts
+        lda     FORPNT
+        ldy     FORPNT+1
+        jsr     FCOMP
+        tax
+        bne     nm_rts
+        tsx
+        lda     STACK+FR_STEP+2,x ; (the return address is on top)
+        bne     o3_iovf
+nm_rts: rts
 o3_iovf:                        ; Overflow (also array.s, float.s, string.s)
         ldx     #ERR_OVERFLOW
         jmp     ERROR
@@ -1181,9 +1216,9 @@ wide_num:                       ; FACM's 64 bits back to a number
         ; on into whole_int
 
 ; whole_int — the number in FAC made whole, the dialect's way (dialect 4
-; down, dialect 5 to the nearest, a half away from 0): an integer (VT_INT)
-; when it fits, else a number of the size it was. A = VALTYP. ARG is kept;
-; fp_t0 and fp_t1 are used.
+; down, dialect 5 to the nearest, a half away from 0), in the smallest type
+; that holds it exactly: an integer, a single up to 2^24, else a double.
+; A = VALTYP. ARG is kept; fp_t0 and fp_t1 are used.
 whole_int:
         lda     VALTYP
         cmp     #VT_INT
@@ -1220,7 +1255,20 @@ whole_int:
         jsr     fp_dbl
         ldx     #fp_t1-fp_t0
         jsr     fp_ldargx
-        lda     VALTYP
+        bit     VALTYP          ; a double up to 2^24: a single
+        bvc     :++
+        lda     FAC
+        cmp     #$99
+        bcc     :+
+        bne     :++             ; 2^24 itself too
+        lda     FACM
+        eor     #$80
+        ora     FACM+1
+        ora     FACM+2
+        ora     FACM+3
+        bne     :++             ; (a double's whole: its low bytes are 0)
+:       jsr     FRCSNG          ; (exact: 24 bits)
+:       lda     VALTYP
 @rts:   rts
 
 ; both_dbl — the operands as doubles, fp.s's size set for them.
@@ -1425,7 +1473,11 @@ neg_rts:
 ; case; here it is 32768, as 0+32768 and -1*-32768 are there). / and ^
 ; always work on floats (GW-BASIC's INTDIV and EXPSTK): 7/2 is 3.5. A
 ; double on either side makes both doubles, else an integer
-; side is made a single.
+; side is made a single. + - and * of singles that may reach 2^24 are
+; worked out as doubles (exactly: 48 bits at most, or a sum whose small
+; side's bits past the double's could make no tie at the single's), and
+; the answer is that double when it is a whole number from 2^24 to 2^56,
+; else the nearest single, as before (GW-BASIC: always the single).
 ; ----------------------------------------------------------------------------
 op_add:
         jsr     int_both
@@ -1437,8 +1489,8 @@ op_add:
         lda     ARG_LAST-1
         adc     FAC_LAST-1
         bvc     op_int
-@flt:   jsr     op_flt
-        jmp     FADDT
+@flt:   ldx     #0
+        bra     op_wide
 op_sub:
         jsr     int_both
         bcs     @flt
@@ -1449,16 +1501,124 @@ op_sub:
         lda     ARG_LAST-1
         sbc     FAC_LAST-1
         bvc     op_int
-@flt:   jsr     op_flt
-        jmp     FSUBT
+@flt:   ldx     #1
+        bra     op_wide
 op_int: jmp     GIVINT
 op_mul:
         jsr     int_both
         bcs     @flt
         jsr     imul
         bcc     op_int
-@flt:   jsr     op_flt
+@flt:   ldx     #2
+        ; on into op_wide
+
+; op_wide — + (X 0), - (1) or * (2) of floats; singles that may make 2^24 or
+; more (each side's exponent, or for * their sum) as doubles, kept a double
+; when the answer is a big whole number (see above).
+op_wide:
+        phx
+        jsr     op_flt
+        plx
+        bit     VALTYP
+        bvs     op_do           ; doubles: as they are
+        lda     ARG
+        cpx     #2
+        bne     @sum
+        clc                     ; *: 2^(ARG+FAC-256) or more
+        adc     FAC
+        bcc     op_do
+        cmp     #$19
+        bcc     op_do
+        bra     @whole
+@sum:   cmp     FAC             ; + -: 2^23 or more on a side
+        bcs     :+
+        lda     FAC
+:       cmp     #$98
+        bcc     op_do
+@whole: phx                     ; both sides whole numbers a single holds
+        ldx     #0              ; exactly, 2^25 at most?
+        jsr     sng_whole
+        bne     :+
+        ldx     #ARG-FAC
+        jsr     sng_whole
+:       plx
+        tay                     ; (A: 0 for both whole; PLX set Z by X)
+        bne     op_do
+.if DIALECT = 5
+        lda     ovf_mode        ; one overflow message at most: the double's
+        pha                     ; (made a single, it would overflow again)
+        bne     :+
+        inc     ovf_mode
+:       jsr     @dbl
+        pla
+        sta     ovf_mode
+        rts
+.endif
+@dbl:   phx
+        jsr     CDBLF
+        jsr     op_flt
+        plx
+        jsr     op_do
+        jsr     dbl_big         ; 2^24 to 2^56, and whole: a double
+        beq     op_ret
+        jmp     FRCSNG
+op_do:  dex
+        bmi     @add
+        beq     @sub
         jmp     FMULTT
+@sub:   jmp     FSUBT
+@add:   jmp     FADDT
+
+; sng_whole — Z=1 when the single at FAC+X (X 0, or ARG-FAC) is 0 or a whole
+; number up to 2^25. Y changed.
+sng_whole:
+        lda     FAC,x
+        beq     op_ret          ; (Z=1)
+        cmp     #$9A
+        bcs     op_nz
+        eor     #$FF            ; the bits after the point: $98-e, none
+        sec                     ; from 2^23 up
+        adc     #$98
+        bmi     op_z
+        cmp     #24
+        bcs     op_nz           ; under 1
+        inx                     ; the mantissa's last byte
+        inx
+        bra     frac_zero
+
+; dbl_big — Z=1 when FAC, a double, is a whole number from 2^24 to 2^56.
+; X and Y changed.
+dbl_big:
+        lda     FAC
+        cmp     #$99
+        bcc     op_nz
+        cmp     #$B9
+        bcs     op_nz
+        eor     #$FF            ; the bits after the point: $B8-e, 0 to 31
+        sec
+        adc     #$B8
+        bmi     op_z            ; (2^56)
+        ldx     #6
+; frac_zero — Z=1 when the A lowest bits of the mantissa that ends at
+; FACM+X are 0. Y changed.
+frac_zero:
+        cmp     #8
+        bcc     @part
+        ldy     FACM,x
+        bne     op_ret
+        sbc     #8              ; (C=1)
+        dex
+        bra     frac_zero
+@part:  tay
+        lda     FACM,x
+:       dey
+        bmi     op_z
+        lsr     a
+        bcc     :-
+op_nz:  lda     #1              ; Z=0
+        rts
+op_z:   lda     #0              ; Z=1
+op_ret: rts
 op_div:
         jsr     op_flt
         jmp     FDIVT

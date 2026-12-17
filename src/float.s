@@ -580,13 +580,20 @@ FIN7:
 @eat:   jsr     NUMGET
 fin_done:                       ; (fin_amp comes here)
         ldx     #0              ; fin_dbl: VT_DBL to make a double; for
-        lda     #FM_INT|FM_SNG  ; an integer or single variable a single
-        bit     fin_mode        ; whatever was typed
+        lda     #FM_INT         ; an integer variable a single whatever
+        bit     fin_mode        ; was typed
         bne     @prec
         ldx     #VT_DBL
         lda     fin_type
         cmp     #VT_DBL
+        bne     @nod
+        lda     #FM_SNG         ; a double for a single variable: a whole
+        bit     fin_mode        ; one stays a double, which LET2 (misc1.s
+        beq     @prec           ; sng_fit) takes only when it fits
+        lda     INDX
         beq     @prec
+        bra     @sng
+@nod:
         bit     fin_dbl
         bmi     @sng            ; a "!"
         lda     #FM_DBL
@@ -931,7 +938,7 @@ fin_amp:
         pla
         tsb     FACM+BYTES_VAL-1
         lda     FACM            ; over 56 bits
-        bne     @ovf
+        bne     fin_ovf
         cpy     #4
         beq     @hex
         bra     @oct
@@ -951,7 +958,7 @@ fin_amp:
         sty     INDEX
         jmp     GIVAYF
 @wide:  lda     crunch_sp       ; the cruncher keeps it as typed
-        bne     @ovf
+        bne     fin_ovf
         stz     fin_e           ; (no exponent)
         ldx     #BYTES_VAL-4    ; over 24 bits: a double
 :       ora     FACM,x
@@ -962,14 +969,14 @@ fin_amp:
         lda     #VT_DBL
         sta     fin_type
 :       jmp     fin_done
-@ovf:
-        lda     input_fin_sp    ; INPUT: Overflow, ?Redo from start,
-        jne     inp_overflow    ; never trapped (GW-BASIC 3.23)
-        jmp     o3_iovf         ; eval.s: Overflow
 @bad:
         lda     input_fin_sp    ; INPUT: ?Redo from start (CONERR)
         jne     inp_unwind
         jmp     SYNERR
+fin_ovf:
+        lda     input_fin_sp    ; INPUT: Overflow, ?Redo from start,
+        jne     inp_overflow    ; never trapped (GW-BASIC 3.23)
+        jmp     o3_iovf         ; eval.s: Overflow
 
 ; ----------------------------------------------------------------------------
 ; PRINT "IN <LINE #>", nothing in a typed line
