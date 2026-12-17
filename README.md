@@ -602,40 +602,9 @@ does (see Printing), with 16 digits and a `D` in place of `E` (`1#/3` is
 in its E form. A `FOR` variable can't be a double ("Type mismatch", as in
 GW-BASIC 3.23); a double limit or step is made a single.
 
-## Printing
+## FRE and INPUT
 
-`PRINT` follows the release in each dialect. A number is printed with a
-space after it (a sign or space before it), also when a comma follows.
-Both dialects print numbers the same way, as GW-BASIC lays them out: a
-single with 7 digits (a double with 16), the next digit rounding the
-last, half up (`1/3` is .3333333 and `1/7` is .1428571, where GW-BASIC
-3.23 prints .3333334 and .1428572). The number is multiplied or divided
-by a power of ten to a whole number, and its digits taken from that; a
-whole number up to 65535 is printed from its bits. It is a plain decimal when the point
-comes after at most 7 digits (`1234567`, then `1.234568E+07`), or before
-them with at most 7 places after it in all (`.0000001` and `.0000123`,
-then `1E-08` and `1.234567E-04`); else E form. `STR$` gives the same
-text. Commas move to zones 14 columns wide; past the last zone that fits
-the line, a comma starts a new line.
-
-`PRINT` wraps between items, never inside one, in both dialects, as
-GW-BASIC does. Before it prints a string, or a number with the space
-after it, that will not fit on the rest of the line, it starts a new
-line, unless the line is still empty. Nothing is split: a string longer
-than the line is printed whole and the terminal wraps it. The spaces of
-`TAB` and `SPC` run on to the next line as the terminal wraps them, as
-GW-BASIC's do. When a line is filled exactly to the width, the column
-goes back to the start (`POS` is 1 in dialect 5, 0 in dialect 4), as the
-terminal goes on to the next line at the next character. The width is
-the terminal's, read when BASIC starts (80, or 40 in the 320-wide
-modes). `PRINT #` and `WRITE #` to a file never wrap: a file has no
-width.
-
-Dialect 4's `TAB` counts from 0 and does nothing once the line is past
-it, and `POS` counts from 0; dialect 5's `TAB` and `POS` count from 1 as
-GW-BASIC's do, a `TAB` to a column already passed goes there on the next
-line, and `TAB` and `SPC` take their argument modulo the width. `FRE` is
-never negative. A string's bytes are free the moment it is replaced, so
+`FRE` is never negative. A string's bytes are free the moment it is replaced, so
 there is no garbage: `FRE(0)` counts them at once. Strings are kept in
 256-byte pages, each string with 2 bytes more of its own, and a string
 never crosses a page, so `FRE(0)` counts the free bytes in every page: a
@@ -643,32 +612,6 @@ long string may not fit in a page's few free bytes, and then takes a new
 page. `FRE` of a string first merges the partly filled pages and gives
 the pages that empty back for arrays and variables; `FRE(0)` does not. A
 string is 254 characters at most.
-
-`PRINT USING f$;list` (and `PRINT #n, USING`) has the Altair 4.x
-fields in both dialects: `!` and `\ \` for strings; `#`, `.`, a leading
-`+` or a trailing `+` or `-`, `**`, `$$`, `**$`, `,` and `^^^^` for
-numbers; `%` before a number too wide for its field; and BASIC-80 5.0's
-`&` (the whole string) and `_` (the next character as it is). A field shows at most
-the digits `PRINT` shows, 7 for a single and 16 for a double, rounded
-once where the field ends (or at the 7th or 16th digit), from the
-digits `PRINT` works out; places past them are 0. Numbers are laid
-out as GW-BASIC 3.23 lays them out: where the digits fill a `^^^^`
-field (or a `$` field) up to 7 digits, a leading `+` or `$` with no
-place left is not printed (`PRINT USING "+.#######^^^^";5` prints
-`0.5000000E+01`, `"+$$#.##";12345.` prints `%$12345.00`). A minus sign is never dropped, where GW-BASIC drops it: the
-number keeps it and, too wide, gets the `%` (`".######^^^^";-5` prints
-`%-.500000E+01`, `"$$#.##";-12345` prints `%-$12345.00`, and
-`"#";-1E16` prints `%-1E+16`). A number that does not fit gets the `%`.
-
-The column that `POS`, `TAB` and the commas count follows the terminal:
-it goes back to 0 at a carriage return, on to the next multiple of 8 at a
-tab, `CHR$(9)`, and back one at a backspace, `CHR$(8)`, but not past 0;
-the control codes the terminal shows take a column, the others and `DEL`
-none; and an escape sequence takes none, whatever its kind (CSI, OSC,
-DCS and the other strings, the character sets, VT52's `ESC Y`), across
-`PRINT` items too. The check for whether an item fits counts the same
-way. A sequence that moves the cursor, a double-width line, or tab stops
-set by the program are not followed.
 
 `INPUT` and `LINE INPUT` work typed at the prompt as well as in a
 program. Keyboard `INPUT` reads a reply as GW-BASIC does, in both
