@@ -27,6 +27,24 @@ basic [-d<label>] [<filename>]
 The ROM holds the two dialects of BASIC, 4 and 5, as named assets,
 `dialect-<label>`.
 
+## License
+
+MIT: see [LICENSE](LICENSE). BASIC started from Microsoft's
+[6502 BASIC](https://github.com/microsoft/BASIC-M6502) and learned the rest
+from [GW-BASIC](https://github.com/microsoft/GW-BASIC), both released by
+Microsoft under the MIT license; the rest is Rumbledethumps', under the same
+license.
+
+Thanks to mist64 for [msbasic](https://github.com/mist64/msbasic), the
+conversion of Microsoft's 6502 BASIC to cc65 that this BASIC started from.
+
+## Not yet moved
+
+Everything below this line is moving to the
+[documentation](https://picocomputer.github.io/basic.html). Each part is
+deleted here once the documentation covers it. This section must be gone
+before the branch is merged.
+
 ## Dialects
 
 - `NEW DIALECT <label>`, typed at the prompt, clears the program and
@@ -1036,14 +1054,3 @@ end of the file: reading stops there and anything after it is ignored.
  - `RND` is seeded with hardware entropy once, at start-up, so it produces a different sequence on each boot without needing a manual seed; nothing sets it back after that (not `RUN`, `CLEAR`, `NEW`, `LOAD` or a typed line). `RND(-n)` and `RANDOMIZE n` start a repeatable sequence.
  - `CTRL-ALT-DEL` (or `BREAK`) drops to the RP6502 monitor — useful for listing/changing directories or managing files. Typing `RESET` at the monitor prompt ends BASIC, with no message, and leaves you at the monitor: BASIC's working memory, `SAVE:basic.tmp`, is on `SAVE:`, which the OS mounts only when a program is launched, not on a reset. The program and its variables are gone; launch BASIC again to go on.
  - BASIC keeps a working file, `SAVE:basic.tmp`, open while it runs, 64 KB, hidden and system so that `FILES` and `KILL` pass it by. It is BASIC's working memory: the program, its variables, its arrays, its strings and the random files' record buffers are there, in 256-byte pages, and the pages in use are kept in the 6502's free RAM. So a program has nearly 64 KB (`FRE(0)` is 64764 at the start), whatever the size of the dialect. Without the file BASIC can't run: when it can't be made, or reading or writing it fails, BASIC prints why and exits.
-
-## License
-
-MIT: see [LICENSE](LICENSE). BASIC started from Microsoft's
-[6502 BASIC](https://github.com/microsoft/BASIC-M6502) and learned the rest
-from [GW-BASIC](https://github.com/microsoft/GW-BASIC), both released by
-Microsoft under the MIT license; the rest is Rumbledethumps', under the same
-license.
-
-Thanks to mist64 for [msbasic](https://github.com/mist64/msbasic), the
-conversion of Microsoft's 6502 BASIC to cc65 that this BASIC started from.
