@@ -1,7 +1,7 @@
 10 REM PGT 10 ends a sandbox: its lent frames come back, its pins go,
 20 REM and the clock has its own frames again. The pages in its frames
 30 REM stay there, and every page reads back as it was left.
-40 R={{pgt_res}}:L=PEEK({{pg_lo}}):H=PEEK({{pg_hi}})
+40 DEF SEG=0:R={{pgt_res}}:L=PEEK({{pg_lo}}):H=PEEK({{pg_hi}})
 60 PGT 0,64,67:PGT 5:B=PEEK(R):PGT 4,1,66
 70 FOR P=200 TO 209:PGT 2,P:POKE PEEK(R)*256,P:NEXT
 80 PGT 10

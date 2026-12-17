@@ -6,7 +6,7 @@
 60 REM GOSUB 910: the strings' pages (sp_lo up) leave theirs, so FILES,
 70 REM KILL and NAME look their names up while they hold borrowed
 80 REM frames: FILES takes all 3, so a frame not given back stops BASIC.
-90 R={{sp_lo}}:B={{f_bufhi_t}}:PGT 0,64,66:ON ERROR GOTO 700
+90 DEF SEG=0:R={{sp_lo}}:B={{f_bufhi_t}}:PGT 0,64,66:ON ERROR GOTO 700
 100 CHDIR "SAVE:/":OPEN "REC.DAT" FOR RANDOM AS 1 LEN=40:FIELD 1,10 AS A$,30 AS B$:P=PEEK(B)
 110 GOSUB 900:LSET A$="ALPHA":GOSUB 900:RSET B$="BETA":GOSUB 900:PUT 1,1
 120 GOSUB 900:LSET A$="GAMMA":GOSUB 900:LSET B$=MKI$(4321):GOSUB 900:PUT 1

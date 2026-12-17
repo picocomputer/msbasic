@@ -2,7 +2,7 @@
 20 REM stays where it is, its page is kept, and none is given up; no
 30 REM string is lost. Then, without PGT 18, the pages empty. (One string
 35 REM in nine is kept: about one a page, so no page empties as they die.)
-40 R={{pgt_res}}:DIM S$(300):FOR I=0 TO 300:S$(I)=STRING$(25,65+I MOD 26):NEXT
+40 DEF SEG=0:R={{pgt_res}}:DIM S$(300):FOR I=0 TO 300:S$(I)=STRING$(25,65+I MOD 26):NEXT
 50 FOR I=0 TO 300:IF I MOD 9 THEN S$(I)=""
 60 NEXT:PGT 18,128:P=PEEK({{sp_lo}}):X=FRE(""):PGT 19:PRINT "CHECK";PEEK(R);"SAME LO";PEEK({{sp_lo}})=P
 70 GOSUB 900:X=FRE(""):PGT 19:PRINT "CHECK";PEEK(R);"SAME LO";PEEK({{sp_lo}})=P

@@ -329,11 +329,12 @@ and unary minus of a string are "Type mismatch" in both dialects
 (GW-BASIC 3.23 passes the string through: `-"A"+"B"` is `"AB"` there).
 
 `PEEK(I)`, `POKE I,J`, `WAIT I,J[,K]`, `BLOAD` and `BSAVE` (see File
-I/O) reach the memory `DEF SEG` selects. `DEF SEG` and `DEF SEG=0` select the 6502's memory, the RIA's
-registers too; `DEF SEG="X"` selects XRAM, all of its 64 KB (0 to
-65535). Any other number or string is "Illegal function call". `RUN`,
-`CLEAR`, `NEW`, `LOAD`, `CHAIN`, a program edit and a dialect switch
-select the 6502's memory again. XRAM is reached through the RIA's
+I/O) reach the memory `DEF SEG` selects. `DEF SEG` selects XRAM, all
+of its 64 KB (0 to 65535), and is how BASIC and every program start;
+`DEF SEG=0` selects the 6502's memory, the RIA's registers too. Any
+other number is "Illegal function call", and a string "Type mismatch".
+`RUN`, `CLEAR`, `NEW`, `LOAD`, `CHAIN`, a program edit and a dialect
+switch select XRAM again. XRAM is reached through the RIA's
 portal 0, which BASIC points at each byte it reads or writes, so a
 program that uses portal 0 itself finds `ADDR0` moved. The program, its
 variables and its strings are not in the 6502's memory: they are in
@@ -610,7 +611,7 @@ BLOAD file$, address, length : length bytes of the file to address on
 
 The file is a plain copy of the bytes, with no header, so any program
 can make or read one. The memory is the one `DEF SEG` selects (see
-`PEEK`): the 6502's, or XRAM with `DEF SEG="X"`; each byte is read and
+`PEEK`): XRAM, or the 6502's with `DEF SEG=0`; each byte is read and
 written as `PEEK` and `POKE` reach it, so a program may save and load
 anywhere, the RIA's registers and BASIC's own memory too (and spoil
 them). Both numbers are needed: leaving one out is the error a missing

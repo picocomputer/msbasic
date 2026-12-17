@@ -6,7 +6,7 @@
 50 REM sandbox of 2 none runs (the pages merged first, so none is empty):
 52 REM Out of string space, and nothing is lost
 55 REM (checked once the sandbox ends: 2 frames are too few to compare).
-60 R={{pgt_res}}:ON ERROR GOTO 800:DIM S$(200),Z%(10)
+60 DEF SEG=0:R={{pgt_res}}:ON ERROR GOTO 800:DIM S$(200),Z%(10)
 70 FOR I=0 TO 200:S$(I)=STRING$(100,65+I MOD 26):NEXT:V=12.5
 80 FOR I=0 TO 200:S$(I)=LEFT$(S$(I),5):NEXT:PGT 0,64,66
 90 DIM Y%(8000):PRINT "DIM FITS";V

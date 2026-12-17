@@ -1,6 +1,6 @@
 10 REM A page given up (pg_free) loses its frame unwritten and is fresh
 20 REM again: zeros, with no read.
-30 R={{pgt_res}}:S={{pgt_seeks}}
+30 DEF SEG=0:R={{pgt_res}}:S={{pgt_seeks}}
 40 PGT 0,64,67
 50 PGT 2,200:F=PEEK(R):POKE F*256,123
 60 W=PEEK(S+2):PGT 9,200:PRINT "WRITES";PEEK(S+2)-W

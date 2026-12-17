@@ -1,5 +1,5 @@
 REM A NEGATIVE ADDRESS IS 65536 MORE; ONLY BYTES THIS CASE POKES ARE READ (TIMER_BASE: NO RUN HERE)
-POKE {{timer_base+1}}-65536,58:POKE {{timer_base+2}}-65536,147:PRINT "-32767";PEEK({{timer_base+1}}-65536);"32769";PEEK({{timer_base+1}})
+DEF SEG=0:POKE {{timer_base+1}}-65536,58:POKE {{timer_base+2}}-65536,147:PRINT "-32767";PEEK({{timer_base+1}}-65536);"32769";PEEK({{timer_base+1}})
 PRINT "-32767 IS 32769";PEEK({{timer_base+1}}-65536)=PEEK({{timer_base+1}})
 PRINT "-32766.6";PEEK({{timer_base+2}}-65536.6)
 PRINT "-32766.4";PEEK({{timer_base+2}}-65536.4)

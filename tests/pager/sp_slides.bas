@@ -4,7 +4,7 @@
 40 REM newer ones slid up and their descriptors were put right through
 50 REM their headers); M, the merges; then every string is checked
 60 REM against E$, which holds what each one must be.
-70 R={{pgt_res}}:DIM A$(9),E$(9):FOR I=0 TO 9:A$(I)=STRING$(8+I,65+I):E$(I)=A$(I)+"":NEXT
+70 DEF SEG=0:R={{pgt_res}}:DIM A$(9),E$(9):FOR I=0 TO 9:A$(I)=STRING$(8+I,65+I):E$(I)=A$(I)+"":NEXT
 80 S$="MIDDLE":GOSUB 800:A$(4)="":E$(4)="":GOSUB 900
 90 S$="OLDEST":GOSUB 800:A$(0)="":E$(0)="":GOSUB 900
 100 S$="NEWEST":GOSUB 800:A$(9)="":E$(9)="":GOSUB 900

@@ -2,17 +2,13 @@ Ok
 Ok
 Ok
 Ok
-SEG 5 
-Ok
 SEG=0 5 
+Ok
+SEG 9 
 Ok
 SEG=.4 5 
 Ok
-XRAM 9 
-Ok
-RAM AGAIN 5 
-Ok
-LOWER X 9 
+XRAM AGAIN 9 
 Ok
 SEG=0 AGAIN 5 
 Ok
@@ -49,15 +45,13 @@ Syntax error
 Ok
 Missing operand
 Ok
-Illegal function call
+Type mismatch
 Ok
-Illegal function call
+Type mismatch
 Ok
-Illegal function call
+Type mismatch
 Ok
-Illegal function call
-Ok
-CHR$ 9 
+Type mismatch
 Ok
 Syntax error
 Ok
@@ -65,9 +59,17 @@ STILL RAM 5
 Ok
 TWICE 9 
 Ok
-Illegal function call
+LOWER 9 
+Ok
+SPACED 9 
+Ok
+Syntax error
+Ok
+Type mismatch
 Ok
 KEPT 9 
+Ok
+TWICE 5 
 Ok
 PROGRAM 1 
 Illegal function call in 20

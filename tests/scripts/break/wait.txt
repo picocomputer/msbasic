@@ -1,16 +1,16 @@
 # WAIT polls Ctrl-C each time round its loop (GW-BASIC's FNWAIT calls
-# POLKEY), on RAM and on XRAM (DEF SEG="X"). The first WAIT reads 231,
+# POLKEY), on RAM and on XRAM (DEF SEG). The first WAIT reads 231,
 # CHRGET's first byte, 230 (inc TXTPTR) in every build: bit 0 is clear,
 # so it waits for ever, and nothing is poked. The second reads XRAM's
 # 231, poked to 0 first.
 wait "Ok\r\n"
-type "10 DEF SEG:WAIT 231,1:PRINT \"NEVER\"\rRUN\r"
+type "10 DEF SEG=0:WAIT 231,1:PRINT \"NEVER\"\rRUN\r"
 run 10
 key c+ctrl
 wait "Break in 10\r\n"
 expect-not "NEVER"
 expect "Ok\r\n"
-type "10 DEF SEG=\"X\":POKE 231,0:WAIT 231,1:PRINT \"NEVER\"\rRUN\r"
+type "10 DEF SEG:POKE 231,0:WAIT 231,1:PRINT \"NEVER\"\rRUN\r"
 run 10
 key c+ctrl
 wait "Break in 10\r\n"

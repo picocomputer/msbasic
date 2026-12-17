@@ -34,7 +34,7 @@ out += ["1010 RETURN",
         "1030 B=PEEK(S+1):GOSUB 1010:C=PEEK(S+1)",
         '1040 PRINT "PASS";K;"GOTO READS";(B-A) AND 255;"GOSUB READS";(C-B) AND 255',
         "1050 NEXT K:PGT 10:END",
-        "2000 FOR P=2 TO 7:PGT 13,P:NEXT P:A=PEEK(S+1):GOTO 1030",
+        "2000 DEF SEG=0:FOR P=2 TO 7:PGT 13,P:NEXT P:A=PEEK(S+1):GOTO 1030",
         "RUN"]
 write("tests/pager/line_pointer_reads.bas", out)
 
@@ -47,7 +47,7 @@ out = ["REM A POINTER WHOSE BYTES CROSS A PAGE'S END (LINE 10'S LENGTH PUTS",
        "REM GOTO",
        "20 GOTO 1000", '30 PRINT "WRONG 30"', "40 REM " + Y, "50 REM " + Y,
        "1000 K=K+1:IF K<2 THEN 20",
-       '1010 PRINT "K";K;"BYTES";:PGT 13,2:PGT 13,3:PGT 1,2:PGT 1,3:FOR Q=766 TO 769',
+       '1010 DEF SEG=0:PRINT "K";K;"BYTES";:PGT 13,2:PGT 13,3:PGT 1,2:PGT 1,3:FOR Q=766 TO 769',
        "1020 PRINT PEEK(PEEK({{PG2FR}}+INT(Q/256))*256+Q-INT(Q/256)*256);:NEXT:PRINT"]
 for n4, n5 in ((240, 242), (241, 243)):
     out += ["#! only 4 10 REM " + X(n4), "#! only 5 10 REM " + X(n5),

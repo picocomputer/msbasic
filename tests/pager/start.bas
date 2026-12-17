@@ -2,7 +2,7 @@
 20 REM fresh one reads as zeros; INBUF and KBUF are pages 0 and 1; value
 30 REM lookups; the marks; the clock's frames from FRAMES up to HEADER;
 35 REM nothing has read or written basic.tmp.
-40 R={{pgt_res}}:S={{pgt_seeks}}:L=PEEK({{pg_lo}}):H=PEEK({{pg_hi}})
+40 DEF SEG=0:R={{pgt_res}}:S={{pgt_seeks}}:L=PEEK({{pg_lo}}):H=PEEK({{pg_hi}})
 50 PGT 1,2:F=PEEK(R):PRINT "TXTTAB'S PAGE IN A FRAME";F>=L AND F<H
 60 PRINT "PAGE 64 IN";PEEK(1024+64)
 70 PGT 1,64:F=PEEK(R):PRINT "NOW IN A FRAME";F>=L AND F<H;"ZEROS";PEEK(F*256)+PEEK(F*256+255)=0

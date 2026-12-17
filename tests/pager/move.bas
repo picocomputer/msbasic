@@ -2,7 +2,7 @@
 20 REM copied: PGT 7 moves pages up by k and wraps the top k to the
 30 REM bottom, PGT 8 the other way. A page's data, slot and frame go
 40 REM with it, in RAM or not.
-50 R={{pgt_res}}
+50 DEF SEG=0:R={{pgt_res}}
 60 PGT 0,64,67
 70 FOR P=200 TO 205:PGT 2,P:POKE PEEK(R)*256,P:NEXT
 80 GOSUB 200:PGT 7,200,206,1:PRINT "UP 1":GOSUB 200

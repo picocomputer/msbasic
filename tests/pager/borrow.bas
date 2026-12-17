@@ -1,6 +1,6 @@
 10 REM A frame lent out (pg_borrow) is emptied first (its stale page
 20 REM written), marked 1, and passed by till it is given back.
-30 R={{pgt_res}}:S={{pgt_seeks}}
+30 DEF SEG=0:R={{pgt_res}}:S={{pgt_seeks}}
 40 PGT 0,64,67
 50 FOR P=200 TO 203:PGT 2,P:POKE PEEK(R)*256,P:NEXT
 60 W=PEEK(S+2):PGT 5:A=PEEK(R):PGT 5:B=PEEK(R)

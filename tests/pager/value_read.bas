@@ -6,7 +6,7 @@
 60 REM test build stops ("value frame") if the frame is not the page's.
 65 REM Line 130 makes its arrays in a 2-frame sandbox, so ARRAY must look
 66 REM the new array's page up again after making it (array.s).
-70 PGT 0,64,71
+70 DEF SEG=0:PGT 0,64,71
 100 DIM A(300),B%(300):FOR I=0 TO 300:A(I)=I*2:B%(I)=I*3:NEXT
 110 GOSUB 900:S=0:FOR I=0 TO 300 STEP 7:GOSUB 900:S=S+A(I)+B%(I):NEXT:PRINT S
 120 DEF FNF(X,Y%)=X*Y%+A(Y%):GOSUB 900:PRINT FNF(2,5);FNF(A(10),B%(20))

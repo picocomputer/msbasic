@@ -222,7 +222,7 @@ lsav_ropen:
 ; ============================================================
 ; BSAVE "name",address,length and BLOAD "name",address,length (both
 ; dialects, every build): length bytes of the memory DEF SEG selects
-; (RAM, or XRAM with DEF SEG="X", each byte as PEEK and POKE reach it:
+; (XRAM, or RAM with DEF SEG=0, each byte as PEEK and POKE reach it:
 ; poke.s seg_rd, seg_wr), from address on. BSAVE makes the file new and
 ; writes them, a raw copy with no header; BLOAD reads them from the
 ; file's start. Both numbers are needed (a missing one is the error a

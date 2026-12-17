@@ -2,7 +2,7 @@
 20 REM (PIN1, PIN2; PIN0 is CHRGET's), every other page goes through the
 25 REM one left. Nothing is printed while the pins are held: a string
 26 REM printed takes PIN1 and PIN2 for itself (string.s str_map).
-30 R={{pgt_res}}:DIM Q(20)
+30 DEF SEG=0:R={{pgt_res}}:DIM Q(20)
 40 PGT 0,64,66
 50 FOR P=200 TO 201:PGT 2,P:F=PEEK(R):POKE F*256,P:PGT 4,P-199,F:NEXT
 60 A=PEEK({{PIN1}}):B=PEEK({{PIN2}})

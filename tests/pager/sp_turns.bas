@@ -3,7 +3,7 @@
 30 REM page, so S$=S$+X$ never slides the new S$; a temporary's lock sends
 40 REM the string made from it to the other page (the two take turns), so
 50 REM in the speed test's loop only T$'s 3 bytes slide, once a turn.
-60 S$="":GOSUB 800:FOR I=1 TO 200:S$=S$+"X":NEXT:E$=STRING$(200,"X"):P$="APPEND":GOSUB 900
+60 DEF SEG=0:S$="":GOSUB 800:FOR I=1 TO 200:S$=S$+"X":NEXT:E$=STRING$(200,"X"):P$="APPEND":GOSUB 900
 70 S$="":GOSUB 800:FOR I=1 TO 120:S$=S$+CHR$(65+I MOD 26):T$=MID$(S$,I\2+1,3):NEXT
 80 E$="":FOR I=1 TO 120:E$=E$+CHR$(65+I MOD 26):NEXT:P$="SPEED":GOSUB 900:PRINT T$
 90 S$="":GOSUB 800:FOR I=1 TO 120:S$=S$+"Y":L$=LEFT$(S$,I):NEXT:E$=STRING$(120,"Y"):P$="LEFT":GOSUB 900:PRINT L$=E$
