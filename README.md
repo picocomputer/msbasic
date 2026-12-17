@@ -34,15 +34,3 @@ license.
 
 Thanks to mist64 for [msbasic](https://github.com/mist64/msbasic), the
 conversion of Microsoft's 6502 BASIC to cc65 that this BASIC started from.
-
-## Not yet moved
-
-Everything below this line is moving to the
-[documentation](https://picocomputer.github.io/basic.html). Each part is
-deleted here once the documentation covers it. This section must be gone
-before the branch is merged.
-
-## Language
-
-Both dialects have the Altair BASIC 4.x Extended language: brackets around
-array subscripts (`A[2]` is `A(2)`).

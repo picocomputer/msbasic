@@ -226,15 +226,9 @@ PTRGET3:
         jsr     name_scan       ; A: the byte after it, as CHRGOT
         ldy     SUBFLG          ; FOR and FN names have no arrays
         bne     o3_sub
-        ; A subscript opens with ( or [: "Brackets are interchangable
-        ; with parentheses as delimiters for array subscripts" (Altair
-        ; 4.0 manual, special characters); GW-BASIC's PTRGET takes
-        ; either (BIPTRG.ASM 181) and either closer (407).
         cmp     #'('
-        beq     :+
-        cmp     #'['
         bne     L2F05
-:       jmp     ARRAY
+        jmp     ARRAY
 o3_sub: stz     SUBFLG          ; (Y holds it)
         dey                     ; PTRNAM (SUBFLG 1) wants the name only:
         beq     L2F3C           ; A the character after it, as before

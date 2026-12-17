@@ -152,10 +152,7 @@ inp_check:
         tax
         pla
         cmp     #'('
-        beq     :+
-        cmp     #'['            ; brackets as subscripts (PTRGET)
         bne     @vdone
-:
         ldy     #1                      ; depth
 @p:     jsr     CHRGET
         cmp     #0
@@ -178,16 +175,11 @@ inp_check:
         pla
         ply
         cmp     #'('
-        beq     :+
-        cmp     #'['
-        bne     :++
-:       iny
+        bne     :+
+        iny
         bra     @p
 :       cmp     #')'
-        beq     :+
-        cmp     #']'
         bne     @p
-:
         dey
         bne     @p
         jsr     CHRGET

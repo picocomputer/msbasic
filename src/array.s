@@ -185,12 +185,7 @@ L2FDE:
         cmp     #$2C
         beq     L2FDE
         sty     EOLPNTR
-        cmp     #']'            ; ) or ] closes, whichever opened
-        bne     :+              ; (GW-BASIC's PTRGET, BIPTRG.ASM 405-410)
-        jsr     CHRGET
-        bra     :++
-:       jsr     CHKCLS
-:
+        jsr     CHKCLS
         pla
         sta     VALTYP
         pla
