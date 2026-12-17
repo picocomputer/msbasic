@@ -170,7 +170,6 @@ CHAIN:
         lda     #$80
 @go:    sta     lsav_mode
         stz     auto_run
-        stz     auto_on
         stz     lsav_keep
         jmp     lsav_go         ; loadsave.s: the lines, as LOAD's
 

@@ -80,8 +80,9 @@ inp_overflow:
 
 .if DIALECT = 4
 ovf_words:
-        lda     #QT_INPUT_OVERFLOW-msgs
-        jmp     msg_out
+        lda     #QT_OVERFLOW-msgs
+        jsr     msg_out
+        jmp     CRDO
 .endif
 
 .if DIALECT = 5
@@ -121,10 +122,7 @@ fp_words:
         sta     POSX
         lda     tty_fd
         sta     out_fd
-:       phx
-        jsr     CRDONZ
-        plx
-        jsr     err_words
+:       jsr     err_line
         lda     input_fin_sp
         bne     @nl
         ldx     #dfo_y-ts_c

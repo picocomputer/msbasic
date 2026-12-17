@@ -77,18 +77,13 @@ QT_AFTER:
     .byte   " after", 0
 .endif
 
-; A number too big, as its line goes in (program.s crunch_line)
+; A number too big, as its line goes in (program.s crunch_line); in
+; dialect 4 also keyboard INPUT's reply (float.s ovf_words)
 QT_OVERFLOW:
 .if DIALECT = 4
     .byte   "OVERFLOW", 0
 .else
     .byte   "Overflow", 0
-.endif
-
-.if DIALECT = 4
-; Keyboard INPUT's &H or &O reply over 16 bits (float.s ovf_words)
-QT_INPUT_OVERFLOW:
-    .byte   "OVERFLOW", CR, LF, 0
 .endif
 
 ; The dialect line SAVE writes, and a switch that fails (dialect.s)

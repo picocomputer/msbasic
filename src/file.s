@@ -238,14 +238,8 @@ open_go:
         lda     f_new_mode              ; output and append: LOC counts the
         cmp     #FM_RANDOM              ; bytes written from here, the end
         beq     @file                   ; for append (GW-BASIC 3.23)
-        lda     f_pos
-        sta     f_reclo,x
-        lda     f_pos+1
-        sta     f_rechi,x
-        lda     f_pos+2
-        sta     f_recbk,x
-        lda     f_pos+3
-        sta     f_rec4,x
+        ldy     #0
+        jsr     rec_wr
 @file:  lda     #0
 @kind:  sta     mw_want
         lda     f_new_mode
@@ -914,14 +908,8 @@ put:
 in_assign:
         bit     VALTYP
         bmi     @str
-        lda     TXTPTR                  ; FIN reads at TXTPTR: kept, as
-        sta     STRNG2                  ; a 64 KB place
-        lda     TXTPG
-        sta     STRNG2+1
-        lda     #<INBUF1                ; TXTPTR at INBUF-1 (page 0 of the
-        ldy     #PG_INBUF               ; 64 KB)
-        jsr     txt_set
-        jsr     CHRGET                  ; read as the variable takes it
+        jsr     txt_inbuf               ; FIN reads at TXTPTR (text.s):
+                                        ; read as the variable takes it
         jsr     var_fin                 ; (3d2 is 300);
                                         ; FLAG: A and C as CHRGET left them
         jsr     txt_s2
@@ -1223,31 +1211,21 @@ LOC_FN:
         bne     @int
         inc     f_pos+2
         bra     @int
-@out:   sec                             ; n = less where the OPEN began
-        lda     f_pos
-        sbc     f_reclo,x
-        sta     f_pos
-        lda     f_pos+1
-        sbc     f_rechi,x
-        sta     f_pos+1
-        lda     f_pos+2
-        sbc     f_recbk,x
-        sta     f_pos+2
-        lda     f_pos+3
-        sbc     f_rec4,x
-        sta     f_pos+3
+@out:   ldy     #fs_num-f_pos           ; n = less where the OPEN began
+        jsr     rec_rd
+        ldx     #<-4
+        sec
+:       lda     z:f_pos+4,x             ; (zero page wraps)
+        sbc     z:fs_num+4,x
+        sta     z:f_pos+4,x
+        inx
+        bne     :-
         jsr     pos_blocks
 @int:   ldy     #0              ; f_pos's
         bra     float_pos
-@rec:   lda     f_reclo,x
-        sta     fs_num
-        lda     f_rechi,x
-        sta     fs_num+1
-        lda     f_recbk,x
-        sta     fs_num+2
-        lda     f_rec4,x
-        sta     fs_num+3
-        bra     float_fs
+@rec:   ldy     #fs_num-f_pos
+        jsr     rec_rd
+        bra     float_pos
 @dev:   and     #$7F
         cmp     #FM_OUTPUT
         beq     :+                      ; (C=1)
@@ -1264,7 +1242,7 @@ LOC_FN:
 LOF_FN:
         jsr     fn_file
         lda     f_mode,x
-        jmi     fn_false        ; a device: 0
+        bmi     fn_false        ; a device: 0
         jsr     o5_tell                 ; where it is
         jsr     o5_seek_end             ; f_pos = the length
         ldx     #3
@@ -1304,6 +1282,30 @@ pos_blocks:
         inx
         bne     :-
         stz     f_pos+3
+        rts
+
+; rec_rd — file X's record number (f_reclo, f_rechi, f_recbk, f_rec4) to
+; the 4 bytes at f_pos+Y, low first. rec_wr — those 4 bytes to it. A
+; changed; X and Y kept.
+rec_rd:
+        lda     f_reclo,x
+        sta     f_pos,y
+        lda     f_rechi,x
+        sta     f_pos+1,y
+        lda     f_recbk,x
+        sta     f_pos+2,y
+        lda     f_rec4,x
+        sta     f_pos+3,y
+        rts
+rec_wr:
+        lda     f_pos,y
+        sta     f_reclo,x
+        lda     f_pos+1,y
+        sta     f_rechi,x
+        lda     f_pos+2,y
+        sta     f_recbk,x
+        lda     f_pos+3,y
+        sta     f_rec4,x
         rts
 
 ; ------------------------------------------------------------
@@ -1738,35 +1740,23 @@ PUT:    sec
         jsr     rnd_cur                 ; (the record may call EOF, LOC or
         jsr     rec_get                 ; LOF of another file)
         bra     @have
-@next:  ldx     f_cur
-        lda     f_reclo,x
-        clc
-        adc     #1
-        sta     rnd_rec
-        lda     f_rechi,x
-        adc     #0
-        sta     rnd_rec+1
-        lda     f_recbk,x
-        adc     #0
-        sta     rnd_rec+2
-        lda     f_rec4,x
-        adc     #0
-        sta     rnd_rec+3
-        jcs     bad_rec
+@next:  ldx     f_cur                   ; the last one, plus 1
+        ldy     #rnd_rec-f_pos
+        jsr     rec_rd
+        ldx     #<-4
+:       inc     z:rnd_rec+4,x           ; (zero page wraps)
+        bne     @have
+        inx
+        bne     :-
+        jmp     bad_rec
 @have:  ldx     f_cur
         lda     f_mode,x
         bmi     :+                      ; a device: f_bpos is its f_lab
         stz     f_bpos,x                ; PRINT # and INPUT # start again
         jsr     rec_offset              ; f_pos = where the record starts
         ldx     f_cur                   ; (checked before LOC moves)
-:       lda     rnd_rec
-        sta     f_reclo,x
-        lda     rnd_rec+1
-        sta     f_rechi,x
-        lda     rnd_rec+2
-        sta     f_recbk,x
-        lda     rnd_rec+3
-        sta     f_rec4,x
+:       ldy     #rnd_rec-f_pos
+        jsr     rec_wr
         lda     f_mode,x
         jmi     rnd_dev
         bit     rnd_put
@@ -1913,23 +1903,16 @@ rec_get:
 ; seek refuses what it can't reach, through the one table. A start of
 ; 2^32 or more, which no seek can be given, is "Bad record number".
 rec_offset:
-        lda     rnd_rec
-        sec
-        sbc     #1
-        sta     f_save
-        lda     rnd_rec+1
+        ldx     #0                      ; f_save = rnd_rec - 1, f_pos = 0
+        ldy     #4
+        clc
+:       lda     rnd_rec,x
         sbc     #0
-        sta     f_save+1
-        lda     rnd_rec+2
-        sbc     #0
-        sta     f_save+2
-        lda     rnd_rec+3
-        sbc     #0
-        sta     f_save+3
-        ldx     #3
-:       stz     f_pos,x
-        dex
-        bpl     :-
+        sta     f_save,x
+        stz     f_pos,x
+        inx
+        dey
+        bne     :-
         ldx     f_cur
         lda     f_reclen,x
         sta     rnd_cnt
@@ -2282,7 +2265,7 @@ fs_remove:
 fs_call_drop:
         jsr     fs_call
 fs_cd_end:
-        bcs     :+
+        bcs     fs_oserr
         jmp     fs_drop
 kill_pat:
         lda     #$80
@@ -2311,11 +2294,8 @@ kill_next:
         jsr     fs_pushdir
         lda     #RIA_OP_REMOVE
         jsr     fs_op
-        bcc     :++
-:
+        bcc     kill_again
         jmp     os_error
-:
-        bra     kill_again
 
 ; ------------------------------------------------------------
 ; FILES [spec$] — as the monitor's DIR prints a directory: the
@@ -2799,7 +2779,7 @@ fs_opendir:
         jsr     fs_pushdir
         lda     #RIA_OP_OPENDIR
         jsr     fs_op
-        bcs     :+
+        bcs     fs_rd_err
         sta     dir_fd
         rts
 
@@ -2814,15 +2794,16 @@ fs_readdir:
         sta     RIA_A
         lda     #RIA_OP_READDIR
         jsr     fs_op
-        bcc     @got
+        bcc     fs_rd_got
         lda     RIA_ERRNO
         cmp     #1                      ; ENOENT
         beq     fs_readdir
         cmp     #3                      ; EACCES
         beq     fs_readdir
-:
+fs_rd_err:                              ; (fs_opendir's too)
         jmp     os_error
-@got:   ldx     #0                      ; fsize, to fs_num (fs_entry)
+fs_rd_got:
+        ldx     #0                      ; fsize, to fs_num (fs_entry)
 :       lda     RIA_XSTACK
         sta     fs_num,x
         inx

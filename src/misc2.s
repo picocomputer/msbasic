@@ -65,16 +65,13 @@ DEF:
         bne     DEFSEG
         jsr     FNC
         jsr     ERRDIR
-        lda     FNCNAM+1        ; the function's entry, written: the
-        jsr     pg_vw           ; text after the name, a 64 KB place
-        sta     INDEX+1
-        lda     FNCNAM
-        sta     INDEX
-        lda     TXTPTR
-        sta     (INDEX)
-        ldy     #$01
+        ldx     #FNCNAM         ; the function's entry (in the variable
+        ldy     #0              ; table), written: the text after the
+        lda     TXTPTR          ; name, a 64 KB place (string.s wr64)
+        jsr     wr64
+        iny
         lda     TXTPG
-        sta     (INDEX),y
+        jsr     wr64
         jsr     CHRGOT
         cmp     #'('
         bne     @end

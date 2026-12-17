@@ -78,6 +78,15 @@ L28BE:
 ; Undefined line number. A number found becomes a pointer (lc_put). ON
 ; ERROR GOTO, RESTORE and ON TIMER's (FNDLIN and o6_lowm1 before). X
 ; changed.
+; lc_line0 — the same, but line 0 gives A=Y=0 and Z=1 (else Z=0).
+lc_line0:
+        lda     #0
+        tay
+        ldx     LINNUM
+        bne     lc_line
+        ldx     LINNUM+1
+        bne     lc_line
+        rts
 lc_line:
         lda     lc_tok
         cmp     #PTRCON

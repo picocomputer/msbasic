@@ -470,7 +470,6 @@ MERGE:
         lda     #$01
         sta     lsav_mode
         stz     auto_run
-        stz     auto_on
         jsr     prog_stop
         jmp     lsav_go                 ; the rest as LOAD
 
@@ -529,31 +528,24 @@ RENUM:
         sta     ren_inc+1
 
 @check: jsr     ptr_off                 ; the numbers change (program.s)
-        ldx     #ren_mm-o4_words        ; no line below old may be at or
+        ldx     #ren_nn-o4_words        ; no line below old may be at or
         jsr     o4_fndx                 ; above new
         lda     LOWTR
         sta     HIGHDS
         lda     LOWTR+1
         sta     HIGHDS+1
-        ldx     #ren_nn-o4_words
+        ldx     #ren_mm-o4_words        ; LOWTR = old's line
         jsr     o4_fndx
-        lda     LOWTR
-        cmp     HIGHDS
-        lda     LOWTR+1
-        sbc     HIGHDS+1
+        lda     HIGHDS
+        cmp     LOWTR
+        lda     HIGHDS+1
+        sbc     LOWTR+1
         bcc     @fc
-        jsr     o4_ren_top              ; the last new number <= 65529
-@count: lda     HIGHDS                  ; (the headers: text.s)
-        ldx     HIGHDS+1
-        jsr     hdr_rd
-        lda     ln_h+1
+        jsr     ren_cur0                ; the last new number <= 65529
+        jsr     ren_hdr
         beq     @chk                    ; no lines
-        tax
-        lda     ln_h
-        sta     HIGHDS
-        stx     HIGHDS+1
-        jsr     hdr_rd
-        lda     ln_h+1
+@count: jsr     ren_next
+        jsr     ren_hdr
         beq     @chk                    ; that was the last
         jsr     ren_step                ; C=1: past 65535
         bcs     @fc
@@ -877,17 +869,18 @@ ren_find:
 @no:    clc
         rts
 
-; o4_ren_top — ren_cur = the first new number, LOWTR = the first line
-; (RENUM's count uses only ren_cur).
+; o4_ren_top — LOWTR = the first line, then ren_cur0: ren_cur = the
+; first new number (RENUM's count calls ren_cur0 alone).
 o4_ren_top:
-        lda     ren_nn
-        sta     ren_cur
-        lda     ren_nn+1
-        sta     ren_cur+1
         lda     #<(TXTTAB+1)
         sta     LOWTR
         lda     #>(TXTTAB+1)
         sta     LOWTR+1
+ren_cur0:
+        lda     ren_nn
+        sta     ren_cur
+        lda     ren_nn+1
+        sta     ren_cur+1
         rts
 
 ; ren_undef — print "Undefined line <ren_val> in <ren_lnum>" on a line of

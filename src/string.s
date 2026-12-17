@@ -1085,10 +1085,6 @@ VAL:
         jsr     fr_late
         jmp     ZERO_FAC
 L35AC:
-        ldx     TXTPTR          ; TXTPTR's 64 KB place, kept
-        ldy     TXTPG
-        stx     STRNG2
-        sty     STRNG2+1
         clc                     ; DEST: the byte after the string (a 64
         adc     INDEX           ; KB address)
         sta     DEST
@@ -1109,7 +1105,7 @@ L35C4:
         sta     val_end+1
         lda     INDEX           ; TXTPTR at the string (a 64 KB
         ldy     INDEX+1         ; address)
-        jsr     txt_set
+        jsr     txt_from        ; (text.s: TXTPTR kept in STRNG2)
         jsr     CHRGOT
         ldx     #FM_VAL|FM_DBL  ; a double, unless it has
         jsr     FIN             ; a "!" (GW-BASIC 3.23's VAL)
@@ -1150,7 +1146,7 @@ POINT:
 SPACE_FN:
         jsr     CONINT
         cpx     #255            ; 254 at most (gc.s)
-        beq     :+
+        beq     str_iq
         txa
         ldx     #' '
         bra     str_fill
@@ -1166,11 +1162,9 @@ STRING_FN:
         jsr     CHKOPN
         jsr     GETBYT
         cpx     #255            ; 254 at most (gc.s)
-        bne     :++
-:
-        jmp     IQERR
-:
-        phx
+        bne     :+
+str_iq: jmp     IQERR
+:       phx
         jsr     CHKCOM
         jsr     FRMEVL
         jsr     CHKCLS
@@ -1179,7 +1173,7 @@ STRING_FN:
         jsr     CONINT
         bra     @make
 @str:   jsr     GETSTK          ; as ASC
-        beq     :--
+        beq     str_iq
         jsr     str_first
         tax
 @make:  pla

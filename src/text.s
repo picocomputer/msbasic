@@ -70,7 +70,21 @@ txt_prev:
 ; (macros.s) is the same inline, for the busiest places.
 ; txt_pg — the same when page Y is not TXTPG's (TXTPTR's low byte set):
 ; TXTPG = Y, TXTPTR+1 = its frame, pinned (MAPR's lookup, by Y).
-; txt_s2 — txt_set to STRNG2 (where a caller kept TXTPTR).
+; txt_inbuf — txt_from INBUF-1 (page 0 of the 64 KB: a reply read
+; there), then CHRGET. txt_from — TXTPTR kept in STRNG2, then txt_set
+; to Y,A; X changed. txt_s2 — txt_set to STRNG2 (where a caller kept
+; TXTPTR).
+txt_inbuf:
+        lda     #<INBUF1
+        ldy     #PG_INBUF
+        jsr     txt_from
+        jmp     CHRGET
+txt_from:
+        ldx     TXTPTR
+        stx     STRNG2
+        ldx     TXTPG
+        stx     STRNG2+1
+        bra     txt_set
 txt_s2:
         lda     STRNG2
         ldy     STRNG2+1

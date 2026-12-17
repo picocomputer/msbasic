@@ -163,7 +163,7 @@ UNFNC:
 ; (program.s) prints them, so nothing is converted at run time:
 ; dialect 5 gets both parts joined ("Syntax error"); dialect 4 gets the
 ; first part in upper case ("SYNTAX"), and the error printer
-; (ERRFATAL and err_words) prints "?" before it and " ERROR" after it,
+; (err_line and err_words) prints "?" before it and " ERROR" after it,
 ; for every entry.
 ; The table: each entry's words, in order of number; where the numbers
 ; skip, a byte before the entry holds how many are skipped (1 to 'A'-1:

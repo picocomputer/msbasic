@@ -190,12 +190,13 @@ lsav_load:
         jsr     SCRTCH                 ; clear current program
 ; lsav_go — the end of LOAD, MERGE (typed.s) and CHAIN (chain.s), which
 ; have set lsav_fd and lsav_mode: the file's lines go in through INLIN,
-; from the interpreter's input loop.
+; from the interpreter's input loop. AUTO goes off.
 lsav_go:
         lda     #$01
         sta     lsav_first             ; a dialect line may come first
         stz     in_nx                  ; INBUF holds nothing yet
         stz     in_len
+        stz     auto_on
         lda     #$FF                   ; the program's line is done: an error
         sta     CURLIN                 ; from here is the file's
         sta     CURLIN+1

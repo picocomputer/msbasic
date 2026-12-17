@@ -145,11 +145,8 @@ pager_chk:
 ; Gates:
 ;   - direct mode only (CURLIN is 65535). LIST from inside a
 ;     running program keeps upstream's straight-through behavior.
-;   - no PRINT # under way (CURDVC == $FF), which LIST never is
-;     today; kept as the reliable signal should one ever list.
-;   - out_fd == tty_fd (catches SAVE, which swaps out_fd to a
-;     file fd without touching CURDVC — no --More-- bytes should
-;     land in saved files).
+;   - out_fd == tty_fd (not SAVE or LIST to a file: no --More--
+;     bytes should land in saved files).
 ;   - terminal dims ≥ 2 in each axis (degenerate values disable).
 ;
 ; Preserves nothing; called once per LIST.
@@ -158,11 +155,7 @@ pager_arm:
         stz     more_height               ; default = disarmed
         jsr     ev_typed                  ; (events.s)
         bne     @ret
-        lda     CURDVC                    ; PRINT # under way?
-        inc     a
-        bne     @ret                      ; yes — not the terminal
-        lda     out_fd
-        cmp     tty_fd
+        jsr     o6_isterm                 ; (console.s)
         bne     @ret
         lda     tty_width
         cmp     #255                      ; no width

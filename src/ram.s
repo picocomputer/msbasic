@@ -491,8 +491,9 @@ fs_ch           = fs_starn+1
 ; DATE$= and TIME$= (timer.s): the text left, a number read, the values
 ; (clk_v-1 takes TIME$'s hundredths), and the struct tm.
 clk_len         = fs_ch+1
-clk_acc         = clk_len+1         ; 2
-clk_hund        = clk_acc+2
+clk_acc         = LINNUM            ; 2, zero page: nothing from FRMSTK
+                                    ; to clk_set uses LINNUM (pg_miss too)
+clk_hund        = clk_len+1
 clk_v           = clk_hund+1        ; 3
 clk_tm          = clk_v+3           ; 18
 ; CHAIN (chain.s), until it starts reading the file.
@@ -546,6 +547,8 @@ PGSTATE         = $0800             ; page -> 0: its slot holds it as it
                                     ; is; else the slot is stale
 PG_FRESH        = $40               ; PGSTATE of a page never written (any
                                     ; value but 0 and PG_JUNK would do)
+PG_AHEAD        = 8                 ; the fewest frames that read ahead
+                                    ; (paging.s pg_in)
 PG_JUNK         = $FF               ; PGSTATE of a string page whose old
                                     ; bytes are not wanted (gc.s): brought
                                     ; in, it is not zeroed, and it is not

@@ -220,14 +220,8 @@ ON_TIMER:
         cmp     #2              ; no digit)
         bcs     :--
         jsr     linget_con
-        lda     #0              ; GOSUB 0: no subroutine
-        tay
-        ldx     LINNUM
-        bne     :+
-        ldx     LINNUM+1
-        beq     @set
-:       jsr     lc_line         ; (misc1.s; none: Undefined line)
-@set:   sta     ev_lo
+        jsr     lc_line0        ; (misc1.s; GOSUB 0: no subroutine)
+        sta     ev_lo
         sty     ev_hi
         ldx     #3              ; n in ms, low byte first
 :       lda     fs_num,x

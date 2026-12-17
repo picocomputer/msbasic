@@ -29,14 +29,8 @@ fatal_os:
         ldy RIA_ERRNO+1
 fatal_errno:
         jsr errno_num             ; X = the error
-        phx
         jsr chrout_reset          ; (program.s) a line was being listed
-        jsr CRDONZ
-.if DIALECT = 4
-        jsr OUTQUES               ; "?", then err_words's words
-.endif                            ; and " ERROR"
-        plx
-        jsr err_words
+        jsr err_line              ; (A only)
 fatal_end:                        ; (paging.s pg_stuck too)
         jsr CRDO
 reset_exit:                       ; a reset comes here (init.s): with no

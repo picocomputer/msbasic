@@ -109,26 +109,18 @@ RANDOMIZE:
         jsr     msg_out
         stz     lin_semi
         jsr     inlin_nl                ; (file.s; Ctrl-C is a Break)
-        lda     TXTPG                   ; read the reply as a number:
-        pha                             ; TXTPTR's 64 KB place kept, and
-        lda     TXTPTR                  ; TXTPTR at INBUF-1 (page 0)
-        pha
-        lda     #<INBUF1
-        ldy     #PG_INBUF
-        jsr     txt_set
-        jsr     CHRGET
+        jsr     txt_inbuf               ; read the reply as a number
+                                        ; (text.s: TXTPTR kept in STRNG2)
         tsx                             ; FIN's Overflow (1E39) or a bad
-        inx                             ; &H or &O: the error, then ?Redo
-        inx                             ; from start, as INPUT's (RESPERR
+                                        ; &H or &O: the error, then ?Redo
+                                        ; from start, as INPUT's (RESPERR
         stx     input_fin_sp            ; runs RANDOMIZE again); SP as at
         ldx     #FM_INT                 ; entry. To be rounded to an integer
         jsr     FIN
         stz     input_fin_sp
         jsr     CHRGOT
         tax                             ; 0: the reply ended there
-        pla
-        ply
-        jsr     txt_set                 ; (X kept)
+        jsr     txt_s2                  ; (X kept)
         txa
         bne     @redo
         jsr     FITRND                  ; out of range (40000): asked again

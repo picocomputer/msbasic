@@ -15,18 +15,13 @@ ON_ERROR:
 .endif
 @goto:
         cmp     #TOKEN_GOTO
-        jne     SYNERR
+        bne     JSYNERR
         jsr     CHRGET
         jsr     LINGET
-        lda     LINNUM
-        ora     LINNUM+1
-        beq     @off
-        jsr     lc_line         ; (misc1.s; none: Undefined line)
+        jsr     lc_line0        ; (misc1.s; none: Undefined line)
         sta     TRAPPTR
-        sty     TRAPPTR+1
-        rts
-@off:
-        stz     TRAPPTR+1
+        sty     TRAPPTR+1       ; Z=1: line 0, trapping off
+        bne     @rts
         bit     ONEFLG
         bpl     @rts
         ldx     ERRNUM
@@ -233,12 +228,9 @@ goto_num:
                                 ; in a FOR or GOSUB frame is stale after
                                 ; RENUM
 @found:
-        lda     LOWTR           ; the byte before the line (o6_lowm1's,
-        sbc     #1              ; inline; C=1 from FL1 or FNDLIN). No
-        ldy     LOWTR+1         ; caller of GOTO reads the flags it
-        bcs     :+              ; returns
-        dey
-:       jsr     lc_put
+        jsr     o6_lowm1        ; the byte before the line (C=1 from FL1
+        jsr     lc_put          ; or FNDLIN). No caller of GOTO reads
+                                ; the flags it returns
 go_at:  TXT_SET
         rts
 

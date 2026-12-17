@@ -135,13 +135,8 @@ ERRFATAL:
         jsr     prog_flush              ; a program's keys go:
                                         ; after err_clean, which
                                         ; empties the XSTACK its read needs
-        jsr     CRDONZ                  ; (io_restore in err_clean put
-                                        ; the terminal's column in POSX)
-.if DIALECT = 4
-        jsr     OUTQUES                 ; "?", then err_words's words
-.endif                                  ; and " ERROR"
-        ldx     ERRNUM
-        jsr     err_words
+        ldx     ERRNUM                  ; (io_restore in err_clean put
+        jsr     err_line                ; the terminal's column in POSX)
         ; A direct-mode error leaves CONT possible (Altair 4.0 manual,
         ; CONT: only 4K and 8K lose it; GW-BASIC's ERRMOR, GWMAIN.ASM
         ; 494-497). After an error in a program line, ERRESM has set
@@ -1973,15 +1968,8 @@ L25C3:
         sta     INDEX+1
         lda     inbuf_off
         jsr     str_ram
-        ldx     more_height
-        bne     @page
-        sta     POSX                    ; no pager: straight out. Not 0 till
-        stz     wr_n                    ; the line's end, so a Break part-way
-        tay                             ; starts a new line
-        jsr     wr_to
-        bra     @lf
-@page:  jsr     strprt_m
-@lf:    jsr     CRDO
+        jsr     strprt_m                ; one write per line; POSX not 0 till
+        jsr     CRDO                    ; the end, so a Break starts a new line
         ldy     #1                      ; the next line (its link: not 0
         lda     (LOWTRX),y              ; here)
         tax
@@ -2572,12 +2560,20 @@ token_name:
         rts
 
 ; ----------------------------------------------------------------------------
+; err_line — error X's words on a line of their own: a new line if the
+; column is not 0, then in dialect 4 "?", then err_words. X kept.
 ; err_words — print the words of error X as the table has them (built
 ; per dialect by define_error, macros.s); dialect 4 then prints " ERROR",
-; for every error (ERRFATAL, its only caller there, prints the "?"). A
-; number with no words (0, or one the table lacks: in a gap, or past
-; its end) prints as "Unprintable error". Nothing on the output path
-; uses INDEX.
+; for every error. A number with no words (0, or one the table lacks: in
+; a gap, or past its end) prints as "Unprintable error". Nothing on the
+; output path uses INDEX.
+err_line:
+        phx
+        jsr     CRDONZ
+.if DIALECT = 4
+        jsr     OUTQUES
+.endif
+        plx
 err_words:
 @search:
         lda     #<ERROR_MESSAGES

@@ -37,16 +37,9 @@ FOUT1:
         lda     #'-'
 :       sta     FOUTBUF,y
         sty     dfo_y
-        lda     FAC
-        bne     :+
-        lda     #'0'
-        jsr     dfo_put
-        bra     no_end
-:       jsr     no_whole        ; a whole number under 65536: its
-        bcc     :+              ; digits from the 16 bits (as LINPRT)
-        jsr     no_dec16
-        bra     no_end
-:       jsr     no_digits
+        jsr     no_easy         ; 0, or a whole number under 65536
+        bcs     no_end
+        jsr     no_digits
         ldy     no_pd
         jsr     num_round
         jsr     num_text
@@ -79,14 +72,8 @@ num_nx:         .byte   0       ; bit 7: the next thing would read on; bit 6:
 num_list:
         stz     no_form
         stz     dfo_y
-        lda     FAC
-        bne     :+
-        lda     #'0'
-        jsr     dfo_put
-        jmp     @mark
-:       jsr     no_whole        ; a whole number under 65536
+        jsr     no_easy         ; 0, or a whole number under 65536
         bcc     :+
-        jsr     no_dec16
         jmp     @mark
 :       jsr     fp_val
         ldx     #fp_t1-fp_t0
@@ -425,11 +412,17 @@ no_prec:
         bcc     :-
         rts
 
-; no_whole — C=1 when FAC (not 0) is a whole number from 1 to 65535:
-; ts_h:ts_t its 16 bits. The mantissa from FAC+3 on must be 0, and the
-; bits shifted out below the units.
-no_whole:
+; no_easy — C=1 when FAC is 0 or a whole number from 1 to 65535, its
+; digits then put at dfo_y (no_dec16, as LINPRT's, from ts_h:ts_t). A
+; whole number's mantissa from FAC+3 on must be 0, and the bits shifted
+; out below the units. C=0: none put.
+no_easy:
         lda     FAC
+        bne     no_whole
+        lda     #'0'
+        sec
+        jmp     dfo_put
+no_whole:
         cmp     #$81
         bcc     @no             ; under 1
         cmp     #$91
@@ -457,7 +450,8 @@ no_whole:
         bcs     @no             ; a bit after the point
         dex
         bne     :-
-@yes:   sec
+@yes:   jsr     no_dec16
+        sec
         rts
 @no:    clc
         rts

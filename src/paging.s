@@ -32,10 +32,14 @@
 ; The clock (pg_victim) takes frames pg_lo up to pg_hi: from FRAMES to
 ; the image while INIT runs, then up to HEADER (init_done), or
 ; CACHE_FRAMES of them (defines.s). It passes by the pinned frames (PIN0
-; to PIN2) and the lent ones, gives a used page a second chance, and
-; stops BASIC (pg_stuck) when no frame can be had at all, which is a
+; to PIN2) and the lent ones and gives a used page a second chance. A
+; miss that finds no frame at all stops BASIC (pg_stuck), which is a
 ; bug: with at least 4 frames and 3 pins, one is always there unless
 ; frames are lent.
+;
+; A page of the program's text or the arrays is read with the page after
+; it, in one 512-byte read, when the clock can give up a second frame
+; (pg_in): the RIA reads 512 bytes in about the time of 256.
 ; ----------------------------------------------------------------------------
 
 ; pg_r — MAPR as a subroutine; pg_w — MAPW. pg_vr and pg_vw — the same
@@ -65,9 +69,46 @@ pg_miss:
         phy
         phx
         jsr     pg_victim
+        bcs     pg_stuck
         plx
         jsr     pg_load
         ply
+        rts
+
+; pg_stuck — the clock found no frame: every one is pinned or lent. A
+; bug, so BASIC says so and ends, as fatal_os does (header.s).
+pg_stuck:
+        jsr     CRDONZ
+        lda     #pg_stuck_msg-msgs      ; (message.s)
+        jsr     msg_out
+        jmp     fatal_end
+.if PAGER_TEST
+pg_scn_bad:                             ; (the test build: pg_miss)
+        jsr     CRDONZ
+        lda     #<@msg
+        ldy     #>@msg
+        jsr     STROUT
+        jmp     fatal_end
+@msg:   .byte   "Internal error: SCN", 0
+.endif
+
+; pg_borrow — lend a frame out of the cache (file.s FILES, KILL and
+; NAME; text.s ln_ram): the clock empties one, as for a page, and then
+; passes it by till pg_give. Out: A = the frame. X and Y changed.
+pg_borrow:
+        jsr     pg_victim
+        bcs     pg_stuck
+        tax
+        lda     #1                ; lent
+        sta     FR2PG,x
+        txa
+        rts
+
+; pg_give — frame A, lent by pg_borrow, comes back to the cache, empty.
+; X changed.
+pg_give:
+        tax
+        stz     FR2PG,x
         rts
 
 ; pg_load — bring page X into the empty frame A: read from its slot, or
@@ -91,26 +132,77 @@ pg_load:
 @junk:  lda     PG2FR,x
         rts
 
-; pg_in — read page X from its slot into its frame. Out: A = the frame,
-; X kept. Y changed.
+; pg_in — read page X from its slot into its frame, Y (pg_load). When
+; X is in the program's text or the arrays, and so is the page after it,
+; which is not in RAM and whose slot holds it and follows X's, that page
+; comes too, in the same read, into a frame the clock gives up; with
+; fewer than PG_AHEAD frames, or none to give up, X comes alone. Out: A
+; = X's frame, X kept. Y changed.
 pg_in:
-        lda     PG2FR,x
+        cpx     TXTEND+1          ; the next page is the text's
+        bcc     @next
+        cpx     ARYPG             ; or the arrays'
+        bcc     @one
+        txa
+        inc     a
+        cmp     ARYEND
+        bcs     @one
+@next:  lda     pg_hi             ; (C=0: the frames less 1)
+        sbc     pg_lo
+        cmp     #PG_AHEAD-1
+        bcc     @one
+        lda     PGSTATE+1,x
+        ora     PG2FR+1,x
+        bne     @one
+        lda     PGSLOT,x
+        inc     a
+        cmp     PGSLOT+1,x
+        bne     @one
+        lda     #1                ; X's frame is lent while the clock
+        sta     FR2PG,y           ; looks, so it is not taken; and only a
+        phx                       ; frame with nothing to write is (a
+        dec     pg_clean          ; guess costs no write)
+        jsr     pg_victim
+        stz     pg_clean
+        plx
+        bcs     @one              ; none
+        sta     PG2FR+1,x
+        tay
+        lda     #1                ; a second chance, as any page has
+        sta     PGUSED+1,x
+        inx
+        txa
+        sta     FR2PG,y
+        dex
+        ldy     #2
+        bra     @read
+@one:   ldy     #1
+@read:  lda     PG2FR,x
         sta     @put+2
         jsr     pg_seek
-        lda     #>256             ; the count, high byte first
-        sta     RIA_XSTACK
+        sty     RIA_XSTACK        ; the count, high byte first
         stz     RIA_XSTACK
         lda     #RIA_OP_READ_XSTACK
         jsr     pg_xfer
 .if PAGER_TEST
         inc     pgt_reads
 .endif
+@page:  phy
         ldy     #0
 @get:   lda     RIA_XSTACK        ; the first byte is on top
 @put:   sta     $FF00,y           ; (the frame, set above)
         iny
         bne     @get
-        lda     PG2FR,x
+        ply
+        dey
+        beq     @done
+        lda     PG2FR+1,x         ; the next page's frame
+        sta     @put+2
+        bra     @page
+@done:  ldy     PG2FR,x           ; X's frame is X's (again, if lent)
+        txa
+        sta     FR2PG,y
+        tya
         rts
 
 ; pg_out — write frame A, which holds page X, to the page's slot; the
@@ -124,6 +216,7 @@ pg_out:
         sta     RIA_XSTACK
         tya
         bne     @put
+        iny                       ; one page
         lda     #RIA_OP_WRITE_XSTACK
         jsr     pg_xfer
 .if PAGER_TEST
@@ -158,19 +251,23 @@ pg_seek:
         bmi     pg_fail
 @rts:   rts
 
-; pg_xfer — run RIA operation A, a read or write of 256 bytes, on
+; pg_xfer — run RIA operation A, a read or write of Y pages, on
 ; basic.tmp; it must move all of them. X and Y kept. Anything else ends
 ; BASIC: -1 with the OS's error; a part with "Device I/O error" (errno
 ; 0), after the part read is dropped.
 pg_xfer:
+        sty     @n+1
         phx
         jsr     pg_call
-        cpx     #>256
+        cmp     #0                ; whole pages
         bne     @short
-        cmp     #<256
+@n:     cpx     #$FF              ; (Y, set above)
         bne     @short
-        inc     swap_pos          ; past the slot ($FF wraps to 0: not
-        plx                       ; known)
+        tya                       ; past the slots ($FF wraps to 0: not
+        clc                       ; known)
+        adc     swap_pos
+        sta     swap_pos
+        plx
         rts
 @short: inx
         beq     pg_fail           ; -1: the OS's error
@@ -194,9 +291,11 @@ pg_call:
 ; moves on from the frame it last took; a frame pinned or lent is passed
 ; by; a page used since the hand last came is given a second chance (its
 ; mark cleared); the first frame that is empty, or whose page has no
-; mark, is taken: its page leaves (pg_drop). Out: A = the frame, empty.
-; X and Y changed. Each frame that can be taken is found within two
-; rounds, so a third round means there is none: pg_stuck.
+; mark, is taken: its page leaves (pg_drop); with bit 7 of pg_clean, only
+; a page with nothing to write (pg_in's read-ahead). Out: C=0 and A = the
+; frame, empty; X and Y changed. Each frame that can be taken is found
+; within two rounds, so a third round means there is none: C=1.
+pg_clean:       .byte   0
 pg_victim:
         ldy     #3                ; the rounds begun, counted down
 @next:  ldx     pg_hand
@@ -204,7 +303,7 @@ pg_victim:
         cpx     pg_hi
         bcc     @at
         dey
-        beq     pg_stuck
+        beq     @rts              ; (C=1)
         ldx     pg_lo
 @at:    stx     pg_hand
         cpx     PIN0
@@ -218,14 +317,19 @@ pg_victim:
         cmp     #1
         beq     @next             ; lent
         tax
-        lda     PGUSED,x
+        bit     pg_clean          ; read-ahead: a page to write is passed by
+        bpl     :+
+        lda     PGSTATE,x
+        bne     @next
+:       lda     PGUSED,x
         beq     @old
         stz     PGUSED,x          ; a second chance
         bra     @next
 @old:   lda     pg_hand
         jsr     pg_drop
 @take:  lda     pg_hand
-        rts
+        clc
+@rts:   rts
 
 ; pg_drop — page X leaves frame A: written to its slot first when the
 ; slot is stale, but not an empty string page's junk (PG_JUNK, gc.s
@@ -244,41 +348,6 @@ pg_gone:
         lda     #0
         sta     FR2PG,y
         stz     PG2FR,x
-        rts
-
-; pg_stuck — the clock found no frame: every one is pinned or lent. A
-; bug, so BASIC says so and ends, as fatal_os does (header.s).
-pg_stuck:
-        jsr     CRDONZ
-        lda     #pg_stuck_msg-msgs      ; (message.s)
-        jsr     msg_out
-        jmp     fatal_end
-.if PAGER_TEST
-pg_scn_bad:                             ; (the test build: pg_miss)
-        jsr     CRDONZ
-        lda     #<@msg
-        ldy     #>@msg
-        jsr     STROUT
-        jmp     fatal_end
-@msg:   .byte   "Internal error: SCN", 0
-.endif
-
-; pg_borrow — lend a frame out of the cache (file.s FILES, KILL and
-; NAME; text.s ln_ram): the clock empties one, as for a page, and then
-; passes it by till pg_give. Out: A = the frame. X and Y changed.
-pg_borrow:
-        jsr     pg_victim
-        tax
-        lda     #1                ; lent
-        sta     FR2PG,x
-        txa
-        rts
-
-; pg_give — frame A, lent by pg_borrow, comes back to the cache, empty.
-; X changed.
-pg_give:
-        tax
-        stz     FR2PG,x
         rts
 
 ; pg_free — page X is given up (a region that shrinks): it loses its
