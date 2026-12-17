@@ -48,6 +48,22 @@ ovf_error:
 .endif
 
 ; ----------------------------------------------------------------------------
+; fp_saturate — FAC = the largest number of the size in use, sign as FACSIGN
+; (GW-BASIC's DOINF: "machine infinity").
+; ----------------------------------------------------------------------------
+fp_saturate:
+        ldx     fp_len
+        lda     #$FF
+:       sta     FACM-1,x
+        dex
+        bne     :-
+        sta     FAC
+        ldx     fp_len
+        stz     FACM-1,x        ; (the guard byte)
+        stz     fp_stk
+        rts
+
+; ----------------------------------------------------------------------------
 ; inp_overflow — keyboard INPUT's &H or &O reply over 16 bits: "Overflow",
 ; then ?Redo from start, even with ON ERROR set (GW-BASIC 3.23 never traps
 ; it). Nothing has been assigned (inp_check).
@@ -86,24 +102,45 @@ fp_report:
         bcc     fp_words
         lda     #$02            ; once-only: no more after this one
         sta     ovf_mode
-; fp_words — the words of error X on the terminal, on a line of their own
-; after them, even in PRINT #.
+; fp_words — the words of error X on the terminal, even in PRINT #, on a
+; line of their own, with " in" the line that is running (not for a reply
+; to INPUT). The number's digits are made in bytes that X^Y and FIN go on
+; with (ts_c to dfo_y): kept past the digits in FOUTBUF.
 fp_words:
         lda     INDEX
         pha
         lda     INDEX+1
         pha
-        lda     out_fd          ; to the terminal, even in PRINT #
+        lda     POSX            ; in PRINT #, the file's column
         pha
-        lda     POSX
+        lda     out_fd
         pha
+        cmp     tty_fd
+        beq     :+
+        lda     tty_posx
+        sta     POSX
         lda     tty_fd
         sta     out_fd
+:       phx
+        jsr     CRDONZ
+        plx
         jsr     err_words
-        jsr     CRDO
+        lda     input_fin_sp
+        bne     @nl
+        ldx     #dfo_y-ts_c
+:       lda     ts_c,x
+        sta     fp_keep,x
+        dex
+        bpl     :-
+        jsr     INPRT
+        ldx     #dfo_y-ts_c
+:       lda     fp_keep,x
+        sta     ts_c,x
+        dex
+        bpl     :-
+@nl:    jsr     CRDO
         pla
-        tax                     ; POSX of the redirected output
-        pla
+        plx
         sta     out_fd
         cmp     tty_fd
         beq     :+              ; not redirected: CRDO set POSX
@@ -116,23 +153,9 @@ fp_words:
 fp_done:
         rts
 
+fp_keep         = FOUTBUF+8     ; past a space, 5 digits and the 0
+.assert fp_keep+dfo_y-ts_c < FOUTBUF_END, error, "fp_words: FOUTBUF is too short"
 .endif
-
-; ----------------------------------------------------------------------------
-; fp_saturate — FAC = the largest number of the size in use, sign as FACSIGN
-; (GW-BASIC's DOINF: "machine infinity").
-; ----------------------------------------------------------------------------
-fp_saturate:
-        ldx     fp_len
-        lda     #$FF
-:       sta     FACM-1,x
-        dex
-        bne     :-
-        sta     FAC
-        ldx     fp_len
-        stz     FACM-1,x        ; (the guard byte)
-        stz     fp_stk
-        rts
 
 ; ----------------------------------------------------------------------------
 ; ZERO_FAC — FAC = 0.
@@ -813,8 +836,9 @@ ten_scale:
 ; FIN and FOUT run no maths function. PRINT USING's number runs FOUT and
 ; no_digits but no FIN and no maths function. The places are asserted
 ; (here, using.s, numout.s).
-; An error part-way (Overflow in dialect 5 prints its words and goes
-; on: fp_report prints no number) abandons whatever was using the union.
+; An error part-way (Overflow in dialect 5 prints its words and its line
+; and goes on: fp_words touches none of this) abandons whatever was using
+; the union.
 ;
 ; From dfo_d on it is also the cruncher's number (program.s crunch_num:
 ; cn_end, cn_code, cn_tmp, cn_val), from FIN's return until the number's
@@ -924,9 +948,12 @@ fin_amp:
         jmp     SYNERR
 
 ; ----------------------------------------------------------------------------
-; PRINT "IN <LINE #>"
+; PRINT "IN <LINE #>", nothing in a typed line
 ; ----------------------------------------------------------------------------
 INPRT:
+        ldy     CURLIN+1
+        iny
+        beq     inp_rts
         lda     #QT_IN-msgs
         jsr     msg_out
         lda     CURLIN+1
@@ -977,6 +1004,7 @@ NEGOP:
         jsr     FRCFLT          ; -32768: as a single, then negated
 @flt:   lda     FAC
         jne     fp_neg
+inp_rts:
         rts
 
 ; "ABS" FUNCTION. Of an integer an integer, as GW-BASIC's $IABS; of

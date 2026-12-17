@@ -16,7 +16,7 @@ Ok
 90 A=12345678#+1.5#:C=1.5#:D=1.7014118346046923D+38:PRINT A;C;D
 95 B=100!#
 Ok
-Overflow
+Overflow in 90
  1.234568E+07  1.5  1.701412E+38 
 Syntax error in 95
 Ok

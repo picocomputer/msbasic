@@ -11,10 +11,12 @@ Ok
 NEG BASE FRAC
 Illegal function call
 Ok
-ZERO NEGDivision by zero
+ZERO NEG
+Division by zero
  1.701412E+38 
 Ok
-OVEROverflow
+OVER
+Overflow
  1.701412E+38 
 Ok
 Illegal function call in 10

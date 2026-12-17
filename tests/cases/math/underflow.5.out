@@ -6,7 +6,8 @@ EXP 0
 Ok
 POW 0  0  0  5.877472E-39  0  0 
 Ok
-POW BIGOverflow
+POW BIG
+Overflow
  1.701412E+38 
 Ok
  0  0 

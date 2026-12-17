@@ -25,7 +25,8 @@ Ok
 Division by zero
  1.701412E+38 
 Ok
-ADivision by zero
+A
+Division by zero
  1.701412E+38 B
 Ok
 Division by zero
@@ -35,15 +36,16 @@ Overflow
 Overflow
 EACH ONE PRINTS 1.701412E+38  1.701412E+38 
 Ok
-ONCE IN A FUNCTIONOverflow
+ONCE IN A FUNCTION
+Overflow
  1.701412E+38 
 Ok
-Overflow
-Overflow
-Overflow
-Overflow
-Overflow
-Overflow
+Overflow in 20
+Overflow in 20
+Overflow in 20
+Overflow in 20
+Overflow in 20
+Overflow in 20
 STILL RUNNING 25  1.701412E+38 
 Ok
 Ok

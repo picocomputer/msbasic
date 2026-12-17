@@ -6,7 +6,7 @@ ERR 0 ERL 65535
 Ok
 TRAPPED 98 
 AFTER CLEAR: ERR 98 ERL 0 
-Division by zero
+Division by zero in 30
 Ok
 TRAPPED 98 
 Ok

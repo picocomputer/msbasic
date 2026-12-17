@@ -97,8 +97,10 @@ error" is never trapped and later errors are not either.
 
 In dialect 5, as in GW-BASIC, division by zero and overflow are trapped
 when `ON ERROR` is set; otherwise BASIC prints the message, uses the
-largest number of the right sign and goes on. In dialect 4 they are
-ordinary errors, except in a reply to `INPUT` (see Printing).
+largest number of the right sign and goes on. In a program the message
+names the line (`Division by zero in 20`), and it always starts on a
+new line; GW-BASIC does neither. In dialect 4 they are ordinary errors,
+except in a reply to `INPUT` (see Printing).
 
 ## Numbers to integers
 
