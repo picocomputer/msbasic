@@ -441,7 +441,8 @@ paths such as `MSC0:/dir/name` work.
 
 ```basic
 OPEN name$ [FOR INPUT|OUTPUT|APPEND|RANDOM] AS [#]n [LEN=reclen]
-                                        : no FOR is RANDOM
+                                        : no FOR is RANDOM; LEN only
+                                          for RANDOM
 CLOSE [[#]n [, [#]n ...]]               : no number closes every file
 RESET                                   : closes every file
 PRINT #n, list                          : as PRINT, with the file's own column
@@ -471,14 +472,14 @@ keyboard, with no echo and no line editing, waiting for each:
 and `CONT` asks again; the keys read before it are lost, as in
 GW-BASIC. As in GW-BASIC, INPUT$ is the `INPUT` keyword and a `$`.
 `EOF` on a device is
-true when nothing is waiting, and `EOF(0)` is 0. `LOC` works as in
-GW-BASIC, counting 128-byte blocks since the open, but it is the whole
-number, an integer when it fits (GW-BASIC's wraps past 32767 to negative
-numbers). Opening for input reads the first
-block, so `LOC` is 1 at once, even for an empty file, and a block is
-read when BASIC first looks at a byte in it (`EOF` looks at the next
-byte). For output and append `LOC` is the bytes written since the open
-divided by 128 (1 at the 128th byte), whatever the file's length was.
+true when nothing is waiting, and `EOF(0)` is 0. On a file opened for
+input, output or append, `LOC` is the position in the file: how many
+bytes come before the next one read or written, as the OS's tell gives
+it (append starts at the file's length). A byte BASIC has looked at but
+not yet taken, as `EOF` does, is not counted. `LEN=` is for random files
+only, and on any other
+`OPEN` it is "Syntax error". `LOC` is the whole number, an integer when
+it fits (GW-BASIC's wraps past 32767 to negative numbers).
 `LOF` is the length in bytes, a whole number of any size in the smallest
 type that holds it: an integer, a single under 2^24, else a double (always
 a double in GW-BASIC).

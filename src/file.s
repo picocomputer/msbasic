@@ -56,9 +56,9 @@ f_bufhi         = f_bufhi_t-1
 ; OPEN zeroes the arrays from f_reclo to f_la in one loop: keep them
 ; together, in any order.
 f_reclo_t:      .res F_MAX              ; random: record last read/written,
-f_reclo         = f_reclo_t-1           ;  low byte first (LOC). Sequential
-f_rechi_t:      .res F_MAX              ;  output: where the OPEN began
-f_rechi         = f_rechi_t-1           ;  (LOC)
+f_reclo         = f_reclo_t-1           ;  low byte first (LOC)
+f_rechi_t:      .res F_MAX
+f_rechi         = f_rechi_t-1
 f_recbk_t:      .res F_MAX
 f_recbk         = f_recbk_t-1
 f_rec4_t:       .res F_MAX              ; (the top byte)
@@ -144,6 +144,9 @@ OPEN:
         jsr     o5_fnum_nz              ; 0 is "Bad file number" at once, as
         stx     f_new_num               ; GW-BASIC 3.23 has it; one above 15
                                         ; is found later (open_go)
+        lda     f_new_mode              ; LEN is a random file's only: after
+        cmp     #FM_RANDOM              ; any other mode it is open_go's
+        bne     open_go                 ; Syntax error (CHKEND)
         jsr     CHRGOT
         cmp     #$FF                    ; LEN is a function: $FF, its token
         bne     open_go
@@ -210,14 +213,9 @@ open_go:
         jsr     f_tell                  ; a file can tell where it is;
         ldx     f_cur                   ; a device can't (C=1: f_tell's,
         lda     #FM_DEVICE              ; through the LDX and LDA)
-        bcs     @kind
-        lda     f_new_mode              ; output and append: LOC counts the
-        cmp     #FM_RANDOM              ; bytes written from here, the end
-        beq     @file                   ; for append (GW-BASIC 3.23)
-        ldy     #0
-        jsr     rec_wr
-@file:  lda     #0
-@kind:  sta     mw_want
+        bcs     :+
+        lda     #0
+:       sta     mw_want
         lda     f_new_mode
         cmp     #FM_APPEND              ; append writes as output
         bne     :+
@@ -1100,21 +1098,8 @@ fn_false:
 ;   A random file: the record last read or written, 0 before any GET or
 ; PUT (DSKLOC, GIODSK.ASM 104-110, gives FD.LOG; the open zeroes it,
 ; 263-268; DSKRND sets it to the record, 480-490).
-;   A sequential file: F.CLOC, the 128-byte sectors read or written
-; since the OPEN, which zeroes it (249-251); $READS adds 1 for each
-; sector read (623), $WRITS for each written (664). These are worked
-; out from the OS position, as this BASIC has no sector buffer:
-;   Input reads the first sector at the OPEN (259), so LOC is 1 at once,
-; even for an empty file ($READS counts before it reads). The next is
-; read only when a byte is wanted and the buffer is empty (DSKINP
-; 382-397; EOF looks at the next byte the same way, 80-85), so LOC is 1
-; plus the sector of the furthest byte looked at: the end of the file
-; once it has been seen (the OS position), else the last byte taken from
-; the OS, which may be the look-ahead (the OS position less 1).
-;   Output and append: n/128 after n bytes written since the OPEN, as
-; GW-BASIC 3.23 has it (1 at the 128th byte; an append counts from 0
-; whatever the file's length). OPEN keeps where it began in f_reclo..
-; f_rec4.
+;   A sequential file: the bytes before the next one read or written,
+; the OS position less the look-ahead byte, if one is kept.
 ;   A device: 1 when a byte is waiting, else 0. (GW-BASIC's COM: gives
 ; the characters waiting, 255 at most: COMLOC, GIOCOM.ASM 596-608.)
 LOC_FN:
@@ -1125,40 +1110,16 @@ LOC_FN:
         beq     @rec
         jsr     o5_tell                 ; f_pos = the OS position
         ldx     f_cur
-        lda     f_mode,x
-        cmp     #FM_INPUT
-        bne     @out
-        lda     f_la,x
-        bmi     :+                      ; the end seen: the byte there
-        lda     f_pos                   ; else the byte before (0 stays)
-        ora     f_pos+1
-        ora     f_pos+2
-        ora     f_pos+3
-        beq     :+
-        ldx     #0
+        ldy     #0                      ; (float_pos: f_pos's)
+        lda     f_la,x                  ; 1: a byte kept, read from the OS
+        dec     a                       ; but not yet taken: less 1 (the
+        bne     float_pos               ; position is 1 at least)
+        tax
 @dec:   dec     f_pos,x                 ; a byte that was 0 borrows
         lda     f_pos,x
         inx
         cmp     #$FF
         beq     @dec
-:       jsr     pos_blocks
-        inc     f_pos                   ; sector numbers count from 1
-        bne     @int
-        inc     f_pos+1
-        bne     @int
-        inc     f_pos+2
-        bra     @int
-@out:   ldy     #fs_num-f_pos           ; n = less where the OPEN began
-        jsr     rec_rd
-        ldx     #<-4
-        sec
-:       lda     z:f_pos+4,x             ; (zero page wraps)
-        sbc     z:fs_num+4,x
-        sta     z:f_pos+4,x
-        inx
-        bne     :-
-        jsr     pos_blocks
-@int:   ldy     #0              ; f_pos's
         bra     float_pos
 @rec:   ldy     #fs_num-f_pos
         jsr     rec_rd
@@ -1209,21 +1170,8 @@ float_pos:
         sta     FAC
         jmp     wide_nrm        ; (eval.s)
 
-; pos_blocks — f_pos = f_pos / 128 (an OS position is under 2^31).
-pos_blocks:
-        asl     f_pos                   ; C = bit 7
-        ldx     #<-3
-:       lda     z:f_pos+4,x             ; (zero page wraps)
-        rol     a
-        sta     z:f_pos+3,x
-        inx
-        bne     :-
-        stz     f_pos+3
-        rts
-
 ; rec_rd — file X's record number (f_reclo, f_rechi, f_recbk, f_rec4) to
-; the 4 bytes at f_pos+Y, low first. rec_wr — those 4 bytes to it. A
-; changed; X and Y kept.
+; the 4 bytes at f_pos+Y, low first. A changed; X and Y kept.
 rec_rd:
         lda     f_reclo,x
         sta     f_pos,y
@@ -1233,16 +1181,6 @@ rec_rd:
         sta     f_pos+2,y
         lda     f_rec4,x
         sta     f_pos+3,y
-        rts
-rec_wr:
-        lda     f_pos,y
-        sta     f_reclo,x
-        lda     f_pos+1,y
-        sta     f_rechi,x
-        lda     f_pos+2,y
-        sta     f_recbk,x
-        lda     f_pos+3,y
-        sta     f_rec4,x
         rts
 
 ; ------------------------------------------------------------
@@ -1692,8 +1630,14 @@ PUT:    sec
         stz     f_bpos,x                ; PRINT # and INPUT # start again
         jsr     rec_offset              ; f_pos = where the record starts
         ldx     f_cur                   ; (checked before LOC moves)
-:       ldy     #rnd_rec-f_pos
-        jsr     rec_wr
+:       lda     rnd_rec                 ; LOC's record
+        sta     f_reclo,x
+        lda     rnd_rec+1
+        sta     f_rechi,x
+        lda     rnd_rec+2
+        sta     f_recbk,x
+        lda     rnd_rec+3
+        sta     f_rec4,x
         lda     f_mode,x
         jmi     rnd_dev
         bit     rnd_put

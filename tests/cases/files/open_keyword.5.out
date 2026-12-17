@@ -14,7 +14,7 @@ Illegal function call
 Ok
 Illegal function call
 Ok
-LEN ON OUTPUT
+Syntax error
 Ok
 Syntax error
 Ok
@@ -22,7 +22,7 @@ Syntax error
 Ok
 RANDOM HOLDS AND
 Ok
-Input past end
+OUT APP
 Ok
 Syntax error
 Ok
@@ -46,12 +46,14 @@ Syntax error
 Ok
 Type mismatch
 Ok
-File already open
+File not found
 Ok
 10 OPEN "K.TXT" FOR APPEND AS #1:PRINT #1,"IN A PROGRAM":CLOSE #1
 20 OPEN "K.TXT" FOR INPUT AS #1
 30 IF EOF(1) THEN CLOSE 1:END
 40 LINE INPUT #1,A$:PRINT A$:GOTO 30
 Ok
+OUT
+APP
 IN A PROGRAM
 Ok
