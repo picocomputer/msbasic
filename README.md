@@ -46,22 +46,3 @@ before the branch is merged.
 
 Both dialects have the Altair BASIC 4.x Extended language: brackets around
 array subscripts (`A[2]` is `A(2)`).
-
-`DATE$` and `TIME$` only read the clock: `DATE$=s$`
-and `TIME$=s$` are Syntax errors.
-
-## File I/O
-
-`BSAVE` and `BLOAD` copy memory to a file and back. The file is a plain
-copy of the bytes, with no header, so any program can make or read one.
-
-## Editor and runtime conveniences
-
- - When a program ends (at its last line, `END`, `STOP`, `CTRL-C`, an
-   error, or a statement that ends it, such as `LIST`, `DELETE` or
-   `LOAD`), the keys
-   typed while it ran and not read by it are dropped, so they never turn
-   into lines at the prompt. Lines typed at the prompt drop nothing, so a
-   program pasted in goes in whole, and so do lines typed while a typed
-   line (not a program) runs. But a `RUN` inside the paste (or in text
-   piped in) is a program that ends: the lines after it are dropped.
