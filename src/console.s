@@ -288,9 +288,11 @@ con_read:
         sta RIA_XSTACK
         jsr o4_rlnpoke            ; (tabcomp.s)
         bra @sdrain
-@sdone:                           ; the editor ended its line with CR LF
-        ria_zxstack
+@sdone:                           ; the editor ended its line with CR LF,
+        ria_zxstack               ; but not for INPUT; and LINE INPUT;
+        lda in_semi_nl            ; (in_semi_nl): there BASIC's own new
+        bne :+                    ; line comes before Break
         stz POSX
         jsr row_dn
-        sec
+:       sec
         rts
