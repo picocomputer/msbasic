@@ -123,7 +123,7 @@ away from zero, as GW-BASIC does (`A%=2.5` is 3). Outside -32768 to
 both dialects, as file I/O is the same in both. The operators `AND` `OR`
 `NOT` `XOR` `EQV` `IMP` `\` and `MOD` make their numbers whole in the same
 way, but take them past 32767 (see Whole numbers past 16 bits). An address (`POKE`,
-`PEEK`, `WAIT`, `BLOAD` and `BSAVE`, and `HEX$` and `OCT$`) is -32768
+`PEEK`, `WAIT`, `BLOAD` and `BSAVE`) is -32768
 to 65535, a negative one taken as 65536 plus it; outside that is
 "Overflow".
 
@@ -132,7 +132,8 @@ to 65535, a negative one taken as 65536 plus it; outside that is
 Both dialects have the Altair BASIC 4.x Extended language: the `!` and
 `%` suffixes, `DEFINT`/`DEFSNG`/`DEFSTR` with letter ranges (`RUN`,
 `CLEAR`, `NEW` and editing the program set them back), `&H`, `&O` and
-`&` constants (16 bits: `&HFFFF` is -1), the operators `\` `MOD` `XOR`
+`&` constants (16 bits: `&HFFFF` is -1; more digits make a bigger number,
+see Whole numbers past 16 bits), the operators `\` `MOD` `XOR`
 `EQV` `IMP` with the Altair precedence, `IF ... THEN ... ELSE` (each
 `ELSE` belongs to the nearest `THEN` before it that has none; a comma may
 stand before `THEN`), integer `FOR` variables, brackets around array
@@ -205,9 +206,9 @@ would pass 254 characters is refused (see Line length).
 A number too big for its type (`1E39`) prints "Overflow" when its line goes
 in, and the largest number of that type is kept and listed
 (`1.7014117E+38`). Read from a file by `LOAD`, `MERGE`, `RUN` or `CHAIN`, it
-is `Overflow in 10`, once for a line, and the reading goes on. `&H10000`
-("Overflow") and `&O8` ("Syntax error") can't be kept in binary: they stay
-and list as typed, and give their error when the line runs. After an
+is `Overflow in 10`, once for a line, and the reading goes on. `&O8` ("Syntax
+error") and an `&H` or `&O` number past 16 bits are not kept in binary: they
+stay and list as typed, and are read, or give their error, when the line runs. After an
 exponent a `#` is not part of the number, so `1E6#` lists as
 `1000000!#`, as in GW-BASIC. `DATA`'s items, strings and remarks are
 kept as typed; dialect 5 keeps the case of `DATA`'s items too, as
@@ -273,12 +274,19 @@ out as integers. When either number does not fit in one, GW-BASIC stops with
 "Overflow"; here the answer is worked out exactly, in both dialects, and is
 an integer when it fits and a double when it does not: `TIMER MOD 60`,
 `FRE(0)\1024`, and `4000000000\7` is 571428571. The logic operators work on
-56 bits, two's complement, so a number has the same bits it would have in 16
-with its sign carried on up: `40000 AND 255` is 64, `40000 OR 1` is 40001,
-`NOT X` is always `-X-1`, and `-1 AND 65535` is 65535. `&H8000` to `&HFFFF`
-are still -32768 to -1, so `70000 AND &HFFFF` is 70000 and
-`70000 AND 65535` is 4464. A number from 2^55 (about 3.6E+16) up is
-"Overflow" in the logic operators but `NOT`; `\` and `MOD` take any number.
+the whole number, two's complement: `40000 AND 255` is 64, `40000 OR 1` is
+40001, `NOT X` is always `-X-1`, and `-1 AND 65535` is 65535.
+
+`&H` with up to four digits is an integer, so `&HFFFF` is -1. With more digits
+it is a number that is never negative, a single up to 24 bits and a double to
+56: `&H10000` is 65536, `&H0FFFF` is 65535, and `&HFFFFFFFF` is 4294967295.
+`&O` is the same, an integer up to `&O177777`. GW-BASIC stops with "Overflow".
+A program line keeps these as typed. `HEX$` and `OCT$` of an integer show its
+16 bits (`HEX$(-1)` is FFFF), and of a whole number past 32767, all of its bits
+(`HEX$(70000)` is 11170); under -32768 is "Overflow".
+
+All of these stop with "Overflow" past the 56 bits of a double, but `\` and
+`MOD` take any number.
 
 `\` and `MOD` by zero are like `/`: an error
 in dialect 4; in dialect 5, "Division by zero" and the largest number,
@@ -420,7 +428,7 @@ The functions `FIX`, `CSNG`, `INSTR([I,]X$,Y$)`, `STRING$(I,J)` and
 describes them, and `RND` alone is `RND(1)` in both dialects. `INSTR`'s
 `I` of 0 is "Illegal function call" in both dialects, as in GW-BASIC:
 strings count from 1. `HEX$` and `OCT$` take
--32768 to 65535 and show a negative number as its 16-bit two's
+-32768 to 56 bits and show a negative number as its 16-bit two's
 complement. `VAL` reads `&H`, `&O` and `&` constants; it skips tabs
 and line feeds before the number as it skips spaces, and like a space
 they end it (`VAL("1"+CHR$(9)+"2")` is 1); a number ended by `CHR$(28)`,
@@ -638,7 +646,7 @@ too big for a float in a reply, or one outside -32768 to 32767 for an
 integer variable (40000 for `A%`, where GW-BASIC stops), is "Overflow"
 (dialect 4: `OVERFLOW`) then "?Redo from start", or is trapped when `ON
 ERROR` is set, again with nothing assigned. An `&H` or `&O` reply over
-16 bits is "Overflow" and asked for again even with `ON ERROR` set, as
+56 bits is "Overflow" and asked for again even with `ON ERROR` set, as
 GW-BASIC 3.23 has it; a bad `&H` or `&O` constant (`&H1G`, `&O9`) is
 "?Redo from start". A number in a reply is read as in `DATA`, with `D`
 exponents too: `12%` is 12, `40000%` for `A%` is "Overflow", and `1E2%`

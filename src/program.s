@@ -2201,7 +2201,7 @@ list_num:
         cmp     #'H'
         beq     :+
         dey
-:       jsr     fout_base
+:       jsr     fout_16
         lda     #<FOUTBUF
         ldy     #>FOUTBUF
         jmp     @str

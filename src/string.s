@@ -247,11 +247,11 @@ gs_h1:  stz     $FF01,x
         rts
 
 ; ----------------------------------------------------------------------------
-; "HEX$" AND "OCT$" FUNCTIONS: the number in hexadecimal or octal, as an
-; unsigned 16-bit value (Altair 4.0 manual, HEX$ and OCT$). The argument
-; is -32768 to 65535, a negative one taken as 65536 more (GW-BASIC's
-; FOUTH and FOUTO, MATH1.ASM 2541-2545, FRQINT); outside it, Overflow.
-; Read as an address is (GETADR): dialect 4 floors, dialect 5 rounds.
+; "HEX$" AND "OCT$" FUNCTIONS: the number in hexadecimal or octal. An integer
+; is its 16 bits, unsigned (Altair 4.0 manual, HEX$ and OCT$): -1 is
+; FFFF. A whole number past 32767 is its bits, up to 56 (GW-BASIC's
+; FOUTH and FOUTO, MATH1.ASM 2541-2545: to 65535); one under -32768,
+; Overflow. Dialect 4 floors a fraction, dialect 5 rounds it (whole_int).
 ; ----------------------------------------------------------------------------
 HEX_FN:
         ldy     #4              ; bits a digit
@@ -259,18 +259,20 @@ HEX_FN:
 OCT_FN:
         ldy     #3
         phy                     ; (UNARY has checked it is a number)
-        lda     LINNUM+1        ; LINNUM kept, as PEEK keeps it: POKE and
-        pha                     ; WAIT hold their address there while
-        lda     LINNUM          ; their next number is worked out
-        pha                     ; (POKE A,LEN(HEX$(B)))
-        jsr     GETADR          ; FAC_LAST-1 and FAC_LAST: the 16 bits
-        pla
-        sta     LINNUM
-        pla
-        sta     LINNUM+1
+        jsr     whole_int       ; (eval.s)
+        cmp     #VT_INT
+        bne     @wide
+        ply
+        jsr     fout_16
+        bra     @str
+@wide:  bit     FACSIGN
+        bmi     :+
+        jsr     CDBLF
+        jsr     wide_fix
         ply
         jsr     fout_base
-        jmp     LD353
+@str:   jmp     LD353
+:       jmp     o3_iovf
 
 ; ----------------------------------------------------------------------------
 ; dsc_walk — every string descriptor in turn: each one whose length is
@@ -1196,54 +1198,53 @@ fl_none:
         pla
         jmp     PUTNEW
 
-; fout_base — the 16 bits in FAC_LAST-1 (high) and FAC_LAST (low) as
-; digits of Y bits each (4 hexadecimal, 3 octal), upper case, with no
-; leading zeros (0 is "0"), at FOUTBUF, ending in a 0: HEX$, OCT$, and
-; LIST's &H and &O constants. INDEX and DEST are changed.
-fout_base:
-        stz     INDEX           ; INDEX, FAC_LAST-1, FAC_LAST: the
-                                ; value, shifted so its top digit's
-        ldx     #8              ; bits come out first: 16 bits as 4
-        cpy     #4              ; digits of 4, or as 6 digits of 3
-        beq     :+
-        ldx     #6
-:       asl     FAC_LAST
-        rol     FAC_LAST-1
-        rol     INDEX
+; fout_base — the 56 bits in FACM+1, high byte first, as digits of Y bits each
+; (4 hexadecimal, 3 octal), upper case, with no leading zeros (0 is "0"), at
+; FOUTBUF, ending in a 0: HEX$, OCT$. fout_16: the 16 bits in FAC_LAST-1
+; (high) and FAC_LAST (low), for those and LIST's &H and &O constants. FAC and
+; DEST are changed.
+fout_16:
+        lda     FAC_LAST-1
+        ldx     FAC_LAST
+        sta     FACM+6
+        stx     FACM+7
+        ldx     #5
+:       stz     FACM,x
         dex
         bne     :-
-        lda     #16             ; the digits: 4 or 6
-        cpy     #4
-        beq     :+
-        lda     #18
-:       sta     DEST+1          ; bits left
+fout_base:
         sty     DEST            ; bits a digit
+        lda     #56
+        sta     DEST+1          ; bits left
         ldx     #0              ; FOUTBUF index
+        cpy     #4
+        beq     @digit
+        dey                     ; (56 = 18*3 + 2: the first octal digit)
 @digit: lda     #0
-        ldy     DEST
-:       asl     FAC_LAST
-        rol     FAC_LAST-1
-        rol     INDEX
+:       asl     FACM+7
+        rol     FACM+6
+        rol     FACM+5
+        rol     FACM+4
+        rol     FACM+3
+        rol     FACM+2
+        rol     FACM+1
         rol     a
+        dec     DEST+1
         dey
         bne     :-
-        pha
-        lda     DEST+1
-        sec
-        sbc     DEST
-        sta     DEST+1
-        pla
+        tay
         bne     @put
         cpx     #0              ; no leading zeros, but 0 is "0"
         bne     @put
         ldy     DEST+1
-        bne     @digit
+        bne     @next
 @put:   ora     #'0'
         cmp     #'9'+1
         bcc     :+
         adc     #'A'-'9'-2      ; C=1
 :       sta     FOUTBUF,x
         inx
+@next:  ldy     DEST
         lda     DEST+1
         bne     @digit
         stz     FOUTBUF,x

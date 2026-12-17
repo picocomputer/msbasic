@@ -8,13 +8,13 @@ ABC 777  1234
 Ok
  4  6 
 Ok
-Overflow
+10000
 Ok
 Overflow
 Ok
-Overflow
+112402762000
 Ok
-0
+10000
 Ok
 Type mismatch
 Ok

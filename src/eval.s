@@ -1107,9 +1107,9 @@ FRM_STACK3:
         jmp     (INDEX)
 ; ----------------------------------------------------------------------------
 ; AND, OR, XOR, EQV, IMP: on 16-bit signed integers when both operands
-; fit, as the Altair 4.0 manual has them, else on 56 bits (GW-BASIC has
+; fit, as the Altair 4.0 manual has them, else on 64 bits (GW-BASIC has
 ; only the 16, and Overflow). So a number is the same whole number in
-; either: NOT X is -X-1, and 40000 OR 1 is 40001. 2^55 and up is
+; either: NOT X is -X-1, and 40000 OR 1 is 40001. 2^56 and up is
 ; Overflow. IMP is NOT(A AND NOT B), as GW-BASIC's DANDOR (GWEVAL.ASM
 ; 1064-1106).
 ; ----------------------------------------------------------------------------
@@ -1162,7 +1162,7 @@ IMP_OP:
         jsr     fp_b2a
         jsr     wide_fix        ; the left one
         jsr     fp_ldt0
-        ldx     #6
+        ldx     #7
 :       lda     FACM,x
         eor     EOLPNTR
 @wd:    and     z:ARGM,x        ; (patched)
@@ -1228,29 +1228,27 @@ both_dbl:
         jsr     CDBLF
         jmp     op_flt
 
-; wide_fix — FAC, a whole double, as a two's complement integer of 56 bits
-; in FACM, high byte first. From 2^55 up: Overflow.
-WIDE_EXP        = $80+56
+; wide_fix — FAC, a whole double, as a two's complement integer of 64 bits
+; in FACM, high byte first. Past a double's 56 bits: Overflow.
+WIDE_EXP        = $80+64
 wide_fix:
         lda     FAC
         beq     @zero
-@sh:    cmp     #WIDE_EXP
-        beq     @sign
+        cmp     #$80+57
         bcs     @ovf
-        lsr     FACM
-        ldx     #<-6
-:       ror     z:FACM+7,x      ; (zero page wraps)
+@sh:    lsr     FACM
+        ldx     #<-7
+:       ror     z:FACM+8,x      ; (zero page wraps)
         inx
         bne     :-
         inc     FAC
         lda     FAC
-        bra     @sh
-@sign:  bit     FACM            ; 2^55 or more?
-        bmi     @ovf
+        cmp     #WIDE_EXP
+        bne     @sh
         bit     FACSIGN
         bpl     @rts
         jmp     fp_negm
-@zero:  ldx     #6
+@zero:  ldx     #7
 :       stz     FACM,x
         dex
         bpl     :-
@@ -1269,6 +1267,11 @@ EQUOP:
         eor     #$FF
         jmp     GIVINT
 @wide:  jsr     CDBLF           ; -(X+1)
+        lda     FAC
+        cmp     #$80+57         ; past 56 bits
+        bcc     :+
+        jmp     o3_iovf
+:
         jsr     fp_dbl
         jsr     fp_one
         jsr     FADDT

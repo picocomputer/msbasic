@@ -556,14 +556,14 @@ FIN7:
         bit     fin_mode
         bpl     @suffix
         cmp     #28
-        beq     @zero
+        beq     fin_zero
         cmp     #29
-        beq     @zero
+        beq     fin_zero
         cmp     #31
-        beq     @zero
+        beq     fin_zero
 @suffix:
         lsr     LOWTR           ; C: an exponent was read
-        bcs     @done
+        bcs     fin_done
         cmp     #'%'
         beq     @eat
         cmp     #'!'
@@ -574,11 +574,11 @@ FIN7:
         bra     @eat
 @hash:
         cmp     #'#'
-        bne     @done
+        bne     fin_done
         lda     #VT_DBL         ; "#": a double
         sta     fin_type
 @eat:   jsr     NUMGET
-@done:
+fin_done:                       ; (fin_amp comes here)
         ldx     #0              ; fin_dbl: VT_DBL to make a double; for
         lda     #FM_INT|FM_SNG  ; an integer or single variable a single
         bit     fin_mode        ; whatever was typed
@@ -595,7 +595,7 @@ FIN7:
 @sng:   ldx     #0
 @prec:  stx     fin_dbl
         bra     fin_cvt
-@zero:  jmp     ZERO_FAC
+fin_zero:  jmp     ZERO_FAC
 
 ; ----------------------------------------------------------------------------
 ; A DIGIT: N = N*10 + IT
@@ -861,16 +861,18 @@ TS_END          = 10
 
 ; ----------------------------------------------------------------------------
 ; ----------------------------------------------------------------------------
-; &H HEX AND &O OR & OCTAL CONSTANTS, 16 BITS: &H8000 TO &HFFFF ARE
-; -32768 TO -1 (Altair 4.0 manual; GW-BASIC's OCTCNS, GWEVAL.ASM
-; 811-890). As GW-BASIC: at most four hex digits, an octal value over
-; &O177777, Overflow; an 8 or 9 in an octal constant, Syntax error (in
+; &H HEX AND &O OR & OCTAL CONSTANTS. UP TO FOUR HEX DIGITS, OR SIX OCTAL
+; ONES THAT FIT, ARE 16 BITS: &H8000 TO &HFFFF ARE -32768 TO -1 (Altair 4.0
+; manual; GW-BASIC's OCTCNS, GWEVAL.ASM 811-890). More are a whole number
+; that is never negative (&H0FFFF is 65535; Overflow in GW-BASIC), a single up
+; to 24 bits, a double to 56, then Overflow; the cruncher keeps those as
+; typed. An 8 or 9 in an octal constant, Syntax error (in
 ; INPUT, ?Redo from start); no digits, 0. Dialect 4: a letter straight
 ; after a hex constant's digits is a Syntax error (Altair 4.0 manual:
 ; "The constant may not contain any characters other than the digits
 ; 0 - 9 or letters A - F, or a SYNTAX ERROR will occur"; in INPUT,
 ; ?REDO FROM START); GW-BASIC stops before it.
-; INDEX: the value; fin_e (0 from FIN): the hex digits.
+; The value is FIN's N; fin_e (0 from FIN): the digits.
 ; ----------------------------------------------------------------------------
 ; is_hexdig — A, a character: C=0 and A = its value (0 to 15) for a hex
 ; digit, either case; else C=1 and A = (the character, upper case) less
@@ -888,8 +890,6 @@ is_hexdig:
 @rts:   rts
 
 fin_amp:
-        stz     INDEX
-        stz     INDEX+1
         jsr     NUMGET
         jsr     dialect_upper   ; VAL and INPUT may hold &h or &o
         ldy     #4              ; bits a digit
@@ -915,29 +915,53 @@ fin_amp:
 .else
         bcs     @end
 .endif
-@hdig:  inc     fin_e
-        ldx     fin_e
-        cpx     #5
-        bcs     @ovf            ; a fifth hex digit
+@hdig:
 @add:   and     #$0F
+        inc     fin_e
+        pha
         phy
-        plx
-:       asl     INDEX
-        rol     INDEX+1
-        bcs     @ovf
+@bit:   clc
+        ldx     #BYTES_VAL-1
+:       rol     FACM,x
         dex
-        bne     :-
-        ora     INDEX
-        sta     INDEX
+        bpl     :-
+        dey
+        bne     @bit
+        ply
+        pla
+        tsb     FACM+BYTES_VAL-1
+        lda     FACM            ; over 56 bits
+        bne     @ovf
         cpy     #4
         beq     @hex
         bra     @oct
-@end:
+@end:   ldx     #4              ; more digits than 16 bits take?
+        cpy     #4
+        beq     :+
+        ldx     #6
+:       cpx     fin_e
+        bcc     @wide
+        lda     FACM+BYTES_VAL-3
+        bne     @wide
         sty     fin_type        ; 4 hex, 3 octal; INDEX keeps the 16 bits
         jsr     NUMGOT
-        lda     INDEX+1
-        ldy     INDEX
+        lda     FACM+BYTES_VAL-2
+        ldy     FACM+BYTES_VAL-1
+        sta     INDEX+1
+        sty     INDEX
         jmp     GIVAYF
+@wide:  lda     crunch_sp       ; the cruncher keeps it as typed
+        bne     @ovf
+        stz     fin_e           ; (no exponent)
+        ldx     #BYTES_VAL-4    ; over 24 bits: a double
+:       ora     FACM,x
+        dex
+        bpl     :-
+        tax
+        beq     :+
+        lda     #VT_DBL
+        sta     fin_type
+:       jmp     fin_done
 @ovf:
         lda     input_fin_sp    ; INPUT: Overflow, ?Redo from start,
         jne     inp_overflow    ; never trapped (GW-BASIC 3.23)
