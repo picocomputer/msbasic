@@ -3,7 +3,7 @@
 # NEXT and RETURN find their frames. INPUT, LINE INPUT, INPUT$, a GET
 # from a device, and a WHILE's condition; then an ON TIMER handler.
 wait "Ok\r\n"
-type "10 OPEN \"R\",1,\"TTY:\",1:FIELD 1,1 AS K$\r"
+type "10 OPEN \"TTY:\" FOR RANDOM AS 1 LEN=1:FIELD 1,1 AS K$\r"
 type "20 FOR I=1 TO 5:ON I GOSUB 100,200,300,400,500:NEXT:PRINT \"DONE\";I:END\r"
 type "100 INPUT \"A\";A$:PRINT \"1 \";A$:RETURN\r"
 type "200 LINE INPUT \"B? \";A$:PRINT \"2 \";A$:RETURN\r"

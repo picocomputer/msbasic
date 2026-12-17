@@ -1,6 +1,6 @@
 MKDIR "h"
-OPEN "O",1,"h/.secret":PRINT #1,"hidden":CLOSE
-OPEN "O",1,"h/seen":CLOSE
+OPEN "h/.secret" FOR OUTPUT AS 1:PRINT #1,"hidden":CLOSE
+OPEN "h/seen" FOR OUTPUT AS 1:CLOSE
 KILL "h/*"
 RMDIR "h"
 KILL "h/.secret"

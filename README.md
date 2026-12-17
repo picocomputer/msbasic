@@ -440,7 +440,6 @@ are 1 to 15 and the `#` is optional. Names go to the OS unchanged, so devices su
 paths such as `MSC0:/dir/name` work.
 
 ```basic
-OPEN mode$, [#]n, name$ [, reclen]      : mode O, I, A (append) or R
 OPEN name$ [FOR INPUT|OUTPUT|APPEND|RANDOM] AS [#]n [LEN=reclen]
                                         : no FOR is RANDOM
 CLOSE [[#]n [, [#]n ...]]               : no number closes every file
@@ -544,7 +543,7 @@ record number, so this reads one key as typed, with no echo, and Ctrl-C
 breaks the wait:
 
 ```basic
-OPEN "R", 1, "TTY:", 1 : FIELD 1, 1 AS K$ : GET 1 : PRINT ASC(K$)
+OPEN "TTY:" FOR RANDOM AS 1 LEN=1 : FIELD 1, 1 AS K$ : GET 1 : PRINT ASC(K$)
 ```
 
 `EOF(1)` on it is true while no key is waiting.

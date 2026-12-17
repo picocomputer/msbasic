@@ -10,7 +10,7 @@ FILES
 CHDIR "one"
 FILES
 CHDIR "two"
-OPEN "O",1,"f.txt":PRINT #1,"in two":CLOSE
+OPEN "f.txt" FOR OUTPUT AS 1:PRINT #1,"in two":CLOSE
 CHDIR ".."
 FILES "two/"
 CHDIR "missing"
@@ -18,7 +18,7 @@ CHDIR "two/f.txt"
 CHDIR "NOPE:"
 CHDIR ""
 CHDIR "/one/two"
-OPEN "I",1,"f.txt":LINE INPUT #1,A$:CLOSE:PRINT A$
+OPEN "f.txt" FOR INPUT AS 1:LINE INPUT #1,A$:CLOSE:PRINT A$
 CHDIR "SAVE:/"
 RMDIR "one"
 RMDIR "one/two"
@@ -38,7 +38,7 @@ RMDIR "."
 RMDIR ".."
 CHDIR "/"
 RMDIR "here"
-10 MKDIR "p":CHDIR "p":OPEN "O",1,"q":PRINT #1,"run":CLOSE:CHDIR ".."
-20 OPEN "I",1,"p/q":INPUT #1,A$:CLOSE:PRINT A$
+10 MKDIR "p":CHDIR "p":OPEN "q" FOR OUTPUT AS 1:PRINT #1,"run":CLOSE:CHDIR ".."
+20 OPEN "p/q" FOR INPUT AS 1:INPUT #1,A$:CLOSE:PRINT A$
 30 KILL "p/q":RMDIR "p":PRINT "DONE"
 RUN

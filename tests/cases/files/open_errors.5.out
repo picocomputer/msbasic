@@ -1,8 +1,8 @@
-Bad file mode
+Syntax error
 Ok
-Bad file mode
+Syntax error
 Ok
-Bad file mode
+Syntax error
 Ok
 Type mismatch
 Ok
@@ -56,7 +56,7 @@ Missing operand
 Ok
 Syntax error
 Ok
-Missing operand
+Syntax error
 Ok
 Syntax error
 Ok
@@ -80,5 +80,5 @@ Ok
 Ok
 File not found in 10
 Ok
-Bad file mode in 10
+Syntax error in 10
 Ok

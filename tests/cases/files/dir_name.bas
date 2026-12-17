@@ -1,15 +1,15 @@
 CHDIR "SAVE:/"
-OPEN "O",1,"old.txt":PRINT #1,"the text":CLOSE
+OPEN "old.txt" FOR OUTPUT AS 1:PRINT #1,"the text":CLOSE
 NAME "old.txt" AS "new.txt"
 FILES
-OPEN "I",1,"new.txt":LINE INPUT #1,A$:CLOSE:PRINT A$
+OPEN "new.txt" FOR INPUT AS 1:LINE INPUT #1,A$:CLOSE:PRINT A$
 NAME "old.txt" AS "other.txt"
-OPEN "O",1,"other.txt":CLOSE
+OPEN "other.txt" FOR OUTPUT AS 1:CLOSE
 NAME "new.txt" AS "other.txt"
 FILES
 MKDIR "dir"
 NAME "other.txt" AS "dir/moved.txt"
-OPEN "O",1,"other.txt":CLOSE
+OPEN "other.txt" FOR OUTPUT AS 1:CLOSE
 FILES "dir/"
 NAME "dir" AS "folder"
 FILES
@@ -21,7 +21,7 @@ NAME "other.txt" AS ""
 NAME "other.txt" "x"
 NAME "other.txt" TO "x"
 NAME "other.txt" AS "x" Y
-OPEN "I",1,"other.txt"
+OPEN "other.txt" FOR INPUT AS 1
 NAME "other.txt" AS "x"
 CLOSE
 NAME "other.txt"AS"x"

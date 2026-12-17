@@ -1,5 +1,5 @@
 10 REM A random device: EOF looks ahead a byte, which GET then takes
-20 OPEN "R",1,"TTY:",1:FIELD 1,1 AS K$
+20 OPEN "TTY:" FOR RANDOM AS 1 LEN=1:FIELD 1,1 AS K$
 30 PRINT "READY"
 40 IF EOF(1) THEN 40
 50 GET 1:PRINT ASC(K$)

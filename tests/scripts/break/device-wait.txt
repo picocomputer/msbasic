@@ -1,5 +1,5 @@
 wait "Ok\r\n"
-type "10 ON ERROR GOTO 100\r20 OPEN \"I\",1,\"TTY:\"\r30 LINE INPUT #1,A$:PRINT \"GOT \";A$\r40 END\r100 PRINT \"TRAPPED\";ERR:RESUME NEXT\rRUN\r"
+type "10 ON ERROR GOTO 100\r20 OPEN \"TTY:\" FOR INPUT AS 1\r30 LINE INPUT #1,A$:PRINT \"GOT \";A$\r40 END\r100 PRINT \"TRAPPED\";ERR:RESUME NEXT\rRUN\r"
 run 10
 key c+ctrl
 wait "Break in 30\r\n"

@@ -3,8 +3,8 @@ REM record buffer, at one position that GET and PUT reset; past the
 REM record is FIELD overflow. Checked on GW-BASIC 3.23, which ends a
 REM line with CR LF where this BASIC writes LF (WRITE pads one more).
 10 ON ERROR GOTO 900
-20 OPEN "O",3,"TTY:"
-30 OPEN "R",1,"RS.DAT",20:FIELD 1,20 AS F$
+20 OPEN "TTY:" FOR OUTPUT AS 3
+30 OPEN "RS.DAT" FOR RANDOM AS 1 LEN=20:FIELD 1,20 AS F$
 40 PRINT #1,"ab";:PRINT #1,"cd";:GOSUB 500
 50 PRINT #1,"e":GOSUB 500
 60 WRITE #1,1,"x":GOSUB 500
@@ -23,8 +23,8 @@ REM line with CR LF where this BASIC writes LF (WRITE pads one more).
 190 PUT 1,1:LSET F$="":PUT 1,1:WRITE #1,"abcdefghijklmnopq":GOSUB 500
 200 PUT 1,1:LSET F$="":PUT 1,1:WRITE #1,"abcdefghijklmnop":GOSUB 500
 210 PUT 1,1:LSET F$="":PUT 1,1:WRITE #1,"abcdefghijklmno":GOSUB 500
-220 CLOSE 1:OPEN "R",1,"RS2.DAT",10:PRINT #1,"nofield";:PUT 1,1:CLOSE 1
-230 OPEN "R",1,"RS2.DAT",10:FIELD 1,10 AS G$:GET 1,1:PRINT #3,"[";LEFT$(G$,7);"]";LOF(1)
+220 CLOSE 1:OPEN "RS2.DAT" FOR RANDOM AS 1 LEN=10:PRINT #1,"nofield";:PUT 1,1:CLOSE 1
+230 OPEN "RS2.DAT" FOR RANDOM AS 1 LEN=10:FIELD 1,10 AS G$:GET 1,1:PRINT #3,"[";LEFT$(G$,7);"]";LOF(1)
 300 CLOSE:END
 500 S$="":FOR I=1 TO LEN(F$):C=ASC(MID$(F$,I,1))
 510 IF C=0 THEN S$=S$+"." ELSE IF C=13 THEN S$=S$+"<" ELSE IF C=10 THEN S$=S$+">" ELSE S$=S$+CHR$(C)

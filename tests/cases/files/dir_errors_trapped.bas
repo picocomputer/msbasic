@@ -1,11 +1,11 @@
 CHDIR "SAVE:/"
 10 ON ERROR GOTO 1000
-20 MKDIR "d":OPEN "O",1,"d/f":CLOSE
+20 MKDIR "d":OPEN "d/f" FOR OUTPUT AS 1:CLOSE
 30 PRINT "KILL missing";:KILL "nothing"
 40 PRINT "KILL dir";:KILL "d"
 50 PRINT "KILL empty";:KILL ""
 60 PRINT "KILL no match";:KILL "z*"
-70 PRINT "NAME onto dir";:OPEN "O",1,"g":CLOSE:NAME "g" AS "d"
+70 PRINT "NAME onto dir";:OPEN "g" FOR OUTPUT AS 1:CLOSE:NAME "g" AS "d"
 80 PRINT "NAME missing";:NAME "nothing" AS "x"
 90 PRINT "NAME across";:NAME "g" AS "FS:g"
 100 PRINT "MKDIR exists";:MKDIR "d"
@@ -16,13 +16,13 @@ CHDIR "SAVE:/"
 150 PRINT "CHDIR device";:CHDIR "NOPE:"
 160 PRINT "FILES none";:FILES "nothing"
 170 PRINT "FILES number";:FILES 1
-180 OPEN "O",1,"busy"
+180 OPEN "busy" FOR OUTPUT AS 1
 190 PRINT "KILL open";:KILL "busy"
 200 PRINT "KILL open pattern";:KILL "bu*"
 210 PRINT "NAME open";:NAME "busy" AS "idle"
 220 CLOSE
 230 FOR I=1 TO 12:FILES "nothing":KILL "z*":KILL "x?":NEXT
-240 FOR I=1 TO 12:OPEN "O",1,"busy":KILL "b*":CLOSE:NEXT
+240 FOR I=1 TO 12:OPEN "busy" FOR OUTPUT AS 1:KILL "b*":CLOSE:NEXT
 250 PRINT "AFTER";I:FILES
 260 KILL "d/*":KILL "*":RMDIR "d":FILES "*"
 270 END

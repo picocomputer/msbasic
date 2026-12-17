@@ -2,10 +2,10 @@ CHDIR "SAVE:/"
 FILES
 MKDIR "data"
 FILES
-OPEN "O",1,"notes.txt":PRINT #1,"some text":CLOSE
-OPEN "O",1,"game.bas":CLOSE
-OPEN "O",1,"readme":CLOSE
-OPEN "O",1,"a-long-file-name.text":CLOSE
+OPEN "notes.txt" FOR OUTPUT AS 1:PRINT #1,"some text":CLOSE
+OPEN "game.bas" FOR OUTPUT AS 1:CLOSE
+OPEN "readme" FOR OUTPUT AS 1:CLOSE
+OPEN "a-long-file-name.text" FOR OUTPUT AS 1:CLOSE
 FILES
 FILES "*.*"
 FILES "*"
@@ -26,9 +26,9 @@ FILES "SAVE:/"
 FILES "/"
 FILES "\"
 10 FOR I=1 TO 11
-20 OPEN "O",1,"data/f"+MID$(STR$(I),2)+".dat":CLOSE
+20 OPEN "data/f"+MID$(STR$(I),2)+".dat" FOR OUTPUT AS 1:CLOSE
 30 NEXT
-40 OPEN "O",1,"data/a-very-long-name-that-takes-most-of-a-line-by-itself.txt":CLOSE
+40 OPEN "data/a-very-long-name-that-takes-most-of-a-line-by-itself.txt" FOR OUTPUT AS 1:CLOSE
 50 MKDIR "data/sub"
 60 FILES "data/"
 RUN

@@ -2,7 +2,6 @@
 ; dialects (file I/O is one implementation; dialect 4 lacks only WRITE
 ; to the screen).
 ;
-;   OPEN mode$,[#]n,name$[,reclen]     both dialects; mode O, I, A or R
 ;   OPEN name$ [FOR INPUT|OUTPUT|APPEND|RANDOM] AS [#]n [LEN=reclen]
 ;                                      both dialects; no FOR is RANDOM
 ;   CLOSE [[#]n[,[#]n...]], RESET
@@ -108,46 +107,16 @@ cv_num:         .res BYTES_VAL          ; MKS$, CVS, MKD$, CVD: a packed number
 ; ============================================================
 ; OPEN
 ; ============================================================
-OPEN:
-        jsr     FRMEVL                  ; the mode, or (keyword form) the name
-        jsr     CHRGOT
-        cmp     #','
-        bne     open_keyword
-        ; Letter form: as GW-BASIC, the first letter of the mode string
-        ; picks the mode, in either case.
-        jsr     FRESTK                  ; A = length, INDEX = the text (the
-        tay                             ; temporary freed once it is read:
-        beq     open_badmode            ; fr_late)
-        jsr     str_first               ; (string.s: in the 64 KB)
-        and     #$DF
-        ldx     #open_letters_end - open_letters
-:       cmp     open_letters-1,x
-        beq     open_mode
-        dex
-        bne     :-
-open_badmode:
-        ldx     #ERR_BADMODE
-        jmp     ERROR
-open_mode:
-        stx     f_new_mode              ; FM_* is the letter's place
-        jsr     CHKCOM
-        jsr     open_fnum
-        jsr     CHKCOM
-        jsr     open_name
-        jsr     CHRGOT
-        beq     open_go
-        jsr     CHKCOM
-        jsr     open_reclen
-        bra     open_go
-
-open_letters:
-        .byte   "IORA"                  ; FM_INPUT, FM_OUTPUT, FM_RANDOM, FM_APPEND
-open_letters_end:
-
 ; OPEN name$ [FOR mode] AS [#]n [LEN=reclen]. FOR and INPUT are
-; keywords; OUTPUT, APPEND, RANDOM and AS are matched as letters.
-open_keyword:
-        jsr     open_name1
+; keywords; OUTPUT, APPEND, RANDOM and AS are matched as letters. The
+; name is a string, kept as a temporary (fs_desc) until open_go. Nothing
+; between can change fs_desc: the arguments after it are expressions,
+; and no function touches it.
+OPEN:
+        jsr     fs_eval
+        lda     #128                    ; the default record length
+        sta     f_new_len
+        stz     f_new_len+1
         lda     #FM_RANDOM              ; no FOR: random, as GW-BASIC
         sta     f_new_mode
         jsr     CHRGOT
@@ -172,7 +141,9 @@ open_keyword:
         bpl     :-
         jmp     SYNERR
 @as:    jsr     o5x_as
-        jsr     open_fnum
+        jsr     o5_fnum_nz              ; 0 is "Bad file number" at once, as
+        stx     f_new_num               ; GW-BASIC 3.23 has it; one above 15
+                                        ; is found later (open_go)
         jsr     CHRGOT
         cmp     #$FF                    ; LEN is a function: $FF, its token
         bne     open_go
@@ -183,10 +154,15 @@ open_keyword:
         jsr     CHRGET
         jsr     CHRGET
         jsr     CHKEQ
-        jsr     open_reclen
+        jsr     FRMNUM                  ; an integer, else "Overflow";
+        jsr     RNDINT                  ; open_go checks it is 1 to 255
+        lda     FAC_LAST
+        sta     f_new_len
+        lda     FAC_LAST-1
+        sta     f_new_len+1
 
 ; Every argument is read; open the file. The checks come in GW-BASIC
-; 3.23's order: the file number 0 (open_fnum); a record length below 1;
+; 3.23's order: the file number 0 (after AS); a record length below 1;
 ; a file number above 15; a record length above 255; the file open
 ; already. The name, even an empty one, is the OS's to judge.
 open_go:
@@ -259,36 +235,6 @@ open_flags:
         .byte   O_RDWR | O_CREAT                ; FM_RANDOM
         .byte   O_WRONLY | O_CREAT | O_APPEND   ; FM_APPEND
 
-; The name: a string, kept as a temporary (fs_desc) until open_go.
-; Nothing between can change fs_desc: the arguments after it are
-; expressions, and no function touches it.
-open_name:
-        jsr     FRMEVL
-open_name1:
-        jsr     o5_fs_eval1
-        lda     #128                    ; the default record length
-        sta     f_new_len
-        stz     f_new_len+1
-        rts
-
-; A record length: an integer, else "Overflow"; open_go checks it is 1
-; to 255.
-open_reclen:
-        jsr     FRMNUM
-        jsr     RNDINT
-        lda     FAC_LAST
-        sta     f_new_len
-        lda     FAC_LAST-1
-        sta     f_new_len+1
-        rts
-
-; The file number: 0 is "Bad file number" at once, as GW-BASIC 3.23 has
-; it; one above 15 is found later (open_go).
-open_fnum:
-        jsr     o5_fnum_nz
-        stx     f_new_num
-        rts
-
 ; ------------------------------------------------------------
 ; fnum_parse — [#]n at TXTPTR: X = n, 1 to 15, else "Bad file number"
 ; (over 255, "Illegal function call").
@@ -336,7 +282,8 @@ fmode_check:
         eor     f_mode,x
         and     #$7F                    ; (not FM_DEVICE)
         beq     fm_rts
-fm_bad: jmp     open_badmode
+fm_bad: ldx     #ERR_BADMODE
+        jmp     ERROR
 
 ; fmode_not — file X must not have been opened in mode A (FM_INPUT or
 ; FM_OUTPUT), else "Bad file mode". X kept; A = the mode without
@@ -1721,7 +1668,7 @@ PUT:    sec
                                         ; number"; any other number that
                                         ; is not an open random file, up to
         cpx     #F_MAX+1                ; 255, "Bad file mode"
-        jcs     open_badmode
+        jcs     fm_bad
         jsr     rnd_file1
         jsr     CHRGOT
         beq     @next
@@ -2058,7 +2005,6 @@ dir_fd:         .byte $FF               ; the open directory, $FF none
 ; still a temporary.
 fs_eval:
         jsr     FRMEVL
-o5_fs_eval1:                            ; the same, evaluated already
         jsr     CHKSTR
         lda     FAC_LAST-1
         sta     fs_desc

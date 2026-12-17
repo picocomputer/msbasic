@@ -1,7 +1,7 @@
 # FILES pages at --MORE--, as LIST does, and a key goes on.
 wait "Ok\r\n"
 type "CHDIR \"SAVE:/\":MKDIR \"many\":CHDIR \"many\"\r"
-type "FOR I=1 TO 60:OPEN \"O\",1,\"file\"+MID$(STR$(I),2):CLOSE:NEXT:PRINT \"MADE\"\r"
+type "FOR I=1 TO 60:OPEN \"file\"+MID$(STR$(I),2) FOR OUTPUT AS 1:CLOSE:NEXT:PRINT \"MADE\"\r"
 wait "MADE\r\n"
 wait "Ok\r\n"
 type "FILES\r"

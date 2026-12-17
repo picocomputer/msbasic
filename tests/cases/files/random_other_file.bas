@@ -1,7 +1,7 @@
 REM GET, PUT and FIELD act on their own file even when their record
 REM number or field width calls EOF, LOC or LOF of another file.
-10 OPEN "R",1,"ONE.DAT",10:FIELD 1,10 AS A$
-20 OPEN "R",2,"TWO.DAT",20:FIELD 2,20 AS B$
+10 OPEN "ONE.DAT" FOR RANDOM AS 1 LEN=10:FIELD 1,10 AS A$
+20 OPEN "TWO.DAT" FOR RANDOM AS 2 LEN=20:FIELD 2,20 AS B$
 30 LSET A$="ONE-REC-1":PUT 1,1:LSET A$="ONE-REC-2":PUT 1,2
 40 LSET B$="TWO-REC-1":PUT 2,1
 50 GET 1,1:PRINT "LOC1=";LOC(1);"LOC2=";LOC(2)

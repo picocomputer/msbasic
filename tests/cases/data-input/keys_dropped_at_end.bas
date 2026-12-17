@@ -5,7 +5,7 @@
 5 REM random TTY: file looks ahead one byte, which CLOSE drops), so the
 6 REM line typed ahead is waiting when it ends. A typed line drops nothing,
 7 REM so a program pasted in goes in whole.
-10 OPEN "R",1,"TTY:",1
+10 OPEN "TTY:" FOR RANDOM AS 1 LEN=1
 20 IF EOF(1) THEN 20
 30 CLOSE:PRINT "RAN OFF THE END"
 RUN
@@ -39,7 +39,7 @@ RUN
 #! ahead
 PRINT "DROPPED AT LOAD"
 KILL "KD"
-OPEN "R",1,"TTY:",1:FOR I=1 TO 1:I=I+EOF(1):NEXT:CLOSE:PRINT "A TYPED LINE"
+OPEN "TTY:" FOR RANDOM AS 1 LEN=1:FOR I=1 TO 1:I=I+EOF(1):NEXT:CLOSE:PRINT "A TYPED LINE"
 #! ahead
  PRINT "KEPT AFTER A TYPED LINE"
 #! prompt
