@@ -1169,6 +1169,7 @@ IMP_OP:
         sta     FACM,x
         dex
         bpl     :-
+wide_num:                       ; FACM's 64 bits back to a number
         stz     FACSIGN
         lda     FACM
         bpl     :+
@@ -1229,12 +1230,13 @@ both_dbl:
         jmp     op_flt
 
 ; wide_fix — FAC, a whole double, as a two's complement integer of 64 bits
-; in FACM, high byte first. Past a double's 56 bits: Overflow.
+; in FACM, high byte first. Outside of a double's whole numbers, -2^56 to
+; 2^56-1 (57 bits with the sign): Overflow.
 WIDE_EXP        = $80+64
 wide_fix:
         lda     FAC
         beq     @zero
-        cmp     #$80+57
+        cmp     #$80+58
         bcs     @ovf
 @sh:    lsr     FACM
         ldx     #<-7
@@ -1246,8 +1248,13 @@ wide_fix:
         cmp     #WIDE_EXP
         bne     @sh
         bit     FACSIGN
-        bpl     @rts
-        jmp     fp_negm
+        bpl     :+
+        jsr     fp_negm
+:       lda     FACM            ; the high byte is all sign: 0 or $FF
+        inc     a
+        cmp     #2
+        bcs     @ovf
+        rts
 @zero:  ldx     #7
 :       stz     FACM,x
         dex
@@ -1266,16 +1273,16 @@ EQUOP:
         lda     FAC_LAST-1
         eor     #$FF
         jmp     GIVINT
-@wide:  jsr     CDBLF           ; -(X+1)
-        lda     FAC
-        cmp     #$80+57         ; past 56 bits
-        bcc     :+
-        jmp     o3_iovf
-:
+@wide:  jsr     CDBLF
         jsr     fp_dbl
-        jsr     fp_one
-        jsr     FADDT
-        jmp     fp_neg
+        jsr     wide_fix
+        ldx     #7
+:       lda     FACM,x
+        eor     #$FF
+        sta     FACM,x
+        dex
+        bpl     :-
+        jmp     wide_num
 
 ; ----------------------------------------------------------------------------
 ; \ AND MOD: whole numbers divided, the operands made whole first

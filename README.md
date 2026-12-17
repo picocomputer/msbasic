@@ -285,7 +285,10 @@ A program line keeps these as typed. `HEX$` and `OCT$` of an integer show its
 16 bits (`HEX$(-1)` is FFFF), and of a whole number past 32767, all of its bits
 (`HEX$(70000)` is 11170); under -32768 is "Overflow".
 
-All of these stop with "Overflow" past the 56 bits of a double, but `\` and
+With the sign, the whole numbers are two's complement of 16, 25 and 57 bits:
+an integer's -32768 to 32767, a single's -16777216 to 16777215, a double's
+-72057594037927936 to 72057594037927935. The logic operators, `&H` and `HEX$`
+stop with "Overflow" outside a double's, but `\` and
 `MOD` take any number.
 
 `\` and `MOD` by zero are like `/`: an error
