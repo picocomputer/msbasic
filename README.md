@@ -11,9 +11,17 @@ publish: basic.zip
 
 [Run it in your browser](https://picocomputer.github.io/msbasic/basic/).
 
-Original source: https://github.com/microsoft/BASIC-M6502
-<br/>
-Ported to cc65: https://github.com/mist64/msbasic
+## License
+
+MIT: see [LICENSE](LICENSE). BASIC started from Microsoft's
+[6502 BASIC](https://github.com/microsoft/BASIC-M6502) and learned the rest
+from [GW-BASIC](https://github.com/microsoft/GW-BASIC), both released by
+Microsoft under the MIT license; the rest is Rumbledethumps', under the same
+license. The files in `tools` build BASIC and are not part of it; one that
+names its own license is under that license.
+
+Thanks to mist64 for [msbasic](https://github.com/mist64/msbasic), the
+conversion of Microsoft's 6502 BASIC to cc65 that this BASIC started from.
 
 ## Launch arguments
 
