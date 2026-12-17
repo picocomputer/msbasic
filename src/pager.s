@@ -143,7 +143,7 @@ pager_chk:
 ; more_height that is not 0 turns the pager on (out_col, print.s).
 ;
 ; Gates:
-;   - direct mode only (CURLIN+1 == $FF). LIST from inside a
+;   - direct mode only (CURLIN is 65535). LIST from inside a
 ;     running program keeps upstream's straight-through behavior.
 ;   - no PRINT # under way (CURDVC == $FF), which LIST never is
 ;     today; kept as the reliable signal should one ever list.
@@ -156,8 +156,7 @@ pager_chk:
 ; ------------------------------------------------------------
 pager_arm:
         stz     more_height               ; default = disarmed
-        lda     CURLIN+1
-        inc     a                         ; $FF: direct
+        jsr     ev_typed                  ; (events.s)
         bne     @ret
         lda     CURDVC                    ; PRINT # under way?
         inc     a

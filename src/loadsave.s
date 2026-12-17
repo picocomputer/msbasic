@@ -196,6 +196,9 @@ lsav_go:
         sta     lsav_first             ; a dialect line may come first
         stz     in_nx                  ; INBUF holds nothing yet
         stz     in_len
+        lda     #$FF                   ; the program's line is done: an error
+        sta     CURLIN                 ; from here is the file's
+        sta     CURLIN+1
         jmp     L2351                  ; into the interpreter input loop
 
 ; lsav_syn — Syntax error after the name, the file (its fd on the stack)

@@ -20,20 +20,20 @@ Ok
 Division by zero
  1.701412E+38 
 Ok
-Overflow
+ 40000 
 Ok
-Overflow
+ 0 
 Ok
-Overflow
+ 1 
 Ok
-Overflow
+ 32768 
 Ok
 Division by zero
 AFTER 1.701412E+38 
 Ok
 ERR 11  20 
 ERR 11  30 
-ERR 6  40 
+ 0 
 Ok
 Ok
 Type mismatch

@@ -50,9 +50,9 @@ Overflow
 Ok
  3  253  0 -4 
 Ok
-Overflow
+ 32768 
 Ok
-Overflow
+ 0 
 Ok
 Ok
 RETURN without GOSUB

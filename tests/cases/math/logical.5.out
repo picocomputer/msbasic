@@ -22,13 +22,13 @@ Ok
 Ok
 -1  0  8 -8 
 Ok
-Overflow
+ 40001 
 Ok
-Overflow
+-40002 
 Ok
-Overflow
+ 32768 
 Ok
-Overflow
+ 0 
 Ok
 Type mismatch
 Ok

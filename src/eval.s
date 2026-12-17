@@ -525,23 +525,18 @@ FRM_RECURSE:
 ; ----------------------------------------------------------------------------
 ; int_left — FRMEVL is about to stack the left operand of operator Y (an
 ; offset in MATHTBL), A the precedence before it. For AND, OR, XOR, EQV,
-; IMP, MOD and \ the operand is made an integer now, before the right
-; one is read, as GW-BASIC's ANDORD does (GWEVAL.ASM 358-363, 428-435),
-; so its error comes first. A and Y kept.
+; IMP, MOD and \ the operand is made whole now (whole_int). A and Y kept.
 ; ----------------------------------------------------------------------------
 int_left:
         pha
         phy
         lda     MATHTBL,y
         cmp     #$51
-        bcc     @logic          ; AND OR XOR EQV IMP: AYINT
+        bcc     @whole          ; AND OR XOR EQV IMP
         and     #$FE
         cmp     #$7A
         bne     @done           ; not MOD or \
-        jsr     FRCINT
-        bra     @float
-@logic: jsr     AYINT
-@float: jsr     o3_setint       ; stacked as an integer (VT_INT)
+@whole: jsr     whole_int
 @done:  ply
         pla
         rts
@@ -742,20 +737,6 @@ SYNERR:
 MOERR:
         ldx     #ERR_MISSOP
         jmp     ERROR
-; ----------------------------------------------------------------------------
-; COMPARISON FOR EQUALITY (= OPERATOR)
-; ALSO USED TO EVALUATE "NOT" FUNCTION
-; ----------------------------------------------------------------------------
-EQUOP:                          ; (not between the branches over PARCHK,
-                                ; which it would put out of reach)
-        jsr     AYINT
-        lda     FAC_LAST
-        eor     #$FF
-        tay
-        lda     FAC_LAST-1
-        eor     #$FF
-        jmp     GIVINT
-
 ; ----------------------------------------------------------------------------
 MIN:
         ldy     #MATH_NEG
@@ -1125,16 +1106,17 @@ FRM_STACK3:
         pha
         jmp     (INDEX)
 ; ----------------------------------------------------------------------------
-; AND, OR, XOR, EQV, IMP: 16-bit signed, as the Altair 4.0 manual has
-; them ("convert their arguments into sixteen bit, signed, two's
-; complement integers"; out of range: ILLEGAL FUNCTION CALL in dialect
-; 4, AYINT; Overflow in dialect 5, GW-BASIC's FRCINT). IMP is
-; NOT(A AND NOT B), as GW-BASIC's DANDOR (GWEVAL.ASM 1064-1106).
+; AND, OR, XOR, EQV, IMP: on 16-bit signed integers when both operands
+; fit, as the Altair 4.0 manual has them, else on 56 bits (GW-BASIC has
+; only the 16, and Overflow). So a number is the same whole number in
+; either: NOT X is -X-1, and 40000 OR 1 is 40001. 2^55 and up is
+; Overflow. IMP is NOT(A AND NOT B), as GW-BASIC's DANDOR (GWEVAL.ASM
+; 1064-1106).
 ; ----------------------------------------------------------------------------
 ; One routine for the five (self-modifying): the result is
-; (left EOR P) op right, 16 bits, where op is AND, ORA or EOR and P is 0,
-; or $FFFF for EQV (NOT(A XOR B) = (NOT A) XOR B) and IMP ((NOT A) OR B).
-; Each entry loads X: the op's opcode (zp form), bit 7 set for P = $FFFF;
+; (left EOR P) op right, where op is AND, ORA or EOR and P is 0,
+; or $FF for EQV (NOT(A XOR B) = (NOT A) XOR B) and IMP ((NOT A) OR B).
+; Each entry loads X: the op's opcode (zp form), bit 7 set for P = $FF;
 ; the next entry's ldx is skipped as a BIT abs operand (reading RAM at
 ; $xxA2, no I/O).
 TAND:
@@ -1152,8 +1134,8 @@ EQV_OP:
 IMP_OP:
         ldx     #$05|$80        ; NOT, ORA zp
         phx
-        jsr     AYINT           ; the right operand (FAC); the left (ARG)
-        pla                     ; is an integer since int_left
+        jsr     whole_int       ; the right operand (FAC); the left (ARG)
+        pla                     ; is whole since int_left
         ldx     #$00
         asl     a               ; C: NOT the left one first
         bcc     :+
@@ -1162,6 +1144,10 @@ IMP_OP:
         lsr     a
         sta     @lo             ; the op
         sta     @hi
+        ora     #$10            ; (its zp,X form)
+        sta     @wd
+        jsr     int_both
+        bcs     @wide
         lda     ARG_LAST
         eor     EOLPNTR
 @lo:    and     z:FAC_LAST      ; (patched)
@@ -1170,15 +1156,132 @@ IMP_OP:
         eor     EOLPNTR
 @hi:    and     z:FAC_LAST-1    ; (patched)
         jmp     GIVINT
+@wide:  jsr     both_dbl
+        jsr     wide_fix        ; the right one
+        jsr     fp_stt0
+        jsr     fp_b2a
+        jsr     wide_fix        ; the left one
+        jsr     fp_ldt0
+        ldx     #6
+:       lda     FACM,x
+        eor     EOLPNTR
+@wd:    and     z:ARGM,x        ; (patched)
+        sta     FACM,x
+        dex
+        bpl     :-
+        stz     FACSIGN
+        lda     FACM
+        bpl     :+
+        jsr     fp_negm
+:       lda     #WIDE_EXP
+        sta     FAC
+        stz     fp_stk
+        jsr     D::norm
+        ; on into whole_int
+
+; whole_int — the number in FAC made whole, the dialect's way (dialect 4
+; down, dialect 5 to the nearest, a half away from 0): an integer (VT_INT)
+; when it fits, else a number of the size it was. A = VALTYP. ARG is kept;
+; fp_t0 and fp_t1 are used.
+whole_int:
+        lda     VALTYP
+        cmp     #VT_INT
+        beq     @rts
+        pha
+        jsr     fp_val
+        jsr     fp_stt0
+        jsr     FITINT          ; (array.s; FAC is lost when it does not
+        pla                     ; fit)
+        bcs     @big
+        jmp     o3_setint
+@big:   sta     VALTYP
+        jsr     fp_dbl
+        ldx     #fp_t1-fp_t0    ; ARG, kept (the other operand)
+        jsr     fp_stb
+        ldx     #0
+        jsr     fp_ldfacx
+        jsr     fp_val
+.if DIALECT = 5
+        lda     FACSIGN
+        pha
+        stz     FACSIGN
+        jsr     fp_one
+        dec     ARG             ; .5
+        jsr     fp_add          ; (not rounded: the guard byte has the half)
+        jsr     INT
+        ldx     fp_len          ; (INT leaves the guard byte of a number
+        stz     FACM-1,x        ; with no room for a fraction)
+        pla
+        sta     FACSIGN
+.else
+        jsr     INT
+.endif
+        jsr     fp_dbl
+        ldx     #fp_t1-fp_t0
+        jsr     fp_ldargx
+        lda     VALTYP
+@rts:   rts
+
+; both_dbl — the operands as doubles, fp.s's size set for them.
+both_dbl:
+        jsr     FRCFLT
+        jsr     CDBLF
+        jmp     op_flt
+
+; wide_fix — FAC, a whole double, as a two's complement integer of 56 bits
+; in FACM, high byte first. From 2^55 up: Overflow.
+WIDE_EXP        = $80+56
+wide_fix:
+        lda     FAC
+        beq     @zero
+@sh:    cmp     #WIDE_EXP
+        beq     @sign
+        bcs     @ovf
+        lsr     FACM
+        ldx     #<-6
+:       ror     z:FACM+7,x      ; (zero page wraps)
+        inx
+        bne     :-
+        inc     FAC
+        lda     FAC
+        bra     @sh
+@sign:  bit     FACM            ; 2^55 or more?
+        bmi     @ovf
+        bit     FACSIGN
+        bpl     @rts
+        jmp     fp_negm
+@zero:  ldx     #6
+:       stz     FACM,x
+        dex
+        bpl     :-
+@rts:   rts
+@ovf:   jmp     o3_iovf
+
+; NOT: -X-1.
+EQUOP:
+        jsr     whole_int
+        cmp     #VT_INT
+        bne     @wide
+        lda     FAC_LAST
+        eor     #$FF
+        tay
+        lda     FAC_LAST-1
+        eor     #$FF
+        jmp     GIVINT
+@wide:  jsr     CDBLF           ; -(X+1)
+        jsr     fp_dbl
+        jsr     fp_one
+        jsr     FADDT
+        jmp     fp_neg
 
 ; ----------------------------------------------------------------------------
-; \ AND MOD: integer division of the operands made integers as CINT
-; does (Overflow out of range; dialect 4 floors, dialect 5 rounds, as
-; GW-BASIC's FRCINT). The quotient is truncated (Altair 4.0 manual: A\B
+; \ AND MOD: whole numbers divided, the operands made whole first
+; (whole_int). The quotient is truncated (Altair 4.0 manual: A\B
 ; = FIX(INT(A)/INT(B))); the remainder has the dividend's sign
 ; (A MOD B = A-B*(A\B); GW-BASIC's IDIV and IMOD, MATH1.ASM 2487-2520,
-; 2774-2806). The result is an integer, except -32768\-1, which is 32768,
-; a single, as GW-BASIC's IDIV gives.
+; 2774-2806). Two integers are divided as integers; a number past 32767
+; (Overflow in GW-BASIC) makes both doubles. The result is an integer when
+; it fits, else a double (-32768\-1, 32768, a single).
 ; By zero: dialect 4 DIVISION BY ZERO (Altair 4.0 manual and 3.2
 ; supplement); dialect 5 as GW-BASIC's IDIV/IMOD, which go to DIV0S:
 ; "Division by zero" (an error under ON ERROR) and the largest number
@@ -1192,20 +1295,67 @@ IDIV_OP:
 MOD_OP:
         sec
         php
-        jsr     FRCINT          ; the divisor; the dividend is an integer
-        lda     FAC_LAST-1      ; since int_left
+        jsr     whole_int       ; the divisor; the dividend is whole since
+        cmp     #VT_INT         ; int_left
+        bne     @wide
+        lda     FAC_LAST-1
         ora     FAC_LAST
         bne     @nonzero
         plp
 .if DIALECT = 5
-        lda     ARG_LAST-1      ; the dividend's sign, for div0
+        lda     ARGTYP          ; the dividend's sign, for div0
+        cmp     #VT_INT
+        bne     :+
+        lda     ARG_LAST-1
         sta     ARG
         sta     ARGSIGN
-        stz     VALTYP          ; a single
+:       stz     VALTYP          ; a single
         jsr     fp_sng
 .endif
         jmp     div0            ; (fp.s)
+@wide:  jsr     both_dbl
+        plp
+        bcs     @mod
+        jsr     fp_div          ; (not rounded: that could reach the next
+        jsr     FIX_FN          ; whole number)
+        stz     FACM+7          ; the guard byte
+        jmp     whole_int
+        ; MOD: the divisor's size, doubled until it is the dividend's, is
+        ; taken away where it can be, and halved again down to itself:
+        ; every step is exact.
+@mod:   lda     ARGSIGN
+        pha
+        stz     ARGSIGN
+        stz     FACSIGN
+        lda     FAC
+        sta     fp_ex
+        ldx     #fp_t1-fp_t0
+        jsr     fp_sta
+        jsr     fp_b2a
+        lda     FAC
+        cmp     fp_ex
+        bcc     @end            ; the smaller: it is the remainder
+        sta     fp_t1+1
+@sub:   ldx     #fp_t1-fp_t0
+        jsr     fp_ldargx
+        jsr     fp_cmp
+        tax
+        bmi     :+
+        jsr     FSUBT           ; ARG - FAC, the sign dropped
+        stz     FACSIGN
+:       lda     fp_t1+1
+        cmp     fp_ex
+        beq     @end
+        dec     fp_t1+1
+        bra     @sub
+@end:   pla
+        ldx     FAC             ; (a 0 has no sign)
+        beq     :+
+        sta     FACSIGN
+:       jmp     whole_int
 @nonzero:
+        jsr     int_both
+        bcs     @wide
         jsr     int_sizes
         stz     DEST
         stz     DEST+1
@@ -1305,7 +1455,15 @@ op_div:
 ; ^ as /: in doubles when either side is one.
 op_pwr:
         jsr     op_flt
+.if DIALECT = 5
+        lda     #$01            ; its multiplying prints one overflow
+        sta     ovf_mode        ; message at most
+        jsr     FPWRT
+        stz     ovf_mode
+        rts
+.else
         jmp     FPWRT
+.endif
 
 ; ----------------------------------------------------------------------------
 ; PERFORM RELATIONAL OPERATIONS

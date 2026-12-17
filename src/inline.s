@@ -99,6 +99,7 @@ INLIN:
         lda lsav_fd
         jsr ria_close
         stz lsav_fd               ; before anything can fail
+        jsr lsav_none             ; (a later error is not the file's)
         stz lsav_mode
         lda lsav_chain
         jne chn_ret

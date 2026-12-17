@@ -38,8 +38,7 @@ SNGFLT:
 ; GIVING ERROR IF DIRECT MODE
 ; ----------------------------------------------------------------------------
 ERRDIR:
-        ldx     CURLIN+1
-        inx
+        jsr     ev_typed        ; (events.s)
         beq     :+
         rts
 :       ldx     #ERR_ILLDIR

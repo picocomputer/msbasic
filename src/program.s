@@ -149,20 +149,42 @@ ERRFATAL:
         jsr     erl_cur                 ; " in" the line ERL names
         bra     PRINT_LINNUM            ; (flow2.s)
 
+; lsav_line — the last line that LOAD, MERGE or CHAIN put in; $FFFF: none.
+lsav_line:
+        .byte   $FF,$FF
+lsav_none:
+        lda     #$FF
+        sta     lsav_line
+        sta     lsav_line+1
+        rts
+
 ; ----------------------------------------------------------------------------
 ; PRINT STRING AT (Y,A)
-; PRINT CURRENT LINE # UNLESS IN DIRECT MODE
+; PRINT CURRENT LINE # UNLESS IN DIRECT MODE; WHILE A FILE IS READ, " after"
+; THE LAST LINE THAT WENT IN
 ; FALL INTO WARM RESTART
 ; ----------------------------------------------------------------------------
 PRINT_ERROR_LINNUM:                     ; A: a message (msg_out)
         jsr     msg_out
 PRINT_LINNUM:
         jsr     INPRT
+        jsr     ev_typed                ; (events.s)
+        bne     RESTART
+        lda     lsav_line
+        and     lsav_line+1
+        inc     a
+        beq     RESTART
+        lda     #QT_AFTER-msgs
+        jsr     msg_out
+        ldx     lsav_line
+        lda     lsav_line+1
+        jsr     LINPRT
 
 ; ----------------------------------------------------------------------------
 ; WARM RESTART ENTRY
 ; ----------------------------------------------------------------------------
 RESTART:
+        jsr     lsav_none
         lda     auto_run                ; cold-boot auto-load suppresses
         bne     L2351                   ; the first "OK" so the program
                                         ; runs straight from the banner
@@ -227,6 +249,7 @@ crunch_line:
         lda     cr_ovf
         beq     @rts
         phy
+        jsr     CRDONZ
         lda     #QT_OVERFLOW-msgs
         jsr     msg_out
         lda     lsav_fd
@@ -386,7 +409,13 @@ NUMBERED_LINE:
         sta     ln_hint                 ; from here (ln_find)
         lda     LOWTR+1
         sta     ln_hint+1
-        jmp     L2351
+        lda     lsav_fd                 ; from a file: the last line in
+        beq     :+
+        lda     LINNUM
+        sta     lsav_line
+        lda     LINNUM+1
+        sta     lsav_line+1
+:       jmp     L2351
 
 ; ln_size — the size change, NEW - OLD (NEW = EOLPNTR, OLD patched in
 ; at ln_old), into ln_shift. When the line shrinks, the rest of the

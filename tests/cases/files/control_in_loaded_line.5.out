@@ -1,18 +1,18 @@
 Ok
 Ok
-Syntax error
+Syntax error after 10
 Ok
 Ok
 Syntax error
 Ok
 Ok
-Syntax error
+Syntax error after 10
 Ok
 Ok
 Syntax error
 Ok
 Ok
-Syntax error
+Syntax error after 10
 Ok
 Ok
 Ok
@@ -23,11 +23,11 @@ A B 2
  2 
 Ok
 Ok
-Syntax error
+Syntax error after 5
 Ok
 5 PRINT "M5"
 10 PRINT "OLD"
 Ok
-Syntax error
+Syntax error after 10
 Ok
 Ok

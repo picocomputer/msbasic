@@ -52,7 +52,7 @@ COLD_START:
         dex
         bne :-
 
-        ; CURLIN+1 = $FF marks direct mode; otherwise error handling
+        ; CURLIN = $FFFF marks direct mode; otherwise error handling
         ; would print bogus line numbers from ZP garbage on cold boot.
         lda #$FF
         sta CURLIN

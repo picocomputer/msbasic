@@ -167,13 +167,9 @@ VN_DBL              := $20
 ; frees its temporary, in the 6502 source (POS, misc2.s) and in GW-BASIC
 ; (POS, GIOSCN.ASM 276-280; only STKINI and END reset TEMPPT, BIMISC.ASM
 ; 292 and 585), so a loop of them ends in String formula too complex
-; once they are all used. Dialect 4: 3, as the Microsoft 6502 source
-; (TEMPST .res 9); dialect 5: 10, as GW-BASIC (NUMTMP=10, OEM.H 307).
-.if DIALECT = 5
+; once they are all used. 10, as GW-BASIC (NUMTMP=10, OEM.H 307); the
+; Microsoft 6502 source has 3 (TEMPST .res 9).
 NUMTMP              := 10
-.else
-NUMTMP              := 3
-.endif
 
 ; SP_LOCKS: how many string pages temporaries may lock at once (gc.s). A
 ; locked page takes no new string after its temporary, so the temporary

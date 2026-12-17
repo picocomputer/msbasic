@@ -69,6 +69,14 @@ pg_stuck_msg:
     .byte   "Internal error: no frame free", 0
 .endif
 
+; An error while a file is read: the last line that went in (program.s)
+QT_AFTER:
+.if DIALECT = 4
+    .byte   " AFTER", 0
+.else
+    .byte   " after", 0
+.endif
+
 ; A number too big, as its line goes in (program.s crunch_line)
 QT_OVERFLOW:
 .if DIALECT = 4

@@ -951,8 +951,7 @@ fin_amp:
 ; PRINT "IN <LINE #>", nothing in a typed line
 ; ----------------------------------------------------------------------------
 INPRT:
-        ldy     CURLIN+1
-        iny
+        jsr     ev_typed        ; (events.s)
         beq     inp_rts
         lda     #QT_IN-msgs
         jsr     msg_out

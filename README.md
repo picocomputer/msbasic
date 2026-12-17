@@ -100,18 +100,29 @@ when `ON ERROR` is set; otherwise BASIC prints the message, uses the
 largest number of the right sign and goes on. In a program the message
 names the line (`Division by zero in 20`), and it always starts on a
 new line; GW-BASIC does neither. In dialect 4 they are ordinary errors,
-except in a reply to `INPUT` (see Printing).
+except in a reply to `INPUT` (see Printing). One `^` prints one message,
+however often its multiplying overflows.
+
+An error while `LOAD`, `MERGE`, `RUN "file"` or `CHAIN` reads a file names
+the last line that went in (`Syntax error after 100`), or none when the
+first line is the bad one. GW-BASIC names no line.
+
+A formula can hold 10 strings that are not yet used, as in GW-BASIC, in
+both dialects (the older BASICs: 3); one more is "String formula too
+complex". `"A"+"B"+"C"` needs few, however long; parentheses and functions
+need more (`"A"+("B"+("C"+"D"))` needs 4).
 
 ## Numbers to integers
 
 Where BASIC needs an integer (an integer variable, `CINT`, a subscript,
-`ON`, the operators `AND` `OR` `NOT` `XOR` `EQV` `IMP` `\` `MOD`, an
-integer `FOR` variable's limit and step, `CHR$`, `MID$` and the like,
+`ON`, an integer `FOR` variable's limit and step, `CHR$`, `MID$` and the like,
 file numbers, `POKE`, `PEEK` and `WAIT`), dialect 4 drops the fraction downwards, as
 `INT` does (Altair BASIC: `CINT(X)=INT(X)`), and dialect 5 rounds half
 away from zero, as GW-BASIC does (`A%=2.5` is 3). Outside -32768 to
 32767 is "Overflow" in both dialects, everywhere. `MKI$` and an `OPEN` record length round in
-both dialects, as file I/O is the same in both. An address (`POKE`,
+both dialects, as file I/O is the same in both. The operators `AND` `OR`
+`NOT` `XOR` `EQV` `IMP` `\` and `MOD` make their numbers whole in the same
+way, but take them past 32767 (see Whole numbers past 16 bits). An address (`POKE`,
 `PEEK`, `WAIT`, `BLOAD` and `BSAVE`, and `HEX$` and `OCT$`) is -32768
 to 65535, a negative one taken as 65536 plus it; outside that is
 "Overflow".
@@ -255,7 +266,21 @@ is part of the number, so `- 5` is a minus alone, 0, and then a 5.
 Spaces before a number and after it, before the comma or the end, are
 allowed as before.
 
-Integer `\` and `MOD` by zero are like `/`: an error
+### Whole numbers past 16 bits
+
+Two integers in `\`, `MOD`, `AND`, `OR`, `XOR`, `EQV` or `IMP` are worked
+out as integers. When either number does not fit in one, GW-BASIC stops with
+"Overflow"; here the answer is worked out exactly, in both dialects, and is
+an integer when it fits and a double when it does not: `TIMER MOD 60`,
+`FRE(0)\1024`, and `4000000000\7` is 571428571. The logic operators work on
+56 bits, two's complement, so a number has the same bits it would have in 16
+with its sign carried on up: `40000 AND 255` is 64, `40000 OR 1` is 40001,
+`NOT X` is always `-X-1`, and `-1 AND 65535` is 65535. `&H8000` to `&HFFFF`
+are still -32768 to -1, so `70000 AND &HFFFF` is 70000 and
+`70000 AND 65535` is 4464. A number from 2^55 (about 3.6E+16) up is
+"Overflow" in the logic operators but `NOT`; `\` and `MOD` take any number.
+
+`\` and `MOD` by zero are like `/`: an error
 in dialect 4; in dialect 5, "Division by zero" and the largest number,
 as GW-BASIC's.
 

@@ -392,11 +392,13 @@ brk_drop:
         phy
         jsr     fn_err          ; a Break in a DEF FN's formula: the calls
         jsr     stk_clean       ; end, as at an ERROR
+        jsr     ev_typed
+        tax
         ply
         pla
         plp
-        ldx     CURLIN+1        ; not in a typed line
-        inx
+        inx                     ; not in a typed line (C kept)
+        dex
         beq     END4
         jsr     o6_old          ; keeps C
 END4:
