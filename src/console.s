@@ -99,6 +99,43 @@ GETIN:
         rts
 
 ; ------------------------------------------------------------
+; INKEY_FN — INKEY$ (UNARY: no argument): the key waiting on tty:, or
+;   "" when none; it never waits. A key that sends an escape sequence
+;   (the arrow keys, F1, ...) comes whole: after ESC, the bytes waiting
+;   are read to the sequence's end, as col_adv follows one (print.s),
+;   and ESC O takes one byte more (SS3: F1-F4); an ESC with nothing
+;   waiting after it is the Escape key. At most 24 bytes (FOUTBUF);
+;   the rest come next time. Printing's place in a sequence is kept.
+; ------------------------------------------------------------
+INKEY_FN:
+        lda col_esc
+        pha
+        stz col_esc
+        ldy #0
+@next:  lda tty_fd
+        jsr o6_read1              ; Z=1: one byte (Y kept)
+        bne @end
+        lda RIA_XSTACK
+        sta FOUTBUF,y
+        iny
+        ldx col_esc               ; ESC O: as after an intermediate,
+        cpx #$81                  ; one byte more
+        bne :+
+        cmp #'O'
+        bne :+
+        lda #'('
+:       jsr col_adv               ; (A and Y kept)
+        cpy #FOUTBUF_END-FOUTBUF-1
+        bcs @end
+        lda col_esc
+        bne @next                 ; in a sequence: read on
+@end:   lda #0                    ; its 0 after it; then a new string, as
+        sta FOUTBUF,y             ; DATE$'s (clock.s)
+        pla
+        sta col_esc
+        jmp LD353
+
+; ------------------------------------------------------------
 ; ISCNTC — break detection via OS sidechannel.
 ;   BIT RIA_IRQ loads bit 6 (the latched Ctrl-C flag) into V and
 ;   the read clears the latch atomically, so the SIGINT poll itself

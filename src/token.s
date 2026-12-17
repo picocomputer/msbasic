@@ -182,8 +182,9 @@
         keyword_fn "MID$", MIDSTR, TOKEN_MIDSTR
         ; From INSTR on, a function reads its own arguments: UNARY jumps
         ; to it with A the character after the name. RND and
-        ; TIMER may have none; DATE$ and TIME$ take none,
-        ; and are statements too (DATE$=, TIME$=: string.s MIDSTMT).
+        ; TIMER may have none; DATE$, TIME$ and INKEY$ take none,
+        ; and DATE$ and TIME$ are statements too (DATE$=, TIME$=:
+        ; string.s MIDSTMT).
         keyword_fn "INSTR", INSTR_FN, TOKEN_INSTR
         keyword_fn "STRING$", STRING_FN
         keyword_fn "RND", RND_FN
@@ -191,6 +192,7 @@
                                                 ; ON TIMER, TIMER ON (events.s)
         keyword_fn "DATE$", DATE_FN, TOKEN_DATE ; clock.s
         keyword_fn "TIME$", TIME_FN, TOKEN_TIME
+        keyword_fn "INKEY$", INKEY_FN           ; console.s
         ; ERR and ERL are read like variables, not called like the
         ; functions above (FRM_ELEMENT).
         keyword_var "ERR", TOKEN_ERR
