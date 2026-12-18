@@ -145,8 +145,12 @@ clk_get:
         jmp     ria_attr_get
 
 ; timer_run — RUN (flow2.s): each clock's value now, so TIMER(x) counts
-; from 0; then CLEARC, which RUN goes on into as before.
+; from 0; then CLEARC, which RUN goes on into as before. G builds go
+; back to the console first (gfx.s g_off).
 timer_run:
+.if GRAPHICS
+        jsr     g_off
+.endif
         ldy     #3
 @clk:   jsr     clk_get
         sta     timer_base,y

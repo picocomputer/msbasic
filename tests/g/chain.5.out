@@ -1,0 +1,23 @@
+CHAINED 5  5  3 
+Ok
+10 PRINT "CHAINED";POINT(0);POINT(1);POINT(5,5)
+Ok
+AT THE PROMPT-1 
+Ok
+Ok
+LOAD 0 
+Ok
+Illegal function call
+Ok
+Ok
+Ok
+NEW 0 
+Ok
+Ok
+Illegal function call in 10
+Ok
+Ok
+CLEAR KEEPS 160 
+Ok
+EDIT KEEPS 160 
+Ok

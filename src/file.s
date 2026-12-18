@@ -635,6 +635,10 @@ file_in_open:
 ; LINE INPUT [;]["prompt"{;|,}]v$ and LINE INPUT #n,v$
 ; ------------------------------------------------------------
 LINE:
+.if GRAPHICS
+        cmp     #TOKEN_INPUT    ; anything else: the graphics form (gfx.s)
+        jne     g_line
+.endif
         lda     #TOKEN_INPUT
         jsr     SYNCHR
         cmp     #'#'
@@ -1031,14 +1035,14 @@ f_read1:
 ; the device is CON:. Nothing waiting on the device is thrown away.
 ; A and C are kept when there was no Ctrl-C.
 dev_break:
-        bit     RIA_IRQ                 ; V = the Ctrl-C latch; read clears
+        sig_test                        ; V = the Ctrl-C latch; cleared
         bvs     dev_brk
         rts
 ; dev_break_byte — the same, just after a read returned the byte in A.
 ; On a Break the byte is kept as the look-ahead, unless it is the $03
 ; TTY: delivers for the Ctrl-C itself.
 dev_break_byte:
-        bit     RIA_IRQ
+        sig_test
         bvs     :+
         rts
 :       cmp     #$03
@@ -1602,6 +1606,9 @@ GET:    clc
         .byte   $24                     ; BIT zp: skips the SEC
 PUT:    sec
         ror     rnd_put
+.if GRAPHICS
+        jsr     g_gp                    ; (gfx.s) the graphics form
+.endif
         jsr     o5_fnum_nz              ; as GW-BASIC 3.23: 0 is "Bad file
                                         ; number"; any other number that
                                         ; is not an open random file, up to
@@ -1917,8 +1924,7 @@ cv_copy:
 ; pattern after it, where "*" matches any run of characters and "?" any
 ; one, ignoring case; "." is a character like any other, as a Linux
 ; shell has it ("*.*" is the names with a dot). The OS lists every
-; entry, so BASIC matches them. Hidden and system entries are left out,
-; as the monitor's DIR leaves them out.
+; entry, so BASIC matches them. Hidden and system entries are left out.
 ;
 ; FILES, a KILL with a pattern, and NAME work in frames borrowed from
 ; the cache (paging.s pg_borrow): plain RAM that no lookup takes, so
@@ -2178,7 +2184,7 @@ kill_next:
         jmp     os_error
 
 ; ------------------------------------------------------------
-; FILES [spec$] — as the monitor's DIR prints a directory: the
+; FILES [spec$] — prints a directory: the
 ; directory's absolute path, then the entries that match, one to a
 ; line: " <DIR> name" for a directory, else the size in 6 columns
 ; ("%6u") or, past 999999 bytes, in tenths of K, M or G ("%3u.%u" and
@@ -2225,8 +2231,7 @@ o5_fs_end:                              ; FILES and KILL: none is "File
 o5_fs_rts:
         rts
 
-; fs_header — print the absolute path of the directory listed, as the
-; monitor does: in lines of the terminal's width (126 at most). The OS
+; fs_header — print the absolute path of the directory listed: in lines of the terminal's width (126 at most). The OS
 ; resolves it: CHDIR to the directory part, GETCWD, then CHDIR back to
 ; where the drive it names was, and to the directory that was current.
 ; A path the OS can't give (GETCWD's ERANGE) is no line at all.
@@ -2358,9 +2363,8 @@ fs_page:
         stz     INDEX
         rts
 
-; fs_entry — print the entry fs_readdir has read, as the monitor's
-; fil_dir_entry_response makes the line: in a line buffer (frame C), as
-; snprintf would into 128 bytes, then printed.
+; fs_entry — print the entry fs_readdir has read: the line is made in a
+; line buffer (frame C), 128 bytes, then printed.
 fs_entry:
         stz     STRNG1                  ; STRNG1 = the line buffer
         lda     fs_fr+2

@@ -1,13 +1,46 @@
+.if GRAPHICS
+; The G builds' image starts with the drawing sets (dialect.cfg), so a
+; JMP to INIT comes first.
+.segment "INIT0"
+        jmp COLD_START
+.endif
 .segment "INIT"
 
 .import __CHRGET_LOAD__, __CHRGET_SIZE__
 
 COLD_START:
-        ; The loader jumps here, the first byte of the image, whenever
+        ; The loader jumps here, the first byte of the image (in a G
+        ; build, through INIT0's JMP), whenever
         ; this dialect starts, with A = why (SYS_MODE_*, system.inc),
         ; X = the program file's fd for SYS_MODE_LOAD and SYS_MODE_RUN,
         ; and Y = the terminal's cursor row, CSRLIN's: 0 from the boot
         ; ROM, the last dialect's from a switch.
+.if GRAPHICS
+        ; The drawing sets, first, from the image into XRAM, where
+        ; SCREEN finds them (gfx.s g_take): their pages may lie below
+        ; FRAMES, where the line buffers and the page tables go, and
+        ; from FRAMES up to INIT they are the clock's frames while INIT
+        ; runs. Whole pages: what follows the last set goes too, and is
+        ; never read. A, X and Y kept.
+        pha
+        phx
+        phy
+        lda #<XR_SETS
+        ldy #>XR_SETS
+        jsr xr_at
+        ldx #(GS1_SIZE + GS2_SIZE + GS4_SIZE + 255) / 256
+@gpg:   ldy #0
+@gb:    lda __GSET1_LOAD__,y
+        sta RIA_RW0
+        iny
+        bne @gb
+        inc @gb+2
+        dex
+        bne @gpg
+        ply
+        plx
+        pla
+.endif
         sty tty_row
         ; First, a reset ends BASIC (header.s reset_exit): the OS
         ; mounts SAVE:, and so the working memory, only when a program
@@ -40,7 +73,11 @@ COLD_START:
         lda #FR_FIRST
         sta pg_lo
         sta pg_hand
+.if GRAPHICS
+        lda #>COLD_START          ; (the sets' pages below it are free)
+.else
         lda #>__IMAGE_START__
+.endif
         jsr pg_limit
 
         ; The zero-page variables that were 0 in the loaded image start
@@ -126,19 +163,15 @@ COLD_START:
 
         ; The terminal's width and height, into tty_width and
         ; tty_height (the screen mode sets them); 255, no limit, when it
-        ; has none. Read once, here. PRINT, the column count, CSRLIN,
-        ; FILES and the LIST pager use them.
-        .assert RIA_ATTR_RLN_HEIGHT = RIA_ATTR_RLN_WIDTH | 1, error, "init: the height's attribute follows the width's"
-        ldy #1
-:       tya
-        ora #RIA_ATTR_RLN_WIDTH
-        jsr ria_attr_get          ; (Y kept)
-        cmp #2
-        bcs :+
-        lda #255
-:       sta tty_width,y
-        dey
-        bpl :--
+        ; has none (macros.s TTY_SIZE). Read once, here; G builds read
+        ; them again after every change of the screen (gfx.s tty_size).
+        ; PRINT, the column count, CSRLIN, FILES and the LIST pager use
+        ; them.
+.if GRAPHICS
+        jsr tty_size
+.else
+        TTY_SIZE
+.endif
 
         ; BASIC's working memory, SAVE:basic.tmp, as swap_fd: made when
         ; it is not there, exactly 64 KB, and hidden and system, so FILES
@@ -260,6 +293,22 @@ COLD_START:
         stz STREND
         jsr SCRTCH            ; the 0 before line 1 (prog_empty), then
                               ; CLEARC, which empties string space
+.if GRAPHICS
+        ; The G build's devices (tick.s): the key map in XRAM, then the
+        ; tick, on VSYNC and on Ctrl-C (the write to RIA_IRQ clears
+        ; what was pending). The interrupts were off till here: from a
+        ; reset, or a G dialect's g_shut.
+        lda #>XR_KEYBOARD
+        ldx #<XR_KEYBOARD
+        jsr kb_map
+        lda #<irq
+        sta $FFFE
+        lda #>irq
+        sta $FFFF
+        lda #$C0              ; VSYNC and SIGINT
+        sta RIA_IRQ
+        cli
+.endif
 
         ; The banner: what this is, which build, which dialect, and the
         ; memory free.

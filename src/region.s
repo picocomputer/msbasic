@@ -238,8 +238,14 @@ rg_for:
         bra     @on
 @g:     cmp     #TOKEN_GOSUB
         beq     @sub
+.if GRAPHICS
+        dec     a               ; an event's: EV_FRAME (1) to EV_N
+        cmp     #EV_N           ; (events.s)
+        bcs     @rts
+.else
         cmp     #EV_FRAME       ; (the one event's: events.s)
         bne     @rts
+.endif
 @sub:   txa                     ; the frame and the return under it
         clc
         adc     #5+2

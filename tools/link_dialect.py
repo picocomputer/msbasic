@@ -86,9 +86,16 @@ def main():
     if found["__BUFFERS_LOAD__"] + found["__BUFFERS_SIZE__"] != top:
         raise SystemExit(f"{args.out}: the image does not end at ${top:04X}")
     frames = need(found, "FRAMES", args.out)
-    if start < frames:
-        raise SystemExit(f"{args.out}: the image (${start:04X}) is below "
-                         f"the pager's frames (${frames:04X})")
+    # INIT starts the image, or in a G build follows the drawing sets,
+    # which INIT puts in XRAM first (src/init.s): they may lie below the
+    # frames, where KBUF and the paging tables go, but not over INBUF
+    # ($0200-$02FF), which a dialect switch hands on to the dialect it
+    # loads (src/ram.s in_len, src/init.s), and INIT may not.
+    init = need(found, "COLD_START", args.out)
+    if init < frames or start < 0x0300:
+        raise SystemExit(f"{args.out}: the image (${start:04X}, INIT "
+                         f"${init:04X}) is below the pager's frames "
+                         f"(${frames:04X})")
     # The pager's frames (src/paging.s): whole pages from FRAMES up to the
     # image while INIT runs, then up to HEADER (MEMTOP + 1), and no more
     # than a test build's CACHE_FRAMES (paging.s pg_limit).
@@ -99,7 +106,7 @@ def main():
     cap = f" (CACHE_FRAMES {args.cache_frames})" if args.cache_frames else ""
     print(f"{os.path.basename(args.out)}: ${start:04X}-${top - 1:04X}, "
           f"{size} bytes ({len(image) - 2} in the file); "
-          f"frames {count(start)} while INIT runs, "
+          f"frames {count(init)} while INIT runs, "
           f"{count(header)} after{cap}")
 
 if __name__ == "__main__":

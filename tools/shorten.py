@@ -24,7 +24,9 @@ at "Hops".
                                            exit 1 if anything could
 
 DIR is a configured cmake build directory (default build/cc65/release,
-made by `cmake --preset cc65/Release`); the tool takes the assembler
+made by `cmake --preset cc65/Release`; build/cc65/g, cmake --preset
+cc65/G, for the G dialects' code: GRAPHICS follows the directory's
+BASIC_GRAPHICS); the tool takes the assembler
 command from its compile_commands.json and the linker from its cache.
 It builds copies of src/ in a temporary directory: before each
 candidate it puts an .assert that warns when the target is out of reach,
@@ -51,9 +53,10 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "src")
-# fparith.s is assembled twice, once for each size of number (fp.s), so no
-# one answer holds for a branch in it.
-SKIP_FILES = {"loader.s", "boot.s", "fparith.s", "fpconst.s"}
+# fparith.s is assembled twice, once for each size of number (fp.s), and
+# gset.s three times, once for each depth (msbasic.s), so no one answer
+# holds for a branch in them.
+SKIP_FILES = {"loader.s", "boot.s", "fparith.s", "fpconst.s", "gset.s"}
 SHORT = {"jeq": "beq", "jne": "bne", "jcc": "bcc", "jcs": "bcs",
          "jmi": "bmi", "jpl": "bpl", "jvc": "bvc", "jvs": "bvs",
          "jmp": "bra"}
@@ -299,7 +302,10 @@ REPEAT = re.compile(r"^\s*\.(?:include|repeat|endrep\w*)\b", re.IGNORECASE)
 IFLINE = re.compile(r"^\s*\.(if|ifdef|ifndef|elseif|else|endif)\b\s*(.*)$",
                     re.IGNORECASE)
 # The release builds: the test builds' switches (CMakeLists.txt) are off.
-BUILDS = [{"DIALECT": d, "CACHE_FRAMES": 0, "PAGER_TEST": 0} for d in (4, 5)]
+# GRAPHICS is the build directory's (BASIC_GRAPHICS, main): a G build
+# directory checks the G dialects' code, the release one the others'.
+BUILDS = [{"DIALECT": d, "CACHE_FRAMES": 0, "PAGER_TEST": 0, "GRAPHICS": 0}
+          for d in (4, 5)]
 MACRO_ON = re.compile(r"^\s*\.macro\s+(\w+)", re.IGNORECASE)
 MACRO_OFF = re.compile(r"^\s*\.endmacro\b", re.IGNORECASE)
 UDEF = re.compile(r"^\s*:(?=\s|$)")
@@ -629,13 +635,14 @@ def untag(lines):
 def jumps_longs(t):
     """Of Text t: {target: [(line, op, id)]} of every jxx and JMP the
     tool may use, and [(line, op, target, id)] of the jxx it may hop."""
-    inmac = t.scan()[0]
+    inmac, act = t.scan()[:2]
     jumps, longs = {}, []
     for i, line in enumerate(t.lines):
         m = CAND.match(line)
         idm = ID.search(line)
-        if not m or not idm or inmac[i]:
-            continue
+        if not m or not idm or inmac[i] or not any(act[i]):
+            continue                    # (no build assembles it: the
+                                        # other build directory's code)
         arg = m.group("arg").strip()
         if not re.fullmatch(r"[A-Za-z_@][A-Za-z_0-9@]*", arg):
             continue
@@ -912,6 +919,11 @@ def main():
     p.add_argument("--check", action="store_true",
                    help="change nothing; exit 1 if anything could be shorter")
     a = p.parse_args()
+    with open(os.path.join(a.build, "CMakeCache.txt")) as f:
+        g = any(re.match(r"BASIC_GRAPHICS:BOOL=(ON|1|TRUE|YES)$", l.strip(),
+                         re.IGNORECASE) for l in f)
+    for B in BUILDS:
+        B["GRAPHICS"] = int(g)
     if a.check:
         n = shorten_all(a.build, True)
         texts, hops = hop_pass(a.build)

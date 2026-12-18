@@ -573,11 +573,22 @@ L28B7:
         rts
 on_word:
         jeq     ON_ERROR                ; Z: ON's CMP #TOKEN_ERROR
+.if GRAPHICS
+        cmp     #TOKEN_KEY              ; ON KEY (tick.s)
+        jeq     ON_KEY
+.endif
         cmp     #$FF                    ; a function: TIMER, or one that
         bne     ON_EXPR                 ; starts an expression
         ldy     #$01
         jsr     txt_pk
         cmp     #TOKEN_TIMER
+.if GRAPHICS
+        jeq     ON_TIMER
+        cmp     #TOKEN_VSYNC            ; ON VSYNC (tick.s)
+        bne     ON_EXPR
+        jmp     ON_VSYNC
+.else
         bne     ON_EXPR
         jmp     ON_TIMER
+.endif
 

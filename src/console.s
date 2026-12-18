@@ -137,8 +137,9 @@ INKEY_FN:
 
 ; ------------------------------------------------------------
 ; ISCNTC — break detection via OS sidechannel.
-;   BIT RIA_IRQ loads bit 6 (the latched Ctrl-C flag) into V and
-;   the read clears the latch atomically, so the SIGINT poll itself
+;   sig_test (macros.s) loads the latched Ctrl-C flag into V and
+;   clears the latch: BIT RIA_IRQ, whose read clears it, or in G builds
+;   the tick's copy (tick.s sig_get). So the SIGINT poll itself
 ;   doesn't compete with GET for tty: bytes.
 ;   V=0 → no break (rts). V=1 → break:
 ;     1. Call lsav_abort to tear down SAVE state if LIST was mid-
@@ -153,7 +154,7 @@ INKEY_FN:
 ;        prompt from a program does.
 ; ------------------------------------------------------------
 ISCNTC:
-        bit RIA_IRQ               ; V = bit 6 (sigint latch); read clears
+        sig_test                  ; V = the Ctrl-C latch; cleared (macros.s)
         bvs break_to_stop
         rts
 
@@ -168,7 +169,7 @@ ISCNTC:
 ; ------------------------------------------------------------
 wr_wait:
         jsr tm_wait               ; ON TIMER keeps counting (events.s)
-        bit RIA_IRQ               ; V = bit 6 (sigint latch); read clears
+        sig_test                  ; V = the Ctrl-C latch; cleared (macros.s)
         bvs :+
         rts
 :       jsr break_io
@@ -223,7 +224,7 @@ con_read:
         jsr tm_tick               ; ON TIMER keeps counting (events.s)
         ; SIGINT before anything else — once Ctrl-C has latched, no line
         ; goes to the caller.
-        bit RIA_IRQ               ; V = bit 6 (sigint latch); read clears
+        sig_test                  ; V = the Ctrl-C latch; cleared (macros.s)
         bvs @sigint
 
         lda con_fd

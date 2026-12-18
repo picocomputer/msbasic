@@ -733,6 +733,11 @@ ev_state:       .res EV_N ; each event's EV_ON, EV_STOP, EV_REQ
 ev_lo:          .res EV_N ; its subroutine's address less 1 (a TXTPTR),
 ev_hi:          .res EV_N ; high byte 0: none
 tm_set:         .res 1  ; ON TIMER: not 0 once one has been given
+.if GRAPHICS
+vs_n:           .res 2  ; ON VSYNC's n, 0 before one is given; and the
+vs_left:        .res 2  ; frames left till the event, 0 while idle: the
+                        ; tick counts it down (tick.s). Low byte first
+.endif
 ev_end:
 tm_n:           .res 4  ; n in ms; the ms left till the event, less 1
 tm_left:        .res 4  ; (negative: due); the ms clock's low 16 bits
@@ -745,7 +750,47 @@ tty_wrap:       .res 1  ; $FF when a row filled to the width has the
                         ; out_col)
 in_semi_nl:     .res 1  ; 1 while INPUT; or LINE INPUT; reads its reply:
                         ; Enter leaves the cursor on the line (con_read)
+.if GRAPHICS
+; The tick's (tick.s). irq_flags: what it saw for BASIC (IRQ_SIGINT,
+; IRQ_VSYNC, IRQ_KEY, defines.s); it only sets bits, and BASIC clears
+; one only once it has seen it set. kb_prime: not 0 while the next tick
+; only copies the key map (KEY ON).
+irq_flags:      .res 1
+kb_prime:       .res 1
+; The screen's (gfx.s). g_mode: 0 on the console, else the mode, 1 to
+; 6: the drawing set of depth g_depth (0, 1, 2 for 1, 2, 4 bits) is in
+; its frames from GS_BASE, the rest in its variables (defines.s).
+; g_hide: not 0 while the prompt shows the console in place of the
+; graphics (CONT shows them again). g_flip: not 0 while a page to show
+; waits for the tick, which writes g_fv, its XRAM address, into the
+; bitmap's configuration between frames (SCREEN, gset.s gs_show).
+g_mode:         .res 1
+g_hide:         .res 1
+g_flip:         .res 1
+.endif
 buf_clr_end:
+.if GRAPHICS
+g_depth:        .res 1
+; SCREEN's arguments as read: mode, console, bits (the depth once
+; checked), apage, vpage; $FF for one left out.
+sc_v:           .res 5
+g_fv:           .res 2
+; The macro reader's (gfx.s mc_go): the string read, its place (64 KB)
+; and the bytes left; the number read, and bit 7 of mc_got set when one
+; was given.
+mc_ptr:         .res 2
+mc_len:         .res 1
+mc_val:         .res 2
+mc_got:         .res 1
+.endif
+.if GRAPHICS
+; The tick's own: the key map as it last
+; read it (byte 0's four low bits, which are no keys, set). vs_last: the
+; RIA's frame counter (RIA_VSYNC) at the last tick.
+vs_last:        .res 1
+irq_t:          .res 1
+kb_copy:        .res 32
+.endif
 ; The name PTRGET (var.s) has read: VARNAM (zero page) points at it,
 ; laid out as an entry: its bucket at (VARNAM),2, its characters from
 ; (VARNAM),3. var_key: its type and length, as an entry keeps them;

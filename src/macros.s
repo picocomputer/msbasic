@@ -10,6 +10,42 @@
     .byte    .strat(str,.strlen(str)-1) | $80
 .endmacro
 
+; sig_test — V=1: Ctrl-C was typed since the last look; the latch is
+; cleared. G builds read it where the tick keeps it (tick.s sig_get);
+; the others read RIA_IRQ, whose read clears it. A, X, Y and C kept.
+.macro sig_test
+.if GRAPHICS
+        jsr     sig_get
+.else
+        bit     RIA_IRQ
+.endif
+.endmacro
+
+; TTY_SIZE — the terminal's width and height (the RIA's line editor's:
+; RIA_ATTR_RLN_WIDTH and HEIGHT) into tty_width and tty_height; 255, no
+; limit, for one under 2. Inline in INIT's start-up (init.s), or G
+; builds' tty_size (gfx.s). A, X and Y changed.
+.macro TTY_SIZE
+        .assert RIA_ATTR_RLN_HEIGHT = RIA_ATTR_RLN_WIDTH | 1, error, "TTY_SIZE: the height's attribute follows the width's"
+        ldy #1
+:       tya
+        ora #RIA_ATTR_RLN_WIDTH
+        jsr ria_attr_get          ; (Y kept)
+        cmp #2
+        bcs :+
+        lda #255
+:       sta tty_width,y
+        dey
+        bpl :--
+.endmacro
+
+; ansi — a RIA colour (vga.rst, Colors and Palettes: RGB555 and an alpha
+; bit) from red, green and blue 0 to 255, opaque when op is 1 (gset.s's
+; palettes).
+.macro ansi cr, cg, cb, op
+        .word   ((cb >> 3) << 11) | ((cg >> 3) << 6) | (op << 5) | (cr >> 3)
+.endmacro
+
 ; Keyword tokens (GW-BASIC's scheme).
 ; Statements and syntax words are one-byte tokens, $80 up to $FE.
 ; Functions are two bytes: $FF, then $80 up to $FF. Both bytes of every

@@ -42,6 +42,17 @@ if(BASIC_PAGER_TEST)
 else()
     set(basic_pager_test 0)
 endif()
+# BASIC_GRAPHICS builds the G dialects, 4G and 5G: the graphics build,
+# with the VSYNC interrupt and the devices in XRAM (src/tick.s), and the
+# screen and its drawing sets (src/gfx.s, src/gset.s). Its ROM
+# has the same labels, 4 and 5, so a program's dialect line loads it.
+# Such a build runs the cases in tests/cases and tests/g.
+option(BASIC_GRAPHICS "Build the G dialects (graphics)" OFF)
+if(BASIC_GRAPHICS)
+    set(basic_graphics 1)
+else()
+    set(basic_graphics 0)
+endif()
 
 function(basic_rom target)
     add_executable(${target})
@@ -62,6 +73,7 @@ function(basic_rom target)
             "SHELL:--asm-define DIALECT=${label}"
             "SHELL:--asm-define CACHE_FRAMES=${BASIC_CACHE_FRAMES}"
             "SHELL:--asm-define PAGER_TEST=${basic_pager_test}"
+            "SHELL:--asm-define GRAPHICS=${basic_graphics}"
             "SHELL:--asm-include-dir ${CMAKE_CURRENT_BINARY_DIR}"
         )
         add_dependencies(${lib} basic_version)
@@ -103,17 +115,30 @@ else()
     set(basic_case_dir cases)
 endif()
 file(GLOB_RECURSE basic_cases CONFIGURE_DEPENDS tests/${basic_case_dir}/*.bas)
+if(BASIC_GRAPHICS)
+    file(GLOB_RECURSE basic_g_cases CONFIGURE_DEPENDS tests/g/*.bas)
+    list(APPEND basic_cases ${basic_g_cases})
+endif()
 # basic.<name> runs in dialect 4, basic5.<name> in dialect 5; a case that
 # picks its own dialect (#! args -d<label>) runs once.
+# The G build passes over the cases tests/g/skip.txt lists.
+set(basic_skip)
+if(BASIC_GRAPHICS)
+    set(basic_skip --skip ${CMAKE_CURRENT_SOURCE_DIR}/tests/g/skip.txt)
+endif()
 foreach(case IN LISTS basic_cases)
-    file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests/${basic_case_dir} ${case})
+    if(case MATCHES "/tests/g/")
+        file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests ${case})
+    else()
+        file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests/${basic_case_dir} ${case})
+    endif()
     string(REGEX REPLACE "\\.bas$" "" name ${name})
     string(REPLACE "/" "." name ${name})
-    rp6502_test(NAME basic.${name} COMMAND tests/basic.py --case ${case}
+    rp6502_test(NAME basic.${name} COMMAND tests/basic.py ${basic_skip} --case ${case}
         $<TARGET_PROPERTY:basic,RP6502_ROM>)
     file(STRINGS ${case} own REGEX "^#! (args .*-[dD]|default)")
     if(NOT own)
-        rp6502_test(NAME basic5.${name} COMMAND tests/basic.py --dialect 5 --case ${case}
+        rp6502_test(NAME basic5.${name} COMMAND tests/basic.py ${basic_skip} --dialect 5 --case ${case}
             $<TARGET_PROPERTY:basic,RP6502_ROM>)
     endif()
 endforeach()
@@ -122,8 +147,16 @@ if(BASIC_PAGER_TEST)
 else()
     file(GLOB_RECURSE basic_scripts CONFIGURE_DEPENDS tests/scripts/*.txt)
 endif()
+if(BASIC_GRAPHICS)
+    file(GLOB_RECURSE basic_g_scripts CONFIGURE_DEPENDS tests/gscripts/*.txt)
+    list(APPEND basic_scripts ${basic_g_scripts})
+endif()
 foreach(script IN LISTS basic_scripts)
-    file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts ${script})
+    if(script MATCHES "/tests/gscripts/")
+        file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests ${script})
+    else()
+        file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts ${script})
+    endif()
     string(REGEX REPLACE "\\.txt$" "" name ${name})
     string(REPLACE "/" "." name ${name})
     rp6502_test(NAME script.${name} COMMAND ${script}

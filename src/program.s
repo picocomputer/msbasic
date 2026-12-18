@@ -179,6 +179,9 @@ PRINT_LINNUM:
 ; WARM RESTART ENTRY
 ; ----------------------------------------------------------------------------
 RESTART:
+.if GRAPHICS
+        jsr     g_prompt                ; the console, for console 2 (gfx.s)
+.endif
         jsr     lsav_none
         lda     auto_run                ; cold-boot auto-load suppresses
         bne     L2351                   ; the first "OK" so the program
@@ -1718,6 +1721,12 @@ SCRTCH:
         stz     trcflg                  ; NEW turns the trace off (Altair
                                         ; 4.0 manual, TRON)
         stz     auto_on                 ; and AUTO (GW-BASIC's SCRTCH)
+.if GRAPHICS
+        lda     lsav_chain              ; G builds: back to the console
+        bne     :+                      ; (gfx.s), but CHAIN keeps the
+        jsr     g_off                   ; screen
+:
+.endif
         jsr     prog_empty
 ; ----------------------------------------------------------------------------
 SETPTRS:

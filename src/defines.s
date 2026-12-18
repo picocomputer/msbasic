@@ -17,6 +17,11 @@ CACHE_FRAMES = 0
 .ifndef PAGER_TEST
 PAGER_TEST = 0
 .endif
+; GRAPHICS 1 builds the G dialects, 4G and 5G: the RIA's VSYNC interrupt
+; (src/tick.s) and the devices in XRAM. 0 builds 4 and 5.
+.ifndef GRAPHICS
+GRAPHICS = 0
+.endif
 
 ; --- 6502 STACK ---
 ; The stack start can not be changed
@@ -64,13 +69,196 @@ WH_FRAME            := 7
 ; trap made, EV_FRAME plus the index. It is no FOR, WHILE or GOSUB token
 ; (each $80 up), so every stack walker stops at it as at a GOSUB frame.
 ; Nor is it what a walk past the stack's top reads, the byte at $0200
-; (INBUF1, ram.s): 0, INPUT's ",", or argv's first offset, an even number.
+; (INBUF1, ram.s): 0, INPUT's ",", or argv's first offset, an even number
+; of 4 or more (argv[0]'s offset comes after the table, which has its
+; entry and the 0 that ends it). G builds have two more events, VSYNC
+; and KEY (tick.s).
 EV_ON               := $01
 EV_STOP             := $02
 EV_REQ              := $04
 EV_TIMER            := 0
+.if GRAPHICS
+EV_VSYNC            := 1
+EV_KEY              := 2
+EV_N                := 3
+.else
 EV_N                := 1
+.endif
 EV_FRAME            := $01
+.assert EV_FRAME + EV_N - 1 < 4, error, "an event's frame token may be argv's first offset"
+
+.if GRAPHICS
+; The G build's XRAM (the plan's first map; NOTES-XRAM.md at the top of
+; the repository has what would make the code smaller where it moves).
+; XR_KEYBOARD: the RIA's 32-byte key map; INKEY(n) ORs n/8 into its low
+; byte, so it starts on a multiple of 32.
+XR_KEYBOARD         := $9640
+.assert XR_KEYBOARD & $1F = 0, error, "INKEY(n): the key map starts on a multiple of 32"
+; The tick's latches (irq_flags, tick.s): bit 6 SIGINT, as RIA_IRQ has
+; it; an event's bit, 1 shifted left by its index, says the tick saw it
+; happen (VSYNC's count ran out, a key went down).
+IRQ_SIGINT          := $40
+IRQ_VSYNC           := 1 << EV_VSYNC
+IRQ_KEY             := 1 << EV_KEY
+
+; The picture, BASIC's palette and the bitmap's configuration (vga.rst,
+; Mode 3), and the drawing sets as INIT leaves them (gfx.s). XR_PAL holds
+; 16 colours, two bytes each, low byte first.
+XR_PIC              := $0000
+XR_PIC_END          := $9600
+XR_PAL              := $96AC
+XR_CFG              := $96CC
+XR_SETS             := $9700
+
+; The drawing set (gset.s) runs at GS_BASE, the first of the page cache's
+; frames (ram.s FRAMES): its variables first (GV, then the set's own,
+; GS_OWN bytes: gset.s), at the same place in every set, then its code,
+; from GS_JT, with a jump table first: the same entry points for every
+; depth. The variables are not in the set's image (msbasic.s GSV1): only
+; good while a set is in (g_mode not 0), and SCREEN with a mode starts
+; them again (gset.s gs_init).
+; The variables. Coordinates are 16 bits, signed, low byte first;
+; floats are packed singles. A point "relative" is in the view's own
+; coordinates (VIEW without SCREEN starts them at its corner); absolute
+; is the screen's.
+.struct GV
+mode    .byte           ; IN THIS ORDER, as SCREEN's arguments (ram.s
+con     .byte           ; sc_v): 1 to 6, the canvas; the console, 0 to
+dep     .byte           ; 2; the depth, 0 to 2 for 1, 2, 4 bits; the
+apage   .byte           ; page drawn on, and the page shown
+vpage   .byte
+npg     .byte           ; the pages there are
+max     .byte           ; the highest palette slot
+fg      .byte           ; the drawing colour and the background
+bg      .byte
+c       .byte           ; the colour of the statement running
+bpr     .byte           ; bytes a row
+wid     .word           ; the picture's width and height
+hgt     .word
+psz     .word           ; a page's bytes
+abase   .word           ; the drawn page's XRAM address
+cx1     .word           ; the view, absolute: the clip
+cy1     .word
+cx2     .word
+cy2     .word
+ox      .word           ; where relative 0,0 is, absolute
+oy      .word
+mw      .word           ; the view's width and height less 1 (the full
+mh      .word           ; screen's for VIEW SCREEN): WINDOW maps onto it
+gx      .word           ; the last point, relative
+gy      .word
+tx      .word           ; the point read, relative (GS_MAP)
+ty      .word
+ax      .word           ; a point, absolute, to plot or read
+ay      .word
+step    .byte           ; bit 7: STEP; then x as read, then y
+iv      .res 4          ; (an integer, or a float with a window)
+iy      .res 4
+won     .byte           ; bit 7: a window; bit 6: WINDOW SCREEN
+wo      .res 8          ; the window's origin and scale for x, then y:
+ws      .res 8          ; relative = (wo - value) * ws
+wr      .res 16         ; the window as given: x1, y1, x2, y2, sorted
+lx      .res 8          ; the last point, logical (with a window): x, y
+tl      .res 8          ; the point read, logical
+arg     .byte           ; VIEW and WINDOW: bit 7 none (alone), bit 6
+                        ; SCREEN; VIEW: bit 5 a fill, bit 4 a border
+x1      .word           ; VIEW's corners, absolute; and a box to fill
+y1      .word
+x2      .word
+y2      .word
+rx1     .word           ; a box to fill, absolute (clipped to the view)
+ry1     .word
+rx2     .word
+ry2     .word
+fill    .byte           ; VIEW's fill colour, and its border's
+bord    .byte
+nw      .res 16         ; WINDOW's corners as read
+.endstruct
+GS_BASE             := $0A00
+GS_OWN              := 42
+GS_VARS             := .sizeof(GV) + GS_OWN
+GS_JT               := GS_BASE + GS_VARS
+GS_INIT             := GS_JT+0        ; a new mode, sc_v's (ram.s)
+GS_SHOW             := GS_JT+3        ; sc_v's mode, console and pages
+                                        ; shown (C=1: a new mode)
+GS_PAL              := GS_JT+6        ; the palette's defaults
+GS_PCOPY            := GS_JT+9        ; page X over page Y, checked
+GS_MAP              := GS_JT+12       ; gv_step, gv_iv, gv_iy to the
+                                        ; point read (gv_tx, gv_ty; gv_tl)
+GS_COMMIT           := GS_JT+15       ; the point read becomes the last
+GS_PSET             := GS_JT+18       ; the last point plotted in gv_c
+GS_POINT            := GS_JT+21       ; FAC = the colour at the point
+                                        ; read, -1 off the view
+GS_VIEW             := GS_JT+24       ; gv_arg, gv_x1 to gv_y2, gv_fill,
+                                        ; gv_bord
+GS_WINDOW           := GS_JT+27       ; gv_arg, gv_nw
+GS_PMAP             := GS_JT+30       ; FAC, function A: FAC
+GS_LAST             := GS_JT+33       ; POINT(A): FAC
+GS_COLOR            := GS_JT+36       ; COLOR's (screen.s): colour X,
+                                        ; A 0 the drawing colour, 1 the
+                                        ; background, $FF both defaults
+GS_REDO             := GS_JT+39       ; the mode shown again (CONT)
+GS_PSLOT            := GS_JT+42       ; PALETTE X, LINNUM
+GS_LINE             := GS_JT+45       ; LINE's graphics form, CIRCLE and
+GS_CIRCLE           := GS_JT+48       ; PAINT: each reads its own
+GS_PAINT            := GS_JT+51       ; arguments; so do DRAW and
+GS_DRAW             := GS_JT+54       ; graphics GET and PUT (rnd_put
+GS_GETPUT           := GS_JT+57       ; bit 7 PUT)
+GS_CLS              := GS_JT+60       ; CLS A (0 to 2, $FF none)
+GS_JT_END           := GS_JT+63
+GV_BASE             := GS_BASE
+gv_mode             := GV_BASE+GV::mode
+gv_con              := GV_BASE+GV::con
+gv_dep              := GV_BASE+GV::dep
+gv_apage            := GV_BASE+GV::apage
+gv_vpage            := GV_BASE+GV::vpage
+gv_npg              := GV_BASE+GV::npg
+gv_max              := GV_BASE+GV::max
+gv_fg               := GV_BASE+GV::fg
+gv_bg               := GV_BASE+GV::bg
+gv_c                := GV_BASE+GV::c
+gv_bpr              := GV_BASE+GV::bpr
+gv_wid              := GV_BASE+GV::wid
+gv_hgt              := GV_BASE+GV::hgt
+gv_psz              := GV_BASE+GV::psz
+gv_abase            := GV_BASE+GV::abase
+gv_cx1              := GV_BASE+GV::cx1
+gv_cy1              := GV_BASE+GV::cy1
+gv_cx2              := GV_BASE+GV::cx2
+gv_cy2              := GV_BASE+GV::cy2
+gv_ox               := GV_BASE+GV::ox
+gv_oy               := GV_BASE+GV::oy
+gv_mw               := GV_BASE+GV::mw
+gv_mh               := GV_BASE+GV::mh
+gv_gx               := GV_BASE+GV::gx
+gv_gy               := GV_BASE+GV::gy
+gv_tx               := GV_BASE+GV::tx
+gv_ty               := GV_BASE+GV::ty
+gv_ax               := GV_BASE+GV::ax
+gv_ay               := GV_BASE+GV::ay
+gv_step             := GV_BASE+GV::step
+gv_iv               := GV_BASE+GV::iv
+gv_iy               := GV_BASE+GV::iy
+gv_won              := GV_BASE+GV::won
+gv_wo               := GV_BASE+GV::wo
+gv_ws               := GV_BASE+GV::ws
+gv_wr               := GV_BASE+GV::wr
+gv_lx               := GV_BASE+GV::lx
+gv_tl               := GV_BASE+GV::tl
+gv_arg              := GV_BASE+GV::arg
+gv_x1               := GV_BASE+GV::x1
+gv_y1               := GV_BASE+GV::y1
+gv_x2               := GV_BASE+GV::x2
+gv_y2               := GV_BASE+GV::y2
+gv_rx1              := GV_BASE+GV::rx1
+gv_ry1              := GV_BASE+GV::ry1
+gv_rx2              := GV_BASE+GV::rx2
+gv_ry2              := GV_BASE+GV::ry2
+gv_fill             := GV_BASE+GV::fill
+gv_bord             := GV_BASE+GV::bord
+gv_nw               := GV_BASE+GV::nw
+.assert GV_BASE + .sizeof(GV) <= GS_BASE + $100, error, "the set's variables leave its first page"
+.endif
 
 ; out_fd while PRINT # or WRITE # writes into a random file's record
 ; buffer (file.s), not an OS file descriptor.

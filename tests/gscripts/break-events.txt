@@ -1,0 +1,24 @@
+# The G build keeps Ctrl-C where its tick put it (tick.s sig_get): a
+# Ctrl-C breaks a program whose ON VSYNC and ON KEY run, CONT goes on
+# with them, and a second Ctrl-C breaks again.
+wait "Ok\r\n"
+type "10 ON VSYNC GOSUB 100:ON KEY GOSUB 200:VSYNC ON:KEY ON\r"
+type "20 IF K=0 THEN 20\r"
+type "30 PRINT \"KEY\";K;C>0\r"
+type "40 GOTO 40\r"
+type "100 C=C+1:RETURN\r"
+type "200 K=K+1:RETURN\r"
+type "RUN\r"
+run 10
+key c+ctrl
+wait "Break in 20\r\nOk\r\n"
+type "PRINT C>0\r"
+wait "-1 \r\nOk\r\n"
+type "CONT\r"
+run 10
+press 0x04
+wait "KEY 1 -1 \r\n"
+release 0x04
+run 10
+key c+ctrl
+wait "Break in 40\r\nOk\r\n"

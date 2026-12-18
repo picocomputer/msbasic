@@ -99,6 +99,22 @@
         keyword_rts "CLS", CLS
         keyword_rts "COLOR", COLOR
         keyword_rts "LOCATE", LOCATE
+.if GRAPHICS
+        ; The G builds' (tick.s): KEY ON / OFF / STOP, ON KEY.
+        keyword_rts "KEY", KEY_STMT, TOKEN_KEY
+        ; And the screen's (gfx.s). SCREEN is a word of VIEW and WINDOW
+        ; too.
+        keyword_rts "SCREEN", SCREEN, TOKEN_SCREEN
+        keyword_rts "PALETTE", PALETTE
+        keyword_rts "PCOPY", PCOPY
+        keyword_rts "PSET", PSET, TOKEN_PSET    ; PUT's actions too
+        keyword_rts "PRESET", PRESET, TOKEN_PRESET
+        keyword_rts "VIEW", VIEW
+        keyword_rts "WINDOW", WINDOW
+        keyword_rts "CIRCLE", CIRCLE
+        keyword_rts "PAINT", PAINT
+        keyword_rts "DRAW", DRAW
+.endif
 .if PAGER_TEST
         keyword_rts "PGT", PGT                  ; the test build's (pgtest.s)
 .endif
@@ -119,9 +135,9 @@
         keyword "*"
         keyword "/"
         keyword "^"
-        keyword "AND"
-        keyword "OR"
-        keyword "XOR"
+        keyword "AND", TOKEN_AND
+        keyword "OR", TOKEN_OR
+        keyword "XOR", TOKEN_XOR
         keyword "EQV"
         keyword "IMP"
         keyword "MOD"
@@ -191,6 +207,13 @@
         keyword_fn "DATE$", DATE_FN ; clock.s
         keyword_fn "TIME$", TIME_FN
         keyword_fn "INKEY$", INKEY_FN           ; console.s
+.if GRAPHICS
+        keyword_fn "INKEY", INKEYN_FN           ; INKEY(n), tick.s
+        keyword_fn "VSYNC", VSYNC_FN, TOKEN_VSYNC ; or alone; ON VSYNC,
+                                                ; VSYNC ON (tick.s)
+        keyword_fn "POINT", POINT_FN            ; gfx.s
+        keyword_fn "PMAP", PMAP_FN
+.endif
         keyword_fn "CSRLIN", CSRLIN_FN          ; misc2.s
         ; ERR and ERL are read like variables, not called like the
         ; functions above (FRM_ELEMENT).

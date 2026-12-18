@@ -83,6 +83,16 @@ These directions stand between typed lines, or before the first:
                          here, when it has
   #! key <name>          press a key, named as the emulator's key command
                          names it, such as c+ctrl
+  #! press <key>...      hold keys down in the keyboard's HID bitmap (the
+  #! release <key>...    RIA's key map, which INKEY(n) and ON KEY read in
+                         the G build), by name or 0xNN, as the emulator's
+                         press and release commands; at once, with no
+                         wait: put a #! wait before, for what the program
+                         prints when it is ready
+  #! lock <num|caps|scroll> [on|off]
+                         set a lock light, or toggle it, as the emulator's
+                         lock command (the key map's bits 1 to 3); at
+                         once, as press
   #! only <4|5> <line>   type <line> only when the case starts in that
                          dialect (for the replies to a game that plays
                          differently there, as dialect 4 drops fractions
@@ -198,7 +208,8 @@ WALL_LIMIT = 120
 LINE_START = b"\x1b[4l\x1b[?2004h"
 LINE_END = b"\x1b[?2004l"
 # The directions that stand between typed lines, or before the first.
-STEP_DIRECTIONS = (b"reply", b"wait", b"ahead", b"prompt", b"dialect", b"exit", b"key", b"only")
+STEP_DIRECTIONS = (b"reply", b"wait", b"ahead", b"prompt", b"dialect", b"exit", b"key", b"only",
+                   b"press", b"release", b"lock")
 # Each dialect's prompt, as the console shows it.
 PROMPTS = {b"4": b"OK\r\n", b"5": b"Ok\r\n"}
 # How many of the last lines BASIC printed a failed wait shows.
@@ -267,6 +278,9 @@ class Case:
                 self.steps.append(("wait", line[8:], None))
             elif line.startswith(b"#! key "):
                 self.steps.append(("key", line[7:], None))
+            elif line.startswith((b"#! press ", b"#! release ", b"#! lock ")):
+                kind, keys = line[3:].split(b" ", 1)
+                self.steps.append((kind.decode(), keys, None))
             elif re.fullmatch(rb"#! reply( \d+)?", line):
                 replies = int(line[9:] or 1)
             elif line in (b"#! ahead", b"#! prompt", b"#! exit"):
@@ -567,6 +581,9 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
                 machine.command(f"wait exit {machine.frames}")
                 owed = None
                 break
+            elif kind in ("press", "release", "lock"):
+                last = f"{kind} {data.decode()}"
+                machine.command(last)
             elif kind == "key":
                 settle()
                 last = f"key {data.decode()}"

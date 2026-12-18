@@ -19,15 +19,28 @@
 COLOR:
         jsr     CHRGOT
         bne     :+
+.if GRAPHICS
+        lda     #$FF            ; (gfx.s: the drawing colours' defaults)
+        jsr     g_col
+.endif
         ldx     #t_rst          ; COLOR alone: SGR 0
         bra     scr_out
 :       jsr     scr_arg
         bcs     :+
+.if GRAPHICS
+        lda     #0              ; (the drawing colour too)
+        jsr     g_col
+.endif
         ldy     #'3'
         jsr     scr_color
 :       jsr     scr_comma
         jsr     scr_arg
         bcs     scr_rts
+.if GRAPHICS
+        lda     #1              ; in a graphics mode the drawing
+        ldy     g_mode          ; background, and not the terminal's
+        jne     GS_COLOR        ; (its cells would hide the picture)
+.endif
         ldy     #'4'
 ; scr_color — ESC [, Y (3 or 4), 8;5;, the color X, m.
 scr_color:
@@ -43,6 +56,19 @@ scr_color:
         jmp     OUTDO
 
 CLS:
+.if GRAPHICS
+        lda     g_mode          ; CLS [0 to 2] in a graphics mode: the
+        beq     scr_cls         ; set's (gset.s gs_cls); on the console
+        ldx     #$FF            ; as ever
+        jsr     CHRGOT
+        beq     :+
+        jsr     GETBYT
+        cpx     #3
+        jcs     scr_fc
+:       txa
+        jmp     GS_CLS
+scr_cls:
+.endif
         ldx     #t_clr
         jsr     scr_out
         stz     POSX

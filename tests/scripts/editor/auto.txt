@@ -44,7 +44,9 @@ discard
 type "LIST 200-\r"
 wait "200 REM 200\r\n210 REM 210\r\nOk\r\n"
 # A line that exists can be edited; its number alone deletes it; Ctrl-C
-# leaves it as it was.
+# leaves it as it was. The console's copy of the LIST goes first, so the
+# waits below see the offers, not the LIST's lines.
+discard
 type "220 REM 220\r"
 type "AUTO 200\r"
 wait console "200 REM 200"

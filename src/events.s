@@ -2,11 +2,11 @@
 ; EVENT TRAPPING, both dialects: ON event GOSUB
 ; line and event ON / OFF / STOP, checked before each statement, as
 ; GW-BASIC 3.23's traps (BIMISC.ASM 344-541, GOTRP; GWSTS.ASM 935-1290;
-; GWMAIN.ASM 1670-1676 NEWSTT, 2154-2180 RETURN). The one event so far is
-; TIMER; the table
-; (ram.s) has a state byte and a line for each of EV_N events. The code
-; is written for the one: a second event means loops over the table
-; again (here, and region.s's stack walk).
+; GWMAIN.ASM 1670-1676 NEWSTT, 2154-2180 RETURN). The events are TIMER,
+; and in G builds VSYNC and KEY too (tick.s); the table (ram.s) has a
+; state byte and a line for each of EV_N events. The builds without G
+; have the code for the one event, TIMER; G builds loop over the table
+; (here, and region.s's stack walk).
 ;
 ; The state bits (defines.s), as GW-BASIC's:
 ;   EV_ON    on: the event is watched (ON; STOP keeps the bit)
@@ -36,7 +36,11 @@
 
 .segment "HEADER"
 
+.if GRAPHICS
+.assert EV_N = 3 .and EV_FRAME = 1, error, "events.s: three events, frames 1 to 3"
+.else
 .assert EV_N = 1 .and EV_TIMER = 0, error, "events.s is written for one event, TIMER"
+.endif
 
 ; ev_init — every event off, with no line and no ON TIMER; NEWSTT back
 ; to ISCNTC.
@@ -49,6 +53,10 @@ ev_init:
 ; ev_patch — NEWSTT calls ev_hook while some event is on, else ISCNTC.
 ev_patch:
         lda     ev_state
+.if GRAPHICS
+        ora     ev_state+1
+        ora     ev_state+2
+.endif
         ldx     #<ISCNTC
         ldy     #>ISCNTC
         lsr     a               ; C: EV_ON (bit 0) in some event
@@ -60,19 +68,35 @@ ev_patch:
         rts
 
 ; ev_hook — NEWSTT's call before each statement while an event is on
-; (SAVTXT and SAVSTK already set). The timer is counted (tm_tick), then
-; the event runs if it may (GW-BASIC's GOTRP). Ends in ISCNTC.
+; (SAVTXT and SAVSTK already set). The timer is counted (tm_tick), and
+; in G builds what the tick saw is taken (ev_latch, tick.s); then an
+; event runs if it may (GW-BASIC's GOTRP): KEY's first, then VSYNC's,
+; then TIMER's. Ends in ISCNTC.
 ev_hook:
         jsr     tm_tick
+.if GRAPHICS
+        jsr     ev_latch
+.endif
         bit     ONEFLG
         bmi     @none           ; an ON ERROR handler runs: wait
         jsr     ev_typed
         beq     @none           ; a typed line: wait
+.if GRAPHICS
+        ldy     #EV_N-1
+@find:  lda     ev_state,y
+        cmp     #EV_ON|EV_REQ   ; on, happened, not stopped
+        bne     @next
+        lda     ev_hi,y
+        bne     @gosub
+@next:  dey
+        bpl     @find
+.else
         lda     ev_state
         cmp     #EV_ON|EV_REQ   ; on, happened, not stopped
         bne     @none
         lda     ev_hi
         bne     @gosub
+.endif
 @none:  jmp     ISCNTC
 
 ; The event's GOSUB, as GOSUB makes it, with its own token: the return
@@ -82,8 +106,13 @@ ev_hook:
 @gosub: lda     #$03            ; room for it, as GOSUB's (an error is
         jsr     CHKMEM          ; this statement's, before any change)
         lda     #EV_REQ|EV_STOP ; happened -> stopped (GW-BASIC's FRETRP,
-        eor     ev_state        ; STPTRP)
+.if GRAPHICS                    ; STPTRP); event Y (CHKMEM keeps it)
+        eor     ev_state,y
+        sta     ev_state,y
+.else
+        eor     ev_state
         sta     ev_state
+.endif
         pla                     ; NEWSTT's call
         pla
         lda     #>NEWSTT_RET
@@ -98,10 +127,20 @@ ev_hook:
         pha
         lda     CURLIN
         pha
+.if GRAPHICS
+        tya                     ; EV_FRAME (1) plus the event
+        inc     a
+        pha
+        ldx     ev_lo,y
+        lda     ev_hi,y
+        tay
+        txa
+.else
         lda     #EV_FRAME
         pha
         lda     ev_lo
         ldy     ev_hi
+.endif
         jsr     txt_set
         jmp     NEWSTT
 
@@ -119,6 +158,21 @@ ev_typed:
 ; event is still on (GW-BASIC's RSTTRP); anything else is RETURN without
 ; GOSUB. Y kept.
 ev_ret:
+.if GRAPHICS
+        dec     a               ; the event: token less EV_FRAME (1)
+        cmp     #EV_N
+        bcs     @none
+        phy
+        tay
+        lda     ev_state,y
+        lsr     a               ; C: on
+        bcc     :+
+        rol     a
+        and     #<~EV_STOP
+        sta     ev_state,y
+:       ply
+        rts
+.else
         cmp     #EV_FRAME
         bne     @none
         lda     ev_state
@@ -128,6 +182,7 @@ ev_ret:
         and     #<~EV_STOP
         sta     ev_state
 @rts:   rts
+.endif
 @none:  ldx     #ERR_NOGOSUB
         jmp     ERROR
 
@@ -137,12 +192,28 @@ ev_ret:
 ; Nothing may follow (GW-BASIC's EOSCH1).
 ; TIMER ON starts the count again, as GW-BASIC 3.23's (measured: the
 ; event comes n after it, whatever ran before); STOP lets it go on.
+; G builds: VSYNC ON / OFF / STOP the same, and KEY ON / OFF / STOP
+; (tick.s KEY_STMT) comes in at ev_word with A the word after KEY and Y
+; the event. VSYNC ON starts its count again too; KEY ON forgets what
+; the keys did while KEY was off (tick.s ev_start).
 ; ----------------------------------------------------------------------------
 TIMER_STMT:
+.if GRAPHICS
+        ldy     #EV_VSYNC
+        cmp     #TOKEN_VSYNC
+        beq     :+
+        ldy     #EV_TIMER
+        cmp     #TOKEN_TIMER
+        bne     :++             ; (@to_SYNERR's)
+:       jsr     CHRGET          ; the TIMER or VSYNC token
+        jsr     CHRGET          ; ON, OFF or STOP
+ev_word:
+.else
         cmp     #TOKEN_TIMER
         bne     @to_SYNERR
         jsr     CHRGET          ; the TIMER token
         jsr     CHRGET          ; ON, OFF or STOP
+.endif
         tax
         jsr     CHRGET
         bne     @to_SYNERR
@@ -156,6 +227,18 @@ TIMER_STMT:
 :
         jmp     SYNERR
 @past_SYNERR:
+.if GRAPHICS
+        jsr     ev_start        ; (tick.s; Y kept)
+        lda     #EV_REQ         ; ON: a remembered event stays, a stop
+        and     ev_state,y      ; goes (GW-BASIC's ONTRP)
+        ora     #EV_ON
+        bra     @set
+@stop:  lda     #EV_STOP        ; (GW-BASIC's STPTRP: on or not)
+        ora     ev_state,y
+        .byte   $2C             ; BIT abs: skip the lda
+@off:   lda     #0
+@set:   sta     ev_state,y
+.else
         jsr     tm_start
         lda     #EV_REQ         ; ON: a remembered event stays, a stop
         and     ev_state        ; goes (GW-BASIC's ONTRP)
@@ -166,6 +249,7 @@ TIMER_STMT:
         .byte   $2C             ; BIT abs: skip the lda
 @off:   lda     #0
 @set:   sta     ev_state
+.endif
         jmp     ev_patch
 
 ; ----------------------------------------------------------------------------
@@ -213,6 +297,9 @@ ON_TIMER:
         sbc     FAC             ; rounded (file.s)
         tax
         jsr     fs_shr
+.if GRAPHICS
+        jsr     ev_gosub        ; (tick.s)
+.else
         lda     #TOKEN_GOSUB
         jsr     SYNCHR
         sbc     #PTRCON         ; LINCON or PTRCON, as GOTO's (C=1:
@@ -220,6 +307,7 @@ ON_TIMER:
         bcs     :--
         jsr     linget_con
         jsr     lc_line0        ; (misc1.s; GOSUB 0: no subroutine)
+.endif
         sta     ev_lo
         sty     ev_hi
         ldx     #3              ; n in ms, low byte first

@@ -57,6 +57,10 @@
 .include "numout.s"
 .include "rnd.s"
 .include "events.s"
+.if GRAPHICS
+.include "tick.s"
+.include "gfx.s"
+.endif
 ; Settled, cold code, after the busy code for speed: placed here, it
 ; moves the busy code to where fewer of its taken branches cross a page.
 .include "inputs.s"
@@ -66,3 +70,44 @@
 .include "pgtest.s"
 .endif
 .include "init.s"
+.if GRAPHICS
+; The drawing sets (gset.s): one source, assembled for each depth into a
+; segment of its own, which travels in INIT's pages (dialect.cfg) and runs
+; at GS_BASE. INIT puts them in XRAM one after the other, from XR_SETS.
+.import __GSET1_LOAD__
+.segment "GSV1"                ; its variables, not in the image
+        .res    GS_VARS
+.segment "GSET1"
+.scope gs1
+BPP = 1
+.include "gset.s"
+.endscope
+.segment "GSV2"                ; its variables, not in the image
+        .res    GS_VARS
+.segment "GSET2"
+.scope gs2
+BPP = 2
+.include "gset.s"
+.endscope
+.segment "GSV4"                ; its variables, not in the image
+        .res    GS_VARS
+.segment "GSET4"
+.scope gs4
+BPP = 4
+.include "gset.s"
+.endscope
+GS1_SIZE = gs1::gs_end - gs1::gs_start
+GS2_SIZE = gs2::gs_end - gs2::gs_start
+GS4_SIZE = gs4::gs_end - gs4::gs_start
+; What each runs in: its code, then the variables past its end (gset.s
+; GB), which are not in its image.
+GS1_RUN = GS_VARS + GS1_SIZE + .sizeof(gs1::GB)
+GS2_RUN = GS_VARS + GS2_SIZE + .sizeof(gs2::GB)
+GS4_RUN = GS_VARS + GS4_SIZE + .sizeof(gs4::GB)
+XR_SET1 = XR_SETS
+XR_SET2 = XR_SET1 + GS1_SIZE
+XR_SET4 = XR_SET2 + GS2_SIZE
+.assert XR_SETS + (GS1_SIZE + GS2_SIZE + GS4_SIZE + 255) / 256 * 256 <= $10000, lderror, "the drawing sets (INIT writes whole pages) leave XRAM"
+
+.assert gs1::gs_start = GS_JT .and gs2::gs_start = GS_JT .and gs4::gs_start = GS_JT, lderror, "a drawing set's code does not run at GS_JT"
+.endif
