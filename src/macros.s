@@ -68,7 +68,6 @@
 ;                                   jumps through the table)
 ;   keyword      name[, tok]        syntax word: one byte, no address
 ;   keyword_fn   name, vec[, tok]   function: $FF + byte, address in UNFNC
-;   keyword_var  name[, tok]        function with no address (ERR, ERL)
 
 .macro init_token_tables
         .segment "VECTORS"
@@ -80,7 +79,7 @@ DUMMY_A_START:
         .segment "DUMMY_B"
 DUMMY_B_START:
         kw_stage .set 0         ; 0 statements, 1 syntax words,
-.endmacro                       ; 2 functions, 3 variable-like functions
+.endmacro                       ; 2 functions
 
 ; Stop the build if a shorter keyword that begins this one comes before
 ; it in the list (it would always match first), or if it is there twice.
@@ -164,18 +163,9 @@ FUNCTION_NAME_TABLE:
 UNFNC:
             kw_stage .set 2
         .endif
-        .assert kw_stage = 2, error, "functions with an address come first"
+        .assert kw_stage = 2, error, "functions come last"
         .segment "VECTORS"
         .addr   vec
-        kw_name key
-        define_token_b token
-.endmacro
-
-; a function read like a variable (ERR, ERL): $FF and a token byte, no
-; address; FRM_ELEMENT tests for each
-.macro keyword_var key, token
-        .assert kw_stage >= 2, error, "variable-like functions come after the others"
-        kw_stage .set 3
         kw_name key
         define_token_b token
 .endmacro

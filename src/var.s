@@ -565,12 +565,12 @@ ERASE:
 ; 4.0 manual, TRON, TROFF: "[10] 1"; GW-BASIC's TON/TOFF, BIMISC.ASM
 ; 664-667, and NEWSTT, GWMAIN.ASM 1658-1669). NEW turns it off.
 ; ----------------------------------------------------------------------------
-TRON:
-        lda     #$80
-        .byte   $2C
 TROFF:
-        lda     #$00
-        sta     trcflg
+        clc
+        .byte   $24             ; BIT zp: skips the SEC
+TRON:
+        sec
+        ror     trcflg          ; bit 7 (flow1.s NEWSTT reads only it)
         rts
 trace_line:
         lda     #'['
@@ -618,8 +618,7 @@ vs_place:
         sta     LOWTR+1
         ldy     #2
         lda     #0
-        sta     (LOWTR),y
-        ldx     VAREND+1
+        sta     (LOWTR),y       ; (X: the page still, pg_w's)
 :       inx
         lda     #0
         bra     @fit
@@ -702,11 +701,10 @@ ent_link:
         sta     (DEST)
         lda     DEST
         sta     vh_lo,x
-        lda     vh_hi,x
-        pha
-        tya
+        tya                     ; the head's page swapped with Y's
+        ldy     vh_hi,x
         sta     vh_hi,x
-        pla
+        tya
         ldy     #1
         sta     (DEST),y
         rts
@@ -820,9 +818,10 @@ nam_copy:
         tay
         rts
 
-; fn_cmp: the parameter's name in the DEF line (its letters from +3) is
-; read through SCN, the name at VARNAM through @rd's operand, set here
-; (Y is the scan's).
+; fn_cmp: the parameter's name in the DEF line (NAMPFX at +1, its
+; bucket at +2, its letters from +3) is read through SCN, the name at
+; VARNAM through @rd's operand, set here (Y is the scan's). NAMPFX and
+; the bucket are compared too: the same letters always give the same.
 fn_cmp:
         lda     VARNAM
         sta     @rd+1
@@ -831,9 +830,7 @@ fn_cmp:
         lda     LOWTR+1
         jsr     scn_at
         ldy     LOWTR
-        SCN_INY
-        SCN_INY
-        ldx     #3
+        ldx     #1
 @c:     SCN_INY
 @rd:    lda     $FFFF,x         ; (VARNAM, set above)
         cmp     (SCN),y
@@ -899,15 +896,7 @@ var_clear:
         stz     ARYTAB
         stz     STREND
         jsr     ary_end         ; (region.s)
-        lda     LOWTR+1
-        pha
-        lda     LOWTR
-        pha
-        jsr     rg_fit          ; (region.s)
-        pla
-        sta     LOWTR
-        pla
-        sta     LOWTR+1
+        jsr     rg_fit          ; (region.s; LOWTR kept)
 ; var_heads — every chain empty: each head's high byte 0, which ends a
 ; chain; the low byte then means nothing. X changed.
 var_heads:

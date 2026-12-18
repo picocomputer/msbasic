@@ -1,30 +1,51 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------
+; CRDO — end-of-line for current output target. tty: needs CR+LF
+; (the terminal expects raw bytes; LF alone advances the row but
+; doesn't reset the column). Files use LF only. A changed; X, Y,
+; INDEX and str_byte's string kept.
+; ----------------------------------------------------------
+CRDO:
+        jsr o6_isterm
+        bne :+
+        lda #CR
+        jsr OUTDO
+:       lda #LF
+        jsr OUTDO
+        stz POSX
+L29DD:  rts
+
+; ----------------------------------------------------------
+; CRDONZ — end the line unless POSX is already 0 (GW-BASIC's CRDONZ,
+; GIO86.ASM). Errors, Break and Ok start this way, so they never leave
+; a blank line.
+; ----------------------------------------------------------
+CRDONZ:
+        lda POSX
+        bne CRDO
+        rts
+
+; ----------------------------------------------------------
 ; PRINT statement entry. A holds the next char (CHRGOT-style
 ; — Z=1 means end-of-statement, $00 or ':').
 ; ----------------------------------------------------------
 PRINT:
-        beq :+                    ; bare PRINT → newline
+        beq CRDO                  ; bare PRINT → newline
         cmp #'#'                  ; PRINT # n, ... (file.s)
         bne print_dispatch        ; (Z=0: not the end)
         jsr file_out_open
         jsr print_go
         jmp io_restore
 print_go:
-        bne :++
-:
-        jmp CRDO                  ; end of statement → newline
-:
+        beq CRDO                  ; end of statement → newline
 print_dispatch:
-        jeq L29DD                 ; end of statement → exit
+        beq L29DD                 ; end of statement → exit
         cmp #TOKEN_TAB
-        beq @to_print_tab_or_spc
+        beq print_tab_or_spc
         cmp #TOKEN_SPC            ; (TAB comes with C=1: its CMP matched)
         clc                       ; carry clear flags SPC
-        bne @past_print_tab_or_spc
-@to_print_tab_or_spc: jmp print_tab_or_spc
-@past_print_tab_or_spc:
+        beq print_tab_or_spc
         cmp #','
         beq print_comma
         cmp #';'
@@ -49,55 +70,15 @@ print_dispatch:
         lda #' '
         jsr dfo_put               ; (numout.s: over the text's 0)
         tya                       ; its length
-        jsr str_ram
-        jsr print_fit
-        jsr strprt_m
+        jsr str_ram               ; (not strprt_u: its fr_late would
+        jsr print_fit             ; free a temporary a function left,
+        jsr strprt_m              ; POS("A"), misc/pos_basic)
 @next:  jsr CHRGOT
         bra print_go
 
-; ----------------------------------------------------------
-; print_fit — before PRINT outputs an item, the A bytes at INDEX (read
-; with str_byte: string.s str_map or str_ram has set them up), start a
-; new line if the item will not fit on
-; the rest of this one (GW-BASIC's check in PRINT, GIO86.ASM). Only
-; whole items move: nothing is split, and an item longer than the line
-; is printed whole for the terminal to wrap. No new line at column 0,
-; nor to a file. The columns are counted as out_col counts them, so an
-; escape sequence takes none, and a CR inside the item goes back to
-; column 0. Returns A = the length,
-; INDEX and str_byte's string kept.
-; ----------------------------------------------------------
-print_fit:
-        sta @pflen                ; kept in the operand below
-        jsr out_width
-        inc a
-        beq @done                 ; no limit: a file
-        ldx POSX
-        beq @done                 ; at column 0 already
-        lda col_esc               ; (measured, not printed: col_esc
-        pha                       ; comes back)
-        ldy #0
-@byte:  cpy #$00                  ; self-modified: the length
-@pflen = * - 1
-        beq @fit
-        jsr str_byte
-        iny
-        jsr col_adv               ; the column after it, as out_col counts
-        cpx pr_width              ; (255, past the end, is past any
-        bcc @byte                 ; width here)
-        beq @byte
-        pla
-        sta col_esc
-        jsr CRDO                  ; past the width: a new line
-        bra @done
-@fit:   pla
-        sta col_esc
-@done:  lda @pflen
-        rts
-
 print_advance:
         jsr CHRGET
-        jmp print_dispatch
+        bra print_dispatch
 
 ; Commas: zones of 14 columns, as Altair BASIC 4.x and GW-BASIC have
 ; them. When the next zone would not fit whole, a comma starts a new
@@ -122,21 +103,6 @@ print_comma:
         bcc o6_xspaces
 :       jsr CRDO
         bra print_advance
-
-; ----------------------------------------------------------
-; out_width — A = pr_width = the width of the output: the terminal's,
-; or 255 for a file (no limit). X kept; C=1 for the terminal.
-; ----------------------------------------------------------
-out_width:
-        lda #255
-        ldy out_fd
-        cpy tty_fd
-        bne :+
-        lda tty_width
-:       sta pr_width
-        rts
-
-; tty_width and pr_width are in ram.s.
 
 .if DIALECT = 4
 ; TAB(n) and SPC(n), as Altair BASIC 4.x: n is 0 to 255, else FC; TAB
@@ -224,33 +190,58 @@ o6_xspaces:                       ; X spaces (0: none), then on with PRINT
 o6_xsdone:  jmp print_advance
 .endif
 
-L29DD:
+; ----------------------------------------------------------
+; out_width — A = pr_width = the width of the output: the terminal's,
+; or 255 for a file (no limit). X kept; C=1 for the terminal.
+; ----------------------------------------------------------
+out_width:
+        lda #255
+        ldy out_fd
+        cpy tty_fd
+        bne :+
+        lda tty_width
+:       sta pr_width
         rts
 
+; tty_width and pr_width are in ram.s.
+
 ; ----------------------------------------------------------
-; CRDO — end-of-line for current output target. tty: needs CR+LF
-; (the terminal expects raw bytes; LF alone advances the row but
-; doesn't reset the column). Files use LF only. A changed; X, Y,
+; print_fit — before PRINT outputs an item, the A bytes at INDEX (read
+; with str_byte: string.s str_map or str_ram has set them up), start a
+; new line if the item will not fit on
+; the rest of this one (GW-BASIC's check in PRINT, GIO86.ASM). Only
+; whole items move: nothing is split, and an item longer than the line
+; is printed whole for the terminal to wrap. No new line at column 0,
+; nor to a file. The columns are counted as out_col counts them, so an
+; escape sequence takes none, and a CR inside the item goes back to
+; column 0. Returns A = the length,
 ; INDEX and str_byte's string kept.
 ; ----------------------------------------------------------
-CRDO:
-        jsr o6_isterm
-        bne :+
-        lda #CR
-        jsr OUTDO
-:       lda #LF
-        jsr OUTDO
-        stz POSX
-        rts
-
-; ----------------------------------------------------------
-; CRDONZ — end the line unless POSX is already 0 (GW-BASIC's CRDONZ,
-; GIO86.ASM). Errors, Break and Ok start this way, so they never leave
-; a blank line.
-; ----------------------------------------------------------
-CRDONZ:
-        lda POSX
-        bne CRDO
+print_fit:
+        sta @pflen                ; kept in the operand below
+        jsr out_width
+        inc a
+        beq @done                 ; no limit: a file
+        ldx POSX
+        beq @done                 ; at column 0 already
+        lda col_esc               ; (measured, not printed: col_esc
+        pha                       ; comes back)
+        ldy #0
+@byte:  cpy #$00                  ; self-modified: the length
+@pflen = * - 1
+        beq @fit                  ; (C=1: it fits)
+        jsr str_byte
+        iny
+        jsr col_adv               ; the column after it, as out_col counts
+        cpx pr_width              ; (255, past the end, is past any
+        bcc @byte                 ; width here)
+        beq @byte
+        clc                       ; C=0: past the width
+@fit:   pla
+        sta col_esc
+        bcs @done
+        jsr CRDO                  ; past the width: a new line
+@done:  lda @pflen
         rts
 
 ; msg_nl — msg_out on a line of its own (CRDONZ first). Falls into
@@ -281,8 +272,15 @@ msg_out:
 ; ----------------------------------------------------------
 STROUT:
         jsr str_len
-        jsr str_ram
+so_ram: jsr str_ram
         bra strprt_m
+; buf_prt — strprt_m for the A bytes in INBUF's page from X (its low
+; byte): what chrout_buf put there (a listed line, PRINT USING's number).
+buf_prt:
+        stx INDEX
+        ldx #>INBUF
+        stx INDEX+1
+        bra so_ram
 
 ; str_len — INDEX = Y:A, A = the length of the text there, up to a 0
 ; or a quote.
@@ -373,7 +371,8 @@ strprt_done:
 ; ----------------------------------------------------------
 OUTSP:
         lda #$20
-        bra OUTDO
+        .byte $2C                 ; BIT abs: skips the lda #$3F (it
+                                  ; reads $3FA9, plain RAM)
 
 OUTQUES:
         lda #$3F

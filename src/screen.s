@@ -16,8 +16,7 @@
 ; column becomes PRINT's (POSX), so TAB and the commas go on from it, and
 ; the row CSRLIN's (tty_row).
 ; ----------------------------------------------------------------------------
-COLOR:
-        jsr     CHRGOT
+COLOR:                          ; (CHRGET's A and flags, from the dispatch)
         bne     :+
 .if GRAPHICS
         lda     #$FF            ; (gfx.s: the drawing colours' defaults)
@@ -33,8 +32,7 @@ COLOR:
 .endif
         ldy     #'3'
         jsr     scr_color
-:       jsr     scr_comma
-        jsr     scr_arg
+:       jsr     scr_carg
         bcs     scr_rts
 .if GRAPHICS
         lda     #1              ; in a graphics mode the drawing
@@ -48,12 +46,11 @@ scr_color:
         tya
         jsr     OUTDO
         phx
-        ldx     #t_85
-        jsr     scr_txt_x
+        lda     #t_85
+        jsr     msg_out
         plx
-        jsr     scr_dec
         lda     #'m'
-        jmp     OUTDO
+        bra     scr_numc
 
 CLS:
 .if GRAPHICS
@@ -77,29 +74,39 @@ scr_cls:
 scr_rts:
         rts
 
-; scr_out — ESC [, then the text at scr_txt+X up to its 0; scr_txt_x, the
-; text alone. Y kept.
+; scr_out — ESC [, then message.s's text X (t_clr and the others: their
+; offsets from msgs, for msg_out). A, X and Y lost.
 scr_out:
         jsr     scr_csi
-scr_txt_x:
-        lda     scr_txt,x
-        beq     scr_rts
-        jsr     OUTDO
-        inx
-        bra     scr_txt_x
+        txa
+        jmp     msg_out
 ; scr_csi — ESC [. A changed; X and Y kept.
 scr_csi:
         lda     #$1B
         jsr     OUTDO
         lda     #'['
         jmp     OUTDO
-; scr_dec — the number X in decimal. A, X and Y lost.
-scr_dec:
+; scr_cnum — ESC [, the number X in decimal, then A; scr_numc, the
+; same without the ESC [. A, X and Y lost.
+scr_cnum:
+        pha
+        jsr     scr_csi
+        pla
+scr_numc:
+        pha
         lda     #0
-        jmp     LINPRTNS
+        jsr     LINPRTNS
+        pla
+        jmp     OUTDO
 
+; scr_carg — past the "," before the next argument, if there is one,
+; then scr_arg.
 ; scr_arg — the next argument: C=1 when it is left out (a "," or the end),
 ; else X = it, 0 to 255 (Illegal function call past that), C=0.
+scr_carg:
+        jsr     CHRGOT
+        beq     scr_arg
+        jsr     CHKCOM
 scr_arg:
         jsr     CHRGOT
         beq     @none
@@ -110,11 +117,14 @@ scr_arg:
         rts
 @none:  sec
         rts
-; scr_comma — past the "," before the next argument, if there is one.
+.if GRAPHICS
+; scr_comma — past the "," before the next argument, if there is one
+; (gfx.s SCREEN).
 scr_comma:
         jsr     CHRGOT
         beq     scr_rts
         jmp     CHKCOM
+.endif
 
 LOCATE:
         jsr     scr_arg         ; row: VPA, ESC [ row d
@@ -123,33 +133,28 @@ LOCATE:
         ldy     #1              ; CSRLIN's row (tty_row)
         jsr     scr_rc
         sta     tty_row
-:       jsr     scr_comma
-        jsr     scr_arg         ; column: CHA, ESC [ col G
+:       jsr     scr_carg         ; column: CHA, ESC [ col G
         bcs     :+
         lda     #'G'
         ldy     #0              ; PRINT's column (POSX)
         jsr     scr_rc
         sta     POSX
-:       jsr     scr_comma
-        jsr     scr_arg         ; cursor: 0 hides it, 1 shows it
+:       jsr     scr_carg         ; cursor: 0 hides it, 1 shows it
         bcs     :+
         cpx     #2
         bcs     scr_fc
-        txa
-        ldx     #t_hide
-        lsr     a
-        bcc     @cur
-        ldx     #t_show
-@cur:   jsr     scr_out
-:       jsr     scr_comma
-        jsr     scr_arg         ; shape: 0 to 6, DECSCUSR (ESC [ n SP q)
+        lda     scr_hl,x        ; DECTCEM: ESC [ ?25 l, or h
+        pha
+        ldx     #t_cur
+        jsr     scr_out
+        pla
+        jsr     OUTDO
+:       jsr     scr_carg         ; shape: 0 to 6, DECSCUSR (ESC [ n SP q)
         bcs     scr_rts
         cpx     #7
         bcs     scr_fc
-        jsr     scr_csi
-        jsr     scr_dec
         lda     #' '
-        jsr     OUTDO
+        jsr     scr_cnum
         lda     #'q'
         jmp     OUTDO
 ; scr_rc — ESC [, the row or column X (1 up), then A; then A = X less
@@ -159,11 +164,7 @@ scr_rc: cpx     #0
         beq     scr_fc
         phx
         phy
-        pha
-        jsr     scr_csi
-        jsr     scr_dec
-        pla
-        jsr     OUTDO
+        jsr     scr_cnum
         ply
         plx
         dex
@@ -176,14 +177,6 @@ scr_rc: cpx     #0
         rts
 scr_fc: jmp     IQERR
 
-scr_txt:
-t_clr = * - scr_txt
-        .byte   "2J", $1B, "[H", 0
-t_rst = * - scr_txt
-        .byte   "0m", 0
-t_show = * - scr_txt
-        .byte   "?25h", 0
-t_hide = * - scr_txt
-        .byte   "?25l", 0
-t_85 = * - scr_txt
-        .byte   "8;5;", 0
+; The escape sequences' texts (t_clr, t_rst, t_cur, t_85) are
+; message.s's.
+scr_hl: .byte   "lh"            ; LOCATE's cursor 0 and 1, after t_cur

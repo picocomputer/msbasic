@@ -101,7 +101,16 @@ RANDOMIZE:
         lda     FAC
         tay                     ; 0: N is 0
         beq     @seed
-        jsr     rnd_bytes
+        lda     FAC+1                   ; m1 with the sign in bit 7
+        asl     a
+        asl     FACSIGN
+        ror     a
+        eor     FAC+3                   ; low: m1 xor m3
+        pha
+        lda     FAC                     ; high: exp xor m2
+        eor     FAC+2
+        tay
+        pla
         bra     @seed
 @redo:  lda     #ERRREENTRY-msgs        ; ?Redo from start, then again
         jsr     msg_out
@@ -127,44 +136,24 @@ RANDOMIZE:
         bcs     @redo
         lda     FAC_LAST
         ldy     FAC_LAST-1
-@seed:  pha                             ; N
-        phy
-        lda     #$52                    ; X = $000052, then stepped
-        sta     RNDSEED
-        stz     RNDSEED+1
-        stz     RNDSEED+2
-        jsr     rnd_step
-        ply
-        pla
-        sta     ARG+1
+@seed:  sta     ARG+1                   ; N
         sty     ARG+2
+        stz     ARG+3
         ldx     #rnd_k_step - rnd_k
-        jsr     rnd_mul                 ; + N*&H43FD00; its low byte is 0
+        jsr     rnd_mul                 ; N*&H43FD00; its low byte is 0
+        lda     #<RND_X0                ; + X = $000052 stepped once
+        sta     RNDSEED
         clc
         lda     FAC+2
-        adc     RNDSEED+1
+        adc     #>RND_X0
         sta     RNDSEED+1
         lda     FAC+3
-        adc     RNDSEED+2
+        adc     #^RND_X0
         sta     RNDSEED+2
         rts
+RND_X0 = ($52*214013 + 2531011) & $FFFFFF     ; rnd_step's from X = $000052
 
 ; QT_RND_SEED is in message.s.
-
-; rnd_bytes — RANDOMIZE n's N for the single (or double) in FAC, not 0:
-; A low, Y high.
-rnd_bytes:
-        lda     FAC+1                   ; m1 with the sign in bit 7
-        asl     a
-        asl     FACSIGN
-        ror     a
-        eor     FAC+3                   ; low: m1 xor m3
-        pha
-        lda     FAC                     ; high: exp xor m2
-        eor     FAC+2
-        tay
-        pla
-        rts
 
 ; rnd_step — X = (X*214013 + 2531011) mod 2^24.
 rnd_step:

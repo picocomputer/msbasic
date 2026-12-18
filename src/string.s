@@ -310,7 +310,7 @@ L333D:
         cmp     TEMPPT
         beq     L3346
         jsr     CHECK_VARIABLE
-        beq     L333D           ; (always: CHECK_BUMP's Z=1)
+        bra     L333D
 L3346:
         ldx     FNSTK           ; FN calls' string arguments and
         beq     @fndone         ; parameters, on the stack (misc2.s)
@@ -386,19 +386,6 @@ L3346:
         bra     @el
 @rts:   rts
 
-; gc_set — INDEX at A (low), page X, looked up (pages 0 and 1, zero
-; page and the stack, as they are), gc_pg = X. Out: A, X as they came;
-; Y kept.
-gc_set:
-        sta     INDEX
-        stx     gc_pg
-        txa
-        jsr     pg_vr
-        sta     INDEX+1
-        lda     INDEX
-        ldx     gc_pg
-        rts
-
 ; ----------------------------------------------------------------------------
 ; A DESCRIPTOR AT (INDEX),Y: not empty, to dsc_fn, with A its text's
 ; page, X its low byte, Y at the page byte and gc_len its length.
@@ -416,24 +403,28 @@ CHECK_VARIABLE:
 
 ; ----------------------------------------------------------------------------
 ; ADD (DSCLEN) TO PNTR IN INDEX, onto the next page as need be
-; RETURN WITH Y=0, PNTR'S PLACE IN X (gc_pg), A (low)
-; FLAG: and Z=1 (the ldy), so every "jsr CHECK_...; beq loop" in
-; dsc_walk is a jump.
+; RETURN WITH Y=0, PNTR'S PLACE IN X (gc_pg), A (low). Its page is
+; looked up each time (gc_set), so a dsc_fn may move its frame.
 ; ----------------------------------------------------------------------------
 CHECK_BUMP:
+        ldy     #$00
         lda     DSCLEN
         clc
         adc     INDEX
+        ldx     gc_pg
+        bcc     gc_set
+        inx
+; gc_set — INDEX at A (low), page X, looked up (pages 0 and 1, zero
+; page and the stack, as they are), gc_pg = X. Out: A, X as they came;
+; Y kept.
+gc_set:
         sta     INDEX
-        bcc     L33FA
-        inc     gc_pg
-        lda     gc_pg
+        stx     gc_pg
+        txa
         jsr     pg_vr
         sta     INDEX+1
         lda     INDEX
-L33FA:
         ldx     gc_pg
-        ldy     #$00
         rts
 
 ; ----------------------------------------------------------------------------
@@ -498,24 +489,17 @@ o3_caterr:
 ; constant, or READ's DATA) it gets its own copy in string space, whose
 ; header names the descriptor (gc.s). A FIELD string's text is in a
 ; record buffer, past TXTEND, and stays; so does an empty string. CHAIN,
-; LSET and RSET, MID$=. A, X, Y, INDEX and FAC changed; DEST kept.
+; LSET and RSET, MID$=. A, X, Y and FAC changed; DEST kept.
 str_own:
         sta     FAC_LAST-1
         sty     FAC_LAST
-        sta     INDEX
+        jsr     dsc_get         ; A: its length, Y,X: its text
+        cpx     TXTEND          ; in the program?
+        pha
         tya
-        jsr     pg_vr
-        sta     INDEX+1
-        ldy     #2
-        lda     (INDEX),y
-        cmp     TXTEND+1
-        bcc     @copy
-        bne     @rts
-        dey
-        lda     (INDEX),y
-        cmp     TXTEND
+        sbc     TXTEND+1
+        pla                     ; (Z: empty)
         bcs     @rts
-@copy:  lda     (INDEX)         ; its length
         beq     @rts
         jsr     o3_strcpy       ; FAC: the copy; DSCPTR: the variable's
         lda     DSCPTR          ; (kept for the header)
@@ -661,17 +645,13 @@ dg_zpx: ldy     2,x
         lda     0,x
         plx
         rts
-dg_stk: tax                     ; the stack: an FN entry
-        ldy     $0102,x
-        lda     $0101,x
-        pha
-        lda     $0100,x
-        plx
-        rts
+dg_stk: pha                     ; the stack: an FN entry, frame 1 (A)
+        tya
+        bra     dg_fr
 dg_64k: pha                     ; a variable's or an element's
         tya
         MAPR
-        sta     dg_0+2
+dg_fr:  sta     dg_0+2
         sta     dg_1+2
         sta     dg_2+2
         plx
@@ -877,7 +857,8 @@ FRETMP:
         bra     fr_idx
 
 ; FRESTK, FRMSTK, GETSTK — FRESTR (FRMSTK: a string expression
-; evaluated first) and GETSTR, but the temporary
+; evaluated first; GETSTK: with VALTYP numeric, Y the length), but the
+; temporary
 ; stays till fr_late frees it, once its text has been read: a free may
 ; slide strings over it (gc.s sp_free). fr_dsc: its descriptor's
 ; address. Nothing between may use fr_dsc: each caller reads its string
@@ -949,14 +930,6 @@ FRETMS:
         ldy     #$00
 L34E2:
         rts
-
-; ----------------------------------------------------------------------------
-; "CHR$" FUNCTION
-; ----------------------------------------------------------------------------
-CHRSTR:
-        jsr     CONINT          ; X: the code
-        lda     #$01            ; one of it
-        jmp     str_fill
 
 ; ----------------------------------------------------------------------------
 ; "LEFT$" FUNCTION
@@ -1043,8 +1016,6 @@ SUBSTRING_SETUP:
         ply
         pla
         sta     Z52
-        pla                     ; UNARY's return (to its rts): the
-        pla                     ; function goes straight back past it
         plx
         pla
         sta     DSCPTR
@@ -1067,18 +1038,9 @@ SUBSTRING_SETUP:
 ; "LEN" FUNCTION
 ; ----------------------------------------------------------------------------
 LEN:
-        jsr     GETSTR
-        jmp     SNGFLT
-
-; ----------------------------------------------------------------------------
-; IF LAST RESULT IS A TEMPORARY STRING, FREE IT
-; MAKE VALTYP NUMERIC, RETURN LENGTH IN Y-REG
-; ----------------------------------------------------------------------------
-GETSTR:
         jsr     FRESTR
-        stz     VALTYP
-        tay                     ; (Z: a null string)
-        rts
+        tay
+        jmp     SNGFLT          ; (GIVINT sets VALTYP)
 
 ; ----------------------------------------------------------------------------
 ; "ASC" FUNCTION
@@ -1126,24 +1088,20 @@ VAL:
         jsr     fr_late
         jmp     ZERO_FAC
 L35AC:
-        clc                     ; DEST: the byte after the string (a 64
-        adc     INDEX           ; KB address)
-        sta     DEST
+        clc                     ; val_end: the byte after the string (a
+        adc     INDEX           ; 64 KB address)
+        sta     val_end
         ldx     INDEX+1
         bcc     L35C4
         inx
 L35C4:
-        stx     DEST+1
-        ldx     #DEST           ; it is 0 while FIN reads, and kept
-        ldy     #0              ; where ERROR can put it back
-        jsr     rd64
+        stx     val_end+1
+        ldx     #val_end        ; it is 0 while FIN reads, and kept
+        ldy     #0              ; where ERROR can put it back (nothing
+        jsr     rd64            ; here raises one before val_byte is set)
         sta     val_byte
         lda     #$00
         jsr     wr64
-        lda     DEST
-        sta     val_end
-        lda     DEST+1
-        sta     val_end+1
         lda     INDEX           ; TXTPTR at the string (a 64 KB
         ldy     INDEX+1         ; address)
         jsr     txt_from        ; (text.s: TXTPTR kept in STRNG2)
@@ -1179,6 +1137,14 @@ POINT:
         jsr     txt_s2
         ply
         rts
+
+; ----------------------------------------------------------------------------
+; "CHR$" FUNCTION
+; ----------------------------------------------------------------------------
+CHRSTR:
+        jsr     CONINT          ; X: the code
+        lda     #$01            ; one of it
+        bra     str_fill
 
 ; ----------------------------------------------------------------------------
 ; "SPACE$" FUNCTION: SPACE$(I), I spaces, 0 <= I <= 255 (Altair 4.0
@@ -1237,10 +1203,10 @@ str_fill:
 fl_st:  sta     $FFFF,y         ; (patched: the string, less 1)
         dey
         bne     fl_st
-        jmp     PUTNEW
+fl_put: jmp     PUTNEW
 fl_none:
         pla
-        jmp     PUTNEW
+        bra     fl_put
 
 ; fout_base — the 64 bits in FACM, high byte first, as digits of Y bits each
 ; (4 hexadecimal, 3 octal), upper case, with no leading zeros (0 is "0"), at
@@ -1410,7 +1376,7 @@ MIDSTMT:
         pha
         phy
         jsr     str_own         ; its text in the program: a copy
-@in:    jsr     COMBYTE         ; I
+        jsr     COMBYTE         ; I
         txa
         beq     @to_iqerr
         pha
@@ -1452,22 +1418,18 @@ MIDSTMT:
         cmp     DEST
         bcs     :+
         sta     DEST
-:       tya                     ; STRNG2: where they go
-        clc
-        ldy     #$01
-        adc     (STRNG1),y
-        sta     STRNG2
-        iny
-        lda     (STRNG1),y
-        adc     #0
-        sta     STRNG2+1
-        lda     DEST
+:       lda     DEST
         beq     @done
         sta     mv_cnt          ; forward from Y$'s start (INDEX), a
         stz     mv_cnt+1        ; byte at a time, as GW-BASIC (MID$(A$,2)
-        lda     STRNG2          ; =A$ repeats A$'s first): text.s mv_down
-        sta     DEST            ; copies a part's bytes forward, its parts
-        lda     STRNG2+1        ; in order
+        tya                     ; =A$ repeats A$'s first): text.s mv_down
+        clc                     ; copies a part's bytes forward, its parts
+        ldy     #$01            ; in order. DEST: where they go
+        adc     (STRNG1),y
+        sta     DEST
+        iny
+        lda     (STRNG1),y
+        adc     #0
         sta     DEST+1
         jsr     mv_down
 @done:  jmp     fr_late

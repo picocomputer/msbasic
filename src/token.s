@@ -157,8 +157,8 @@
 ; get the nearest single: keep the groups together. An
 ; integer argument is made a single for CDBL up to MKS$, and given as it
 ; is to INT, ABS, FIX and the rest (eval.s, L2DF4). A string argument goes
-; only to FRE and POS, LEN to ASC and CVI to CVD, else Type mismatch
-; before the function runs (L2DF4): keep those groups together.
+; only to FRE through CVD (FRE, POS, LEN to ASC, CVI to CVD), else Type
+; mismatch before the function runs (L2DF4): keep that group together.
         keyword_fn "INT", INT_FN, TOKEN_FN1
         keyword_fn "ABS", ABS
         keyword_fn "FIX", FIX_FN
@@ -179,15 +179,15 @@
         keyword_fn "POS", POS, TOKEN_POS
         keyword_fn "LEN", LEN, TOKEN_LEN
         keyword_fn "VAL", VAL
-        keyword_fn "ASC", ASC, TOKEN_ASC
+        keyword_fn "ASC", ASC
+        keyword_fn "CVI", CVI_FN
+        keyword_fn "CVS", CVS_FN
+        keyword_fn "CVD", CVD_FN, TOKEN_CVD
         keyword_fn "CHR$", CHRSTR
         keyword_fn "EOF", EOF_FN
         keyword_fn "LOC", LOC_FN
         keyword_fn "LOF", LOF_FN
         keyword_fn "MKI$", MKI_FN
-        keyword_fn "CVI", CVI_FN, TOKEN_CVI
-        keyword_fn "CVS", CVS_FN
-        keyword_fn "CVD", CVD_FN, TOKEN_CVD
         keyword_fn "CINT", CINT_FN
         keyword_fn "HEX$", HEX_FN
         keyword_fn "OCT$", OCT_FN
@@ -198,7 +198,8 @@
         keyword_fn "MID$", MIDSTR, TOKEN_MIDSTR
         ; From INSTR on, a function reads its own arguments: UNARY jumps
         ; to it with A the character after the name. RND and
-        ; TIMER may have none; DATE$, TIME$, INKEY$ and CSRLIN take none.
+        ; TIMER may have none; DATE$, TIME$, INKEY$, CSRLIN, ERR and ERL take
+        ; none.
         keyword_fn "INSTR", INSTR_FN, TOKEN_INSTR
         keyword_fn "STRING$", STRING_FN
         keyword_fn "RND", RND_FN
@@ -215,10 +216,8 @@
         keyword_fn "PMAP", PMAP_FN
 .endif
         keyword_fn "CSRLIN", CSRLIN_FN          ; misc2.s
-        ; ERR and ERL are read like variables, not called like the
-        ; functions above (FRM_ELEMENT).
-        keyword_var "ERR", TOKEN_ERR
-        keyword_var "ERL", TOKEN_ERL
+        keyword_fn "ERR", ERR_FN, TOKEN_ERR     ; eval.s
+        keyword_fn "ERL", ERL_FN, TOKEN_ERL
 
         end_token_tables
         .assert TOKEN_FN1 = $80, error, "UNARY: INT is the first function"

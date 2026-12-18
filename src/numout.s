@@ -249,13 +249,6 @@ no_digits:
         jsr     fp_val          ; the number kept where its digits go
         ldx     #dfo_d-fp_t0
         jsr     fp_sta
-        bra     @go
-@big:   inc     dfo_k
-        .byte   $2C             ; BIT abs: skips the dec
-@small: dec     dfo_k
-        jsr     fp_val
-        ldx     #dfo_d-fp_t0
-        jsr     fp_ldfacx
 @go:    stz     fp_stk
         lda     no_w
         sec
@@ -326,22 +319,24 @@ no_digits:
         bit     VALTYP
         bvc     :+
         tay
-        bne     @to_big
+        bne     @big
         inx
         lda     fp_r+1
         cmp     #$10
-        bcc     @to_small
+        bcc     @small
         bra     @out
 :       cmp     #$10
-        bcc     @past_big
-@to_big:
-        jmp     @big
-@past_big:
+        bcs     @big
         tay
-        bne     @past_small
-@to_small:
-        jmp     @small
-@past_small:
+        bne     @out
+        bra     @small
+@big:   inc     dfo_k           ; the guess was one out: again
+        .byte   $2C             ; BIT abs: skips the dec
+@small: dec     dfo_k
+        jsr     fp_val
+        ldx     #dfo_d-fp_t0
+        jsr     fp_ldfacx
+        jmp     @go
 @out:   ldy     #0              ; X: the byte; Y: the digit
         bit     VALTYP
         bvc     @low            ; (a single's first is a byte's low one)

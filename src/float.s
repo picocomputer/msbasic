@@ -319,6 +319,10 @@ con_one:
 ; o3_uflt — FAC = the whole number of A (high) and Y (low), 0 to 65535, a
 ; single (FRE, ERL, a line number, 32768). o3_flt2: FACSIGN set already
 ; (GIVAYF, array.s). VALTYP 0.
+; ERL_FN — ERL, the last error's line (65535: a typed line; eval.s).
+ERL_FN:
+        lda     ERRLIN+1
+        ldy     ERRLIN
 o3_uflt:
         stz     FACSIGN
 o3_flt2:
@@ -830,8 +834,8 @@ ten_scale:
 ; - the maths functions' numbers, fp_t0 to fp_t3 (fp.s, MATH_LEN), while
 ;   SQR, LOG, EXP, ^, SIN, COS, TAN or ATN runs.
 ; - PRINT USING's number, pu_sign to pu_buf (using.s), TS_END to
-;   PU_END, while pu_number lays out one value (and pu_k between two,
-;   across no FRMEVL).
+;   PU_END, while pu_number lays out one value (its busiest bytes are in
+;   zero page, over FIN's: ram.s fp_u).
 ; - a number's digits, dfo_d (numout.s), PU_END to NO_END; while FOUT,
 ;   num_list or pu_number makes its text.
 ; Why they never meet: a maths function reads and prints no number, and
@@ -850,7 +854,7 @@ ten_scale:
 ; NUM_U_LEN is the most any of them reaches, written out here because
 ; .res needs it before the later files say it; the assert below keeps it
 ; exact.
-NUM_U_LEN       = 74
+NUM_U_LEN       = 67
 num_u:          .res    NUM_U_LEN
 fp_t0           = num_u         ; the maths functions' numbers (fp.s: the
 fp_t1           = fp_t0+10      ; sign, the exponent, the mantissa);

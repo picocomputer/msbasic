@@ -24,12 +24,13 @@
 ; GW-BASIC's FNDFOR (GWMAIN.ASM 306-321): NEXT and RETURN drop them.
 ; It also finds a WHILE frame whose WEND's place is TXTPTR, for WHILE
 ; and WEND (wh_find, flow1.s; GW-BASIC's FNDWND), with Z=1, C=1 as
-; above. FLAG: NEXT, RETURN and dialect 4's FOR never find one so:
+; above. FLAG: NEXT, RETURN and FOR never find one so:
 ; their TXTPTR is past a NEXT, a name or a RETURN, or (FOR) at the end
 ; of the start value's expression, never where the CHRGET after a WEND
 ; token leaves it (a WEND token ends an expression with TXTPTR at the
-; token itself). So dialect 4's FOR, which takes a found frame as a FOR
-; one (its ADC #(BYTES_PER_FRAME-3)), only ever finds a FOR frame.
+; token itself). So FOR, which takes a found frame as a FOR one (dialect
+; 4's ADC #(BYTES_PER_FRAME-3); dialect 5's walk from L2279, on from
+; L229A), only ever finds a FOR frame.
 ; wh_find sets FORPNT+1 to $FF, as RETURN does, so no FOR frame matches
 ; there.
 ; ----------------------------------------------------------------------------

@@ -79,11 +79,9 @@ FITINT:
 .endif
 FITRND:
         sec                     ; rounded
-        php
-        lda     VALTYP
-        cmp     #VT_INT
-        beq     @int
-        plp
+        lda     #VT_INT         ; (BIT keeps C; a number's VALTYP is 0,
+        bit     VALTYP          ; VT_INT or VT_DBL: A = VT_INT out, as
+        bne     @int            ; it was)
         jsr     fp_whole        ; (fp.s) fp_w: its size
         bcs     fit_rts
         stz     VALTYP
@@ -95,8 +93,7 @@ FITRND:
         sta     FAC_LAST-1
         sty     FAC_LAST
         rts
-@int:   plp
-        clc
+@int:   clc
 fit_rts:
         rts
 
@@ -121,11 +118,8 @@ CINT_FN:
 ; (nam_copy) to look again, and to make it. A subscript may make an
 ; array, which goes at the end: none moves.
 ARRAY:
-        lda     DIMFLG
-        ora     VALTYP+1
-        pha
-        lda     VALTYP
-        pha
+        lda     DIMFLG          ; VALTYP+1: the type, and DIMFLG's bits
+        tsb     VALTYP+1        ; (kept over each subscript, below)
         jsr     find_array      ; C=1: LOWTR at it
         bcc     :+
         lda     #$80            ; found
@@ -148,7 +142,15 @@ L2FDE:
         pha
         lda     var_end
         pha
+        lda     VALTYP+1
+        pha
+        lda     VALTYP
+        pha
         jsr     MAKINT
+        pla
+        sta     VALTYP
+        pla
+        sta     VALTYP+1
         pla
         sta     var_end
         pla
@@ -171,25 +173,17 @@ L2FDE:
         pla
         sta     LOWTR+1
         ply
-        tsx
-        lda     STACK+2,x
+        lda     FAC_LAST-1      ; the subscript, its low byte on top
         pha
-        lda     STACK+1,x
-        pha
-        lda     FAC_LAST-1
-        sta     STACK+2,x
         lda     FAC_LAST
-        sta     STACK+1,x
+        pha
         iny
         jsr     CHRGOT
         cmp     #$2C
         beq     L2FDE
         sty     EOLPNTR
         jsr     CHKCLS
-        pla
-        sta     VALTYP
-        pla
-        sta     VALTYP+1
+        lda     VALTYP+1
         and     #$5F            ; (the type's bits: $80, VN_DBL)
         sta     DIMFLG
         lda     #$80            ; found before the subscripts
@@ -258,6 +252,17 @@ USE_OLD_ARRAY:
         bne     SUBERR
         jmp     FIND_ARRAY_ELEMENT
 
+; ap_map — the new array's entry at ap_s (MAKE_NEW_ARRAY), written:
+; DEST at it, LOWTR+1 its frame, lowtr_pg its page. A = ap_s's low byte.
+ap_map: lda     ap_s+1
+        sta     lowtr_pg
+        jsr     pg_w
+        sta     LOWTR+1
+        sta     DEST+1
+        lda     ap_s
+        sta     DEST
+        rts
+
 ; ----------------------------------------------------------------------------
 ; CREATE A NEW ARRAY, UNLESS CALLED FROM GETARYPT
 ; ----------------------------------------------------------------------------
@@ -298,19 +303,15 @@ MAKE_NEW_ARRAY:
         inc     a
         jsr     rg_room         ; (region.s)
 :       jsr     ary_gap         ; the gap before it: zeros (region.s)
-        lda     ap_s+1          ; its header, written: LOWTR
-        sta     lowtr_pg
-        jsr     pg_w
-        sta     LOWTR+1
-        sta     DEST+1
-        lda     ap_s
-        sta     DEST
+        jsr     ap_map          ; its header, written: LOWTR
         clc                     ; LOWTR = its entry + var_end - 2 (ary_at)
         adc     var_end
         sec
         sbc     #2
         sta     LOWTR
         jsr     ent_name
+        jsr     GETARY          ; HIGHDS: the elements' start, past the
+                                ; header (EOLPNTR: the dimensions still)
         lda     EOLPNTR
         ldy     #$04
         sta     (LOWTR),y
@@ -338,13 +339,6 @@ L309A:
         sta     STRNG2+1
         dec     EOLPNTR
         bne     L308A
-        lda     ap_s            ; HIGHDS: the elements' start, past the
-        sec                     ; header
-        adc     ap_h
-        sta     HIGHDS
-        lda     ap_s+1
-        adc     #0
-        sta     HIGHDS+1
         lda     HIGHDS          ; ap_e: their end
         clc
         adc     STRNG2
@@ -371,17 +365,9 @@ L309A:
         sta     STREND
         lda     ap_e+1
         sta     STREND+1
-        jsr     ary_end         ; (region.s)
-        lda     STREND          ; its own size: to STREND
-        ldx     STREND+1
-        jsr     ary_tail
-        lda     lowtr_pg        ; (looked up again: the lookups above)
-        jsr     pg_w
-        sta     LOWTR+1
-        sta     DEST+1
-        lda     ap_s            ; first in its bucket's chain
-        sta     DEST
-        jsr     nam_link        ; (var.s)
+        jsr     ary_fin         ; (region.s) its own size: to STREND
+        jsr     ap_map          ; (looked up again: the lookups above)
+        jsr     nam_link        ; (var.s) first in its bucket's chain
         lda     DIMFLG
         bne     RTS9
         ldy     #$04

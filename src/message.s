@@ -77,13 +77,12 @@ QT_AFTER:
     .byte   " after", 0
 .endif
 
-; A number too big, as its line goes in (program.s crunch_line); in
-; dialect 4 also keyboard INPUT's reply (float.s ovf_words)
-QT_OVERFLOW:
+; Dialect 4's OVERFLOW: a number too big, as its line goes in (program.s
+; crunch_line), and keyboard INPUT's reply (float.s ovf_words). Dialect 5
+; prints the error's words (err_line).
 .if DIALECT = 4
+QT_OVERFLOW:
     .byte   "OVERFLOW", 0
-.else
-    .byte   "Overflow", 0
 .endif
 
 ; The dialect line SAVE writes, and a switch that fails (dialect.s)
@@ -102,5 +101,14 @@ dialect_unable:
 ; also matches a label against it).
 dialect_self:
     .byte   '0' + DIALECT, 0
+; The screen statements' escape sequences, after ESC [ (screen.s)
+t_clr = * - msgs
+    .byte   "2J", $1B, "[H", 0
+t_rst = * - msgs
+    .byte   "0m", 0
+t_cur = * - msgs
+    .byte   "?25", 0                ; then l or h (screen.s scr_hl)
+t_85 = * - msgs
+    .byte   "8;5;", 0
 msgs_end:
     .assert msgs_end - msgs <= 256, error, "msg_out: the messages must lie within 256 bytes of msgs"

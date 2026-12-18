@@ -245,8 +245,13 @@ crunch_line:
         lda     cr_ovf
         beq     @rts
         phy
+.if DIALECT = 4
         lda     #QT_OVERFLOW-msgs
         jsr     msg_nl
+.else
+        ldx     #ERR_OVERFLOW           ; "Overflow", the error's words
+        jsr     err_line
+.endif
         lda     lsav_fd
         beq     :+
         ldx     LINNUM
@@ -288,10 +293,9 @@ NUMBERED_LINE:
         jsr     ln_find
         ldx     #0                      ; OLD, the old line's length: 0,
         bcc     @none                   ; no line has this number
-        lda     LOWTR                   ; else its link - LOWTR (a line is
-        ldx     LOWTR+1                 ; under 256 bytes: EOLPNTR is a
-        jsr     hdr_rd                  ; byte)
-        lda     ln_h
+        jsr     lowtr_hdr               ; else its link - LOWTR (a line is
+                                        ; under 256 bytes: EOLPNTR is a
+        lda     ln_h                    ; byte)
         sec
         sbc     LOWTR
         tax
@@ -342,23 +346,7 @@ NUMBERED_LINE:
         bcc     @full                   ; free nothing. (CHAIN's strings
                                         ; stay; the room for its program is
                                         ; the same as for LOAD's.)
-        lda     LOWTR+1                 ; (rg_step's walks take LOWTR and
-        pha                             ; HIGHDS)
-        lda     LOWTR
-        pha
-        lda     HIGHDS+1
-        pha
-        lda     HIGHDS
-        pha
-        jsr     rg_step
-        pla
-        sta     HIGHDS
-        pla
-        sta     HIGHDS+1
-        pla
-        sta     LOWTR
-        pla
-        sta     LOWTR+1
+        jsr     rg_step                 ; (LOWTR and HIGHDS kept)
 @room:  lda     TXTEND                  ; mv_up moves LOWTR up to the end
         sta     HIGHTR                  ; (the old line too, which the new
         lda     TXTEND+1                ; one then covers: it is longer)
@@ -645,14 +633,13 @@ PARSE_INPUT_LINE:
         stz     cr_ctx                  ; clause words: no statement yet
 .endif
 @loop:  lda     INBUF,x
-        cmp     #' '
-        bcs     @text
-        cmp     #$00
         beq     @put                    ; the end
-        lda     #' '                    ; a control character: a space
-@text:  cmp     #' '
+        cmp     #' '
         beq     @put
-        sta     ENDCHR
+        bcs     @text
+        lda     #' '                    ; a control character: a space
+        bra     @put
+@text:  sta     ENDCHR
         cmp     #'"'
         beq     @quote
         bit     DATAFLG
@@ -1054,8 +1041,7 @@ PARSE_INPUT_LINE:
         stz     DATAFLG                 ; ERL: line numbers after it
         cmp     #TOKEN_ERL
         bne     @to_loop
-        lda     #$80
-        sta     DATAFLG
+        ror     DATAFLG                 ; (C=1 from the CMP: $80)
 @to_loop:
         jmp     @loop
 @one:   cmp     #TOKEN_ELSE
@@ -1526,9 +1512,8 @@ crunch_typed:
         jsr     @cp
 @digits:
         lda     INBUF,x
-        cmp     #'0'
-        bcc     @rts
-        cmp     #'9'+1
+        eor     #'0'                    ; 0 to 9 for a digit (@cp reads
+        cmp     #10                     ; INBUF again)
         bcs     @rts
         jsr     @cp
         bra     @digits
@@ -1592,7 +1577,9 @@ cn_size:        ; the bytes after each code, OCTCON to CON_LAST
 .else
         .byte   2, 2, 2, 2, 1, 0                ; OCTCON to $10
 .endif
-        .byte   0, 0, 0, 0, 0, 0, 0, 0, 0, 0    ; DIGCON: 0 to 9
+cn_nul: .byte   0                               ; DIGCON: 0 to 9 (cn_nul:
+        .byte   0, 0, 0, 0, 0, 0, 0, 0, 0       ; auto_prompt's empty text)
+        .assert cn_nul = cn_size + DIGCON - OCTCON, error, "cn_nul"
         .byte   0, 2, 4                         ; $1B, INTCON, SNGCON
         .byte   0, 8                            ; $1E, DBLCON
         .assert * - cn_size = CON_LAST + 1 - OCTCON, error, "cn_size: one per code"
@@ -1681,9 +1668,7 @@ fl_pg:  stx     LOWTR+1                 ; a new page: SCN at its frame
         MAPR                            ; (X = the page still)
         sta     SCN+1
         bra     fl_same
-fl_far: lda     LOWTR                   ; a header that crosses a page
-        jsr     hdr_rd                  ; (X = LOWTR+1 still)
-        lda     ln_h+1
+fl_far: jsr     lowtr_hdr               ; a header that crosses a page
         beq     L251F
         lda     LINNUM+1
         cmp     ln_h+3
@@ -1966,13 +1951,9 @@ L25C3:
         lda     lst_at
         ldx     lst_at+1
         jsr     list_buf
-        lda     #<INBUF
-        sta     INDEX
-        lda     #>INBUF
-        sta     INDEX+1
+        ldx     #<INBUF
         lda     inbuf_off
-        jsr     str_ram
-        jsr     strprt_m                ; one write per line; POSX not 0 till
+        jsr     buf_prt                 ; one write per line; POSX not 0 till
         jsr     CRDO                    ; the end, so a Break starts a new line
         ldy     #1                      ; the next line (its link: not 0
         lda     (LOWTRX),y              ; here)
@@ -2196,7 +2177,7 @@ list_num:
 :       jsr     fout_16
         lda     #<FOUTBUF
         ldy     #>FOUTBUF
-        jmp     @str
+        bra     @str
 @digit: sbc     #<(DIGCON-'0')           ; C=1: "0" to "9"
         sty     FORPNT
         jsr     OUTDO
@@ -2237,17 +2218,6 @@ list_num:
         bra     @decp
 @flt:   stx     VALTYP                  ; its bytes, from (LOWTRX),Y+1
         sty     FORPNT
-        phy
-        tya                             ; past them: would it read on?
-        sec
-        adc     #BYTES_FP
-        cpx     #0
-        beq     :+
-        adc     #BYTES_DBL-BYTES_FP-1   ; (C=1)
-:       tay
-        jsr     lst_on
-        ldx     VALTYP
-        ply
         tya
         sec
         adc     LOWTRX
@@ -2261,12 +2231,14 @@ list_num:
         jsr     dload_fac
         lda     #BYTES_DBL
         bra     @len
-:
-        jsr     LOAD_FAC_FROM_YA
+:       jsr     LOAD_FAC_FROM_YA
         lda     #BYTES_FP
-@len:   clc
+@len:   clc                             ; FORPNT at its last byte
         adc     FORPNT
         sta     FORPNT
+        tay                             ; past them: would it read on?
+        iny
+        jsr     lst_on
         jsr     num_list
 @str:   jsr     STROUT
         bit     no_form                 ; after an exponent, or &H or &O, a
@@ -2457,6 +2429,8 @@ lst_cls:
 ; shows it, into INBUF (chrout_buf, tabcomp.s): inbuf_off its length, at
 ; most LINE_MAX; LOWTRX the line in RAM (ln_ram: the caller's ln_free).
 ; LIST, SAVE and tab completion.
+; list_bufn: the same for line number X (low) and A (high), its text at
+; (LOWTRX),4 already (AUTO's prompt number: auto_prompt).
 ; list_len — list_cnt = how many characters list_line prints for line X
 ; (low) and A (high) with its text at (LOWTRX),4, plus 255-LINE_MAX: LIST's
 ; own printer, counted, not printed. So list_cnt+1 is not 0 just when the
@@ -2465,12 +2439,13 @@ lst_cls:
 ; ----------------------------------------------------------------------------
 list_buf:
         jsr     ln_ram                  ; (its header in ln_h)
+        ldx     ln_h+2
+        lda     ln_h+3
+list_bufn:
         stz     inbuf_off
         ldy     #<chrout_buf
         sty     chrout_vec
         ldy     #>chrout_buf
-        ldx     ln_h+2
-        lda     ln_h+3
         bra     list_to
 list_len:
         ldy     #255-LINE_MAX           ; (X and A: the line number)

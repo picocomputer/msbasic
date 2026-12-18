@@ -320,20 +320,17 @@ ON_TIMER:
 ; tm_start — the count starts again: n ms from now (none before any ON
 ; TIMER). tm_left is n-1, so it goes negative when n ms have gone by.
 tm_start:
-        lda     tm_set
+        lda     tm_set          ; ($FF once given: ON_TIMER's stx)
         beq     tm_rts
-        ldx     #0
-        ldy     #4
-        clc                     ; (C=0: one less)
-:       lda     tm_n,x
-        sbc     #0
-        sta     tm_left,x
-        inx
-        dey                     ; (keeps C)
-        bne     :-
-        jsr     clk_get         ; Y = 0 (the loop): the ms clock
+        ldx     #3              ; tm_left = -1, then + n (tm_addn, which
+:       sta     tm_left,x       ; adds it once: n is 1 ms or more)
+        dex
+        bpl     :-
+        ldy     #0              ; the ms clock
+        jsr     clk_get
         sta     tm_base
         stx     tm_base+1
+        bra     tm_addn
 tm_rts: rts
 
 ; tm_wait — tm_tick from a loop where BASIC waits and runs no statement
@@ -395,10 +392,11 @@ tm_tick:
 @sign:  bit     tm_left+3
         bpl     tm_rts          ; not due
         jsr     ev_typed
-        beq     @add            ; a typed line: nothing remembered
+        beq     tm_addn         ; a typed line: nothing remembered
         lda     #EV_REQ
         tsb     ev_state
-@add:   ldx     #0              ; tm_left + n
+tm_addn:
+        ldx     #0              ; tm_left + n
         ldy     #4
         clc
 :       lda     tm_left,x
@@ -408,7 +406,7 @@ tm_tick:
         dey                     ; (keeps C)
         bne     :-
         tax                     ; N: still negative
-        bmi     @add
+        bmi     tm_addn
         rts
 
 tm_max:  .byte   $91,$28,$C0,$00 ; 86400, packed

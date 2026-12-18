@@ -58,9 +58,8 @@ SNGFLT:
 ; ----------------------------------------------------------------------------
 ERRDIR:
         jsr     ev_typed        ; (events.s)
-        beq     :+
-        rts
-:       ldx     #ERR_ILLDIR
+        bne     ed_rts
+        ldx     #ERR_ILLDIR
         .byte   $2C ; BIT past 2 bytes
 LD288:
         ldx     #ERR_UNDEFFN
@@ -148,7 +147,7 @@ DEFSEG:
 seg_xram:
         lda     #$80            ; bit 7 set: XRAM
         sta     def_seg
-        rts
+ed_rts: rts                     ; (ERRDIR's too)
 seg_iq: jmp     IQERR
 
 ; FNC — FN and a name: FNCNAM = the function's value, VALTYP its type,
@@ -212,13 +211,10 @@ L31F3:
         jsr     SYNCHR          ; the caller's "("
 @arg:   lda     #FN_ENTRY
         jsr     CHKMEM
-        lda     TXTPTR          ; the parameter (64 KB places: fn_c,
-        sta     fn_c            ; fn_p)
-        lda     TXTPG
-        sta     fn_c+1
-        lda     fn_p
-        ldy     fn_p+1
-        jsr     txt_set
+        lda     fn_p            ; the parameter (fn_p, a 64 KB place);
+        ldy     fn_p+1          ; the caller's place kept in STRNG2,
+        jsr     txt_from        ; which CHRGET, PTRNAM and nam_where
+                                ; leave alone (text.s)
         jsr     CHRGET          ; past the "(" or ","
         jsr     PTRNAM          ; its name and type only (var.s)
         ldx     fn_n
@@ -237,9 +233,7 @@ L31F3:
         lda     VALTYP          ; its kind: $FF string, $80 integer,
         ora     VALTYP+1        ; VN_DBL double, 0 single
         pha
-        lda     fn_c            ; the argument
-        ldy     fn_c+1
-        jsr     txt_set
+        jsr     txt_s2          ; the argument
         jsr     FRMEVL
         plx
         pla                     ; the key: fn_c is free now
@@ -287,8 +281,7 @@ L31F3:
         beq     @str
         jsr     CHKNUM          ; integer: Overflow out of range
         jsr     FRCINT
-        jsr     fn_pad
-        lda     #$00
+        jsr     fn_pad          ; (A = 0)
         pha
         pha
         lda     FAC_LAST
@@ -309,8 +302,7 @@ L31F3:
         sta     FORPNT
         pla
         sta     FORPNT+1
-        jsr     fn_pad
-        lda     #$00
+        jsr     fn_pad          ; (A = 0)
         pha
         lda     fn_sdsc+2
         pha
@@ -486,8 +478,7 @@ fn_err: jsr     val_back
 
 ; fn_pad — 4 bytes of 0 on the stack under the caller's return: an FN
 ; entry's value is a double's 8 bytes, and a single's, integer's or
-; string's takes 4. A = 0; X and Y lost. (It kept A once; no caller
-; reads it.)
+; string's takes 4. A = 0 (two callers push it next); X and Y lost.
 fn_pad:
         ply                     ; the return
         plx

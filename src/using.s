@@ -43,24 +43,26 @@
 ; a union with other statements' scratch).
 ; The number's, used by pu_number alone and as a scratch byte or two
 ; (pu_k) between values, never across FRMEVL (which may run FIN, or a
-; maths function): they lie in num_u, the number union (float.s),
-; over the maths functions' numbers, which nothing uses
-; while PRINT USING lays out a number (it runs no maths function and no
-; FIN), and above the conversions' bytes that its FOUT and no_digits
-; use (TS_END, float.s).
+; maths function). The busiest are in zero page, over FIN's bytes and
+; fp_fl/fp_sg (ram.s fp_u: FIN's, and ATN's, EXP's and ^'s), which
+; nothing uses while PRINT USING lays out a number (it runs no FIN and no
+; maths function). The rest lie in num_u, the number union (float.s),
+; over the maths functions' numbers and above the conversions' bytes that
+; its FOUT and no_digits use (TS_END, float.s).
+pu_k    = fin_type              ; 2: fin_type, fin_dbl
+pu_l    = fin_nd                ; the digits rounded (num_round)
+pu_ni   = fin_e                 ; digits before the point
+pu_d    = fin_l                 ; digits after the point
+pu_sh   = fp_fl                 ; digits divided off before rounding
+pu_x    = fp_sg                 ; E form: the exponent
+.assert fin_dbl = fin_type+1, error, "pu_k: two bytes"
 pu_sign = num_u+TS_END          ; its sign: "-", "+" or " "
-pu_d    = pu_sign+1             ; digits after the point
-pu_al   = pu_d+1                ; its scale: the number is FAC*10^pu_al
-pu_sh   = pu_al+1               ; digits divided off before rounding
-pu_l    = pu_sh+1               ; the digits rounded (num_round)
-pu_lz   = pu_l+1                ; zeros before them
-pu_ni   = pu_lz+1               ; digits before the point
-pu_np   = pu_ni+1               ; E form: the field's places for them
-pu_x    = pu_np+1               ; E form: the exponent
-pu_neg  = pu_x+1                ; bit 7: the number is negative
-pu_k    = pu_neg+1              ; 2
+pu_al   = pu_sign+1             ; its scale: the number is FAC*10^pu_al
+pu_lz   = pu_al+1               ; zeros before them
+pu_np   = pu_lz+1               ; E form: the field's places for them
+pu_neg  = pu_np+1               ; bit 7: the number is negative
 PU_BUF = 32
-pu_buf  = pu_k+2                ; the part before the point, built back
+pu_buf  = pu_neg+1              ; the part before the point, built back
                                 ; from its end, PU_BUF
 PU_END  = pu_buf+PU_BUF-num_u    ; num_u's bytes PRINT USING reaches
 
@@ -90,19 +92,19 @@ pu_scan:
         stz     pu_plus
 @disp:  jsr     pu_getc
         cmp     #'!'
-        jeq     @bang
+        beq     @bang
         cmp     #'#'
         beq     @hash
         cmp     #'&'
-        jeq     @amp
+        beq     @amp
         ldx     pu_cnt
-        jeq     @last
+        beq     @last
         cmp     #'+'
-        jeq     @plusc
+        beq     @plusc
         cmp     #'.'
         beq     @dot
         cmp     #'_'
-        jeq     @under
+        beq     @under
         cmp     #'\'
         jeq     @bslash
         sta     pu_ch           ; $$ or ** (**$)?
@@ -136,18 +138,10 @@ pu_scan:
         sta     pu_e
         stz     pu_c
         jmp     pu_numl
-@dot:   jsr     o2_peek         ; .# starts a field (pu_cnt not 0)
-        cmp     #'#'
-        bne     @litdot
-        jsr     pu_getc
-        stz     pu_flags
-        stz     pu_e
-        lda     #2
-        sta     pu_c
-        jmp     pu_aftl
-@litdot:
-        lda     #'.'
-        bra     @litp
+@amp:   lda     #0              ; (short branches from the dispatch:
+        .byte   $2C             ; these first, @dot after them)
+@bang:  lda     #1
+        bra     @strf
 @litbs: lda     #'\'
         bra     @litp
 @litch: lda     pu_ch
@@ -161,10 +155,18 @@ pu_scan:
 @under: jsr     pu_getc         ; _x: x as it is
         jsr     pu_lit
         jmp     pu_scan
-@amp:   lda     #0
-        bra     @strf
-@bang:  lda     #1
-        bra     @strf
+@dot:   jsr     o2_peek         ; .# starts a field (pu_cnt not 0)
+        cmp     #'#'
+        bne     @litdot
+        jsr     pu_getc
+        stz     pu_flags
+        stz     pu_e
+        lda     #2
+        sta     pu_c
+        jmp     pu_aftl
+@litdot:
+        lda     #'.'
+        bra     @litp
 @bslash:
         ldy     #0              ; \, spaces, \ ?
 :       cpy     pu_cnt
@@ -319,17 +321,14 @@ pu_endn:
         sta     chrout_vec+1
         jsr     pu_number
         jsr     chrout_reset    ; (program.s)
-        lda     #<in_u_end
-        sta     INDEX
-        lda     #>in_u_end
-        sta     INDEX+1
+        ldx     #<in_u_end
         lda     inbuf_off
         sec
         sbc     #<in_u_end-<INBUF
-        jsr     str_ram
-        jsr     strprt_m
+        jsr     buf_prt         ; (print.s)
         jmp     pu_after
 .assert in_u_end-INBUF+PU_BUF+31 <= LINE_MAX, error, "PRINT USING: its number past INBUF"
+.assert >in_u_end = >INBUF, error, "PRINT USING: buf_prt prints from INBUF's page"
 
 ; pu_ptr — INDEX at the next character of f$ (a 64 KB address: f$'s
 ; descriptor is read again each time, as values are worked out between).
@@ -443,7 +442,7 @@ pu_number:
         lda     pu_neg
         sta     FACSIGN
         jsr     FOUT
-        jmp     o2_prfb
+        jmp     STROUT
 
 @scale: lda     FAC
         jeq     @zero
@@ -727,24 +726,14 @@ pu_number:
         stz     dfo_y
         lda     pu_x
         jsr     o2_enn
-        jsr     o2_prfb
+        jsr     no_end          ; (numout.s) its 0, and Y,A at FOUTBUF+1
+        jsr     STROUT
 @tr:    lda     pu_flags        ; a sign after
         and     #$04
         beq     :+
         lda     pu_sign
         jmp     OUTDO
 :       rts
-
-; o2_prfb — print FOUTBUF+1 to FOUTBUF+dfo_y, numout's text (dfo_y 1 or
-; more). OUTDO keeps X.
-o2_prfb:
-        ldx     #0
-:       inx
-        lda     FOUTBUF,x
-        jsr     OUTDO
-        cpx     dfo_y
-        bne     :-
-        rts
 
 ; pu_over — compare the length of pu_buf from X with pu_e: C=1 longer,
 ; Z=1 the same. X kept.

@@ -56,41 +56,27 @@ FOR:
         ; FOR run again by GOTO does not grow the stack (GW-BASIC's
         ; LPFORM); a frame of another FOR of the same variable stays.
         ; WHILE frames are passed (GW-BASIC's FNDFOR), and those above
-        ; the frame go with it.
+        ; the frame go with it. GTFORPNT's walk (memory.s) finds each
+        ; frame of the variable; a WHILE frame never matches there, as
+        ; TXTPTR is at the end of the start value's expression (its
+        ; FLAG).
         tsx
         inx                     ; over FOR's return to NEWSTT
         inx
-        txa
-@frame: tax
-        lda     STACK+1,x
-        cmp     #TOKEN_WHILE
-        beq     @while
-        cmp     #TOKEN_FOR
-        bne     @none
-        lda     STACK+FR_VAR,x
-        cmp     FORPNT
-        bne     @next
-        lda     STACK+FR_VAR+1,x
-        cmp     FORPNT+1
-        bne     @next
+        jsr     L2279
+@look:  bne     @none           ; no frame of this FOR statement
         lda     STACK+FR_TEXT+1,x
         cmp     for_end
         bne     @next
         lda     STACK+FR_TEXT,x
         cmp     for_end+1
-        bne     @next
-        txa                     ; this FOR's own frame: it goes
-        clc
-        adc     #BYTES_PER_FRAME
+        beq     @own
+@next:  jsr     L229A           ; on from the frame after it
+        bra     @look
+@own:   txa                     ; this FOR's own frame: it goes (C=1
+        adc     #BYTES_PER_FRAME-1 ; from the CMP that matched)
         tax
         bra     @drop
-@while: txa                     ; C=1 from the CMP that matched; with
-        adc     #<(WH_FRAME-BYTES_PER_FRAME-1) ; @next's ADC this passes
-        tax                     ; WH_FRAME bytes in all
-@next:  txa
-        clc
-        adc     #BYTES_PER_FRAME
-        bne     @frame
 @none:  tsx                     ; nothing goes but the return
         inx
         inx
@@ -523,14 +509,11 @@ for_lim:
 @int:   jsr     FRCINT
         stz     FAC
         stz     FAC+1           ; (the type, above)
-        lda     FAC_LAST-1
-        bmi     @neg
-        ora     FAC_LAST
-        beq     RTS_FI
-        lda     #$01
-        rts
-@neg:   lda     #$FF
-RTS_FI: rts
+        lda     FAC_LAST        ; its sign: the integer against 0
+        sta     INDEX           ; (eval.s icmp_t, V clear: A = 1, 0
+        lda     FAC_LAST-1      ; or $FF, Z from it)
+        clv
+        jmp     icmp_t
 
 
 .if DIALECT = 5
@@ -818,7 +801,8 @@ WEND:
 ; frames and other WHILE frames are passed, anything else (a GOSUB
 ; frame) ends the look. GTFORPNT does it (memory.s), with FORPNT+1 = $FF
 ; so no FOR frame matches. Z=1: found, X the frame (STACK+1,X its
-; token), and C=1 (FLAG: WHILE's ADC counts on it). Z=0: none.
+; token), and C=1 (FLAG: WHILE's ADC counts on it). Z=0: none. RETURN
+; and POP (flow2.s) use it as their GOSUB frame search.
 wh_find:
         lda     #$FF
         sta     FORPNT+1

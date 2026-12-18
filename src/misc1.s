@@ -122,22 +122,14 @@ lc_put:
 ; lc_wr — A, then ln_h+2 and ln_h+3, to the 3 bytes at lc_at (lc_put,
 ; ptr_off). They may cross a page's end: each page is looked up to be
 ; written (MAPW), so it goes back to basic.tmp. SCN is left at the last
-; byte's page, Y at its place. A and X changed.
+; byte's page, Y at its place. A, X and ln_h+1 (A) changed.
 lc_wr:
-        pha
+        sta     ln_h+1                  ; hdr_wr's loop from ln_h+1
         lda     lc_at+1
         jsr     scn_atw                 ; (Y kept)
         ldy     lc_at
-        pla
         ldx     #1
-@b:     sta     (SCN),y
-        inx
-        cpx     #4
-        beq     @rts
-        SCN_INYW
-        lda     ln_h,x
-        bra     @b
-@rts:   rts
+        jmp     hdr_wb                  ; (text.s)
 
 ; ----------------------------------------------------------------------------
 ; "LET" STATEMENT
@@ -225,6 +217,14 @@ sng_chk:
         rts
 @fit:   clc
         rts
+; ps_copy — PUTSTR's copy (here, so the taken-over temporary falls into
+; its share).
+ps_copy:
+        pla                             ; A: the length
+        jsr     o3_strcpy               ; string.s: STRINI, then MOVINS
+        lda     #FAC
+        ldy     #$00
+        bra     L2963
 LETSTRING:
         pla
 
@@ -252,62 +252,17 @@ PUTSTR:
         sbc     TXTEND+1
         bcc     @share                  ; in the program
         cpy     sp_lo
-        bcc     @copy                   ; below the strings: FIELD's
+        bcc     ps_copy                 ; below the strings: FIELD's
         lda     FAC_LAST
-        bne     @copy
+        bne     ps_copy
         lda     FAC_LAST-1
         cmp     LASTPT
-        bne     @copy
+        bne     ps_copy
         jsr     sp_unlock               ; the newest temporary: taken over
 @share: pla
-        bra     L2946
-@copy:  pla
-        bra     L294D
 L2946:
         lda     FAC_LAST-1
         ldy     FAC_LAST
-        bra     L2963
-; o4_x10 — the word in zero page at X (0,X and 1,X) times 10, plus the
-; digit A (0 to 9), with C=0; but C=1 and the word left as it was when it
-; is 6553 or more (one digit more would pass 65529, the last line
-; number). Y kept. The line number readers share it (linget_digits, the
-; cruncher's line numbers, tab completion).
-o4_x10:
-        pha
-        lda     0,x
-        cmp     #<6553
-        lda     1,x
-        sbc     #>6553
-        bcs     @big
-        lda     1,x             ; word * 4: A low, 1,X high
-        pha
-        lda     0,x
-        asl     a
-        rol     1,x
-        asl     a
-        rol     1,x
-        clc                     ; + the word: * 5
-        adc     0,x
-        sta     0,x
-        pla
-        adc     1,x
-        sta     1,x
-        asl     0,x             ; * 10 (below 65530: C=0 after)
-        rol     1,x
-        pla                     ; + the digit
-        adc     0,x
-        sta     0,x
-        bcc     @rts
-        inc     1,x
-        clc
-@rts:   rts
-@big:   pla
-        rts
-
-L294D:                                  ; A: the length
-        jsr     o3_strcpy           ; string.s: STRINI, then MOVINS
-        lda     #FAC
-        ldy     #$00
 L2963:
         sta     DSCPTR
         sty     DSCPTR+1
@@ -355,4 +310,41 @@ fp_map:
         lda     FORPNT+1
         jsr     pg_vw
         sta     INDEX+1
+        rts
+
+; o4_x10 — the word in zero page at X (0,X and 1,X) times 10, plus the
+; digit A (0 to 9), with C=0; but C=1 and the word left as it was when it
+; is 6553 or more (one digit more would pass 65529, the last line
+; number). Y kept. The line number readers share it (linget_digits, the
+; cruncher's line numbers, tab completion).
+o4_x10:
+        pha
+        lda     0,x
+        cmp     #<6553
+        lda     1,x
+        sbc     #>6553
+        bcs     @big
+        lda     1,x             ; word * 4: A low, 1,X high
+        pha
+        lda     0,x
+        asl     a
+        rol     1,x
+        asl     a
+        rol     1,x
+        clc                     ; + the word: * 5
+        adc     0,x
+        sta     0,x
+        pla
+        adc     1,x
+        sta     1,x
+        asl     0,x             ; * 10 (below 65530: C=0 after)
+        rol     1,x
+        pla                     ; + the digit
+        adc     0,x
+        sta     0,x
+        bcc     @rts
+        inc     1,x
+        clc
+@rts:   rts
+@big:   pla
         rts

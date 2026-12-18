@@ -241,6 +241,14 @@ rb_ptr:        .res 2   ; a random file's record buffer, for PRINT #,
 ovf_mode:      .res 1   ; overflow messages: 0 print every one; 1 print
                         ; one, then 2: print no more (GW-BASIC's FLGOVC)
 .endif
+.if DIALECT = 4
+; Dialect 4's 3 bytes in the place of dialect 5's ovf_mode and next_txt:
+; three of LOWBSS's busiest by use count (below, where dialect 5 has
+; them).
+ap_t:          .res 1   ; ary_place's and the entry walks' (region.s)
+auto_run:      .res 1   ; the cold-boot auto-load and RUN
+input_fin_sp:  .res 1   ; INPUT's SP while FIN parses a reply
+.endif
 
 ; ----------------------------------------------------------------------------
 ; Busy scratch moved in from plain RAM. Each is used by one routine or
@@ -249,7 +257,9 @@ ovf_mode:      .res 1   ; overflow messages: 0 print every one; 1 print
 
 ; A union, 17 bytes: the maths functions' own (fp.s), which no conversion of a
 ; number to or from text uses, and those conversions' (FIN, FOUT), which run no
-; maths function.
+; maths function. PRINT USING's pu_number (using.s) also keeps its busiest
+; bytes over fin_type to fin_l and fp_fl/fp_sg: it runs FOUT and no_digits,
+; which use neither, and no FIN or maths function.
 fp_u:                           ; a series' X: the sign, exponent, mantissa
 ; FIN's (float.s)
 fin_type:       .res    1
@@ -440,14 +450,13 @@ pu_plus         = pu_any+1          ; a + waits: printed unless a number
                                     ; follows
 pu_ch           = pu_plus+1
 ; RENUM (typed.s)
-ren_inc         = pu_ch+1           ; the increment, 2
-ren_lnum        = ren_inc+2         ; the line it is in, as it was, 2
+ren_lnum        = pu_ch+1           ; the line it is in, as it was, 2
 ren_p1          = ren_lnum+2        ; ren_next_lc: the bytes before
 ren_p2          = ren_p1+1
 ren_p3          = ren_p2+1
 ren_tm          = ren_p3+1          ; bit 7: in ON TIMER's statement
-ren_end         = ren_tm+1          ; (ren_nn and ren_mm beside AUTO's
-                                    ; words: typed.s o4_words)
+ren_end         = ren_tm+1          ; (ren_nn, ren_mm and ren_inc beside
+                                    ; AUTO's words: typed.s o4_words)
 ; OPEN, FIELD, NAME (file.s): OPEN's file number; match_word's letter
 f_new_num       = ren_end+1
 mw_want         = f_new_num+1
@@ -627,7 +636,9 @@ list_cnt:       .res 2  ; list_len's count (program.s)
 var_new:        .res 1  ; a new simple variable's size (var.s)
 ap_h:           .res 1  ; ary_place: an array's header size less 1, its
 ap_m:           .res 1  ; element size less 1, and a sum
-ap_t:           .res 1
+.if DIALECT = 5
+ap_t:           .res 1  ; (dialect 4's: zero page)
+.endif
 ap_s:           .res 2  ; MAKE_NEW_ARRAY: the new array, and its end
 ap_e:           .res 2
 ; Strings in the 64 KB (string.s). sb_n: the place in a string read by
@@ -668,19 +679,29 @@ pgt_nofit:      .res 1  ; bit 7: a merge's moves find no page with room
 pgt_bits:       .res 4  ; pgt_spchk's: where it found a fault
 .segment "LOWBSS"
 .endif
+.if DIALECT = 5
 input_fin_sp:   .res 1  ; INPUT's SP while FIN parses a reply, so OVERFLOW
                         ; can unwind to ?REDO FROM START; 0 = not armed
 auto_run:       .res 1  ; cold-boot auto-load + RUN state machine
                         ;   0   = idle (normal LOAD)
                         ;   not 0 = a RUN follows at the file's end
                         ;          (INLIN): 1, or ,R's 'R' (with RUN, | 1)
+                        ; (dialect 4's two: zero page)
+.endif
 ERRNUM:         .res 1  ; ERR
 ERRLIN:         .res 2  ; ERL; $FFFF for a direct statement
 more_rows_left: .res 1  ; LIST pager: rows left on the page (print.s row_dn)
 ; Program text's (text.s): a line's header (hdr_rd, hdr_wr), and
 ; ln_ram's line: its address and its length (bnc_w and bnc_fr are
-; below, in buf_clr).
+; below, in buf_clr; dialect 4's bnc_at is in BUFFERS, where its
+; NAMBUF was).
+.if DIALECT = 5
 bnc_at:         .res 2
+.else
+; NAMBUF: dialect 4's name, where VARNAM always points (init.s): the
+; bucket (its characters' sum) at +2, its one or two characters from +3.
+NAMBUF:         .res 5
+.endif
 bnc_len:        .res 1
 lst_at:         .res 2      ; LIST's line (program.s L25A6L)
 ; Line pointers (defines.s PTRCON): the code linget_con read and its 64
@@ -703,10 +724,11 @@ tty_row:        .res 1  ; the terminal's cursor row, from 0, for CSRLIN:
 FNSTK:          .res 1  ; every FN entry on the stack, linked, newest
                         ; first, 0 = none: dsc_walk's roots
 ERRTXT:         .res 2  ; SAVTXT of the statement that failed, for RESUME
-fn_c:           .res 2  ; FN calls (misc2.s): the caller's text,
-fn_a:           .res 2  ; a parameter's name,
+fn_c:           .res 1  ; FN calls (misc2.s): a parameter's key,
+fn_a:           .res 2  ; its name,
 fn_n:           .res 1  ; the arguments counted,
 fn_blk:         .res 1  ; and where the running call's first is (SP-1)
+inp_kind:       .res 1  ; inp_check's kind of variable (input.s)
 val_byte:       .res 1  ; the byte VAL zeroed (val_end)
 OLDLIN:         .res 2  ; CONT's line and text
 OLDTEXT:        .res 2
@@ -807,9 +829,7 @@ kb_copy:        .res 32
 ; copy from a name in the text.
 NAMBUF:         .res 3+NAMLEN+1
 .else
-; NAMBUF: dialect 4's name, where VARNAM always points (init.s): the
-; bucket (its characters' sum) at +2, its one or two characters from +3.
-NAMBUF:         .res 5
+bnc_at:         .res 2  ; (dialect 4's NAMBUF is in LOWBSS)
 .endif
 ; The variables' bucket heads (var.s): each chain's first entry, a 64 KB
 ; address; vh_hi 0: an empty chain. var_clear empties them. Last in the

@@ -241,12 +241,11 @@ go_at:  TXT_SET
 ; dialects: the GOSUB frame goes, with any FOR frames above it, as for
 ; RETURN, then GOTO line, in the RETURN's line. They are gone for good:
 ; after a trapped error in the GOTO (no such line), a RETURN is RETURN
-; without GOSUB, as GW-BASIC 3.23 has it. (Its own copy of the frame
-; search, so a plain RETURN tests nothing more than it did.)
+; without GOSUB, as GW-BASIC 3.23 has it. The frame search is wh_find's
+; (flow1.s: GTFORPNT, FORPNT+1 = $FF, at the same depth); it finds no
+; WHILE frame here (memory.s, its FLAG).
 ret_line:
-        lda     #$FF
-        sta     FORPNT+1
-        jsr     GTFORPNT
+        jsr     wh_find
         cmp     #TOKEN_GOSUB
         beq     :+
         jsr     ev_ret
@@ -277,7 +276,7 @@ go_ptr: ldy     TXTPTR
         ply
         bra     go_at
 @far:   jsr     linget_con      ; (its bytes on the next page)
-        jmp     GOTO_LINNUM
+        bra     GOTO_LINNUM
 
 UNDERR:
         ldx     #ERR_UNDEFSTAT
@@ -288,9 +287,8 @@ UNDERR:
 ; without GOSUB (ev_ret raises it).
 POP:
         bne     ret_line        ; Flags: CHRGET's (EXECUTE_STATEMENT): Z,
-        lda     #$FF            ; RETURN alone
-        sta     FORPNT+1 ; bugfix, wrong in AppleSoft II
-        jsr     GTFORPNT
+        jsr     wh_find         ; RETURN alone (FORPNT+1 = $FF: bugfix,
+                                ; wrong in AppleSoft II)
         cmp     #TOKEN_GOSUB
         beq     :+
         jsr     ev_ret          ; (before the TXS: it may push nothing
@@ -321,9 +319,14 @@ RETURN:
 ; ----------------------------------------------------------------------------
 ; "DATA" STATEMENT
 ; EXECUTED BY SKIPPING TO NEXT COLON OR EOL
+; "REM" STATEMENT, AND "ELSE" REACHED BY RUNNING A THEN CLAUSE: TO EOL
 ; ----------------------------------------------------------------------------
 DATA:
-        jsr     DATAN
+        ldx     #':'
+        .byte   $2C
+REM:
+        ldx     #0
+        jsr     dn_txt          ; (DATAN's, with X set)
         jmp     scn_go          ; TXTPTR at its end (text.s)
 
 ; ----------------------------------------------------------------------------
@@ -346,13 +349,16 @@ L2852:
 ; PLACE OF THE ":" OR THE 0 IN PAGE SCNPG (SCN at its frame), and A that
 ; byte; TXTPTR stays. X changed.
 ; dn_scan: the same from the scan's place Y in page SCNPG (SCN at its
-; frame), X the end byte (":" for DATAN's): RETURN's.
+; frame), X the end byte (":" for DATAN's): RETURN's, and IF's for DATA
+; and a remark. dn_txt: DATAN's from the cursor, X the end byte (DATA,
+; REM).
 ; ----------------------------------------------------------------------------
 DATAN:
         ldx     #$3A
         .byte   $2C
 REMN:
         ldx     #$00
+dn_txt:
         lda     TXTPTR+1        ; the scan from the cursor (scn_txt's,
         sta     SCN+1           ; inline)
         lda     TXTPG
@@ -430,7 +436,7 @@ L2884:
         ora     FAC_LAST
         bra     :++
 :       lda     FAC
-:       jne     L288D
+:       bne     L288D
 
 ; ----------------------------------------------------------------------------
 ; FALSE "IF": ON AFTER THE ELSE THAT MATCHES THIS IF, OR THE NEXT LINE.
@@ -444,7 +450,7 @@ L2884:
         ldx     #$01            ; the ELSEs to pass, the last one ours
         jsr     scn_txt         ; a scan (text.s), from TXTPTR
 @scan:  lda     (SCN),y
-        jeq     @eol
+        beq     @eol
         iny                     ; (SCN_INY, its page step out of line)
         beq     @spg
 @sin:   cmp     #' '            ; a number's bytes follow only a code
@@ -466,10 +472,9 @@ L2884:
         beq     @rem
         cmp     #TOKEN_SQUOTE
         bne     @scan
-@rem:   lda     (SCN),y         ; the rest of the line
-        beq     @eol
-        SCN_INY
-        bra     @rem
+@rem:   ldx     #0              ; the rest of the line
+        jsr     dn_scan
+        bra     @eol
 @fn:    jsr     scn_iny
         bra     @scan
 @if:    inx
@@ -489,30 +494,16 @@ L2884:
         cmp     #'"'
         bne     @quote
         bra     @scan
-@data:  lda     (SCN),y         ; to the ":" that ends DATA
-        beq     @eol
-        SCN_INY
-        cmp     #':'
-        beq     @colon
-        cmp     #'"'
-        bne     @data
-@dq:    lda     (SCN),y
-        beq     @eol
-        SCN_INY
-        cmp     #'"'
-        bne     @dq
-        bra     @data
+@data:  phx                     ; to the ":" or the 0 that ends DATA,
+        ldx     #':'            ; outside quotes: @scan reads it
+        jsr     dn_scan
+        plx
+        bra     @scan
 @else:  jsr     scn_go          ; at the ELSE
         jsr     CHRGET
         bra     L2890
 @eol:   jmp     scn_go          ; at the line's end
 
-; ----------------------------------------------------------------------------
-; "REM" STATEMENT, AND "ELSE" REACHED BY RUNNING A THEN CLAUSE
-; ----------------------------------------------------------------------------
-REM:
-        jsr     REMN
-        jmp     scn_go
 ; THE CLAUSE TO RUN: A LINE NUMBER, STATEMENTS, OR NOTHING (THEN :)
 L288D:
         jsr     CHRGOT

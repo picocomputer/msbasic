@@ -34,9 +34,9 @@
 ;              the 64 KB address hi*256+lo, to a 0 or a quote (it may
 ;              cross a page); the temporary it makes is dropped.
 ;   16,n       pgt_res = string space's state (gc.s): n 0 sp_lo, 1
-;              sp_hint, 2 sp_bound, 3 to 18 SPG, 19 to 18+SP_LOCKS the
-;              locks' pages, then their F (each page's F is SPFREE, RAM
-;              at 2304, for PEEK).
+;              sp_hint, 2 sp_bound, 3 to 2+SP_LOCKS the locks' pages,
+;              then their F (each page's F is SPFREE, RAM at 2304, for
+;              PEEK).
 ;   17,p       pgt_res = page p's F, a locked page's from its lock.
 ;   18,f       f 128: a merge's moves find no page with room, so no
 ;              page empties; f 0: as it is.
@@ -194,11 +194,7 @@ pgt_sp: tax
         lda     sp_bound
         dex
         bmi     pgt_set1
-        cpx     #16
-        bcs     :+
-        lda     SPG,x
-        bra     pgt_set1
-:       lda     lk_pg-16,x      ; the locks' pages, then their F
+        lda     lk_pg,x         ; the locks' pages, then their F
 pgt_set1:
         sta     pgt_res
         rts
@@ -263,8 +259,8 @@ pgt_sp_bad:
 ; length, and the last ends at the page's top (3); every descriptor
 ; whose text is in string space is named by its header, and its text is
 ; at or past its page's F, in a page that is not empty (4); each lock's
-; page is in string space, shows 0, and is not empty (5); SPG and
-; sp_bound cover every F, the hint is a string page, and sp_lo is not
+; page is in string space, shows 0, and is not empty (5); sp_bound
+; covers every F above the hint, the hint is a string page, and sp_lo is not
 ; empty (6). The temporaries' headers are written first (tmp_bp), as
 ; any move does. Out: A = the first wrong, or 0; Z from A. pgt_bits to
 ; +3: where. The walks' bytes (INDEX, HIGHDS, DSCLEN, gc_pg, ap_t,
@@ -451,17 +447,8 @@ pgt_ck:
         cmp     sp_lo
         bcc     @bad6
         ldx     sp_lo
-@b:     txa
-        lsr     a
-        lsr     a
-        lsr     a
-        lsr     a
-        tay
-        lda     SPFREE,x
-        cmp     SPG,y
-        beq     :+
-        bcs     @bad6
-:       cpx     sp_hint
+@b:     lda     SPFREE,x
+        cpx     sp_hint
         beq     :+
         bcc     :+
         cmp     sp_bound

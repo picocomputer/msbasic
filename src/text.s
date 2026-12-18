@@ -254,20 +254,21 @@ hdr_rts:
         rts
 
 ; hdr_wr — the 4 header bytes in ln_h to the line at A (low), X (page).
-; A, X and Y changed.
+; A, X and Y changed. SCN is left at the last byte's page, Y at its
+; place. hdr_wb: ln_h from X on, to (SCN),Y on (misc1.s lc_wr).
 hdr_wr:
         pha
         txa
         jsr     scn_atw
         ply
         ldx     #0
-@b:     lda     ln_h,x
+hdr_wb: lda     ln_h,x
         sta     (SCN),y
         inx
         cpx     #4
         beq     hdr_rts
         SCN_INYW
-        bra     @b
+        bra     hdr_wb
 
 ; ----------------------------------------------------------------------------
 ; ln_ram — a RAM pointer to the whole line at the 64 KB address A (low),
@@ -337,6 +338,7 @@ ln_rams:
         bra     @b
 @copied:
         inc     bnc_w                   ; bit 0: a copy
+:
         jmp     mv_end                  ; (a copy needs no pins)
 @two:   jmp     ln_give                 ; in place on two pages: a frame
                                         ; borrowed for an earlier line goes
@@ -353,24 +355,20 @@ ln_rams:
 
 ; ln_put — a new line into the program at LOWTR (a 64 KB address): its
 ; header from ln_h, then its text from KBUF, EOLPNTR bytes in all
-; (NUMBERED_LINE). It may cross a page. A, X and Y changed.
+; (NUMBERED_LINE; EOLPNTR is 6 or more). It may cross a page. A, X and
+; Y changed.
 ln_put:
-        lda     LOWTR+1
-        jsr     scn_atw
-        ldy     LOWTR
-        ldx     #0
-@b:     cpx     #4
-        bcs     :+
-        lda     ln_h,x
-        bra     :++
-:       lda     KBUF-4,x
-:       sta     (SCN),y
+        lda     LOWTR
+        ldx     LOWTR+1
+        jsr     hdr_wr                  ; SCN, Y at the header's last byte
+        ldx     #4
+@b:     SCN_INYW
+        lda     KBUF-4,x
+        sta     (SCN),y
         inx
         cpx     EOLPNTR
-        beq     @rts
-        SCN_INYW
-        bra     @b
-@rts:   rts
+        bne     @b
+        rts
 
 ; ----------------------------------------------------------------------------
 ; BLOCK MOVES IN THE 64 KB, a part at a time: each part lies in one page
@@ -397,7 +395,7 @@ mv_up:
 mv_uprt:
         lda     mv_cnt
         ora     mv_cnt+1
-        jeq     mv_end
+        beq     :--
         lda     HIGHTR                  ; the part: to the start of the
         dec     a                       ; source's last page, of the
         sta     mv_k                    ; destination's, or the block's
@@ -451,18 +449,10 @@ mv_ds:  sta     $FFFF,y                 ; (patched: the destination)
         cpy     mv_k
         iny
         bcc     mv_dl
-        sec                             ; both on by the part
-        lda     INDEX
-        adc     mv_k
-        sta     INDEX
-        bcc     :+
-        inc     INDEX+1
-:       sec
-        lda     DEST
-        adc     mv_k
-        sta     DEST
-        bcc     mv_dnpt
-        inc     DEST+1
+        ldx     #INDEX                  ; both on by the part
+        jsr     mv_adv
+        ldx     #DEST
+        jsr     mv_adv
         bra     mv_dnpt
 ; ln_done — the line from ln_ram is done with: a copy to be changed
 ; (ln_rams, Y = $80) is written back to the 64 KB, and the pins go. A, X and Y
@@ -577,11 +567,15 @@ mv_fs:  sta     $FFFF,y                 ; (patched: the place)
         cpy     mv_k
         iny
         bcc     mv_fs
-        sec                             ; on by the part
-        lda     DEST
-        adc     mv_k
-        sta     DEST
-        bcc     mv_fpt
-        inc     DEST+1
+        ldx     #DEST                   ; on by the part
+        jsr     mv_adv
         bra     mv_fpt
+; mv_adv — the zero-page word at X on by the part, mv_k + 1 (mv_down,
+; mv_fill). A changed; X and Y kept.
+mv_adv: sec
+        lda     0,x
+        adc     mv_k
+        sta     0,x
+        bcc     mv_frts
+        inc     1,x
 mv_frts:   rts

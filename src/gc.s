@@ -44,8 +44,8 @@
 ; arrays (ARYEND up to sp_lo).
 ; Only when there is none either are the pages merged (sp_merge), once;
 ; then it is Out of string space. sp_bound is a bound on F over every
-; page above the hint, and SPG one for each group of 16 pages, so a
-; search passes a group whole when it can.
+; page above the hint, so a search above it looks only when one may
+; have room.
 ;
 ; A string is freed the moment it dies (sp_free): when it is its page's
 ; newest, F just rises past it; else the strings newer than it in its
@@ -67,15 +67,12 @@ sp_clear:
         ldx     #$FF
         jsr     pg_rel
 sp_reset:
-        lda     #$FF
+        jsr     sp_unlock_all   ; (its F's go to pages given up, or to
+        lda     #$FF            ; $FF, set next; sp_spg sets the bounds)
         sta     sp_lo
         stz     sp_avoid
         lda     #<MEMSIZ
         sta     SPFREE+$FF
-        ldx     #SP_LOCKS-1
-:       stz     lk_pg,x
-        dex
-        bpl     :-
         ldx     #TEMPST
         stx     TEMPPT
         jmp     sp_spg
@@ -123,20 +120,7 @@ sp_freed:
         cmp     sp_bound        ; above the hint
         bcc     :+
         sta     sp_bound
-:       phx
-        pha
-        tya
-        lsr     a
-        lsr     a
-        lsr     a
-        lsr     a
-        tax
-        pla
-        cmp     SPG,x
-        bcc     :+
-        sta     SPG,x
-:       plx
-        rts
+:       rts
 
 ; ----------------------------------------------------------------------------
 ; gs_slow — GETSPA's other cases (string.s), sp_l not 0: the highest page
@@ -279,97 +263,28 @@ gs_seek_rts:
         rts
 
 ; sp_scan — pages X down to sp_stop (at least 2): the first with sp_len
-; bytes free. A group of 16 pages, all in the range, whose bound (SPG)
-; is below sp_len is passed whole; one looked at page by page to its
-; end gets its true bound. Out: C=1, X = the page; C=0: none. sp_seen:
-; the most free bytes (or a bound on them) of the pages passed. A
-; changed; Y kept.
+; bytes free. Out: C=1, X = the page; C=0: none. sp_seen: the most free
+; bytes of the pages passed. A changed; Y kept.
 sp_scan:
-        phy
         stz     sp_seen
 sp_scan_loop:
         cpx     sp_stop
         bcc     sp_scan_none
-        txa
-        and     #$0F
-        cmp     #$0F
-        bne     sp_scan_page           ; not a group's top
-        txa
-        and     #$F0
-        cmp     sp_stop
-        bcc     sp_scan_page           ; its bottom is out of the range
-        txa
-        lsr     a
-        lsr     a
-        lsr     a
-        lsr     a
-        tay
-        lda     SPG,y
-        cmp     sp_len
-        bcs     sp_scan_group          ; it may have room
-        jsr     sp_scan_see
-        txa                     ; X less 16
-        sec
-        sbc     #16
-        tax
-        bra     sp_scan_loop
-sp_scan_group:
-        stz     sp_gmax         ; page by page, its most kept
-sp_scan_gp:
         lda     SPFREE,x
         cmp     sp_len
         bcs     sp_scan_found
-        jsr     sp_scan_see
-        cmp     sp_gmax
+        cmp     sp_seen
         bcc     :+
-        sta     sp_gmax
+        sta     sp_seen
 :       dex
-        txa
-        and     #$0F
-        cmp     #$0F
-        bne     sp_scan_gp
-        lda     sp_gmax         ; the group's true bound
-        sta     SPG,y
-        bra     sp_scan_loop
-sp_scan_page:
-        lda     SPFREE,x
-        cmp     sp_len
-        bcs     sp_scan_found
-        jsr     sp_scan_see
-        dex
         bra     sp_scan_loop
 sp_scan_none:
         clc
 sp_scan_found:
-        ply
         rts
-sp_scan_see:
-        cmp     sp_seen         ; A kept
-        bcc     :+
-        sta     sp_seen
-:       rts
 
-; sp_spg — SPG exact, from F over sp_lo up to $FF; the hint at the top,
-; and no bound above it. A, X and Y changed.
+; sp_spg — the hint at the top, and no bound above it. A changed.
 sp_spg:
-        ldx     #15
-:       stz     SPG,x
-        dex
-        bpl     :-
-        ldx     sp_lo
-sp_spg_p:
-        txa
-        lsr     a
-        lsr     a
-        lsr     a
-        lsr     a
-        tay
-        lda     SPFREE,x
-        cmp     SPG,y
-        bcc     :+
-        sta     SPG,y
-:       inx
-        bne     sp_spg_p
         lda     #$FF
         sta     sp_hint
         sta     sp_alt
@@ -588,6 +503,8 @@ sf_slide:
         sta     sf_d0+1
         sta     sf_d1+1
         sta     sf_d2+1
+        inc     a               ; the strings will be from F + s
+        sta     fx_x            ; (fx_x) to o + s
         lda     sf_o            ; the count, o less F: 1 up, two bytes
         sec                     ; a turn (an odd one first)
         sbc     sf_f
@@ -606,11 +523,6 @@ sf_d2:  sta     $FFFF,y
         dey
         bne     sf_s1
 sf_moved:
-        lda     sf_f            ; the strings now from F + s to o + s
-        sec
-        adc     sf_l
-        inc     a
-        sta     fx_x
         lda     sf_t
         clc
         adc     sf_l
@@ -632,17 +544,8 @@ sf_moved:
 ; BASIC: pgt_fixbad). A, X and Y changed.
 sp_fix:
         lda     fx_p
-        jsr     pg_r
-        sta     sp_fix_h0+2
-        sta     sp_fix_h1+2
         ldy     fx_x
-sp_fix_h0:
-        lda     $FF00,y
-        sta     bp_dl
-        iny
-sp_fix_h1:
-        lda     $FF00,y
-        jsr     bp_desc
+        jsr     hd_get
         jsr     pg_vw
         sta     sp_fix_d0+2
         sta     sp_fix_d1+2
@@ -753,6 +656,18 @@ bp_code_ary:
         dec     a
 bp_code_rts:
         rts
+
+; hd_get — the header at Y in page A: bp_dl its code's low byte, A its
+; descriptor's page (bp_desc). Y changed. sp_fix and sp_merge.
+hd_get:
+        jsr     pg_r
+        sta     @h0+2
+        sta     @h1+2
+@h0:    lda     $FF00,y         ; (patched: the page's frame)
+        sta     bp_dl
+        iny
+@h1:    lda     $FF00,y
+        ; on into bp_desc
 
 ; bp_desc — the page of the descriptor whose code's high byte is A (its
 ; low byte is the descriptor's own). A changed.
@@ -895,10 +810,7 @@ sp_rebp1:
         sta     bp_h
         plx
         ply
-        jsr     sp_whd
-        lda     gc_pg           ; the walk's page again
-        jsr     pg_vr
-        sta     INDEX+1
+        jsr     sp_whd          ; (CHECK_BUMP looks the walk's page up)
 sp_rebp_x:
         jmp     CHECK_BUMP
 
@@ -962,15 +874,8 @@ mg_src: ldx     mg_s
 @past_mg_next:
         sta     mg_x            ; its strings from the newest up
 mg_str: lda     mg_s            ; the string at mg_x: its descriptor
-        jsr     pg_r            ; through its header, then its length
-        sta     mg_h0+2
-        sta     mg_h1+2
-        ldy     mg_x
-mg_h0:  lda     $FF00,y
-        sta     bp_dl
-        iny
-mg_h1:  lda     $FF00,y
-        jsr     bp_desc
+        ldy     mg_x            ; through its header, then its length
+        jsr     hd_get
         sta     mg_dp
         jsr     pg_vr
         sta     mg_l0+2
@@ -1155,25 +1060,21 @@ dsc_fn:         .res 2  ; dsc_walk: what each descriptor goes to (string.s
 gc_len:         .res 1
 ; sp_lo: the lowest string page (they are sp_lo up to $FF). sp_l: the
 ; length GETSPA places; sp_len: its size with its header (255 at most).
-; SPG: for each group of 16 pages, a bound on its string pages' free
-; bytes. sp_stop, sp_seen, sp_gmax: sp_scan's lowest page, the most it
-; passed, and a group's most.
 sp_lo:          .res 1
 sp_l:           .res 1
 sp_len:         .res 1
-SPG:            .res 16
 ; sp_alt: the hint page before the last change (GETSPA tries it next).
 ; sp_avoid: a page GETSPA passes by (0: none; only CAT sets it, and
 ; clears it once STRINI has its room).
 sp_alt:         .res 1
 sp_avoid:       .res 1
-sp_stop:        .res 1
 ; The locks: each one's page (0: free) and F.
 lk_pg:          .res SP_LOCKS
 lk_f:           .res SP_LOCKS
 .segment "LOWBSS"
-sp_seen:        .res 1          ; (sp_stop's)
-sp_gmax:        .res 1
+; sp_stop, sp_seen: sp_scan's lowest page and the most it passed.
+sp_stop:        .res 1
+sp_seen:        .res 1
 ; sp_free's: the length, the text's low byte and page, F, the lock, the
 ; header.
 sf_l:           .res 1

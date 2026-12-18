@@ -44,7 +44,7 @@
 ; low byte, TXTPG; the reply is in INBUF, page 0), TXTPTR put back by
 ; txt_set. Ends with CHRGOT (its A and flags: Z=1 at the end). X and Y
 ; changed: every path after sets them before use (inp_check keeps the
-; kind in @kind; FIN, DATAN, CHKCOM and STRLT2's caller load their own).
+; kind in inp_kind; FIN, DATAN, CHKCOM and STRLT2's caller load their own).
 ; ----------------------------------------------------------------------------
 o6_to_reply:
 o6_to_list:
@@ -72,14 +72,6 @@ INPUTERR:
         sty     CURLIN+1
 SYNERR4:
         jmp     SYNERR
-
-; RESPERR: ?Redo from start, and the INPUT statement again.
-RESPERR:
-        lda     #ERRREENTRY-msgs
-        jsr     msg_out
-        lda     SAVTXT              ; the INPUT statement again
-        ldy     SAVTXT+1
-        jmp     txt_set
 
 ; ----------------------------------------------------------------------------
 ; "INPUT" STATEMENT. INPUT # is the file form (file.s).
@@ -138,14 +130,12 @@ inp_check:
         ldy     #1                      ; depth
 @p:     jsr     CHRGET
         cmp     #0
-        bne     @past_syn
-@to_syn: jmp     @syn
-@past_syn:
+        beq     SYNERR4
         cmp     #'"'
         bne     @popen
 @pq:    jsr     CHRGET                  ; a string in a subscript
         cmp     #0
-        beq     @to_syn
+        beq     SYNERR4
         cmp     #'"'
         bne     @pq
         bra     @p
@@ -165,11 +155,11 @@ inp_check:
         dey
         bne     @p
         jsr     CHRGET
-@vdone: stx     @kind
+@vdone: stx     inp_kind
         jsr     o6_to_reply             ; the reply's next item
         beq     @redo                   ; too few items
         jsr     CHRGET                  ; past the ","
-        bit     @kind
+        bit     inp_kind
         bpl     @num
         cmp     #'"'
         bne     @unq
@@ -190,14 +180,14 @@ inp_check:
         inx                             ; &H or &O unwind to RESPERR (A
         inx                             ; and C are kept for FIN). SP is
         stx     input_fin_sp            ; never 0: the GOSUB and FOR
-        ldx     @kind                   ; checks keep stack headroom
+        ldx     inp_kind                ; checks keep stack headroom
         jsr     FIN
         jsr     CHRGOT                 ; a bad number (12%, 40000X) asks
         beq     :+                      ; again before the range check,
         cmp     #','                    ; so with no Overflow, as
         bne     @redo                   ; PC-BASIC's INPUT
 :       lda     #FM_SNG                 ; an integer out of range, or a
-        bit     @kind                   ; whole number a single can't hold
+        bit     inp_kind                ; whole number a single can't hold
         bvs     @intv                   ; exactly: the same, before
         .assert FM_INT = $40, error, "inp_check: bit tests FM_INT as V"
         beq     @ok                     ; anything is assigned (a double)
@@ -225,12 +215,17 @@ inp_check:
         ldy     #$00
 @starth = * - 1
         jmp     txt_set
+@syn:   jmp     SYNERR
 @redo:  stz     input_fin_sp
         pla                             ; RESPERR returns to NEWSTT
         pla
-        jmp     RESPERR
-@syn:   jmp     SYNERR
-@kind:  .byte   0
+; RESPERR: ?Redo from start, and the INPUT statement again.
+RESPERR:
+        lda     #ERRREENTRY-msgs
+        jsr     msg_out
+        lda     SAVTXT              ; the INPUT statement again
+        ldy     SAVTXT+1
+        jmp     txt_set
 inp_fm: .byte   FM_SNG, FM_DBL, FM_INT, $FF     ; by name_scan's type
 
 ; ----------------------------------------------------------------------------
@@ -319,32 +314,20 @@ L2B48:
 ; ----------------------------------------------------------------------------
 ; DATAN is a scan (text.s): it goes on in SCN, across pages.
 FINDATA:
-        jsr     DATAN               ; A: the byte it stopped at (0 or ":")
-        SCN_INY                     ; (inline: once a statement passed)
-        tax
-        bne     L2B7C
+        jsr     DATAN               ; the cursor to the ":" or the 0 it
+        jsr     scn_go              ; stopped at
+        lda     (TXTPTR)
+        bne     @stmt
         ldx     #ERR_NODATA
-        jsr     scn_iny
-        lda     (SCN),y
+        jsr     ln_next             ; (flow1.s) the next line, if any
         beq     GERR
-        jsr     scn_iny
-        lda     (SCN),y
         sta     Z8C
-        jsr     scn_iny
-        lda     (SCN),y
-        jsr     scn_iny
-        sta     Z8C+1
-L2B7C:
-        lda     (SCN),y             ; the statement's first word, past
-        cmp     #' '                ; any spaces (GW-BASIC's DATLOP reads
-        bne     :+                  ; it with CHRGTR, GWMAIN.ASM 3025):
-        jsr     scn_iny             ; 10 A=1: DATA 5 and an indented
-        bra     L2B7C               ; 20   DATA 6 are found
-:       tax
-        jsr     scn_go
-        cpx     #TOKEN_DATA
-        bne     FINDATA
-        jmp     INSTART
+        stx     Z8C+1
+@stmt:  jsr     CHRGET              ; the statement's first word, past
+        cmp     #TOKEN_DATA         ; any spaces (GW-BASIC's DATLOP reads
+        bne     FINDATA             ; it with CHRGTR, GWMAIN.ASM 3025):
+        bra     INSTART             ; 10 A=1: DATA 5 and an indented
+                                    ; 20   DATA 6 are found
 
 ; ---NO MORE INPUT REQUESTED------
 INPDONE:

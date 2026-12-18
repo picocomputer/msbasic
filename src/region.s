@@ -76,9 +76,8 @@ rg_rts: rts
 ; ----------------------------------------------------------------------------
 rg_grow:
         lda     #1
+        sta     rg_k            ; (rg_room keeps it)
         jsr     rg_room
-        lda     #1
-        sta     rg_k
         lda     ARYPG
         sta     rg_from
         stz     rg_what
@@ -132,81 +131,8 @@ rg_mv:
 @fix:   jsr     var_relink
         lda     rg_what
         and     #$20
-        beq     :+
-        jsr     rg_for
-:       rts
-
-; ----------------------------------------------------------------------------
-; rg_step — the record buffers start at page rg_dst: they, the simple
-; variables and the arrays move there, by whole pages, with their
-; fix-ups (rg_mv; the record buffers' pages in f_bufhi, and the strings
-; FIELD put in them, rb_walk). A move up needs the room (rg_room: Out of
-; memory). rg_step is for a line entered (program.s). rg_fit: rg_dst is
-; the page after the program's text, rounded up (var_clear; CHAIN's
-; end). rg_k is signed, so a move of more than 128
-; pages (a long program gone) is made in steps of 128. A, X and Y
-; changed.
-; ----------------------------------------------------------------------------
-rg_fit:
-        lda     TXTEND          ; TXTEND's page, rounded up
-        cmp     #1
-        lda     TXTEND+1
-        adc     #0
-        sta     rg_dst
-rg_step:
-        lda     rg_dst
-        sec
-        sbc     RBTAB
-        bne     :+
-        rts
-:       bcc     @down
-        cmp     #$80            ; up 128 pages or more: 127 at a time
-        bcc     :+
-        lda     #$7F
-:       sta     rg_k
-        jsr     rg_room
-        bra     @go
-@down:  cmp     #$80            ; down more than 128: 128 at a time
-        bcs     :+
-        lda     #$80
-:       sta     rg_k
-@go:    lda     VARPG           ; record buffers to move?
-        cmp     RBTAB
-        beq     @move
-        sta     rl_hi           ; the strings FIELD put in them: by the
-        lda     RBTAB           ; same pages (file.s rb_desc)
-        sta     rl_lo
-        lda     rg_k
-        sta     rl_d
-        stz     rl_e
-        jsr     rb_walk
-        jsr     rb_each         ; each open random file's buffer page
-@move:  lda     RBTAB
-        sta     rg_from
-        lda     #$C0            ; all three regions
-        sta     rg_what
-        jsr     rg_mv
-        bra     rg_step
-
-; rb_each — every open random file's buffer page (f_bufhi) in pages
-; rl_lo up to rl_hi (not included) gains rg_k. A and X changed.
-rb_each:
-        ldx     #F_MAX
-@f:     lda     f_mode,x
-        and     #$7F
-        cmp     #FM_RANDOM
-        bne     @n
-        lda     f_bufhi,x
-        cmp     rl_lo
-        bcc     @n
-        cmp     rl_hi
-        bcs     @n
-        clc
-        adc     rg_k
-        sta     f_bufhi,x
-@n:     dex
-        bne     @f
-        rts
+        beq     rg_rts
+        ; on into rg_for
 
 ; ----------------------------------------------------------------------------
 ; rg_for — every FOR frame on the stack: its variable (FR_VAR, a 64 KB
@@ -254,6 +180,97 @@ rg_for:
 @rts:   rts
 
 ; ----------------------------------------------------------------------------
+; rg_step — the record buffers start at page rg_dst: they, the simple
+; variables and the arrays move there, by whole pages, with their
+; fix-ups (rg_mv; the record buffers' pages in f_bufhi, and the strings
+; FIELD put in them, rb_walk). A move up needs the room (rg_room: Out of
+; memory). rg_step is for a line entered (program.s). rg_fit: rg_dst is
+; the page after the program's text, rounded up (var_clear; CHAIN's
+; end). rg_k is signed, so a move of more than 128
+; pages (a long program gone) is made in steps of 128. LOWTR and HIGHDS
+; kept; A, X and Y changed.
+; ----------------------------------------------------------------------------
+rg_fit:
+        lda     TXTEND          ; TXTEND's page, rounded up
+        cmp     #1
+        lda     TXTEND+1
+        adc     #0
+        sta     rg_dst
+rg_step:
+        lda     LOWTR+1         ; LOWTR and HIGHDS kept (the walks take
+        pha                     ; them): NUMBERED_LINE's, var_clear's
+        lda     LOWTR
+        pha
+        lda     HIGHDS+1
+        pha
+        lda     HIGHDS
+        pha
+        jsr     rg_stp
+        pla
+        sta     HIGHDS
+        pla
+        sta     HIGHDS+1
+        pla
+        sta     LOWTR
+        pla
+        sta     LOWTR+1
+        rts
+rg_stp:
+        lda     rg_dst
+        sec
+        sbc     RBTAB
+        bne     :+
+        rts
+:       bcc     @down
+        cmp     #$80            ; up 128 pages or more: 127 at a time
+        bcc     :+
+        lda     #$7F
+:       sta     rg_k
+        jsr     rg_room
+        bra     @go
+@down:  cmp     #$80            ; down more than 128: 128 at a time
+        bcs     :+
+        lda     #$80
+:       sta     rg_k
+@go:    lda     VARPG           ; record buffers to move?
+        cmp     RBTAB
+        beq     @move
+        sta     rl_hi           ; the strings FIELD put in them: by the
+        lda     RBTAB           ; same pages (file.s rb_desc)
+        sta     rl_lo
+        lda     rg_k
+        sta     rl_d
+        stz     rl_e
+        jsr     rb_walk
+        jsr     rb_each         ; each open random file's buffer page
+@move:  lda     RBTAB
+        sta     rg_from
+        lda     #$C0            ; all three regions
+        sta     rg_what
+        jsr     rg_mv
+        bra     rg_stp
+
+; rb_each — every open random file's buffer page (f_bufhi) in pages
+; rl_lo up to rl_hi (not included) gains rg_k. A and X changed.
+rb_each:
+        ldx     #F_MAX
+@f:     lda     f_mode,x
+        and     #$7F
+        cmp     #FM_RANDOM
+        bne     @n
+        lda     f_bufhi,x
+        cmp     rl_lo
+        bcc     @n
+        cmp     rl_hi
+        bcs     @n
+        clc
+        adc     rg_k
+        sta     f_bufhi,x
+@n:     dex
+        bne     @f
+        rts
+
+; ----------------------------------------------------------------------------
 ; THE ENTRIES, ONE BY ONE: ent_first and ent_next walk DEST over every
 ; simple variable and FN entry (from VARPG to VAREND
 ; as it was at ent_first: ds_end), then every array (ARYTAB to STREND).
@@ -279,6 +296,7 @@ ent_first:
 ent_next:
         jsr     ent_map
         jsr     ent_size
+ent_adv:                        ; (DEST, ds_pg on by X,A: var_pack)
         clc
         adc     DEST
         sta     DEST
@@ -423,60 +441,34 @@ ary_tail:
         sta     (INDEX),y
         rts
 
-; ary_end — ARYEND = STREND's page, rounded up; the pages from there to
-; the old ARYEND are given up (pg_rel). A and X changed.
-ary_end:
-        ldx     ARYEND
-        lda     STREND
-        cmp     #1
-        lda     STREND+1
-        adc     #0
-        sta     ARYEND
-        jmp     pg_rel
-
 
 ; ary_gap — the gap from STREND up to ap_s, where the next array goes
 ; (ary_place), zeroed: the walks over a string array's elements go on
 ; to the next array (string.s dsc_walk, chain.s chn_liftent), and read
-; the gap as empty strings. HIGHDS and ap_e changed; A, X and Y too.
+; the gap as empty strings. ary_zero — the new array's elements zeroed,
+; from HIGHDS up to ap_e (MAKE_NEW_ARRAY). Both by text.s mv_fill. A,
+; X, Y, DEST, mv_cnt and mv_k changed.
 ary_gap:
-        lda     STREND
-        sta     HIGHDS
-        lda     STREND+1
-        sta     HIGHDS+1
         lda     ap_s
-        sta     ap_e
-        lda     ap_s+1
-        sta     ap_e+1
-        ; on into ary_zero
-
-; ary_zero — the new array's elements zeroed, from HIGHDS up to ap_e
-; (MAKE_NEW_ARRAY), a page at a time (looked up, written). A, X and Y
-; changed.
+        ldy     ap_s+1
+        ldx     #STREND
+        bra     ary_zr
 ary_zero:
-        ldx     HIGHDS+1
-        ldy     HIGHDS
-@page:  cpx     ap_e+1          ; the last page: to ap_e's low byte
-        bne     :+
-        cpy     ap_e
-        bcs     @rts
-:       txa
-        jsr     pg_w            ; (X: the page)
-        sta     @full+2
-        sta     @part+2
+        lda     ap_e
+        ldy     ap_e+1
+        ldx     #HIGHDS
+ary_zr: sec                     ; the bytes: A,Y less the start at 0,X
+        sbc     0,x
+        sta     mv_cnt
+        tya
+        sbc     1,x
+        sta     mv_cnt+1
+        lda     0,x
+        sta     DEST
+        lda     1,x
+        sta     DEST+1
         lda     #0
-        cpx     ap_e+1
-        beq     @part
-@full:  sta     $FF00,y         ; (the frame, set above)
-        iny
-        bne     @full
-        inx
-        bra     @page
-@part:  sta     $FF00,y         ; (the frame, set above)
-        iny
-        cpy     ap_e
-        bne     @part
-@rts:   rts
+        jmp     mv_fill
 
 ; ----------------------------------------------------------------------------
 ; ary_pack — the arrays laid out again: each one kept goes, copied down
@@ -513,16 +505,7 @@ ary_pack:
         jsr     pk_read         ; C=1: dropped
         bcs     @on
         jsr     pk_own_len
-        bit     pk_mode         ; COMMON: the mark off (then copied)
-        bpl     :+
-        lda     lowtr_pg
-        jsr     pg_w
-        sta     LOWTR+1
-        ldy     #4
-        lda     (LOWTR),y
-        and     #$7F
-        sta     (LOWTR),y
-:       jsr     ary_place       ; where it goes: A, X
+        jsr     ary_place       ; where it goes: A, X
         sta     ap_s
         stx     ap_s+1
         jsr     ary_gap         ; the gap before it, zeroed
@@ -557,13 +540,25 @@ ary_pack:
         sta     pk_src
         lda     pk_nx+1
         sta     pk_src+1
-        jmp     @next
+        bra     @next
 @done:  jsr     ary_none        ; the last one's size: its own bytes
-        beq     :+
+        beq     ary_end
+; ary_fin — the last array (ARYLAST) reaches to STREND (ary_tail); then
+; ary_end. (MAKE_NEW_ARRAY's too.)
+ary_fin:
         lda     STREND
         ldx     STREND+1
         jsr     ary_tail
-:       jmp     ary_end
+; ary_end — ARYEND = STREND's page, rounded up; the pages from there to
+; the old ARYEND are given up (pg_rel). A and X changed.
+ary_end:
+        ldx     ARYEND
+        lda     STREND
+        cmp     #1
+        lda     STREND+1
+        adc     #0
+        sta     ARYEND
+        jmp     pg_rel
 
 ; ary_put — the array placed at A (low), X (page) is the last
 ; (ARYLAST): with no arrays it is the first (ARYTAB), else the one
@@ -603,7 +598,7 @@ pk_read:
         sta     LOWTR
         lda     pk_src+1
         sta     lowtr_pg
-        jsr     pg_r
+        jsr     pg_w            ; (written: COMMON's mark comes off)
         sta     LOWTR+1
         ldy     #2              ; the key: var_end, and the element size
         lda     (LOWTR),y
@@ -648,8 +643,12 @@ pk_read:
         rts
 @common:
         lda     (LOWTR),y       ; COMMON: the unmarked go (C = not the
-        eor     #$80            ; mark)
-        asl     a
+        eor     #$80            ; mark), and the mark comes off (the
+        asl     a               ; number of dimensions is then as
+        php                     ; pk_own_len and the copy want it)
+        lsr     a
+        sta     (LOWTR),y
+        plp
         rts
 
 ; pk_own_len — pk_own: the bytes of the array at LOWTR (pk_read's), its
@@ -660,9 +659,8 @@ pk_own_len:
         inc     a
         sta     STRNG2
         stz     STRNG2+1
-        ldy     #4
+        ldy     #4              ; (no mark: pk_read took it off)
         lda     (LOWTR),y
-        and     #$7F
         sta     EOLPNTR
         ldy     #6              ; the first dimension's low byte
 :       jsr     MULTIPLY_SUBSCRIPT ; array.s: STRNG2 times it, X,A
@@ -705,17 +703,9 @@ var_pack:
         lda     (DEST),y        ; clear (chain.s chn_one)
         asl     a
         bmi     @skip
-        lda     DEST            ; its place: (DEST, ds_pg) kept
-        pha
-        lda     ds_pg
-        pha
-        jsr     vs_place        ; LOWTR: where it goes
-        lda     LOWTR+1
+        jsr     vs_place        ; LOWTR: where it goes (DEST and ds_pg
+        lda     LOWTR+1         ; kept: it never moves the arrays here)
         sta     PIN1            ; (kept while the source is looked up)
-        pla
-        sta     ds_pg
-        pla
-        sta     DEST
         jsr     ent_map
         ldy     #0              ; copied up from its start: the place is
 :       lda     (DEST),y        ; at or below it
@@ -729,13 +719,8 @@ var_pack:
         sta     (LOWTR),y
         stz     PIN1
 @skip:  lda     var_new         ; on past it (its bytes may be written
-        clc                     ; over now)
-        adc     DEST
-        sta     DEST
-        lda     ds_pg
-        adc     #0
-        sta     ds_pg
-        jsr     ent_at
+        ldx     #0              ; over now)
+        jsr     ent_adv
         bra     @e
 @done:  lda     VAREND          ; the arrays from the page after
         cmp     #1
