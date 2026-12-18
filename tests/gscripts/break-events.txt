@@ -1,4 +1,4 @@
-# The G build keeps Ctrl-C where its tick put it (tick.s sig_get): a
+# BASIC keeps Ctrl-C where its tick put it (tick.s sig_get): a
 # Ctrl-C breaks a program whose ON VSYNC and ON KEY run, CONT goes on
 # with them, and a second Ctrl-C breaks again.
 wait "Ok\r\n"

@@ -18,27 +18,21 @@
 ; ----------------------------------------------------------------------------
 COLOR:                          ; (CHRGET's A and flags, from the dispatch)
         bne     :+
-.if GRAPHICS
         lda     #$FF            ; (gfx.s: the drawing colours' defaults)
         jsr     g_col
-.endif
         ldx     #t_rst          ; COLOR alone: SGR 0
         bra     scr_out
 :       jsr     scr_arg
         bcs     :+
-.if GRAPHICS
         lda     #0              ; (the drawing colour too)
         jsr     g_col
-.endif
         ldy     #'3'
         jsr     scr_color
 :       jsr     scr_carg
         bcs     scr_rts
-.if GRAPHICS
         lda     #1              ; in a graphics mode the drawing
         ldy     g_mode          ; background, and not the terminal's
         jne     GS_COLOR        ; (its cells would hide the picture)
-.endif
         ldy     #'4'
 ; scr_color — ESC [, Y (3 or 4), 8;5;, the color X, m.
 scr_color:
@@ -53,12 +47,10 @@ scr_color:
         bra     scr_numc
 
 CLS:
-.if GRAPHICS
         ldx     #GW_CLS         ; CLS [0 to 2] in a graphics mode: the
         lda     g_mode          ; mode's (gset.s gs_clsst); on the console
         jne     g_jw            ; as ever
 scr_cls:
-.endif
         ldx     #t_clr
         jsr     scr_out
         stz     POSX
@@ -110,14 +102,12 @@ scr_arg:
         rts
 @none:  sec
         rts
-.if GRAPHICS
 ; scr_comma — past the "," before the next argument, if there is one
 ; (gfx.s SCREEN).
 scr_comma:
         jsr     CHRGOT
         beq     scr_rts
         jmp     CHKCOM
-.endif
 
 LOCATE:
         jsr     scr_arg         ; row: VPA, ESC [ row d

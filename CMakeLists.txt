@@ -42,19 +42,11 @@ if(BASIC_PAGER_TEST)
 else()
     set(basic_pager_test 0)
 endif()
-# BASIC_GRAPHICS builds the G dialects, 4G and 5G: the graphics build,
-# with the VSYNC interrupt and the devices in XRAM (src/tick.s), and the
-# screen and each mode's drawing code (src/gfx.s, src/gset.s). Its ROM
-# has the same labels, 4 and 5, so a program's dialect line loads it,
-# and for each dialect the drawing code of modes 1 to 12 as the assets
-# dialect-<label>a to dialect-<label>l, which SCREEN reads.
-# Such a build runs the cases in tests/cases and tests/g.
-option(BASIC_GRAPHICS "Build the G dialects (graphics)" OFF)
-if(BASIC_GRAPHICS)
-    set(basic_graphics 1)
-else()
-    set(basic_graphics 0)
-endif()
+# Graphics are in both dialects, in every build: the VSYNC interrupt and
+# the devices in XRAM (src/tick.s), and the screen (src/gfx.s). Each
+# mode's drawing code (src/gset.s) is not in the dialect's image: the ROM
+# carries it, for each dialect, as the assets dialect-<label>a to
+# dialect-<label>l (modes 1 to 12), which SCREEN reads.
 
 function(basic_rom target)
     add_executable(${target})
@@ -75,17 +67,14 @@ function(basic_rom target)
             "SHELL:--asm-define DIALECT=${label}"
             "SHELL:--asm-define CACHE_FRAMES=${BASIC_CACHE_FRAMES}"
             "SHELL:--asm-define PAGER_TEST=${basic_pager_test}"
-            "SHELL:--asm-define GRAPHICS=${basic_graphics}"
             "SHELL:--asm-include-dir ${CMAKE_CURRENT_BINARY_DIR}"
         )
         add_dependencies(${lib} basic_version)
         set(image ${out}/dialect-${label}.bin)
         set(modes)
-        if(BASIC_GRAPHICS)
-            foreach(letter a b c d e f g h i j k l)
-                list(APPEND modes ${image}.${letter})
-            endforeach()
-        endif()
+        foreach(letter a b c d e f g h i j k l)
+            list(APPEND modes ${image}.${letter})
+        endforeach()
         add_custom_command(
             OUTPUT ${image} ${modes}
             COMMAND ${CMAKE_COMMAND} -E make_directory ${out}
@@ -105,16 +94,14 @@ function(basic_rom target)
         )
         rp6502_asset(${target} dialect-${label} ${image})
     endforeach()
-    # Each G dialect's drawing code, a mode at a time (src/gfx.s SCREEN),
+    # Each dialect's drawing code, a mode at a time (src/gfx.s SCREEN),
     # after the dialects, which the RIA finds first.
-    if(BASIC_GRAPHICS)
-        foreach(label 5 4)
-            foreach(letter a b c d e f g h i j k l)
-                rp6502_asset(${target} dialect-${label}${letter}
-                    ${out}/dialect-${label}.bin.${letter})
-            endforeach()
+    foreach(label 5 4)
+        foreach(letter a b c d e f g h i j k l)
+            rp6502_asset(${target} dialect-${label}${letter}
+                ${out}/dialect-${label}.bin.${letter})
         endforeach()
-    endif()
+    endforeach()
     rp6502_asset(${target} help src/help.txt)
     rp6502_byproduct(${target} RAM(0x0200) ${target}.0200)
     rp6502_byproduct(${target} RAM(0xFC80) ${target}.FC80)
@@ -124,51 +111,53 @@ endfunction()
 basic_rom(basic)
 
 # Tests: each tests/cases/**/name.bas (typed input) with name.out (what
-# BASIC prints) is one test, run by tests/basic.py. Each tests/scripts/**/
-# name.txt is an emulator script, for what typed lines can't do, such as
-# Ctrl-C. Run them with ctest, or all at once with tests/basic.py.
+# BASIC prints) is one test, run by tests/basic.py, and so is each case
+# of the screen's, tests/g. Each tests/scripts/**/name.txt and
+# tests/gscripts/name.txt is an emulator script, for what typed lines
+# can't do, such as Ctrl-C. Run them with ctest, or all at once with
+# tests/basic.py. The pager test build runs tests/pager alone: PGT's
+# token moves the tokens after it.
 if(BASIC_PAGER_TEST)
-    set(basic_case_dir pager)
+    file(GLOB_RECURSE basic_cases CONFIGURE_DEPENDS tests/pager/*.bas)
+    set(basic_scripts)
 else()
-    set(basic_case_dir cases)
+    file(GLOB_RECURSE basic_cases CONFIGURE_DEPENDS tests/cases/*.bas tests/g/*.bas)
+    file(GLOB_RECURSE basic_scripts CONFIGURE_DEPENDS tests/scripts/*.txt tests/gscripts/*.txt)
 endif()
-file(GLOB_RECURSE basic_cases CONFIGURE_DEPENDS tests/${basic_case_dir}/*.bas)
-if(BASIC_GRAPHICS)
-    file(GLOB_RECURSE basic_g_cases CONFIGURE_DEPENDS tests/g/*.bas)
-    list(APPEND basic_cases ${basic_g_cases})
+# A case marked "#! mode" puts BASIC in a graphics mode, whose code
+# (29 frames) SCREEN takes from the page cache, leaving it 8 at least
+# (src/gfx.s SCREEN). A build whose cache is capped below that
+# (BASIC_CACHE_FRAMES, as Frames7) leaves those cases out.
+set(basic_no_modes OFF)
+if(BASIC_CACHE_FRAMES GREATER 0 AND BASIC_CACHE_FRAMES LESS 37)
+    set(basic_no_modes ON)
 endif()
 # basic.<name> runs in dialect 4, basic5.<name> in dialect 5; a case that
-# picks its own dialect (#! args -d<label>) runs once.
-# The G build passes over the cases tests/g/skip.txt lists.
-set(basic_skip)
-if(BASIC_GRAPHICS)
-    set(basic_skip --skip ${CMAKE_CURRENT_SOURCE_DIR}/tests/g/skip.txt)
-endif()
+# picks its own dialect (#! args -d<label>) runs once. A case's name is
+# its path under tests/cases (tests/pager in the pager test build), or
+# under tests for the rest: g.<name>.
 foreach(case IN LISTS basic_cases)
-    if(case MATCHES "/tests/g/")
-        file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests ${case})
+    if(case MATCHES "/tests/(cases|pager)/")
+        file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests/${CMAKE_MATCH_1} ${case})
     else()
-        file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests/${basic_case_dir} ${case})
+        file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests ${case})
+    endif()
+    if(basic_no_modes)
+        file(STRINGS ${case} mode REGEX "^#! mode$")
+        if(mode)
+            continue()
+        endif()
     endif()
     string(REGEX REPLACE "\\.bas$" "" name ${name})
     string(REPLACE "/" "." name ${name})
-    rp6502_test(NAME basic.${name} COMMAND tests/basic.py ${basic_skip} --case ${case}
+    rp6502_test(NAME basic.${name} COMMAND tests/basic.py --case ${case}
         $<TARGET_PROPERTY:basic,RP6502_ROM>)
     file(STRINGS ${case} own REGEX "^#! (args .*-[dD]|default)")
     if(NOT own)
-        rp6502_test(NAME basic5.${name} COMMAND tests/basic.py ${basic_skip} --dialect 5 --case ${case}
+        rp6502_test(NAME basic5.${name} COMMAND tests/basic.py --dialect 5 --case ${case}
             $<TARGET_PROPERTY:basic,RP6502_ROM>)
     endif()
 endforeach()
-if(BASIC_PAGER_TEST)
-    set(basic_scripts)
-else()
-    file(GLOB_RECURSE basic_scripts CONFIGURE_DEPENDS tests/scripts/*.txt)
-endif()
-if(BASIC_GRAPHICS)
-    file(GLOB_RECURSE basic_g_scripts CONFIGURE_DEPENDS tests/gscripts/*.txt)
-    list(APPEND basic_scripts ${basic_g_scripts})
-endif()
 foreach(script IN LISTS basic_scripts)
     if(script MATCHES "/tests/gscripts/")
         file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR}/tests ${script})

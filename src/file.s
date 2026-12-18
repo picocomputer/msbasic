@@ -629,10 +629,8 @@ file_in_open:
 ; LINE INPUT [;]["prompt"{;|,}]v$ and LINE INPUT #n,v$
 ; ------------------------------------------------------------
 LINE:
-.if GRAPHICS
         cmp     #TOKEN_INPUT    ; anything else: the graphics form (gfx.s)
         jne     g_line
-.endif
         lda     #TOKEN_INPUT
         jsr     SYNCHR
         cmp     #'#'
@@ -1547,9 +1545,7 @@ GET:    clc
         .byte   $24                     ; BIT zp: skips the SEC
 PUT:    sec
         ror     rnd_put
-.if GRAPHICS
         jsr     g_gp                    ; (gfx.s) the graphics form
-.endif
         jsr     o5_fnum_nz              ; as GW-BASIC 3.23: 0 is "Bad file
                                         ; number"; any other number that
                                         ; is not an open random file, up to

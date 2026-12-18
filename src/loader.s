@@ -6,7 +6,7 @@
 ; A dialect asset, ROM:dialect-<label>, is a 2-byte load address, low
 ; byte first, then the image. A real load reads the address into the
 ; reset vector, the image to that address, and starts it as a reset
-; would: a whole new ROM. An asset load reads a G dialect's drawing code
+; would: a whole new ROM. An asset load reads a dialect's drawing code
 ; for a mode the same way, and returns. The assets are the build's own,
 ; so nothing in them is checked.
 ;

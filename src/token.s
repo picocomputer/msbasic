@@ -99,8 +99,7 @@
         keyword_rts "CLS", CLS
         keyword_rts "COLOR", COLOR
         keyword_rts "LOCATE", LOCATE
-.if GRAPHICS
-        ; The G builds' (tick.s): KEY ON / OFF / STOP, ON KEY.
+        ; The tick's (tick.s): KEY ON / OFF / STOP, ON KEY.
         keyword_rts "KEY", KEY_STMT, TOKEN_KEY
         ; And the screen's (gfx.s). SCREEN is a word of VIEW and WINDOW
         ; too.
@@ -114,7 +113,6 @@
         keyword_rts "CIRCLE", CIRCLE
         keyword_rts "PAINT", PAINT
         keyword_rts "DRAW", DRAW
-.endif
 .if PAGER_TEST
         keyword_rts "PGT", PGT                  ; the test build's (pgtest.s)
 .endif
@@ -208,13 +206,11 @@
         keyword_fn "DATE$", DATE_FN ; clock.s
         keyword_fn "TIME$", TIME_FN
         keyword_fn "INKEY$", INKEY_FN           ; console.s
-.if GRAPHICS
         keyword_fn "INKEY", INKEYN_FN           ; INKEY(n), tick.s
         keyword_fn "VSYNC", VSYNC_FN, TOKEN_VSYNC ; or alone; ON VSYNC,
                                                 ; VSYNC ON (tick.s)
         keyword_fn "POINT", POINT_FN            ; gfx.s
         keyword_fn "PMAP", PMAP_FN
-.endif
         keyword_fn "CSRLIN", CSRLIN_FN          ; misc2.s
         keyword_fn "ERR", ERR_FN, TOKEN_ERR     ; eval.s
         keyword_fn "ERL", ERL_FN, TOKEN_ERL

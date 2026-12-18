@@ -1,5 +1,5 @@
 ; ----------------------------------------------------------------------------
-; THE SCREEN, G builds only (GRAPHICS): what must stay resident of SCREEN,
+; THE SCREEN, both dialects: what must stay resident of SCREEN,
 ; PALETTE, PCOPY, PSET, PRESET, VIEW, WINDOW, LINE, CIRCLE, PAINT, DRAW,
 ; graphics GET and PUT, the functions POINT and PMAP, and CLS's and
 ; COLOR's graphics part (screen.s). Everything else, the reading of their

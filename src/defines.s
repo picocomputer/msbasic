@@ -17,11 +17,6 @@ CACHE_FRAMES = 0
 .ifndef PAGER_TEST
 PAGER_TEST = 0
 .endif
-; GRAPHICS 1 builds the G dialects, 4G and 5G: the RIA's VSYNC interrupt
-; (src/tick.s) and the devices in XRAM. 0 builds 4 and 5.
-.ifndef GRAPHICS
-GRAPHICS = 0
-.endif
 
 ; --- 6502 STACK ---
 ; The stack start can not be changed
@@ -71,24 +66,19 @@ WH_FRAME            := 7
 ; Nor is it what a walk past the stack's top reads, the byte at $0200
 ; (INBUF1, ram.s): 0, INPUT's ",", or argv's first offset, an even number
 ; of 4 or more (argv[0]'s offset comes after the table, which has its
-; entry and the 0 that ends it). G builds have two more events, VSYNC
-; and KEY (tick.s).
+; entry and the 0 that ends it). The events are TIMER, VSYNC and KEY
+; (tick.s).
 EV_ON               := $01
 EV_STOP             := $02
 EV_REQ              := $04
 EV_TIMER            := 0
-.if GRAPHICS
 EV_VSYNC            := 1
 EV_KEY              := 2
 EV_N                := 3
-.else
-EV_N                := 1
-.endif
 EV_FRAME            := $01
 .assert EV_FRAME + EV_N - 1 < 4, error, "an event's frame token may be argv's first offset"
 
-.if GRAPHICS
-; The G build's XRAM (the plan's first map; NOTES-XRAM.md at the top of
+; The XRAM (the plan's first map; NOTES-XRAM.md at the top of
 ; the repository has what would make the code smaller where it moves).
 ; XR_KEYBOARD: the RIA's 32-byte key map; INKEY(n) ORs n/8 into its low
 ; byte, so it starts on a multiple of 32.
@@ -244,7 +234,6 @@ gv_fill             := GV_BASE+GV::fill
 gv_bord             := GV_BASE+GV::bord
 gv_nw               := GV_BASE+GV::nw
 .assert GV_BASE + .sizeof(GV) <= GS_BASE + $100, error, "the mode's variables leave its first page"
-.endif
 
 ; out_fd while PRINT # or WRITE # writes into a random file's record
 ; buffer (file.s), not an OS file descriptor.

@@ -1,5 +1,5 @@
 ; ----------------------------------------------------------------------------
-; A MODE'S DRAWING CODE, G builds only: the code that draws, for one
+; A MODE'S DRAWING CODE, both dialects: the code that draws, for one
 ; graphics mode, its size and depth fixed. It is assembled once for each
 ; mode, 1 to 12, in each dialect (msbasic.s), each in its own scope and
 ; segment, with MODE set; the link writes each to a file of its own, the

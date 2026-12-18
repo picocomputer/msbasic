@@ -10,9 +10,9 @@ BUFFERS segment, the image's last, which holds no data and is not in the
 file. The output starts with the 2-byte load address that the header
 segment holds, then the image.
 
-A G build's link also writes each graphics mode's drawing code to a file
-of its own, OUT.a to OUT.l (src/dialect.cfg); in other builds those files
-are empty, and are removed.
+The link also writes each graphics mode's drawing code to a file of its
+own, OUT.a to OUT.l (src/dialect.cfg), which the ROM carries as the
+assets dialect-<label>a to dialect-<label>l.
 
   link_dialect.py --ld65 LD65 --cfg CFG --out OUT
                   [--map MAP] [--dbg DBG] OBJECT...
@@ -111,16 +111,14 @@ def main():
           f"{size} bytes ({len(image) - 2} in the file); "
           f"frames {count(init)} while INIT runs, "
           f"{count(header)} after{cap}")
-    # The modes' drawing code (G builds): each file's code, and what it
-    # runs in from the first frame, its variables before and after it
+    # The modes' drawing code: each file's code, and what it runs in
+    # from the first frame, its variables before and after it
     # (src/msbasic.s GS_RUN_<letter>), in whole frames.
     for letter in "abcdefghijkl":
         path = f"{args.out}.{letter}"
-        if not os.path.exists(path):
-            continue
-        if os.path.getsize(path) == 0:
-            os.remove(path)
-            continue
+        if not os.path.getsize(path):
+            raise SystemExit(f"{path}: mode {ord(letter) - ord('a') + 1} "
+                             f"has no drawing code")
         run = found.get(f"GS_RUN_{letter.upper()}")
         note = f", {run} bytes run: {(run + 255) // 256} frames" if run else ""
         print(f"  mode {ord(letter) - ord('a') + 1} ({os.path.basename(path)}): "

@@ -24,9 +24,7 @@ at "Hops".
                                            exit 1 if anything could
 
 DIR is a configured cmake build directory (default build/cc65/release,
-made by `cmake --preset cc65/Release`; build/cc65/g, cmake --preset
-cc65/G, for the G dialects' code: GRAPHICS follows the directory's
-BASIC_GRAPHICS); the tool takes the assembler
+made by `cmake --preset cc65/Release`); the tool takes the assembler
 command from its compile_commands.json and the linker from its cache.
 It builds copies of src/ in a temporary directory: before each
 candidate it puts an .assert that warns when the target is out of reach,
@@ -302,9 +300,7 @@ REPEAT = re.compile(r"^\s*\.(?:include|repeat|endrep\w*)\b", re.IGNORECASE)
 IFLINE = re.compile(r"^\s*\.(if|ifdef|ifndef|elseif|else|endif)\b\s*(.*)$",
                     re.IGNORECASE)
 # The release builds: the test builds' switches (CMakeLists.txt) are off.
-# GRAPHICS is the build directory's (BASIC_GRAPHICS, main): a G build
-# directory checks the G dialects' code, the release one the others'.
-BUILDS = [{"DIALECT": d, "CACHE_FRAMES": 0, "PAGER_TEST": 0, "GRAPHICS": 0}
+BUILDS = [{"DIALECT": d, "CACHE_FRAMES": 0, "PAGER_TEST": 0}
           for d in (4, 5)]
 MACRO_ON = re.compile(r"^\s*\.macro\s+(\w+)", re.IGNORECASE)
 MACRO_OFF = re.compile(r"^\s*\.endmacro\b", re.IGNORECASE)
@@ -919,11 +915,6 @@ def main():
     p.add_argument("--check", action="store_true",
                    help="change nothing; exit 1 if anything could be shorter")
     a = p.parse_args()
-    with open(os.path.join(a.build, "CMakeCache.txt")) as f:
-        g = any(re.match(r"BASIC_GRAPHICS:BOOL=(ON|1|TRUE|YES)$", l.strip(),
-                         re.IGNORECASE) for l in f)
-    for B in BUILDS:
-        B["GRAPHICS"] = int(g)
     if a.check:
         n = shorten_all(a.build, True)
         texts, hops = hop_pass(a.build)

@@ -1,5 +1,5 @@
 ; ----------------------------------------------------------------------------
-; THE TICK, G builds only (GRAPHICS): the RIA's VSYNC interrupt, 60 a
+; THE TICK, both dialects: the RIA's VSYNC interrupt, 60 a
 ; second (api.rst, IRQ; ria.rst, Registers: RIA_IRQ, bit 7 VSYNC, bit 6
 ; SIGINT). No VIA timer and no OS call in it. It serves ON VSYNC and ON
 ; KEY (events.s has their GOSUBs, as for ON TIMER) and keeps the Ctrl-C
@@ -7,9 +7,9 @@
 ;
 ; Reading RIA_IRQ ends the request and clears both bits, so the tick
 ; keeps SIGINT in irq_flags (ram.s) and BASIC's Ctrl-C check reads it
-; there (sig_get, through the sig_test macro: every build's check is the
-; same line). SIGINT is enabled too, so a Ctrl-C reaches irq_flags at
-; once, and still does with no VGA, when VSYNC never comes.
+; there (sig_get, through the sig_test macro). SIGINT is enabled too,
+; so a Ctrl-C reaches irq_flags at once, and still does with no VGA,
+; when VSYNC never comes.
 ;
 ; Frames are counted from the RIA's frame counter (RIA_VSYNC), not from
 ; interrupts: on the Pico one frame may interrupt twice, its number

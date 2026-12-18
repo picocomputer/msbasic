@@ -1,5 +1,0 @@
-# The cases of tests/cases that the G build (cmake --preset cc65/G) does
-# not run, with why. Its ctest passes this file with --skip; by hand:
-#   tests/basic.py --rom build/cc65/g/basic/basic.rp6502 --skip tests/g/skip.txt
-misc/peek_poke_errors   PEEK(-1) in DEF SEG=0 reads $FFFF, the IRQ vector's high byte, which the G build sets (tick.s)
-files/line_input       LINE A$ and LINE alone are LINE's graphics form there: Illegal function call on the console, as GW-BASIC 3.23 in SCREEN 0 (tests/g/consfile)

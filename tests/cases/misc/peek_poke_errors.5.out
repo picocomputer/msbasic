@@ -12,7 +12,7 @@ Type mismatch
 Ok
 Type mismatch
 Ok
- 0 
+-1 IS 65535 -1 
 Ok
 Overflow
 Ok
@@ -25,7 +25,7 @@ Illegal function call in 10
 Ok
 Overflow in 20
 Ok
- 0 
+-1 IS 65535 -1 
 Syntax error in 40
 Ok
 Syntax error in 40

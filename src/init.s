@@ -126,15 +126,11 @@ COLD_START:
 
         ; The terminal's width and height, into tty_width and
         ; tty_height (the screen mode sets them); 255, no limit, when it
-        ; has none (macros.s TTY_SIZE). Read once, here; G builds read
-        ; them again after every change of the screen (gfx.s tty_size).
+        ; has none (macros.s TTY_SIZE). Read here, and again after every
+        ; change of the screen (gfx.s tty_size).
         ; PRINT, the column count, CSRLIN, FILES and the LIST pager use
         ; them.
-.if GRAPHICS
         jsr tty_size
-.else
-        TTY_SIZE
-.endif
 
         ; BASIC's working memory, SAVE:basic.tmp, as swap_fd: made when
         ; it is not there, exactly 64 KB, and hidden and system, so FILES
@@ -256,11 +252,10 @@ COLD_START:
         stz STREND
         jsr SCRTCH            ; the 0 before line 1 (prog_empty), then
                               ; CLEARC, which empties string space
-.if GRAPHICS
-        ; The G build's devices (tick.s): the key map in XRAM, then the
-        ; tick, on VSYNC and on Ctrl-C (the write to RIA_IRQ clears
-        ; what was pending). The interrupts were off till here: from a
-        ; reset, or a G dialect's g_shut.
+        ; The devices (tick.s): the key map in XRAM, then the tick, on
+        ; VSYNC and on Ctrl-C (the write to RIA_IRQ clears what was
+        ; pending). The interrupts were off till here: from a reset, or
+        ; the dialect's g_shut.
         lda #>XR_KEYBOARD
         ldx #<XR_KEYBOARD
         jsr kb_map
@@ -271,7 +266,6 @@ COLD_START:
         lda #$C0              ; VSYNC and SIGINT
         sta RIA_IRQ
         cli
-.endif
 
         ; The banner: what this is, which build, which dialect, and the
         ; memory free.

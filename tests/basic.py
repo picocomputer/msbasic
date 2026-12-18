@@ -48,6 +48,11 @@ runner, not typed:
                          such as an error from a file named in #! args
   #! default             start in the boot ROM's default dialect: the
                          runner adds no -d<label>
+  #! mode                the case puts BASIC in a graphics mode (SCREEN
+                         1 to 12), whose code takes 29 of the page
+                         cache's frames and leaves it 8 at least: a build
+                         with the cache capped below that (Frames7)
+                         leaves it out, under ctest and with --no-modes
   #! file <name> [crlf|cr] [noend] [escapes]
                          the lines that follow, up to "#! endfile", are
                          written to the file <name> in the folder BASIC
@@ -84,8 +89,8 @@ These directions stand between typed lines, or before the first:
   #! key <name>          press a key, named as the emulator's key command
                          names it, such as c+ctrl
   #! press <key>...      hold keys down in the keyboard's HID bitmap (the
-  #! release <key>...    RIA's key map, which INKEY(n) and ON KEY read in
-                         the G build), by name or 0xNN, as the emulator's
+  #! release <key>...    RIA's key map, which INKEY(n) and ON KEY read),
+                         by name or 0xNN, as the emulator's
                          press and release commands; at once, with no
                          wait: put a #! wait before, for what the program
                          prints when it is ready
@@ -114,7 +119,8 @@ print in place of name.out.
 Two ways to run it:
 
   tests/basic.py [--update] [--dialect L] [-j N] [--emu E] [--rom R] [case-or-folder...]
-      Runs many cases at once, by default every case under tests/cases.
+      Runs many cases at once, by default every case under tests/cases
+      and tests/g (the screen's).
       --update writes each .out from what BASIC printed (review the diff).
       In dialect 5, a difference goes to name.5.out. Nothing is written when the output
       matches the file it was compared with. A run ends with the cases'
@@ -151,7 +157,8 @@ once.
 Slow builds: --slow N, or the environment variable BASIC_SLOW, multiplies
 every case's time limit by N, for a build that runs slower on purpose,
 such as one with BASIC_CACHE_FRAMES=7 (preset cc65/Frames7), which
-pages all the time.
+pages all the time. That build has too few frames for a graphics mode:
+run it with --no-modes too, which leaves out the cases marked #! mode.
 
 CI (.github/workflows/ci.yml) runs this for 4 and 5, as
 parallel jobs, besides ctest.
@@ -196,6 +203,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 CASES = os.path.join(HERE, "cases")
+G_CASES = os.path.join(HERE, "g")
 DEFAULT_ROM = os.path.join(ROOT, "build", "cc65", "release", "basic", "basic.rp6502")
 # How long one wait may last, in the machine's own seconds (60 frames).
 DEFAULT_TIMEOUT = 10.0
@@ -227,13 +235,15 @@ STALE_SECONDS = 24 * 60 * 60
 class Case:
     def __init__(self, path):
         self.path = path
-        self.name = os.path.relpath(path, CASES)[:-4] if path.startswith(CASES) \
+        self.name = os.path.relpath(path, CASES)[:-4] if path.startswith(CASES + os.sep) \
+            else os.path.relpath(path, HERE)[:-4] if path.startswith(G_CASES + os.sep) \
             else os.path.basename(path)[:-4]
         self.timeout = DEFAULT_TIMEOUT
         self.args = []
         self.banner = False
         self.startup = False
         self.default = False
+        self.mode = False
         self.steps = []   # (kind, bytes, dialect or None): kind "type" or
                           # the name of a direction between typed lines
         self.files = []   # (name, bytes): made before BASIC starts
@@ -334,6 +344,8 @@ class Case:
             self.startup = True
         elif key == "default":
             self.default = True
+        elif key == "mode":
+            self.mode = True
         else:
             raise ValueError(f"{self.path}: unknown direction #! {key}")
 
@@ -727,7 +739,7 @@ def prune(base, keep=KEEP_FAILED):
 
 def collect(paths):
     cases = []
-    for p in paths or [CASES]:
+    for p in paths or [CASES, G_CASES]:
         p = os.path.abspath(p)
         if os.path.isdir(p):
             for dirpath, _, files in os.walk(p):
@@ -774,6 +786,9 @@ def main():
     parser.add_argument("--skip", metavar="FILE", action="append",
                         help="do not run the cases this file lists (may be "
                              "given more than once); default $BASIC_SKIP")
+    parser.add_argument("--no-modes", action="store_true",
+                        help="leave out the cases marked #! mode, for a build "
+                             "with too few frames for a graphics mode (Frames7)")
     parser.add_argument("--slow", type=float, default=float(os.environ.get("BASIC_SLOW") or 1),
                         help="multiply every case's time limit by this; "
                              "default $BASIC_SLOW, else 1")
@@ -795,6 +810,9 @@ def main():
 
     if args.case:
         case = Case(os.path.abspath(args.case))
+        if args.no_modes and case.mode:
+            print(f"left out {case.name}: it needs a graphics mode (--no-modes)")
+            return 0
         if case.name in skips:
             print(f"skipped {case.name}: {skips[case.name]}")
             return 0
@@ -806,6 +824,8 @@ def main():
         return 0 if passed else 1
 
     cases = collect(paths)
+    if args.no_modes:
+        cases = [c for c in cases if not c.mode]
     skipped = [c for c in cases if c.name in skips]
     cases = [c for c in cases if c.name not in skips]
     for c in skipped:

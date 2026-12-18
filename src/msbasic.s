@@ -57,10 +57,8 @@
 .include "numout.s"
 .include "rnd.s"
 .include "events.s"
-.if GRAPHICS
 .include "tick.s"
 .include "gfx.s"
-.endif
 ; Settled, cold code, after the busy code for speed: placed here, it
 ; moves the busy code to where fewer of its taken branches cross a page.
 .include "inputs.s"
@@ -70,7 +68,6 @@
 .include "pgtest.s"
 .endif
 .include "init.s"
-.if GRAPHICS
 ; Each mode's drawing code (gset.s): one source, assembled for each mode,
 ; 1 to 12, into a segment of its own, which the link writes to a file of
 ; its own (dialect.cfg) after its load address (GHA up), for the ROM's
@@ -257,4 +254,3 @@ g_mtab:
         g_mt    gsj, GS_FR_J
         g_mt    gsk, GS_FR_K
         g_mt    gsl, GS_FR_L
-.endif

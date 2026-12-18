@@ -29,7 +29,7 @@ SYS_LOADER      = $FE4A
 ; SYS_MODE_ASSET reads an asset as a real load does, to the address in its
 ; first 2 bytes, but leaves the reset vector alone and returns: C=0 when
 ; it was read, C=1 when it did not open, with RIA_ERRNO saying why. Y is
-; kept. A G dialect's SCREEN reads a mode's drawing code so (src/gfx.s),
+; kept. A dialect's SCREEN reads a mode's drawing code so (src/gfx.s),
 ; from ROM:dialect-<label><letter>. These two are the only calls that
 ; return.
 ;

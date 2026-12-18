@@ -1,3 +1,4 @@
+#! mode
 #! file P2.BAS
 10 PRINT "CHAINED";POINT(0);POINT(1);POINT(5,5)
 #! endfile

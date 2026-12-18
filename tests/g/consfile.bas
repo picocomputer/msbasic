@@ -1,3 +1,4 @@
+#! mode
 #! file IN.TXT
 FIRST LINE, WITH A COMMA
 SECOND
