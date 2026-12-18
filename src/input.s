@@ -93,26 +93,8 @@ INPUT:
         ; a prompt and ";" are followed by "? ", a prompt and "," by
         ; nothing. ?Redo from start runs the statement again, so the
         ; prompt comes again in the same form.
-        jsr     in_semi                 ; (file.s)
-        ldx     #$FF                    ; "? " after the prompt
-        cmp     #$22
-        bne     L2A9E
-        jsr     STRTXT              ; FLAG: C=1 from the cmp (eval.s's
-                                    ; STRTXT skips the quote with it)
-        jsr     CHRGOT
-        ldx     #0
-        cmp     #','
-        beq     :+
-        dex
-        cmp     #';'
-        bne     SYNERR4
-:       phx
-        jsr     CHRGET
-        jsr     STRPRT
-        plx
-L2A9E:
-        txa
-        beq     :+
+        jsr     in_prompt               ; (file.s)
+        beq     :+                      ; "? " unless prompt and ","
         jsr     OUTQUES             ; '?'
         jsr     OUTSP
 :       jsr     inlin_nl            ; (file.s; Ctrl-C is a Break)

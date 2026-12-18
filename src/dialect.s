@@ -16,7 +16,7 @@ lsav_first:
 ; (RUN "file", and CHAIN), 1 MERGE (and CHAIN MERGE).
 lsav_mode:
         .byte   0
-; 1 from LOAD ,R or RUN ,R until the RUN that follows the load: that
+; Not 0 ('R') from LOAD ,R or RUN ,R until the RUN that follows the load: that
 ; RUN's CLEARC keeps the files open (close_all_files).
 lsav_keep:
         .byte   0

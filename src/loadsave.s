@@ -29,47 +29,49 @@
 ; so the rest of the line and the program do not run; a plain SAVE goes
 ; on (GW-BASIC's binary SAVE does), though both write text here.
 SAVE:
-        jsr     FRMSTK                 ; A = length, INDEX = its bytes
-                                       ; (freed in lsav_open)
-        pha
-        jsr     CHRGOT
+        jsr     fs_eval                ; the name (freed in lsav_open)
+        ldx     #'A'
+        jsr     lsav_opt
+.if DIALECT = 5
         beq     @name
-        cmp     #','
-        bne     @syn
-        jsr     CHRGET
-.if DIALECT = 5
-        jsr     name_step               ; A is a name in dialect 5 (var.s)
-.endif
-        cmp     #'A'
-        bne     @syn
-        jsr     CHRGET
-        bne     @syn
-.if DIALECT = 5
-        pla
-        jsr     @save
+        jsr     @name
         jmp     list_stop
 .endif
-@name:  pla
-@save:  jsr     lsav_open
+@name:  jsr     lsav_open
         jsr     dialect_save_line      ; REM ... dialect <label>
 
         ; LIST's lines, all of them, through out_fd
         jsr     list_whole
         bra     lsav_close
-@syn:   jmp     SYNERR
 
-; lsav_open — make the file named by A (length) and INDEX (its bytes),
-; empty, and send CHROUT to it: SAVE and LIST to a file. The name's
-; temporary (FRMSTK's) is freed once the file is open (string.s
-; fr_late); an error frees it with the rest.
+; lsav_opt — SAVE's ,A and LOAD's ,R: the statement ends here (A = 0,
+; Z=1), or with "," and the letter X (A = X, Z=0); else Syntax error.
+lsav_opt:
+        jsr     CHRGOT
+        beq     @rts
+        cmp     #','
+        bne     @syn
+        jsr     CHRGET
+.if DIALECT = 5
+        jsr     name_step               ; the letter is a name in dialect 5
+.endif                                  ; (var.s)
+        stx     LINNUM
+        cmp     LINNUM
+        bne     @syn
+        jsr     CHRGET
+        bne     @syn
+        txa
+@rts:   rts
+@syn:   jmp     SYNERR                 ; (LOAD: the error closes the file)
+
+; lsav_open — make the file named by fs_desc (fs_eval), empty, and send
+; CHROUT to it: SAVE and LIST to a file. The name's temporary is freed
+; once the file is open (file.s f_open); an error frees it with the rest.
 lsav_open:
-        jsr     ria_push_name
         lda     #O_WRONLY | O_CREAT | O_TRUNC
-        jsr     ria_open
-        bcs     :+
-        sta     lsav_fd
+        jsr     lsav_fopen
         sta     out_fd                 ; redirect CHROUT to the file
-        jmp     fr_late
+        rts
 
 ; lsav_close — output back to the terminal, and the file closed, by
 ; lsav_abort (lsav_fd is not 0 here: lsav_open made it). lsav_fd is
@@ -79,10 +81,7 @@ lsav_open:
 ; non-numbered line.
 lsav_close:
         jsr     lsav_abort
-        bpl     :++
-:
-        jmp     os_error               ; flush failed ⇒ file truncated
-:
+        jmi     os_error               ; flush failed ⇒ file truncated
         rts                            ; (N: lsav_abort's close)
 
 ; ============================================================
@@ -140,8 +139,8 @@ lsav_abort:
 ; Open file, clear current program, set lsav_mode, and
 ; jmp into the interpreter's input loop, which then reads the file's
 ; lines (INLIN, inline.s) to its end.
-; RUN "filename" is a LOAD that arms auto_run, so the EOF types
-; RUN as it does for the launch argument. Both close every file once
+; RUN "filename" is a LOAD that arms auto_run, so the EOF runs it
+; as it does for the launch argument. Both close every file once
 ; the program's file is open, as GW-BASIC does. ,R runs the program and
 ; keeps the files open (Altair 4.0 manual 2-5c; GW-BASIC's LRUN and
 ; LOAD, DSKCOM.ASM 296-336: RUNFLG 201 for ,R): lsav_keep tells the RUN
@@ -156,31 +155,14 @@ LOAD:                                  ; reads $00A9, zero page)
 lsav_load:
         pha                            ; auto_run, set once the file is open
         jsr     lsav_ropen
-        pha
-        stz     lsav_keep
-        jsr     CHRGOT
-        beq     @close
-        cmp     #','
-        bne     lsav_syn
-        jsr     CHRGET
-.if DIALECT = 5
-        jsr     name_step               ; R is a name in dialect 5 (var.s)
-.endif
-        cmp     #'R'
-        bne     lsav_syn
-        jsr     CHRGET
-        bne     lsav_syn
-        lda     #$01                   ; ,R: run it, keep the files
-        sta     lsav_keep
-        bra     @open
-@close: jsr     close_all_files        ; (lsav_fd is still 0)
-        bcc     @open                  ; C: close_all_files's, one failed
-        pla                            ; a close failed: not loaded
-        jsr     ria_close
-        jmp     close_raise
+        ldx     #'R'
+        jsr     lsav_opt
+        sta     lsav_keep              ; ,R: run it, keep the files
+        bne     @open
+        jsr     close_all_files
+        bcc     @open                  ; C: close_all_files's, one failed:
+        jmp     close_raise            ; not loaded
 @open:  pla
-        sta     lsav_fd
-        pla
         ora     lsav_keep
         sta     auto_run                ; Z=1: no RUN after it (STA keeps Z)
         bne     :+
@@ -202,22 +184,18 @@ lsav_go:
         sta     CURLIN+1
         jmp     L2351                  ; into the interpreter input loop
 
-; lsav_syn — Syntax error after the name, the file (its fd on the stack)
-; closed first. LOAD and MERGE.
-lsav_syn:
-        pla
-        jsr     ria_close
-        jmp     SYNERR
-
-; lsav_ropen — open the file named by the next expression to read:
-; A = its fd. An OS error is raised (the stack is reset by the error).
-; LOAD, RUN "file" and MERGE.
+; lsav_ropen — open the file named by the next expression to read, as
+; lsav_fd: LOAD, RUN "file", MERGE and CHAIN. lsav_fopen — open the
+; file named by fs_desc with the flags in A, as lsav_fd (A = it). From
+; here an error or a Break closes it (lsav_panic, lsav_abort). An OS
+; error is raised.
 lsav_ropen:
-        jsr     ria_push_string
+        jsr     fs_eval                ; (file.s)
         lda     #O_RDONLY
-        jsr     ria_open
-        bcs     bl_oserr
-        jmp     fr_late                ; the name's temporary (A kept)
+lsav_fopen:
+        jsr     f_open                 ; (file.s)
+        sta     lsav_fd
+        rts
 
 ; ============================================================
 ; BSAVE "name",address,length and BLOAD "name",address,length (both
@@ -263,32 +241,24 @@ BLOAD:  clc
         sta     bl_len
         lda     LINNUM+1
         sta     bl_len+1
-        pla                             ; LINNUM: the address; the end,
-        sta     LINNUM                  ; address + length, 65536 at most
+        pla                             ; DEST: the address; the end,
+        sta     DEST                    ; address + length, 65536 at most
         clc
         adc     bl_len
         tax
         pla
-        sta     LINNUM+1
+        sta     DEST+1
         adc     bl_len+1
         bcc     @fits
         bne     @iq
         txa
         beq     @fits
 @iq:    jmp     IQERR
-@fits:  jsr     fs_take                 ; open it; the name's temporary
-        jsr     fs_push                 ; freed once the OS has read it
-        lda     #O_RDONLY
-        bit     bl_op
+@fits:  lda     #O_RDONLY               ; open it; the name's temporary
+        bit     bl_op                   ; freed once the OS has read it
         bpl     :+
         lda     #O_WRONLY | O_CREAT | O_TRUNC
-:       jsr     ria_open
-        bcc     bl_open
-bl_oserr:
-        jmp     os_error
-bl_open:
-        sta     lsav_fd
-        jsr     fs_drop
+:       jsr     lsav_fopen
 @next:  lda     bl_len
         ora     bl_len+1
         jeq     lsav_close
@@ -304,15 +274,15 @@ bl_open:
         sty     RIA_XSTACK              ; (the high byte short-stacks to 0)
         bra     @call
 @push:  dey                             ; the last byte first
-        lda     (LINNUM),y
+        lda     (DEST),y
         sta     RIA_XSTACK
         tya
         bne     @push
         ldx     #RIA_OP_WRITE_XSTACK
         bra     @call
-@xram:  lda     LINNUM+1                ; the address, then the count, each
+@xram:  lda     DEST+1                  ; the address, then the count, each
         sta     RIA_XSTACK              ; high byte first
-        lda     LINNUM
+        lda     DEST
         sta     RIA_XSTACK
         lda     bl_len+1
         bpl     :+
@@ -325,29 +295,27 @@ bl_open:
         bpl     @call
         ldx     #RIA_OP_WRITE_XRAM
 @call:  lda     lsav_fd
-        jsr     o6_callx
-        bmi     bl_oserr
+        jsr     os_do                   ; (file.s)
         sta     bl_n
         stx     bl_n+1
         tax                             ; (RAM: all of the count)
         ora     bl_n+1
-        beq     @none
-        lda     bl_op                   ; BLOAD to RAM: pull them
+        bne     :+
+        bit     bl_op                   ; none: BLOAD's file has ended;
+        jpl     in_past                 ; (lsav_panic closes the file)
+        jsr     wr_wait                 ; BSAVE waits, and goes on
+:       lda     bl_op                   ; BLOAD to RAM: pull them
         ora     def_seg
         bmi     @on
         ldy     #0
-:       lda     RIA_XSTACK
-        sta     (LINNUM),y
-        iny
-        dex
-        bne     :-
+        jsr     rd_cp1                  ; (console.s)
 @on:    clc
-        lda     LINNUM
+        lda     DEST
         adc     bl_n
-        sta     LINNUM
-        lda     LINNUM+1
+        sta     DEST
+        lda     DEST+1
         adc     bl_n+1
-        sta     LINNUM+1
+        sta     DEST+1
         sec
         lda     bl_len
         sbc     bl_n
@@ -355,8 +323,4 @@ bl_open:
         lda     bl_len+1
         sbc     bl_n+1
         sta     bl_len+1
-        jmp     @next
-@none:  bit     bl_op
-        jpl     in_past                 ; (lsav_panic closes the file)
-        jsr     wr_wait
         jmp     @next

@@ -9,9 +9,78 @@
 ; table, file.s, with no exceptions), have words. Any other number is
 ; "Unprintable error", as GW-BASIC prints for a number it has no words
 ; for.
-; Size: compressing this text (and the keyword table's) is a candidate
-; for a few hundred bytes in a future pass; not done:
-; it makes the code much harder to keep.
+; The table stores each piece of text err_pieces lists once: a message
+; holds a byte 1-31 in its place, the piece's number in the list
+; (macros.s define_error makes the table; err_words prints it). The
+; pieces are the commonest parts of the dialect's words, longest first;
+; the list only makes the table smaller, any list prints the same.
+.macro err_pieces op
+.if DIALECT = 4
+        op      "UNDEFINED "
+        op      " FUNCTION"
+        op      "NOT FOUND"
+        op      " WITHOUT"
+        op      "ALREADY "
+        op      "OUT OF "
+        op      "STRING "
+        op      "VERFLOW"
+        op      "DEVICE "
+        op      "ILLEGAL"
+        op      "NUMBER"
+        op      "RESUME"
+        op      "DIRECT"
+        op      "FILE "
+        op      "WHILE"
+        op      "BAD "
+        op      "TOO "
+        op      "NEXT"
+        op      "FOR"
+        op      "END"
+        op      "SUB"
+        op      "IN"
+        op      "LE"
+        op      "AT"
+        op      "IS"
+        op      "E "
+        op      "ON"
+        op      "AN"
+        op      "T "
+        op      "ER"
+        op      "FI"
+.else
+        op      "Undefined "
+        op      " without "
+        op      "not found"
+        op      "already "
+        op      "verflow"
+        op      "Illegal"
+        op      "ut of "
+        op      "number"
+        op      "tring "
+        op      "RESUME"
+        op      "WHILE"
+        op      "Devic"
+        op      " func"
+        op      "ile "
+        op      "rror"
+        op      "Bad "
+        op      "tion"
+        op      "WEND"
+        op      "NEXT"
+        op      "rec"
+        op      "oo "
+        op      "FOR"
+        op      "in"
+        op      " f"
+        op      "e "
+        op      "t "
+        op      "at"
+        op      "is"
+        op      "le"
+        op      "an"
+        op      " o"
+.endif
+.endmacro
 
 init_error_table
 

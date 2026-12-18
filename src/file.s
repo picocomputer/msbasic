@@ -88,10 +88,10 @@ f_la            = f_la_t-1              ;  a byte, $FF end of file seen.
                                         ;  wholly inside the file (EOF)
 o5_fzero_n      = (f_la - f_reclo) / F_MAX + 1
 
-; f_cur, f_pos, f_save, f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok,
+; f_cur, f_pos, f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok,
 ; rnd_cnt, rl_lo, rl_hi, rl_d, rl_ep, rl_e, rnd_rec, lset_len,
-; fs_num, fs_c and fs_dlen are in ram.s: in zero page but f_save
-; (BUFFERS). f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok, the rl_,
+; fs_num, fs_c and fs_dlen are in ram.s: in zero page but rnd_cnt
+; (LOWBSS). f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok, the rl_,
 ; lset_len, fs_c and fs_dlen share st_u, the statements' union.
 f_in:           .byte 0                 ; the file INPUT # reads: a subscript
                                         ; may call EOF, which moves f_cur
@@ -100,7 +100,7 @@ f_err:          .byte 0                 ; a close failed, not yet raised:
 clr_keep:       .byte 0                 ; CLEARC keeps a close error (edit)
 ; Random files
 REC_BYTES       = 4                     ; a record number's bytes
-; f_rnd, f_new_num, mw_want, rnd_put, rnd_eof, fld_used, lset_flag and
+; f_rnd, f_new_num, mw_want, rnd_put, fld_used, lset_flag and
 ; lset_pad are statements' own, in INBUF (in_u, ram.s).
 cv_num:         .res BYTES_VAL          ; MKS$, CVS, MKD$, CVD: a packed number
 
@@ -188,15 +188,9 @@ open_go:
         cmp     #FM_RANDOM              ; record: found before the open,
         bne     :+                      ; taken after it
         jsr     rb_room
-:       jsr     fs_take                 ; the name, pushed (its temporary
-        jsr     fs_push                 ; freed after the OS call: fs_drop)
-        ldx     f_new_mode
+:       ldx     f_new_mode
         lda     open_flags-1,x
-        jsr     ria_open
-        jcs     os_error
-        pha                             ; the name's temporary freed, now
-        jsr     fs_drop                 ; that the OS has read it
-        pla
+        jsr     f_open
         ldx     f_new_num
         stx     f_cur
         sta     f_fd,x
@@ -650,18 +644,8 @@ LINE:
         jsr     in_line
         jmp     in_assign
 
-@keys:  jsr     in_semi
-        cmp     #'"'
-        bne     @var
-        jsr     STRTXT                  ; FLAG: C=1 from the cmp (eval.s's
-                                        ; STRTXT skips the quote with it)
-        jsr     CHRGOT
-        cmp     #','                    ; GW-BASIC's QTINP takes either
-        beq     :+
-        lda     #';'
-:       jsr     SYNCHR
-        jsr     STRPRT
-@var:   jsr     line_var
+@keys:  jsr     in_prompt
+        jsr     line_var
         jsr     inlin_nl
         jsr     inbuf_str
         jmp     PUTSTR
@@ -678,16 +662,34 @@ inbuf_str:
         ldy     #PG_INBUF
         jmp     STRLT2
 
-; in_semi — INPUT; and LINE INPUT; : a ";" at TXTPTR is passed over, and
-; lin_semi set: Enter leaves the cursor on the line (BASIC-80 5.0,
-; GW-BASIC's SCNSEM), in both dialects. A = the byte at TXTPTR.
-in_semi:
+; in_prompt — INPUT's and LINE INPUT's [;]["prompt"{;|,}]. A = the byte
+; at TXTPTR. A ";" first is passed over and sets lin_semi: Enter leaves
+; the cursor on the line (BASIC-80 5.0, GW-BASIC's SCNSEM). A prompt is
+; printed. Returns A = X = 0 (Z=1) after a prompt and ",", else $FF:
+; INPUT prints "? " then.
+in_prompt:
         stz     lin_semi
         cmp     #';'
         bne     :+
         dec     lin_semi
-        jmp     CHRGET
-:       rts
+        jsr     CHRGET
+:       ldx     #$FF
+        cmp     #'"'
+        bne     @done
+        jsr     STRTXT                  ; FLAG: C=1 from the cmp (eval.s's
+                                        ; STRTXT skips the quote with it)
+        jsr     CHRGOT
+        ldx     #0
+        cmp     #','                    ; GW-BASIC's QTINP takes either
+        beq     :+
+        dex
+        lda     #';'
+:       phx
+        jsr     SYNCHR
+        jsr     STRPRT
+        plx
+@done:  txa
+        rts
 
 ; inlin_nl — INLIN for a statement: LINE INPUT, and input.s's INPUT.
 ; Ctrl-C is a Break, and CONT asks again. When lin_semi says so (INPUT;
@@ -725,6 +727,15 @@ PTRFOR:
         sty     FORPNT+1
         rts
 
+; fget_req — fget at the start of an item: the end is "Input past end".
+fget_req:
+        jsr     fget
+        bcc     :+
+in_past:
+        ldx     #ERR_INPAST
+        jmp     ERROR
+:       rts
+
 ; ------------------------------------------------------------
 ; in_item — read one INPUT # item for a variable of type VALTYP into
 ; INBUF (put), ending it with 0. The end of the file
@@ -736,12 +747,10 @@ PTRFOR:
 ; ------------------------------------------------------------
 in_item:
         stz     f_cnt
-@skip:  jsr     fget                    ; leading spaces
-        jcs     in_past
+@skip:  jsr     fget_txt                ; leading spaces
+        bcs     in_past
         cmp     #' '
         beq     @skip
-        cmp     #CR
-        beq     in_cr
         cmp     #LF
         beq     in_end
         bit     VALTYP
@@ -755,22 +764,18 @@ in_item:
         jsr     put
         bcc     @q
         bra     in_end
-@after: jsr     fget                    ; after the quote: spaces, then a
+@after: jsr     fget_txt                ; after the quote: spaces, then a
         bcs     in_end                  ; comma or a line end is taken
         cmp     #' '
         beq     @after
         cmp     #','
         beq     in_end
-        cmp     #CR
-        beq     in_cr
         cmp     #LF
         beq     in_end
         jsr     unget
         bra     in_end
 @unq:   cmp     #','
         beq     @trim
-        cmp     #CR
-        beq     @cr
         cmp     #LF
         beq     @trim
         cmp     #' '
@@ -779,7 +784,7 @@ in_item:
         bpl     @after                  ; a space ends a number
 @keep:  jsr     put
         bcs     @trim
-        jsr     fget
+        jsr     fget_txt
         bcc     @unq
 @trim:  ldy     f_cnt                   ; an unquoted string drops its
         beq     in_end                  ; trailing spaces
@@ -789,30 +794,39 @@ in_item:
         bne     in_end
         sty     f_cnt
         bra     @trim
-@cr:    jsr     fskip_lf
-        bra     @trim
-in_cr:  jsr     fskip_lf
+
+; in_line — read one line for LINE INPUT # into INBUF (put):
+; everything to a line end, which is dropped.
+in_line:
+        stz     f_cnt
+        jsr     fget_txt
+        bcs     in_past
+@l:     cmp     #LF
+        beq     in_end
+        jsr     put
+        bcs     in_end
+        jsr     fget_txt
+        bcc     @l
 in_end: ldy     f_cnt
         lda     #0
         sta     INBUF,y
         rts
 
-; ------------------------------------------------------------
-; in_line — read one line for LINE INPUT # into INBUF (put):
-; everything to a line end, which is dropped.
-; ------------------------------------------------------------
-in_line:
-        stz     f_cnt
-        jsr     fget_req
-@l:     cmp     #CR
-        beq     in_cr
-        cmp     #LF
-        beq     in_end
-        jsr     put
-        bcs     in_end
+; fget_txt — fget for INPUT # and LINE INPUT #: a line end, CR, CR LF
+; or LF, is returned as one LF.
+fget_txt:
         jsr     fget
-        bcc     @l
-        bra     in_end
+        bcs     @r
+        cmp     #CR
+        bne     @c
+        jsr     in_peek                 ; the LF of a CR LF is taken
+        bcs     @lf
+        cmp     #LF
+        bne     @lf
+        jsr     fget
+@lf:    lda     #LF
+@c:     clc
+@r:     rts
 
 ; ------------------------------------------------------------
 ; The item is read into INBUF: room for up
@@ -862,44 +876,26 @@ in_assign:
 ; ============================================================
 
 ; fget — the next byte: C=0, A = the byte; C=1 at the end of a file. A
-; device waits for one, and Ctrl-C there is a Break.
+; device waits for one (in_peek till it has one), and Ctrl-C there is a
+; Break.
 fget:
         ldx     f_cur
         lda     f_mode,x
         cmp     #FM_RANDOM
-        jeq     rb_get
-        lda     f_la,x
-        bmi     fg_eof
-        beq     @read
-        stz     f_la,x
-        lda     f_lab,x
-        clc
+        beq     rb_get
+@peek:  jsr     in_peek                 ; X = f_cur
+        bcc     @take
+        lda     f_mode,x
+        bpl     fg_eof                  ; a file: the end
+        jsr     dev_break               ; a device: nothing yet
+        jsr     tm_wait                 ; ON TIMER keeps counting (events.s)
+        bra     @peek
+@take:  stz     f_la,x                  ; the look-ahead taken
         rts
-@read:  lda     f_mode,x
-        bpl     @file
-@dev:   jsr     dev_break
-        jsr     f_read1
-        bcc     :+
-        jsr     tm_wait                 ; nothing yet: ON TIMER keeps
-        bra     @dev                    ; counting (events.s)
-:       jmp     dev_break_byte          ; a Ctrl-C typed before the read
-                                        ; returned: the byte may be it
-@file:  jsr     f_read1
-        bcc     fg_rts
-        ldx     f_cur
 fg_end: lda     #$FF                    ; the end: no more reads
         sta     f_la,x
 fg_eof: sec
-fg_rts: rts
-
-; fget_req — fget at the start of an item: the end is "Input past end".
-fget_req:
-        jsr     fget
-        bcc     :+
-in_past:
-        ldx     #ERR_INPAST
-        jmp     ERROR
-:       rts
+        rts
 
 ; unget — keep A, just read, as the look-ahead (a random file: step
 ; back over it).
@@ -929,8 +925,10 @@ in_peek:
 :       lda     f_la,x
         bmi     @none
         bne     @have
-        jsr     f_read1
-        bcs     @no
+        lda     #1                      ; one byte, not waiting
+        jsr     rd_file                 ; (console.s)
+        beq     @no
+        lda     RIA_XSTACK
         ldx     f_cur
         ldy     f_mode,x
         bpl     :+
@@ -945,15 +943,6 @@ in_peek:
         bpl     fg_end                  ; a file: the end
 @none:  sec                             ; a device: nothing waiting now
         rts
-
-; fskip_lf — after a CR: take the LF of a CR LF, if it is there.
-fskip_lf:
-        jsr     in_peek
-        bcs     :+
-        cmp     #LF
-        bne     :+
-        jsr     fget
-:       rts
 
 ; ------------------------------------------------------------
 ; A random file's record buffer as a stream, as GW-BASIC has it: PRINT #
@@ -1012,22 +1001,6 @@ rb_mapw:
         jsr     pg_w
         sta     DEST+1
         stz     DEST
-        rts
-
-; f_read1 — read one byte of file f_cur, not waiting. C=0, A = the byte;
-; C=1 when there was none. An OS error is raised.
-f_read1:
-        lda     #$01
-        sta     RIA_XSTACK
-        lda     #RIA_OP_READ_XSTACK
-        jsr     o5_fdop
-        jmi     os_error
-        cmp     #$01
-        bcc     :+
-        lda     RIA_XSTACK
-        clc
-        rts
-:       sec
         rts
 
 ; dev_break — while a read waits on a device: Ctrl-C is a Break, as at
@@ -1145,14 +1118,11 @@ LOF_FN:
         jsr     fn_file
         lda     f_mode,x
         bmi     fn_false        ; a device: 0
-        jsr     o5_tell                 ; where it is
-        jsr     o5_seek_end             ; f_pos = the length
-        ldx     #3
-:       lda     f_pos,x                 ; kept in fs_num (FILES's, idle
-        sta     fs_num,x                ; here)
-        dex
-        bpl     :-
-        jsr     o5_seek_save            ; back where it was
+        jsr     o5_tell                 ; f_pos = where it is
+        lda     #1                      ; fs_num (FILES's, idle here) =
+        ldx     #fs_num-f_pos           ; the length (SEEK_END)
+        jsr     o5_seek0
+        jsr     o5_set                  ; back where it was
 float_fs:
         ldy     #fs_num-f_pos
 
@@ -1188,69 +1158,74 @@ rec_rd:
         rts
 
 ; ------------------------------------------------------------
-; f_tell — f_pos = where file f_cur is. C=1 when it can't seek: a
-; device.
-; f_lseek — move file f_cur to f_pos from A (cc65's numbering: 0
-; SEEK_CUR, 1 SEEK_END, 2 SEEK_SET); f_pos = the new position. C=1 on
-; failure.
+; f_seek — move file f_cur from A (cc65's numbering: 0 SEEK_CUR, 1
+; SEEK_END, 2 SEEK_SET) by the 4 bytes at f_pos+X (0: f_pos, or
+; fs_num-f_pos), low byte first; the new position goes there. f_seek0:
+; by 0. f_tell: f_pos = where the file is. C=1 when it failed (a device
+; can't seek). Y changed.
+; o5_seek, o5_seek0, o5_tell: the same, and a failure is an OS error.
+; o5_set: SEEK_SET to f_pos.
 ; ------------------------------------------------------------
 f_tell:
-        ldx     #3
-:       stz     f_pos,x
-        dex
-        bpl     :-
         lda     #0
-f_lseek:
+        tax
+f_seek0:
         pha
-        ldx     #3
-:       lda     f_pos,x                 ; high byte first
+        bra     fsk_go
+f_seek:
+        pha
+        phx
+        ldy     #4
+:       lda     f_pos+3,x               ; high byte first
         sta     RIA_XSTACK
         dex
-        bpl     :-
-        pla
+        dey
+        bne     :-
+        plx
+fsk_go: pla
         sta     RIA_XSTACK
+        phx
         lda     #RIA_OP_LSEEK_CC65
         jsr     o5_fdop
-        sta     f_pos
-        stx     f_pos+1
+        ply
+        sta     f_pos,y
+        txa
+        sta     f_pos+1,y
         lda     RIA_SREG
-        sta     f_pos+2
+        sta     f_pos+2,y
         lda     RIA_SREG+1
-        sta     f_pos+3
+        sta     f_pos+3,y
         asl     a                       ; only -1, a failure, is negative
 o5_seek_rts:
         rts
 
-; o5_tell — f_tell, and C=1 (a device, or a failure) is an OS error.
 o5_tell:
-        jsr     f_tell
+        lda     #0
+        tax
+o5_seek0:
+        jsr     f_seek0
         bra     o5_chk
+o5_set: lda     #2
+        ldx     #0
+o5_seek:
+        jsr     f_seek
+o5_chk: bcc     o5_seek_rts
+        bcs     os_error
 
-; o5_seek_end — f_save = f_pos, then f_pos = the length of file f_cur
-; (SEEK_END); a failure is an OS error.
-o5_seek_end:
-        ldx     #3
-:       lda     f_pos,x
-        sta     f_save,x
-        stz     f_pos,x
-        dex
-        bpl     :-
-        lda     #1                      ; SEEK_END
-        bra     o5_lseek
-
-; o5_seek_save — file f_cur back to f_save (SEEK_SET), f_pos = it; a
-; failure is an OS error.
-o5_seek_save:
-        ldx     #3
-:       lda     f_save,x
-        sta     f_pos,x
-        dex
-        bpl     :-
-        lda     #2                      ; SEEK_SET
-; o5_lseek — f_lseek, and a failure is an OS error.
-o5_lseek:
-        jsr     f_lseek
-o5_chk: bcc     o5_seek_rts             ; else on into os_error
+; name_op — OS call A with RIA_A = X and fs_desc's string pushed (fs_take):
+; A as the call returns it; a failure is its OS error. The temporary
+; stays.
+name_op:
+        pha
+        phx
+        jsr     fs_take
+        jsr     ria_push_name           ; (extra.s)
+        pla
+        plx
+; os_do — OS call X with RIA_A = A (extra.s o6_callx): A and X as it
+; returns them; a failure, -1, is its OS error. Y kept.
+os_do:  jsr     o6_callx
+        bpl     o5_seek_rts
 
 ; ============================================================
 ; os_error — raise the BASIC error for the OS call that just failed:
@@ -1504,41 +1479,7 @@ LSET:   sec
 RSET:   clc
         ror     lset_flag
         jsr     line_var                ; FORPNT = the variable
-        jsr     lset_dsc                ; DEST: its descriptor
-        ldy     #2                      ; its text in the program (below
-        lda     (DEST),y                ; TXTEND; a FIELD buffer is past
-        cmp     TXTEND+1                ; it, and stays)?
-        bcc     @copy
-        bne     @eval
-        dey
-        lda     (DEST),y
-        cmp     TXTEND
-        bcs     @eval
-@copy:  lda     (DEST)                  ; its text is in the program
-        beq     @eval
-        jsr     GETSPA                  ; Y,X: the new room, kept
-        phy
-        phx
-        pha
-        jsr     lset_dsc                ; (GETSPA may merge: gc.s)
-        ldy     #1
-        lda     (DEST),y
-        tax
-        iny
-        lda     (DEST),y
-        tay
-        pla
-        jsr     MOVSTR                  ; (string.s: it looks pages up)
-        jsr     lset_dsc
-        ldy     #1
-        pla
-        sta     (DEST),y
-        iny
-        pla
-        sta     (DEST),y
-        lda     FORPNT                  ; the copy's header names v$ (gc.s)
-        ldy     FORPNT+1
-        jsr     bp_set
+        jsr     str_own                 ; (string.s) A,Y: its descriptor
 @eval:  jsr     CHKEQ
         jsr     FRMSTK                  ; A = its length, INDEX = its text
         jsr     @put                    ; (string.s: its temporary freed
@@ -1630,7 +1571,7 @@ PUT:    sec
         bne     @have
         inx
         bne     :-
-        jmp     bad_rec
+        bra     bad_rec
 @have:  ldx     f_cur
         lda     f_mode,x
         bmi     :+                      ; a device: f_bpos is its f_lab
@@ -1646,57 +1587,34 @@ PUT:    sec
         lda     rnd_rec+3
         sta     f_rec4,x
         lda     f_mode,x
-        jmi     rnd_dev
+        bmi     rnd_dev
         bit     rnd_put
         bmi     @put
-        jsr     o5_seek_end             ; a seek past the end would
-                                        ; lengthen the file, so see where
-                                        ; the end is first
-        stz     rnd_eof                 ; bit 7: EOF, when the record does
-        ldx     #0                      ; not lie wholly inside the file
-        ldy     #4                      ; (GW-BASIC 3.23: record * length
-        sec                             ; past LOF)
-:       lda     f_pos,x                 ; f_pos = the length less where
-        sbc     f_save,x                ; the record starts
-        sta     f_pos,x
+        lda     #1                      ; a seek past the end would
+        ldx     #fs_num-f_pos           ; lengthen the file, so see where
+        jsr     o5_seek0                ; the end is first: fs_num
+        jsr     rb_mapw                 ; the buffer, looked up now: no
+                                        ; lookup from rd_mem's push till
+                                        ; its last byte is pulled
+        ldx     #0                      ; fs_num - f_pos - 1: C=0 when the
+        ldy     #4                      ; record starts at or past the
+        clc                             ; end, and nothing is read
+:       lda     fs_num,x
+        sbc     f_pos,x
         inx
         dey
-        bne     :-
-        bcc     @past                   ; it starts past the end
-        lda     f_pos+1
-        ora     f_pos+2
-        ora     f_pos+3
-        bne     @read                   ; 256 bytes or more are there
-        lda     f_pos
-        beq     @past                   ; it starts at the end
+        bne     :-                      ; Y = 0
+        bcc     @fill
+        jsr     o5_set                  ; to the record; Y = 0 after it
         ldx     f_cur
-        cmp     f_reclen,x
-        bcs     @read                   ; all of it is there
-        dec     rnd_eof                 ; a part: EOF, and the part is read
-        bra     @read
-@past:  dec     rnd_eof                 ; nothing to read
-        jsr     rb_mapw
-        ldy     #0
-        bra     @fill
-@read:  jsr     o5_seek_save            ; SEEK_SET to the record
-        jsr     rb_mapw                 ; the buffer, looked up now: no
-        ldx     f_cur                   ; lookup from the count's push till
-        lda     f_reclen,x              ; the last byte is pulled. The count;
-        sta     RIA_XSTACK              ; its high byte short-stacks to 0
-        lda     #RIA_OP_READ_XSTACK
-        jsr     o5_fdopx
-        bmi     hop_os_error
-        ldy     #0
-        tax
-        beq     @fill
-:       lda     RIA_XSTACK
-        sta     (DEST),y
-        iny
-        dex
-        bne     :-
-@fill:  ldx     f_cur                   ; Y bytes were read
-        lda     rnd_eof
-        sta     f_la,x
+        lda     f_reclen,x
+        jsr     rd_mem                  ; (console.s)
+@fill:  ldx     f_cur                   ; Y bytes were read: EOF (bit 7)
+        tya                             ; unless the record was read whole
+        eor     f_reclen,x              ; (GW-BASIC 3.23: record * length
+        beq     :+                      ; past LOF)
+        lda     #$FF
+:       sta     f_la,x
 @zero:  tya                             ; zeros past the end
         cmp     f_reclen,x
         beq     @done
@@ -1705,8 +1623,8 @@ PUT:    sec
         iny
         bra     @zero
 @done:  rts
-@put:   lda     #2                      ; SEEK_SET (past the end, the OS
-        jsr     o5_lseek                ; fills the gap with zeros)
+@put:   jsr     o5_set                  ; (past the end, the OS fills the
+                                        ; gap with zeros)
         bra     rnd_write               ; EOF stays as the last GET left it
 
 bad_rec:
@@ -1751,8 +1669,6 @@ rnd_write:
         lda     tty_fd
         sta     out_fd
         rts
-hop_os_error:
-        jmp     os_error
 
 ; rec_get — rnd_rec = the record number in FAC, its fraction dropped, as
 ; GW-BASIC 3.23 does (GET 1,2.9 is record 2; .9 is 0); 1 to
@@ -1791,12 +1707,12 @@ rec_get:
 ; seek refuses what it can't reach, through the one table. A start of
 ; 2^32 or more, which no seek can be given, is "Bad record number".
 rec_offset:
-        ldx     #0                      ; f_save = rnd_rec - 1, f_pos = 0
+        ldx     #0                      ; fs_num = rnd_rec - 1, f_pos = 0
         ldy     #4
         clc
 :       lda     rnd_rec,x
         sbc     #0
-        sta     f_save,x
+        sta     fs_num,x
         stz     f_pos,x
         inx
         dey
@@ -1810,7 +1726,7 @@ rec_offset:
         ldy     #4
         clc
 :       lda     f_pos,x
-        adc     f_save,x
+        adc     fs_num,x
         sta     f_pos,x
         inx
         dey
@@ -1818,10 +1734,10 @@ rec_offset:
         bcs     @to_bad_rec             ; 2^32 or more
 @shift: lda     rnd_cnt
         beq     @end
-        asl     f_save
-        rol     f_save+1
-        rol     f_save+2
-        rol     f_save+3
+        asl     fs_num
+        rol     fs_num+1
+        rol     fs_num+2
+        rol     fs_num+3
         bcc     @past_bad_rec
 @to_bad_rec: jmp     bad_rec            ; more to add, and it is 2^32 or
 @past_bad_rec:
@@ -1839,34 +1755,27 @@ rec_offset:
 MKI_FN:
         jsr     CHKNUM
         jsr     RNDINT                  ; GW-BASIC's CINT, Overflow, in
-        lda     FAC+3                   ; both dialects
-        pha
-        lda     FAC+2
-        pha
-        lda     #2
-        jsr     STRSPA
-        ldx     #FAC+1                  ; (a 64 KB address: string.s
-        ldy     #1                      ; wr64)
-        pla
-        jsr     wr64
-        dey
-        pla
-        jsr     wr64
-        bra     mk_done
+        lda     FAC+2                   ; both dialects: high byte first,
+        sta     cv_num                  ; as mk_copy reverses it
+        lda     FAC+3
+        sta     cv_num+1
+        ldy     #1
+        bra     mk_copy
 
 MKS_FN:
         jsr     CHKNUM
         ldx     #<cv_num
         ldy     #>cv_num
         jsr     STORE_FAC_AT_YX
-        lda     #4
-        jsr     STRSPA
         ldy     #3
-; mk_copy — cv_num's first Y+1 bytes, reversed, into the new string
-; (FAC+1, a 64 KB address: string.s wr64), which is then the result.
-; fp.s's MKD$ too.
+; mk_copy — a new string of cv_num's first Y+1 bytes, reversed (FAC+1,
+; a 64 KB address: string.s wr64), which is then the result. fp.s's
+; MKD$ too.
 mk_copy:
         sty     cv_k
+        iny
+        tya
+        jsr     STRSPA
         ldy     #0
 :       ldx     cv_k
         lda     cv_num,x
@@ -1875,34 +1784,29 @@ mk_copy:
         iny
         dec     cv_k
         bpl     :-
-mk_done:
         jmp     PUTNEW                  ; back to UNARY, which just returns
 
 CVI_FN:
-        jsr     GETSTK                  ; Y = the length, INDEX = the text
-        cpy     #2                      ; (freed once read: fr_late)
-        bcc     :+
-        ldy     #1                      ; (string.s idx_rd: the string may
-        jsr     idx_rd                  ; cross a page)
-        pha
-        jsr     str_first
-        tay
-        pla
+        ldy     #1
+        jsr     cv_copy
+        lda     cv_num                  ; the high byte
+        ldy     cv_num+1
         jmp     GIVINT          ; an integer
 
 CVS_FN:
-        jsr     GETSTK
-        cpy     #4
-        bcs     :++
-:
-        jmp     IQERR
-:
         ldy     #3
         jsr     cv_copy
         jmp     LOAD_FAC_FROM_YA
-; cv_copy — the string's (INDEX) first Y+1 bytes, reversed, into cv_num;
-; (Y,A) = cv_num. CVS and fp.s's CVD.
+; cv_copy — the string argument's (GETSTK) first Y+1 bytes, reversed,
+; into cv_num; a shorter string is "Illegal function call". (Y,A) =
+; cv_num. CVI, CVS and fp.s's CVD.
 cv_copy:
+        phy
+        jsr     GETSTK                  ; Y = the length, INDEX = the text
+        sty     cv_k                    ; (freed once read: fr_late)
+        ply
+        cpy     cv_k
+        jcs     IQERR
         ldx     #0
 :       jsr     idx_rd                  ; (string.s: it may cross a page)
         sta     cv_num,x
@@ -1938,8 +1842,7 @@ cv_copy:
 ;               NAME: the new name.
 ;   B, fs_fr+1  an entry's name, from READDIR, ending with a 0. FILES's
 ;               header: the current directory.
-;   C, fs_fr+2  FILES: a line (fs_entry). Its header: the named drive's
-;               folder.
+;   C, fs_fr+2  FILES's header: the named drive's folder.
 ; FILES borrows 3, KILL 2 and NAME 1, so with CHRGET's pinned frame 4
 ; frames are enough (the test build's CACHE_FRAMES). A is filled from
 ; the spec before B and C are borrowed: its lookups still have a frame.
@@ -1948,7 +1851,10 @@ FA_HIDSYS       = $06                   ; fattrib: Hidden, System
 FA_DIR          = $10                   ; fattrib: Directory
 
 dir_fd:         .byte $FF               ; the open directory, $FF none
-; fs_desc to fs_cnt, and fs_star, fs_starn and fs_ch, are the directory
+fs_pat          = f_pos                 ; the pattern (fs_copy): f_pos is
+                                        ; idle in FILES and KILL, and
+                                        ; pu_number leaves it alone
+; fs_desc to fs_nm, and fs_star, fs_starn and fs_ch, are the directory
 ; statements' and OPEN's own, in INBUF (in_u, ram.s).
 
 ; fs_eval — a string expression at TXTPTR: its descriptor in fs_desc,
@@ -1990,63 +1896,48 @@ fs_give:
         bpl     @fr
         rts
 
-; fs_take — fs_len and fs_ptr: fs_desc's string, which stays a
-; temporary till fs_drop, once the OS call that reads it is done (a free
-; may slide strings over it: gc.s sp_free; and no lookup may come between
-; the pushes and the call). An error frees it with the rest (gc.s
-; tmp_drop). An empty name is the OS's to judge, as any other.
+; fs_take — fs_len, A and INDEX: fs_desc's string (its length and
+; text), which stays a temporary till fs_drop, once the OS call that
+; reads it is done (a free may slide strings over it: gc.s sp_free; and
+; no lookup may come between the pushes and the call). An error frees it
+; with the rest (gc.s tmp_drop). An empty name is the OS's to judge, as
+; any other.
 fs_take:
         lda     fs_desc
         ldy     fs_desc+1
-        jsr     dsc_get                 ; A = length, Y,X = the text
+        jsr     fr_get                  ; (string.s)
         sta     fs_len
-        stx     fs_ptr
-        sty     fs_ptr+1
         rts
-; fs_drop — fs_desc's temporary freed (string.s FRETMP). C kept; A, X and
+; fs_drop — fs_desc's temporary freed (string.s FRETMP). A kept; X and
 ; Y changed.
 fs_drop:
-        php
+        pha
         lda     fs_desc
         ldy     fs_desc+1
         jsr     FRETMP
-        plp
-        rts
-
-; fs_push — push fs_len bytes at fs_ptr for an OS call, last first.
-fs_push:
-        jsr     fs_idx
-        lda     fs_len
-        jmp     ria_push_name
-; fs_idx — INDEX = fs_ptr. A changed.
-fs_idx: lda     fs_ptr
-        sta     INDEX
-        lda     fs_ptr+1
-        sta     INDEX+1
-        rts
-
-; fs_call — make OS call A with the name at fs_ptr on the XSTACK. C=1
-; when it failed.
-fs_call:
-        pha
-        jsr     fs_push
         pla
+        rts
+
+; fs_op — OS call A: C=1 when it failed.
 fs_op:  jsr     o6_call                 ; extra.s
         cpx     #$80                    ; C = the sign of the result
         rts
 
-; fs_stat — stat the name at fs_ptr: A = its attributes; a failure is
+; fs_stat — stat the name fs_desc: A = its attributes; a failure is
 ; an OS error.
 fs_stat:
         lda     #RIA_OP_STAT
-        jsr     fs_call
-        bcs     fs_oserr
+        jsr     name_op
         ldx     #12                     ; fsize, fdate, ftime, crdate,
-:       lda     RIA_XSTACK              ; crtime: 12 bytes, then fattrib
-        dex
-        bne     :-
-        lda     RIA_XSTACK
+        jsr     fs_skip                 ; crtime: 12 bytes, then fattrib
         ria_zxstack
+        rts
+
+; fs_skip — X+1 bytes off the XSTACK: A = the last. X = $FF; Y kept.
+fs_skip:
+:       lda     RIA_XSTACK
+        dex
+        bpl     :-
         rts
 
 ; ------------------------------------------------------------
@@ -2073,18 +1964,16 @@ NAME:
         pla
         sta     fs_desc
         jsr     fs_take                 ; the old name
-        jsr     fs_push                 ; old, then new on top of it with
+        jsr     ria_push_name           ; old, then new on top of it with
         stz     RIA_XSTACK              ; its 0
         lda     #0
         jsr     fs_page
         lda     fs_len2
         jsr     ria_push_ram            ; (extra.s)
-        lda     #RIA_OP_RENAME
-        jsr     fs_op
-        php
+        ldx     #RIA_OP_RENAME          ; (a failure gives the frames back:
+        jsr     os_do                   ; ERROR's io_restore)
         jsr     fs_give
-        plp
-        bra     fs_cd_end               ; (and the old name's temporary)
+        bra     fs_drop                 ; the old name's temporary
 
 ; ------------------------------------------------------------
 ; CHDIR path$, MKDIR path$ — the OS calls, nothing more: an OS error
@@ -2097,12 +1986,9 @@ MKDIR:                                  ; $28A9, RAM)
         lda     #RIA_OP_MKDIR
         pha
         jsr     fs_eval_end
-        jsr     fs_take
         pla
-        bra     fs_call_drop
+        bra     name_drop
 
-fs_oserr:
-        jmp     os_error
 fs_pathnf:
         ldx     #ERR_PATHNF
         jmp     ERROR
@@ -2115,7 +2001,6 @@ fs_pathnf:
 ; ------------------------------------------------------------
 RMDIR:
         jsr     fs_eval_end
-        jsr     fs_take
         jsr     fs_stat
         and     #FA_DIR
         beq     fs_pathnf
@@ -2130,8 +2015,7 @@ RMDIR:
 KILL:
         jsr     fs_eval_end
         jsr     fs_take                 ; the temporary stays for now
-        jsr     fs_idx
-        ldy     fs_len
+        tay
         beq     @one
 :       dey                             ; a pattern?
         jsr     idx_rd                  ; (string.s)
@@ -2144,15 +2028,18 @@ KILL:
 @one:   jsr     fs_stat
         and     #FA_DIR
         jne     fs_notfound             ; a directory
+; fs_remove — remove the file named by fs_desc. name_drop — OS call A
+; for it. f_open — open it with the flags in A: A = its fd. Each: the
+; name's temporary freed after the call (fs_drop); a failure is its OS
+; error.
 fs_remove:
         lda     #RIA_OP_REMOVE
-; fs_call_drop — fs_call: a failure is an OS error; else the name's
-; temporary is freed (fs_drop).
-fs_call_drop:
-        jsr     fs_call
-fs_cd_end:
-        bcs     fs_oserr
+name_drop:
+        jsr     name_op
         jmp     fs_drop
+f_open: tax
+        lda     #RIA_OP_OPEN
+        bra     name_drop
 kill_pat:
         lda     #$80
         sta     fs_spec
@@ -2178,17 +2065,17 @@ kill_next:
         lda     fs_nlen
         jsr     ria_push_ram            ; (extra.s)
         jsr     fs_pushdir
-        lda     #RIA_OP_REMOVE
-        jsr     fs_op
-        bcc     kill_again
-        jmp     os_error
+        ldx     #RIA_OP_REMOVE
+        jsr     os_do
+        bra     kill_again
 
 ; ------------------------------------------------------------
 ; FILES [spec$] — prints a directory: the
 ; directory's absolute path, then the entries that match, one to a
-; line: " <DIR> name" for a directory, else the size in 6 columns
-; ("%6u") or, past 999999 bytes, in tenths of K, M or G ("%3u.%u" and
-; the letter, 1024-based, rounded), then a space and the name. A name
+; line: " <DIR> name" for a directory, else the size as PRINT USING
+; "######" has it or, past 999999 bytes, "###.#" in K, M or G and the
+; letter (1024-based; 999.95 up to the next unit is "1000.0"), then a
+; space and the name. A name
 ; longer than the terminal's width less 7 is cut to fit and its last 3
 ; characters become "...". The output pages at --More--, as LIST's
 ; does. No match is "File not found".
@@ -2211,9 +2098,8 @@ FILES:
         lda     fs_fr+2                 ; back for its lookups
         stz     fs_fr+2
         jsr     pg_give
+        jsr     fs_take
         jsr     fs_copy
-        ldx     #2
-        jsr     fs_borrow
 @next:  jsr     fs_readdir
         bcs     o5_fs_end
         stx     fs_found                ; (X: not 0)
@@ -2337,16 +2223,8 @@ fs_cwd:
         lda     #RIA_OP_GETCWD
         jsr     fs_op
         bcs     @fail
+        jsr     fs_name                 ; (255 at most: dir.c)
         sta     fs_c
-        ldy     #0
-:       cpy     fs_c
-        beq     :+
-        lda     RIA_XSTACK
-        sta     (INDEX),y
-        iny
-        bra     :-
-:       ria_zxstack
-        lda     fs_c
         beq     @none
         clc
         rts
@@ -2363,171 +2241,91 @@ fs_page:
         stz     INDEX
         rts
 
-; fs_entry — print the entry fs_readdir has read: the line is made in a
-; line buffer (frame C), 128 bytes, then printed.
+; fs_entry — print the entry fs_readdir has read: " <DIR> " or its
+; size, PRINT USING's "######" (bytes) or "###.#" and K, M or G, and a
+; space; then its name, cut to fs_nm with "..." when longer.
 fs_entry:
-        stz     STRNG1                  ; STRNG1 = the line buffer
-        lda     fs_fr+2
-        sta     STRNG1+1
-        ldy     #0
         lda     fs_attr
         and     #FA_DIR
         beq     @file
-        ldx     #0
-:       lda     fs_dirpre,x
-        sta     (STRNG1),y
-        iny
-        inx
-        cpx     #7
-        bne     :-
+        lda     #<fs_dirpre
+        ldy     #>fs_dirpre
+        jsr     STROUT                  ; (print.s)
         bra     @name
-@file:  stz     fs_num+4                ; fs_num = the size (fs_readdir)
-        ldx     #0                      ; up to 999999: "%6u "
-        jsr     fs_cmpsize
-        bcs     @big
-        lda     #6
-        jsr     fs_digits
-        bra     @sp
-@big:   ldx     #0                      ; X = the unit: K, M, G
-:       phx
-        inx
-        jsr     fs_cmpsize
-        plx
+@file:  jsr     float_fs                ; FAC = the size, made a double
+        jsr     FRCFLT                  ; (eval.s) so every digit is
+        jsr     CDBLF                   ; exact (fp.s)
+        ldx     #0                      ; X = the limits it reaches
+:       jsr     fs_cmpsize
         bcc     :+
         inx
-        cpx     #2
+        cpx     #5
         bne     :-
-:       stx     fs_unit
-        jsr     o5_num_shl              ; tenths: (size * 10 + div / 2)
-        ldx     #4                      ; / div, div = 2^s
-:       lda     fs_num,x
-        sta     fs_tmp,x
+:       lda     #6                      ; "######"
+        ldy     #0
         dex
-        bpl     :-
-        jsr     o5_num_shl
-        jsr     o5_num_shl
-        clc
-        ldx     #0
-:       lda     fs_num,x
-        adc     fs_tmp,x
-        sta     fs_num,x
-        inx
-        txa                             ; (C kept)
-        eor     #5
-        bne     :-
-        ldx     fs_unit                 ; (n + 2^(s-1)) >> s is n >> s plus
-        lda     fs_shift,x              ; the last bit shifted out
-        tax
-        jsr     fs_shr
-        jsr     fs_div10
-        ora     #'0'
-        sta     fs_tenth
-        lda     #3                      ; "%3u.%u%c "
-        jsr     fs_digits
-        lda     #'.'
-        sta     (STRNG1),y
-        iny
-        lda     fs_tenth
-        sta     (STRNG1),y
-        iny
-        ldx     fs_unit
+        bmi     @put                    ; up to 999999: bytes
+        txa
+        lsr     a                       ; the unit; C=1: 999.95 of it or
+        tax                             ; more, which rounds to 1000.0
+        lda     #3                      ; "###.#", or "####.#" for it
+        adc     #0
+        pha
+        lda     FAC                     ; / 2^10, 2^20 or 2^30
+        sec
+        sbc     fs_shift,x
+        sta     FAC
+        pla
+        ldy     #2
+@put:   sta     pu_e                    ; the field (using.s), as
+        sty     pu_c                    ; PRINT USING sets it
+        stz     pu_flags                ; (fs_dlen's byte: dead here)
+        phx
+        jsr     pu_number
+        plx
+        bmi     :+
         lda     fs_units,x
-        sta     (STRNG1),y
-        iny
-@sp:    lda     #' '
-        sta     (STRNG1),y
-        iny
-@name:  stz     fs_c                    ; the name: at most fs_nm (fs_header)
-@copy:  lda     fs_c
+        jsr     OUTDO
+:       jsr     OUTSP
+@name:  lda     #1                      ; INDEX = the name (frame B)
+        jsr     fs_page
+        lda     fs_nm
         cmp     fs_nlen
-        beq     @nl
-        cmp     fs_nm
-        bcs     @nl
-        cpy     #127                    ; snprintf's 128 bytes, 0 last
-        beq     @cut                    ; (C=1 from the CPY: @cut's ROR)
-        phy
-        ldy     fs_c
-        lda     (INDEX),y
-        ply
-        sta     (STRNG1),y
-        iny
-        inc     fs_c
-        bra     @copy
-@nl:    cpy     #127                    ; the "\n", if it fits
-@cut:   ror     fs_ok                   ; bit 7: it does not
-        sty     fs_c
-        lda     fs_nm                   ; a name cut short ends in "..."
-        cmp     fs_nlen
-        bcs     @out
-        adc     #4
-        tay
-        lda     #'.'
-        sta     (STRNG1),y
-        iny
-        sta     (STRNG1),y
-        iny
-        sta     (STRNG1),y
-@out:   stz     INDEX
-        lda     STRNG1+1
-        sta     INDEX+1
-        lda     fs_c
+        bcs     @all                    ; it fits (C=1)
+        sbc     #2                      ; C=0: fs_nm - 3, then "..."
+        bcs     @cut                    ; (fs_nm under 3: all of it)
+@all:   lda     fs_nlen
+        clc
+@cut:   php
         jsr     str_ram                 ; (string.s)
         jsr     strprt_m                ; (print.s)
-        bit     fs_ok
-        bmi     :+
-        jmp     CRDO
-:       rts
+        plp
+        bcc     @nl
+        ldx     #3
+        lda     #'.'
+:       jsr     OUTDO
+        dex
+        bne     :-
+@nl:    jmp     CRDO
 
-; fs_cmpsize — C=1 when the size (fs_num, not yet changed) >= fs_lims
-; entry X.
+; fs_cmpsize — C=1 when the size (fs_num) >= fs_lims entry X. X kept.
 fs_cmpsize:
         txa
         asl     a
         asl     a
-        tax
+        tay
         lda     fs_num
-        cmp     fs_lims,x
+        cmp     fs_lims,y
         lda     fs_num+1
-        sbc     fs_lims+1,x
+        sbc     fs_lims+1,y
         lda     fs_num+2
-        sbc     fs_lims+2,x
+        sbc     fs_lims+2,y
         lda     fs_num+3
-        sbc     fs_lims+3,x
-        rts
-
-; fs_digits — fs_num in decimal at least A wide, right-aligned, to the
-; line buffer at Y (Y moves past it); "%*u".
-fs_digits:
-        sta     fs_w
-        stz     fs_cnt
-:       jsr     fs_div10
-        ora     #'0'
-        pha
-        inc     fs_cnt
-        ldx     #4                      ; (fs_div10 clobbers X)
-        lda     #0
-@nz:    ora     fs_num,x
-        dex
-        bpl     @nz
-        tax                             ; Z: fs_num is 0
-        bne     :-
-:       lda     fs_cnt
-        cmp     fs_w
-        bcs     :+
-        lda     #' '
-        sta     (STRNG1),y
-        iny
-        dec     fs_w
-        bra     :-
-:       pla
-        sta     (STRNG1),y
-        iny
-        dec     fs_cnt
-        bne     :-
+        sbc     fs_lims+3,y
         rts
 
 ; fs_shr — fs_num = fs_num >> X (1 or more places), rounded: plus the
-; last bit shifted out. FILES's sizes and ON TIMER's milliseconds
+; last bit shifted out: ON TIMER's milliseconds
 ; (events.s). X changed; Y kept.
 fs_shr:
 :       lsr     fs_num+4
@@ -2544,33 +2342,11 @@ fs_shr:
         bra     :-
 @rts:   rts
 
-; fs_div10 — fs_num = fs_num / 10, A = the remainder. X = 0; Y kept.
-fs_div10:
-        lda     #0
-        ldx     #40
-@bit:   jsr     o5_num_shl              ; C = the bit out (A kept)
-        rol     a
-        cmp     #10
-        bcc     :+
-        sbc     #10
-        inc     fs_num
-:       dex
-        bne     @bit
-        rts
-
-; o5_num_shl — fs_num = fs_num * 2; C = the bit shifted out. A, X, Y
-; kept (fs_div10 reads C and A after it).
-o5_num_shl:
-        asl     fs_num
-        rol     fs_num+1
-        rol     fs_num+2
-        rol     fs_num+3
-        rol     fs_num+4
-        rts
-
-fs_dirpre:      .byte   " <DIR> "
+fs_dirpre:      .byte   " <DIR> ", 0
 fs_lims:        .dword  1000000         ; past 999999: K
-                .dword  1000 * 1024     ; size / 1024 >= 1000: M
+                .dword  1023949         ; size / 1024 >= 999.95: 1000.0K
+                .dword  1000 * 1024     ; M
+                .dword  1048523572      ; size / 2^20 >= 999.95: 1000.0M
                 .dword  1000 * 1024 * 1024 ; G
 fs_units:       .byte   "KMG"
 fs_shift:       .byte   10, 20, 30      ; div = 2^shift
@@ -2595,12 +2371,11 @@ fs_setup:
         jsr     fs_take
 :       ldx     #0
         jsr     fs_borrow
-; fs_copy — the fs_len bytes at fs_ptr (a 64 KB address: the spec) to
+; fs_copy — the fs_len bytes at INDEX (a 64 KB address: the spec) to
 ; frame A, then a 0. fs_dlen = its directory part's length (up to its
-; last "/", "\" or ":"); DEST = the pattern after it, or fs_all when
+; last "/", "\" or ":"); fs_pat = the pattern after it, or fs_all when
 ; there is none.
 fs_copy:
-        jsr     fs_idx
         jsr     fs_path
         ldy     #0
         sty     fs_dlen
@@ -2625,8 +2400,8 @@ fs_copy:
         bne     :+
         lda     #>fs_all                ; no pattern: every name
         ldx     #<fs_all
-:       stx     DEST
-        sta     DEST+1
+:       stx     fs_pat
+        sta     fs_pat+1
         rts
 fs_all: .byte   "*", 0
 
@@ -2652,9 +2427,8 @@ fs_pushdir:
 ; fs_opendir — open the directory part (none: the current directory).
 fs_opendir:
         jsr     fs_pushdir
-        lda     #RIA_OP_OPENDIR
-        jsr     fs_op
-        bcs     fs_rd_err
+        ldx     #RIA_OP_OPENDIR
+        jsr     os_do
         sta     dir_fd
         rts
 
@@ -2666,46 +2440,31 @@ fs_opendir:
 fs_readdir:
         jsr     ISCNTC
         lda     dir_fd
-        sta     RIA_A
-        lda     #RIA_OP_READDIR
-        jsr     fs_op
-        bcc     fs_rd_got
+        ldx     #RIA_OP_READDIR
+        jsr     o6_callx                ; (extra.s)
+        bpl     fs_rd_got
         lda     RIA_ERRNO
         cmp     #1                      ; ENOENT
         beq     fs_readdir
         cmp     #3                      ; EACCES
         beq     fs_readdir
-fs_rd_err:                              ; (fs_opendir's too)
         jmp     os_error
 fs_rd_got:
-        ldx     #0                      ; fsize, to fs_num (fs_entry)
+        ldx     #<-4                    ; fsize, to fs_num (fs_entry)
 :       lda     RIA_XSTACK
-        sta     fs_num,x
+        sta     z:fs_num+4,x            ; (zero page: it wraps)
         inx
-        cpx     #4
         bne     :-
-        ldx     #8                      ; fdate, ftime, crdate, crtime
-:       lda     RIA_XSTACK
-        dex
-        bne     :-
-        lda     RIA_XSTACK
+        ldx     #8                      ; fdate, ftime, crdate, crtime,
+        jsr     fs_skip                 ; then fattrib
         sta     fs_attr
-        ldx     #13                     ; altname
-:       lda     RIA_XSTACK
-        dex
-        bne     :-
+        ldx     #12                     ; altname
+        jsr     fs_skip
         lda     #1                      ; the name, to frame B
         jsr     fs_page
-        ldy     #0
-:       lda     RIA_XSTACK
-        sta     (INDEX),y
-        beq     :+
-        iny
-        bne     :-
-:       sty     fs_nlen
-        ria_zxstack
-        tya
-        sec                             ; (SEC keeps Z: TYA's)
+        jsr     fs_name
+        sty     fs_nlen
+        sec                             ; (SEC keeps Z: fs_name's)
         beq     @rts                    ; an empty name: the end
         lda     fs_attr
         and     #FA_HIDSYS
@@ -2714,15 +2473,28 @@ fs_rd_got:
         bcs     fs_readdir
 @rts:   rts
 
+; fs_name — the XSTACK's text to INDEX, up to its 0 (copied too; past
+; the data the XSTACK reads 0), and the rest dropped: A = Y = its
+; length, Z from it.
+fs_name:
+        ldy     #0
+:       lda     RIA_XSTACK
+        sta     (INDEX),y
+        beq     :+
+        iny
+        bne     :-
+:       ria_zxstack
+        tya
+        rts
+
 ; fs_match — C=0 when the name at INDEX (0 at its end) matches the
-; pattern at DEST: "*" any run, "?" any one character, letters in
+; pattern at fs_pat: "*" any run, "?" any one character, letters in
 ; either case, "." like any other; at the end of the name, the pattern
 ; may still have "*"s.
 fs_match:
         ldy     #0                      ; Y: the pattern, X: the name
         ldx     #0
-        lda     #$FF
-        sta     fs_star                 ; no "*" seen
+        stz     fs_star                 ; no "*" seen
 @loop:  phy
         txa
         tay
@@ -2732,12 +2504,12 @@ fs_match:
         beq     @end
         jsr     dialect_upper
         sta     fs_ch
-        lda     (DEST),y
+        lda     (fs_pat),y
         cmp     #'*'
         bne     :+
-        sty     fs_star                 ; try it matching nothing first
+        iny                             ; try it matching nothing first
+        sty     fs_star                 ; (the place after it: not 0)
         stx     fs_starn
-        iny
         bra     @loop
 :       cmp     #'?'
         beq     @one
@@ -2748,13 +2520,11 @@ fs_match:
         inx
         bra     @loop
 @back:  ldy     fs_star                 ; the last "*" takes one more
-        cpy     #$FF
         beq     @no
-        iny
         inc     fs_starn
         ldx     fs_starn
         bra     @loop
-@end:   lda     (DEST),y                ; the name is done
+@end:   lda     (fs_pat),y              ; the name is done
         cmp     #'*'
         bne     :+
         iny

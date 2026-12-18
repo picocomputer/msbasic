@@ -493,10 +493,51 @@ cat_mismatch:
 o3_caterr:
         jmp     ERROR
 
+; str_own — the string variable whose descriptor is at the 64 KB address
+; Y (page), A (low): when its text lies in the program (below TXTEND: a
+; constant, or READ's DATA) it gets its own copy in string space, whose
+; header names the descriptor (gc.s). A FIELD string's text is in a
+; record buffer, past TXTEND, and stays; so does an empty string. CHAIN,
+; LSET and RSET, MID$=. A, X, Y, INDEX and FAC changed; DEST kept.
+str_own:
+        sta     FAC_LAST-1
+        sty     FAC_LAST
+        sta     INDEX
+        tya
+        jsr     pg_vr
+        sta     INDEX+1
+        ldy     #2
+        lda     (INDEX),y
+        cmp     TXTEND+1
+        bcc     @copy
+        bne     @rts
+        dey
+        lda     (INDEX),y
+        cmp     TXTEND
+        bcs     @rts
+@copy:  lda     (INDEX)         ; its length
+        beq     @rts
+        jsr     o3_strcpy       ; FAC: the copy; DSCPTR: the variable's
+        lda     DSCPTR          ; (kept for the header)
+        pha
+        lda     DSCPTR+1
+        pha
+        jsr     pg_vw           ; (written)
+        sta     DSCPTR+1
+        ldy     #2
+:       lda     FAC,y
+        sta     (DSCPTR),y
+        dey
+        bne     :-
+        ply
+        pla
+        jmp     bp_set
+@rts:   rts
+
 ; o3_strcpy — a copy of the string whose descriptor is at FAC_LAST-1 and
 ; whose length is A, in new string space; its descriptor in FAC (STRINI),
-; DSCPTR = STRNG1 = the old descriptor's address. MID$=, FN results and
-; PUTSTR (misc1.s).
+; DSCPTR = STRNG1 = the old descriptor's address. str_own, FN results
+; and PUTSTR (misc1.s).
 o3_strcpy:
         jsr     STRINI
         lda     DSCPTR
@@ -1365,40 +1406,10 @@ MIDSTMT:
         jsr     CHRGET
         jsr     CHKOPN
         jsr     PTRGET          ; X$'s descriptor: a 64 KB address
-        sta     FAC_LAST-1
-        sty     FAC_LAST
         jsr     CHKSTR          ; (A and Y kept)
         pha
         phy
-        tya                     ; its text in the program?
-        jsr     pg_vr
-        sta     INDEX+1
-        lda     FAC_LAST-1
-        sta     INDEX
-        ldy     #$02
-        lda     (INDEX),y
-        cmp     TXTEND+1
-        bcc     @copy
-        bne     @in
-        dey
-        lda     (INDEX),y
-        cmp     TXTEND
-        bcs     @in
-@copy:  lda     (INDEX)
-        beq     @in             ; a null string has no text
-        jsr     o3_strcpy       ; FAC: a copy; DSCPTR: X$
-        lda     DSCPTR+1        ; (written)
-        jsr     pg_vw
-        sta     DSCPTR+1
-        ldy     #$02
-:       lda     FAC,y
-        sta     (DSCPTR),y
-        dey
-        bne     :-
-        tsx                     ; the copy's header names X$ (gc.s)
-        lda     $0102,x
-        ldy     $0101,x
-        jsr     bp_set
+        jsr     str_own         ; its text in the program: a copy
 @in:    jsr     COMBYTE         ; I
         txa
         beq     @to_iqerr

@@ -461,7 +461,7 @@ COLD_START:
         bcs @argv_open_failed     ; same path as a typed LOAD failure
         sta lsav_fd
         ; As LOAD does, then RUN: RESTART → L2351 → INLIN reads the
-        ; program's lines from the file, and then gives a RUN.
+        ; program's lines from the file, and then runs it.
         lda #$80
         sta lsav_mode
         lda #$01
@@ -476,6 +476,14 @@ COLD_START:
         beq @argv_skip_load
         jsr init_done
         jmp os_error              ; the file named to run won't open
+
+; ria_open — open the name pushed on the XSTACK (in reverse order; its
+; trailing 0 short-stacks) with the O_* flags in A: A = the fd, C=1 when
+; it failed. The start-up's own (BASIC's are file.s f_open).
+ria_open:
+        sta RIA_A
+        lda #RIA_OP_OPEN
+        jmp fs_op                 ; (file.s) C = X's sign: rc<0
 
 ; sw_open — open basic.tmp, options A, as swap_fd.
 sw_open:

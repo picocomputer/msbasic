@@ -94,11 +94,10 @@ INLIN:
         stx in_nx
         cpx in_at
         bne @term
-        ; The file's end: LOAD and MERGE go back to Ok, or RUN follows
-        ; (auto_run), as if typed; CHAIN runs the program (chain.s).
-        lda lsav_fd
-        jsr ria_close
-        stz lsav_fd               ; before anything can fail
+        ; The file's end: LOAD and MERGE go back to Ok, or the program
+        ; runs (auto_run), as RUN runs it; CHAIN runs it (chain.s).
+        jsr lsav_abort            ; closed: lsav_fd 0 before anything
+                                  ; can fail
         jsr lsav_none             ; (a later error is not the file's)
         stz lsav_mode
         lda lsav_chain
@@ -108,15 +107,13 @@ INLIN:
         pla                       ; (the main loop called: L2351)
         pla
         jmp RESTART
-:       stz auto_run
-        stz in_at
-        ldx #3
-:       lda @run,x
-        sta INBUF,x
-        dex
-        bpl :-
-        bra @a0
-@run:   .byte "RUN", 0
+:       stz auto_run              ; RUN, as a typed RUN starts it:
+        ldx #$FF                  ; from no line
+        stx CURLIN
+        stx CURLIN+1
+        jsr STXTPT
+        jsr timer_run             ; (its CLEARC resets the stack)
+        jmp NEWSTT
 
 ; in_shift — what INBUF still holds, from in_nx up to in_len, moves down
 ; to its start. X = in_len = how many bytes that is; in_nx = 0. A and Y

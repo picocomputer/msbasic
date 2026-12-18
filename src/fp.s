@@ -890,15 +890,10 @@ MKD_FN:
         ldx     #<cv_num
         ldy     #>cv_num
         jsr     dstore
-        lda     #BYTES_DBL
-        jsr     STRSPA
         ldy     #BYTES_DBL-1
         jmp     mk_copy         ; file.s
 
 CVD_FN:
-        jsr     GETSTK
-        cpy     #BYTES_DBL
-        jcc     IQERR
         ldy     #BYTES_DBL-1
         jsr     cv_copy         ; file.s
         jmp     dload_fac

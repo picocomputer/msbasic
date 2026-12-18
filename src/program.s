@@ -169,11 +169,10 @@ PRINT_LINNUM:
         and     lsav_line+1
         inc     a
         beq     RESTART
-        lda     #QT_AFTER-msgs
-        jsr     msg_out
+        ldy     #QT_AFTER-msgs
         ldx     lsav_line
         lda     lsav_line+1
-        jsr     LINPRT
+        jsr     msg_num
 
 ; ----------------------------------------------------------------------------
 ; WARM RESTART ENTRY
@@ -250,11 +249,9 @@ crunch_line:
         jsr     msg_nl
         lda     lsav_fd
         beq     :+
-        lda     #QT_IN-msgs
-        jsr     msg_out
         ldx     LINNUM
         lda     LINNUM+1
-        jsr     LINPRT
+        jsr     in_num
 :       jsr     CRDO
         ply
 @rts:   rts
@@ -1842,7 +1839,7 @@ LIST:
         pha
         lda     LINNUM+1
         pha
-        jsr     FRMSTK                  ; A = length, INDEX = its bytes
+        jsr     fs_eval                 ; the name (file.s)
         jsr     lsav_open               ; (which frees it)
         pla
         sta     LINNUM+1
@@ -2568,7 +2565,8 @@ token_name:
 
 ; ----------------------------------------------------------------------------
 ; err_line — error X's words on a line of their own: a new line if the
-; column is not 0, then in dialect 4 "?", then err_words. X kept.
+; column is not 0, then in dialect 4 "?", then err_words. A, X and Y
+; changed.
 ; err_words — print the words of error X as the table has them (built
 ; per dialect by define_error, macros.s); dialect 4 then prints " ERROR",
 ; for every error. A number with no words (0, or one the table lacks: in
@@ -2590,11 +2588,10 @@ err_words:
 @entry:
         lda     (INDEX)
         beq     @unprintable            ; end of the table
-        cmp     #'A'
-        bcs     @words
-:       dey                             ; a gap: numbers with no words
-        dec     a
-        bne     :-
+        bpl     @words
+:       dey                             ; a gap: $7F + the numbers with
+        dec     a                       ; no words
+        bmi     :-
         jsr     o4_incidx
         bra     @entry
 @words: dey
@@ -2607,21 +2604,34 @@ err_words:
 @unprintable:
         ldx     #ERR_UNPRINT
         bra     @search
-@char:  ldy     #$FF                    ; the words but the last letter,
-:       iny                             ; then that one, bit 7 off
-        lda     (INDEX),y
+@char:  lda     (INDEX),y               ; (Y = 0) each byte to the one
+        and     #$7F                    ; with bit 7: a character, or a
+        cmp     #' '                    ; piece's number (macros.s)
+        bcs     @out
+        ldx     #$FF                    ; ERR_PIECES's piece A: past A-1
+@sk:    dec     a                       ; of them
+        beq     @pc
+:       inx
+        bit     ERR_PIECES,x
         bpl     :-
-        tya
-        jsr     str_ram
-        jsr     strprt_m
-        lda     (INDEX),y
-        and     #$7F
-.if DIALECT = 4
+        bra     @sk
+@pc:    inx                             ; its characters
+        lda     ERR_PIECES,x
+        bmi     @last
         jsr     OUTDO
+        bra     @pc
+@last:  and     #$7F
+@out:   jsr     OUTDO
+@nx:
+        lda     (INDEX),y
+        iny
+        asl     a
+        bcc     @char
+.if DIALECT = 4
         lda     #QT_ERROR-msgs
         jmp     msg_out
 .else
-        jmp     OUTDO
+        rts
 .endif
 
 ; o4_incidx — INDEX + 1. A, X, Y and C kept.

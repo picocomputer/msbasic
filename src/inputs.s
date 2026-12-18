@@ -55,30 +55,18 @@ INPUTS_FN:
         lda     f_mode,x
         cmp     #FM_RANDOM      ; (a record: from its buffer)
         beq     @more
-        phy                     ; DEST = the string, looked up before the
-        ldx     LASTPT          ; bytes are on the XSTACK
-        lda     1,x
+        ldx     LASTPT          ; DEST = the string, looked up before the
+        lda     1,x             ; bytes are on the XSTACK
         sta     DEST
         lda     2,x
-        jsr     pg_w
+        jsr     pg_w            ; (Y kept)
         sta     DEST+1
         tya                     ; how many it needs
         eor     #$FF
         sec
         adc     FAC
-        sta     RIA_XSTACK      ; (the high byte short-stacks to 0)
-        lda     #RIA_OP_READ_XSTACK
-        jsr     o5_fdop
-        jmi     os_error
-        tax
-        ply
-:       dex
-        cpx     #$FF
-        beq     @more
-        lda     RIA_XSTACK
-        sta     (DEST),y
-        iny
-        bra     :-
+        jsr     rd_mem          ; (console.s)
+        bra     @more
 @key:   jsr     wr_wait         ; Ctrl-C: a Break (A, X, Y kept if not)
         lda     tty_fd
         jsr     o6_read1        ; Z=1: a key

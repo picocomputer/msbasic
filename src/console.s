@@ -44,8 +44,7 @@ chrout_raw:
 wr_call:
         lda out_fd
         ldx #RIA_OP_WRITE_XSTACK
-        jsr o6_callx
-        jmi os_error              ; -1
+        jsr os_do                 ; (file.s) -1: its OS error
         tax
         bne :+
         jsr wr_wait
@@ -190,20 +189,44 @@ break_io:
         rts
 
 ; ------------------------------------------------------------
+; The raising reads; o6_read1 above does not raise (tty_flush, header.s,
+; runs on the Break and END path).
+; rd_mem — rd_file, then the bytes read go to (DEST),y on: Y moves past
+;   them. X = 0 after.
+; rd_file — read up to A bytes (1-255) of file f_cur.
 ; in_read — read from fd A as many bytes as INBUF has room for after
-;   in_len, onto the XSTACK. Out: X = how many, Z from it; none is the
-;   end of a file, or a typed line not finished. A failed read is its OS
-;   error. A changed, Y kept.
+;   in_len.
+; rd_fd — read up to X bytes (1-255) from fd A. rd_xs: the count is
+;   already on the XSTACK.
+; Out: the bytes on the XSTACK, X = how many, Z from it; none is the end
+;   of a file, or nothing waiting. A failed read is its OS error. A
+;   changed, Y kept (rd_mem: moved).
 ; ------------------------------------------------------------
+rd_mem:
+        jsr rd_file
+        beq rd_cpd
+; rd_cp1 — the X bytes (not 0) on the XSTACK to (DEST),y on (BLOAD).
+rd_cp1: lda RIA_XSTACK
+        sta (DEST),y
+        iny
+        dex
+        bne rd_cp1
+rd_cpd: rts
+rd_file:
+        sta RIA_XSTACK            ; (the high byte short-stacks to 0)
+        ldx f_cur
+        lda f_fd,x
+        bra rd_xs
 in_read:
         pha
-        lda in_len                ; 255 less in_len; the count's high
-        eor #$FF                  ; byte short-stacks to 0
-        sta RIA_XSTACK
+        lda in_len                ; 255 less in_len
+        eor #$FF
+        tax
         pla
-        ldx #RIA_OP_READ_XSTACK
-        jsr o6_callx
-        jmi os_error
+rd_fd:
+        stx RIA_XSTACK
+rd_xs:  ldx #RIA_OP_READ_XSTACK
+        jsr os_do                 ; (file.s)
         tax
         rts
 

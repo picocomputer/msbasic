@@ -970,10 +970,20 @@ fin_ovf:
 INPRT:
         jsr     ev_typed        ; (events.s)
         beq     inp_rts
-        lda     #QT_IN-msgs
-        jsr     msg_out
         lda     CURLIN+1
         ldx     CURLIN
+
+; in_num — " in" and the number A,X (as LINPRT). msg_num — message Y
+; (its offset from msgs), then the number A,X.
+in_num:
+        ldy     #QT_IN-msgs
+msg_num:
+        pha
+        phx
+        tya
+        jsr     msg_out
+        plx
+        pla
 
 ; ----------------------------------------------------------------------------
 ; PRINT A,X AS DECIMAL INTEGER: A the high byte, unsigned (numout.s

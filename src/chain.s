@@ -68,9 +68,9 @@ CHAIN:
         jsr     CHRGET
 :       stx     chn_mode
         stz     chn_all
-        stz     chn_del
-        jsr     lsav_ropen      ; the file, open (loadsave.s): from here
-        sta     lsav_fd         ; an error closes it (lsav_panic)
+        stz     chn_dl+1        ; no DELETE
+        jsr     lsav_ropen      ; the file, open, lsav_fd (loadsave.s):
+                                ; from here an error closes it
         stz     chn_line
         stz     chn_line+1
         jsr     CHRGOT
@@ -100,16 +100,12 @@ CHAIN:
 @to_SYNERR:
         jmp     SYNERR
 @past_SYNERR:
-@del:   jsr     CHRGET
-        jsr     dl_range        ; typed.s: LOWTR, HIGHTR; the end
-        dec     chn_del
-        ldx     #1
-:       lda     LOWTR,x
-        sta     chn_dl,x
-        lda     HIGHTR,x
-        sta     chn_dh,x
-        dex
-        bpl     :-
+@del:   lda     TXTPTR          ; DELETE's place, to read its range
+        sta     chn_dl          ; again before the lines go (a text
+        lda     TXTPG           ; page is never 0: INBUF's)
+        sta     chn_dl+1
+        jsr     CHRGET
+        jsr     dl_range        ; typed.s: checked now
 @parsed:
         ; Everything that can fail comes first: the COMMON statements
         ; read, each kept variable made and its program-text strings
@@ -152,15 +148,12 @@ CHAIN:
 :       stx     chn_low
         stx     chn_low+1
         jsr     CLEARC          ; (keeps them: lsav_chain)
-        bit     chn_del
-        bpl     @load
-        ldx     #1
-:       lda     chn_dl,x
-        sta     LOWTR,x
-        lda     chn_dh,x
-        sta     HIGHTR,x
-        dex
-        bpl     :-
+        ldy     chn_dl+1        ; DELETE: its range read again (the
+        beq     @load           ; text is as it was): LOWTR, HIGHTR
+        lda     chn_dl
+        jsr     txt_set
+        jsr     CHRGET
+        jsr     dl_range
         jsr     chn_lowtr
         jsr     dl_do           ; typed.s (its CLEARC keeps the files)
 @load:  lda     #$01            ; MERGE: as MERGE reads; else the
@@ -443,55 +436,17 @@ chn_liftent:
 @rts:   rts
 
 ; chn_lift1 — the string whose descriptor is at (DEST),Y (page ds_pg):
-; a copy in string space if it lies in the program's text, below TXTEND
-; (o3_strcpy, string.s, which looks pages up and keeps DEST's value:
-; DEST must be looked up again after). A FIELD string's text is in a
-; record buffer, past TXTEND: it stays. With bit 7 of chn_drp
-; (chn_dropent) the string dies instead (chn_kill).
+; its own copy if it lies in the program's text (string.s str_own: DEST
+; must be looked up again after). With bit 7 of chn_drp (chn_dropent)
+; the string dies instead (chn_kill).
 chn_lift1:
         bit     chn_drp
         bmi     chn_kill
-        lda     (DEST),y        ; its length: 0, nothing to copy
-        beq     @rts
-        iny
-        iny
-        lda     (DEST),y
-        cmp     TXTEND+1
-        bcc     @copy
-        bne     @rts
-        dey
-        lda     (DEST),y
-        cmp     TXTEND
-        bcs     @rts
-        iny
-@copy:  dey
-        dey
-        lda     (DEST),y        ; its length
-        pha
-        tya                     ; FAC_LAST-1: the descriptor's 64 KB
-        clc                     ; address (it never crosses a page)
+        tya                     ; the descriptor's 64 KB address (it
+        clc                     ; never crosses a page)
         adc     DEST
-        sta     FAC_LAST-1
-        lda     ds_pg
-        sta     FAC_LAST
-        pla
-        jsr     o3_strcpy       ; FAC: the copy; DSCPTR: the variable's
-        lda     DSCPTR          ; (kept for the header)
-        pha
-        lda     DSCPTR+1
-        pha
-        jsr     pg_vw           ; (written)
-        sta     DSCPTR+1
-        ldy     #1
-        lda     FAC+1
-        sta     (DSCPTR),y
-        iny
-        lda     FAC+2
-        sta     (DSCPTR),y
-        ply                     ; the copy's header names the variable
-        pla                     ; (gc.s)
-        jmp     bp_set
-@rts:   rts
+        ldy     ds_pg
+        jmp     str_own
 
 ; chn_kill — chn_lift1's other work: the string whose descriptor is at
 ; (DEST),Y dies (gc.s sp_free), its length made 0 first. DEST is looked

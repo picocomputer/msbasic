@@ -465,12 +465,9 @@ mem_down:
 ; From a program, the program ends (prog_stop) and the file is read.
 ; ------------------------------------------------------------
 MERGE:
-        jsr     lsav_ropen              ; loadsave.s
-        pha
+        jsr     lsav_ropen              ; loadsave.s: lsav_fd
         jsr     CHRGOT
-        jne     lsav_syn                ; closes the file
-        pla
-        sta     lsav_fd
+        jne     SYNERR                  ; (the error closes the file)
         lda     #$01
         sta     lsav_mode
         stz     auto_run
@@ -912,10 +909,8 @@ ren_undef:
         lda     ren_val+1
         ldx     ren_val
         jsr     LINPRTNS
-        lda     #QT_IN-msgs
-        jsr     msg_out
         lda     ren_lnum+1
         ldx     ren_lnum
-        jmp     LINPRT
+        jmp     in_num
 
 ; ren_msg is in message.s.

@@ -326,7 +326,9 @@ for_first:      .res    1       ; bit 7 clear while NEXT runs as FOR's
 ; - RENUM (typed.s): ren_cur 0-1, ren_val 2-3, ren_new 4-5.
 ; - PRINT USING (using.s): pu_cnt 0, pu_flags 1, pu_e 2, pu_c 3,
 ;   pu_end 4, pu_w 5.
-; - FILES and KILL (file.s): fs_c 0, fs_dlen 1.
+; - FILES and KILL (file.s): fs_c 0, fs_dlen 1. FILES's entries then
+;   print through pu_number: pu_flags, pu_e and pu_c, over fs_dlen,
+;   which FILES no longer reads.
 ; - LSET, RSET and FIELD (file.s): lset_len 0.
 ; - INPUT # and LINE INPUT # (file.s): f_cnt 0.
 ; - INPUT, LINE INPUT and RANDOMIZE's question (file.s inlin_nl):
@@ -423,8 +425,8 @@ in_len          = INBUF1
 ; is there, and no line is there while it is in use. The ones here
 ; (in_u) are such statements' own; each is set in its statement before
 ; it is read, so they need no start value. They do not overlap each
-; other (OPEN uses fs_desc to fs_ptr and match_word's mw_want; FIELD
-; mw_want and fld_used; GET and PUT f_rnd, rnd_put and rnd_eof).
+; other (OPEN uses fs_desc and fs_len and match_word's mw_want; FIELD
+; mw_want and fld_used; GET and PUT f_rnd and rnd_put).
 ; Anything that runs between statements (an error, Break)
 ; leaves them dead.
 ; ----------------------------------------------------------------------------
@@ -455,44 +457,40 @@ fld_used        = f_rnd+1           ; FIELD: bytes given out so far
 lset_flag       = fld_used+1        ; bit 7: LSET, else RSET
 lset_pad        = lset_flag+1       ; spaces to add
 rnd_put         = lset_pad+1        ; bit 7: PUT, else GET
-rnd_eof         = rnd_put+1         ; GET: bit 7 when EOF is to be true
 ; FOR's look for its NEXT (flow1.s, dialect 5) and WHILE's for its WEND
 ; (both dialects)
-for_val         = rnd_eof+1         ; the start value, BYTES_FP
+for_val         = rnd_put+1         ; the start value, BYTES_FP
 for_end         = for_val+BYTES_FP  ; the FOR statement's end, 2
 for_lin         = for_end+2         ; the line the look is in, 2
 for_depth       = for_lin+2         ; the FORs it has open
 for_typ         = for_depth+1       ; bit 7: FOR's or NEXT's variable is
                                     ; an integer (flow1.s for_lim, eval.s)
-; FILES, KILL, NAME, CHDIR, MKDIR, RMDIR and OPEN's name (file.s).
+; FILES, KILL, NAME, CHDIR, MKDIR, RMDIR and OPEN's name (file.s); SAVE's,
+; LIST's, LOAD's, MERGE's, CHAIN's, BLOAD's and BSAVE's till the file is
+; open (file.s f_open), before any line is read into INBUF.
 fs_desc         = for_typ+1         ; a name's string descriptor, 2
-fs_len          = fs_desc+2         ; a name: its length and text (2)
-fs_ptr          = fs_len+1
-fs_len2         = fs_ptr+2          ; NAME's new name's length
+fs_len          = fs_desc+2         ; a name: its length
+fs_len2         = fs_len+1          ; NAME's new name's length
 fs_nlen         = fs_len2+1         ; the entry's name length
 fs_attr         = fs_nlen+1         ; the entry's attributes
 fs_found        = fs_attr+1         ; not 0: an entry matched
 fs_spec         = fs_found+1        ; bit 7: there is a spec
-fs_tmp          = fs_spec+1         ; 5
-fs_unit         = fs_tmp+5          ; 0 K, 1 M, 2 G
-fs_tenth        = fs_unit+1
-fs_olen         = fs_tenth+1        ; the current directory's length
+fs_tmp          = fs_spec+1         ; 2
+fs_olen         = fs_tmp+2          ; the current directory's length
 fs_ylen         = fs_olen+1         ; the named drive's folder's
 fs_w            = fs_ylen+1
 fs_ok           = fs_w+1
 fs_nm           = fs_ok+1          ; a name's most characters
-fs_cnt          = fs_nm+1
-fs_star         = fs_cnt+1          ; fs_match's
+fs_star         = fs_nm+1           ; fs_match's
 fs_starn        = fs_star+1
 fs_ch           = fs_starn+1
 ; CHAIN (chain.s), until it starts reading the file.
 chn_mode        = fs_ch+1           ; 1 CHAIN, $81 CHAIN MERGE
 chn_all         = chn_mode+1        ; bit 7: ALL
-chn_del         = chn_all+1         ; bit 7: DELETE
-chn_ph          = chn_del+1         ; bit 7: the scan's second pass
-chn_dl          = chn_ph+1          ; DELETE's LOWTR and HIGHTR, 2 each
-chn_dh          = chn_dl+2
-chn_ae          = chn_dh+2          ; an array's end, 2 (64 KB)
+chn_ph          = chn_all+1         ; bit 7: the scan's second pass
+chn_dl          = chn_ph+1          ; DELETE's text place (TXTPTR, TXTPG);
+                                    ; page 0: no DELETE
+chn_ae          = chn_dl+2          ; an array's end, 2 (64 KB)
 chn_t           = chn_ae+2
 ; ERASE (var.s) and CHAIN's COMMON: the arrays laid out again (region.s
 ; ary_pack): an array's place, the next one's, the one dropped (ERASE),
@@ -674,8 +672,8 @@ input_fin_sp:   .res 1  ; INPUT's SP while FIN parses a reply, so OVERFLOW
                         ; can unwind to ?REDO FROM START; 0 = not armed
 auto_run:       .res 1  ; cold-boot auto-load + RUN state machine
                         ;   0   = idle (normal LOAD)
-                        ;   1   = a RUN follows at the file's end
-                        ;          (INLIN)
+                        ;   not 0 = a RUN follows at the file's end
+                        ;          (INLIN): 1, or ,R's 'R' (with RUN, | 1)
 ERRNUM:         .res 1  ; ERR
 ERRLIN:         .res 2  ; ERL; $FFFF for a direct statement
 more_rows_left: .res 1  ; LIST pager: rows left on the page (print.s row_dn)
@@ -713,7 +711,8 @@ val_byte:       .res 1  ; the byte VAL zeroed (val_end)
 OLDLIN:         .res 2  ; CONT's line and text
 OLDTEXT:        .res 2
 wr_end:         .res 1  ; wr_to's (print.s): where to stop
-f_save:         .res 4  ; file.s: a file position kept
+tm_n:           .res 4  ; ON TIMER's n in ms, low byte first (events.s):
+                        ; read only once tm_set is not 0
 rnd_cnt:        .res 1  ; GET/PUT: bytes moved so far (file.s)
 .segment "BUFFERS"
 buf_clr:
@@ -739,9 +738,9 @@ vs_left:        .res 2  ; frames left till the event, 0 while idle: the
                         ; tick counts it down (tick.s). Low byte first
 .endif
 ev_end:
-tm_n:           .res 4  ; n in ms; the ms left till the event, less 1
-tm_left:        .res 4  ; (negative: due); the ms clock's low 16 bits
-tm_base:        .res 2  ; when last read. Low byte first (events.s)
+tm_left:        .res 4  ; the ms left till the event, less 1 (negative:
+tm_base:        .res 2  ; due); the ms clock's low 16 bits when last
+                        ; read. Low byte first (events.s)
 auto_on:        .res 1  ; AUTO: not 0 while it is on (typed.s)
 def_seg:        .res 1  ; DEF SEG: bit 7 set XRAM, 0 the 6502's memory
                         ; (misc2.s, poke.s)
