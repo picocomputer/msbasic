@@ -1663,10 +1663,8 @@ L251F:
 L2520:
         rts
 fl_pg:  stx     LOWTR+1                 ; a new page: SCN at its frame
-        stx     SCNPG
         txa
-        MAPR                            ; (X = the page still)
-        sta     SCN+1
+        jsr     scn_at                  ; (Y kept; X = the page still)
         bra     fl_same
 fl_far: jsr     lowtr_hdr               ; a header that crosses a page
         beq     L251F

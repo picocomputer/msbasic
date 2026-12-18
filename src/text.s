@@ -38,14 +38,9 @@
 ; 0): on to the next page. A changed; X and Y kept.
 chr_page:
         phy
-        inc     TXTPG
         ldy     TXTPG
-        lda     PG2FR,y         ; (txt_pg's lookup, by Y)
-        bne     :+
-        jsr     txt_miss
-:       sta     PGUSED,y
-        sta     TXTPTR+1
-        sta     PIN0
+        iny
+        jsr     txt_pg
         ply
         rts
 
@@ -54,13 +49,11 @@ chr_page:
 ; and Y kept.
 txt_prev:
         pha
-        phx
-        dec     TXTPG
-        lda     TXTPG
-        jsr     pg_r
-        sta     TXTPTR+1
-        sta     PIN0
-        plx
+        phy
+        ldy     TXTPG
+        dey
+        jsr     txt_pg
+        ply
         pla
         rts
 
@@ -102,7 +95,7 @@ txt_pg:
         sta     TXTPTR+1
         sta     PIN0
         rts
-; txt_miss — pg_miss for page Y (txt_pg, chr_page). A = the frame; X and
+; txt_miss — pg_miss for page Y (txt_pg). A = the frame; X and
 ; Y kept.
 txt_miss:
         phx
@@ -191,18 +184,17 @@ scn_iny:
 scn_nextw:
         pha
         phx
-        inc     SCNPG
         lda     SCNPG
-        jsr     pg_w
-        bra     scn_nset
+        inc     a
+        jsr     scn_atw
+        bra     scn_pop
 scn_next:
         pha
         phx
-        inc     SCNPG
         lda     SCNPG
-        MAPR
-scn_nset:
-        sta     SCN+1
+        inc     a
+        jsr     scn_at
+scn_pop:
         plx
         pla
         rts

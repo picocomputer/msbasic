@@ -818,10 +818,9 @@ nam_copy:
         tay
         rts
 
-; fn_cmp: the parameter's name in the DEF line (NAMPFX at +1, its
-; bucket at +2, its letters from +3) is read through SCN, the name at
-; VARNAM through @rd's operand, set here (Y is the scan's). NAMPFX and
-; the bucket are compared too: the same letters always give the same.
+; fn_cmp: the parameter's name in the DEF line (its letters from +3) is
+; read through SCN, the name at VARNAM through @rd's operand, set here
+; (Y is the scan's).
 fn_cmp:
         lda     VARNAM
         sta     @rd+1
@@ -830,7 +829,9 @@ fn_cmp:
         lda     LOWTR+1
         jsr     scn_at
         ldy     LOWTR
-        ldx     #1
+        SCN_INY
+        SCN_INY
+        ldx     #3
 @c:     SCN_INY
 @rd:    lda     $FFFF,x         ; (VARNAM, set above)
         cmp     (SCN),y
