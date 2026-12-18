@@ -2074,7 +2074,8 @@ kill_next:
 ; directory's absolute path, then the entries that match, one to a
 ; line: " <DIR> name" for a directory, else the size as PRINT USING
 ; "######" has it or, past 999999 bytes, "###.#" in K, M or G and the
-; letter (1024-based; 999.95 up to the next unit is "1000.0"), then a
+; letter (1024-based; a size that would round to 1000.0 of a unit is
+; shown in the next, as 1.0), then a
 ; space and the name. A name
 ; longer than the terminal's width less 7 is cut to fit and its last 3
 ; characters become "...". The output pages at --More--, as LIST's
@@ -2259,23 +2260,17 @@ fs_entry:
 :       jsr     fs_cmpsize
         bcc     :+
         inx
-        cpx     #5
+        cpx     #3
         bne     :-
 :       lda     #6                      ; "######"
         ldy     #0
         dex
         bmi     @put                    ; up to 999999: bytes
-        txa
-        lsr     a                       ; the unit; C=1: 999.95 of it or
-        tax                             ; more, which rounds to 1000.0
-        lda     #3                      ; "###.#", or "####.#" for it
-        adc     #0
-        pha
         lda     FAC                     ; / 2^10, 2^20 or 2^30
         sec
         sbc     fs_shift,x
         sta     FAC
-        pla
+        lda     #3                      ; "###.#"
         ldy     #2
 @put:   sta     pu_e                    ; the field (using.s), as
         sty     pu_c                    ; PRINT USING sets it
@@ -2344,10 +2339,8 @@ fs_shr:
 
 fs_dirpre:      .byte   " <DIR> ", 0
 fs_lims:        .dword  1000000         ; past 999999: K
-                .dword  1023949         ; size / 1024 >= 999.95: 1000.0K
-                .dword  1000 * 1024     ; M
-                .dword  1048523572      ; size / 2^20 >= 999.95: 1000.0M
-                .dword  1000 * 1024 * 1024 ; G
+                .dword  1023949         ; size / 1024 rounds to 1000.0: M
+                .dword  1048523572      ; size / 2^20 rounds to 1000.0: G
 fs_units:       .byte   "KMG"
 fs_shift:       .byte   10, 20, 30      ; div = 2^shift
 
