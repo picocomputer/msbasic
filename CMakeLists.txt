@@ -44,8 +44,10 @@ else()
 endif()
 # BASIC_GRAPHICS builds the G dialects, 4G and 5G: the graphics build,
 # with the VSYNC interrupt and the devices in XRAM (src/tick.s), and the
-# screen and its drawing sets (src/gfx.s, src/gset.s). Its ROM
-# has the same labels, 4 and 5, so a program's dialect line loads it.
+# screen and each mode's drawing code (src/gfx.s, src/gset.s). Its ROM
+# has the same labels, 4 and 5, so a program's dialect line loads it,
+# and for each dialect the drawing code of modes 1 to 12 as the assets
+# dialect-<label>a to dialect-<label>l, which SCREEN reads.
 # Such a build runs the cases in tests/cases and tests/g.
 option(BASIC_GRAPHICS "Build the G dialects (graphics)" OFF)
 if(BASIC_GRAPHICS)
@@ -78,8 +80,14 @@ function(basic_rom target)
         )
         add_dependencies(${lib} basic_version)
         set(image ${out}/dialect-${label}.bin)
+        set(modes)
+        if(BASIC_GRAPHICS)
+            foreach(letter a b c d e f g h i j k l)
+                list(APPEND modes ${image}.${letter})
+            endforeach()
+        endif()
         add_custom_command(
-            OUTPUT ${image}
+            OUTPUT ${image} ${modes}
             COMMAND ${CMAKE_COMMAND} -E make_directory ${out}
             COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tools/link_dialect.py
@@ -97,6 +105,16 @@ function(basic_rom target)
         )
         rp6502_asset(${target} dialect-${label} ${image})
     endforeach()
+    # Each G dialect's drawing code, a mode at a time (src/gfx.s SCREEN),
+    # after the dialects, which the RIA finds first.
+    if(BASIC_GRAPHICS)
+        foreach(label 5 4)
+            foreach(letter a b c d e f g h i j k l)
+                rp6502_asset(${target} dialect-${label}${letter}
+                    ${out}/dialect-${label}.bin.${letter})
+            endforeach()
+        endforeach()
+    endif()
     rp6502_asset(${target} help src/help.txt)
     rp6502_byproduct(${target} RAM(0x0200) ${target}.0200)
     rp6502_byproduct(${target} RAM(0xFC80) ${target}.FC80)

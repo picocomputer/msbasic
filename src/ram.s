@@ -779,8 +779,8 @@ in_semi_nl:     .res 1  ; 1 while INPUT; or LINE INPUT; reads its reply:
 irq_flags:      .res 1
 kb_prime:       .res 1
 ; The screen's (gfx.s). g_mode: 0 on the console, else the mode, 1 to
-; 6: the drawing set of depth g_depth (0, 1, 2 for 1, 2, 4 bits) is in
-; its frames from GS_BASE, the rest in its variables (defines.s).
+; 12, whose drawing code is in its frames from GS_BASE; the rest is in
+; its variables (defines.s).
 ; g_hide: not 0 while the prompt shows the console in place of the
 ; graphics (CONT shows them again). g_flip: not 0 while a page to show
 ; waits for the tick, which writes g_fv, its XRAM address, into the
@@ -791,18 +791,10 @@ g_flip:         .res 1
 .endif
 buf_clr_end:
 .if GRAPHICS
-g_depth:        .res 1
-; SCREEN's arguments as read: mode, console, bits (the depth once
-; checked), apage, vpage; $FF for one left out.
-sc_v:           .res 5
+; SCREEN's arguments as read: mode, console, apage, vpage; $FF for one
+; left out.
+sc_v:           .res 4
 g_fv:           .res 2
-; The macro reader's (gfx.s mc_go): the string read, its place (64 KB)
-; and the bytes left; the number read, and bit 7 of mc_got set when one
-; was given.
-mc_ptr:         .res 2
-mc_len:         .res 1
-mc_val:         .res 2
-mc_got:         .res 1
 .endif
 .if GRAPHICS
 ; The tick's own: the key map as it last

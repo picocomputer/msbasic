@@ -54,16 +54,9 @@ scr_color:
 
 CLS:
 .if GRAPHICS
-        lda     g_mode          ; CLS [0 to 2] in a graphics mode: the
-        beq     scr_cls         ; set's (gset.s gs_cls); on the console
-        ldx     #$FF            ; as ever
-        jsr     CHRGOT
-        beq     :+
-        jsr     GETBYT
-        cpx     #3
-        jcs     scr_fc
-:       txa
-        jmp     GS_CLS
+        ldx     #GW_CLS         ; CLS [0 to 2] in a graphics mode: the
+        lda     g_mode          ; mode's (gset.s gs_clsst); on the console
+        jne     g_jw            ; as ever
 scr_cls:
 .endif
         ldx     #t_clr

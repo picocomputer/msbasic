@@ -102,40 +102,33 @@ IRQ_VSYNC           := 1 << EV_VSYNC
 IRQ_KEY             := 1 << EV_KEY
 
 ; The picture, BASIC's palette and the bitmap's configuration (vga.rst,
-; Mode 3), and the drawing sets as INIT leaves them (gfx.s). XR_PAL holds
-; 16 colours, two bytes each, low byte first.
+; Mode 3). XR_PAL holds 16 colours, two bytes each, low byte first. The
+; picture is 38,400 bytes, whatever the mode: as many pages as fit
+; (gset.s NPG). $9700 up is free.
 XR_PIC              := $0000
 XR_PIC_END          := $9600
 XR_PAL              := $96AC
 XR_CFG              := $96CC
-XR_SETS             := $9700
 
-; The drawing set (gset.s) runs at GS_BASE, the first of the page cache's
-; frames (ram.s FRAMES): its variables first (GV, then the set's own,
-; GS_OWN bytes: gset.s), at the same place in every set, then its code,
-; from GS_JT, with a jump table first: the same entry points for every
-; depth. The variables are not in the set's image (msbasic.s GSV1): only
-; good while a set is in (g_mode not 0), and SCREEN with a mode starts
-; them again (gset.s gs_init).
+; A mode's drawing code (gset.s) runs at GS_BASE, the first of the page
+; cache's frames (ram.s FRAMES): its variables first (GV, then the mode's
+; own, GS_OWN bytes: gset.s), at the same place in every mode, then its
+; code, from GS_JT, with a jump table first: the same entry points for
+; every mode. The variables are not in the code's file (msbasic.s GVA):
+; only good while a mode is on (g_mode not 0), and SCREEN with a mode
+; starts them again (gset.s gs_init).
 ; The variables. Coordinates are 16 bits, signed, low byte first;
 ; floats are packed singles. A point "relative" is in the view's own
 ; coordinates (VIEW without SCREEN starts them at its corner); absolute
 ; is the screen's.
 .struct GV
 mode    .byte           ; IN THIS ORDER, as SCREEN's arguments (ram.s
-con     .byte           ; sc_v): 1 to 6, the canvas; the console, 0 to
-dep     .byte           ; 2; the depth, 0 to 2 for 1, 2, 4 bits; the
-apage   .byte           ; page drawn on, and the page shown
+con     .byte           ; sc_v): the mode, 1 to 12; the console, 0 to
+apage   .byte           ; 2; the page drawn on, and the page shown
 vpage   .byte
-npg     .byte           ; the pages there are
-max     .byte           ; the highest palette slot
 fg      .byte           ; the drawing colour and the background
 bg      .byte
 c       .byte           ; the colour of the statement running
-bpr     .byte           ; bytes a row
-wid     .word           ; the picture's width and height
-hgt     .word
-psz     .word           ; a page's bytes
 abase   .word           ; the drawn page's XRAM address
 cx1     .word           ; the view, absolute: the clip
 cy1     .word
@@ -147,7 +140,7 @@ mw      .word           ; the view's width and height less 1 (the full
 mh      .word           ; screen's for VIEW SCREEN): WINDOW maps onto it
 gx      .word           ; the last point, relative
 gy      .word
-tx      .word           ; the point read, relative (GS_MAP)
+tx      .word           ; the point read, relative (gset.s gs_map)
 ty      .word
 ax      .word           ; a point, absolute, to plot or read
 ay      .word
@@ -175,52 +168,45 @@ bord    .byte
 nw      .res 16         ; WINDOW's corners as read
 .endstruct
 GS_BASE             := $0A00
-GS_OWN              := 42
+GS_OWN              := 36
 GS_VARS             := .sizeof(GV) + GS_OWN
 GS_JT               := GS_BASE + GS_VARS
+; The jump table: four JMPs for the resident code's calls, then the
+; statements' entries, a word each, which the resident stubs jump through
+; with X their offset from GS_WT (gfx.s g_go: JMP (GS_WT,X)). Each
+; statement reads its own arguments, from the dispatch's TXTPTR.
 GS_INIT             := GS_JT+0        ; a new mode, sc_v's (ram.s)
 GS_SHOW             := GS_JT+3        ; sc_v's mode, console and pages
                                         ; shown (C=1: a new mode)
-GS_PAL              := GS_JT+6        ; the palette's defaults
-GS_PCOPY            := GS_JT+9        ; page X over page Y, checked
-GS_MAP              := GS_JT+12       ; gv_step, gv_iv, gv_iy to the
-                                        ; point read (gv_tx, gv_ty; gv_tl)
-GS_COMMIT           := GS_JT+15       ; the point read becomes the last
-GS_PSET             := GS_JT+18       ; the last point plotted in gv_c
-GS_POINT            := GS_JT+21       ; FAC = the colour at the point
-                                        ; read, -1 off the view
-GS_VIEW             := GS_JT+24       ; gv_arg, gv_x1 to gv_y2, gv_fill,
-                                        ; gv_bord
-GS_WINDOW           := GS_JT+27       ; gv_arg, gv_nw
-GS_PMAP             := GS_JT+30       ; FAC, function A: FAC
-GS_LAST             := GS_JT+33       ; POINT(A): FAC
-GS_COLOR            := GS_JT+36       ; COLOR's (screen.s): colour X,
+GS_REDO             := GS_JT+6        ; the mode shown again (CONT)
+GS_COLOR            := GS_JT+9        ; COLOR's (screen.s): colour X,
                                         ; A 0 the drawing colour, 1 the
                                         ; background, $FF both defaults
-GS_REDO             := GS_JT+39       ; the mode shown again (CONT)
-GS_PSLOT            := GS_JT+42       ; PALETTE X, LINNUM
-GS_LINE             := GS_JT+45       ; LINE's graphics form, CIRCLE and
-GS_CIRCLE           := GS_JT+48       ; PAINT: each reads its own
-GS_PAINT            := GS_JT+51       ; arguments; so do DRAW and
-GS_DRAW             := GS_JT+54       ; graphics GET and PUT (rnd_put
-GS_GETPUT           := GS_JT+57       ; bit 7 PUT)
-GS_CLS              := GS_JT+60       ; CLS A (0 to 2, $FF none)
-GS_JT_END           := GS_JT+63
+GS_WT               := GS_JT+12
+GW_PALETTE          := 0
+GW_PCOPY            := 2
+GW_PSET             := 4
+GW_PRESET           := 6
+GW_POINT            := 8              ; POINT( and PMAP(: FAC
+GW_PMAP             := 10
+GW_VIEW             := 12
+GW_WINDOW           := 14
+GW_LINE             := 16             ; LINE's graphics form
+GW_CIRCLE           := 18
+GW_PAINT            := 20
+GW_DRAW             := 22
+GW_GETPUT           := 24             ; graphics GET and PUT (rnd_put
+                                        ; bit 7 PUT)
+GW_CLS              := 26             ; CLS's arguments, in a mode
+GS_JT_END           := GS_WT+28
 GV_BASE             := GS_BASE
 gv_mode             := GV_BASE+GV::mode
 gv_con              := GV_BASE+GV::con
-gv_dep              := GV_BASE+GV::dep
 gv_apage            := GV_BASE+GV::apage
 gv_vpage            := GV_BASE+GV::vpage
-gv_npg              := GV_BASE+GV::npg
-gv_max              := GV_BASE+GV::max
 gv_fg               := GV_BASE+GV::fg
 gv_bg               := GV_BASE+GV::bg
 gv_c                := GV_BASE+GV::c
-gv_bpr              := GV_BASE+GV::bpr
-gv_wid              := GV_BASE+GV::wid
-gv_hgt              := GV_BASE+GV::hgt
-gv_psz              := GV_BASE+GV::psz
 gv_abase            := GV_BASE+GV::abase
 gv_cx1              := GV_BASE+GV::cx1
 gv_cy1              := GV_BASE+GV::cy1
@@ -257,7 +243,7 @@ gv_ry2              := GV_BASE+GV::ry2
 gv_fill             := GV_BASE+GV::fill
 gv_bord             := GV_BASE+GV::bord
 gv_nw               := GV_BASE+GV::nw
-.assert GV_BASE + .sizeof(GV) <= GS_BASE + $100, error, "the set's variables leave its first page"
+.assert GV_BASE + .sizeof(GV) <= GS_BASE + $100, error, "the mode's variables leave its first page"
 .endif
 
 ; out_fd while PRINT # or WRITE # writes into a random file's record

@@ -17,7 +17,10 @@ Ok
 Illegal function call in 10
 Ok
 Ok
-CLEAR KEEPS 160 
+CLEAR DROPS
+Illegal function call
 Ok
-EDIT KEEPS 160 
+Ok
+EDIT DROPS
+Illegal function call
 Ok

@@ -1,46 +1,13 @@
-.if GRAPHICS
-; The G builds' image starts with the drawing sets (dialect.cfg), so a
-; JMP to INIT comes first.
-.segment "INIT0"
-        jmp COLD_START
-.endif
 .segment "INIT"
 
 .import __CHRGET_LOAD__, __CHRGET_SIZE__
 
 COLD_START:
-        ; The loader jumps here, the first byte of the image (in a G
-        ; build, through INIT0's JMP), whenever
+        ; The loader jumps here, the first byte of the image, whenever
         ; this dialect starts, with A = why (SYS_MODE_*, system.inc),
         ; X = the program file's fd for SYS_MODE_LOAD and SYS_MODE_RUN,
         ; and Y = the terminal's cursor row, CSRLIN's: 0 from the boot
         ; ROM, the last dialect's from a switch.
-.if GRAPHICS
-        ; The drawing sets, first, from the image into XRAM, where
-        ; SCREEN finds them (gfx.s g_take): their pages may lie below
-        ; FRAMES, where the line buffers and the page tables go, and
-        ; from FRAMES up to INIT they are the clock's frames while INIT
-        ; runs. Whole pages: what follows the last set goes too, and is
-        ; never read. A, X and Y kept.
-        pha
-        phx
-        phy
-        lda #<XR_SETS
-        ldy #>XR_SETS
-        jsr xr_at
-        ldx #(GS1_SIZE + GS2_SIZE + GS4_SIZE + 255) / 256
-@gpg:   ldy #0
-@gb:    lda __GSET1_LOAD__,y
-        sta RIA_RW0
-        iny
-        bne @gb
-        inc @gb+2
-        dex
-        bne @gpg
-        ply
-        plx
-        pla
-.endif
         sty tty_row
         ; First, a reset ends BASIC (header.s reset_exit): the OS
         ; mounts SAVE:, and so the working memory, only when a program
@@ -73,11 +40,7 @@ COLD_START:
         lda #FR_FIRST
         sta pg_lo
         sta pg_hand
-.if GRAPHICS
-        lda #>COLD_START          ; (the sets' pages below it are free)
-.else
         lda #>__IMAGE_START__
-.endif
         jsr pg_limit
 
         ; The zero-page variables that were 0 in the loaded image start

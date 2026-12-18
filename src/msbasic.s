@@ -71,43 +71,190 @@
 .endif
 .include "init.s"
 .if GRAPHICS
-; The drawing sets (gset.s): one source, assembled for each depth into a
-; segment of its own, which travels in INIT's pages (dialect.cfg) and runs
-; at GS_BASE. INIT puts them in XRAM one after the other, from XR_SETS.
-.import __GSET1_LOAD__
-.segment "GSV1"                ; its variables, not in the image
+; Each mode's drawing code (gset.s): one source, assembled for each mode,
+; 1 to 12, into a segment of its own, which the link writes to a file of
+; its own (dialect.cfg) after its load address (GHA up), for the ROM's
+; asset dialect-<label><letter>, and which runs at GS_JT after its
+; variables (GVA up), which are in no file. GS_RUN_<letter>: what it runs
+; in from GS_BASE, its variables before it and after it (gset.s GB).
+.segment "GVA"
         .res    GS_VARS
-.segment "GSET1"
-.scope gs1
-BPP = 1
+.segment "GSA"
+.scope gsa
+MODE = 1
 .include "gset.s"
 .endscope
-.segment "GSV2"                ; its variables, not in the image
+.segment "GHA"
+        .word   gsa::gs_start
+GS_RUN_A = GS_VARS + gsa::gs_end - gsa::gs_start + .sizeof(gsa::GB)
+.export GS_RUN_A
+.assert gsa::gs_start = GS_JT, lderror, "mode 1's code does not run at GS_JT"
+.segment "GVB"
         .res    GS_VARS
-.segment "GSET2"
-.scope gs2
-BPP = 2
+.segment "GSB"
+.scope gsb
+MODE = 2
 .include "gset.s"
 .endscope
-.segment "GSV4"                ; its variables, not in the image
+.segment "GHB"
+        .word   gsb::gs_start
+GS_RUN_B = GS_VARS + gsb::gs_end - gsb::gs_start + .sizeof(gsb::GB)
+.export GS_RUN_B
+.assert gsb::gs_start = GS_JT, lderror, "mode 2's code does not run at GS_JT"
+.segment "GVC"
         .res    GS_VARS
-.segment "GSET4"
-.scope gs4
-BPP = 4
+.segment "GSC"
+.scope gsc
+MODE = 3
 .include "gset.s"
 .endscope
-GS1_SIZE = gs1::gs_end - gs1::gs_start
-GS2_SIZE = gs2::gs_end - gs2::gs_start
-GS4_SIZE = gs4::gs_end - gs4::gs_start
-; What each runs in: its code, then the variables past its end (gset.s
-; GB), which are not in its image.
-GS1_RUN = GS_VARS + GS1_SIZE + .sizeof(gs1::GB)
-GS2_RUN = GS_VARS + GS2_SIZE + .sizeof(gs2::GB)
-GS4_RUN = GS_VARS + GS4_SIZE + .sizeof(gs4::GB)
-XR_SET1 = XR_SETS
-XR_SET2 = XR_SET1 + GS1_SIZE
-XR_SET4 = XR_SET2 + GS2_SIZE
-.assert XR_SETS + (GS1_SIZE + GS2_SIZE + GS4_SIZE + 255) / 256 * 256 <= $10000, lderror, "the drawing sets (INIT writes whole pages) leave XRAM"
+.segment "GHC"
+        .word   gsc::gs_start
+GS_RUN_C = GS_VARS + gsc::gs_end - gsc::gs_start + .sizeof(gsc::GB)
+.export GS_RUN_C
+.assert gsc::gs_start = GS_JT, lderror, "mode 3's code does not run at GS_JT"
+.segment "GVD"
+        .res    GS_VARS
+.segment "GSD"
+.scope gsd
+MODE = 4
+.include "gset.s"
+.endscope
+.segment "GHD"
+        .word   gsd::gs_start
+GS_RUN_D = GS_VARS + gsd::gs_end - gsd::gs_start + .sizeof(gsd::GB)
+.export GS_RUN_D
+.assert gsd::gs_start = GS_JT, lderror, "mode 4's code does not run at GS_JT"
+.segment "GVE"
+        .res    GS_VARS
+.segment "GSE"
+.scope gse
+MODE = 5
+.include "gset.s"
+.endscope
+.segment "GHE"
+        .word   gse::gs_start
+GS_RUN_E = GS_VARS + gse::gs_end - gse::gs_start + .sizeof(gse::GB)
+.export GS_RUN_E
+.assert gse::gs_start = GS_JT, lderror, "mode 5's code does not run at GS_JT"
+.segment "GVF"
+        .res    GS_VARS
+.segment "GSF"
+.scope gsf
+MODE = 6
+.include "gset.s"
+.endscope
+.segment "GHF"
+        .word   gsf::gs_start
+GS_RUN_F = GS_VARS + gsf::gs_end - gsf::gs_start + .sizeof(gsf::GB)
+.export GS_RUN_F
+.assert gsf::gs_start = GS_JT, lderror, "mode 6's code does not run at GS_JT"
+.segment "GVG"
+        .res    GS_VARS
+.segment "GSG"
+.scope gsg
+MODE = 7
+.include "gset.s"
+.endscope
+.segment "GHG"
+        .word   gsg::gs_start
+GS_RUN_G = GS_VARS + gsg::gs_end - gsg::gs_start + .sizeof(gsg::GB)
+.export GS_RUN_G
+.assert gsg::gs_start = GS_JT, lderror, "mode 7's code does not run at GS_JT"
+.segment "GVH"
+        .res    GS_VARS
+.segment "GSH"
+.scope gsh
+MODE = 8
+.include "gset.s"
+.endscope
+.segment "GHH"
+        .word   gsh::gs_start
+GS_RUN_H = GS_VARS + gsh::gs_end - gsh::gs_start + .sizeof(gsh::GB)
+.export GS_RUN_H
+.assert gsh::gs_start = GS_JT, lderror, "mode 8's code does not run at GS_JT"
+.segment "GVI"
+        .res    GS_VARS
+.segment "GSI"
+.scope gsi
+MODE = 9
+.include "gset.s"
+.endscope
+.segment "GHI"
+        .word   gsi::gs_start
+GS_RUN_I = GS_VARS + gsi::gs_end - gsi::gs_start + .sizeof(gsi::GB)
+.export GS_RUN_I
+.assert gsi::gs_start = GS_JT, lderror, "mode 9's code does not run at GS_JT"
+.segment "GVJ"
+        .res    GS_VARS
+.segment "GSJ"
+.scope gsj
+MODE = 10
+.include "gset.s"
+.endscope
+.segment "GHJ"
+        .word   gsj::gs_start
+GS_RUN_J = GS_VARS + gsj::gs_end - gsj::gs_start + .sizeof(gsj::GB)
+.export GS_RUN_J
+.assert gsj::gs_start = GS_JT, lderror, "mode 10's code does not run at GS_JT"
+.segment "GVK"
+        .res    GS_VARS
+.segment "GSK"
+.scope gsk
+MODE = 11
+.include "gset.s"
+.endscope
+.segment "GHK"
+        .word   gsk::gs_start
+GS_RUN_K = GS_VARS + gsk::gs_end - gsk::gs_start + .sizeof(gsk::GB)
+.export GS_RUN_K
+.assert gsk::gs_start = GS_JT, lderror, "mode 11's code does not run at GS_JT"
+.segment "GVL"
+        .res    GS_VARS
+.segment "GSL"
+.scope gsl
+MODE = 12
+.include "gset.s"
+.endscope
+.segment "GHL"
+        .word   gsl::gs_start
+GS_RUN_L = GS_VARS + gsl::gs_end - gsl::gs_start + .sizeof(gsl::GB)
+.export GS_RUN_L
+.assert gsl::gs_start = GS_JT, lderror, "mode 12's code does not run at GS_JT"
 
-.assert gs1::gs_start = GS_JT .and gs2::gs_start = GS_JT .and gs4::gs_start = GS_JT, lderror, "a drawing set's code does not run at GS_JT"
+; SCREEN's table (gfx.s), resident: each mode's pages and flags (gset.s
+; MFLAGS, bits 0-2, 6, 7), and in bits 3-5 its frames past GS_FR0, the
+; fewest of any mode's.
+GS_FR_A = (GS_RUN_A + 255) / 256
+GS_FR_B = (GS_RUN_B + 255) / 256
+GS_FR_C = (GS_RUN_C + 255) / 256
+GS_FR_D = (GS_RUN_D + 255) / 256
+GS_FR_E = (GS_RUN_E + 255) / 256
+GS_FR_F = (GS_RUN_F + 255) / 256
+GS_FR_G = (GS_RUN_G + 255) / 256
+GS_FR_H = (GS_RUN_H + 255) / 256
+GS_FR_I = (GS_RUN_I + 255) / 256
+GS_FR_J = (GS_RUN_J + 255) / 256
+GS_FR_K = (GS_RUN_K + 255) / 256
+GS_FR_L = (GS_RUN_L + 255) / 256
+GS_FR0 = .min(.min(.min(GS_FR_A, GS_FR_B), .min(GS_FR_C, GS_FR_D)), .min(.min(.min(GS_FR_E, GS_FR_F), .min(GS_FR_G, GS_FR_H)), .min(.min(GS_FR_I, GS_FR_J), .min(GS_FR_K, GS_FR_L))))
+.macro g_mt sc, fr
+        .assert fr - GS_FR0 < 8, error, "g_mtab: a mode's frames past GS_FR0 in 3 bits"
+        .assert sc::MFLAGS & $38 = 0, error, "g_mtab: bits 3-5 are the frames'"
+        .byte   sc::MFLAGS | ((fr - GS_FR0) << 3)
+.endmacro
+.segment "HEADER"
+g_mtab:
+        g_mt    gsa, GS_FR_A
+        g_mt    gsb, GS_FR_B
+        g_mt    gsc, GS_FR_C
+        g_mt    gsd, GS_FR_D
+        g_mt    gse, GS_FR_E
+        g_mt    gsf, GS_FR_F
+        g_mt    gsg, GS_FR_G
+        g_mt    gsh, GS_FR_H
+        g_mt    gsi, GS_FR_I
+        g_mt    gsj, GS_FR_J
+        g_mt    gsk, GS_FR_K
+        g_mt    gsl, GS_FR_L
 .endif

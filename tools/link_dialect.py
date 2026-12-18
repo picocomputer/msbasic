@@ -10,6 +10,10 @@ BUFFERS segment, the image's last, which holds no data and is not in the
 file. The output starts with the 2-byte load address that the header
 segment holds, then the image.
 
+A G build's link also writes each graphics mode's drawing code to a file
+of its own, OUT.a to OUT.l (src/dialect.cfg); in other builds those files
+are empty, and are removed.
+
   link_dialect.py --ld65 LD65 --cfg CFG --out OUT
                   [--map MAP] [--dbg DBG] OBJECT...
 """
@@ -86,11 +90,10 @@ def main():
     if found["__BUFFERS_LOAD__"] + found["__BUFFERS_SIZE__"] != top:
         raise SystemExit(f"{args.out}: the image does not end at ${top:04X}")
     frames = need(found, "FRAMES", args.out)
-    # INIT starts the image, or in a G build follows the drawing sets,
-    # which INIT puts in XRAM first (src/init.s): they may lie below the
-    # frames, where KBUF and the paging tables go, but not over INBUF
-    # ($0200-$02FF), which a dialect switch hands on to the dialect it
-    # loads (src/ram.s in_len, src/init.s), and INIT may not.
+    # INIT starts the image. It may not lie below the frames, where KBUF
+    # and the paging tables go, nor over INBUF ($0200-$02FF), which a
+    # dialect switch hands on to the dialect it loads (src/ram.s in_len,
+    # src/init.s).
     init = need(found, "COLD_START", args.out)
     if init < frames or start < 0x0300:
         raise SystemExit(f"{args.out}: the image (${start:04X}, INIT "
@@ -108,6 +111,20 @@ def main():
           f"{size} bytes ({len(image) - 2} in the file); "
           f"frames {count(init)} while INIT runs, "
           f"{count(header)} after{cap}")
+    # The modes' drawing code (G builds): each file's code, and what it
+    # runs in from the first frame, its variables before and after it
+    # (src/msbasic.s GS_RUN_<letter>), in whole frames.
+    for letter in "abcdefghijkl":
+        path = f"{args.out}.{letter}"
+        if not os.path.exists(path):
+            continue
+        if os.path.getsize(path) == 0:
+            os.remove(path)
+            continue
+        run = found.get(f"GS_RUN_{letter.upper()}")
+        note = f", {run} bytes run: {(run + 255) // 256} frames" if run else ""
+        print(f"  mode {ord(letter) - ord('a') + 1} ({os.path.basename(path)}): "
+              f"{os.path.getsize(path) - 2} bytes of code{note}")
 
 if __name__ == "__main__":
     main()

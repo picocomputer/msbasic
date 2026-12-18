@@ -1,0 +1,28 @@
+SAME MODE 0 -1 -1 
+Break in 40
+Ok
+STOPPED 2 
+Ok
+CONT 2 
+Subscript out of range in 60
+Ok
+ERROR 2 
+Ok
+AFTER ERROR 2 
+Ok
+ENDED 2 
+Ok
+Illegal function call
+Ok
+Ok
+AFTER ERROR
+Illegal function call in 70
+Ok
+Ok
+Ok
+Illegal function call
+Ok
+-1 
+Ok
+-1 
+Ok

@@ -1702,10 +1702,9 @@ SCRTCH:
                                         ; 4.0 manual, TRON)
         stz     auto_on                 ; and AUTO (GW-BASIC's SCRTCH)
 .if GRAPHICS
-        lda     lsav_chain              ; G builds: back to the console
-        bne     :+                      ; (gfx.s), but CHAIN keeps the
-        jsr     g_off                   ; screen
-:
+        jsr     g_drop                  ; G builds: back to the console
+                                        ; (gfx.s), but CHAIN keeps the
+                                        ; screen
 .endif
         jsr     prog_empty
 ; ----------------------------------------------------------------------------
@@ -1718,6 +1717,11 @@ SETPTRS:
 ; keeps it round its moves), and so are LINNUM, EOLPNTR and TXTEND:
 ; NUMBERED_LINE and DELETE move the lines after it.
 setptrs_edit:
+.if GRAPHICS
+        jsr     g_drop                  ; G builds: back to the console,
+                                        ; as no CONT follows an edit
+                                        ; (gfx.s); CHAIN MERGE keeps it
+.endif
         lda     #1
         sta     clr_keep
         bra     SETPTRS
@@ -1728,7 +1732,16 @@ setptrs_edit:
 ; changed when it is ported.
 ; ----------------------------------------------------------------------------
 CLEAR:
+.if GRAPHICS
+        bne     :+              ; (an argument: as below)
+        jsr     ev_typed        ; typed: no CONT after it, so G builds go
+        bne     CLEARC          ; back to the console (gfx.s)
+        jsr     g_drop
+        bra     CLEARC
+:
+.else
         beq     CLEARC
+.endif
         jmp     SYNERR          ; any argument: there is nothing to set it
                                 ; to (no string space size, memory top or
                                 ; stack size here), so it is a Syntax error
@@ -1850,6 +1863,9 @@ prog_stop:
         jsr     ev_typed                ; (events.s)
         beq     :+
         stz     OLDTEXT+1
+.if GRAPHICS
+        jsr     g_drop                  ; and the screen goes (gfx.s)
+.endif
         jsr     tty_flush               ; a program's keys go
 :       ply                             ; this call's return
         pla

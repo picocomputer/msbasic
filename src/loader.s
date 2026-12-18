@@ -6,8 +6,9 @@
 ; A dialect asset, ROM:dialect-<label>, is a 2-byte load address, low
 ; byte first, then the image. A real load reads the address into the
 ; reset vector, the image to that address, and starts it as a reset
-; would: a whole new ROM. The assets are the build's own, so nothing in
-; them is checked.
+; would: a whole new ROM. An asset load reads a G dialect's drawing code
+; for a mode the same way, and returns. The assets are the build's own,
+; so nothing in them is checked.
 ;
 ; It uses no RAM outside its own and the stack, and no zero page.
 
@@ -20,13 +21,17 @@ LOADER_FILE = $FC80
 
 ; ------------------------------------------------------------
 ; load: open ROM:dialect-<label>, the label on the XSTACK; A = the mode,
-; X = the fd, Y = the cursor's row. A trial (SYS_MODE_TRIAL) closes it again and returns, C=0
-; when it opened, C=1 when not. A real load does not return.
+; X = the fd, Y = the cursor's row. A trial (SYS_MODE_TRIAL) closes it
+; again and returns, C=0 when it opened, C=1 when not. An asset load
+; (SYS_MODE_ASSET) reads it as a real load does, but leaves the reset
+; vector alone, and returns, C=0 when it was read, C=1 when it did not
+; open (RIA_ERRNO says why); Y is kept. A real load does not return.
 ; ------------------------------------------------------------
 load:
         .assert * = SYS_LOADER, error, "the loader must start at SYS_LOADER"
-        cmp     #SYS_MODE_TRIAL         ; C=1: a trial (the open keeps C)
-        pha                             ; the mode
+        sta     mode
+        cmp     #SYS_MODE_TRIAL         ; C=1: a trial or an asset (the
+        pha                             ; open keeps C); the mode
         phx                             ; the fd
         ldx     #prefix_end-prefix-1    ; "ROM:dialect-" over the label
 :       lda     prefix,x
@@ -36,15 +41,18 @@ load:
         lda     #O_RDONLY
         ldx     #RIA_OP_OPEN
         jsr     callx
-        bmi     @no                     ; N: RIA_SPIN's (its LDX): failed
+        bmi     ld_no                   ; N: RIA_SPIN's (its LDX): failed
         sta     fd
         bcc     real
-        jsr     close_a                 ; a trial: it opens
+        bit     mode                    ; an asset: read it
+        bmi     real
+tclose: jsr     close_a                 ; a trial: it opens
         clc
-@back:  plx
+ld_back:
+        plx
         pla
         rts
-@no:    bcs     @back                   ; a trial: it doesn't
+ld_no:  bcs     ld_back                 ; a trial or an asset: it doesn't
                                         ; on into fatal: a real load
 ; A real load that can't open or read the asset: part of the image may
 ; be in memory already, so nothing can run. Prints "?" and exits with
@@ -65,10 +73,12 @@ real:   phy                             ; the cursor's row
         bmi     fatal                   ; N: RIA_SPIN's (its LDX)
         lda     RIA_XSTACK
         sta     @store+1
+        ldx     RIA_XSTACK
+        stx     @store+2
+        bit     mode                    ; an asset: the reset vector stays
+        bmi     @chunk
         sta     $FFFC
-        lda     RIA_XSTACK
-        sta     @store+2
-        sta     $FFFD
+        stx     $FFFD
 @chunk: lda     #$FF                    ; up to 255 bytes (the count's
         jsr     read                    ; high byte short-stacks to 0)
         bmi     fatal                   ; N: RIA_SPIN's (its LDX)
@@ -82,9 +92,11 @@ real:   phy                             ; the cursor's row
 :       dey
         bne     @byte
         bra     @chunk
-@eof:   lda     fd
+@eof:   ply                             ; the cursor's row
+        lda     fd
+        bit     mode                    ; an asset: closed, and back
+        bmi     tclose
         jsr     close_a
-        ply                             ; the cursor's row
         plx                             ; the fd
         pla                             ; the mode
         jmp     ($FFFC)                 ; the new image, as a reset starts it
@@ -106,6 +118,7 @@ prefix: .byte   "ROM:dialect-"
 prefix_end:
 
 fd:     .byte   0
+mode:   .byte   0                       ; the mode: bit 7 an asset load
 
         .assert * = SYS_LOAD, error, "the loader must end where SYS_LOAD starts: move SYS_LOADER (system.inc)"
         jmp     load                    ; SYS_LOAD
