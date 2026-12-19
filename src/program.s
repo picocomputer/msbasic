@@ -1749,6 +1749,7 @@ CLEARC:
         lda     lsav_chain              ; CHAIN reads its file: its
         bne     @kept                   ; variables, strings and DEF table
                                         ; stay (chain.s), as do the files
+        jsr     snd_drop                ; no sound (sound.s)
         jsr     sp_clear                ; no strings, no variables (var.s:
         jsr     var_clear               ; the regions after the program's
                                         ; text), so closing a random file

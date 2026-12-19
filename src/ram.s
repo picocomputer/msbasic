@@ -737,6 +737,12 @@ tm_n:           .res 4  ; ON TIMER's n in ms, low byte first (events.s):
                         ; read only once tm_set is not 0
 rnd_cnt:        .res 1  ; GET/PUT: bytes moved so far (file.s)
 .segment "BUFFERS"
+; The variables' bucket heads (var.s): each chain's first entry, a 64 KB
+; address; vh_hi 0: an empty chain. var_clear empties them. In one page
+; (the assert at buf_end).
+vh_lo:          .res VAR_HEADS
+vh_hi:          .res VAR_HEADS
+vh_end:
 buf_clr:
 bnc_w:          .res 1  ; ln_ram's line: bit 7 to be written, bit 0 a copy
 bnc_fr:         .res 1  ; the frame ln_ram borrowed for a copy; 0: none
@@ -754,6 +760,8 @@ ev_state:       .res EV_N ; each event's EV_ON, EV_STOP, EV_REQ
 ev_lo:          .res EV_N ; its subroutine's address less 1 (a TXTPTR),
 ev_hi:          .res EV_N ; high byte 0: none
 tm_set:         .res 1  ; ON TIMER: not 0 once one has been given
+pl_n:           .res 2  ; ON PLAY's n, 0 before one is given; just under
+                        ; vs_n (tick.s ON_PLAY). Low byte first
 vs_n:           .res 2  ; ON VSYNC's n, 0 before one is given; and the
 vs_left:        .res 2  ; frames left till the event, 0 while idle: the
                         ; tick counts it down (tick.s). Low byte first
@@ -770,9 +778,9 @@ tty_wrap:       .res 1  ; $FF when a row filled to the width has the
 in_semi_nl:     .res 1  ; 1 while INPUT; or LINE INPUT; reads its reply:
                         ; Enter leaves the cursor on the line (con_read)
 ; The tick's (tick.s). irq_flags: what it saw for BASIC (IRQ_SIGINT,
-; IRQ_VSYNC, IRQ_KEY, defines.s); it only sets bits, and BASIC clears
-; one only once it has seen it set. kb_prime: not 0 while the next tick
-; only copies the key map (KEY ON).
+; IRQ_SNDC, IRQ_PLAY, IRQ_VSYNC, IRQ_KEY, defines.s); it only sets
+; bits, and BASIC clears one only once it has seen it set. kb_prime: not
+; 0 while the next tick only copies the key map (KEY ON).
 irq_flags:      .res 1
 kb_prime:       .res 1
 ; The screen's (gfx.s). g_mode: 0 on the console, else the mode, 1 to
@@ -784,6 +792,9 @@ kb_prime:       .res 1
 ; bitmap's configuration between frames (SCREEN, gset.s gs_show).
 g_mode:         .res 1
 g_hide:         .res 1
+; The sound's (sound.s): snd_on 1 while its code and instruments are
+; read, and the tick calls it; else 0.
+snd_on:         .res 1
 g_flip:         .res 1
 ; The text window (VIEW PRINT, gfx.s), from 1: its left column, top
 ; line, right column and bottom line, in this order. vp_on: 0 none;
@@ -831,15 +842,14 @@ NAMBUF:         .res 3+NAMLEN+1
 .else
 bnc_at:         .res 2  ; (dialect 4's NAMBUF is in LOWBSS)
 .endif
-; The variables' bucket heads (var.s): each chain's first entry, a 64 KB
-; address; vh_hi 0: an empty chain. var_clear empties them. Last in the
-; image, so both are in the page that ends at SYS_LOADER, and var_find's
-; reads by index cost no extra cycle.
-vh_lo:          .res VAR_HEADS
-vh_hi:          .res VAR_HEADS
+buf_end:
+; vh_lo and vh_hi (above, before buf_clr) lie buf_end - vh_end bytes
+; below the image's end, SYS_LOADER, so both are in one page, and
+; var_find's reads by index cost no extra cycle. They were last, in the
+; page that ends at SYS_LOADER, until the loader grew below $FE40.
 .import __BUFFERS_LOAD__, __BUFFERS_SIZE__
-.assert __BUFFERS_LOAD__ + __BUFFERS_SIZE__ = vh_hi + VAR_HEADS, lderror, "vh_lo and vh_hi are not last in BUFFERS"
-.assert <SYS_LOADER >= 2 * VAR_HEADS, error, "vh_lo and vh_hi cross a page"
+.assert __BUFFERS_LOAD__ + __BUFFERS_SIZE__ = buf_end, lderror, "buf_end is not the end of BUFFERS"
+.assert >(SYS_LOADER - (buf_end - vh_end) - 1) = >(SYS_LOADER - (buf_end - vh_end) - 2 * VAR_HEADS), error, "vh_lo and vh_hi cross a page: move them in BUFFERS (ram.s)"
 
 ; tools/link_dialect.py reads these: the image must end at SYS_LOADER
 ; (system.inc) and start no lower than FRAMES; it reports the pager's

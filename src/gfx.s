@@ -472,26 +472,16 @@ sc_fill:
         and     #7
         clc
         adc     #FR_FIRST + GS_FR0
-        sta     @lim+1
+        pha                     ; (the first frame left to the cache)
         adc     #8
         bcs     @om
         cmp     pg_hi
         bcc     :+
         beq     :+
 @om:    jmp     MEMERR
-:       ldx     #FR_FIRST
-@fr:    ldy     FR2PG,x         ; the frame's page, if it has one
-        cpy     #2
-        bcc     @nx
-        phx
-        phy
-        txa
-        plx
-        jsr     pg_drop         ; (paging.s: page X leaves frame A)
-        plx
-@nx:    inx
-@lim:   cpx     #$FF            ; (the first frame left to the cache)
-        bne     @fr
+:       pla
+        ldx     #FR_FIRST
+        jsr     fr_empty
         stx     pg_lo
         stx     pg_hand
         ldy     TXTPG           ; CHRGET's page, back in a frame

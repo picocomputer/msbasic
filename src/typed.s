@@ -641,9 +641,9 @@ ren_lc_line:
 ; (cn_skip). A 0 that does not mean line 0 is passed over: the 0 of ON
 ; ERROR GOTO 0 or GO TO 0 (trapping off, GW-BASIC's own exception), of
 ; RESUME 0 (the failed statement again; GW-BASIC's RENUM misses it) and
-; of ON TIMER(n) GOSUB 0 (no subroutine; and ON VSYNC's and ON
-; KEY's). ren_p1 to ren_p3 keep the bytes before, spaces left out, the
-; nearest first.
+; of ON TIMER(n) GOSUB 0 (no subroutine; and ON VSYNC's, ON KEY's
+; and ON PLAY's). ren_p1 to ren_p3 keep the bytes before, spaces left
+; out, the nearest first.
 ren_next_lc:
 @byte:  iny
         lda     (HIGHTR),y
@@ -658,6 +658,8 @@ ren_next_lc:
         cmp     #TOKEN_TIMER            ; ON TIMER: its GOSUB 0 is none
         beq     @on
         cmp     #TOKEN_VSYNC            ; ON VSYNC too (tick.s)
+        beq     @on
+        cmp     #TOKEN_PLAY             ; and ON PLAY
         bne     @fn
 @on:    ldx     ren_p1
         cpx     #TOKEN_ON

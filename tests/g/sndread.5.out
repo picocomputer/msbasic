@@ -1,0 +1,68 @@
+Ok
+Ok
+Ok
+Ok
+Ok
+GO
+Break in 20
+Ok
+CTRL-C 32  0  0 
+Ok
+Ok
+Ok
+Ok
+Ok
+Ok
+Ok
+READ 1  0 -1  0 
+Ok
+DATA KEPT 0 
+Ok
+OPL B0 0 01 20 BD C0
+Ok
+COPIES DIFFER 0 
+Ok
+0 018FF2F4000106F2F70008
+127 0000F3F0000000F6C9020E
+Ok
+B 1044F877021100F3060008
+S 0000FA1700
+M 0000F60600
+C D0009F0203
+H 1200FB4702
+Ok
+Ok
+BACK 1 -1 C0
+Ok
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+STILL 1 -1 
+Ok
+Ok
+RUN 0 -1 
+CLEAR IN A PROGRAM 0 -1 
+Ok
+Ok
+CLEAR 0 -1 
+Ok
+Ok
+EDIT 0 -1 
+Ok
+Ok
+Ok
+NEW 0 -1 
+Ok
+Ok
+Ok
+LOAD 0 -1 
+Ok
+Ok
+P
+Ok
+CHAIN 1 -1 
+Ok

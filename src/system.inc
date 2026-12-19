@@ -14,7 +14,7 @@
 ; SYS_LOAD.
 
 SYS_LOAD        = $FEFD
-SYS_LOADER      = $FE4A
+SYS_LOADER      = $FE34
 
 ; Calling SYS_LOAD: push the dialect's label, such as "4", onto the
 ; XSTACK, its last character first; A = the mode (SYS_MODE_*), X = the
@@ -30,8 +30,13 @@ SYS_LOADER      = $FE4A
 ; first 2 bytes, but leaves the reset vector alone and returns: C=0 when
 ; it was read, C=1 when it did not open, with RIA_ERRNO saying why. Y is
 ; kept. A dialect's SCREEN reads a mode's drawing code so (src/gfx.s),
-; from ROM:dialect-<label><letter>. These two are the only calls that
-; return.
+; from ROM:dialect-<label><letter>.
+;
+; SYS_MODE_XRAM is an asset load into XRAM: the first 2 bytes are an XRAM
+; address, and the rest is read there in one READ_XRAM, with no copy
+; through RAM. It returns as SYS_MODE_ASSET does. The sound reads its
+; instruments so, from ROM:dialect-gm (src/gm.s). These three are the
+; only calls that return.
 ;
 ; Any other mode is a real load: the loader reads the asset's first 2
 ; bytes, the load address, into the reset vector ($FFFC), reads the image
@@ -48,3 +53,4 @@ SYS_MODE_LOAD   = 2                 ; continue LOAD from the fd in X
 SYS_MODE_RUN    = 3                 ; continue LOAD from the fd in X, then RUN
 SYS_MODE_TRIAL  = 4                 ; only try to open it
 SYS_MODE_ASSET  = $80               ; read it and return (bit 7: loader.s)
+SYS_MODE_XRAM   = $C0               ; the same into XRAM (bit 6: loader.s)

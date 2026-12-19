@@ -72,7 +72,7 @@ function(basic_rom target)
         add_dependencies(${lib} basic_version)
         set(image ${out}/dialect-${label}.bin)
         set(modes)
-        foreach(letter a b c d e f g h i j k l)
+        foreach(letter a b c d e f g h i j k l z)
             list(APPEND modes ${image}.${letter})
         endforeach()
         add_custom_command(
@@ -102,6 +102,23 @@ function(basic_rom target)
                 ${out}/dialect-${label}.bin.${letter})
         endforeach()
     endforeach()
+    # The sound: each dialect's sound code (src/snd.s), and the standard
+    # instruments, one asset for both (src/gm.s), which the loader reads
+    # straight into XRAM. Read by the first PLAY, SFX or INSTRUMENT.
+    foreach(label 5 4)
+        rp6502_asset(${target} dialect-${label}z ${out}/dialect-${label}.bin.z)
+    endforeach()
+    add_library(dialect-gm-obj OBJECT src/gm.s)
+    set(gm ${out}/dialect-gm.bin)
+    add_custom_command(
+        OUTPUT ${gm}
+        COMMAND ${CMAKE_LINKER} -C ${CMAKE_CURRENT_SOURCE_DIR}/src/gm.cfg
+            -o ${gm} $<TARGET_OBJECTS:dialect-gm-obj>
+        DEPENDS dialect-gm-obj $<TARGET_OBJECTS:dialect-gm-obj> src/gm.cfg
+        COMMAND_EXPAND_LISTS
+        VERBATIM
+    )
+    rp6502_asset(${target} dialect-gm ${gm})
     rp6502_asset(${target} help src/help.txt)
     rp6502_byproduct(${target} RAM(0x0200) ${target}.0200)
     rp6502_byproduct(${target} RAM(0xFC80) ${target}.FC80)

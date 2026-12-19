@@ -113,6 +113,12 @@
         keyword_rts "CIRCLE", CIRCLE
         keyword_rts "PAINT", PAINT
         keyword_rts "DRAW", DRAW
+        ; The sound's (basic-g.rst, Sound; sound.s). INSTRUMENT is a
+        ; statement, so the cruncher finds it before the function
+        ; INSTR. PLAY is a function (PLAY(n)), and its statements come
+        ; through MIDSTMT (events.s TIMER_STMT).
+        keyword_rts "SFX", SFX_STMT
+        keyword_rts "INSTRUMENT", INSTR_STMT
 .if PAGER_TEST
         keyword_rts "PGT", PGT                  ; the test build's (pgtest.s)
 .endif
@@ -172,6 +178,11 @@
         keyword_fn "ATN", ATN
         keyword_fn "CSNG", CSNG_FN, TOKEN_CSNG
         keyword_fn "MKS$", MKS_FN
+        ; PLAY(n), the music left (basic-g.rst, PLAY(n)): n a number, a
+        ; dummy, made a single as CSNG's; 0 while no sound is read. Its
+        ; statements, PLAY, PLAY ON / OFF / STOP, come through MIDSTMT
+        ; (events.s TIMER_STMT), ON PLAY through ON (tick.s).
+        keyword_fn "PLAY", PLAY_FN, TOKEN_PLAY ; (float.s)
         keyword_fn "SGN", SGN, TOKEN_SGN
         keyword_fn "FRE", FRE, TOKEN_FRE
         keyword_fn "POS", POS, TOKEN_POS

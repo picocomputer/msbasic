@@ -7,8 +7,9 @@
 ; byte first, then the image. A real load reads the address into the
 ; reset vector, the image to that address, and starts it as a reset
 ; would: a whole new ROM. An asset load reads a dialect's drawing code
-; for a mode the same way, and returns. The assets are the build's own,
-; so nothing in them is checked.
+; for a mode the same way, and returns; an XRAM load reads its data to
+; that address in XRAM, with no copy through RAM. The assets are the
+; build's own, so nothing in them is checked.
 ;
 ; It uses no RAM outside its own and the stack, and no zero page.
 
@@ -25,7 +26,9 @@ LOADER_FILE = $FC80
 ; again and returns, C=0 when it opened, C=1 when not. An asset load
 ; (SYS_MODE_ASSET) reads it as a real load does, but leaves the reset
 ; vector alone, and returns, C=0 when it was read, C=1 when it did not
-; open (RIA_ERRNO says why); Y is kept. A real load does not return.
+; open (RIA_ERRNO says why); Y is kept. An XRAM load (SYS_MODE_XRAM)
+; returns as an asset load does, its data read to XRAM. A real load does
+; not return.
 ; ------------------------------------------------------------
 load:
         .assert * = SYS_LOADER, error, "the loader must start at SYS_LOADER"
@@ -76,6 +79,7 @@ real:   phy                             ; the cursor's row
         ldx     RIA_XSTACK
         stx     @store+2
         bit     mode                    ; an asset: the reset vector stays
+        bvs     @xram                   ; (V: an asset into XRAM)
         bmi     @chunk
         sta     $FFFC
         stx     $FFFD
@@ -92,6 +96,17 @@ real:   phy                             ; the cursor's row
 :       dey
         bne     @byte
         bra     @chunk
+; Into XRAM: one READ_XRAM of the rest, up to $7FFF bytes (api.rst
+; READ_XRAM): the address, then the count, each high byte first; RIA_SPIN
+; returns once the transfer is done. Then closed, and back.
+@xram:  stx     RIA_XSTACK
+        sta     RIA_XSTACK
+        lda     #$7F
+        sta     RIA_XSTACK
+        lda     #$FF
+        ldx     #RIA_OP_READ_XRAM
+        jsr     readx
+        bmi     fatal                   ; N: RIA_SPIN's (its LDX)
 @eof:   ply                             ; the cursor's row
         lda     fd
         bit     mode                    ; an asset: closed, and back
@@ -101,11 +116,12 @@ real:   phy                             ; the cursor's row
         pla                             ; the mode
         jmp     ($FFFC)                 ; the new image, as a reset starts it
 
-; read: read from fd onto the XSTACK, A bytes. Returns as RIA_SPIN:
-; A = the bytes read, N from its LDX.
-read:   sta     RIA_XSTACK
+; read: read from fd onto the XSTACK, A bytes. readx: the same with the
+; operation in X, A the last byte to push. Each returns as RIA_SPIN: A =
+; the bytes read, N from its LDX.
+read:   ldx     #RIA_OP_READ_XSTACK
+readx:  sta     RIA_XSTACK
         lda     fd
-        ldx     #RIA_OP_READ_XSTACK
         .byte   $2C                     ; BIT abs: skips the LDX
 close_a:
         ldx     #RIA_OP_CLOSE
@@ -118,7 +134,8 @@ prefix: .byte   "ROM:dialect-"
 prefix_end:
 
 fd:     .byte   0
-mode:   .byte   0                       ; the mode: bit 7 an asset load
+mode:   .byte   0                       ; the mode: bit 7 an asset load,
+                                        ; bit 6 into XRAM
 
         .assert * = SYS_LOAD, error, "the loader must end where SYS_LOAD starts: move SYS_LOADER (system.inc)"
         jmp     load                    ; SYS_LOAD

@@ -324,6 +324,29 @@ pg_victim:
         clc
 @rts:   rts
 
+; fr_empty — the frames X up to A (not A itself; none when X = A) are
+; emptied for code to be read into them (gfx.s SCREEN, sound.s snd_need):
+; each page in one leaves it (pg_drop). An empty or lent frame (FR2PG 0
+; or 1) is left as it is. The caller takes them from the clock (pg_lo,
+; pg_hi), then brings CHRGET's page back (text.s txt_pg), which may have
+; been in one. Out: X = A. A and Y changed.
+fr_empty:
+        sta     @lim+1
+        bra     @lim
+@fr:    ldy     FR2PG,x         ; the frame's page, if it has one
+        cpy     #2
+        bcc     @nx
+        phx
+        phy
+        txa
+        plx
+        jsr     pg_drop         ; page X leaves frame A
+        plx
+@nx:    inx
+@lim:   cpx     #$FF            ; (set above)
+        bne     @fr
+        rts
+
 ; pg_drop — page X leaves frame A: written to its slot first when the
 ; slot is stale, but not an empty string page's junk (PG_JUNK, gc.s
 ; sp_junk). The frame is then empty. A and Y changed; X kept.

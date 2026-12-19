@@ -572,7 +572,6 @@ on_word:
         jsr     txt_pk
         cmp     #TOKEN_TIMER
         jeq     ON_TIMER
-        cmp     #TOKEN_VSYNC            ; ON VSYNC (tick.s)
-        bne     ON_EXPR
-        jmp     ON_VSYNC
+        jmp     ON_VSYNC                ; ON VSYNC, ON PLAY (tick.s), or
+                                        ; back to ON_EXPR
 

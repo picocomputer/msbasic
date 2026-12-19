@@ -26,7 +26,10 @@
 ; is here, not between statements, so it costs once a frame, not once a
 ; statement, and a key held down only while a long statement runs
 ; (INPUT, a sort) is still seen. ev_latch (between statements) makes
-; those bits the events' EV_REQ.
+; those bits the events' EV_REQ. While the sound is read (snd_on,
+; sound.s), it calls the sound code's SND_TICK (snd.s) each frame, with
+; portal 1 kept. A Ctrl-C is kept twice: for BASIC (IRQ_SIGINT), and for
+; the sound (IRQ_SNDC), which BASIC's check doesn't clear.
 ;
 ; Its cycles (65C02), counted: about 100 a frame with neither KEY nor a
 ; page to show; about 700 with KEY on and no key changed; about 780 at
@@ -39,7 +42,8 @@
 ; RIA manual says a handler must (ria.rst, XRAM Portals), so a program's
 ; own use of portal 1 is undisturbed. They, and A, X and Y, are kept on
 ; the stack: at most 9 bytes under SP with the CPU's own 3, wherever SP
-; is. No BASIC code reads below SP (checked over every TXS when this was
+; is, and 11 with the call of SND_TICK, which itself uses none yet. No
+; BASIC code reads below SP (checked over every TXS when this was
 ; written), and CHKMEM keeps SPACE_FOR_GOSUB (32) bytes free, so those
 ; bytes harm nothing.
 ;
@@ -63,6 +67,8 @@ irq:
         tay
         and     #IRQ_SIGINT
         tsb     irq_flags       ; a Ctrl-C, kept for sig_get
+        lsr     a               ; and for the sound (IRQ_SNDC)
+        tsb     irq_flags
         tya
         bpl     irq_out         ; no VSYNC: Ctrl-C alone
         lda     RIA_VSYNC       ; the frames since the last tick, by the
@@ -93,8 +99,9 @@ irq:
         sta     vs_left+1
         lda     #IRQ_VSYNC
         tsb     irq_flags
-@dev:   lda     g_flip          ; through portal 1: a page to show, or
-        bne     :+              ; KEY on (or stopped)
+@dev:   lda     g_flip          ; through portal 1: a page to show, the
+        ora     snd_on          ; sound read, or KEY on (or stopped)
+        bne     :+
         lda     ev_state+EV_KEY
         lsr     a
         bcc     irq_out
@@ -119,7 +126,7 @@ irq:
         stz     g_flip
 @keys:  lda     ev_state+EV_KEY
         lsr     a               ; C: KEY on (or stopped)
-        bcc     @back
+        bcc     @snd
         lda     #<XR_KEYBOARD
         sta     RIA_ADDR1
         ldx     #<-32           ; (to 0: kb_copy-$E0,x is byte X+32)
@@ -132,6 +139,9 @@ irq:
 @nx:    inx
         bne     @key
         stz     kb_prime        ; (KEY ON's copy is made)
+@snd:   lda     snd_on          ; the sound code's frame (snd.s)
+        beq     @back
+        jsr     SND_TICK
 @back:  pla                     ; portal 1 back
         sta     RIA_STEP1
         pla
@@ -171,10 +181,12 @@ sig_get:
 
 ; ev_latch — ev_hook's (events.s): what the tick saw becomes the event's
 ; EV_REQ, while the event is on and a program line runs, as tm_tick's
-; TIMER; in a typed line, or with the event off, it is forgotten.
-; A, X changed.
+; TIMER; in a typed line, or with the event off, it is forgotten. But
+; PLAY's is kept in a typed line too, and its GOSUB runs after CONT
+; (ev_hook holds every EV_REQ while a typed line runs). TIMER's bit is
+; never set. A, X changed.
 ev_latch:
-        ldx     #EV_N-1         ; KEY, then VSYNC
+        ldx     #EV_N-1         ; KEY, VSYNC, TIMER, then PLAY
         lda     #1 << (EV_N-1)  ; its bit in irq_flags
 @ev:    pha
         trb     irq_flags       ; Z=1: not seen
@@ -183,24 +195,30 @@ ev_latch:
         lsr     a               ; C: on
         bcc     @next
         jsr     ev_typed        ; (X kept)
-        beq     @next
-        lda     #EV_REQ
+        bne     @req
+        txa                     ; a typed line: only PLAY's (index 0)
+        bne     @next
+@req:   lda     #EV_REQ
         ora     ev_state,x
         sta     ev_state,x
 @next:  pla
         lsr     a
         dex
-        bne     @ev             ; (TIMER, index 0: tm_tick's)
+        bpl     @ev
         rts
+.assert EV_PLAY = 0, error, "ev_latch: PLAY is index 0"
 
 ; ev_start — event Y goes on (events.s, its ON): TIMER's count starts
 ; again (tm_start), and VSYNC's; KEY's next tick only copies the key
 ; map, if KEY was off, so a key held then is not one that went down.
-; Y kept.
+; PLAY's has nothing to start: an IRQ_PLAY the tick set stays, so a
+; trap that came due is not lost. Y kept.
 ev_start:
         cpy     #EV_VSYNC
         beq     vs_start
         bcs     @key
+        tya                     ; EV_PLAY (0)
+        beq     @rts
         phy
         jsr     tm_start
         ply
@@ -211,7 +229,9 @@ ev_start:
         lda     #IRQ_KEY        ; a key seen before is forgotten
         trb     irq_flags
         sta     kb_prime        ; (IRQ_KEY: not 0)
-:       rts
+:
+@rts:   rts
+.assert EV_PLAY < EV_TIMER .and EV_TIMER < EV_VSYNC .and EV_VSYNC < EV_KEY, error, "ev_start: the events' order"
 
 ; ----------------------------------------------------------------------------
 ; ON VSYNC[(n)] GOSUB line (ON, flow2.s, with TXTPTR at the $FF): the
@@ -220,31 +240,64 @@ ev_start:
 ; 0 is no subroutine, and a missing line is Undefined line number, with
 ; nothing changed, as ON TIMER's. The count starts again; on, off or
 ; stopped stays as it was.
+; ON PLAY(n) GOSUB line the same, but n must be given (none is a Syntax
+; error), and anything outside 1 to 32767 is Illegal function call
+; (basic-g.rst, ON PLAY). n goes to pl_n, which is just under vs_n
+; (ram.s), so both are pl_n,x with X the event. Nothing is counted
+; here: the sound's tick compares the music left with n.
 ; ----------------------------------------------------------------------------
+; ON_VSYNC is entered with A the function token after ON: any other but
+; VSYNC and PLAY starts an expression (flow2.s ON_EXPR).
 ON_VSYNC:
-        jsr     CHRGET          ; the VSYNC token
-        jsr     CHRGET          ; "(" or GOSUB
+        ldx     #EV_PLAY
+        cmp     #TOKEN_PLAY
+        beq     :+
+        ldx     #EV_VSYNC
+        cmp     #TOKEN_VSYNC
+        jne     ON_EXPR
+:       phx                     ; the event
+        jsr     CHRGET          ; the VSYNC or PLAY token
+        jsr     CHRGET          ; "(" or GOSUB (CHRGET keeps X)
+        cpx     #EV_PLAY
+        beq     @par            ; PLAY: "(" or a Syntax error (CHKOPN)
         ldx     #1              ; n: 1 when none is given
         ldy     #0
         cmp     #'('
         bne     @n
-        jsr     PARCHK
-        jsr     MKINT           ; (negative: Illegal function call)
+@par:   jsr     PARCHK
+        jsr     CHKNUM
+        jsr     FITINT          ; (array.s) C=1: out of range
+        bcs     @big
         ldx     FAC_LAST
         ldy     FAC_LAST-1
+        bmi     @fc             ; negative
         bne     @n
         txa
-        jeq     IQERR           ; 0
+        bne     @n
+@fc:    jmp     IQERR           ; 0 or negative
+@big:   pla                     ; VSYNC: Overflow, as MKINT's; PLAY:
+        beq     @fc             ; Illegal function call
+        jmp     o3_iovf
 @n:     phx
         phy
         jsr     ev_gosub
-        sta     ev_lo+EV_VSYNC
-        sty     ev_hi+EV_VSYNC
+        pha                     ; the stack: the line's low byte, n's
+        tsx                     ; high, n's low, the event
+        lda     STACK+4,x
+        tax
         pla
-        sta     vs_n+1
+        sta     ev_lo,x
+        tya
+        sta     ev_hi,x
         pla
-        sta     vs_n
+        sta     pl_n+1,x
+        pla
+        sta     pl_n,x
+        pla                     ; the event: PLAY's ends here
+        beq     vs_rts
                                 ; on into vs_start
+.assert vs_n - pl_n = EV_VSYNC .and EV_PLAY = 0, error, "ON PLAY, ON VSYNC: pl_n,x and vs_n,x"
+
 ; vs_start — VSYNC's count starts again: n frames from now (none before
 ; any ON VSYNC: vs_left 0, idle). Y kept.
 vs_start:
@@ -256,7 +309,7 @@ vs_start:
         lda     #IRQ_VSYNC
         trb     irq_flags
         cli
-        rts
+vs_rts: rts
 
 ; ----------------------------------------------------------------------------
 ; ON KEY GOSUB line (ON, flow2.s, with TXTPTR at the KEY token): one trap

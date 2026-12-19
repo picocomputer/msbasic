@@ -153,6 +153,17 @@ fp_keep         = FOUTBUF+8     ; past a space, 5 digits and the 0
 .endif
 
 ; ----------------------------------------------------------------------------
+; PLAY_FN — PLAY(n) (token.s; UNARY, with n in FAC): the sound code's
+; (snd.s SND_PLAYN), or 0 while it is not read (sound.s snd_on). Here so
+; that it falls into ZERO_FAC.
+; ----------------------------------------------------------------------------
+PLAY_FN:
+        lda     snd_on
+        beq     ZERO_FAC
+        bra     SND_PLAYN       ; (ZERO_FAC for now: a JMP once it is
+                                ; the sound code's own, snd.s)
+
+; ----------------------------------------------------------------------------
 ; ZERO_FAC — FAC = 0.
 ; LOAD_ARG_FROM_YA — ARG = the packed single at (Y,A). LOAD_FAC_FROM_YA —
 ; FAC the same. Finished numbers: the guard byte 0. INDEX is used; Y comes

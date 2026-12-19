@@ -2,9 +2,9 @@
 ; EVENT TRAPPING, both dialects: ON event GOSUB
 ; line and event ON / OFF / STOP, checked before each statement, as
 ; GW-BASIC 3.23's traps (BIMISC.ASM 344-541, GOTRP; GWSTS.ASM 935-1290;
-; GWMAIN.ASM 1670-1676 NEWSTT, 2154-2180 RETURN). The events are TIMER,
-; VSYNC and KEY (tick.s); the table (ram.s) has a state byte and a line
-; for each of EV_N events, and the code loops over it (here, and
+; GWMAIN.ASM 1670-1676 NEWSTT, 2154-2180 RETURN). The events are PLAY,
+; TIMER, VSYNC and KEY (tick.s); the table (ram.s) has a state byte and
+; a line for each of EV_N events, and the code loops over it (here, and
 ; region.s's stack walk).
 ;
 ; The state bits (defines.s), as GW-BASIC's:
@@ -14,7 +14,8 @@
 ;   EV_REQ   it happened, and its subroutine has not run yet
 ; event ON keeps a remembered event and ends a stop; OFF forgets
 ; everything; STOP adds the stop. An event is remembered only while on,
-; and only while a program line runs (none in a typed line). It runs as
+; and only while a program line runs (none in a typed line), but for
+; PLAY's, which a typed line remembers too (ev_latch, tick.s). It runs as
 ; a GOSUB before the next statement, when it is on, not stopped and has
 ; a line, unless an ON ERROR handler is running or the statement is in a
 ; typed line; then it waits. Its GOSUB stops it until the RETURN, which
@@ -35,7 +36,7 @@
 
 .segment "HEADER"
 
-.assert EV_N = 3 .and EV_FRAME = 1, error, "events.s: three events, frames 1 to 3"
+.assert EV_N = 4 .and EV_FRAME = 1, error, "events.s: four events, frames 1 to 4"
 
 ; ev_init — every event off, with no line and no ON TIMER; NEWSTT back
 ; to ISCNTC.
@@ -50,6 +51,7 @@ ev_patch:
         lda     ev_state
         ora     ev_state+1
         ora     ev_state+2
+        ora     ev_state+3
         ldx     #<ISCNTC
         ldy     #>ISCNTC
         lsr     a               ; C: EV_ON (bit 0) in some event
@@ -64,7 +66,7 @@ ev_patch:
 ; (SAVTXT and SAVSTK already set). The timer is counted (tm_tick), and
 ; what the tick saw is taken (ev_latch, tick.s); then an
 ; event runs if it may (GW-BASIC's GOTRP): KEY's first, then VSYNC's,
-; then TIMER's. Ends in ISCNTC.
+; then TIMER's, then PLAY's. Ends in ISCNTC.
 ev_hook:
         jsr     tm_tick
         jsr     ev_latch
@@ -84,7 +86,7 @@ ev_hook:
 
 ; The event's GOSUB, as GOSUB makes it, with its own token: the return
 ; that NEWSTT2's call pushes (NEWSTT_RET), TXTPTR (at this statement's
-; ":" or line end), CURLIN, then EV_FRAME. RETURN (flow2.s) puts
+; ":" or line end), CURLIN, then the frame token. RETURN (flow2.s) puts
 ; TXTPTR and CURLIN back, so this statement runs next.
 @gosub: lda     #$03            ; room for it, as GOSUB's (an error is
         jsr     CHKMEM          ; this statement's, before any change)
@@ -127,8 +129,11 @@ ev_typed:
 ; X its place for RETURN's TXS (kept; called before the TXS, so its call
 ; writes below the frames): an event's GOSUB ends its event's stop if the
 ; event is still on (GW-BASIC's RSTTRP); anything else is RETURN without
-; GOSUB. Y kept.
+; GOSUB, and so is the byte past the stack's top (X = STACK_TOP), which
+; is $0200's, whatever it holds. Y kept.
 ev_ret:
+        cpx     #STACK_TOP      ; past the stack's top: $0200's byte, no
+        beq     @none           ; frame (defines.s)
         dec     a               ; the event: token less EV_FRAME (1)
         cmp     #EV_N
         bcs     @none
@@ -147,8 +152,10 @@ ev_ret:
 
 ; ----------------------------------------------------------------------------
 ; TIMER ON / OFF / STOP. MIDSTMT (string.s) comes here with TXTPTR at the
-; $FF and A the token after it; any token but TIMER is a Syntax error.
-; Nothing may follow (GW-BASIC's EOSCH1).
+; $FF and A the token after it; any token but TIMER, VSYNC or PLAY is a
+; Syntax error. Nothing may follow (GW-BASIC's EOSCH1).
+; PLAY ON / OFF / STOP the same; PLAY with anything else after it is the
+; PLAY statement (sound.s PLAY_STMT), entered with TXTPTR at what follows.
 ; TIMER ON starts the count again, as GW-BASIC 3.23's (measured: the
 ; event comes n after it, whatever ran before); STOP lets it go on.
 ; VSYNC ON / OFF / STOP the same, and KEY ON / OFF / STOP
@@ -162,9 +169,20 @@ TIMER_STMT:
         beq     :+
         ldy     #EV_TIMER
         cmp     #TOKEN_TIMER
+        beq     :+
+        ldy     #EV_PLAY
+        cmp     #TOKEN_PLAY
         bne     :++             ; (@to_SYNERR's)
-:       jsr     CHRGET          ; the TIMER or VSYNC token
+:       jsr     CHRGET          ; the TIMER, VSYNC or PLAY token
         jsr     CHRGET          ; ON, OFF or STOP
+        cpy     #EV_PLAY
+        bne     ev_word
+        cmp     #TOKEN_ON       ; PLAY: one of the three words, else its
+        beq     ev_word         ; statement
+        cmp     #TOKEN_OFF
+        beq     ev_word
+        cmp     #TOKEN_STOP
+        jne     PLAY_STMT
 ev_word:
         tax
         jsr     CHRGET
@@ -237,8 +255,8 @@ ON_TIMER:
         tax
         jsr     fs_shr
         jsr     ev_gosub        ; (tick.s)
-        sta     ev_lo
-        sty     ev_hi
+        sta     ev_lo+EV_TIMER
+        sty     ev_hi+EV_TIMER
         ldx     #3              ; n in ms, low byte first
 :       lda     fs_num,x
         sta     tm_n,x
@@ -288,7 +306,7 @@ tm_wait:
 ; the next one is due n after this one was, so nothing drifts, and after
 ; a long stall the event comes once. A, X, Y changed.
 tm_tick:
-        lda     ev_state
+        lda     ev_state+EV_TIMER
         lsr     a               ; C: on (or stopped)
         bcc     tm_rts
         lda     tm_set
@@ -323,7 +341,7 @@ tm_tick:
         jsr     ev_typed
         beq     tm_addn         ; a typed line: nothing remembered
         lda     #EV_REQ
-        tsb     ev_state
+        tsb     ev_state+EV_TIMER
 tm_addn:
         ldx     #0              ; tm_left + n
         ldy     #4

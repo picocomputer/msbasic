@@ -12,7 +12,11 @@ segment holds, then the image.
 
 The link also writes each graphics mode's drawing code to a file of its
 own, OUT.a to OUT.l (src/dialect.cfg), which the ROM carries as the
-assets dialect-<label>a to dialect-<label>l.
+assets dialect-<label>a to dialect-<label>l, and the sound code to OUT.z,
+the asset dialect-<label>z. The sound code runs so that it ends exactly
+at HEADER (MEMTOP + 1), under the image's start-up code: the first link
+measures it (SND_RUN, its code and variables) with __SND_START__ at a
+placeholder, and the second sets __SND_START__ to HEADER less that.
 
   link_dialect.py --ld65 LD65 --cfg CFG --out OUT
                   [--map MAP] [--dbg DBG] OBJECT...
@@ -78,8 +82,12 @@ def main():
            + need(found, "__BUFFERS_SIZE__", args.out))
     size = end - 0x0200
     start = top - size
+    # The image only moves between the links, so HEADER moves with it.
+    snd_run = need(found, "SND_RUN", args.out)
+    snd_start = need(found, "MEMTOP", args.out) + 1 - 0x0200 + start - snd_run
     image, found = link(args.ld65, args.cfg,
-                        {"__IMAGE_START__": start, "__IMAGE_TOP__": top},
+                        {"__IMAGE_START__": start, "__IMAGE_TOP__": top,
+                         "__SND_START__": snd_start},
                         args.out, args.objects, args.map, args.dbg)
     if len(image) != len(first):
         raise SystemExit(f"{args.out}: size changed between links "
@@ -103,6 +111,14 @@ def main():
     # image while INIT runs, then up to HEADER (MEMTOP + 1), and no more
     # than a test build's CACHE_FRAMES (paging.s pg_limit).
     header = need(found, "MEMTOP", args.out) + 1
+    if (need(found, "__SSZ_RUN__", args.out) != snd_start
+            or snd_start + snd_run != header):
+        raise SystemExit(f"{args.out}.z: the sound code (${snd_start:04X}, "
+                         f"{snd_run} bytes) does not end at HEADER "
+                         f"(${header:04X})")
+    if snd_start < frames:
+        raise SystemExit(f"{args.out}.z: the sound code (${snd_start:04X}) "
+                         f"is below the pager's frames (${frames:04X})")
     def count(end):
         n = (end >> 8) - (frames >> 8)
         return min(n, args.cache_frames) if args.cache_frames else n
@@ -123,6 +139,19 @@ def main():
         note = f", {run} bytes run: {(run + 255) // 256} frames" if run else ""
         print(f"  mode {ord(letter) - ord('a') + 1} ({os.path.basename(path)}): "
               f"{os.path.getsize(path) - 2} bytes of code{note}")
+
+    # The sound code: what it runs in, and the frames it takes from the
+    # top of the page cache, from its first page up to HEADER's (src/
+    # paging.s: the frames end at the last whole page under HEADER).
+    path = f"{args.out}.z"
+    if not os.path.getsize(path):
+        raise SystemExit(f"{path}: no sound code")
+    taken = f"{(header >> 8) - (snd_start >> 8)} frames"
+    if args.cache_frames and (frames >> 8) + args.cache_frames <= snd_start >> 8:
+        taken = "above the capped cache, no frames"
+    print(f"  sound ({os.path.basename(path)}): "
+          f"{os.path.getsize(path) - 2} bytes of code, {snd_run} bytes run "
+          f"from ${snd_start:04X} to HEADER: {taken}")
 
 if __name__ == "__main__":
     main()

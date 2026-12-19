@@ -165,8 +165,8 @@ rg_for:
 @g:     cmp     #TOKEN_GOSUB
         beq     @sub
         dec     a               ; an event's: EV_FRAME (1) to EV_N
-        cmp     #EV_N           ; (events.s)
-        bcs     @rts
+        cmp     #EV_N           ; (events.s; at the stack's top, $0200's
+        bcs     @rts            ; byte, it ends the walk all the same)
 @sub:   txa                     ; the frame and the return under it
         clc
         adc     #5+2

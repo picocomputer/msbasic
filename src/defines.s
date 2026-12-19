@@ -63,20 +63,23 @@ WH_FRAME            := 7
 ; the table (EV_N of them); and the token of a GOSUB frame an event's
 ; trap made, EV_FRAME plus the index. It is no FOR, WHILE or GOSUB token
 ; (each $80 up), so every stack walker stops at it as at a GOSUB frame.
-; Nor is it what a walk past the stack's top reads, the byte at $0200
-; (INBUF1, ram.s): 0, INPUT's ",", or argv's first offset, an even number
-; of 4 or more (argv[0]'s offset comes after the table, which has its
-; entry and the 0 that ends it). The events are TIMER, VSYNC and KEY
-; (tick.s).
+; A walk past the stack's top reads the byte at $0200 (INBUF1, ram.s),
+; which may be anything: in_len, the count of the line typed last
+; ("RUN" and its CR are 4), INPUT's ",", or argv's first offset. So
+; RETURN takes no frame from there, whatever it holds: ev_ret knows the
+; top by its place (events.s). The events are PLAY (the sound), TIMER,
+; VSYNC and KEY (tick.s): ev_hook makes the highest index's GOSUB first,
+; so PLAY's is made last and its subroutine runs first.
 EV_ON               := $01
 EV_STOP             := $02
 EV_REQ              := $04
-EV_TIMER            := 0
-EV_VSYNC            := 1
-EV_KEY              := 2
-EV_N                := 3
+EV_PLAY             := 0
+EV_TIMER            := 1
+EV_VSYNC            := 2
+EV_KEY              := 3
+EV_N                := 4
 EV_FRAME            := $01
-.assert EV_FRAME + EV_N - 1 < 4, error, "an event's frame token may be argv's first offset"
+.assert EV_FRAME + EV_N - 1 < $80, error, "an event's frame token is under the statements' tokens"
 
 ; The XRAM (the plan's first map; NOTES-XRAM.md at the top of
 ; the repository has what would make the code smaller where it moves).
@@ -85,20 +88,26 @@ EV_FRAME            := $01
 XR_KEYBOARD         := $9640
 .assert XR_KEYBOARD & $1F = 0, error, "INKEY(n): the key map starts on a multiple of 32"
 ; The tick's latches (irq_flags, tick.s): bit 6 SIGINT, as RIA_IRQ has
-; it; an event's bit, 1 shifted left by its index, says the tick saw it
-; happen (VSYNC's count ran out, a key went down).
+; it, and bit 5 a copy of it that only the sound clears (IRQ_SNDC:
+; sound.s snd_need, and the sound code); an event's bit, 1 shifted left by its index, says the tick saw it
+; happen (VSYNC's count ran out, a key went down; the sound's ON PLAY
+; came due). TIMER's bit is never set (tm_tick counts it).
 IRQ_SIGINT          := $40
+IRQ_SNDC            := IRQ_SIGINT >> 1  ; the same Ctrl-C, for the sound
+IRQ_PLAY            := 1 << EV_PLAY
 IRQ_VSYNC           := 1 << EV_VSYNC
 IRQ_KEY             := 1 << EV_KEY
 
 ; The picture, BASIC's palette and the bitmap's configuration (vga.rst,
 ; Mode 3). XR_PAL holds 16 colours, two bytes each, low byte first. The
 ; picture is 38,400 bytes, whatever the mode: as many pages as fit
-; (gset.s NPG). $9700 up is free.
+; (gset.s NPG). The sound uses some of $9700 up (sound.inc).
 XR_PIC              := $0000
 XR_PIC_END          := $9600
 XR_PAL              := $96AC
 XR_CFG              := $96CC
+; The sound's: the OPL2 and the instruments (sound.inc, shared with gm.s).
+.include "sound.inc"
 
 ; A mode's drawing code (gset.s) runs at GS_BASE, the first of the page
 ; cache's frames (ram.s FRAMES): its variables first (GV, then the mode's

@@ -59,6 +59,7 @@
 .include "events.s"
 .include "tick.s"
 .include "gfx.s"
+.include "sound.s"
 ; Settled, cold code, after the busy code for speed: placed here, it
 ; moves the busy code to where fewer of its taken branches cross a page.
 .include "inputs.s"
@@ -218,6 +219,26 @@ MODE = 12
 GS_RUN_L = GS_VARS + gsl::gs_end - gsl::gs_start + .sizeof(gsl::GB)
 .export GS_RUN_L
 .assert gsl::gs_start = GS_JT, lderror, "mode 12's code does not run at GS_JT"
+
+; The sound code (snd.s): a segment of its own, SSZ, which the link
+; writes to a file of its own (dialect.cfg) after its load address
+; (SHZ), for the ROM's asset dialect-<label>z, and runs from
+; __SND_START__, then its variables (SVZ), which are in no file. The link
+; places it so that it ends exactly at HEADER (tools/link_dialect.py).
+; SND_RUN: what it runs in, its code and its variables. snd.s puts its
+; variables in SVZ itself, between sn_vars and sn_vend.
+.segment "SVZ"
+sn_vars:
+.segment "SSZ"
+sn_start:
+.include "snd.s"
+sn_end:
+.segment "SVZ"
+sn_vend:
+.segment "SHZ"
+        .word   sn_start
+SND_RUN = sn_end - sn_start + sn_vend - sn_vars
+.export SND_RUN
 
 ; SCREEN's table (gfx.s), resident: each mode's pages and flags (gset.s
 ; MFLAGS, bits 0-2, 6, 7), and in bits 3-5 its frames past GS_FR0, the
