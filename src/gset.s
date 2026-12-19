@@ -3086,7 +3086,15 @@ mc_var: jsr     mc_name
 ; while a statement runs) and read there as an expression (FRMEVL):
 ; its value in FAC, TXTPTR as it was. Dialect 5 puts each name in as its
 ; cruncher does (program.s: NAMPFX, its bucket, its letters), so an
-; array's subscripts may be names too.
+; array's subscripts may be names too. Untokenized, the text can only be
+; a name, with subscripts (names, numbers, parentheses), as GW-BASIC's
+; SCNVAR (MACLNG.ASM) reads one: a byte of 128 up, which FRMEVL would
+; take for a word (an operator, a function: a string built), is Illegal
+; function call. Nothing it reads makes a string, but an array it makes
+; (auto-DIM: array.s, region.s rg_room) may merge the string pages,
+; which moves the texts DRAW is reading (mc_ptr, and those its X
+; commands came from): then it is Out of memory (a merge that gives
+; pages up raises sp_lo; one that gives none is Out of memory already).
 mc_name:
         jsr     mc_fetchz
         jsr     ISLETC
@@ -3095,7 +3103,9 @@ mc_name:
 .if ::DIALECT = 5
         stz     mc_got          ; bit 7: in a name
 .endif
-@cp:    cmp     #';'
+@cp:    tay                     ; a word's byte: none
+        bmi     @fc
+        cmp     #';'
         beq     @end
 .if ::DIALECT = 5
         jsr     is_namech       ; (var.s)
@@ -3139,7 +3149,12 @@ mc_name:
         pha
         ldx     #0
         jsr     inbuf_set       ; (program.s)
+        lda     sp_lo           ; (gc.s)
+        pha
         jsr     FRMEVL
+        pla
+        cmp     sp_lo
+        jne     MEMERR
         jsr     CHRGOT
         jne     SYNERR
         ply

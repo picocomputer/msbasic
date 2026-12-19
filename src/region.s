@@ -145,7 +145,9 @@ rg_mv:
 ; ----------------------------------------------------------------------------
 rg_for:
         ldx     SAVSTK
-@f:     lda     STACK+1,x
+@f:     cpx     #STACK_TOP      ; the stack's top: $0200's byte is no
+        beq     @rts            ; frame (defines.s)
+        lda     STACK+1,x
         cmp     #TOKEN_FOR
         bne     @w
         lda     STACK+FR_VAR+1,x
@@ -165,8 +167,8 @@ rg_for:
 @g:     cmp     #TOKEN_GOSUB
         beq     @sub
         dec     a               ; an event's: EV_FRAME (1) to EV_N
-        cmp     #EV_N           ; (events.s; at the stack's top, $0200's
-        bcs     @rts            ; byte, it ends the walk all the same)
+        cmp     #EV_N           ; (events.s)
+        bcs     @rts
 @sub:   txa                     ; the frame and the return under it
         clc
         adc     #5+2

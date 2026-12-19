@@ -65,9 +65,10 @@ WH_FRAME            := 7
 ; (each $80 up), so every stack walker stops at it as at a GOSUB frame.
 ; A walk past the stack's top reads the byte at $0200 (INBUF1, ram.s),
 ; which may be anything: in_len, the count of the line typed last
-; ("RUN" and its CR are 4), INPUT's ",", or argv's first offset. So
-; RETURN takes no frame from there, whatever it holds: ev_ret knows the
-; top by its place (events.s). The events are PLAY (the sound), TIMER,
+; ("RUN" and its CR are 4), INPUT's ",", or argv's first offset: a typed
+; line can be as long as a FOR, WHILE or GOSUB token. So no walker reads
+; a frame there, whatever it holds: each knows the top by its place
+; (memory.s GTFORPNT, region.s rg_for). The events are PLAY (the sound), TIMER,
 ; VSYNC and KEY (tick.s): ev_hook makes the highest index's GOSUB first,
 ; so PLAY's is made last and its subroutine runs first.
 EV_ON               := $01

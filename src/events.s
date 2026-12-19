@@ -134,11 +134,9 @@ ev_typed:
 ; X its place for RETURN's TXS (kept; called before the TXS, so its call
 ; writes below the frames): an event's GOSUB ends its event's stop if the
 ; event is still on (GW-BASIC's RSTTRP); anything else is RETURN without
-; GOSUB, and so is the byte past the stack's top (X = STACK_TOP), which
-; is $0200's, whatever it holds. Y kept.
+; GOSUB, and so is the stack's top, where the walk gives A = $FF
+; (memory.s GTFORPNT), whatever $0200 holds. Y kept.
 ev_ret:
-        cpx     #STACK_TOP      ; past the stack's top: $0200's byte, no
-        beq     @none           ; frame (defines.s)
         dec     a               ; the event: token less EV_FRAME (1)
         cmp     #EV_N
         bcs     @none

@@ -11,18 +11,27 @@
 ; SND_TICK, SND_PLAYN and the statements' table, SND_STMTS. It is linked
 ; with the image, so no jump table is needed. So far: SND_INIT sets the
 ; chip, the instruments and the music's settings; PLAY reads its parts
-; into the channels' queues, and the tick's call (the engine) plays them;
-; SFX is Illegal function call; INSTRUMENT works whole; PLAY(n) counts
-; the music left, and the engine finds ON PLAY's trap due (en_trap).
+; into the channels' queues, the drum part (@D) into the drums' queue,
+; SFX its effect's into the effect queues of the channels it takes, and
+; the tick's call (the engine) plays them; INSTRUMENT works whole;
+; PLAY(n) counts the music left, and the engine finds ON PLAY's trap due
+; (en_trap).
 
 ; The statements, X their place here (sound.s PLAY_STMT, SFX_STMT,
 ; INSTR_STMT): jumped to with TXTPTR at what follows the word.
 SND_STMTS:      .addr   sn_play ; PLAY
-                .addr   IQERR   ; SFX
+                .addr   sn_sfx  ; SFX
                 .addr   sn_instr ; INSTRUMENT
 SND_PLAY        = 0
 SND_SFX         = 2
 SND_INSTR       = 4
+; The channels (the variables, below): SN_CH, the music's, 0-8 and the
+; drums, 9; FX_0 up, the effects' the same; SN_ST in all. A channel X's
+; queue is at the page XR_MQ + X, and an effect's one more, past the
+; music drums' second page (sound.inc).
+SN_CH           = 10
+FX_0            = SN_CH
+SN_ST           = FX_0 + SN_CH
 
 ; SND_INIT — snd_need's (sound.s), once this code is read: the standard
 ; instruments, ROM:dialect-gm, read into XRAM at XR_GM (its load address;
@@ -32,9 +41,9 @@ SND_INSTR       = 4
 ; XRAM zeroed, then the chip mapped there. Mapping resets it (rp6502
 ; opl.c opl_map), but XRAM keeps the last program's bytes; zeroed while
 ; not mapped, those writes reach no chip. Then WSE ($01 bit 5, so the WF
-; writes are kept: opl.md 7.1); the music's queues empty and its
-; settings the defaults; and the standard instruments and "OPL"
-; settings (sn_std). C=0.
+; writes are kept: opl.md 7.1); the queues empty, no effect playing,
+; the music's settings and SFX's MB the defaults; and the standard
+; instruments and "OPL" settings (sn_std). C=0.
 sn_rts0: rts
 SND_INIT:
         lda     #'m'            ; ROM:dialect-gm
@@ -61,24 +70,22 @@ SND_INIT:
         lda     #$20            ; WSE
         ldx     #$01
         jsr     sn_reg
-        ldx     #SN_ZERO - 1    ; the queues empty, MF, the clock at 0,
-:       stz     sn_qw,x         ; nothing keyed, the engine idle; the
-        dex                     ; settings the defaults (basic-g.rst,
-        bpl     :-              ; PLAY): instrument 0, MN, no tie, no T;
-        lda     #4              ; octave 4, L4, V8 (@V 71); T120
-        sta     pt_oct
-        sta     pt_l
-        lda     #8 * 8 + 7
-        sta     pt_atv
-        lda     #<(16 * 120)
+        ldx     #SN_ZERO        ; the queues empty, the music's MF, the
+:       stz     sn_qw-1,x       ; clocks at 0, nothing keyed, no effect,
+        dex                     ; the engine idle
+        bne     :-
+        inc     fx_mb           ; SFX's MB (basic-g.rst, SFX)
+        lda     #<(16 * 120)    ; T120
         sta     sn_t16
         lda     #>(16 * 120)
         sta     sn_t16+1
         dec     sn_pc           ; no part's block in pt_blk ($FF)
+        jsr     pt_def          ; the settings the defaults, the drum
+                                ; part's too (ps_fx 0: the music's)
         jsr     en_rst          ; the music's end, every place: the clock
-        ldy     #PT_N * 9 - 1   ; every part's settings the defaults
+        ldy     #PT_N * SN_CH - 1 ; every part's settings the defaults
         ldx     #PT_N - 1
-@f:     lda     #9
+@f:     lda     #SN_CH
         sta     en_t
 :       lda     pt_blk,x
         sta     pt_sv,y
@@ -161,22 +168,23 @@ sn_reg:
         rts
 
 ; sn_bdw — the "OPL" settings: $BD = A (opl.md 7.1: bit 7 DAM, TR; bit 6
-; DVB, VI; bit 5 rhythm, RM; 4-0 the drums' keys), kept in sn_bd, and
-; written with interrupts off, as the engine writes $BD too. First the
-; RM check (sn_rmck): Illegal function call, with nothing changed, when
-; RM would change while there is sound on channels 6, 7 or 8.
+; DVB, VI; bit 5 rhythm, RM; 4-0 the drums' keys), kept in sn_bd with no
+; keys, and written with interrupts off, as the engine writes $BD too,
+; with the drums keyed now (ch_b0+9, or an effect's, ch_b0+FX_0+9) kept
+; keyed. First the RM check
+; (sn_rmck): Illegal function call, with nothing changed, when RM would
+; change while there is sound on channels 6, 7 or 8.
 sn_bdw:
         jsr     sn_rmck
         sei
         sta     sn_bd
+        lda     ch_b0+9
+        ora     ch_b0+FX_0+9
+        and     #$1F
+        ora     sn_bd
         ldx     #$BD
         jsr     sn_reg
         cli
-        rts
-
-; sn_rmck — RM's check, A the new $BD. A stub that always passes, until
-; the drums (stage 7) give it something to check. A, X, Y kept.
-sn_rmck:
         rts
 
 ; ----------------------------------------------------------------------------
@@ -336,6 +344,36 @@ sn_adr: clc
         lda     #1
         sta     RIA_STEP0
         ldx     #0
+        rts
+
+; sn_rmck — RM's check, A the new $BD: when its RM (bit 5) is not
+; sn_bd's, channels 6, 7 and 8 and the drums must have nothing waiting
+; (sn_qw, sn_qr), nothing keyed (ch_b0 bit 5) and no effect (fx_g),
+; else Illegal function call. A change forgets what channels 6-8 and the drums have loaded
+; (sn_ld $FF): each wrote the same operators (opl.md 5). A kept; Y
+; changed.
+sn_rmck:
+        pha
+        eor     sn_bd
+        and     #$20
+        beq     @ok
+        ldy     #3
+:       lda     ch_b0+6,y
+        and     #$20
+        bne     sn_fc
+        lda     sn_qw+6,y
+        cmp     sn_qr+6,y
+        bne     sn_fc
+        lda     fx_g+FX_0+6,y
+        bne     sn_fc
+        dey
+        bpl     :-
+        ldy     #SN_LDN - 7
+        lda     #$FF
+:       sta     sn_ld+6,y
+        dey
+        bpl     :-
+@ok:    pla
         rts
 
 sn_fc:  jmp     IQERR
@@ -563,63 +601,21 @@ sn_dig: eor     #'0'
 ; (pt_blk) carry on to the next PLAY. Any error is Illegal function
 ; call, and what was queued before it stays. X name; runs that string,
 ; then goes on, 2 deep at most in each part (choice 19: deeper is Out
-; of memory).
+; of memory). A string whose first command is @D is the drum part
+; (dr_cmd), part 9 here whatever its place, its queue the drums'; it
+; must be the last string, and rhythm mode on, and then 6 melodic
+; parts at most.
 ; ----------------------------------------------------------------------------
 sn_play:
-        jsr     FRMEVL
-        bit     VALTYP
-        bmi     @str
-        lda     FAC             ; PLAY 0: no other number
-        bne     sn_fc0
-        jsr     sn_qclr         ; the music cut, and ON PLAY back to
-        lda     #0              ; waiting for the next PLAY: not armed,
-        jmp     sn_arm          ; and a trap waiting forgotten
-@str:   ldx     #0              ; each string's descriptor, kept: its
-@ev:    lda     FAC_LAST-1      ; text is taken once all are evaluated,
-        sta     ps_dl,x         ; as a later one may move an earlier one's
-        lda     FAC_LAST        ; (gc.s: the descriptor is put right)
-        sta     ps_dh,x
-        inx
-        stx     ps_n
-        jsr     CHRGOT
-        cmp     #','
-        bne     @got
-        lda     #$20            ; 9 parts at most; 6 with RM ($BD bit 5)
-        bit     sn_bd
-        beq     :+
-        cpx     #6
-        bcs     sn_fc0
-:       cpx     #9
-        bcs     sn_fc0
-        jsr     CHRGET
-        jsr     FRMEVL
-        jsr     CHKSTR          ; (eval.s)
-        ldx     ps_n
-        bra     @ev
-@got:   ldx     #$FF            ; the last part's block put back (pt_go)
-        jsr     pt_go
-        ldx     #8              ; each part's place: its string's start,
-@tx:    stz     ps_act,x        ; no X; the others not read
-        cpx     ps_n
-        bcs     @tn
-        dec     ps_act,x
-        stz     SV_XD,x
-        phx
-        lda     ps_dl,x
-        ldy     ps_dh,x
-        jsr     dsc_get         ; (string.s) A: the length, X, Y: the text
-        sta     sn_t
-        txa
-        plx
-        sta     SV_PTRL,x
-        tya
-        sta     SV_PTRH,x
-        lda     sn_t
-        sta     SV_LEN,x
-@tn:    dex
-        bpl     @tx
-        stz     pt_bad
-        stz     ps_q
+        stz     ps_fx           ; the music's MF, MB and drum settings
+        stz     fx_dry
+        jsr     ps_strs
+        bcc     @rd
+        lda     #$80            ; PLAY 0: the music cut, and ON PLAY back
+        jsr     sn_qclr         ; to waiting for the next PLAY: not armed,
+        lda     #0              ; and a trap waiting forgotten
+        jmp     sn_arm
+@rd:    stz     ps_q
         sei                     ; where it starts (ps_st)
         jsr     sn_left
         bcs     :+
@@ -648,7 +644,7 @@ sn_play:
 @pt:    txa
         tay
 @pn:    inx
-        cpx     #9
+        cpx     #SN_CH
         bne     @pk
         tya
         bmi     @done           ; none left to read
@@ -660,30 +656,15 @@ sn_play:
         beq     @end
         jsr     sn_cmd
         bra     @lp
-@end:   ldx     pt_xd           ; a string's end: back to the one its X was
-        beq     @fin            ; in
-        dex
-        stx     pt_xd
-        lda     pt_xpl,x
-        sta     pt_ptr
-        lda     pt_xph,x
-        sta     pt_ptr+1
-        lda     pt_xln,x
-        sta     pt_len
-        bra     @lp
-@fin:   ldx     sn_pc           ; the part's end
+@end:   jsr     pt_ret          ; a string's end: back to the one its X was
+        bcc     @lp             ; in; or the part's end, where drums
+        lda     dr_pend         ; written after the drum part's last
+        jne     IQERR           ; number are an error
+        ldx     sn_pc
         stz     ps_act,x
         bra     @lp
-@done:  ldx     ps_n            ; the temporaries freed, the last first
-@fr:    dex
-        bmi     @mf
-        lda     ps_dl,x
-        sta     fr_dsc
-        lda     ps_dh,x
-        sta     fr_dsc+1
-        jsr     fr_late         ; (string.s; X kept)
-        bra     @fr
-@mf:    lda     sn_mb
+@done:  jsr     ps_free
+        lda     sn_mb
         beq     @w
         lda     ps_q            ; MB, and music queued: ON PLAY armed
         bne     sn_arm
@@ -693,6 +674,18 @@ sn_play:
         jsr     sn_left
         cli
         bcs     @w
+        rts
+
+; ps_get — string X's text (its descriptor ps_dl, ps_dh) to be read by
+; sn_fetch: pt_ptr, pt_len. X kept.
+ps_get: phx
+        lda     ps_dl,x
+        ldy     ps_dh,x
+        jsr     dsc_get         ; (string.s) A: the length, X, Y: the text
+        sta     pt_len
+        stx     pt_ptr
+        sty     pt_ptr+1
+        plx
         rts
 
 ; sn_arm — ON PLAY (basic-g.rst, ON PLAY; plan 1.9) armed, A not 0 (an
@@ -712,7 +705,9 @@ sn_arm: sei
 
 ; pt_go — part X's block into pt_blk (sn_pc), the block there put back
 ; in its place in pt_sv first; X = $FF, only that. pt_swap — part Y's
-; block and pt_blk swapped, N from Y: none when Y is $FF. X, Y changed.
+; block and pt_blk swapped: none when Y is no part, $FF or an effect's
+; channel (SFX's sn_pc, FX_0 up), whose block has no place. X, Y
+; changed.
 pt_go:  cpx     sn_pc
         beq     pt_rts
         ldy     sn_pc
@@ -720,7 +715,8 @@ pt_go:  cpx     sn_pc
         jsr     pt_swap
         ldy     sn_pc
 pt_swap:
-        bmi     pt_rts
+        cpy     #SN_CH
+        bcs     pt_rts
         ldx     #0
 :       lda     pt_sv,y
         pha
@@ -730,12 +726,41 @@ pt_swap:
         sta     pt_blk,x
         tya
         clc
-        adc     #9
+        adc     #SN_CH
         tay
         inx
         cpx     #PT_N
         bne     :-
 pt_rts: rts
+
+; ps_free — PLAY's and SFX's temporaries freed, the last first, as
+; fr_late and gc.s expect.
+ps_free:
+        ldx     ps_n
+@fr:    dex
+        bmi     pt_rts
+        lda     ps_dl,x
+        sta     fr_dsc
+        lda     ps_dh,x
+        sta     fr_dsc+1
+        jsr     fr_late         ; (string.s; X kept)
+        bra     @fr
+
+; pt_ret — the string read has ended: when it came from an X command,
+; back to the one the X was in, C=0; else the part's end, C=1. X changed.
+pt_ret: ldx     pt_xd
+        sec
+        beq     pt_rts
+        dex
+        stx     pt_xd
+        lda     pt_xpl,x
+        sta     pt_ptr
+        lda     pt_xph,x
+        sta     pt_ptr+1
+        lda     pt_xln,x
+        sta     pt_len
+        clc
+        rts
 
 ; sn_pad — the part being read (sn_pc) is behind the PLAY's start
 ; (ps_st): C=0, and a rest queued towards it, as long as an entry holds
@@ -775,13 +800,300 @@ sn_pad: ldx     sn_pc
         clc
         rts
 
-; sn_cmd — one command, A its letter. A to G: a note (sn_lt); the
-; others from sn_ctab; ";" is passed over.
-sn_cmd: cmp     #'A'
-        bcc     @tab
+; ps_strs — PLAY's and SFX's start, TXTPTR at what follows the word:
+; C=1 for the number 0 (any other is Illegal function call). Else C=0,
+; each string evaluated and its descriptor kept (ps_dl, ps_dh, ps_n):
+; its text is taken once all are evaluated, as a later one may move an
+; earlier one's (gc.s: the descriptor is put right). The part block in
+; pt_blk put back (pt_go), and every setting a PLAY or SFX can change
+; kept (sv_blk, sv_t, sv_arm), as it is before the statement, for a
+; Ctrl-C to put back (sn_brk). Then each string's part found and checked
+; (basic-g.rst, PLAY): the string n the part n, or one whose first
+; command is @D the drum part, 9, which must be the last string, with
+; rhythm mode on; and with rhythm mode on, 6 melodic parts at most. Each
+; part's place there (SV_*: its start, or past its @D, no X), and
+; ps_act for each its part + FX_0 (SFX's channel to check it with), 0
+; for the others; no drums written (dr_pend).
+ps_strs:
+        jsr     FRMEVL
+        bit     VALTYP
+        bmi     @str
+        lda     FAC             ; 0: no other number
+        bne     @fc
+        sec
+        rts
+@str:   ldx     #0
+@ev:    lda     FAC_LAST-1
+        sta     ps_dl,x
+        lda     FAC_LAST
+        sta     ps_dh,x
+        inx
+        stx     ps_n
+        jsr     CHRGOT
+        cmp     #','
+        bne     @got
+        cpx     #9              ; 9 strings at most
+        bcs     @fc
+        jsr     CHRGET
+        jsr     FRMEVL
+        jsr     CHKSTR          ; (eval.s)
+        ldx     ps_n
+        bra     @ev
+@got:   ldx     #$FF            ; the last part's block put back (pt_go),
+        jsr     pt_go           ; so pt_blk's place is free to look with
+        ldx     #SN_CH - 1      ; no part read, but those of the strings
+:       stz     ps_act,x
+        dex
+        bpl     :-
+        stz     dr_pend         ; no drums written
+        stz     dr_accp
+        stz     dr_last
+        stz     pt_bad
+        ldx     ps_n            ; each string, the last first: its part's
+@tx:    dex                     ; place its start, or past its @D, no X
+        bmi     @txd
+        jsr     ps_get
+        jsr     sn_fetch
+        cmp     #'@'
+        bne     @mel
+        jsr     sn_fetch
+        cmp     #'D'
+        bne     @mel
+        ldy     #9              ; the drum part: the last string, with RM
+        inx
+        cpx     ps_n
+        bne     @fc
+        dex
+        lda     #$20
+        bit     sn_bd
+        bne     @put
+@fc:    jmp     IQERR
+@mel:   jsr     ps_get          ; from its start again
+        txa
+        tay
+        lda     #$20            ; with RM, 6 melodic parts at most
+        bit     sn_bd
+        beq     @put
+        cpx     #6
+        bcs     @fc
+@put:   tya
+        clc
+        adc     #FX_0
+        sta     ps_act,y
+        lda     #0
+        sta     SV_XD,y
+        lda     pt_ptr
+        sta     SV_PTRL,y
+        lda     pt_ptr+1
+        sta     SV_PTRH,y
+        lda     pt_len
+        sta     SV_LEN,y
+        bra     @tx
+@txd:   ldx     #SV_N - 1       ; the settings kept, for a Ctrl-C (sn_brk)
+:       lda     sn_mb,x
+        sta     sv_blk,x
+        dex
+        bpl     :-
+        sei                     ; (the tick changes the tempo)
+        lda     sn_t16
+        sta     sv_t
+        lda     sn_t16+1
+        sta     sv_t+1
+        cli
+        lda     pl_arm
+        sta     sv_arm
+        clc
+        rts
+
+; pt_def — the part being read (pt_blk) given the defaults (basic-g.rst,
+; PLAY and SFX): instrument 0, MN, no tie, no T, octave 4, L4, V8 (@V
+; 71), no X; and the drum part's own, @A 12 and the pitches (dr_std), in
+; ps_fx's set, the music's or the effects'.
+pt_def: ldx     #PT_DN - 1
+:       lda     pt_dft,x
+        sta     pt_blk,x
+        dex
+        bpl     :-
+        stz     pt_xd
+        ldy     ps_fx
+        ldx     #0
+:       lda     dr_std,x
+        sta     dr_a,y
+        iny
+        inx
+        cpx     #7
+        bne     :-
+        rts
+pt_dft:         .byte   0, 0, 0, 0, 4, 4, 8 * 8 + 7
+PT_DN           = * - pt_dft
+.assert pt_atv - pt_blk = PT_DN - 1, error, "pt_dft: pt_blk's settings"
+
+; ----------------------------------------------------------------------------
+; sn_sfx — SFX string [,string]..., SFX 0 (basic-g.rst, SFX). The strings
+; are one effect, its parts found and checked as PLAY's (ps_strs), each
+; read from the defaults (pt_def, the drum part's too, in the effects'
+; set: ps_fx 8). They are read twice. First only to check them (fx_dry):
+; any error, and a string of more than 32 entries (sn_qput), is Illegal
+; function call before anything sounds; and its MF or MB (fx_mb, which
+; carries on to the next SFX) is known. Then each part takes a channel
+; (fx_take): with none to take, MB plays nothing, and MF waits. Then
+; each is read again into its channel's effect queue, which it can't
+; fill, and only then does the effect start, every part at once
+; (interrupts off): a clock of its own (ck_rec, from 0 at T120), the
+; music's notes on its channels let go. With MF it then waits till the
+; effect has ended. SFX 0: every effect cut.
+; ----------------------------------------------------------------------------
+sn_sfx: lda     #8              ; the effects' MF, MB and drum settings
+        sta     ps_fx
+        jsr     ps_strs
+        bcc     @str
+        lda     #$40            ; SFX 0
+        jmp     sn_qclr
+@str:   lda     #$80            ; read first only to check
+@rd:    sta     fx_dry
+        ldx     #9              ; each part: its channel's queue (sn_pc);
+@pt:    lda     ps_act,x        ; checking, part + FX_0, so the drums'
+        beq     @nx             ; is the effect drums'
+        sta     sn_pc
+        stx     sx_p
+        lda     SV_PTRL,x
+        sta     pt_ptr
+        lda     SV_PTRH,x
+        sta     pt_ptr+1
+        lda     SV_LEN,x
+        sta     pt_len
+        jsr     pt_def
+        stz     sx_n
+@cm:    jsr     sn_fetch
+        beq     @e
+        jsr     sn_cmd
+        bra     @cm
+@e:     jsr     pt_ret
+        bcc     @cm
+        lda     dr_pend         ; drums written after the last number
+        jne     IQERR
+        ldx     sx_p
+@nx:    dex
+        bpl     @pt
+        lda     fx_dry
+        beq     @go
+@tk:    jsr     fx_take         ; the channels: MB, or else wait
+        bcc     @tkn
+        lda     fx_mb
+        bne     @fr
+        jsr     sn_brk
+        bra     @tk
+@tkn:   lda     #0              ; read again, into them
+        bra     @rd
+@go:    sei                     ; a clock: a record not counting, from 0,
+        ldx     #0              ; T120
+:       txa
+        clc
+        adc     #7
+        tax
+        lda     ck_rec+6,x
+        bne     :-
+        stx     sx_sl
+        stz     ck_rec,x
+        stz     ck_rec+1,x
+        stz     ck_rec+2,x
+        stz     ck_rec+3,x
+        lda     #<(16 * 120)
+        sta     ck_rec+4,x
+        lda     #>(16 * 120)
+        sta     ck_rec+5,x
+        ldx     #9              ; each part's channel: on that clock, at
+@on:    lda     ps_act,x        ; its 0, counted in the record; the music's
+        beq     @onx            ; note there let go
+        phx
+        tax
+        lda     sx_sl
+        sta     fx_g,x
+        tay
+        lda     ck_rec+6,y
+        inc     a
+        sta     ck_rec+6,y
+        stz     ch_e0,x
+        stz     ch_e1,x
+        stz     ch_e2,x
+        stz     ch_e3,x
+        txa
+        sec
+        sbc     #FX_0
+        sta     en_p
+        tax
+        jsr     en_koff
+        plx
+@onx:   dex
+        bpl     @on
+        sec
+        ror     en_run
+        cli
+        jsr     ps_free
+        lda     fx_mb
+        bne     @rts
+@mf:    jsr     sn_brk          ; MF: till the effect ends
+        ldy     sx_sl
+        lda     ck_rec+6,y
+        bne     @mf
+@rts:   rts
+@fr:    jmp     ps_free
+
+; fx_take — a channel for each part of the effect (ps_act not 0): the
+; drum part (9) the drums', FX_0 + 9; the others, the first first, the
+; highest free from 8 down, or from 5 with RM, whose channels 6-8 are the
+; drums' (basic-g.rst, SFX). C=0, and each part's channel (FX_0 up) in
+; ps_act; C=1 when there are too few. Free: no effect plays there (fx_g
+; 0); the engine only ever frees one, so none is lost till the effect
+; starts.
+fx_take:
+        ldy     #FX_0 + 8
+        lda     #$20
+        bit     sn_bd
+        beq     :+
+        ldy     #FX_0 + 5
+:       ldx     #0
+@p:     lda     ps_act,x
+        beq     @n
+        cpx     #9              ; the drums: theirs only
+        bne     @f
+        ldy     #FX_0 + 9
+@f:     cpy     #FX_0
+        bcc     @no
+        lda     fx_g,y
+        beq     @ok
+        cpx     #9
+        beq     @no
+        dey
+        bra     @f
+@ok:    tya
+        sta     ps_act,x
+        dey
+@n:     inx
+        cpx     #10
+        bne     @p
+        clc
+        rts
+@no:    sec
+        rts
+
+; sn_cmd — one command, A its letter. In the drum part, dr_cmd's. A to
+; G: a note (sn_lt); the others from sn_ctab; ";" is passed over.
+; xs_dr — Z=1 when X is the drums' (9, or an effect's, FX_0 + 9). A, X,
+; Y kept.
+xs_dr:  cpx     #9
+        beq     :+
+        cpx     #FX_0 + 9
+:       rts
+sn_cmd: ldx     sn_pc
+        jsr     xs_dr
+        jeq     dr_cmd
+        cmp     #'A'
+        bcc     sn_cmdt
         cmp     #'G' + 1
         bcc     sn_lt
-@tab:   ldx     #SN_NC - 1
+sn_cmdt:
+        ldx     #SN_NC - 1
 :       cmp     sn_ctab,x
         beq     @go
         dex
@@ -943,7 +1255,10 @@ sn_tail:
 @nc:    jsr     sn_back
         txa                     ; no cents: C-, B#, E#, F- are errors
         bmi     @fc
-@ent:   lda     pt_ins          ; the entry: instrument, tied
+@ent:   ldx     sn_pc           ; the drum part's: dr_ent
+        jsr     xs_dr
+        beq     dr_ent
+        lda     pt_ins          ; the entry: instrument, tied
         ora     pt_tie
         sta     pt_e+5
         lda     #127            ; TL to add: (127 - @V) / 2 (choice 16),
@@ -964,44 +1279,123 @@ sn_tail:
         stz     pt_e+1
 @q:     stz     pt_tie
         stz     pt_tp
+        bra     sn_qput
+
+; dr_ent — the drum part's entry (sn_tail's: its length in pt_e+2 to
+; pt_e+4), 16 bytes (sn_qput): 0, the drums struck ($BD's key bits: B
+; $10, S 8, M 4, C 2, H 1), none for a rest; 1, those of them accented;
+; 2-4, the length; 5 and 6, the TL to add to the drums not accented (V)
+; and to those accented (@A), (127 - @V) / 2 as in the other parts, 6
+; with $40, ML, so they are let go at the step's end (en_pit); 7, a T;
+; 8-13, A0 and B0 with no key for channels 6, 7 and 8 (@BD, @SH, @MC).
+; A number (pt_nt not 0) strikes the drums written since the last one,
+; but those whose attenuation is V0 or @A0: they are silent (choice 17).
+; R (pt_nt 0) is a rest, and the drums written stay to the next number.
+; @A and the pitches from ps_fx's set, the music's or the effects'.
+dr_ent: ldy     ps_fx
+        lda     pt_nt
+        beq     @r
+        lda     pt_atv          ; V0: the accented only
+        cmp     #8
+        bcs     :+
+        lda     dr_accp
+        eor     #$FF
+        trb     dr_pend
+:       lda     dr_a,y          ; @A0: the others only
+        cmp     #$40 + 60
+        bcc     :+
+        lda     dr_accp
+        trb     dr_pend
+:       lda     dr_pend
+        stz     dr_pend
+        stz     dr_last
+        tax
+        and     dr_accp
+        stz     dr_accp
+        bra     :+
+@r:     tax                     ; (A = 0)
+:       sta     pt_e+1
+        stx     pt_e
+        lda     #127
+        sec
+        sbc     pt_atv
+        lsr     a
+        sta     pt_e+5
+        lda     dr_a,y
+        sta     pt_e+6
+        lda     pt_tp
+        sta     pt_e+7
+        stz     pt_tp
+        ldx     #0
+:       lda     dr_pit,y
+        sta     pt_e+8,x
+        iny
+        inx
+        cpx     #6
+        bne     :-
                                 ; on into sn_qput
 
-; sn_qput — the entry (pt_e) into the music queue of the part being
-; read (sn_pc: channel X; XR_MQ + X pages, 32 entries of 8 bytes, the
-; entry n at n x 8): sn_qw counts the entries written, and only here;
-; sn_qr those the engine has read, and only there (and in en_rst, with
-; interrupts off). Full while they are 32 apart: it waits. Ctrl-C is
-; looked at before each entry and in the wait (sn_brk). With interrupts
-; off, the entry counted, the channel's place (pq0 to pq3) moved past
-; it, and the music's end (sn_mend) with it when it is the latest; and
-; the engine woken (en_run).
+; sn_qput — the entry (pt_e) into the queue of the part being read
+; (sn_pc: channel X; XR_MQ + X pages, 32 entries of 8 bytes, the entry n
+; at n x 8; the drums, X 9 or FX_0 + 9, 16 bytes, the last 8 a page on;
+; an effect's channel, FX_0 up, its effect queue): sn_qw counts the
+; entries written, and only here; sn_qr those the engine has read, and
+; only there (and in en_rst and en_cut, with interrupts off). Full while
+; they are 32 apart: it waits. Ctrl-C is looked at before each entry and
+; in the wait (sn_brk), and once more with interrupts off, before the
+; entry is counted (a cut the tick made between would miss it). With
+; interrupts off, the entry counted; for the
+; music, the channel's place (pq0 to pq3) moved past it, and the music's
+; end (sn_mend) with it when it is the latest; and the engine woken
+; (en_run). SFX's first reading (fx_dry) writes nothing: it counts the
+; string's entries (sx_n), and a 33rd is Illegal function call.
 sn_qput:
         ldx     sn_pc
+        bit     fx_dry
+        bpl     @w
+        inc     sx_n
+        lda     sx_n
+        cmp     #33
+        bcs     :+
+        rts
+:       jmp     IQERR
 @w:     jsr     sn_brk
         lda     sn_qw,x
         sec
         sbc     sn_qr,x
         cmp     #32
         bcs     @w
-        lda     sn_qw,x
+        lda     #1
+        sta     RIA_STEP0
+        ldy     #0
+@h:     lda     sn_qw,x
         asl     a
         asl     a
         asl     a
         sta     RIA_ADDR0       ; portal 0, as PEEK's (poke.s)
         txa
-        clc
+        cmp     #FX_0           ; (C=1: an effect's, a page more)
         adc     #>XR_MQ
         sta     RIA_ADDR0+1
-        lda     #1
-        sta     RIA_STEP0
-        ldy     #0
+        tya                     ; the drums' last 8 bytes: a page on
+        beq     :+
+        inc     RIA_ADDR0+1
 :       lda     pt_e,y
         sta     RIA_RW0
         iny
-        cpy     #8
+        tya
+        and     #7
         bne     :-
-        sei
+        jsr     xs_dr
+        bne     :+
+        cpy     #16
+        bcc     @h
+:       sei                     ; a Ctrl-C since the look: the tick may
+        bit     irq_flags       ; have cut already, so this entry goes
+        bvs     @w              ; uncounted, and sn_brk breaks
         inc     sn_qw,x
+        cpx     #FX_0           ; an effect's: no places
+        bcs     @run
         clc
         lda     pq0,x
         adc     pt_e+2
@@ -1022,7 +1416,7 @@ sn_qput:
         sbc     pq2,x
         lda     sn_mend+3
         sbc     pq3,x
-        bpl     :+
+        bpl     @run            ; (not the latest)
         lda     pq0,x
         sta     sn_mend
         lda     pq1,x
@@ -1031,24 +1425,47 @@ sn_qput:
         sta     sn_mend+2
         lda     pq3,x
         sta     sn_mend+3
-:       sec
+@run:   sec
         ror     en_run          ; (bit 7: not 0)
         sec
         ror     ps_q            ; (this PLAY queued music)
         cli
 sn_rts2: rts
 
-; sn_brk — Ctrl-C (BASIC's, irq_flags bit 6): the music cut (sn_qclr),
-; then a Break at the statement's start (wr_wait, console.s), so CONT
-; runs it again. The tick cuts it too, at its next frame (IRQ_SNDC), but
-; an entry put in after that would play. Else as wr_wait: TIMER's count
-; kept up. A, X, Y kept when there was none.
-; sn_qclr — PLAY 0: the music cut (en_cut), with interrupts off, as the
-; engine runs in the tick. A, X, Y changed.
-sn_brk: bit     irq_flags
-        bvc     :+
-        jsr     sn_qclr
-:       jmp     wr_wait
+; sn_brk — as wr_wait (console.s): TIMER's count kept up; then a Ctrl-C
+; (BASIC's, sig_test) is a Break at the statement's start, so CONT runs
+; it again. Before it, the music and the effects cut, as the tick cuts
+; them at its next frame (IRQ_SNDC), since an entry put in after that
+; would play; and every setting put back as it was before the statement
+; (ps_strs: the parts' and the drum part's, MF or MB, the tempo, ON
+; PLAY's arm), so CONT runs it as it ran the first time, and without
+; CONT nothing of it is left (owner's decision, batch 3). No part's
+; block in pt_blk then (sn_pc $FF). A, X, Y kept when there was none.
+; sn_qclr — PLAY 0 and SFX 0: what A says cut (en_cut), with interrupts
+; off, as the engine runs in the tick. A, X, Y changed.
+sn_brk: jsr     tm_wait         ; (events.s)
+        sig_test                ; V: a Ctrl-C, now forgotten (macros.s)
+        bvs     :+
+        rts
+:       sei
+        lda     #$C0
+        jsr     en_cut
+        ldx     #SV_N - 1
+:       lda     sv_blk,x
+        sta     sn_mb,x
+        dex
+        bpl     :-
+        stx     sn_pc           ; ($FF)
+        lda     sv_t
+        sta     sn_t16
+        lda     sv_t+1
+        sta     sn_t16+1
+        stz     en_pv           ; (en_trap's n x 16 x T: at that T)
+        lda     sv_arm
+        sta     pl_arm
+        cli
+        jsr     break_io        ; (console.s)
+        jmp     CONTROL_C_TYPED ; (flow1.s)
 sn_qclr:
         sei
         jsr     en_cut
@@ -1197,7 +1614,104 @@ sn_amp: lda     #$80            ; &: the next note tied to this
         sta     pt_tie
         rts
 
-; sn_M — MN, ML, MS (pt_art: $00, $40, $80); MF, MB (sn_mb: 0, 1).
+; dr_cmd — one command of the drum part (basic-g.rst, PLAY: the drum
+; part's commands), A its letter. B, S, M, C, H: a drum written, to be
+; struck at the next number (dr_pend), and the last one written (dr_last)
+; for !, which accents it (dr_accp). A number, digits or =name;, 1 to
+; 64: a step of that length (dr_ent), dots after it as after a note. @:
+; dr_at. R, T, V, X and ";" as in the other parts (sn_cmd's); anything
+; else is Illegal function call.
+dr_cmd: ldx     #4
+:       cmp     sn_drums,x
+        beq     @dr
+        dex
+        bpl     :-
+        cmp     #'!'
+        beq     @ac
+        cmp     #'@'
+        beq     dr_at
+        jsr     sn_back         ; (A is not 0)
+        jsr     sn_num
+        bcc     @n
+        jsr     sn_fetch
+        ldx     #DR_NC - 1
+:       cmp     dr_ok,x
+        jeq     sn_cmdt
+        dex
+        bpl     :-
+@fc:    jmp     IQERR
+@dr:    lda     dr_bit,x
+        sta     dr_last
+        tsb     dr_pend
+        rts
+@ac:    lda     dr_last
+        beq     @fc
+        tsb     dr_accp
+        rts
+@n:     cmp     #65
+        bcs     @fc
+        tax
+        beq     @fc
+        ldy     #$40            ; no cents after it, as after R
+        sty     pt_bad
+        sty     pt_nt           ; not a rest
+        jmp     sn_tail
+dr_ok:          .byte   ";RTVX"
+DR_NC           = * - dr_ok
+; The drums' $BD key bits, B to H (opl.md 5.1).
+dr_bit:         .byte   $10, $08, $04, $02, $01
+
+; dr_at — @A n, the accented drums' attenuation, 0 to 15 (as V n: @V
+; 8n + 7, so TL + 60 - 4n; in dr_a with $40, ML, as dr_ent's byte 6); @BD n, @SH n, @MC n, the pitch of channel 6, 7 or 8,
+; note n as N's, 0 to 127 (and no higher than N114, as N: sn_pitch).
+; dr_pset — note A's A0 and B0 (with no key) into dr_pit at Y (0, 2, 4:
+; channel 6, 7, 8, plus ps_fx), for the drum part's next entries. Each in
+; ps_fx's set.
+dr_at:  jsr     sn_fetch
+        cmp     #'A'
+        beq     @a
+        ldx     #2
+:       cmp     sn_drums,x      ; B, S, M (X kept by sn_fetch)
+        beq     @p
+        dex
+        bpl     :-
+@fc:    jmp     IQERR
+@a:     ldx     #16             ; @A n: TL + 60 - 4n, as V n's, with ML
+        jsr     sn_nmax
+        asl     a
+        asl     a
+        eor     #$FF            ; (C=0)
+        adc     #$40 + 60 + 1
+        ldy     ps_fx
+        sta     dr_a,y
+        rts
+@p:     jsr     sn_fetch
+        cmp     dr_p2,x         ; then D, H, C
+        bne     @fc
+        txa
+        asl     a               ; (C=0)
+        adc     ps_fx
+        pha
+        ldx     #128
+        jsr     sn_nmax
+        ply
+dr_pset:
+        sta     pt_nt
+        stz     pt_acc
+        stz     pt_cn
+        phy
+        jsr     sn_pitch
+        ply
+        lda     pt_e+1
+        sta     dr_pit,y
+        lda     pt_e
+        and     #$1F
+        sta     dr_pit+1,y
+        rts
+dr_p2:          .byte   "DHC"
+
+; sn_M — MN, ML, MS (pt_art: $00, $40, $80); MF, MB (sn_mb, in an SFX
+; fx_mb: 0, 1).
 sn_M:   jsr     sn_fetch
         ldx     #4
 :       cmp     sn_mtab,x
@@ -1214,19 +1728,20 @@ sn_M:   jsr     sn_fetch
         sta     pt_art
         rts
 @fb:    sbc     #3
-        sta     sn_mb
+        ldy     ps_fx
+        sta     sn_mb,y
+        ora     ps_fx
         bne     :+
-        stz     pl_arm          ; MF: ON PLAY not armed (choice 25)
+        stz     pl_arm          ; the music's MF: ON PLAY not armed (choice 25)
 :       rts
 sn_mtab:        .byte   "NLSFB"
-sn_fc4: jmp     IQERR
 
 ; sn_X — X name;: that string read now, then the rest of this one.
 sn_X:   jsr     sn_name
         jsr     FRESTK          ; (string.s) A: its length, INDEX: its text
         ldx     pt_xd
         cpx     #2
-        bcs     @om
+        bcs     sn_om
         pha
         lda     pt_ptr
         sta     pt_xpl,x
@@ -1237,14 +1752,23 @@ sn_X:   jsr     sn_name
         inc     pt_xd
         pla
         jmp     sn_sset
-@om:    jmp     MEMERR
+sn_om:  jmp     MEMERR
+sn_fc4: jmp     IQERR
 
 ; sn_name — name; in the string, as DRAW's (gset.s mc_name, which is in
 ; a mode's code, so not here): a letter, then anything to the ";" (80
 ; characters at most), put in INBUF (idle while a statement runs) and
 ; read there as an expression (FRMEVL): its value in FAC, TXTPTR as it
 ; was. Dialect 5 puts each name in as its cruncher does (program.s:
-; NAMPFX, its bucket, its letters).
+; NAMPFX, its bucket, its letters). Untokenized, the text can only be a
+; name, with subscripts (names, numbers, parentheses), as GW-BASIC's
+; SCNVAR (MACLNG.ASM) reads one: a byte of 128 up, which FRMEVL would
+; take for a word (an operator, a function: a string built), is Illegal
+; function call. Nothing it reads makes a string, but an array it makes
+; (auto-DIM: array.s, region.s rg_room) may merge the string pages, which
+; moves the texts PLAY is reading (pt_ptr, SV_PTRL, pt_xpl): then it is
+; Out of memory (a merge that gives pages up raises sp_lo; one that
+; gives none is Out of memory already).
 sn_name:
         jsr     sn_fetchz
         jsr     ISLETC          ; (var.s)
@@ -1253,7 +1777,9 @@ sn_name:
 .if DIALECT = 5
         stz     sn_ng           ; bit 7: in a name
 .endif
-@cp:    cmp     #';'
+@cp:    tay                     ; a word's byte: none
+        bmi     sn_fc4
+        cmp     #';'
         beq     @end
 .if DIALECT = 5
         jsr     is_namech       ; (var.s)
@@ -1297,7 +1823,12 @@ sn_name:
         pha
         ldx     #0
         jsr     inbuf_set       ; (program.s)
+        lda     sp_lo           ; (gc.s)
+        pha
         jsr     FRMEVL
+        pla
+        cmp     sp_lo
+        bne     sn_om
         jsr     CHRGOT
         jne     SYNERR
         ply
@@ -1327,26 +1858,63 @@ sn_name:
 ; frame, and the rest are not heard (basic-g.rst, Sound). The rest of a
 ; note sounding when T changes simply passes faster or slower.
 ;
-; Ctrl-C (IRQ_SNDC, which the tick sets on every one) cuts the music
-; (en_cut), and leaves ON PLAY armed, so its trap comes due. en_run is 0
-; when nothing is left to do: no queue holds an entry, no note is keyed,
-; and no music is left; then a frame costs only these few checks and
-; ON PLAY's (en_trap, every frame, last). sn_qput sets it.
+; The drums are channel 9 here, played as the others: an entry of
+; theirs strikes its drums (dr_strike), and its key-off point is its
+; end, where they are let go ($BD's keys cleared: en_koff), so at the
+; next number they are struck again (opl.md 7.5: the key-off is applied
+; a chip sample before the key-on, so they retrigger).
 ;
-; Its stack: at most 2 JSR levels under its own (en_strike, then en_w):
-; 15 bytes under SP in all with the tick's 9 and its JSR (tick.s).
+; The effects (SFX) are played the same way, by channels FX_0 + 0-8 and
+; FX_0 + 9, their drums: each its own queue (XR_MQ + its pages) and
+; places, on the chip channel FX_0 less (en_p). Each effect has its own
+; clock and tempo, a record in ck_rec as the music's (record 0), and
+; each of its channels the record's place (fx_g; 0 while it plays none).
+; While an effect has a channel, the music's part there is not struck,
+; but its entries are taken in time as ever, so it comes back at its
+; next note once the effect ends (basic-g.rst, SFX). An effect's channel
+; whose last entry has ended is given back (fx_g 0, its record's count
+; one less). Its instrument and drum loads are the chip's, so shared
+; with the music's (sn_ld): each reloads what the other changed.
+;
+; Ctrl-C (IRQ_SNDC, which the tick sets on every one) cuts the music and
+; the effects (en_cut), and leaves ON PLAY armed, so its trap comes due.
+; en_run is 0 when nothing is left to do: no queue holds an entry, no
+; note is keyed, no music is left and no effect plays; then a frame
+; costs only these few checks and ON PLAY's (en_trap, every frame,
+; last). sn_qput and SFX set it.
+;
+; Its stack: at most 2 JSR levels under its own (en_strike, then en_w,
+; or en_tlw, which pushes one byte): 7 bytes with the tick's JSR, 16
+; under SP in all with the tick's 9 (tick.s); measured with the VIA's
+; T2 and a filled stack (sound batch 3, stage 9). Its cycles, measured
+; so: 40 a frame with nothing to play (en_run 0); with music, about 145
+; for each music channel with nothing keyed, about 200 with a note
+; keyed, about 25 for each effect channel playing none, so about 2,200
+; a frame with one part; a note start about 1,000 more, and about 400
+; more again when it loads its instrument (tick.s has the totals).
 ; ----------------------------------------------------------------------------
 SND_TICK:
-        lda     #IRQ_SNDC       ; Ctrl-C: the music cut
+        lda     #IRQ_SNDC       ; Ctrl-C: the music and the effects cut
         trb     irq_flags
         beq     :+
+        lda     #$C0
         jsr     en_cut
 :       lda     en_run
         bne     :+
         jmp     en_trap
 :       stz     en_any
-        ldx     #8
-@ch:    lda     ch_b0,x         ; a note keyed: its key-off point
+        ldx     #SN_ST - 1
+@ch:    stx     en_s            ; channel X: its chip channel (en_p), its
+        txa                     ; clock (en_ckx: the music's, or its
+        ldy     #0              ; effect's; none, an effect's channel that
+        cpx     #FX_0           ; plays none)
+        bcc     @mu
+        sbc     #FX_0           ; (C=1)
+        ldy     fx_g,x
+        beq     @nx
+@mu:    sta     en_p
+        sty     en_ckx
+        lda     ch_b0,x         ; a note keyed: its key-off point
         and     #$20
         beq     @ent
         lda     #ch_o0 - ch_e0
@@ -1368,37 +1936,47 @@ SND_TICK:
         bmi     @any
         lda     sn_qr,x
         cmp     sn_qw,x
-        beq     @any            ; none
+        beq     @end            ; none
         jsr     en_take
         lda     #0
         jsr     en_past
         bpl     @ent            ; over already: passed over
-        jsr     en_strike
+        cpx     #FX_0           ; the music's, under an effect: not struck
+        bcs     @st
+        lda     fx_g+FX_0,x
+        bne     @any
+@st:    jsr     en_strike
 @any:   lda     ch_b0,x         ; anything left on it
         and     #$20
         tsb     en_any
         lda     sn_qw,x
         eor     sn_qr,x
         tsb     en_any
-        dex
+@nx:    dex
         bpl     @ch
-        jsr     sn_left         ; music left: the clock moves
+        ldx     #7 * SN_CH      ; each effect playing: its clock moves
+@ck:    lda     ck_rec+6,x
+        beq     :+
+        tsb     en_any
+        jsr     en_adv
+:       txa
+        sec
+        sbc     #7
+        tax
+        bne     @ck
+        jsr     sn_left         ; music left: its clock moves
         bcc     @idle
-        ldy     irq_t
-@adv:   clc
-        lda     sn_clk
-        adc     sn_t16
-        sta     sn_clk
-        lda     sn_clk+1
-        adc     sn_t16+1
-        sta     sn_clk+1
-        bcc     :+
-        inc     sn_clk+2
-        bne     :+
-        inc     sn_clk+3
-:       dey
-        bne     @adv
+        ldx     #0
+        jsr     en_adv
         bra     en_trap
+@end:   cpx     #FX_0           ; an effect's channel, ended: given back
+        bcc     @any
+        ldy     fx_g,x
+        lda     ck_rec+6,y
+        dec     a
+        sta     ck_rec+6,y
+        stz     fx_g,x
+        bra     @any
 @idle:  lda     en_any
         bne     en_trap
         stz     en_run
@@ -1472,47 +2050,82 @@ en_trap:
         ror     en_pv
         bra     @cmp
 
-; en_past — N=0 when the clock has reached channel X's position A: 0,
-; where its entry ends; ch_o0 - ch_e0, its key-off point. X kept.
+; en_past — N=0 when its clock (en_ckx) has reached channel X's
+; position A: 0, where its entry ends; ch_o0 - ch_e0, its key-off point.
+; X kept.
+; en_adv — clock X (ck_rec + X: 0 the music's, 7 up an effect's) moved
+; on by its tempo x 16 for each frame since the last tick (irq_t, 1 or
+; more). X kept.
 en_past:
         stx     en_t
         clc
         adc     en_t
         tay
-        lda     sn_clk
+        ldx     en_ckx
+        lda     ck_rec,x
         cmp     ch_e0,y
-        lda     sn_clk+1
+        lda     ck_rec+1,x
         sbc     ch_e1,y
-        lda     sn_clk+2
+        lda     ck_rec+2,x
         sbc     ch_e2,y
-        lda     sn_clk+3
+        lda     ck_rec+3,x
+        ldx     en_t
         sbc     ch_e3,y
         rts
+en_adv: ldy     irq_t
+@a:     clc
+        lda     ck_rec,x
+        adc     ck_rec+4,x
+        sta     ck_rec,x
+        lda     ck_rec+1,x
+        adc     ck_rec+5,x
+        sta     ck_rec+1,x
+        bcc     :+
+        inc     ck_rec+2,x
+        bne     :+
+        inc     ck_rec+3,x
+:       dey
+        bne     @a
+        rts
 
-; en_take — channel X's next entry, A its count (sn_qr), into en_e, and
-; counted read; its tempo, if it has one (T x 16, sn_t16); its end, its
-; length on from the last. X kept.
+; en_take — channel X's next entry (its count, sn_qr) into en_e, the
+; drums' 16 bytes from their two pages, and counted read; its tempo, if
+; it has one (T x 16, in its clock's record: the music's sn_t16, or its
+; effect's, so every part of either takes it); its end, its length on
+; from the last. X kept.
 ; en_at — portal 1 at channel X's entry A; en_atl at its byte A x 8 +
-; n, A that. X kept.
+; n, A that. X, Y kept.
 en_take:
-        jsr     en_at
         ldy     #0
+@h:     lda     sn_qr,x
+        jsr     en_at
+        tya                     ; the drums' last 8: a page on
+        beq     :+
+        inc     RIA_ADDR1+1
 :       lda     RIA_RW1
         sta     en_e,y
         iny
-        cpy     #8
+        tya
+        and     #7
         bne     :-
-        inc     sn_qr,x
+        jsr     xs_dr
+        bne     :+
+        cpy     #16
+        bcc     @h
+:       inc     sn_qr,x
         lda     en_e+7
         beq     :+
         stz     en_pv           ; (en_trap's n x 16 x T)
-        stz     sn_t16+1
+        stz     en_h
         ldy     #4
 @x16:   asl     a
-        rol     sn_t16+1
+        rol     en_h
         dey
         bne     @x16
-        sta     sn_t16
+        ldy     en_ckx
+        sta     ck_rec+4,y
+        lda     en_h
+        sta     ck_rec+5,y
 :       clc
         lda     ch_e0,x
         adc     en_e+2
@@ -1531,25 +2144,25 @@ en_at:  asl     a
         asl     a
 en_atl: sta     RIA_ADDR1
         txa
-        clc
+        cmp     #FX_0           ; (C=1: an effect's, a page more)
         adc     #>XR_MQ
         sta     RIA_ADDR1+1
         rts
 
 ; en_pit — en_strike's end, before it to be in reach: the pitch, A0
-; then B0 with the key; then the key-off point.
-en_pit: txa                     ; the pitch: A0, then B0 with the key
+; then B0 with the key (chip channel en_p); then the key-off point.
+en_pit: lda     en_p            ; the pitch: A0, then B0 with the key
         ora     #$A0
         tay
         lda     en_e+1
         jsr     en_w
-        txa
+        lda     en_p
         ora     #$B0
         tay
         lda     en_e
         sta     ch_b0,x
         jsr     en_w
-        ldy     #2              ; its key-off point
+en_kop: ldy     #2              ; its key-off point
 :       lda     en_e+2,y
         sta     en_f,y
         dey
@@ -1592,7 +2205,7 @@ en_rts3: rts
 ; entry's (its @V), at most 63, and the modulator's too when the
 ; instrument adds them (ADD: C0 bit 0); A0; B0 with the key. Then its
 ; key-off point: the end less 1/8 of its length (MN), less 0 (ML) or
-; 1/4 (MS). X kept.
+; 1/4 (MS). X (the channel's) kept; the chip channel is en_p's.
 en_strike:
         lda     en_e+5          ; tied, to a keyed note
         bpl     @new
@@ -1600,76 +2213,166 @@ en_strike:
         and     #$20
         bne     en_pit
 @new:   jsr     en_koff
-        lda     en_e            ; (B0 0: a rest)
+        lda     en_e            ; (B0 0: a rest; the drums: none struck)
         beq     en_rts3
+        jsr     xs_dr
+        jeq     dr_strike
+        ldy     en_p
+        lda     en_op,y         ; its operators
+        sta     en_ob
         lda     en_e+5
         and     #$7F
-        jsr     en_ins          ; portal 1 at its bytes
-        ldy     #0
-:       lda     RIA_RW1
-        sta     en_ib,y
-        iny
-        cpy     #GM_INS
-        bne     :-
+        jsr     en_ins          ; its bytes
         lda     en_e+5
         and     #$7F
-        cmp     sn_ld,x
+        ldy     en_p
+        cmp     sn_ld,y
         beq     @tl
-        sta     sn_ld,x         ; loaded: the operators' ten
+        sta     sn_ld,y         ; loaded: the operators' ten
         ldy     #9
-@ld:    lda     en_rb,y
+        jsr     en_ld
+        lda     en_p            ; and C0
+        ora     #$C0
+        tay
+        lda     en_ib+10
+        jsr     en_w
+@tl:    lda     en_e+6          ; the carrier's TL (byte 6), then the
+        and     #$3F            ; modulator's (byte 1) when added
+        sta     en_t
+        ldy     #6
+        jsr     en_tlw
+        lda     en_ib+10
+        lsr     a               ; C: ADD
+        bcc     @nx
+        ldy     #1
+        jsr     en_tlw
+@nx:    jmp     en_pit
+
+; en_ld — en_ib's bytes Y down to 0 written to their registers (en_rb)
+; at the operators en_ob (a channel's modulator offset, opl.md 0). X
+; kept.
+en_ld:  lda     en_rb,y
         clc
-        adc     en_op,x
+        adc     en_ob
         sta     RIA_ADDR1
         lda     #>XR_OPL
         sta     RIA_ADDR1+1
         lda     en_ib,y
         sta     RIA_RW1
         dey
-        bpl     @ld
-        txa                     ; and C0
-        ora     #$C0
-        tay
-        lda     en_ib+10
-        jsr     en_w
-@tl:    ldy     #6              ; the carrier's TL (byte 6), then the
-@tl1:   lda     en_e+6          ; modulator's (byte 1) when added
-        and     #$3F
-        sta     en_t
-        lda     en_ib,y
+        bpl     en_ld
+        rts
+
+; en_tlw — en_ib's byte Y (1, the modulator's KSL and TL; 6, the
+; carrier's) with en_t added to its TL, at most 63, written to its
+; register: $40 + en_ob, + 3 for the carrier. X kept.
+en_tlw: lda     en_ib,y
         and     #$3F
         clc
         adc     en_t
         cmp     #64
         bcc     :+
         lda     #63
-:       sta     en_t
-        lda     en_ib,y
-        and     #$C0            ; (KSL kept)
-        ora     en_t
-        sta     en_t
-        tya                     ; its register: $40 + op (+3 carrier)
+:       eor     en_ib,y         ; (KSL kept)
+        and     #$3F
+        eor     en_ib,y
+        pha
+        tya
         lsr     a
         clc
-        adc     en_op,x
+        adc     en_ob
         ora     #$40
-        sta     RIA_ADDR1
-        lda     #>XR_OPL
-        sta     RIA_ADDR1+1
-        lda     en_t
-        sta     RIA_RW1
-        dey                     ; (6: the carrier)
-        cpy     #5
-        bne     @nx
-        lda     en_ib+10
-        lsr     a               ; C: ADD
-        bcc     @nx
-        ldy     #1
-        bra     @tl1
-@nx:    jmp     en_pit
+        tay
+        pla
+        jmp     en_w
 
-; en_ins — portal 1 at instrument A's 11 bytes in the working copy:
-; XR_INS + A x 11, A 0 to 127. X kept.
+; dr_strike — en_strike's for the drums (X 9, or FX_0 + 9), an entry with drums
+; struck (dr_ent): each one struck, B to H, its bytes read from the
+; working copy (XR_DRM); written to its operators when it is not the one
+; loaded (sn_ld + 9 + d: 128 + d, INSTRUMENT's number for it; $FF after
+; a change or a cut): B as an instrument on channel 6, its C0 too; S,
+; M, C and H to one operator each (opl.md 0, 5: H channel 7's
+; modulator, S its carrier; M channel 8's modulator, C its carrier). Its
+; level heard, the carrier's TL (B's byte 6, the others' byte 1), plus
+; V's (byte 5) or, accented, @A's (byte 6); B's modulator is never heard
+; in rhythm mode (opl.md 5.3). Then the three channels' pitches, A0 and
+; B0 with no key (their keys are $BD's, opl.md 5.1), and $BD with the
+; drums' keys; then the key-off point, the end (en_kop: byte 6 has ML).
+; X kept.
+dr_strike:
+        lda     #4
+        sta     en_h            ; the drum, H (4) down to B (0)
+@d:     ldx     en_h
+        lda     en_e
+        and     dr_bit,x
+        beq     @nx
+        lda     dr_op,x         ; its operators
+        sta     en_ob
+        lda     dr_ofs,x        ; its bytes
+        sta     RIA_ADDR1
+        lda     #>XR_DRM
+        sta     RIA_ADDR1+1
+        jsr     en_rdi
+        txa
+        ora     #128
+        cmp     sn_ld+9,x
+        beq     @tl
+        sta     sn_ld+9,x       ; loaded: its operator's 5, or B's 10 and C6
+        ldy     #4
+        txa
+        bne     :+
+        lda     en_ib+10
+        ldy     #$C6
+        jsr     en_w
+        ldy     #9
+:       jsr     en_ld
+@tl:    ldy     #5              ; V's, or accented, @A's
+        lda     en_e+1
+        and     dr_bit,x
+        beq     :+
+        iny
+:       lda     en_e,y
+        and     #$3F
+        sta     en_t
+        ldy     #1
+        txa
+        bne     :+
+        ldy     #6
+:       jsr     en_tlw
+@nx:    dec     en_h
+        bpl     @d
+        ldx     #5              ; the pitches
+:       ldy     dr_pr,x
+        lda     en_e+8,x
+        jsr     en_w
+        dex
+        bpl     :-
+        ldx     en_s
+        lda     en_e            ; the keys
+        ora     #$20
+        sta     ch_b0,x
+        and     #$1F
+        ora     sn_bd
+        ldy     #$BD
+        jsr     en_w
+        jmp     en_kop
+; Each drum, B to H: its bytes' place in XR_DRM, its operator's offset
+; (B: its modulator's, as channel 6's).
+dr_ofs:         .byte   <(XR_INS + 128 * GM_INS), <(XR_INS + 129 * GM_INS)
+                .byte   <(XR_INS + 129 * GM_INS + GM_OP)
+                .byte   <(XR_INS + 129 * GM_INS + 2 * GM_OP)
+                .byte   <(XR_INS + 129 * GM_INS + 3 * GM_OP)
+dr_op:          .byte   $10, $14, $12, $15, $11
+dr_pr:          .byte   $A6, $B6, $A7, $B7, $A8, $B8
+; The drum part's defaults: @A 12 (its TL to add, 12, with ML: dr_a);
+; @BD 35, the kick's note; @SH 52, the open hi-hat's; @MC 42 (F#2), the
+; tom's: A0 and B0 as sn_pitch makes them (tests/g/snddrum). The cymbal
+; shares channels 7 and 8 with the hi-hat and the tom (opl.md 5.2), and
+; takes their pitches as they are.
+dr_std:         .byte   $40 + 12, $8B, $06, $65, $0B, $CF, $07
+
+; en_ins — instrument A's 11 bytes from the working copy, XR_INS + A x
+; 11, A 0 to 127, into en_ib; en_rdi — those at portal 1. X kept.
 en_ins: stz     en_h
         sta     en_t
         asl     a               ; x 2 (C=0)
@@ -1685,12 +2388,20 @@ en_ins: stz     en_h
         lda     en_h
         adc     #>XR_INS
         sta     RIA_ADDR1+1
+en_rdi: ldy     #0
+:       lda     RIA_RW1
+        sta     en_ib,y
+        iny
+        cpy     #GM_INS
+        bne     :-
         rts
 
-; en_koff — channel X's note keyed off, when it is keyed: B0 with the key
-; clear. en_w — the OPL2's register Y = A, through portal 1. X kept.
+; en_koff — channel X's note keyed off, when it is keyed: B0 (chip
+; channel en_p) with the key clear; the drums (en_p 9), $BD with no
+; keys, so all are let go. en_w — the OPL2's register Y = A, through
+; portal 1. X kept.
 en_koff:
-        txa
+        lda     en_p
         ora     #$B0
         tay
         lda     ch_b0,x
@@ -1698,20 +2409,95 @@ en_koff:
         beq     en_rts2
         eor     ch_b0,x
         sta     ch_b0,x
+        cpy     #$B9
+        bne     en_w
+        stz     ch_b0,x
+        ldy     #$BD
+        lda     sn_bd
 en_w:   sty     RIA_ADDR1
         ldy     #>XR_OPL
         sty     RIA_ADDR1+1
         sta     RIA_RW1
 en_rts2: rts
 
-; en_rst — nothing left to play: every queue emptied (sn_qr), and every
-; channel's places (ch_e0, pq0) and the music's end at the clock, so the
-; next PLAY starts there. Interrupts off: the tick's, or the main line SEIs first.
-; en_cut — the music cut (PLAY 0, Ctrl-C), as en_rst, and every note
-; cut at once, whatever its release: release rate 15 on both operators,
-; and the key off. So each channel's instrument is to load again
-; (sn_ld $FF). en_run 0.
-en_rst: ldx     #8
+; en_rst — no music left to play: the music's queues emptied (sn_qr),
+; and every music channel's places (ch_e0, pq0) and the music's end at
+; the clock, so the next PLAY starts there. Interrupts off: the tick's,
+; or the main line SEIs first.
+; en_cut — A: what is cut, $80 the music (PLAY 0), $40 the effects (SFX
+; 0), $C0 both (Ctrl-C). Each chip channel that it owns (an effect when
+; one has it, fx_g; with RM, channels 6-8 the drums') cut at once,
+; whatever its release: release rate 15 on both operators, and B0 0, the
+; key off; the drums let go ($BD with no keys). So every instrument and
+; drum is to load again (sn_ld $FF). The music: en_rst. The effects:
+; their queues emptied, each channel given back, no record counting.
+en_cut: sta     en_h
+        ldx     #SN_LDN - 1
+        lda     #$FF
+:       sta     sn_ld,x
+        dex
+        bpl     :-
+        ldx     #9
+@c:     txa                     ; its owner: an effect, when it has one;
+        tay                     ; with RM, channels 6-8 the drums' (9)
+        cpx     #6
+        bcc     @o
+        lda     #$20
+        bit     sn_bd
+        beq     @o
+        ldy     #9
+@o:     lda     fx_g+FX_0,y
+        cmp     #1
+        lda     #$80
+        bcc     :+
+        lsr     a
+:       and     en_h
+        beq     @n
+        ldy     #$BD            ; the drums let go
+        lda     sn_bd
+        cpx     #9
+        beq     @k
+        lda     en_op,x         ; RR 15 (SL 15): $80 + op, both
+        ora     #$80
+        tay
+        lda     #$FF
+        jsr     en_w
+        lda     en_op,x
+        ora     #$80
+        clc
+        adc     #3
+        tay
+        lda     #$FF
+        jsr     en_w
+        txa                     ; the key off
+        ora     #$B0
+        tay
+        lda     #0
+@k:     jsr     en_w
+        stz     ch_b0,x
+        stz     ch_b0+FX_0,x
+@n:     dex
+        bpl     @c
+        bit     en_h
+        bvc     @mu
+        ldx     #FX_0 + 9       ; the effects': emptied, given back
+:       lda     sn_qw,x
+        sta     sn_qr,x
+        stz     fx_g,x
+        dex
+        cpx     #FX_0
+        bcs     :-
+        ldx     #7 * SN_CH
+:       stz     ck_rec+6,x
+        txa
+        sec
+        sbc     #7
+        tax
+        bne     :-
+@mu:    bit     en_h
+        bmi     en_rst
+        rts
+en_rst: ldx     #SN_CH - 1
 :       lda     sn_qw,x
         sta     sn_qr,x
         lda     sn_clk
@@ -1733,36 +2519,6 @@ en_rst: ldx     #8
         sta     sn_mend,x
         dex
         bpl     :-
-        rts
-en_cut: jsr     en_rst
-        stz     en_run
-        lda     #>XR_OPL
-        sta     RIA_ADDR1+1
-        ldx     #8
-@c:     lda     #$FF
-        sta     sn_ld,x
-        ldy     en_op,x         ; RR 15 (SL 15): $80 + op, both
-        tya
-        ora     #$80
-        sta     RIA_ADDR1
-        lda     #$FF
-        sta     RIA_RW1
-        tya
-        ora     #$80
-        clc
-        adc     #3
-        sta     RIA_ADDR1
-        lda     #$FF
-        sta     RIA_RW1
-        txa                     ; the key off
-        ora     #$B0
-        sta     RIA_ADDR1
-        lda     ch_b0,x
-        and     #$DF
-        sta     ch_b0,x
-        sta     RIA_RW1
-        dex
-        bpl     @c
         rts
 
 ; The operators' registers, from a channel's modulator offset (opl.md 0:
@@ -1874,9 +2630,10 @@ SN_OPL          = $80           ; "OPL" (bit 7)
 
 ; The variables, in the frames but in no file (SVZ): set before use.
 ; sn_ld: what each channel (0-8) has loaded, then each drum ("B" to
-; "H", 9-13); $FF none. The engine (to come) loads an instrument at a
-; strike when its entry isn't the one it wants, and INSTRUMENT's marks
-; set it to $FF. sn_bd: $BD as written.
+; "H", 9-13: 128 to 132 when loaded); $FF none. The engine loads an
+; instrument or a drum at a strike when it isn't the one loaded, and
+; INSTRUMENT's marks set it to $FF. sn_bd: $BD as the "OPL" settings
+; have it, with no drum keyed.
 .pushseg
 .segment "SVZ"
 SN_LDN          = 14
@@ -1894,33 +2651,45 @@ sn_v:           .res    1       ; its number
 sn_m:           .res    1       ; its largest, then its mask
 sn_t:           .res    1
 sn_c:           .res    1       ; the character after a setting
-; The music (sn_play): each channel's queue (XR_MQ): the entries written
-; (the main line's) and read (the engine's); MF 0, MB 1. Then the
-; engine's (SND_TICK): the clock, 32 bits, low byte first; B0 as written
-; last (bit 5: keyed); en_run. Then the part being read (sn_pc; $FF
-; none), and the first of its settings. All zeroed by SND_INIT up to
-; SN_ZERO; the rest of the settings it sets, and the places (sn_mend,
-; ch_e0 to ch_e3, pq0 to pq3) are the clock's (en_rst).
-sn_qw:          .res    9
-sn_qr:          .res    9
-sn_mb:          .res    1
-sn_clk:         .res    4
-ch_b0:          .res    9
+; The music (sn_play) and the effects (sn_sfx): each channel's queue
+; (XR_MQ): the entries written (the main line's) and read (the
+; engine's); B0 as written last (bit 5: keyed). SN_CH: the music's
+; channels 0-8 and the drums, 9, each with a queue and its places, and a
+; part each (the drum part, 9); the drums' ch_b0 is $20 and the keys
+; struck while they are keyed, else 0. FX_0 up: the effects' channels,
+; the same again. Then ps_fx, which a statement reads the settings by: 0
+; PLAY, 8 SFX. Then the engine's (SND_TICK): en_run. Then the part being
+; read (sn_pc; $FF none; in an SFX its channel). Then each effect
+; channel's clock (fx_g: its record's place in ck_rec, 0 none), and the
+; clocks, 32 bits, low byte first: ck_rec's records of 7 bytes, the
+; clock, its tempo x 16, and for an effect the channels that play it (0:
+; free); the music's first, sn_clk and sn_t16. Then the music's MF 0, MB
+; 1 and the drum part's own settings (dr_a, dr_pit), and the effects'
+; the same, 8 on (fx_mb). All zeroed by SND_INIT up to SN_ZERO; the
+; settings it sets (pt_def), and the places (sn_mend, ch_e0 to ch_e3,
+; pq0 to pq3) are the clock's (en_rst).
+sn_qw:          .res    SN_ST
+sn_qr:          .res    SN_ST
+ch_b0:          .res    SN_ST
+ps_fx:          .res    1
+fx_dry:         .res    1       ; bit 7: SFX's first reading (sn_qput)
 en_run:         .res    1       ; 0: nothing to do
 en_pv:          .res    1       ; bit 7: en_pp is n x 16 x T (en_trap)
 sn_pc:          .res    1       ; the part whose block is pt_blk; $FF none
+fx_gv:          .res    SN_CH
+fx_g            = fx_gv - FX_0
+ck_rec:         .res    7 * (SN_CH + 1)
+sn_clk          = ck_rec
+sn_t16          = ck_rec + 4
+.assert 7 * SN_CH < 128, error, "ck_rec: its places in reach of X"
 ; The part being read (pt_blk, PT_N bytes): its settings, which carry on
-; to the next PLAY, then its place in its strings. Every part's block is
-; kept in pt_sv, as PT_N planes of 9 (the setting n of part p at
-; pt_sv + n x 9 + p), but the block of the part being read (sn_pc) is
-; here, and its place in pt_sv means nothing meanwhile (pt_go).
+; to the next PLAY, then its place in its strings. Its place in pt_sv
+; (the part sn_pc's) means nothing meanwhile (pt_go).
 pt_blk:
 pt_ins:         .res    1       ; @n
 pt_art:         .res    1       ; MN $00, ML $40, MS $80
 pt_tie:         .res    1       ; $80: an & since the last entry
 pt_tp:          .res    1       ; a T since the last entry; 0 none
-SN_ZERO         = * - sn_qw
-.assert SN_ZERO <= 128, error, "SND_INIT: the zeroed variables in reach of BPL"
 pt_oct:         .res    1       ; O
 pt_l:           .res    1       ; L
 pt_atv:         .res    1       ; @V (V n is 8n + 7)
@@ -1933,41 +2702,63 @@ pt_xpl:         .res    2
 pt_xph:         .res    2
 pt_xln:         .res    2
 PT_N            = * - pt_blk
-pt_sv:          .res    PT_N * 9
-SV_PTRL         = pt_sv + (pt_ptr - pt_blk) * 9
-SV_PTRH         = SV_PTRL + 9
-SV_LEN          = pt_sv + (pt_len - pt_blk) * 9
-SV_XD           = pt_sv + (pt_xd - pt_blk) * 9
-.assert PT_N * 9 <= 256, error, "pt_swap: the planes in one page of Y"
-; The places, 32 bits as four planes of 9 (ch_e0 is each one's low
-; byte, ...): where the music queued ends (sn_mend: the latest of pq0 to
-; pq3), and each channel's: where its entry ends and, for a note, where
-; it is keyed off (the engine's); where its queued music ends (pq0 to
-; pq3: sn_qput's).
+sn_mb:          .res    1
+dr_a:           .res    1
+dr_pit:         .res    6
+fx_mb:          .res    1
+                .res    7
+.assert fx_mb - sn_mb = 8, error, "ps_fx: the effects' set 8 on"
+SN_ZERO         = * - sn_qw
+.assert SN_ZERO <= 255, error, "SND_INIT: the zeroed variables in reach of X"
+; Every part's block (pt_blk's) kept as PT_N planes of SN_CH: the
+; setting n of part p at pt_sv + n x SN_CH + p. Its first PT_DN planes,
+; the settings, follow the MF, MB and drum settings, so ps_strs keeps
+; them all, and the tempo and ON PLAY's arm, in one copy (sv_blk, SV_N
+; bytes), which a Ctrl-C puts back (sn_brk).
+pt_sv:          .res    PT_N * SN_CH
+SV_N            = pt_sv + PT_DN * SN_CH - sn_mb
+.assert SV_N <= 128, error, "ps_strs, sn_brk: the copy in reach of BPL"
+sv_blk:         .res    SV_N
+sv_t:           .res    2
+sv_arm:         .res    1
+SV_PTRL         = pt_sv + (pt_ptr - pt_blk) * SN_CH
+SV_PTRH         = SV_PTRL + SN_CH
+SV_LEN          = pt_sv + (pt_len - pt_blk) * SN_CH
+SV_XD           = pt_sv + (pt_xd - pt_blk) * SN_CH
+.assert PT_N * SN_CH <= 256, error, "pt_swap: the planes in one page of Y"
+; The places, 32 bits as four planes (ch_e0 is each one's low byte,
+; ...): where the music queued ends (sn_mend: the latest of pq0 to pq3),
+; and each channel's, the effects' too (SN_ST), by its clock: where its
+; entry ends and, for a note, where it is keyed off (the engine's); each
+; music channel's (SN_CH), where its queued music ends (pq0 to pq3:
+; sn_qput's).
 sn_mend:        .res    4
-ch_e0:          .res    9
-ch_e1:          .res    9
-ch_e2:          .res    9
-ch_e3:          .res    9
-ch_o0:          .res    9
-ch_o1:          .res    9
-ch_o2:          .res    9
-ch_o3:          .res    9
-pq0:            .res    9
-pq1:            .res    9
-pq2:            .res    9
-pq3:            .res    9
-.assert ch_o0 - ch_e0 = 36 .and ch_e1 - ch_e0 = 9 .and ch_o1 - ch_e1 = 36, error, "en_past: the planes"
-sn_t16:         .res    2       ; the tempo x 16: the clock's move a frame
+ch_e0:          .res    SN_ST
+ch_e1:          .res    SN_ST
+ch_e2:          .res    SN_ST
+ch_e3:          .res    SN_ST
+ch_o0:          .res    SN_ST
+ch_o1:          .res    SN_ST
+ch_o2:          .res    SN_ST
+ch_o3:          .res    SN_ST
+pq0:            .res    SN_CH
+pq1:            .res    SN_CH
+pq2:            .res    SN_CH
+pq3:            .res    SN_CH
+.assert ch_o0 - ch_e0 = 4 * SN_ST .and ch_e1 - ch_e0 = SN_ST .and ch_o1 - ch_e1 = 4 * SN_ST, error, "en_past: the planes"
 ; The engine's own: the entry being started, its instrument's bytes,
 ; its length's fraction; the music left (sn_left); any channel busy.
-en_e:           .res    8
+en_e:           .res    16
 en_ib:          .res    GM_INS
 en_f:           .res    3
 en_d:           .res    4
 en_t:           .res    1
 en_h:           .res    1
+en_ob:          .res    1       ; the operators being written (en_ld, en_tlw)
 en_any:         .res    1
+en_s:           .res    1       ; the channel being played (SND_TICK)
+en_p:           .res    1       ; its chip channel, 0-8; 9 the drums
+en_ckx:         .res    1       ; its clock's place in ck_rec
 ; ON PLAY's (en_trap): n as last seen, and n x 16 x T, low byte first.
 en_pn:          .res    2
 en_pp:          .res    4
@@ -1975,20 +2766,34 @@ en_pp:          .res    4
 en_dv:          .res    2
 en_r:           .res    2
 ; PLAY's strings: how many (ps_n), each one's descriptor (ps_dl, ps_dh),
-; and which are still being read (ps_act, $FF); where the PLAY starts
-; (ps_st: the music's end when it began, or the clock).
+; and which are still being read (ps_act, not 0; in an SFX, their
+; channels); where the PLAY starts (ps_st: the music's end when it
+; began, or the clock).
 ps_n:           .res    1
 ps_q:           .res    1       ; bit 7: this PLAY queued music
 ps_dl:          .res    9
 ps_dh:          .res    9
-ps_act:         .res    9
+ps_act:         .res    SN_CH
 ps_st:          .res    4
 ; The entry being made (sn_tail, sn_qput), and a note's parts.
-pt_e:           .res    8
+pt_e:           .res    16
 pt_nt:          .res    1       ; its number (N's), 0 a rest
 pt_acc:         .res    1       ; sharp 1, flat $FF
 pt_bad:         .res    1       ; $80: C-, B#, E# or F- (sn_lt); $40 R, P
 pt_cn:          .res    1       ; cents sharp, 0 to 99
+; The drum part's settings, its own (no other part has them), the
+; music's and the effects' (dr_a, above, by ps_fx): @A as its TL to add,
+; with $40 (dr_at); @BD, @SH, @MC as A0 and B0 (no key) for channels 6,
+; 7, 8 (dr_pset). Its V is its pt_atv. Then the step being written
+; (dr_cmd): the drums written (their $BD bits), those accented, the last
+; one.
+dr_pend:        .res    1
+dr_accp:        .res    1
+dr_last:        .res    1
+; SFX's: the part being read, its entries (sn_qput), its clock's place.
+sx_p:           .res    1
+sx_n:           .res    1
+sx_sl:          .res    1
 .if DIALECT = 5
 sn_ng:          .res    1       ; sn_name's
 sn_nb:          .res    1

@@ -36,14 +36,23 @@
 ; most with that, a page shown and ON VSYNC's GOSUB due; each byte of
 ; the key map that changed (8 keys; a USB keyboard changes a few at
 ; once) adds about 42. At 100 kHz a frame is about 1,666 (ria.rst,
-; PHI2).
+; PHI2). With the sound read, measured in the emulator with the VIA's
+; T2 (sound batch 3, stage 9): about 210 a frame with nothing playing
+; (SND_TICK's 40 and portal 1 kept); with music, SND_TICK's own: about
+; 2,200 a frame with one part and no note starting, 2,600 with nine,
+; about 11,700 when nine notes start at once, 15,300 when each of them
+; loads a new instrument, and about 21,800 at worst seen (nine parts
+; of L64 at T255 under nine such effects, a note started on every
+; channel each frame). That is 16% of a frame at 8 MHz; under about
+; 1.3 MHz such a frame outlasts a frame, and the notes that fall
+; behind are not heard.
 ;
 ; Portal 1's ADDR and STEP are kept round its use and put back, as the
 ; RIA manual says a handler must (ria.rst, XRAM Portals), so a program's
 ; own use of portal 1 is undisturbed. They, and A, X and Y, are kept on
 ; the stack: at most 9 bytes under SP with the CPU's own 3, wherever SP
-; is, and 15 with the call of SND_TICK and its own two levels (snd.s,
-; counted from its JSRs: it pushes nothing). No
+; is, and 16 with the call of SND_TICK and its own (snd.s: two JSR
+; levels and en_tlw's one push; measured, sound batch 3, stage 9). No
 ; BASIC code reads below SP (checked over every TXS when this was
 ; written), and CHKMEM keeps SPACE_FOR_GOSUB (32) bytes free, so those
 ; bytes harm nothing.

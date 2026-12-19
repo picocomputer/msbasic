@@ -5,10 +5,13 @@
 ; Made once from playmidi's src/gm_bank.h (gm_melodic, gm_drums), each
 ; instrument in the bank's order: the modulator's 20, 40, 60, 80 and E0
 ; registers, the carrier's, then C0 (sound.inc). The bank's note offsets
-; are all 0 and are left out. The drums follow the 128, from the bank's
-; melodic drums: B, drum 35's patch whole; S, M, C and H, the carrier of
-; drums 38, 45, 49 and 42 (the build plan's choice 31). A start for the
-; ear: the owner tunes them.
+; are all 0 and are left out. The drums follow the 128: B, the bank's
+; melodic drum 35 whole; S, M, C and H, one operator each, picked by ear
+; in rhythm mode (drumkit v2). S is on waveform 2, so the snare slot is
+; noise with no beep (opl.md 4.2, 5.2); M is drum 45's carrier at ML 1;
+; C a ride-like ping on waveform 1 (the cymbal slot is silent on
+; waveform 3, opl.md 5.2); H an open hi-hat. Their pitches are the drum
+; part's @BD, @SH and @MC (snd.s SND_INIT).
 ;
 ; gm_bank.h's notice, kept:
 ;
@@ -193,10 +196,10 @@ gm_ins:
         .byte   $00, $00, $F3, $F0, $00, $00, $00, $F6, $C9, $02, $0E ; 127
 gm_drum:
         .byte   $10, $44, $F8, $77, $02, $11, $00, $F3, $06, $00, $08 ; B: drum 35
-        .byte   $00, $00, $FA, $17, $00 ; S: drum 38's carrier
-        .byte   $00, $00, $F6, $06, $00 ; M: drum 45's carrier
-        .byte   $D0, $00, $9F, $02, $03 ; C: drum 49's carrier
-        .byte   $12, $00, $FB, $47, $02 ; H: drum 42's carrier
+        .byte   $00, $00, $F7, $56, $02 ; S: drumkit's S2
+        .byte   $01, $00, $F6, $06, $00 ; M: drumkit's T1
+        .byte   $03, $00, $F6, $35, $01 ; C: drumkit's C5
+        .byte   $12, $00, $F8, $35, $02 ; H: drumkit's kit C open hat
 gm_end:
 .assert gm_drum - gm_ins = 128 * GM_INS, error, "gm.s: 128 instruments"
 .assert gm_end - gm_ins = GM_SIZE, error, "gm.s: GM_SIZE bytes"
