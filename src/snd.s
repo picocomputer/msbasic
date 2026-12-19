@@ -1009,6 +1009,7 @@ sn_sfx: lda     #8              ; the effects' MF, MB and drum settings
         beq     @onx            ; note there let go
         phx
         tax
+        jsr     en_ub           ; in use
         lda     sx_sl
         sta     fx_g,x
         tay
@@ -1393,6 +1394,7 @@ sn_qput:
         bit     irq_flags       ; have cut already, so this entry goes
         bvs     @w              ; uncounted, and sn_brk breaks
         inc     sn_qw,x
+        jsr     en_ub           ; the channel in use
         cpx     #FX_0           ; an effect's: no places
         bcs     @run
         clc
@@ -1905,15 +1907,29 @@ sn_name:
 ; costs only these few checks and ON PLAY's (en_trap, every frame,
 ; last). sn_qput and SFX set it.
 ;
+; Only the channels in use are played: a bit each in en_use (channel X
+; its bit X + 4, en_um), set with interrupts off where a channel gains
+; work: sn_qput's entry, and SFX's start of an effect on it (en_ub). A
+; channel not in use is passed over, as playing it would change
+; nothing: a music channel with an empty queue and no note keyed (its
+; clock is the music's, which moves on below all the same; an entry
+; that ends, a rest, needs no frame of its own), or an effect's channel
+; given back (fx_g 0). The bit is cleared here, when a channel played
+; is found so; never elsewhere, so a cut (en_cut, en_rst) leaves the
+; bits of what it emptied set till the engine next plays them.
+;
 ; Its stack: at most 2 JSR levels under its own (en_strike, then en_w,
 ; or en_tlw, which pushes one byte): 7 bytes with the tick's JSR, 16
 ; under SP in all with the tick's 9 (tick.s); measured with the VIA's
 ; T2 and a filled stack (sound batch 3, stage 9). Its cycles, measured
-; so: 40 a frame with nothing to play (en_run 0); with music, about 145
-; for each music channel with nothing keyed, about 200 with a note
-; keyed, about 25 for each effect channel playing none, so about 2,200
-; a frame with one part; a note start about 1,000 more, and about 400
-; more again when it loads its instrument (tick.s has the totals).
+; so again with the in-use bits (its JSR counted): 40 a frame with
+; nothing to play (en_run 0); about 430 with music left but no channel
+; in use (a rest: the effects' clock records looked at, the music left
+; worked out, its clock moved, ON PLAY's check); about 190 more for each
+; channel holding a note, and up to about 100 more for walking the
+; bits, so about 710 a frame with one part, 2,370 with nine; a note
+; start about 1,000 more, and about 400 more again when it loads its
+; instrument (tick.s has the totals).
 ; ----------------------------------------------------------------------------
 SND_TICK:
         lda     #IRQ_SNDC       ; Ctrl-C: the music and the effects cut
@@ -1925,15 +1941,16 @@ SND_TICK:
         bne     :+
         jmp     en_trap
 :       stz     en_any
-        ldx     #SN_ST - 1
+        ldy     #2              ; the channels in use (en_use), from 19
+        jmp     @by             ; down (below)
 @ch:    stx     en_s            ; channel X: its chip channel (en_p), its
         txa                     ; clock (en_ckx: the music's, or its
         ldy     #0              ; effect's; none, an effect's channel that
-        cpx     #FX_0           ; plays none)
+        cpx     #FX_0           ; plays none: not in use)
         bcc     @mu
         sbc     #FX_0           ; (C=1)
         ldy     fx_g,x
-        beq     @nx
+        beq     @clr
 @mu:    sta     en_p
         sty     en_ckx
         lda     ch_b0,x         ; a note keyed: its key-off point
@@ -1968,15 +1985,51 @@ SND_TICK:
         lda     fx_g+FX_0,x
         bne     @any
 @st:    jsr     en_strike
-@any:   lda     ch_b0,x         ; anything left on it
+@any:   lda     sn_qw,x         ; anything left on it: an entry, a
+        eor     sn_qr,x         ; note keyed
+        bne     @use
+        lda     ch_b0,x
         and     #$20
-        tsb     en_any
-        lda     sn_qw,x
-        eor     sn_qr,x
-        tsb     en_any
-@nx:    dex
-        bpl     @ch
-        ldx     #7 * SN_CH      ; each effect playing: its clock moves
+        bne     @use
+        cpx     #FX_0           ; none: a music channel is no longer in
+        bcc     @clr            ; use; an effect's once it is given back
+        lda     fx_g,x
+        bne     @nb
+@clr:   lda     en_um,x         ; its bit cleared
+        eor     #$FF
+        ldy     en_y
+        and     en_use,y
+        sta     en_use,y
+        bra     @nb
+@end:   cpx     #FX_0           ; an effect's channel, ended: given back
+        bcc     @any
+        ldy     fx_g,x
+        lda     ck_rec+6,y
+        dec     a
+        sta     ck_rec+6,y
+        stz     fx_g,x
+        bra     @any
+@use:   tsb     en_any
+@nb:    dex                     ; the next in the byte, if any is left
+        lda     en_m
+        bne     @bt
+        ldy     en_y
+@nby:   dey
+        bmi     @clk
+@by:    lda     en_use,y        ; byte Y holds 8Y - 4 to 8Y + 3, the
+        beq     @nby            ; highest in bit 7
+        sta     en_m
+        sty     en_y
+        tya
+        asl     a
+        asl     a
+        asl     a
+        ora     #3
+        tax
+@bt:    asl     en_m
+        bcc     @nb
+        jmp     @ch
+@clk:   ldx     #7 * SN_CH      ; each effect playing: its clock moves
 @ck:    lda     ck_rec+6,x
         beq     :+
         tsb     en_any
@@ -1991,18 +2044,11 @@ SND_TICK:
         ldx     #0
         jsr     en_adv
         bra     en_trap
-@end:   cpx     #FX_0           ; an effect's channel, ended: given back
-        bcc     @any
-        ldy     fx_g,x
-        lda     ck_rec+6,y
-        dec     a
-        sta     ck_rec+6,y
-        stz     fx_g,x
-        bra     @any
 @idle:  lda     en_any
         bne     en_trap
         stz     en_run
                                 ; on into en_trap
+.assert SN_ST + 4 <= 24, error, "en_use: the channels' bits in 3 bytes"
 
 ; en_trap — ON PLAY's check (basic-g.rst, ON PLAY; plan 1.9), each frame
 ; after the clock moved: while it is armed (pl_arm: an MB PLAY queued
@@ -2166,6 +2212,25 @@ en_tp:  stz     en_pv
         lda     en_h
         sta     ck_rec+5,y
         rts
+
+; en_ub — channel X in use: its bit in en_use set (en_um: X + 4 of the
+; 24 bits, low byte first), so the engine plays it each frame till it
+; has nothing to do. Interrupts off. X kept; A, Y changed.
+en_ub:  txa
+        clc
+        adc     #4
+        lsr     a
+        lsr     a
+        lsr     a
+        tay
+        lda     en_um,x
+        ora     en_use,y
+        sta     en_use,y
+        rts
+en_um:
+.repeat SN_ST, q
+                .byte   1 << ((q + 4) .mod 8)
+.endrepeat
 
 en_at:  asl     a
         asl     a
@@ -2710,8 +2775,8 @@ sn_c:           .res    1       ; the character after a setting
 ; part each (the drum part, 9); the drums' ch_b0 is $20 and the keys
 ; struck while they are keyed, else 0. FX_0 up: the effects' channels,
 ; the same again. Then ps_fx, which a statement reads the settings by: 0
-; PLAY, 8 SFX. Then the engine's (SND_TICK): en_run. Then the part being
-; read (sn_pc; $FF none; in an SFX its channel). Then each effect
+; PLAY, 8 SFX. Then the engine's (SND_TICK): en_run, en_use. Then the
+; part being read (sn_pc; $FF none; in an SFX its channel). Then each effect
 ; channel's clock (fx_g: its record's place in ck_rec, 0 none), and the
 ; clocks, 32 bits, low byte first: ck_rec's records of 7 bytes, the
 ; clock, its tempo x 16, and for an effect the channels that play it (0:
@@ -2726,6 +2791,7 @@ ch_b0:          .res    SN_ST
 ps_fx:          .res    1
 fx_dry:         .res    1       ; bit 7: SFX's first reading (sn_qput)
 en_run:         .res    1       ; 0: nothing to do
+en_use:         .res    3       ; the channels in use (en_ub)
 en_pv:          .res    1       ; bit 7: en_pp is n x 16 x T (en_trap)
 sn_pc:          .res    1       ; the part whose block is pt_blk; $FF none
 fx_gv:          .res    SN_CH
@@ -2808,6 +2874,8 @@ en_h:           .res    1
 en_ob:          .res    1       ; the operators being written (en_ld, en_tlw)
 en_any:         .res    1
 en_s:           .res    1       ; the channel being played (SND_TICK)
+en_m:           .res    1       ; its byte of en_use, the bits not yet seen
+en_y:           .res    1       ; that byte's place
 en_p:           .res    1       ; its chip channel, 0-8; 9 the drums
 en_ckx:         .res    1       ; its clock's place in ck_rec
 ; ON PLAY's (en_trap): n as last seen, and n x 16 x T, low byte first.

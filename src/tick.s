@@ -36,15 +36,15 @@
 ; the key map that changed (8 keys; a USB keyboard changes a few at
 ; once) adds about 42. At 100 kHz a frame is about 1,666 (ria.rst,
 ; PHI2). With the sound read, measured in the emulator with the VIA's
-; T2 (sound batch 3, stage 9): about 210 a frame with nothing playing
-; (SND_TICK's 40 and portal 1 kept); with music, SND_TICK's own: about
-; 2,200 a frame with one part and no note starting, 2,600 with nine,
-; about 11,700 when nine notes start at once, 15,300 when each of them
-; loads a new instrument, and about 21,800 at worst seen (nine parts
-; of L64 at T255 under nine such effects, a note started on every
-; channel each frame). That is 16% of a frame at 8 MHz; under about
-; 1.3 MHz such a frame outlasts a frame, and the notes that fall
-; behind are not heard.
+; T2 (sound batch 3, stage 9; SND_TICK again since it plays only the
+; channels in use): about 210 a frame with nothing playing (SND_TICK's
+; 40 and portal 1 kept); with music, SND_TICK's own: about 710 a frame
+; with one part and no note starting, 2,370 with nine, about 11,500
+; when nine notes start at once, 15,400 when each of them loads a new
+; instrument, and about 21,600 at worst seen (nine parts of L64 at
+; T255 under nine such effects, a note started on every channel each
+; frame). That is 16% of a frame at 8 MHz; under about 1.3 MHz such a
+; frame outlasts a frame, and the notes that fall behind are not heard.
 ;
 ; Portal 1's ADDR and STEP are kept round its use and put back, as the
 ; RIA manual says a handler must (ria.rst, XRAM Portals), so BASIC's own
