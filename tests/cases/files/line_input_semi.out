@@ -1,0 +1,16 @@
+SEMI> <POS 13 >
+[XYZ]
+OK
+COMMA[D]
+[]
+OK
+SEMI[E]
+[]
+OK
+
+OK
+[F]
+OK
+10 LINE INPUT "SEMI";D$:PRINT "[";D$;"]"
+20 PRINT "[";C$;"]"
+OK

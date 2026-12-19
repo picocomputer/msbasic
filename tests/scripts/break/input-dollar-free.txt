@@ -1,0 +1,8 @@
+wait "Ok\r\n"
+type "10 F=FRE(0):A$=\"\"\r20 A$=INPUT$(50):PRINT \"GOT\";LEN(A$)\rRUN\r"
+run 10
+key c+ctrl
+wait "Break in 20\r\n"
+expect "Ok\r\n"
+type "PRINT \"BACK\";FRE(0)-F\r"
+wait "BACK 0 \r\n"

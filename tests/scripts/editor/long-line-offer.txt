@@ -1,0 +1,45 @@
+# A typed line that would list longer than 254 characters is refused
+# with Line buffer overflow (the line editor and LOAD read no longer
+# line), and so is one too long to crunch. Either comes back in the line
+# editor at the next prompt, to be shortened and entered.
+# (Long lines are checked in halves: a script line has a length limit.)
+wait "Ok\r\n"
+type "1 ?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:REMXXXXXXXXXXX\r"
+wait "Line buffer overflow\r\nOk\r\n"
+wait console "Ok\r\n"
+wait console "REMXXXXXXXXXXX"
+key backspace
+key backspace
+type "\r"
+type "LIST\r"
+wait "1 PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:"
+wait "PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:REMXXXXXXXXX\r\nOk\r\n"
+# Too long to crunch: 254 characters typed, 254 crunched, 250 fit.
+type "A$=\"XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+type "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\r"
+wait "Line buffer overflow\r\nOk\r\n"
+wait console "Ok\r\n"
+wait console "XXXXXXXXXXXXXXXXXXXX"
+run 10
+key backspace
+key backspace
+key backspace
+key backspace
+key backspace
+key backspace
+key backspace
+key backspace
+key backspace
+key backspace
+type "\r"
+type "PRINT LEN(A$)\r"
+wait " 240 \r\nOk\r\n"
+# Ctrl-C at the prompt drops the line that came back.
+type "1 ?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:REMXXXXXXXXXXX\r"
+wait "Line buffer overflow\r\nOk\r\n"
+wait console "Ok\r\n"
+wait console "REMXXXXXXXXXXX"
+key c+ctrl
+wait console "^C\r\n"
+type "PRINT 7\r"
+wait " 7 \r\nOk\r\n"

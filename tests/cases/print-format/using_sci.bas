@@ -1,0 +1,14 @@
+PRINT USING "##.##^^^^";1E-30;9.9999E37;0;-1
+PRINT USING "+#.###^^^^";1;-1
+PRINT USING "#.###^^^^-";1;-1
+PRINT USING "###.^^^^";12345
+PRINT USING "##.#^^^^";9.96;9.94
+PRINT USING ".####^^^^";.00012345
+PRINT USING "#########^^^^";1/3
+PRINT USING "$$#.##^^^^";5
+PRINT USING "**#.##^^^^";5
+PRINT USING "##,###.##^^^^";1234.5
+PRINT USING "#^^^";5
+PRINT USING "#^^^^^";5
+PRINT USING "[#.##^^^^]";12345,-12345
+PRINT USING "[#^^^^]";5,-5,123

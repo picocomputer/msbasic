@@ -1,0 +1,39 @@
+Ok
+KILL missing ERR 53 ERL 30 
+KILL dir ERR 53 ERL 40 
+KILL empty ERR 53 ERL 50 
+KILL no match ERR 53 ERL 60 
+NAME onto dir ERR 75 ERL 70 
+NAME missing ERR 53 ERL 80 
+NAME across ERR 68 ERL 90 
+MKDIR exists ERR 58 ERL 100 
+MKDIR bad ERR 64 ERL 110 
+RMDIR file ERR 76 ERL 120 
+RMDIR full ERR 58 ERL 130 
+CHDIR missing ERR 53 ERL 140 
+CHDIR device ERR 68 ERL 150 
+FILES noneSAVE:/
+ ERR 53 ERL 160 
+FILES number ERR 13 ERL 170 
+KILL open ERR 55 ERL 190 
+KILL open pattern ERR 55 ERL 200 
+NAME open ERR 55 ERL 210 
+SAVE:/
+SAVE:/
+SAVE:/
+SAVE:/
+SAVE:/
+SAVE:/
+SAVE:/
+SAVE:/
+SAVE:/
+SAVE:/
+SAVE:/
+SAVE:/
+AFTER 13 
+SAVE:/
+ <DIR> d
+     0 g
+     0 busy
+SAVE:/
+Ok

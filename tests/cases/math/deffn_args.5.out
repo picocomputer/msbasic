@@ -1,0 +1,32 @@
+ 34  21  1  2 
+ 42  43  1764 
+ 5 -5  3 
+ 6 -6  6 
+ 154  30 
+ 78 
+ 7  1  2 
+ 2 
+ 9 
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+ 42  5 
+Ok
+Type mismatch
+Ok
+Overflow
+Ok
+Overflow
+Ok
+Undefined user function
+Ok
+10 DEF FNA(X,Y)=X*10+Y
+20 DEF FNR=42
+30 DEF FNI%(X)=X*1.5
+40 DEF FNP(I%)=I%*2
+50 DEF FN T(A,B,C,D)=A+B*2+C*3+D*4
+Ok

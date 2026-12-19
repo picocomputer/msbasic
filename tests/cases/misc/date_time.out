@@ -1,0 +1,12 @@
+ 10 ---1 
+OK
+-1 -1 -1 -1 
+OK
+ 8 ::-1 
+OK
+-1 -1 
+OK
+?SYNTAX ERROR
+OK
+?TYPE MISMATCH ERROR
+OK

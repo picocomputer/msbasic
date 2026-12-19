@@ -1,0 +1,15 @@
+PRINT "A"="A";"A"="B";"A"<>"B"
+PRINT "A"<"B";"B"<"A";"A">"B";"B">"A"
+PRINT "AB"<"ABC";"ABC">"AB";"AB"="AB "
+PRINT ""<"A";""="";"A">""
+PRINT "Z"<CHR$(97);"10"<"9";"APPLE"<"APRICOT"
+PRINT "A"<="A";"A">="B";"B">="A";"B"<="A"
+PRINT CHR$(255)>"Z";CHR$(0)<" ";CHR$(0)>""
+A$="HELLO":B$="HELLO":PRINT A$=B$;A$<>B$
+10 A$="HELLO":B$="HEL"+"LO"
+20 IF "CAT"<"DOG" THEN PRINT "CAT FIRST"
+30 IF A$=B$ THEN PRINT "EQUAL"
+40 IF A$<>"HELLO" THEN PRINT "WRONG":END
+50 IF A$>"HELLN" AND A$<"HELLP" THEN PRINT "BETWEEN"
+60 PRINT "DONE"
+RUN

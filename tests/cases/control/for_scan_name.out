@@ -1,0 +1,17 @@
+S 1 
+T 1 
+T 2 
+ERR 2 ERL 20 
+S 2 
+T 1 
+T 2 
+ERR 2 ERL 20 
+ST 3  3 
+ERR 2 ERL 40 
+AB 1  3 
+ERR 2 ERL 60 
+CD 1  3 
+ERR 2 ERL 80 
+ERR 2 ERL 80 
+EF 3  3 
+OK

@@ -1,0 +1,56 @@
+Ok
+Ok
+DEADBEEF
+Ok
+Overflow
+Ok
+Overflow
+Ok
+ 1E+08  16777216 -16777216  1.099512E+12 
+Ok
+ 1.234568E+08  1.234568E+08  1.234568E+08 
+Ok
+ .3333333  1E+20  12345678  1.677722E+07 
+Ok
+Overflow
+Ok
+Overflow
+Ok
+Bad file number
+Ok
+ 6  16777216 
+Overflow in 10
+Ok
+Overflow in 10
+Ok
+ 1E+08 
+ 16777215 
+Overflow in 10
+Ok
+? Overflow
+?Redo from start
+?  16777216 
+Ok
+?  1.5E+09 
+Ok
+Overflow in 10
+Ok
+Ok
+ 7.205759E+16 
+ 1E+18 
+ 1500 
+ 1500 
+ 16777216 
+Overflow in 10
+Ok
+Ok
+Overflow in 10
+Ok
+ 16777216.1 -16777215.9  16777216.1  16777217.1 
+Ok
+? Overflow
+?Redo from start
+? Overflow
+?Redo from start
+?  16777216 
+Ok

@@ -1,0 +1,23 @@
+MAX 32767 
+Ok
+MIN-32768 
+Ok
+POS FRAC 2 
+Ok
+NEG FRAC-2 
+Ok
+ARITH 14.28571  700  107 
+Ok
+PROMOTE 32768 
+Ok
+Overflow
+Ok
+Overflow
+Ok
+Overflow
+Ok
+ 32765 
+ 32766 
+ 32767 
+Overflow in 30
+Ok

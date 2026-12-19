@@ -1,0 +1,10 @@
+10 PRINT "A"
+30 PRINT "C"
+Ok
+Undefined line number
+Ok
+10 PRINT "A"
+30 PRINT "C"
+Ok
+30 PRINT "C"
+Ok

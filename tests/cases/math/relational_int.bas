@@ -1,0 +1,21 @@
+10 DATA -32768,-1,0,1,32767
+20 DIM V%(5):FOR I=1 TO 5:READ V%(I):NEXT
+30 PRINT "INTEGERS: < <= = <> > >="
+40 FOR I=1 TO 5:FOR J=1 TO 5:A%=V%(I):B%=V%(J)
+50 PRINT A%;B%;":";A%<B%;A%<=B%;A%=B%;A%<>B%;A%>B%;A%>=B%
+60 NEXT J,I
+70 PRINT "MIXED: < <= = <> > >="
+80 FOR I=1 TO 5:FOR J=1 TO 5:A%=V%(I):B=V%(J)+.5
+90 PRINT A%;B;":";A%<B;A%<=B;A%=B;A%<>B;A%>B;A%>=B;
+100 PRINT ":";B<A%;B<=A%;B=A%;B<>A%;B>A%;B>=A%
+110 NEXT J,I
+120 C=0:FOR I=1 TO 5:FOR J=1 TO 5:A%=V%(I):B%=V%(J)
+130 IF A%>B% THEN C=C+1
+140 IF A%>=B% THEN C=C+1
+150 IF A%<>B% THEN C=C+1
+160 NEXT J,I:PRINT "IF COUNT";C
+RUN
+PRINT 1>-1;1<>-1;1>=-1;-1<1;-1<=1;0>-1
+PRINT 32767>-32768;-32768<32767;0>-32768;32767<>-32768
+PRINT 1=-1;1<-1;1<=-1;-1>1;-1>=1;-32768>32767
+PRINT 1>-1.5;-1.5<1;1%>-1!;2>1;-1>-2;-2<-1

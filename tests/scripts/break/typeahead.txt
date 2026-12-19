@@ -1,0 +1,17 @@
+# A Ctrl-C that stops a program is one more way back to the prompt: the
+# keys typed while the program ran go, before the Ctrl-C and after it.
+# A line typed at the prompt then runs.
+wait "Ok\r\n"
+type "10 GOTO 10\rRUN\r"
+run 10
+type "PRINT 41"
+run 5
+key c+ctrl
+type "PRINT 42\r"
+run 30
+wait "Break in 10\r\nOk\r\n"
+run 30
+expect-not "41"
+expect-not "42"
+type "PRINT 43\r"
+wait " 43 \r\nOk\r\n"

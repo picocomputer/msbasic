@@ -1,0 +1,5 @@
+HELP
+PRINT "TI";TI
+PRINT "TI$[";TI$;"]"
+TI=5:TI$="X":PRINT TI;TI$
+PRINT "USR";USR(0)

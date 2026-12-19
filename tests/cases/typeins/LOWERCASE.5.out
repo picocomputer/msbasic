@@ -1,0 +1,14 @@
+your name?  1 bob
+ 2 bob
+ 3 bob
+bob in lower
+mixed Case 10 
+Ok
+10 REM typed in lower case with caps mode on
+20 INPUT "your name";N$
+30 FOR I=1 TO 3:PRINT I;N$:NEXT I
+40 IF N$="bob" THEN PRINT "bob in lower":GOTO 60
+50 PRINT "upper: ";N$
+60 A$="mixed Case"
+70 PRINT A$;LEN(A$)
+Ok

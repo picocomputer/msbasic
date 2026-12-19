@@ -1,0 +1,15 @@
+ 1  1 
+ERR 1 ERL 6 
+AFTER 6
+ 1  2 
+ 2  1 
+ 2  2 
+END 3  3 
+MN 32766  1 
+MN 32766  2 
+MN 32767  1 
+MN 32767  2 
+ERR 6 ERL 60 
+MN 32767  3 
+ERR 1 ERL 70 
+Ok

@@ -1,0 +1,11 @@
+PRINT "<";STR$(3.1);">"
+PRINT "<";STR$(-3.1);">"
+PRINT "<";STR$(0);">"
+PRINT "<";STR$(1E10);">"
+PRINT "<";STR$(.001);">"
+PRINT "<";STR$(1/3);">"
+PRINT "<";STR$(123456789);">"
+PRINT "<";STR$(-1E-20);">"
+PRINT LEN(STR$(3.157)),LEN(STR$(-1))
+S$=STR$(3.1415):PRINT S$,LEFT$(S$,5)
+PRINT STR$("A")

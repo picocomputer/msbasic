@@ -1,0 +1,5 @@
+PRINT ASC("")
+A$="":PRINT ASC(A$)
+10 B$=""
+20 PRINT ASC(B$)
+RUN

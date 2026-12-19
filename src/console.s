@@ -1,310 +1,322 @@
 .segment "EXTRA"
 
 ; ------------------------------------------------------------
-; chrout_fd — default CHROUT target.
-;   Writes A to out_fd. Retries when bytes_written == 0 (OS-side
-;   tx queue full; tty: backpressures by reporting 0 until drain).
-;   Preserves A, X, Y.
+; chrout_fd — default CHROUT target, one character: A to out_fd, the
+;   terminal, a file or device (PRINT #, WRITE #) or SAVE's file; RB_FD
+;   is a random file's record buffer (rb_put, file.s). POSX follows it,
+;   and the LIST pager may wait for a key before it. Text goes out a
+;   block at a time instead (strprt_m, print.s). chrout_raw: no POSX
+;   and no pager (the pager's own prompt). A, X and Y kept.
 ; ------------------------------------------------------------
 chrout_fd:
         phx
+        jsr out_col               ; (print.s)
+        bcc :+
+        jsr more_prompt
+:       plx
+chrout_raw:
+        phx
         phy
-        tay                       ; stash byte in Y; RIA_SPIN clobbers A/X, not Y
-@write_fd:
-        sty RIA_XSTACK
-        lda out_fd
-        sta RIA_A
-        lda #RIA_OP_WRITE_XSTACK
-        sta RIA_OP
-        jsr RIA_SPIN
-        bmi @write_err            ; rc<0 on failure
-        lda RIA_A                 ; bytes_written, low byte
-        cmp #1
-        bcc @write_fd             ; 0 bytes (tx queue full) — re-push, retry
-        tya                       ; A = original byte (PLY/PLX preserve it)
-        ply
+        tay                       ; RIA_SPIN clobbers A and X, not Y
+        ldx out_fd
+        cpx #RB_FD                ; PRINT # or WRITE # to a random file:
+        beq @record               ; into its record buffer
+:       sty RIA_XSTACK
+        jsr wr_call
+        beq :-                    ; not taken yet
+        tya
+@ret:
+        ply                       ; PLY/PLX preserve A
         plx
         rts
+@record:
+        jsr rb_put                ; A kept
+        bra @ret
 
-@write_err:
-        ; tty: write failures are unrecoverable — ERROR's own message
-        ; would just re-enter CHROUT — so eat them. Non-tty out_fd
-        ; means either SAVE redirected to a file (disk full mid-LIST)
-        ; or CHKOUT redirected to a user PRINT# fd; either way route
-        ; through ERROR. lsav_panic prologue restores out_fd to tty
-        ; and tears down any active LOAD/SAVE state, idempotent when
-        ; neither is active — so PRINT# write errors get the right
-        ; teardown without a spurious close on lsav_fd=0.
+; ------------------------------------------------------------
+; wr_call — write what is on the XSTACK to out_fd. Every write has one
+;   rule: -1 is an OS error (a full disk is ENOSPC, "Disk full"), never
+;   tried again; fewer bytes taken than offered, or none, is a full
+;   buffer (tty:, PCM:, a serial port). Out: A = the bytes taken, Z from
+;   it; the caller offers the rest again. When none were, it has waited
+;   first (wr_wait: a Ctrl-C is a Break). X changed, Y kept.
+; ------------------------------------------------------------
+wr_call:
+        lda out_fd
+        ldx #RIA_OP_WRITE_XSTACK
+        jsr os_do                 ; (file.s) -1: its OS error
+        tax
+        bne :+
+        jsr wr_wait
+        txa                       ; (Z=1 again)
+:       rts
+
+; ------------------------------------------------------------
+; o6_isterm — Z=1 when output goes to the terminal (out_fd is
+;   tty_fd). The flags are CMP's; A = out_fd. X, Y kept.
+; ------------------------------------------------------------
+o6_isterm:
         lda out_fd
         cmp tty_fd
-        beq @write_drop
-        ria_zxstack
-        ply
-        plx
-        jmp lsav_err_baddata
-@write_drop:
-        tya
-        ply
-        plx
         rts
 
 ; ------------------------------------------------------------
-; chrout_vec_reset — unconditionally restore chrout_vec to
-; chrout_fd and zero more_height. Idempotent. Called from:
-;   - normal LIST exit (RESTART, before reading the next OK line)
-;   - break_to_stop (ISCNTC, or more_prompt's q/Q/Ctrl-C)
-;   - ria_tab_completion's end-of-listing restore
-; Any "I'm done overlaying CHROUT" site lands here.
+; o6_read1 — read one byte from fd A onto the XSTACK. o6_readx
+;   reads up to X bytes (X one count byte: the high byte short-stacks
+;   to 0). Out: A = the bytes read (RIA_SPIN's A, low byte), Z=1 and
+;   C=1 when exactly one (CMP #1). X changed, Y kept. Flags: tty_flush
+;   (header.s) reads this CMP's C (one or more) and N (-1, $FF:
+;   failed).
 ; ------------------------------------------------------------
-chrout_vec_reset:
-        stz     more_height
-        lda     #<chrout_fd
-        sta     chrout_vec
-        lda     #>chrout_fd
-        sta     chrout_vec+1
+o6_read1:
+        ldx #$01
+o6_readx:
+        stx RIA_XSTACK
+        ldx #RIA_OP_READ_XSTACK
+        jsr o6_callx
+        cmp #1
         rts
 
 ; ------------------------------------------------------------
 ; GETIN
-;   Non-blocking read of one byte from in_fd (defaults to tty:; CHKIN
-;   redirects it for GET#). Returns A=char or A=0/Z=1 if no byte ready.
-;   Preserves X, Y. Used by GET. On a redirected fd
-;   at EOF the OS returns 0 too, so we just report "" — GET# never
-;   sets Z96's EOF bit, so a BASIC loop polling a pipe stays clean.
+;   Non-blocking read of one byte from tty:. Returns A=char
+;   or A=0/Z=1 if no byte ready. Preserves X, Y. Used by the LIST
+;   pager.
 ; ------------------------------------------------------------
 GETIN:
         phx
         phy
-        lda #$01
-        sta RIA_XSTACK            ; count = 1; hi byte short-stacks to 0
-        lda in_fd
-        sta RIA_A
-        lda #RIA_OP_READ_XSTACK
-        sta RIA_OP
-        jsr RIA_SPIN
-        cmp #1                    ; bytes read
-        bne @no_data
+        lda tty_fd
+        jsr o6_read1              ; Z=1: one byte read
+        bne :+
         lda RIA_XSTACK            ; pop the byte
-@done:
+        .byte $2C                 ; BIT abs: skips the LDA
+:       lda #$00
         ply                       ; PLY/PLX preserve A
         plx
         cmp #$00                  ; re-establish Z flag from A
         rts
-@no_data:
-        lda #$00
-        bra @done
 
 ; ------------------------------------------------------------
-; ria_init_io
-;   Open "tty:" O_WRONLY into tty_fd, "con:" O_RDONLY into con_fd.
-;   Also wipes LFTAB and resets in_fd/out_fd/lsav_fd so a warm
-;   start doesn't carry stale fds from the prior run — the OS
-;   side has invalidated all of them by the time we reach here.
+; INKEY_FN — INKEY$ (UNARY: no argument): the key waiting on tty:, or
+;   "" when none; it never waits. A key that sends an escape sequence
+;   (the arrow keys, F1, ...) comes whole: after ESC, the bytes waiting
+;   are read to the sequence's end, as col_adv follows one (print.s),
+;   and ESC O takes one byte more (SS3: F1-F4); an ESC with nothing
+;   waiting after it is the Escape key. At most 24 bytes (FOUTBUF);
+;   the rest come next time. Printing's place in a sequence is kept.
 ; ------------------------------------------------------------
-ria_init_io:
-        ; Wipe LFTAB to all $FF (no lfn open).
-        ldx #<(__LFTAB_SIZE__ - 1)
-        lda #$FF
-@wipe_lftab:
-        sta __LFTAB_START__,x
-        dex
-        bpl @wipe_lftab
-        stz lsav_fd
-
-        lda #':'
-        sta RIA_XSTACK
-        lda #'y'
-        sta RIA_XSTACK
-        lda #'t'
-        sta RIA_XSTACK
-        lda #'t'
-        sta RIA_XSTACK
-        lda #O_WRONLY
-        jsr ria_open
-        sta tty_fd
-
-        lda #':'
-        sta RIA_XSTACK
-        lda #'n'
-        sta RIA_XSTACK
-        lda #'o'
-        sta RIA_XSTACK
-        lda #'c'
-        sta RIA_XSTACK
-        lda #O_RDONLY
-        jsr ria_open
-        sta con_fd
-
-        ; Default CHROUT target = tty_fd. SAVE temporarily swaps this
-        ; to a file fd to capture LIST output to disk; CHKOUT swaps
-        ; it to a user fd for PRINT#.
-        lda tty_fd
-        sta out_fd
-        ; Default GET / GETIN source = tty_fd. CHKIN redirects it
-        ; for GET#.
-        sta in_fd
-        ; Default GETLN target = CHRIN. LOAD swaps this to its
-        ; own per-byte file-reader, then restores on EOF; CHKIN swaps
-        ; it to ria_filin for INPUT#.
-        lda #<CHRIN
-        sta getln_vec
-        lda #>CHRIN
-        sta getln_vec+1
-        ; Default CHROUT dispatch goes to chrout_fd. Tab completion
-        ; and the LIST --More-- pager swap this transiently.
-        lda #<chrout_fd
-        sta chrout_vec
-        lda #>chrout_fd
-        sta chrout_vec+1
-        rts
+INKEY_FN:
+        lda col_esc
+        pha
+        stz col_esc
+        ldy #0
+@next:  lda tty_fd
+        jsr o6_read1              ; Z=1: one byte (Y kept)
+        bne @end
+        lda RIA_XSTACK
+        sta FOUTBUF,y
+        iny
+        ldx col_esc               ; ESC O: as after an intermediate,
+        cpx #$81                  ; one byte more
+        bne :+
+        cmp #'O'
+        bne :+
+        lda #'('
+:       jsr col_adv               ; (A and Y kept)
+        cpy #FOUTBUF_END-FOUTBUF-1
+        bcs @end
+        lda col_esc
+        bne @next                 ; in a sequence: read on
+@end:   lda #0                    ; its 0 after it; then a new string, as
+        sta FOUTBUF,y             ; DATE$'s (clock.s)
+        pla
+        sta col_esc
+        jmp LD353
 
 ; ------------------------------------------------------------
 ; ISCNTC — break detection via OS sidechannel.
-;   BIT RIA_IRQ loads bit 6 (the latched Ctrl-C flag) into V and
-;   the read clears the latch atomically, so the SIGINT poll itself
+;   sig_test (macros.s) loads the latched Ctrl-C flag into V and
+;   clears the latch: the tick's copy (tick.s sig_get), since the
+;   tick's read of RIA_IRQ clears it there. So the SIGINT poll itself
 ;   doesn't compete with GET for tty: bytes.
 ;   V=0 → no break (rts). V=1 → break:
-;     1. Drain tty: of any $03 bytes the user's Ctrl-C also queued
-;        (without this, a CONT'd GET would assign chr$(3) to its
-;        variable).
-;     2. Call lsav_abort to tear down SAVE state if LIST was mid-
+;     1. Call lsav_abort to tear down SAVE state if LIST was mid-
 ;        iteration; otherwise the BREAK message would land in the
 ;        save file (out_fd) instead of the terminal.
-;     3. Restore chrout_vec to chrout_fd via chrout_vec_reset:
-;        ISCNTC can fire deep inside the tab-completion or pager
-;        L25A6X loop, and STOP unwinds the whole stack without
-;        returning through those routines' own restore code. The
-;        reset is unconditional/idempotent — safe in non-overlay
-;        cases too.
-;     4. Set up STOP entry: A=0, C=1, Z=1 so `bcs END2` is taken
-;        and END2's `bne RET1` falls through into the BREAK path.
-;        END4's `pla; pla` pops our caller's JSR ISCNTC frame;
-;        RESTART → STKINI resets SP.
+;     2. Turn the LIST pager off.
+;     3. Go in at brk_end (flow1.s) with C=1 for "Break in n". END4
+;        puts SP back to where the statement started, so any call of
+;        ISCNTC will do. On the way, L2701's prog_flush drops the
+;        keys typed while a program ran, the Ctrl-C's own $03 with
+;        them (a CONT'd GET never sees it), as every way back to the
+;        prompt from a program does.
 ; ------------------------------------------------------------
 ISCNTC:
-        bit RIA_IRQ               ; V = bit 6 (sigint latch); read clears
+        sig_test                  ; V = the Ctrl-C latch; cleared (macros.s)
+        bvs break_to_stop
+        rts
+
+; ------------------------------------------------------------
+; wr_wait — a write took nothing (wr_call, BSAVE): returns when there
+;   was no Ctrl-C, for the caller to try again. A Ctrl-C is a Break,
+;   as ISCNTC makes it (output back on the terminal, SAVE torn down,
+;   the program's keys dropped at L2701), at the statement's start as
+;   a read waiting on a device makes it (dev_break), so CONT runs the
+;   statement again, and what was not taken is written then.
+;   Keeps A, X, Y when there was no Ctrl-C.
+; ------------------------------------------------------------
+wr_wait:
+        jsr tm_wait               ; ON TIMER keeps counting (events.s)
+        sig_test                  ; V = the Ctrl-C latch; cleared (macros.s)
         bvs :+
         rts
-:       lda #$FF                  ; drain tty: of the user's Ctrl-C
-        sta RIA_XSTACK            ; count lo = 255; hi short-stacks
-        lda tty_fd
-        sta RIA_A
-        lda #RIA_OP_READ_XSTACK
-        sta RIA_OP
-        jsr RIA_SPIN
-        ria_zxstack
-        ; fall through to break_to_stop
+:       jsr break_io
+        jmp CONTROL_C_TYPED
 
+; break_to_stop — a Break at TXTPTR: ISCNTC, and the LIST pager's q,
+; Q or Ctrl-C.
 break_to_stop:
+        jsr break_io
+        sec                       ; C=1: "Break in n"
+        jmp brk_end
+
+; break_io — before a Break prints: output back on the terminal.
+break_io:
+        jsr io_restore            ; PRINT # output back to the terminal
         jsr lsav_abort            ; restore I/O if SAVE was mid-LIST
-        jsr chrout_vec_reset      ; restore CHROUT dispatch (pager/tab)
-        lda #$00                  ; Z=1 for STOP entry (the jsr above
-                                  ; clobbered Z via lda #>chrout_fd, and
-                                  ; STOP→END2's `bne RET1` would otherwise
-                                  ; short-circuit out of the BREAK path).
-        sec                       ; C=1 for STOP entry
-        jmp STOP
+        stz more_height           ; the LIST pager off
+        rts
 
 ; ------------------------------------------------------------
-; CHRIN
-;   Blocking read of one byte from "con:" (line-cooked). MS BASIC's
-;   GETLN calls this to assemble interactive lines and INPUT replies;
-;   "con:" delivers a line ending in LF (per the OS), translated to
-;   CR here so BASIC's $0D line-terminator check matches. At that LF
-;   POSX is zeroed when output is the terminal, since the line editor
-;   echoed Enter as CR LF (unless RIA_ATTR_RLN_SUPPRESS_NL is set).
-;
-;   While waiting for the first byte (user still typing), polls two
-;   sidechannels: RIA_ATTR_SIGINT for break (Ctrl-C at the OK prompt
-;   or during INPUT), and RIA_OP_RLN_LASTKEY to catch a TAB and run
-;   line-number completion. LASTKEY pushes a "consumed" flag on top
-;   of the key bytes — true when the line editor already acted on the
-;   key (typing, arrows, backspace, etc.); we drop those so only keys
-;   the editor passed through (TAB) reach the completion path.
-;   Once con: starts releasing bytes, the read_xstack call succeeds
-;   on the first try (the line is queued end-to-end), so the side
-;   polls run only while the user is typing.
+; The raising reads; o6_read1 above does not raise (tty_flush, header.s,
+; runs on the Break and END path).
+; rd_mem — rd_file, then the bytes read go to (DEST),y on: Y moves past
+;   them. X = 0 after.
+; rd_file — read up to A bytes (1-255) of file f_cur.
+; in_read — read from fd A as many bytes as INBUF has room for after
+;   in_len.
+; rd_fd — read up to X bytes (1-255) from fd A. rd_xs: the count is
+;   already on the XSTACK.
+; Out: the bytes on the XSTACK, X = how many, Z from it; none is the end
+;   of a file, or nothing waiting. A failed read is its OS error. A
+;   changed, Y kept (rd_mem: moved).
 ; ------------------------------------------------------------
-CHRIN:
-        phx
-        phy
-@wait:
-        ; SIGINT before anything else — once Ctrl-C has latched, we
-        ; must not read another con: byte or feed one to the caller.
-        bit RIA_IRQ               ; V = bit 6 (sigint latch); read clears
+rd_mem:
+        jsr rd_file
+        beq rd_cpd
+; rd_cp1 — the X bytes (not 0) on the XSTACK to (DEST),y on (BLOAD).
+rd_cp1: lda RIA_XSTACK
+        sta (DEST),y
+        iny
+        dex
+        bne rd_cp1
+rd_cpd: rts
+rd_file:
+        sta RIA_XSTACK            ; (the high byte short-stacks to 0)
+        ldx f_cur
+        lda f_fd,x
+        bra rd_xs
+in_read:
+        pha
+        lda in_len                ; 255 less in_len
+        eor #$FF
+        tax
+        pla
+rd_fd:
+        stx RIA_XSTACK
+rd_xs:  ldx #RIA_OP_READ_XSTACK
+        jsr os_do                 ; (file.s)
+        tax
+        rts
+
+; ------------------------------------------------------------
+; con_read — wait for a typed line (INBUF empty: in_len 0). The OS line
+;   editor hands it over whole, with its LF, in one read of con:.
+;   Out: C=0, X = its bytes, on the XSTACK; C=1 for Ctrl-C, with
+;   nothing on it. POSX and tty_row follow the editor's echo (@line).
+;
+;   While the user types, it polls the Ctrl-C latch and
+;   RIA_OP_RLN_LASTKEY, to catch a TAB and run line-number completion.
+;   LASTKEY pushes a "consumed" flag on top of the key bytes — true when
+;   the line editor already acted on the key (typing, arrows,
+;   backspace, etc.); we drop those so only keys the editor passed
+;   through (TAB) reach the completion path.
+; ------------------------------------------------------------
+con_read:
+        jsr tm_tick               ; ON TIMER keeps counting (events.s)
+        ; SIGINT before anything else — once Ctrl-C has latched, no line
+        ; goes to the caller.
+        sig_test                  ; V = the Ctrl-C latch; cleared (macros.s)
         bvs @sigint
 
-        lda #$01
-        sta RIA_XSTACK            ; count = 1; hi byte short-stacks to 0
         lda con_fd
-        sta RIA_A
-        lda #RIA_OP_READ_XSTACK
-        sta RIA_OP
-        jsr RIA_SPIN
-        cmp #1
-        beq @got_byte             ; line byte ready
+        jsr in_read
+        bne @line
 
+        lda offer_len             ; the line editor is reading now: the
+        beq :+                    ; offer goes in it (typed.s)
+        jsr offer_poke
+:
         lda #RIA_OP_RLN_LASTKEY
-        sta RIA_OP
-        jsr RIA_SPIN
+        jsr o6_call
         cmp #1                    ; exactly one key byte? (TAB is 1-byte)
         bne @drain                ; 0 or 2+ key bytes — just drain
         lda RIA_XSTACK            ; pop consumed flag (pushed last → on top)
         bne @drain                ; line editor already acted on it — ignore
         lda RIA_XSTACK            ; pop the key byte
         cmp #$09                  ; TAB?
-        bne @wait                 ; xstack already empty here
-        jsr ria_tab_completion
+        bne con_read              ; xstack already empty here
+        jsr ria_tab_completion    ; (C=1 from the CMP)
 @drain:
         ria_zxstack               ; idempotent: stz RIA_OP
-        bra @wait
+        bra con_read
 
-@sigint:
-        ; Poke CTRL-C so the OS line editor releases with ^C notification.
-        lda #$03
-        sta RIA_XSTACK
-        lda #RIA_OP_RLN_POKE
-        sta RIA_OP
-        jsr RIA_SPIN
-
-        ; Drain con:
-        lda #$FF
-        sta RIA_XSTACK
-        lda con_fd
-        sta RIA_A
-        lda #RIA_OP_READ_XSTACK
-        sta RIA_OP
-        jsr RIA_SPIN
-        ria_zxstack
-
-        ; Return A=$03 as the cancel sentinel. Our INLIN matches it
-        ; via `cmp #$03; beq @cancel`, resets its accumulator, and
-        ; exits with A=$03. INPUT (after jsr NXIN) checks A and
-        ; bails through `sec; jmp CONTROL_C_TYPED` to "?BREAK IN
-        ; <line>" + RESTART. Distinct from blank Enter (A=$0D, empty
-        ; INBUF → continue with "" / 0) — upstream conflates
-        ; them, we don't.
-        lda #$03
-        ply
-        plx
+        ; The line's characters, less its LF, as the editor echoed them
+        ; from the prompt's column: on the terminal POSX and tty_row go
+        ; past them (print.s out_col; the pager is off). A row they fill
+        ; the editor ends with CR LF itself; else Enter's newline comes
+        ; after them, but not for INPUT; and LINE INPUT; (in_semi_nl).
+@line:  phx
+        txa
+        tay
+        lda #' '
+:       dey
+        beq :+
+        jsr out_col               ; (A and Y kept)
+        bra :-
+:       bit tty_wrap
+        bmi @dn
+        lda in_semi_nl
+        bne @on
+        stz POSX
+@dn:    jsr row_dn
+@on:    plx
+        clc
         rts
 
-@got_byte:
-        lda RIA_XSTACK
-        cmp #$0A
-        bne @ret
-        ; End of the line. The line editor echoes Enter as CR LF, which
-        ; puts the cursor in column 0, so match it in POSX. Otherwise a
-        ; TAB() after INPUT counts the prompt as still on the line.
-        ; Under CMD to a file, POSX is the file's column, which saw no
-        ; echo, so leave it.
-        lda out_fd
-        cmp tty_fd
-        bne @cr
+@sigint:
+        ; Drain con: of the line. The first read starts the line editor
+        ; if none is running; a poked Ctrl-C then ends it with ^C shown.
+        ; The line comes only after its echo has gone out, so one read
+        ; is not enough: a line read late would run as typed.
+        ldy #0                    ; Y: the Ctrl-C is poked
+@sdrain:
+        lda con_fd
+        jsr in_read
+        bne @sdone
+        tya
+        bne @sdrain
+        iny
+        lda #$03                  ; Ctrl-C ends the line editor's line
+        sta RIA_XSTACK
+        jsr o4_rlnpoke            ; (tabcomp.s)
+        bra @sdrain
+@sdone:                           ; the editor ended its line with CR LF,
+        ria_zxstack               ; but not for INPUT; and LINE INPUT;
+        lda in_semi_nl            ; (in_semi_nl): there BASIC's own new
+        bne :+                    ; line comes before Break
         stz POSX
-@cr:
-        lda #$0D
-@ret:
-        ply                       ; PLY/PLX preserve A
-        plx
+        jsr row_dn
+:       sec
         rts

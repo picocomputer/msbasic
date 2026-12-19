@@ -1,0 +1,73 @@
+[2J[H[?6h[?69h[1;80s[3;6rLINES 3  9 
+L 1 
+L 2 
+L 3 
+L 4 
+L 5 
+L 6 
+SCROLLED 6 
+[5G[2dLOCATE 4  14 
+OUT 2  1  5  5  1 
+OUT 7  1  5  6  1 
+OUT 4  99  5  6  1 
+OUT 3  0  5  6  1 
+[$z[HCLS 3  7 
+7[?69l[r8[?6h[?69h[11;30s[4;8rRECT 4  8 
+ZONES
+ 2 
+TAB           X
+[5G[3dAT 6  10 
+[19G[5dC[1G[5dCORNER 8  20 
+OUT 6  10  5  8  1 
+OUT 6  31  5  8  1 
+OUT 3  11  5  8  1 
+OUT 9  11  5  8  1 
+OUT 4  40  5  8  1 
+ABCDEFGHIJKLMNOPQRSTUVWXYZ
+WRAP 8  7 
+[$z[HRECT CLS 4  12 
+7[?69l[r8[HWHOLE 1  9 
+[99G[31d
+PAST THE EDGE 30  80 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+BOTTOM 30 
+Ok

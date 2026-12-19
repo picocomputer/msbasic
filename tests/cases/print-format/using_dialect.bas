@@ -1,0 +1,6 @@
+PRINT USING "&|!|\ \|";"HELLO","WORLD","ABC"
+PRINT USING "_##_&#";5
+PRINT USING "[&]";"";"XY"
+PRINT USING "_!x_\_#";1
+PRINT USING "A_";1
+PRINT USING "&";1

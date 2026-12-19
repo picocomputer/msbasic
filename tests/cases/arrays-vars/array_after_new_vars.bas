@@ -1,0 +1,9 @@
+DIM A(3),S$(2):A(3)=7:S$(2)="KEEP"
+P=1:Q=2:R$="R":T%=3:U1=4:U2=5:U3=6
+PRINT "ARR";A(3);S$(2);" SCALARS";P;Q;R$;T%;U1;U2;U3
+B(1)=8:V=9
+PRINT "BOTH";A(3);B(1);S$(2);V
+10 DIM X(5):X(5)=1
+20 N1=1:N2=2:N3=3:N4$="N"
+30 X(4)=X(5)+N3:PRINT "PROG";X(4);X(5);N4$
+RUN

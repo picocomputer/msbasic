@@ -1,0 +1,8 @@
+? Overflow
+?Redo from start
+? A%=-32768 
+? Overflow
+?Redo from start
+? A%= 32766 
+? A%=-32768 
+Ok

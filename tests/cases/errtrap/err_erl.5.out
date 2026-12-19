@@ -1,0 +1,22 @@
+ 0  0 
+Ok
+ERR 11 ERL 20 
+ERR 5 ERL 30 
+ERR 5 ERL 1000 
+AFTER RESUME ERR IS 0 AND ERL 1000 
+Ok
+ 0  1000 
+Ok
+Ok
+ 200  50010 -1 
+Ok
+Ok
+Type mismatch
+Ok
+ 13  65535 
+Ok
+Syntax error in 10
+Ok
+10 ERR=5
+20 ERL=5
+Ok

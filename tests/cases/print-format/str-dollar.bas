@@ -1,0 +1,10 @@
+PRINT "[";STR$(1);"]"
+PRINT "[";STR$(-1);"]"
+PRINT "[";STR$(0);"]"
+PRINT "[";STR$(.5);"]"
+PRINT "[";STR$(1E10);"]"
+PRINT "[";STR$(-1.5E-10);"]"
+PRINT "[";STR$(999999999);"]"
+PRINT "[";STR$(1/3);"]"
+PRINT LEN(STR$(5));LEN(STR$(-5));LEN(STR$(1E20))
+PRINT VAL(STR$(123.25))

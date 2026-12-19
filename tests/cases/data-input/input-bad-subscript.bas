@@ -1,0 +1,6 @@
+10 DIM A(2)
+20 INPUT A(5)
+30 PRINT "NOT REACHED"
+RUN
+#! reply
+7

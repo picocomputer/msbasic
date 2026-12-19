@@ -1,0 +1,8 @@
+10 ?"A";:?"B"
+20 REM ?"NOT A PRINT"
+30 DATA ?,??
+40 PRINT "?";:READ A$,B$:?A$;B$
+50 ?
+LIST
+RUN
+?"DIRECT"

@@ -1,0 +1,11 @@
+REM A NEGATIVE ADDRESS IS 65536 MORE; ONLY BYTES THIS CASE POKES ARE READ (TIMER_BASE: NO RUN HERE)
+DEF SEG=0:POKE {{timer_base+1}}-65536,58:POKE {{timer_base+2}}-65536,147:PRINT "-32767";PEEK({{timer_base+1}}-65536);"32769";PEEK({{timer_base+1}})
+PRINT "-32767 IS 32769";PEEK({{timer_base+1}}-65536)=PEEK({{timer_base+1}})
+PRINT "-32766.6";PEEK({{timer_base+2}}-65536.6)
+PRINT "-32766.4";PEEK({{timer_base+2}}-65536.4)
+POKE {{timer_base}},147:PRINT PEEK({{timer_base}}-65536)
+PRINT PEEK(70000)
+PRINT PEEK(-32769)
+POKE -24576,PEEK(-24576):PRINT "POKE BELOW ZERO"
+REM HEX$ AND OCT$ KEEP POKE'S ADDRESS WHILE ITS BYTE IS WORKED OUT
+POKE {{timer_base+3}},0:POKE {{timer_base+1}}-65536,LEN(HEX$({{timer_base+2}}-65536))+LEN(OCT$({{timer_base+2}}-65536)):PRINT PEEK({{timer_base+1}});PEEK({{timer_base+3}})

@@ -1,0 +1,7 @@
+# A Ctrl-C part-way through a line LIST prints, the terminal slow and
+# full, LIST in a program (no pager): the Break starts a new line.
+wait "Ok\r\n"
+type "10 PRINT CHR$(27);\"[0;1*r\":LIST 20\r20 REM XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\rRUN\r"
+wait "XXXXXXXXXX"
+key c+ctrl
+wait "X\r\nBreak in 10\r\n"

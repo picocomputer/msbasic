@@ -1,0 +1,21 @@
+ 12  12.5 -12  40000  .5  12 
+Ok
+ 12 
+Syntax error
+Ok
+ 100 
+Syntax error
+Ok
+ 13 
+Ok
+ 12.5  12  100 
+Ok
+?  12 
+? ?Redo from start
+?  99 
+ 12.5  7 
+Ok
+10 INPUT A:PRINT A:IF A<>99 THEN 10
+20 READ B,C:PRINT B;C
+30 DATA 12.5%,7%
+Ok

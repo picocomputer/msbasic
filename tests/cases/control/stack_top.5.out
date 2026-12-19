@@ -1,0 +1,14 @@
+Ok
+Ok
+Ok
+RETURN
+RETURN without GOSUB in 100
+Ok
+NEXT
+NEXT without FOR in 200
+Ok
+WEND
+WEND without WHILE in 300
+Ok
+STILL HERE
+Ok

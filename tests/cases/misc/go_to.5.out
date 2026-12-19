@@ -1,0 +1,35 @@
+GO TO OK
+GOTO OK
+SUB
+SUB
+HANDLER 9  95 
+Ok
+GOTO OK
+SUB
+SUB
+HANDLER 9  95 
+Ok
+Syntax error
+Ok
+Undefined line number
+Ok
+Syntax error
+Ok
+SUB
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Ok
+AFTER
+Ok
+10 GOTO 30
+Ok
+75 GOTO 80
+80 ON 2 GOTO 200,90
+90 ON 1 GOSUB 100:IF 1 GOTO 95
+95 ON ERROR GOTO 210:ERROR 9
+Ok

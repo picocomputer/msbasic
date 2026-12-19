@@ -1,27 +1,24 @@
 .segment "EXTRA"
 
 ; ------------------------------------------------------------
-; chrout_buf — tab completion's CHROUT target. Appends A to
-; INBUF[inbuf_off], saturating at $FF so a >256-char detokenized
-; line can't walk past INBUF into the RIA register page at $FF00;
-; ria_tab_completion checks inbuf_off == $FF after L25A6X to
-; detect overflow and abandon the completion.
-; Preserves A, X, Y.
+; chrout_buf — list_buf's CHROUT (program.s): A goes into INBUF at
+; inbuf_off. A listed line is LINE_MAX characters at most (kbuf_fits),
+; so it fits. Preserves A, X, Y.
 ; ------------------------------------------------------------
 chrout_buf:
         phy
         ldy inbuf_off
-        cpy #$FF                  ; buffer full → silently drop
-        beq @done
-        sta __INBUF_START__,y
+        sta INBUF,y
         inc inbuf_off
-@done:
         ply
         rts
 
 ; ------------------------------------------------------------
 ; ria_tab_completion
-;   Called from CHRIN's wait loop when the user presses TAB.
+;   Called from con_read's wait loop when the user presses TAB, C=1.
+;   Only the main loop's own read recalls a line: L2351 (program.s) sets
+;   SAVSTK and calls INLIN, which calls con_read, so SP is 6 below it
+;   here; a statement's read (INPUT, LINE INPUT, RANDOMIZE) is deeper.
 ;   Peeks the current readline buffer; if it parses as a single
 ;   decimal line number (with an optional single trailing space)
 ;   that exists in the program, replaces the editor's contents with
@@ -31,10 +28,14 @@ chrout_buf:
 ;   leave bytes on it).
 ; ------------------------------------------------------------
 ria_tab_completion:
+        tsx
+        txa
+        adc #6-1                  ; (C=1)
+        cmp SAVSTK
+        bne @bad                  ; not the prompt
         ; --- Phase A: peek current readline buffer onto xstack. ---
         lda #RIA_OP_RLN_PEEK
-        sta RIA_OP
-        jsr RIA_SPIN
+        jsr o6_call               ; extra.s
         lda RIA_XSTACK            ; discard cursor pos byte at top
 
         ; --- Phase B: parse digits off xstack into LINNUM. ---
@@ -54,48 +55,19 @@ ria_tab_completion:
         sbc #'0'
         cmp #10
         bcs @bad                  ; not a digit
-        sta CHARAC                ; save digit (CHARAC is scratch here)
-        ; LINNUM = LINNUM*10 + CHARAC, with overflow → @bad.
-        ;   ×2 (preserved in A:X across the two ASLs that follow)
-        asl LINNUM
-        rol LINNUM+1
+        ; LINNUM = LINNUM*10 + digit; past 65529 → @bad (no such line
+        ; can exist, so FNDLIN would not find it either).
+        ldx #LINNUM
+        jsr o4_x10                ; Y kept
         bcs @bad
-        lda LINNUM
-        ldx LINNUM+1              ; A:X = LINNUM ×2
-        ;   ×8
-        asl LINNUM
-        rol LINNUM+1
-        bcs @bad
-        asl LINNUM
-        rol LINNUM+1
-        bcs @bad
-        ;   + ×2
-        clc
-        adc LINNUM
-        sta LINNUM
-        txa
-        adc LINNUM+1
-        sta LINNUM+1
-        bcs @bad
-        ;   + digit
-        clc
-        lda LINNUM
-        adc CHARAC
-        sta LINNUM
-        bcc @no_carry
-        inc LINNUM+1
-        beq @bad
-@no_carry:
         iny
-        bra @parse                ; overflow checks above bail long before Y wraps
+        bra @parse                ; (as before: leading zeros could count Y
+                                  ; on, but the editor holds under 256)
 
 @space:
-        ; Accept a single space after the digits
-        cpy #0
-        beq @bad
+        ; Accept a single space after the digits (none: @parsed sees it)
         lda RIA_XSTACK
-        bne @bad                  ; more bytes after the space → not a bare lineno
-        bra @parsed
+        beq @parsed               ; more bytes after the space → not a bare lineno
 
 @bad:
         ; Bail with leftover digits on xstack — caller drains.
@@ -107,29 +79,12 @@ ria_tab_completion:
         jsr FNDLIN                ; C=1 if line found, LOWTR=line ptr
         bcc @done
 
-        ; --- Phase C: list the line into INBUF via redirect. ---
-        ; Install chrout_buf into chrout_vec so LIST's CHROUT calls
-        ; sink into INBUF[inbuf_off]. Enter LIST's per-line emitter
-        ; at L25A6X with LOWTRX (= LOWTR) pre-loaded by FNDLIN;
-        ; LINNUM is both range bounds, so the walker prints the
-        ; matched line, CRDOs, advances to the next line, then
-        ; exits via the range check (next line number is strictly
-        ; higher).
-        stz inbuf_off
-        lda #<chrout_buf
-        sta chrout_vec
-        lda #>chrout_buf
-        sta chrout_vec+1
-        jsr L25A6X
-        jsr chrout_vec_reset      ; back to default chrout_fd
-        ; chrout_buf saturates at $FF on overflow — pushing a
-        ; truncated listing would corrupt the edit buffer, so bail.
-        lda inbuf_off
-        cmp #$FF
-        beq @done
-        sec
-        sbc #2                    ; -2 for CR LF
-        tay                       ; Y = listing length
+        ; --- Phase C: list the line into INBUF. ---
+        lda LOWTR
+        ldx LOWTR+1
+        jsr list_buf              ; (program.s)
+        jsr ln_free
+        ldy inbuf_off             ; the listing's length
 
         ; --- Phase D: push poke to xstack. ---
         ; LIFO: listing in reverse, then the ANSI clear-line prefix
@@ -137,25 +92,40 @@ ria_tab_completion:
         ; ×256 wipes the line), then the listing bytes; the
         ; trailing 0 terminator comes from short-stacking past the
         ; bottom.
-@push_list:
-        dey
-        lda __INBUF_START__,y
-        sta RIA_XSTACK
-        tya
-        bne @push_list
+        jsr push_inbuf
         ldx #(esc_clear_line_end - esc_clear_line - 1)
-@push_esc:
-        lda esc_clear_line,x
-        sta RIA_XSTACK
-        dex
-        bpl @push_esc
-
-        ; --- Phase E: replace the readline buffer with our poke. ---
-        lda #RIA_OP_RLN_POKE
-        sta RIA_OP
-        jsr RIA_SPIN
+        bra o4_poke               ; Phase E in o4_poke
 @done:
         rts
 
+; ------------------------------------------------------------
+; push_inbuf — INBUF's first Y bytes (Y not 0) pushed to xstack, last
+; first. A and Y changed (Y = 0). Tab completion and offer_poke
+; (typed.s).
+; ------------------------------------------------------------
+push_inbuf:
+        dey
+        lda INBUF,y
+        sta RIA_XSTACK
+        tya
+        bne push_inbuf
+        rts
+
+; ------------------------------------------------------------
+; o4_poke — push esc_clear_line's first X+1 bytes, last first, then
+; replace the readline buffer with what is on xstack (RLN_POKE).
+; Returns as RIA_SPIN does. Tab completion and offer_poke (typed.s).
+; ------------------------------------------------------------
+o4_poke:
+        lda esc_clear_line,x
+        sta RIA_XSTACK
+        dex
+        bpl o4_poke
+; o4_rlnpoke — the RLN_POKE alone (file.s's dev_brk pushes its own $03).
+o4_rlnpoke:
+        lda #RIA_OP_RLN_POKE
+        jmp o6_call               ; extra.s
+
+; Its first 5 bytes, ESC [ H ESC [, are also offer_poke's (typed.s).
 esc_clear_line: .byte $1B, '[', 'H', $1B, '[', '2', '5', '6', 'P'
 esc_clear_line_end:

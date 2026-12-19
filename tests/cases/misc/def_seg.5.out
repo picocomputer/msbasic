@@ -1,0 +1,76 @@
+Ok
+Ok
+Ok
+Ok
+SEG=0 5 
+Ok
+SEG 9 
+Ok
+SEG=.4 5 
+Ok
+XRAM AGAIN 9 
+Ok
+SEG=0 AGAIN 5 
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Overflow
+Ok
+Overflow
+Ok
+STILL RAM 5 
+Ok
+LOWER 5 
+Ok
+SPACED 5 
+Ok
+RUN TOGETHER 5 
+Ok
+Ok
+Syntax error
+Ok
+Missing operand
+Ok
+Type mismatch
+Ok
+Type mismatch
+Ok
+Type mismatch
+Ok
+Type mismatch
+Ok
+Syntax error
+Ok
+STILL RAM 5 
+Ok
+TWICE 9 
+Ok
+LOWER 9 
+Ok
+SPACED 9 
+Ok
+Syntax error
+Ok
+Type mismatch
+Ok
+KEPT 9 
+Ok
+TWICE 5 
+Ok
+PROGRAM 1 
+Illegal function call in 20
+Ok

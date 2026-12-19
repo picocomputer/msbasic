@@ -1,0 +1,5 @@
+PRINT STR$("A")
+PRINT STR$()
+PRINT STR$(1E39)
+10 A$=STR$("X")
+RUN

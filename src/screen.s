@@ -1,0 +1,201 @@
+.segment "CODE"
+
+; ----------------------------------------------------------------------------
+; CLS, COLOR AND LOCATE: GW-BASIC's screen statements, as escape sequences
+; to the terminal (term.rst), which keeps the colors and the cursor itself.
+; Each argument is sent as it is read (LOCATE's row and column once
+; both are read); one left out sends nothing.
+;
+; CLS: the screen cleared in the background color (ED 2), the cursor at
+; the top left (CUP); PRINT's column 0, CSRLIN's row 1. In a text window
+; (VIEW PRINT, gfx.s), the window alone (DECERA in origin mode), and its
+; top left.
+; COLOR [fg][,bg]: the terminal's 256 colors (SGR 38;5;n, 48;5;n); COLOR
+; alone, SGR 0. GW-BASIC's third argument, the border, is a Syntax error.
+; LOCATE [row][,[col][,[cursor][,shape]]]: row (VPA) and column (CHA)
+; from 1, as GW-BASIC's; cursor 0 hides it, 1 shows it (DECTCEM); shape
+; is the terminal's DECSCUSR style, 0 to 6. GW-BASIC's fourth and fifth,
+; the cursor's scan lines, do not port: a fifth is a Syntax error. The
+; column becomes PRINT's (POSX), so TAB and the commas go on from it, and
+; the row CSRLIN's (tty_row). The row and the column are both read before
+; either is sent, so one that is wrong moves nothing (GW-BASIC 3.23 does
+; the same). In a text window (VIEW PRINT, gfx.s) they count, as
+; GW-BASIC's, from the top left of the text area, not the window's, and
+; one outside the window is an Illegal function call; the terminal is in
+; origin mode, so they are sent less the window's corner (scr_pos). POSX
+; and tty_row count from the window's corner, so POS, TAB and the commas
+; count from its left column, and CSRLIN adds its top line (misc2.s).
+; ----------------------------------------------------------------------------
+COLOR:                          ; (CHRGET's A and flags, from the dispatch)
+        bne     :+
+        lda     #$FF            ; (gfx.s: the drawing colours' defaults)
+        jsr     g_col
+        ldx     #t_rst          ; COLOR alone: SGR 0
+        bra     scr_out
+:       jsr     scr_arg
+        bcs     :+
+        lda     #0              ; (the drawing colour too)
+        jsr     g_col
+        ldy     #'3'
+        jsr     scr_color
+:       jsr     scr_carg
+        bcs     scr_rts
+        lda     #1              ; in a graphics mode the drawing
+        ldy     g_mode          ; background, and not the terminal's
+        jne     GS_COLOR        ; (its cells would hide the picture)
+        ldy     #'4'
+; scr_color — ESC [, Y (3 or 4), 8;5;, the color X, m.
+scr_color:
+        jsr     scr_csi
+        tya
+        jsr     OUTDO
+        phx
+        lda     #t_85
+        jsr     msg_out
+        plx
+        lda     #'m'
+        bra     scr_numc
+
+CLS:
+        ldx     #GW_CLS         ; CLS [0 to 2] in a graphics mode: the
+        lda     g_mode          ; mode's (gset.s gs_clsst); on the console
+        jne     g_jw            ; as ever
+scr_cls:
+        ldx     #t_clr
+        lda     vp_on           ; in a text window (VIEW PRINT): the
+        beq     :+              ; window only, as GW-BASIC's
+        ldx     #t_clrw
+:       jsr     scr_out
+scr_hm: stz     POSX
+        stz     tty_row
+        stz     tty_wrap
+scr_rts:
+        rts
+
+; scr_out — ESC [, then message.s's text X (t_clr and the others: their
+; offsets from msgs, for msg_out). A, X and Y lost.
+scr_out:
+        jsr     scr_csi
+        txa
+        jmp     msg_out
+; scr_csi — ESC [. A changed; X and Y kept.
+scr_csi:
+        lda     #$1B
+        jsr     OUTDO
+        lda     #'['
+        jmp     OUTDO
+; scr_cnum — ESC [, the number X in decimal, then A; scr_numc, the
+; same without the ESC [. A, X and Y lost.
+scr_cnum:
+        pha
+        jsr     scr_csi
+        pla
+scr_numc:
+        pha
+        lda     #0
+        jsr     LINPRTNS
+        pla
+        jmp     OUTDO
+
+; scr_carg — past the "," before the next argument, if there is one,
+; then scr_arg.
+; scr_arg — the next argument: C=1 when it is left out (a "," or the end),
+; else X = it, 0 to 255 (Illegal function call past that), C=0.
+scr_carg:
+        jsr     CHRGOT
+        beq     scr_arg
+        jsr     CHKCOM
+scr_arg:
+        jsr     CHRGOT
+        beq     @none
+        cmp     #','
+        beq     @none
+        jsr     GETBYT
+        clc
+        rts
+@none:  sec
+        rts
+; scr_comma — past the "," before the next argument, if there is one
+; (gfx.s SCREEN).
+scr_comma:
+        jsr     CHRGOT
+        beq     scr_rts
+        jmp     CHKCOM
+
+LOCATE:
+        jsr     scr_arg         ; row
+        ldy     #1
+        jsr     scr_pos
+        php
+        phx
+        jsr     scr_carg        ; column
+        ldy     #0
+        jsr     scr_pos
+        bcs     :+
+        lda     #'G'            ; CHA, ESC [ col G
+        jsr     scr_rc
+        sta     POSX            ; PRINT's column
+:       plx
+        plp
+        bcs     :+
+        lda     #'d'            ; VPA, ESC [ row d
+        ldy     #1
+        jsr     scr_rc
+        sta     tty_row         ; CSRLIN's row
+:       jsr     scr_carg         ; cursor: 0 hides it, 1 shows it
+        bcs     :+
+        cpx     #2
+        bcs     scr_fc
+        lda     scr_hl,x        ; DECTCEM: ESC [ ?25 l, or h
+        pha
+        ldx     #t_cur
+        jsr     scr_out
+        pla
+        jsr     OUTDO
+:       jsr     scr_carg         ; shape: 0 to 6, DECSCUSR (ESC [ n SP q)
+        bcs     scr_prt
+        cpx     #7
+        bcs     scr_fc
+        lda     #' '
+        jsr     scr_cnum
+        lda     #'q'
+        jmp     OUTDO
+; scr_pos — LOCATE's row (Y 1) or column (Y 0) as scr_arg gave it, C=1
+; left out, else X: 0 is an Illegal function call. In a text window
+; (vp_on), so is one outside it, and X becomes the terminal's, from the
+; window's corner (origin mode). C kept.
+scr_pos:
+        bcs     scr_prt
+        lda     vp_on
+        beq     @all
+        txa
+        sec
+        sbc     vp_l,y          ; vp_t with Y 1
+        cmp     tty_width,y     ; the window's width or height (one
+        bcs     scr_fc          ; before vp_l wraps past it: vp_r<256)
+        tax
+        inx
+@all:   txa
+        beq     scr_fc          ; (C=0 still)
+scr_prt: rts
+; scr_rc — ESC [, the row or column X (1 up), then A; then A = X less
+; 1, at most the last of tty_width (Y 0) or tty_height (Y 1): the cursor
+; placed, no wrap is pending.
+scr_rc: phx
+        phy
+        jsr     scr_cnum
+        ply
+        plx
+        dex
+        txa
+        cmp     tty_width,y
+        bcc     :+
+        lda     tty_width,y
+        dec     a
+:       stz     tty_wrap
+        rts
+scr_fc: jmp     IQERR
+
+; The escape sequences' texts (t_clr, t_rst, t_cur, t_85) are
+; message.s's.
+scr_hl: .byte   "lh"            ; LOCATE's cursor 0 and 1, after t_cur

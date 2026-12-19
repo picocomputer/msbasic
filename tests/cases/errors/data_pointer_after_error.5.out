@@ -1,0 +1,10 @@
+READ 1 
+Illegal function call in 20
+Ok
+DIRECT READ 2 
+Ok
+READ 1 
+Illegal function call in 20
+Ok
+AFTER RERUN 2 
+Ok

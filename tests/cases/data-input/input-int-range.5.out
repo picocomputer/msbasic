@@ -1,0 +1,19 @@
+? Overflow
+?Redo from start
+? Overflow
+?Redo from start
+? A%= 32767 
+? Overflow
+?Redo from start
+? -32768  1 
+? Overflow
+?Redo from start
+? -7 
+? Overflow
+?Redo from start
+?  3 
+? Overflow
+?Redo from start
+?  4 -1 
+? ERR 6 AT 70  11  22 
+Ok
