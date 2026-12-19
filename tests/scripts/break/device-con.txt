@@ -1,0 +1,15 @@
+# Ctrl-C while LINE INPUT # waits on CON: OPENed: the line editor is
+# reading that line, so the Break ends it with ^C shown, and what was
+# typed in it goes with it. The next line typed at the prompt runs.
+wait "Ok\r\n"
+type "10 OPEN \"CON:\" FOR INPUT AS 1\r30 LINE INPUT #1,A$:PRINT \"GOT \";A$\rRUN\r"
+run 10
+type "HALF"
+wait console "HALF"
+key c+ctrl
+wait "Break in 30\r\n"
+wait console "^C"
+expect "Ok\r\n"
+type "PRINT 41+1\r"
+wait " 42 \r\nOk\r\n"
+expect-not "HALF"

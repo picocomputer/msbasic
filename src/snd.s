@@ -585,8 +585,9 @@ sn_dig: eor     #'0'
 ; Each is read a command at a time, as DRAW's (gset.s mc_go): its
 ; letter, then what it takes. A number n is digits or =name; (sn_num).
 ; Each note and rest becomes an 8-byte entry (pt_e) in its channel's
-; music queue (sn_qput), which the engine (SND_TICK) plays; @n, V, @V
-; and T only change what the part's next entries carry. The parts are
+; music queue (sn_qput), which the engine (SND_TICK) plays; @n, V and
+; @V only change what the part's next entries carry; T is an entry of
+; its own, of no length (sn_T). The parts are
 ; read together, a command at a time from the part furthest behind (the
 ; least pq; the first of those level), so a wait for room in one queue
 ; never holds up another that is behind it (choice 20). The strings are
@@ -594,7 +595,8 @@ sn_dig: eor     #'0'
 ; may move another's text (gc.s), but not its descriptor's place. The
 ; PLAY starts where the music queued so far ends (sn_mend), or at the
 ; clock when that is past: then nothing is left to play, and every
-; channel starts again from the clock (en_rst). A part behind that start
+; channel starts again from the clock (en_rtp: a T at the end of the
+; music the engine has not reached yet is taken first). A part behind that start
 ; is padded with rests up to it (sn_pad), so the parts start together.
 ; With MF it then waits for the music to end; with MB, when it queued
 ; anything, it arms ON PLAY (sn_arm). Each part's settings
@@ -619,7 +621,7 @@ sn_play:
         sei                     ; where it starts (ps_st)
         jsr     sn_left
         bcs     :+
-        jsr     en_rst          ; none left: all from the clock
+        jsr     en_rtp          ; none left: all from the clock
 :       ldx     #3
 :       lda     sn_mend,x
         sta     ps_st,x
@@ -906,7 +908,7 @@ ps_strs:
         rts
 
 ; pt_def — the part being read (pt_blk) given the defaults (basic-g.rst,
-; PLAY and SFX): instrument 0, MN, no tie, no T, octave 4, L4, V8 (@V
+; PLAY and SFX): instrument 0, MN, no tie, octave 4, L4, V8 (@V
 ; 71), no X; and the drum part's own, @A 12 and the pitches (dr_std), in
 ; ps_fx's set, the music's or the effects'.
 pt_def: ldx     #PT_DN - 1
@@ -924,7 +926,7 @@ pt_def: ldx     #PT_DN - 1
         cpx     #7
         bne     :-
         rts
-pt_dft:         .byte   0, 0, 0, 0, 4, 4, 8 * 8 + 7
+pt_dft:         .byte   0, 0, 0, 4, 4, 8 * 8 + 7
 PT_DN           = * - pt_dft
 .assert pt_atv - pt_blk = PT_DN - 1, error, "pt_dft: pt_blk's settings"
 
@@ -1267,8 +1269,7 @@ sn_tail:
         lsr     a
         ora     pt_art
         sta     pt_e+6
-        lda     pt_tp           ; a T since the last entry
-        sta     pt_e+7
+        stz     pt_e+7          ; no T (sn_T's entry has one)
         lda     pt_nt
         beq     @rest
         jsr     sn_pitch
@@ -1278,7 +1279,6 @@ sn_tail:
 @rest:  stz     pt_e
         stz     pt_e+1
 @q:     stz     pt_tie
-        stz     pt_tp
         bra     sn_qput
 
 ; dr_ent — the drum part's entry (sn_tail's: its length in pt_e+2 to
@@ -1286,7 +1286,8 @@ sn_tail:
 ; $10, S 8, M 4, C 2, H 1), none for a rest; 1, those of them accented;
 ; 2-4, the length; 5 and 6, the TL to add to the drums not accented (V)
 ; and to those accented (@A), (127 - @V) / 2 as in the other parts, 6
-; with $40, ML, so they are let go at the step's end (en_pit); 7, a T;
+; with $40, ML, so they are let go at the step's end (en_pit); 7, 0, no
+; T (sn_T's entry has one);
 ; 8-13, A0 and B0 with no key for channels 6, 7 and 8 (@BD, @SH, @MC).
 ; A number (pt_nt not 0) strikes the drums written since the last one,
 ; but those whose attenuation is V0 or @A0: they are silent (choice 17).
@@ -1323,9 +1324,7 @@ dr_ent: ldy     ps_fx
         sta     pt_e+5
         lda     dr_a,y
         sta     pt_e+6
-        lda     pt_tp
-        sta     pt_e+7
-        stz     pt_tp
+        stz     pt_e+7
         ldx     #0
 :       lda     dr_pit,y
         sta     pt_e+8,x
@@ -1577,11 +1576,34 @@ sn_L:   ldx     #65             ; L n: the length, 1 to 64
         beq     sn_fc3
         sta     pt_l
         rts
-sn_T:   jsr     sn_num          ; T n: the tempo, 32 to 255
+; sn_T — T n: the tempo, 32 to 255, from this point in the music on, for
+; every part (basic-g.rst, PLAY: "at the point in the music where it
+; comes"; the owner's decision, in place of choice 14's T carried by
+; the part's next note): an entry of its own, of no length, in the part's queue
+; (a melodic part's or the drums', the music's or an effect's), which
+; the engine takes when the music reaches it (en_take: its clock's
+; tempo), and passes over. Byte 7 the T, 0-4 0 (a rest, no drums
+; struck, no length), 5 the tie (an & before it carries over it to the
+; next note: en_strike never sees this entry, and SND_TICK's key-off
+; looks at byte 5 of the entry after a note). It takes a place in the
+; queue (an SFX string's 32, sn_qput), but is no music for ON PLAY's
+; arm (ps_q kept).
+sn_T:   jsr     sn_num
         bcs     sn_fc3
         cmp     #32
         bcc     sn_fc3
-        sta     pt_tp
+        sta     pt_e+7
+        ldx     #6
+:       stz     pt_e,x
+        dex
+        bpl     :-
+        lda     pt_tie
+        sta     pt_e+5
+        lda     ps_q
+        pha
+        jsr     sn_qput
+        pla
+        sta     ps_q
         rts
 sn_V:   ldx     #16             ; V n: @V 8n + 7
         jsr     sn_nmax
@@ -2090,9 +2112,10 @@ en_adv: ldy     irq_t
 
 ; en_take — channel X's next entry (its count, sn_qr) into en_e, the
 ; drums' 16 bytes from their two pages, and counted read; its tempo, if
-; it has one (T x 16, in its clock's record: the music's sn_t16, or its
-; effect's, so every part of either takes it); its end, its length on
-; from the last. X kept.
+; it has one (sn_T's entry: T x 16, in its clock's record: the music's
+; sn_t16, or its effect's, so every part of either takes it from here
+; on); its end, its length on from the last (sn_T's: none, so it is
+; passed over). X kept.
 ; en_at — portal 1 at channel X's entry A; en_atl at its byte A x 8 +
 ; n, A that. X, Y kept.
 en_take:
@@ -2115,17 +2138,7 @@ en_take:
 :       inc     sn_qr,x
         lda     en_e+7
         beq     :+
-        stz     en_pv           ; (en_trap's n x 16 x T)
-        stz     en_h
-        ldy     #4
-@x16:   asl     a
-        rol     en_h
-        dey
-        bne     @x16
-        ldy     en_ckx
-        sta     ck_rec+4,y
-        lda     en_h
-        sta     ck_rec+5,y
+        jsr     en_tp
 :       clc
         lda     ch_e0,x
         adc     en_e+2
@@ -2139,6 +2152,21 @@ en_take:
         bcc     :+
         inc     ch_e3,x
 :       rts
+; en_tp — clock en_ckx's tempo T x 16, A = T (not 0); en_trap's n x 16
+; x T to be worked out again (en_pv). Y changed; X kept.
+en_tp:  stz     en_pv
+        stz     en_h
+        ldy     #4
+:       asl     a
+        rol     en_h
+        dey
+        bne     :-
+        ldy     en_ckx
+        sta     ck_rec+4,y
+        lda     en_h
+        sta     ck_rec+5,y
+        rts
+
 en_at:  asl     a
         asl     a
         asl     a
@@ -2497,6 +2525,30 @@ en_cut: sta     en_h
 @mu:    bit     en_h
         bmi     en_rst
         rts
+; en_rtp — PLAY's en_rst: no music is left, but a T at the music's end
+; (sn_T's entry, of no length) is reached by the engine only at its next
+; frame, and en_rst would drop it. So each entry not taken is taken
+; here as the engine would take it (en_take: a T among them sets the
+; tempo; the channels from 9 down, each in its order), and the PLAY
+; starts at once, at that tempo; a Ctrl-C puts it back (sv_t), as if
+; the engine had taken it before the PLAY began. Portal 1 is the
+; engine's for this: the main line sets it at each use.
+en_rtp: stz     en_ckx          ; (the music's clock)
+        lda     #1
+        sta     RIA_STEP1
+        ldx     #SN_CH - 1
+@q:     lda     sn_qr,x
+        cmp     sn_qw,x
+        beq     @n
+        jsr     en_take         ; (X kept; its places: en_rst's, below)
+        bra     @q
+@n:     dex
+        bpl     @q
+        lda     sn_t16
+        sta     sv_t
+        lda     sn_t16+1
+        sta     sv_t+1
+                                ; on into en_rst
 en_rst: ldx     #SN_CH - 1
 :       lda     sn_qw,x
         sta     sn_qr,x
@@ -2689,7 +2741,6 @@ pt_blk:
 pt_ins:         .res    1       ; @n
 pt_art:         .res    1       ; MN $00, ML $40, MS $80
 pt_tie:         .res    1       ; $80: an & since the last entry
-pt_tp:          .res    1       ; a T since the last entry; 0 none
 pt_oct:         .res    1       ; O
 pt_l:           .res    1       ; L
 pt_atv:         .res    1       ; @V (V n is 8n + 7)

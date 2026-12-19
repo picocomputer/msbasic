@@ -236,12 +236,18 @@ rd_xs:  ldx #RIA_OP_READ_XSTACK
 ;   Out: C=0, X = its bytes, on the XSTACK; C=1 for Ctrl-C, with
 ;   nothing on it. POSX and tty_row follow the editor's echo (@line).
 ;
+;   An offer (typed.s) is poked before the first read: the poke starts
+;   the line with it, and what the user typed ahead goes after it
+;   (term.rst, "poke the text before the first read()").
+;
 ;   While the user types, it polls the Ctrl-C latch and
 ;   RIA_OP_RLN_LASTKEY, to catch a TAB and run line-number completion.
 ;   LASTKEY pushes a "consumed" flag on top of the key bytes — true when
 ;   the line editor already acted on the key (typing, arrows,
 ;   backspace, etc.); we drop those so only keys the editor passed
-;   through (TAB) reach the completion path.
+;   through (TAB) reach the completion path. LASTKEY comes before each
+;   read: the user's Enter waits until the next read() (term.rst), so a
+;   TAB typed with its Enter is completed before the read ends the line.
 ; ------------------------------------------------------------
 con_read:
         jsr tm_tick               ; ON TIMER keeps counting (events.s)
@@ -250,12 +256,8 @@ con_read:
         sig_test                  ; V = the Ctrl-C latch; cleared (macros.s)
         bvs @sigint
 
-        lda con_fd
-        jsr in_read
-        bne @line
-
-        lda offer_len             ; the line editor is reading now: the
-        beq :+                    ; offer goes in it (typed.s)
+        lda offer_len             ; an offer starts the line (typed.s)
+        beq :+
         jsr offer_poke
 :
         lda #RIA_OP_RLN_LASTKEY
@@ -266,11 +268,13 @@ con_read:
         bne @drain                ; line editor already acted on it — ignore
         lda RIA_XSTACK            ; pop the key byte
         cmp #$09                  ; TAB?
-        bne con_read              ; xstack already empty here
+        bne @read                 ; xstack already empty here
         jsr ria_tab_completion    ; (C=1 from the CMP)
 @drain:
         ria_zxstack               ; idempotent: stz RIA_OP
-        bra con_read
+@read:  lda con_fd
+        jsr in_read
+        beq con_read
 
         ; The line's characters, less its LF, as the editor echoed them
         ; from the prompt's column: on the terminal POSX and tty_row go

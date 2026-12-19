@@ -75,9 +75,9 @@ ria_tab_completion:
 
 @parsed:
         tya                       ; empty buffer (Y=0) → skip
-        beq @done
+        beq @bad
         jsr FNDLIN                ; C=1 if line found, LOWTR=line ptr
-        bcc @done
+        bcc @bad
 
         ; --- Phase C: list the line into INBUF. ---
         lda LOWTR
@@ -94,9 +94,18 @@ ria_tab_completion:
         ; bottom.
         jsr push_inbuf
         ldx #(esc_clear_line_end - esc_clear_line - 1)
-        bra o4_poke               ; Phase E in o4_poke
-@done:
-        rts
+@esc:   lda esc_clear_line,x      ; --- Phase E: the poke. ---
+        sta RIA_XSTACK
+        dex
+        bpl @esc
+; ------------------------------------------------------------
+; o4_rlnpoke — RLN_POKE what is on xstack. Returns as RIA_SPIN does.
+; Tab completion, offer_poke (typed.s), con_read's Ctrl-C (console.s)
+; and file.s's dev_brk.
+; ------------------------------------------------------------
+o4_rlnpoke:
+        lda #RIA_OP_RLN_POKE
+        jmp o6_call               ; extra.s
 
 ; ------------------------------------------------------------
 ; push_inbuf — INBUF's first Y bytes (Y not 0) pushed to xstack, last
@@ -111,21 +120,5 @@ push_inbuf:
         bne push_inbuf
         rts
 
-; ------------------------------------------------------------
-; o4_poke — push esc_clear_line's first X+1 bytes, last first, then
-; replace the readline buffer with what is on xstack (RLN_POKE).
-; Returns as RIA_SPIN does. Tab completion and offer_poke (typed.s).
-; ------------------------------------------------------------
-o4_poke:
-        lda esc_clear_line,x
-        sta RIA_XSTACK
-        dex
-        bpl o4_poke
-; o4_rlnpoke — the RLN_POKE alone (file.s's dev_brk pushes its own $03).
-o4_rlnpoke:
-        lda #RIA_OP_RLN_POKE
-        jmp o6_call               ; extra.s
-
-; Its first 5 bytes, ESC [ H ESC [, are also offer_poke's (typed.s).
 esc_clear_line: .byte $1B, '[', 'H', $1B, '[', '2', '5', '6', 'P'
 esc_clear_line_end:

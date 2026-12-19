@@ -1002,8 +1002,12 @@ rb_mapw:
         rts
 
 ; dev_break — while a read waits on a device: Ctrl-C is a Break, as at
-; INPUT; CONT runs the statement again. The line editor is told, in case
-; the device is CON:. Nothing waiting on the device is thrown away.
+; INPUT; CONT runs the statement again. When the device is CON: and its
+; read has the line editor reading a line (RLN_PEEK fails when it does
+; not, api.rst), a poked Ctrl-C ends that line. Not otherwise: a poke
+; with no line being read starts one (api.rst RLN_POKE), which the $03
+; would end at once with ^C shown, and the next read of con: would get
+; that empty line. Nothing waiting on the device is thrown away.
 ; A and C are kept when there was no Ctrl-C.
 dev_break:
         sig_test                        ; V = the Ctrl-C latch; cleared
@@ -1020,10 +1024,14 @@ dev_break_byte:
         beq     dev_brk
         jsr     unget
 dev_brk:
+        lda     #RIA_OP_RLN_PEEK
+        jsr     o6_call                 ; (extra.s) N: no line being read
+        ria_zxstack                     ; the line's text (flags kept)
+        bmi     :+
         lda     #$03
         sta     RIA_XSTACK
         jsr     o4_rlnpoke              ; tabcomp.s
-        jmp     CONTROL_C_TYPED
+:       jmp     CONTROL_C_TYPED
 
 ; ============================================================
 ; EOF(n), LOC(n), LOF(n)

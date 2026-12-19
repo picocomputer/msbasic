@@ -1,8 +1,8 @@
 # AUTO offers each line number in the line editor, where it can be
 # changed as if typed, followed by a space, or by the line itself when it
 # exists, as TAB recalls it. A line typed ahead
-# of the offer comes after the number, as the offer is made at the first
-# read of the line. Ctrl-C ends AUTO; dialect 5 then reads the next line
+# of the offer comes after the number, as the offer is poked before the
+# first read of the line, and the poke starts it. Ctrl-C ends AUTO; dialect 5 then reads the next line
 # with no Ok, as GW-BASIC's MAIN does.
 wait "Ok\r\n"
 type "20 PRINT \"OLD 20\"\r"

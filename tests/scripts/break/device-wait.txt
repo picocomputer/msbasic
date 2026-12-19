@@ -7,6 +7,10 @@ expect-not "TRAPPED"
 expect "Ok\r\n"
 type "PRINT EOF(1)\r"
 wait "-1 \r\n"
+# The line editor was reading no line, so the Break poked it nothing: a
+# poke would start a line and end it with ^C shown, and the next read of
+# con: would get that empty line.
+expect-not console "^C"
 type "CONT\r"
 run 10
 type "hi\r"

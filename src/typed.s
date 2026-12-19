@@ -174,30 +174,18 @@ line_lbo:
         jmp     ERROR
 
 ; ------------------------------------------------------------
-; offer_poke — con_read calls this when a read of con: has started the line
-; editor and offer_len is not 0: that much of INBUF goes in the line
-; editor as typed (term.rst, Non-blocking Read Line: "To start the line
-; with text already in it, poke the text after the first read()"). Home,
-; then room for it (ICH), so a key typed already stays after it. Its
-; count's digits are made here, not at offer_set: an error's " in N"
-; uses FOUTBUF between the two (line_lbo). A, X and Y are changed.
+; offer_poke — con_read calls this before its read of con: when
+; offer_len is not 0: that much of INBUF goes in the line editor as
+; typed. The poke starts the line, and what the user typed ahead goes
+; after it (term.rst, Non-blocking Read Line: "To start the line with
+; text already in it, poke the text before the first read()"). A, X and
+; Y are changed.
 ; ------------------------------------------------------------
 offer_poke:
         ldy     offer_len
-        jsr     push_inbuf              ; (tabcomp.s)
-        lda     #'@'                    ; CSI n @ (ICH), then CSI H (Home),
-        sta     RIA_XSTACK              ; pushed last to first
-        lda     offer_len               ; n's digits at FOUTBUF+1
-        ldx     #0
-        jsr     num_txt
-        tay
-:       lda     FOUTBUF,y               ; the last digit first
-        sta     RIA_XSTACK
-        dey
-        bne     :-
         stz     offer_len
-        ldx     #4                      ; ESC [ H ESC [: the first 5 bytes
-        jmp     o4_poke                 ; of tab completion's (tabcomp.s)
+        jsr     push_inbuf              ; (tabcomp.s)
+        jmp     o4_rlnpoke              ; (tabcomp.s)
 
 ; ------------------------------------------------------------
 ; auto_typed — the main loop calls this after INLIN, A = its signal (3
@@ -207,9 +195,10 @@ offer_poke:
 ; dialect 4 goes back to OK, as the Altair 4.0 manual's example shows
 ; ("120 ^C" / "OK"); dialect 5 reads the next line with no Ok, as
 ; GW-BASIC's MAIN does (GWMAIN.ASM 624-629). (The offer always lands:
-; the first read of con: returns nothing and starts the line editor, so
-; a line typed ahead is typed after it.) (The cruncher makes any control character in the line a space,
-; so none can pass for a number's code byte.)
+; its poke starts the line, before the first read of con:, so a line
+; typed ahead is typed after it.) (The cruncher makes any control
+; character in the line a space, so none can pass for a number's code
+; byte.)
 ; ------------------------------------------------------------
 auto_typed:
         stz     offer_len
