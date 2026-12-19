@@ -4,6 +4,8 @@
 ;
 ; XR_OPL: the OPL2's 256 registers, mapped at a page start (xreg
 ; $0:1:01, ria.rst), so a register's address is its number.
+; XR_MQ: the music's queues, channel n's at the page XR_MQ + n x 256:
+; 32 entries of 8 bytes (snd.s sn_qput).
 ; XR_INS: the instruments as INSTRUMENT changes them, the working copy.
 ; XR_GM: the standard instruments, as ROM:dialect-gm reads them (its load
 ; address); INSTRUMENT n alone copies from here.
@@ -12,10 +14,12 @@
 ; then the drums, B as an instrument and S, M, C and H of GM_OP bytes,
 ; one operator's five.
 XR_OPL              := $9700
+XR_MQ               := $9800
 XR_INS              := $AE00
 XR_GM               := $B400
 GM_INS              := 11
 GM_OP               := 5
 GM_SIZE             := 128 * GM_INS + GM_INS + 4 * GM_OP
 .assert <XR_OPL = 0, error, "XR_OPL: the OPL2 at a page start"
+.assert <XR_MQ = 0 .and XR_OPL + 256 <= XR_MQ .and XR_MQ + 9 * 256 <= XR_INS, error, "XR_MQ: the music's queues, a page each"
 .assert XR_INS + GM_SIZE <= XR_GM, error, "XR_INS: the working copy runs into the standard one"

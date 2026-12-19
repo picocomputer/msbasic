@@ -13,9 +13,11 @@
 ;            its own subroutine runs, until that GOSUB's RETURN)
 ;   EV_REQ   it happened, and its subroutine has not run yet
 ; event ON keeps a remembered event and ends a stop; OFF forgets
-; everything; STOP adds the stop. An event is remembered only while on,
-; and only while a program line runs (none in a typed line), but for
-; PLAY's, which a typed line remembers too (ev_latch, tick.s). It runs as
+; everything, but PLAY's remembered event; STOP adds the stop. An event
+; is remembered only while on, and only while a program line runs (none
+; in a typed line), but for PLAY's, which is remembered while off and in
+; a typed line too (ev_latch, tick.s): the sound's tick sees it come due
+; only while PLAY is on or stopped (snd.s en_trap). It runs as
 ; a GOSUB before the next statement, when it is on, not stopped and has
 ; a line, unless an ON ERROR handler is running or the statement is in a
 ; typed line; then it waits. Its GOSUB stops it until the RETURN, which
@@ -38,13 +40,16 @@
 
 .assert EV_N = 4 .and EV_FRAME = 1, error, "events.s: four events, frames 1 to 4"
 
-; ev_init — every event off, with no line and no ON TIMER; NEWSTT back
-; to ISCNTC.
+; ev_init — every event off, with no line and no ON TIMER, ON PLAY
+; not armed (pl_arm) and a trap of it the tick saw forgotten (ev_latch
+; keeps PLAY's even while it is off); NEWSTT back to ISCNTC.
 ev_init:
         ldx     #ev_end-ev_state-1
 :       stz     ev_state,x
         dex
         bpl     :-
+        lda     #IRQ_PLAY       ; (after pl_arm: the tick sets it no more)
+        trb     irq_flags
                                 ; on into ev_patch
 ; ev_patch — NEWSTT calls ev_hook while some event is on, else ISCNTC.
 ev_patch:
@@ -204,8 +209,12 @@ ev_word:
         bra     @set
 @stop:  lda     #EV_STOP        ; (GW-BASIC's STPTRP: on or not)
         ora     ev_state,y
-        .byte   $2C             ; BIT abs: skip the lda
-@off:   lda     #0
+        bra     @set
+@off:   lda     #0              ; OFF: all forgotten, but a PLAY trap
+        cpy     #EV_PLAY        ; waiting to run, which PLAY ON runs
+        bne     @set            ; (basic-g.rst, ON PLAY)
+        lda     #EV_REQ
+        and     ev_state,y
 @set:   sta     ev_state,y
         jmp     ev_patch
 

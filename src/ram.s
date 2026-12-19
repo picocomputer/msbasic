@@ -760,6 +760,9 @@ ev_state:       .res EV_N ; each event's EV_ON, EV_STOP, EV_REQ
 ev_lo:          .res EV_N ; its subroutine's address less 1 (a TXTPTR),
 ev_hi:          .res EV_N ; high byte 0: none
 tm_set:         .res 1  ; ON TIMER: not 0 once one has been given
+pl_arm:         .res 1  ; ON PLAY armed: not 0 from an MB PLAY that queued
+                        ; music till its trap comes due, PLAY 0, or MF
+                        ; (the sound code, snd.s en_trap and sn_arm)
 pl_n:           .res 2  ; ON PLAY's n, 0 before one is given; just under
                         ; vs_n (tick.s ON_PLAY). Low byte first
 vs_n:           .res 2  ; ON VSYNC's n, 0 before one is given; and the

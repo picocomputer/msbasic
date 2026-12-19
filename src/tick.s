@@ -42,7 +42,8 @@
 ; RIA manual says a handler must (ria.rst, XRAM Portals), so a program's
 ; own use of portal 1 is undisturbed. They, and A, X and Y, are kept on
 ; the stack: at most 9 bytes under SP with the CPU's own 3, wherever SP
-; is, and 11 with the call of SND_TICK, which itself uses none yet. No
+; is, and 15 with the call of SND_TICK and its own two levels (snd.s,
+; counted from its JSRs: it pushes nothing). No
 ; BASIC code reads below SP (checked over every TXS when this was
 ; written), and CHKMEM keeps SPACE_FOR_GOSUB (32) bytes free, so those
 ; bytes harm nothing.
@@ -153,16 +154,15 @@ irq:
         pla
         rti
 @chg:   tay                     ; a byte that changed: the keys in it
-        eor     kb_copy-$E0,x   ; that went down set IRQ_KEY, but not
-        sta     irq_t           ; in KEY ON's copy (kb_prime)
-        tya
-        sta     kb_copy-$E0,x
-        and     irq_t
-        beq     @nx
-        lda     kb_prime
-        bne     @nx
+        ora     kb_copy-$E0,x   ; that went down, (new | old) ^ old, set
+        eor     kb_copy-$E0,x   ; IRQ_KEY, but not in KEY ON's copy
+        beq     :+              ; (kb_prime). No scratch byte: irq_t
+        lda     kb_prime        ; holds the frames, for SND_TICK
+        bne     :+
         lda     #IRQ_KEY
         tsb     irq_flags
+:       tya
+        sta     kb_copy-$E0,x
         bra     @nx
 .assert >XR_KEYBOARD = >(XR_CFG + 11), error, "the tick: the key map and the shown page's address in one page"
 
@@ -182,22 +182,24 @@ sig_get:
 ; ev_latch — ev_hook's (events.s): what the tick saw becomes the event's
 ; EV_REQ, while the event is on and a program line runs, as tm_tick's
 ; TIMER; in a typed line, or with the event off, it is forgotten. But
-; PLAY's is kept in a typed line too, and its GOSUB runs after CONT
-; (ev_hook holds every EV_REQ while a typed line runs). TIMER's bit is
-; never set. A, X changed.
+; PLAY's is always kept: in a typed line, its GOSUB runs after CONT
+; (ev_hook holds every EV_REQ while a typed line runs); with PLAY off,
+; PLAY ON runs it (basic-g.rst, ON PLAY). The sound's tick sets it only
+; while PLAY is on or stopped (snd.s en_trap), and ev_init forgets it.
+; TIMER's bit is never set. A, X changed.
 ev_latch:
         ldx     #EV_N-1         ; KEY, VSYNC, TIMER, then PLAY
         lda     #1 << (EV_N-1)  ; its bit in irq_flags
 @ev:    pha
         trb     irq_flags       ; Z=1: not seen
         beq     @next
+        txa                     ; PLAY's (index 0): kept
+        beq     @req
         lda     ev_state,x
         lsr     a               ; C: on
         bcc     @next
         jsr     ev_typed        ; (X kept)
-        bne     @req
-        txa                     ; a typed line: only PLAY's (index 0)
-        bne     @next
+        beq     @next           ; a typed line
 @req:   lda     #EV_REQ
         ora     ev_state,x
         sta     ev_state,x
@@ -290,9 +292,11 @@ ON_VSYNC:
         tya
         sta     ev_hi,x
         pla
-        sta     pl_n+1,x
+        sei                     ; (the sound's tick reads PLAY's n:
+        sta     pl_n+1,x        ; never half written, snd.s en_trap)
         pla
         sta     pl_n,x
+        cli
         pla                     ; the event: PLAY's ends here
         beq     vs_rts
                                 ; on into vs_start
