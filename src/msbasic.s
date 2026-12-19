@@ -31,6 +31,7 @@
 ; in each build, and checked with the speed tests; when code changes,
 ; measure again.
 .include "clock.s"
+.include "overlay.s"
 .include "chain.s"
 .include "timer.s"
 .include "memory.s"
@@ -241,8 +242,9 @@ SND_RUN = sn_end - sn_start + sn_vend - sn_vars
 .export SND_RUN
 
 ; BASIC's tables in XRAM (dialect.cfg XRY: message.s, error.s,
-; fpconst.s) go to %O.y, the ROM's asset dialect-<label>y, their XRAM
-; load address first; INIT reads it (init.s).
+; fpconst.s), then the overlays (overlay.s), go to %O.y, the ROM's asset
+; dialect-<label>y, their XRAM load address first; INIT reads it
+; (init.s).
 .import __XMSG_LOAD__
 .segment "XHDR"
         .word   __XMSG_LOAD__

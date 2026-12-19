@@ -109,7 +109,8 @@ COLD_START:
         stz more_height           ; the LIST pager is off
 
         ; BASIC's tables in XRAM: the messages, the error words and the
-        ; maths' series and constants, ROM:dialect-<label>y, read
+        ; maths' series and constants, and the overlays' code (overlay.s),
+        ; ROM:dialect-<label>y, read
         ; straight there (the loader's SYS_MODE_XRAM; defines.s XR_TAB),
         ; before anything is printed. They are this dialect's, so every
         ; start reads them, a dialect switch's too. An asset from the ROM

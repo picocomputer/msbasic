@@ -115,7 +115,8 @@ XR_CFG              := $96CC
 ; dialect-<label>y goes, which INIT reads with the loader's XRAM mode
 ; (msbasic.s XHDR, dialect.cfg XRY): the messages (message.s, msg_out,
 ; from the page start), the error words (error.s, err_words) and the
-; maths' series and constants (fpconst.s, fparith.s ldb).
+; maths' series and constants (fpconst.s, fparith.s ldb); then the
+; overlays' code (overlay.s), at the addresses the link gives it.
 XR_SLOT             := $BA00
 XR_TAB              := $BB00
 .assert <XR_SLOT = 0 .and XR_GM + GM_SIZE <= XR_SLOT .and XR_SLOT + $100 <= XR_TAB, error, "XR_SLOT: a page of its own, past the sound's"

@@ -36,6 +36,34 @@
         bpl :--
 .endmacro
 
+; PAGER_ARM — the --More-- pager armed, at LIST's and FILES's start
+; (pager.s), inline: each is an overlay (overlay.s), and each group holds
+; its own copy. It checks the gates; when they pass it takes the height
+; read at start-up (tty_height), less a row for the prompt, as
+; more_height and the row budget; a more_height that is not 0 turns the
+; pager on (out_col, print.s). The gates:
+;   - direct mode only (CURLIN is 65535). LIST from inside a
+;     running program keeps upstream's straight-through behavior.
+;   - out_fd == tty_fd (not SAVE or LIST to a file: no --More--
+;     bytes should land in saved files).
+;   - a terminal height (init.s: 255 when it has none).
+; A, X and Y changed.
+.macro PAGER_ARM
+        .local  done
+        stz     more_height             ; default = disarmed
+        jsr     ev_typed                ; (events.s)
+        bne     done
+        jsr     o6_isterm               ; (console.s)
+        bne     done
+        lda     tty_height
+        cmp     #255                    ; no height
+        beq     done
+        dec     a                       ; one row for the prompt
+        sta     more_height             ; the pager is on
+        sta     more_rows_left
+done:
+.endmacro
+
 ; ansi — a RIA colour (vga.rst, Colors and Palettes: RGB555 and an alpha
 ; bit) from red, green and blue 0 to 255, opaque when op is 1 (gset.s's
 ; palettes).

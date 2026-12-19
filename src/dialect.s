@@ -330,14 +330,17 @@ dialect_getc:
 dialect_label = dialect_getc+1          ; the label's pointer (o6_matched)
 
 ; ------------------------------------------------------------
-; dialect_save_line — SAVE writes this line before the program.
+; dialect_save_line — SAVE writes this line before the program. With
+; SAVE, an overlay (overlay.s, group OVB).
 ; ------------------------------------------------------------
+.segment "OVB"
 dialect_save_line:
         lda     #dialect_rem-msgs
         jsr     msg_out
         lda     #dialect_self-msgs
         jsr     msg_out
         jmp     CRDO
+.segment "CODE"
 
 ; dialect_self, this dialect's label, is in message.s.
 

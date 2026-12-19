@@ -117,31 +117,6 @@ pager_chk:
         sec
 @rts:   rts
 
-; ------------------------------------------------------------
-; pager_arm — call at LIST entry. Validates the pager-enable
-; gates; on success takes the height read at start-up (tty_height),
-; less a row for the prompt, as more_height and the row budget; a
-; more_height that is not 0 turns the pager on (out_col, print.s).
-;
-; Gates:
-;   - direct mode only (CURLIN is 65535). LIST from inside a
-;     running program keeps upstream's straight-through behavior.
-;   - out_fd == tty_fd (not SAVE or LIST to a file: no --More--
-;     bytes should land in saved files).
-;   - a terminal height (init.s: 255 when it has none).
-;
-; Preserves nothing; called once per LIST.
-; ------------------------------------------------------------
-pager_arm:
-        stz     more_height               ; default = disarmed
-        jsr     ev_typed                  ; (events.s)
-        bne     @ret
-        jsr     o6_isterm                 ; (console.s)
-        bne     @ret
-        lda     tty_height
-        cmp     #255                      ; no height
-        beq     @ret
-        dec     a                         ; one row for the prompt
-        sta     more_height               ; the pager is on
-        sta     more_rows_left
-@ret:   rts
+; pager_arm, which arms the pager at LIST's and FILES's start, is the
+; macro PAGER_ARM (macros.s): those statements are overlays
+; (overlay.s), and each group holds its own copy.

@@ -19,11 +19,22 @@ at HEADER (MEMTOP + 1), under the image's start-up code: the first link
 measures it (SND_RUN, its code and variables) with __SND_START__ at a
 placeholder, and the second sets __SND_START__ to HEADER less that.
 
+The overlays (src/overlay.s), the cold statements' groups OVA to OVE,
+go in OUT.y after the tables, each to run in one window under the sound
+code: the first link measures the groups (__OV<x>_SIZE__), and the
+second sets the window, as big as the largest, to end at the sound
+code's start (__OV_TOP__) from __OV_START__. It checks that every group
+runs there, that the largest mode and the window leave the cache 8
+frames between them (SCREEN's rule, src/gfx.s), and, from the .dbg this
+link writes, that no resident code refers to a label in an overlay (a
+JSR or JMP there would link, and crash).
+
   link_dialect.py --ld65 LD65 --cfg CFG --out OUT
                   [--map MAP] [--dbg DBG] OBJECT...
 """
 
 import argparse
+import collections
 import os
 import re
 import subprocess
@@ -86,9 +97,17 @@ def main():
     # The image only moves between the links, so HEADER moves with it.
     snd_run = need(found, "SND_RUN", args.out)
     snd_start = need(found, "MEMTOP", args.out) + 1 - 0x0200 + start - snd_run
+    # The overlays' groups, and the window: the largest of them, under
+    # the sound code.
+    groups = [g for g in "ABCDE" if f"__OV{g}_SIZE__" in found]
+    if not groups:
+        raise SystemExit(f"{args.out}: no overlays")
+    window = max(found[f"__OV{g}_SIZE__"] for g in groups)
+    ov_start = snd_start - window
     image, found = link(args.ld65, args.cfg,
                         {"__IMAGE_START__": start, "__IMAGE_TOP__": top,
-                         "__SND_START__": snd_start},
+                         "__SND_START__": snd_start,
+                         "__OV_START__": ov_start, "__OV_TOP__": snd_start},
                         args.out, args.objects, args.map, args.dbg)
     if len(image) != len(first):
         raise SystemExit(f"{args.out}: size changed between links "
@@ -162,8 +181,75 @@ def main():
     if len(data) < 3:
         raise SystemExit(f"{path}: no tables")
     at = data[0] | data[1] << 8
-    print(f"  tables in XRAM ({os.path.basename(path)}): {len(data) - 2} "
-          f"bytes, ${at:04X}-${at + len(data) - 3:04X}")
+    ov_load = min(found[f"__OV{g}_LOAD__"] for g in groups)
+    print(f"  tables in XRAM ({os.path.basename(path)}): {ov_load - at} "
+          f"bytes, ${at:04X}-${ov_load - 1:04X}")
+
+    # The overlays: each group runs in the window, which lies over the
+    # cache's frames from its first page to the sound code's first.
+    for g in groups:
+        if found[f"__OV{g}_RUN__"] != ov_start:
+            raise SystemExit(f"{path}: OV{g} runs at "
+                             f"${found[f'__OV{g}_RUN__']:04X}, not at the "
+                             f"window (${ov_start:04X})")
+    lo, end = ov_start >> 8, (snd_start + 255) >> 8
+    if not args.cache_frames:
+        # SCREEN's rule (src/gfx.s): 8 frames at least left to the cache
+        # past the largest mode's, while an overlay runs too.
+        mode = max((found[f"GS_RUN_{x}"] + 255) // 256
+                   for x in "ABCDEFGHIJKL")
+        gap = lo - (frames >> 8) - mode
+        if gap < 8:
+            raise SystemExit(f"{path}: {gap} frames between the largest "
+                             f"mode and the overlays' window: 8 at least")
+        spare = f"; {gap} frames between it and the largest mode's"
+    else:
+        spare = ""
+    check_refs(args.dbg, args.out, groups)
+    sizes = ", ".join(f"OV{g} {found[f'__OV{g}_SIZE__']}" for g in groups)
+    under = "" if snd_start & 0xFF == 0 else ", the last also the sound code's first"
+    print(f"  overlays ({os.path.basename(path)}): {len(data) - 2 - (ov_load - at)} "
+          f"bytes at XRAM ${ov_load:04X} ({sizes}); window "
+          f"${ov_start:04X}-${snd_start - 1:04X}, {window} bytes: "
+          f"{end - lo} frames{under}{spare}")
+
+
+def check_refs(dbg, out, groups):
+    """No span outside an overlay's own segment (resident code, or
+    another group) may refer to a label in it (the .dbg: a sym's refs
+    are lines, each line's spans are in a seg)."""
+    if not dbg:
+        return
+    segs, spans, lines, syms = {}, {}, {}, []
+    with open(dbg) as f:
+        for row in f:
+            kind, _, rest = row.rstrip("\n").partition("\t")
+            if kind not in ("seg", "span", "line", "sym"):
+                continue
+            d = dict(kv.split("=", 1) for kv in rest.split(","))
+            if kind == "seg":
+                segs[d["id"]] = d["name"].strip('"')
+            elif kind == "span":
+                spans[d["id"]] = d["seg"]
+            elif kind == "line":
+                lines[d["id"]] = d.get("span", "")
+            else:
+                syms.append(d)
+    ov = {f"OV{g}" for g in groups}
+    bad = collections.defaultdict(set)
+    for d in syms:
+        own = segs.get(d.get("seg"))
+        if own not in ov or "ref" not in d:
+            continue
+        for line in d["ref"].split("+"):
+            for span in filter(None, lines.get(line, "").split("+")):
+                seg = segs.get(spans.get(span))
+                if seg and seg != own:
+                    bad[d["name"].strip('"')].add(seg)
+    if bad:
+        raise SystemExit(f"{out}: code outside an overlay refers to its labels: "
+                         + ", ".join(f"{n} (from {', '.join(sorted(s))})"
+                                     for n, s in sorted(bad.items())))
 
 if __name__ == "__main__":
     main()

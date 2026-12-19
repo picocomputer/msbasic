@@ -446,27 +446,7 @@ mv_ds:  sta     $FFFF,y                 ; (patched: the destination)
         ldx     #DEST
         jsr     mv_adv
         bra     mv_dnpt
-; ln_done — the line from ln_ram is done with: a copy to be changed
-; (ln_rams, Y = $80) is written back to the 64 KB, and the pins go. A, X and Y
-; changed.
-ln_done:
-        lda     bnc_w
-        cmp     #$81                    ; a copy, to be written back
-        bne     ln_unpin
-        lda     bnc_fr
-        sta     @get+2
-        lda     bnc_at+1
-        jsr     scn_atw
-        ldx     #0
-        ldy     bnc_at
-@b:
-@get:   lda     $FF00,x                 ; (the bounce frame, set above)
-        sta     (SCN),y
-        inx
-        cpx     bnc_len
-        beq     ln_unpin
-        SCN_INYW
-        bra     @b
+; ln_done, which writes a changed copy back, is RENUM's (typed.s).
 
 ; ln_free — ln_ram's pins go, and the bounce frame, if one is borrowed,
 ; goes back to the cache. At the end of LIST and RENUM, and on every way

@@ -1812,7 +1812,10 @@ STXTPT:
 ; 279-294): the listing goes to the file, as SAVE writes it, and then
 ; to Ok; a "," with nothing after it is Missing operand, and what
 ; follows the name is not read, as GW-BASIC 3.23 has it.
-LIST:
+; LIST is an overlay (overlay.s, group OVB): its code here and its loop
+; (list_whole to L25E5) are in XRAM, copied to the window to run.
+.segment "OVB"
+ov_list:
         jsr     list_scan
         beq     @list                   ; no file
         jsr     CHRGET                  ; past the ","
@@ -1846,10 +1849,14 @@ LIST:
 ; the prompt (AUTO, MERGE). From a program CONT can't continue; a typed
 ; line leaves it as it was (GW-BASIC 3.23). The stack goes back to where
 ; the statement started, so its caller goes; FOR and GOSUB stay.
+; list_stop is OVB's (RENUM, in OVC, has its own copy: typed.s); L2701
+; gives the window back (overlay.s ov_give).
 list_stop:
         jsr     prog_stop
         clc
         jmp     L2701
+; prog_stop is OVB's (list_stop, MERGE, AUTO); RENUM (OVC) has it
+; inline (typed.s).
 prog_stop:
         jsr     ev_typed                ; (events.s)
         beq     :+
@@ -1864,55 +1871,14 @@ prog_stop:
         phy
         rts
 
-; list_scan — LIST's range: LOWTR the first line to list, LINNUM the
-; last number. Returns A and Z from CHRGOT at its end (Z=1: the end of
-; the statement); after the range there may be nothing else, but a ","
-; (Z=0).
-list_scan:
-        bcc     @range
-        beq     list_all
-        cmp     #LINCON
-        beq     @range
-        cmp     #'.'                    ; the current line
-        beq     @range
-        cmp     #TOKEN_MINUS
-        beq     @range
-        cmp     #','
-        beq     list_all
-        jmp     SYNERR
-@range: jsr     LINSPC
-        jsr     FNDLIN
-        jsr     CHRGOT
-        cmp     #TOKEN_MINUS
-        bne     @end                    ; one line
-        jsr     CHRGET
-        beq     list_tail               ; n-: to the end
-        cmp     #','
-        beq     list_tail
-        jsr     LINSPC
-@end:   jsr     CHRGOT
-        beq     @rts
-        cmp     #','
-        beq     hop_CHRGOT              ; Z=0
-        jmp     SYNERR
-@rts:   rts
-list_all:
-        stz     LINNUM
-        stz     LINNUM+1
-        jsr     FNDLIN
-list_tail:
-        lda     #$FF
-        sta     LINNUM
-        sta     LINNUM+1
-hop_CHRGOT:
-        jmp     CHRGOT
+        .include "lscan.inc"            ; list_scan (OVB's copy)
 
-; list_whole — list every line (SAVE).
+; list_whole — list every line (SAVE). With LIST's loop, OVB's.
 list_whole:
         jsr     list_all
 L25A6:
-        jsr     pager_arm               ; arms --More-- (gates on direct mode,
-                                        ; no PRINT # under way, out_fd == tty,
+        PAGER_ARM                       ; arms --More-- (macros.s: gates on
+                                        ; direct mode, out_fd == tty,
                                         ; terminal dims). Placed
                                         ; AFTER LIST's arg-dispatch
                                         ; (list_scan). Matching disarm: at
@@ -1962,12 +1928,13 @@ L25C3:
         lda     (LOWTRX),y              ; here)
         tax
         lda     (LOWTRX)
-        bra     L25A6L                  ; per-line loop top; skip pager_arm
+        bra     L25A6L                  ; per-line loop top; skip PAGER_ARM
                                         ; which is one-shot per LIST and lives
                                         ; in the L25A6 entry prologue.
 L25E5:
         jmp     ln_free                 ; the line's pins and any borrowed
                                         ; frame go (text.s)
+.segment "CODE"
 
 ; ----------------------------------------------------------------------------
 ; list_line — print one line as LIST shows it: its number X (low) and A
@@ -2638,6 +2605,7 @@ xr_rts: rts
 ; output. Files stay open.
 ; ----------------------------------------------------------------------------
 err_clean:
+        jsr     ov_give                 ; an overlay's frames (overlay.s)
         ria_zxstack                     ; bytes pushed for an OS call the
                                         ; error cut short (OPEN's name)
         jsr     ln_free                 ; a line LIST or RENUM held (text.s)

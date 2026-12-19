@@ -58,9 +58,16 @@ chn_low:        .word   0       ; DEF FN text from here on is gone
 chn_drp:        .byte   0       ; bit 7: chn_lift1 frees (chn_dropent)
 
 ; ------------------------------------------------------------
-; CHAIN
+; CHAIN — an overlay (overlay.s, group OVA): CHAIN, chn_scan to
+; chn_dims, chn_drop and var_pack (region.s) are in XRAM, copied to
+; the window to run, with DELETE (typed.s), whose dl_range and dl_do
+; CHAIN's DELETE uses. chn_ret, at the file's end, is OVB's (loadsave.s).
+; Nothing resident may jump, branch or fall into them (tools/
+; link_dialect.py checks).
 ; ------------------------------------------------------------
-CHAIN:
+.segment "OVA"
+; (OVA's entry, overlay.s ova_go, comes here with A, Z and C from CHRGOT.)
+ov_chain:
         ldx     #$01            ; 1: CHAIN; $81: CHAIN MERGE
         cmp     #TOKEN_MERGE
         bne     :+
@@ -69,8 +76,10 @@ CHAIN:
 :       stx     chn_mode
         stz     chn_all
         stz     chn_dl+1        ; no DELETE
-        jsr     lsav_ropen      ; the file, open, lsav_fd (loadsave.s):
-                                ; from here an error closes it
+        jsr     fs_eval         ; the file, open, lsav_fd: OVB's
+        lda     #O_RDONLY       ; lsav_ropen and lsav_fopen (loadsave.s),
+        jsr     f_open          ; copied: from here an error closes it
+        sta     lsav_fd
         stz     chn_line
         stz     chn_line+1
         jsr     CHRGOT
@@ -165,6 +174,7 @@ CHAIN:
         stz     auto_run
         stz     lsav_keep
         jmp     lsav_go         ; loadsave.s: the lines, as LOAD's
+.segment "CODE"
 
 ; chn_lowtr — chn_low = LOWTR, if that is lower (DELETE's first line;
 ; a line entered, program.s NUMBERED_LINE). A lost.
@@ -185,9 +195,11 @@ chn_lowtr:
 ; the file closed: the record buffers, the variables and the arrays
 ; down to just after the new program (region.s rg_fit), and the DEF FN
 ; definitions whose text has gone dropped; then the program runs, from
-; chn_line.
+; chn_line. An overlay (overlay.s, group OVB: INLIN jumps to its stub):
+; it gives the window back itself, at its end (overlay.s ov_give).
 ; ------------------------------------------------------------
-chn_ret:
+.segment "OVB"
+ov_chnret:
         ldx     #STACK_TOP
         txs
         stx     SAVSTK
@@ -229,7 +241,9 @@ chn_ret:
         jcc     IQERR           ; it is not there (GW-BASIC 3.23)
         jsr     o6_lowm1        ; flow1.s: C=1 from FNDLIN
         jsr     txt_set
-:       jmp     NEWSTT
+:       jsr     ov_give         ; the window back: nothing pages from
+        jmp     NEWSTT          ; here to this JMP (overlay.s)
+.segment "OVA"
 
 ; ------------------------------------------------------------
 ; chn_scan — every COMMON statement in the program, CURLIN its line (for
@@ -353,8 +367,9 @@ chn_one:
         lda     lowtr_pg
         sta     ds_pg
         bit     chn_ph
-        bpl     chn_liftent
-        jsr     ent_map         ; (region.s: written)
+        bmi     :+
+        jmp     chn_liftent     ; (resident)
+:       jsr     ent_map         ; (region.s: written)
         bit     ent_ary
         bpl     @var
         jsr     chn_dims
@@ -375,6 +390,7 @@ chn_dims:
         iny
         lda     (DEST),y
         rts
+.segment "CODE"
 
 ; chn_liftent — each string of the entry at DEST (ds_pg; bit 7 of
 ; ent_ary for an array) that is still in the program's text (below
@@ -471,6 +487,8 @@ chn_kill:
 ; chn_drop — CHAIN's COMMON: every entry not marked kept (chn_one), a
 ; simple variable or an array, has its strings die (chn_dropent), before
 ; var_pack and ary_pack drop it. A, X, Y, DEST and ds_pg changed.
+; OVA's (CHAIN).
+.segment "OVA"
 chn_drop:
         jsr     ent_first
 @e:     bcs     @rts
@@ -487,6 +505,7 @@ chn_drop:
 @next:  jsr     ent_next
         bra     @e
 @rts:   rts
+.segment "CODE"
 
 ; chn_drop1 — ERASE (var.s): the array at LOWTR (lowtr_pg) has its
 ; strings die. chn_dropent — the entry at DEST (ds_pg; bit 7 of ent_ary

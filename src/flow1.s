@@ -397,6 +397,7 @@ END4:
 ; still the program's line here. PHP/PLP keep C round it.
 L2701:
         php                     ; C: "in n" wanted
+        jsr     ov_give         ; an overlay's frames (overlay.s)
         jsr     prog_flush      ; (Break and Ok: msg_nl starts a new
         plp                     ; line only if needed)
         lda     #QT_BREAK-msgs

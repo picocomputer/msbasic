@@ -748,6 +748,8 @@ bnc_w:          .res 1  ; ln_ram's line: bit 7 to be written, bit 0 a copy
 bnc_fr:         .res 1  ; the frame ln_ram borrowed for a copy; 0: none
 fs_fr:          .res 3  ; the frames FILES, KILL and NAME borrowed (file.s);
                         ; 0: none
+ov_on:          .res 1  ; not 0: the overlay window's frames are lent
+                        ; (overlay.s)
 cr_ovf:         .res 1  ; not 0: the line crunched had a number too big
 crunch_sp:      .res 1  ; the stack while FIN reads for crunch_num;
                         ; 0: not (program.s)

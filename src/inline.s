@@ -101,7 +101,7 @@ INLIN:
         jsr lsav_none             ; (a later error is not the file's)
         stz lsav_mode
         lda lsav_chain
-        jne chn_ret
+        jne chn_ret               ; (its stub: overlay.s)
         lda auto_run
         bne :+
         pla                       ; (the main loop called: L2351)

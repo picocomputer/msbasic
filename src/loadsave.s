@@ -28,7 +28,13 @@
 ; back to Ok, as LIST does (list_stop): GW-BASIC 3.23 saves ,A with LIST,
 ; so the rest of the line and the program do not run; a plain SAVE goes
 ; on (GW-BASIC's binary SAVE does), though both write text here.
-SAVE:
+; SAVE, LOAD, RUN "file" (with lsav_opt, lsav_open and lsav_ropen), MERGE
+; (typed.s), LIST (program.s) and the end of CHAIN's file (chain.s
+; chn_ret) are the overlay group OVB (overlay.s): their code is in XRAM,
+; copied to the window to run. Nothing resident may jump, branch or fall
+; into it (tools/link_dialect.py checks).
+.segment "OVB"
+ov_save:
         jsr     fs_eval                ; the name (freed in lsav_open)
         ldx     #'A'
         jsr     lsav_opt
@@ -78,11 +84,13 @@ lsav_open:
 ; cleared before a CLOSE failure (failed flush ⇒ truncated file) routes
 ; through ERROR, so the LOAD-active flag is already down — otherwise
 ; program.s's guard would mistake the next direct command for a stray
-; non-numbered line.
+; non-numbered line. OVB's (SAVE, LIST to a file); BLOAD and BSAVE
+; (OVD) have it inline.
 lsav_close:
         jsr     lsav_abort
         jmi     os_error               ; flush failed ⇒ file truncated
         rts                            ; (N: lsav_abort's close)
+.segment "CODE"
 
 ; ============================================================
 ; lsav_panic — recover I/O state on any BASIC error mid-LOAD or
@@ -147,10 +155,11 @@ lsav_abort:
 ; at the end not to close them. Anything else after the name is a
 ; Syntax error, found once the file is open, as GW-BASIC finds it.
 ; ============================================================
-RUNFILE:
+.segment "OVB"
+ov_runfile:
         lda     #$01
         .byte   $2C                    ; BIT abs: skips the LDA #0 (it
-LOAD:                                  ; reads $00A9, zero page)
+ov_load:                               ; reads $00A9, zero page)
         lda     #$00
 lsav_load:
         pha                            ; auto_run, set once the file is open
@@ -170,10 +179,13 @@ lsav_load:
 :       lda     #$80                    ; go; ,R runs on
         sta     lsav_mode
         jsr     SCRTCH                 ; clear current program
+        jmp     lsav_go
+.segment "CODE"
 ; lsav_go — the end of LOAD, MERGE (typed.s) and CHAIN (chain.s), which
 ; have set lsav_fd and lsav_mode: the file's lines go in through INLIN,
 ; from the interpreter's input loop. AUTO goes off.
 lsav_go:
+        jsr     ov_give                ; an overlay's frames (overlay.s)
         lda     #$01
         sta     lsav_first             ; a dialect line may come first
         stz     in_nx                  ; INBUF holds nothing yet
@@ -188,7 +200,9 @@ lsav_go:
 ; lsav_fd: LOAD, RUN "file", MERGE and CHAIN. lsav_fopen — open the
 ; file named by fs_desc with the flags in A, as lsav_fd (A = it). From
 ; here an error or a Break closes it (lsav_panic, lsav_abort). An OS
-; error is raised.
+; error is raised. Both are OVB's (CHAIN, in OVA, and BLOAD and BSAVE,
+; in OVD, have them inline: chain.s, below).
+.segment "OVB"
 lsav_ropen:
         jsr     fs_eval                ; (file.s)
         lda     #O_RDONLY
@@ -196,6 +210,7 @@ lsav_fopen:
         jsr     f_open                 ; (file.s)
         sta     lsav_fd
         rts
+.segment "CODE"
 
 ; ============================================================
 ; BSAVE "name",address,length and BLOAD "name",address,length (both
@@ -217,14 +232,19 @@ lsav_fopen:
 ; on from there. A write that moves none waits (wr_wait); a read that
 ; moves none is the file's end. A failed OS call is its error through the
 ; one table (os_error).
+; BLOAD and BSAVE are OVD's (overlay.s; its entry and table there), with
+; lsav_fopen and lsav_close (OVB's) inline.
 ; ============================================================
 bl_len          = st_u                  ; the bytes left (2)
 bl_op           = st_u+2                ; bit 7: BSAVE
 bl_n            = st_u+3                ; the bytes a call moved (2)
 
-BSAVE:  sec
+.segment "OVD"
+ov_bsave:
+        sec
         .byte   $24                     ; BIT zp: skips the CLC
-BLOAD:  clc
+ov_bload:
+        clc
         ror     bl_op
         jsr     fs_eval                 ; the name, kept as a temporary
                                         ; (fs_desc) until the OS has it
@@ -258,10 +278,15 @@ BLOAD:  clc
         bit     bl_op                   ; freed once the OS has read it
         bpl     :+
         lda     #O_WRONLY | O_CREAT | O_TRUNC
-:       jsr     lsav_fopen
+:       jsr     f_open                  ; (lsav_fopen's: file.s)
+        sta     lsav_fd
 @next:  lda     bl_len
         ora     bl_len+1
-        jeq     lsav_close
+        bne     @more
+        jsr     lsav_abort              ; (lsav_close's)
+        jmi     os_error
+        rts
+@more:
         bit     def_seg
         bmi     @xram
         ldy     bl_len                  ; RAM: Y = the bytes, 255 at most
@@ -324,3 +349,4 @@ BLOAD:  clc
         sbc     bl_n+1
         sta     bl_len+1
         jmp     @next
+.segment "CODE"

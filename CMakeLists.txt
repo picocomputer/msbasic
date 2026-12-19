@@ -109,8 +109,9 @@ function(basic_rom target)
         rp6502_asset(${target} dialect-${label}z ${out}/dialect-${label}.bin.z)
     endforeach()
     # BASIC's tables in XRAM: each dialect's messages, error words and
-    # maths' series and constants (src/dialect.cfg XRY), which INIT reads
-    # straight into XRAM at every start.
+    # maths' series and constants (src/dialect.cfg XRY), then its
+    # overlays' code (src/overlay.s), which INIT reads straight into
+    # XRAM at every start.
     foreach(label 5 4)
         rp6502_asset(${target} dialect-${label}y ${out}/dialect-${label}.bin.y)
     endforeach()

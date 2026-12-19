@@ -54,29 +54,6 @@ CONT:
         sty     CURLIN+1
         jmp     g_cont                  ; the graphics the prompt hid (gfx.s)
 
-; ------------------------------------------------------------
-; LINSPC — LINGET that also takes "." for the current line (GW-BASIC's
-; LINSPC, GWMAIN.ASM 1944-1955). Entered as LINGET is, with A and C from
-; CHRGET. Returns LINNUM; with ".", A and the flags from CHRGET.
-; ------------------------------------------------------------
-LINSPC:
-        cmp     #'.'
-        bne     @get
-        lda     dot
-        sta     LINNUM
-        lda     dot+1
-        sta     LINNUM+1
-        jmp     CHRGET
-@get:   jsr     CHRGOT
-        jmp     LINGET
-
-; o4_linx — LINSPC, with LINNUM also put in the word at o4_words+X
-; (RENUM's line numbers, and AUTO's). Returns A and the flags from CHRGOT.
-o4_linx:
-        phx
-        jsr     LINSPC
-        bra     o4_put
-
 ; o4_fndx — FNDLIN for the line number in the word at o4_words+X.
 o4_fndx:
         lda     o4_words,x
@@ -84,25 +61,6 @@ o4_fndx:
         lda     o4_words+1,x
         sta     LINNUM+1
         jmp     FNDLIN
-
-; o4_incarg — RENUM's increment (and AUTO's), after the ",": a line number,
-; then the end of the statement, and not 0 (Illegal function call), put
-; in the word at o4_words+X as o4_linx puts its own. Entered with A and C
-; from CHRGET, as LINGET is: the caller's CHKCOM leaves them, and the LDX
-; and JSR here keep them.
-o4_incarg:
-        phx
-        jsr     LINGET
-        jsr     CHKEND
-        lda     LINNUM
-        ora     LINNUM+1
-        jeq     IQERR
-o4_put: plx
-        lda     LINNUM
-        sta     o4_words,x
-        lda     LINNUM+1
-        sta     o4_words+1,x
-        jmp     CHRGOT
 
 ; ------------------------------------------------------------
 ; num_txt — the decimal digits of A (low) and X (high), no leading zeros
@@ -124,8 +82,11 @@ num_txt:
 ; A missing line before the comma is 10 too (GW-BASIC's
 ; LINSPC gives 0). An increment of 0 is an Illegal function call. The
 ; main loop does the rest (auto_prompt, auto_typed, auto_next).
+; AUTO is an overlay (overlay.s, group OVB), with OVB's copies of
+; LINSPC and o4_linx to o4_put (linspc.inc, o4arg.inc).
 ; ------------------------------------------------------------
-AUTO:
+.segment "OVB"
+ov_auto:
         php
         ldx     #10
         stx     auto_line
@@ -149,7 +110,12 @@ AUTO:
         sta     auto_on
         jsr     prog_stop               ; from a program it ends
         jsr     g_prompt                ; a line of 254 (gfx.s)
+        jsr     ov_give                 ; the window back (overlay.s):
         jmp     L2351                   ; as GW-BASIC: no Ok
+
+        .include "linspc.inc"
+        .include "o4arg.inc"
+.segment "CODE"
 
 ; ------------------------------------------------------------
 ; auto_prompt — before the main loop reads a typed line: in AUTO, the
@@ -325,13 +291,18 @@ auto_next:
 ; Syntax error (a "," checked after the lines, as GW-BASIC's EOSCHK is).
 ; Variables are cleared, as any change to the program does, and BASIC
 ; goes back to OK, from a program too (GW-BASIC 3.23).
+; DELETE is an overlay (overlay.s, group OVA, CHAIN's), with dl_range,
+; dl_do and OVA's copies of list_scan and LINSPC (lscan.inc,
+; linspc.inc, in .scope ova).
 ; ------------------------------------------------------------
-DELETE:
+.segment "OVA"
+ov_delete:
         jsr     dl_range                ; (A and Z: the dispatch's CHRGET)
         jsr     dl_do                   ; variables cleared, as an edit
         jsr     close_raise             ; does (program.s)
         jsr     prog_flush              ; from a program it ends: its
-        jmp     RESTART                 ; keys go
+        jsr     ov_give                 ; keys go; the window back
+        jmp     RESTART                 ; (overlay.s)
 
 ; dl_range — DELETE's range, entered as DELETE is (A and Z from CHRGET):
 ; LOWTR the first line in it, HIGHTR the line after its last; then the
@@ -342,7 +313,7 @@ dl_range:
         cmp     #','
         beq     @fc
         jsr     CHRGOT                  ; (C again: list_scan reads it)
-        jsr     list_scan               ; (program.s) LOWTR the first line;
+        jsr     ova::list_scan          ; (lscan.inc) LOWTR the first line;
         lda     LOWTR                   ; LINNUM the last number, $FFFF to
         pha                             ; the end
         lda     LOWTR+1
@@ -392,6 +363,12 @@ dl_do:
         stz     EOLPNTR                 ; the links from LOWTR shifted,
         jmp     ln_tail                 ; and the variables cleared
 
+.scope ova
+        .include "lscan.inc"
+        .include "linspc.inc"
+.endscope
+.segment "CODE"
+
 ; mem_down — copy (INDEX) up to TXTEND, the program's end, down to
 ; (LOWTR); TXTEND = the end of the copy. LOWTR is kept (DEST and INDEX
 ; move). A and Y changed. The copy goes up through memory, so it may
@@ -431,8 +408,10 @@ mem_down:
 ; dialect is Bad file mode (a mismatch during MERGE is an
 ; error); any other line with no number is Direct statement in file.
 ; From a program, the program ends (prog_stop) and the file is read.
+; MERGE is an overlay (overlay.s, group OVB).
 ; ------------------------------------------------------------
-MERGE:
+.segment "OVB"
+ov_merge:
         jsr     lsav_ropen              ; loadsave.s: lsav_fd
         jsr     CHRGOT
         jne     SYNERR                  ; (the error closes the file)
@@ -441,6 +420,7 @@ MERGE:
         stz     auto_run
         jsr     prog_stop
         jmp     lsav_go                 ; the rest as LOAD
+.segment "CODE"
 
 ; ------------------------------------------------------------
 ; RENUM [new[,[old][,increment]]] (Altair 4.0 manual 1-3a2; GW-BASIC's
@@ -467,9 +447,17 @@ MERGE:
 ; ------------------------------------------------------------
 ; ren_cur, ren_val and ren_new are in ram.s (st_u, a union with
 ; other statements' scratch); ren_lnum and ren_p1 to ren_p3 in INBUF
-; (in_u, ram.s); ren_nn, ren_mm and ren_inc at o4_words.
+; (in_u, ram.s); ren_nn, ren_mm and ren_inc at o4_words, which stay
+; resident.
+; RENUM is an overlay (overlay.s): from here to ren_undef, but for
+; lowtr_hdr, its code is the group OVC, in XRAM, which RENUM's stub
+; copies to the window and calls (ov_run). Nothing resident may jump,
+; branch or fall into it (tools/link_dialect.py checks).
 
-RENUM:
+.segment "OVC"
+; The group's entry, at the window's start: A, Z and C as CHRGET left
+; them (ov_run changed them; CHRGOT gives them again).
+        jsr     CHRGOT
         php
         ldx     #10
         stx     ren_nn
@@ -483,15 +471,15 @@ RENUM:
         cmp     #','
         beq     @old
         ldx     #ren_nn-o4_words
-        jsr     o4_linx
+        jsr     ovc::o4_linx            ; (o4arg.inc, OVC's copy)
         beq     @check
 @old:   jsr     CHKCOM
         ldx     #ren_mm-o4_words
-        jsr     o4_linx
+        jsr     ovc::o4_linx
         beq     @check
         jsr     CHKCOM
         ldx     #ren_inc-o4_words
-        jsr     o4_incarg               ; (C from CHKCOM's CHRGET)
+        jsr     ovc::o4_incarg          ; (C from CHKCOM's CHRGET)
 
 @check: jsr     ptr_off                 ; the numbers change (program.s)
         ldx     #ren_nn-o4_words        ; no line below old may be at or
@@ -592,7 +580,15 @@ RENUM:
 @nexth: jsr     ren_next
         bra     @hdr
 @done:  jsr     ln_free                 ; (text.s)
-        jmp     list_stop               ; from a program it ends
+        jsr     ev_typed                ; list_stop and prog_stop
+        beq     :+                      ; (program.s, OVB's), copied: from
+        stz     OLDTEXT+1               ; a program it ends (events.s),
+        jsr     g_drop                  ; the screen goes (gfx.s) and
+        jsr     tty_flush               ; its keys go
+:       ldx     SAVSTK                  ; the stack as the statement found
+        txs                             ; it
+        clc
+        jmp     L2701
 
 ; ren_first — ren_at at the program's first line. A changed.
 ren_first:
@@ -737,7 +733,30 @@ ren_nextl:
         ldy     #1
         lda     (HIGHTR),y
         sta     ren_at+1
-        jmp     ln_done
+; ln_done — the line from ln_ram (text.s) is done with: a copy to be
+; changed (ln_rams, Y = $80) is written back to the 64 KB, and the pins
+; go. A, X and Y changed. RENUM's alone, so in its overlay.
+ln_done:
+        lda     bnc_w
+        cmp     #$81                    ; a copy, to be written back
+        bne     @to_ln_unpin
+        lda     bnc_fr
+        sta     @get+2
+        lda     bnc_at+1
+        jsr     scn_atw
+        ldx     #0
+        ldy     bnc_at
+@b:
+@get:   lda     $FF00,x                 ; (the bounce frame, set above)
+        sta     (SCN),y
+        inx
+        cpx     bnc_len
+        bne     @past_ln_unpin
+@to_ln_unpin:
+        jmp     ln_unpin
+@past_ln_unpin:
+        SCN_INYW
+        bra     @b
 
 ; ren_grow — list_cnt += the digits line ren_val's new number has more
 ; than it (none when there is no such line).
@@ -777,13 +796,16 @@ ren_ge_mm:
         rts
 
 ; lowtr_hdr — ln_h = the header of the line at LOWTR (text.s hdr_rd); Z=1
-; at the end of the program. A, X and Y changed.
+; at the end of the program. A, X and Y changed. Resident: program.s
+; calls it too.
+.segment "CODE"
 lowtr_hdr:
         lda     LOWTR
         ldx     LOWTR+1
         jsr     hdr_rd
         lda     ln_h+1
         rts
+.segment "OVC"
 
 ; ren_step — ren_cur += ren_inc. Returns C=1 when the sum passes 65535
 ; (RENUM's count reads it).
@@ -863,4 +885,11 @@ ren_undef:
         ldx     ren_lnum
         jmp     in_num
 
+; OVC's copies of LINSPC and o4_linx to o4_put (RENUM's numbers).
+.scope ovc
+        .include "linspc.inc"
+        .include "o4arg.inc"
+.endscope
+
 ; ren_msg is in message.s.
+.segment "CODE"

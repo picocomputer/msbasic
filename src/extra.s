@@ -45,9 +45,9 @@ o6_call:
 ; name. Both its pages are looked up before the first push (string.s
 ; str_map): a lookup between the pushes and the OS call could miss, and
 ; the pager's own calls use the XSTACK.
-; ria_push_ram — the same for A bytes at INDEX in plain RAM (a borrowed
-; frame, file.s FILES, KILL and NAME): no lookup, no pin.
-; Both: A, X and Y changed.
+; A, X and Y changed. rp_loop — push Y bytes (not 0) that str_map or
+; str_ram set up: the directory statements' ria_push_ram (fsdir.inc),
+; for plain RAM, jumps here.
 ; ------------------------------------------------------------
 ria_push_name:
         tay
@@ -55,10 +55,6 @@ ria_push_name:
         jsr     str_map
         jsr     rp_loop
         jmp     str_unpin
-ria_push_ram:
-        tay
-        beq     rp_rts
-        jsr     str_ram
 rp_loop:
         dey
         jsr     str_byte

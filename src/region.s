@@ -684,8 +684,9 @@ pk_own_len:
 ; the arrays out again). The chains must be linked again after
 ; (var_relink). Each kept entry goes at or below where it was, so
 ; vs_place never moves the arrays here. A, X, Y, DEST, LOWTR and INDEX
-; changed.
+; changed. OVA's (CHAIN: chain.s).
 ; ----------------------------------------------------------------------------
+.segment "OVA"
 var_pack:
         jsr     ent_first
         lda     VARPG           ; the kept ones from the start
@@ -725,6 +726,7 @@ var_pack:
         adc     #0
         sta     ARYPG
         rts
+.segment "CODE"
 
 ; ----------------------------------------------------------------------------
 ; var_relink — the 32 chains made again from the entries,

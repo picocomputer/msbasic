@@ -1864,21 +1864,6 @@ fs_eval:
         sta     fs_desc+1
         rts
 
-; fs_eval_end — fs_eval for a name that ends the statement, checked
-; before any OS call, as OPEN checks it.
-fs_eval_end:
-        jsr     fs_eval
-        jmp     CHKEND
-
-; fs_borrow — a frame borrowed from the cache into fs_fr+X. X kept; A
-; = the frame, Y changed.
-fs_borrow:
-        phx
-        jsr     pg_borrow
-        plx
-        sta     fs_fr,x
-        rts
-
 ; fs_give — every frame in fs_fr goes back to the cache (FILES, KILL,
 ; NAME, and io_restore). A, X and Y changed.
 fs_give:
@@ -1919,28 +1904,54 @@ fs_op:  jsr     o6_call                 ; extra.s
         cpx     #$80                    ; C = the sign of the result
         rts
 
-; fs_stat — stat the name fs_desc: A = its attributes; a failure is
-; an OS error.
-fs_stat:
-        lda     #RIA_OP_STAT
+; name_drop — OS call A for the name fs_desc. f_open — open it with
+; the flags in A: A = its fd. Each: the name's temporary freed after
+; the call (fs_drop); a failure is its OS error. (OPEN and LOAD's, and
+; the directory statements', which are overlays.)
+name_drop:
         jsr     name_op
-        ldx     #12                     ; fsize, fdate, ftime, crdate,
-        jsr     fs_skip                 ; crtime: 12 bytes, then fattrib
-        ria_zxstack
-        rts
+        bra     fs_drop
+f_open: tax
+        lda     #RIA_OP_OPEN
+        bra     name_drop
 
-; fs_skip — X+1 bytes off the XSTACK: A = the last. X = $FF; Y kept.
-fs_skip:
-:       lda     RIA_XSTACK
+; fs_shr — fs_num = fs_num >> X (1 or more places), rounded: plus the
+; last bit shifted out: ON TIMER's milliseconds
+; (events.s). X changed; Y kept.
+fs_shr:
+:       lsr     fs_num+4
+        ror     fs_num+3
+        ror     fs_num+2
+        ror     fs_num+1
+        ror     fs_num                  ; C = the bit out
         dex
-        bpl     :-
-        rts
+        bne     :-
+        bcc     @rts
+:       inc     fs_num,x                ; X = 0: add C (the top byte,
+        bne     @rts                    ; shifted, takes the carry)
+        inx
+        bra     :-
+@rts:   rts
+
+; ------------------------------------------------------------
+; The directory statements are overlays (overlay.s): FILES is the group
+; OVE, the others OVD, each in XRAM, copied to the window and called by
+; its stub (ov_run); each has its copy of fsdir.inc. What stays
+; resident above (fs_eval, fs_give, fs_take, fs_drop, fs_op, name_drop,
+; f_open) and below (fs_shr, dir_close) has resident callers too: OPEN,
+; LOAD, SAVE, ON TIMER, init.s, io_restore. Nothing resident may jump,
+; branch or fall into a group (tools/link_dialect.py checks).
+; ------------------------------------------------------------
+; OVD's entry and table are in overlay.s (BLOAD and BSAVE, loadsave.s,
+; are OVD's too, and come first in the source).
+.segment "OVD"
+.scope ovd
 
 ; ------------------------------------------------------------
 ; NAME old$ AS new$ — the OS's rename, nothing more: an OS error goes
 ; through the errno table. AS is matched as letters.
 ; ------------------------------------------------------------
-NAME:
+ov_name:
         jsr     fs_eval
         lda     fs_desc
         pha
@@ -1965,25 +1976,25 @@ NAME:
         lda     #0
         jsr     fs_page
         lda     fs_len2
-        jsr     ria_push_ram            ; (extra.s)
+        jsr     ria_push_ram            ; (fsdir.inc)
         ldx     #RIA_OP_RENAME          ; (a failure gives the frames back:
         jsr     os_do                   ; ERROR's io_restore)
         jsr     fs_give
-        bra     fs_drop                 ; the old name's temporary
+        jmp     fs_drop                 ; the old name's temporary
 
 ; ------------------------------------------------------------
 ; CHDIR path$, MKDIR path$ — the OS calls, nothing more: an OS error
 ; goes through the errno table, as every command's does.
 ; ------------------------------------------------------------
-CHDIR:
+ov_chdir:
         lda     #RIA_OP_CHDIR
         .byte   $2C                     ; BIT abs: skips the LDA (it reads
-MKDIR:                                  ; $28A9, RAM)
+ov_mkdir:                               ; $28A9, RAM)
         lda     #RIA_OP_MKDIR
         pha
         jsr     fs_eval_end
         pla
-        bra     name_drop
+        jmp     name_drop
 
 fs_pathnf:
         ldx     #ERR_PATHNF
@@ -1995,7 +2006,7 @@ fs_pathnf:
 ; is checked first; an OS error, the stat's or the remove's, goes through
 ; the errno table.
 ; ------------------------------------------------------------
-RMDIR:
+ov_rmdir:
         jsr     fs_eval_end
         jsr     fs_stat
         and     #FA_DIR
@@ -2008,7 +2019,7 @@ RMDIR:
 ; is checked first; any OS error goes through the errno table). A
 ; pattern removes every file that matches; none is "File not found".
 ; ------------------------------------------------------------
-KILL:
+ov_kill:
         jsr     fs_eval_end
         jsr     fs_take                 ; the temporary stays for now
         tay
@@ -2023,19 +2034,12 @@ KILL:
         bne     :-
 @one:   jsr     fs_stat
         and     #FA_DIR
-        jne     fs_notfound             ; a directory
-; fs_remove — remove the file named by fs_desc. name_drop — OS call A
-; for it. f_open — open it with the flags in A: A = its fd. Each: the
-; name's temporary freed after the call (fs_drop); a failure is its OS
-; error.
+        bne     fs_notfound             ; a directory
+; fs_remove — remove the file named by fs_desc; its temporary freed
+; after the call (name_drop); a failure is its OS error.
 fs_remove:
         lda     #RIA_OP_REMOVE
-name_drop:
-        jsr     name_op
-        jmp     fs_drop
-f_open: tax
-        lda     #RIA_OP_OPEN
-        bra     name_drop
+        jmp     name_drop
 kill_pat:
         lda     #$80
         sta     fs_spec
@@ -2055,15 +2059,29 @@ kill_next:
         lda     fs_dlen                 ; after each removal
         clc
         adc     fs_nlen
-        jcs     fs_badname              ; a path over 255 bytes
+        bcs     fs_badname              ; a path over 255 bytes
         lda     #1                      ; the path: the name, then the
         jsr     fs_page                 ; directory part under it
         lda     fs_nlen
-        jsr     ria_push_ram            ; (extra.s)
+        jsr     ria_push_ram            ; (fsdir.inc)
         jsr     fs_pushdir
         ldx     #RIA_OP_REMOVE
         jsr     os_do
         bra     kill_again
+
+        .include "fsdir.inc"
+
+; fs_stat — stat the name fs_desc: A = its attributes; a failure is
+; an OS error.
+fs_stat:
+        lda     #RIA_OP_STAT
+        jsr     name_op
+        ldx     #12                     ; fsize, fdate, ftime, crdate,
+        jsr     fs_skip                 ; crtime: 12 bytes, then fattrib
+        ria_zxstack
+        rts
+
+.endscope
 
 ; ------------------------------------------------------------
 ; FILES [spec$] — prints a directory: the
@@ -2077,14 +2095,19 @@ kill_next:
 ; characters become "...". The output pages at --More--, as LIST's
 ; does. No match is "File not found".
 ; ------------------------------------------------------------
-FILES:
+.segment "OVE"
+.scope ove
+; The group's entry, at the window's start: A, Z and C as CHRGET left
+; them (CHRGOT gives them again). FILES is its only statement.
+        jsr     CHRGOT
+ov_files:
         stz     fs_spec                 ; no spec: every entry. Z is the
         beq     :+                      ; statement's CHRGET (STZ keeps it)
         dec     fs_spec
         jsr     fs_eval_end
 :       jsr     fs_setup                ; A: the spec
         jsr     fs_opendir              ; a bad path fails before the header
-        jsr     pager_arm               ; --More--, as LIST has it
+        PAGER_ARM                       ; --More--, as LIST has it (macros.s)
         ldx     #1                      ; B and C
         jsr     fs_borrow
         ldx     #2
@@ -2102,16 +2125,38 @@ FILES:
         stx     fs_found                ; (X: not 0)
         jsr     fs_entry
         bra     @next
-o5_fs_end:                              ; FILES and KILL: none is "File
-        jsr     dir_close               ; not found"
-        jsr     fs_give
-        bit     fs_spec                 ; the spec's temporary, read for
-        bpl     :+                      ; the last time
-        jsr     fs_drop
-:
-        lda     fs_found
-        jeq     fs_notfound
-o5_fs_rts:
+
+        .include "fsdir.inc"
+
+; fs_chdir1 — CHDIR to the first A bytes of the spec (frame A).
+fs_chdir1:
+        pha
+        lda     #0
+        jsr     fs_page
+        pla
+; fs_chdir — CHDIR to the A bytes at INDEX (in RAM); C=1 when it failed.
+fs_chdir:
+        jsr     ria_push_ram            ; (fsdir.inc)
+        lda     #RIA_OP_CHDIR
+        jmp     fs_op
+
+; o5_cwd_page — fs_page A, then fs_cwd.
+o5_cwd_page:
+        jsr     fs_page
+; fs_cwd — GETCWD to INDEX: C=0, A = its length (not 0); C=1 when it
+; failed.
+fs_cwd:
+        lda     #RIA_OP_GETCWD
+        jsr     fs_op
+        bcs     @fail
+        jsr     fs_name                 ; (255 at most: dir.c)
+        sta     fs_c
+        beq     @none
+        clc
+        rts
+@fail:  ria_zxstack
+@none:  sec
+cwd_rts:
         rts
 
 ; fs_header — print the absolute path of the directory listed: in lines of the terminal's width (126 at most). The OS
@@ -2132,7 +2177,7 @@ fs_header:
         stz     fs_ylen
         lda     #1                      ; the current directory, to B
         jsr     o5_cwd_page
-        bcs     o5_fs_rts
+        bcs     cwd_rts
         ldx     fs_dlen
         beq     @print                  ; A = its length
         sta     fs_olen
@@ -2198,45 +2243,6 @@ fs_header:
         jsr     CRDO
         bra     @line
 @rts:   rts
-
-; fs_chdir1 — CHDIR to the first A bytes of the spec (frame A).
-fs_chdir1:
-        pha
-        lda     #0
-        jsr     fs_page
-        pla
-; fs_chdir — CHDIR to the A bytes at INDEX (in RAM); C=1 when it failed.
-fs_chdir:
-        jsr     ria_push_ram            ; (extra.s)
-        lda     #RIA_OP_CHDIR
-        jmp     fs_op
-
-; o5_cwd_page — fs_page A, then fs_cwd.
-o5_cwd_page:
-        jsr     fs_page
-; fs_cwd — GETCWD to INDEX: C=0, A = its length (not 0); C=1 when it
-; failed.
-fs_cwd:
-        lda     #RIA_OP_GETCWD
-        jsr     fs_op
-        bcs     @fail
-        jsr     fs_name                 ; (255 at most: dir.c)
-        sta     fs_c
-        beq     @none
-        clc
-        rts
-@fail:  ria_zxstack
-@none:  sec
-        rts
-
-; fs_page — INDEX = the start of borrowed frame A (0 to 2: fs_fr). A
-; and X changed.
-fs_page:
-        tax
-        lda     fs_fr,x
-        sta     INDEX+1
-        stz     INDEX
-        rts
 
 ; fs_entry — print the entry fs_readdir has read: " <DIR> " or its
 ; size, PRINT USING's "######" (bytes) or "###.#" and K, M or G, and a
@@ -2315,24 +2321,6 @@ fs_cmpsize:
         sbc     fs_lims+3,y
         rts
 
-; fs_shr — fs_num = fs_num >> X (1 or more places), rounded: plus the
-; last bit shifted out: ON TIMER's milliseconds
-; (events.s). X changed; Y kept.
-fs_shr:
-:       lsr     fs_num+4
-        ror     fs_num+3
-        ror     fs_num+2
-        ror     fs_num+1
-        ror     fs_num                  ; C = the bit out
-        dex
-        bne     :-
-        bcc     @rts
-:       inc     fs_num,x                ; X = 0: add C (the top byte,
-        bne     @rts                    ; shifted, takes the carry)
-        inx
-        bra     :-
-@rts:   rts
-
 fs_dirpre:      .byte   " <DIR> ", 0
 fs_lims:        .dword  1000000         ; past 999999: K
                 .dword  1023949         ; size / 1024 rounds to 1000.0: M
@@ -2340,188 +2328,8 @@ fs_lims:        .dword  1000000         ; past 999999: K
 fs_units:       .byte   "KMG"
 fs_shift:       .byte   10, 20, 30      ; div = 2^shift
 
-fs_badname:
-        ldx     #ERR_BADNAME
-        .byte   $2C                     ; BIT abs: skips the next LDX (it
-fs_notfound:                            ; reads $35A2, RAM)
-        ldx     #ERR_NOTFOUND
-        jmp     ERROR
-
-; ------------------------------------------------------------
-; fs_setup — for FILES and a KILL with a pattern: frame A borrowed, the
-; spec taken (if fs_spec bit 7 is set: else none) and copied to it.
-; fs_found = 0.
-; ------------------------------------------------------------
-fs_setup:
-        stz     fs_found
-        stz     fs_len
-        bit     fs_spec
-        bpl     :+
-        jsr     fs_take
-:       ldx     #0
-        jsr     fs_borrow
-; fs_copy — the fs_len bytes at INDEX (a 64 KB address: the spec) to
-; frame A, then a 0. fs_dlen = its directory part's length (up to its
-; last "/", "\" or ":"); fs_pat = the pattern after it, or fs_all when
-; there is none.
-fs_copy:
-        jsr     fs_path
-        ldy     #0
-        sty     fs_dlen
-@copy:  cpy     fs_len
-        beq     @end
-        jsr     idx_rd                  ; (string.s: the spec may cross a
-        sta     (STRNG1),y              ; page)
-        iny
-        cmp     #'/'
-        beq     @dir
-        cmp     #'\'
-        beq     @dir
-        cmp     #':'
-        bne     @copy
-@dir:   sty     fs_dlen                 ; the directory part so far
-        bra     @copy
-@end:   lda     #0                      ; (Y: 255 at most)
-        sta     (STRNG1),y
-        lda     STRNG1+1
-        ldx     fs_dlen
-        cpy     fs_dlen
-        bne     :+
-        lda     #>fs_all                ; no pattern: every name
-        ldx     #<fs_all
-:       stx     fs_pat
-        sta     fs_pat+1
-        rts
-fs_all: .byte   "*", 0
-
-; fs_path — STRNG1 = the spec, frame A.
-fs_path:
-        stz     STRNG1
-        lda     fs_fr
-        sta     STRNG1+1
-        rts
-
-; fs_pushdir — push the directory part for an OS call.
-fs_pushdir:
-        jsr     fs_path
-        ldy     fs_dlen
-        beq     @done
-:       dey
-        lda     (STRNG1),y
-        sta     RIA_XSTACK
-        tya
-        bne     :-
-@done:  rts
-
-; fs_opendir — open the directory part (none: the current directory).
-fs_opendir:
-        jsr     fs_pushdir
-        ldx     #RIA_OP_OPENDIR
-        jsr     os_do
-        sta     dir_fd
-        rts
-
-; fs_readdir — the next entry that matches: C=0, its name at INDEX
-; (frame B), fs_nlen, fs_attr and its size in fs_num's low 4 bytes. C=1
-; at the end. X = the name's length when C=0 (fs_match: not 0).
-; Ctrl-C is a Break. An entry the OS cannot read (ENOENT or
-; EACCES) is skipped, as the OS goes on to the next one.
-fs_readdir:
-        jsr     ISCNTC
-        lda     dir_fd
-        ldx     #RIA_OP_READDIR
-        jsr     o6_callx                ; (extra.s)
-        bpl     fs_rd_got
-        lda     RIA_ERRNO
-        cmp     #1                      ; ENOENT
-        beq     fs_readdir
-        cmp     #3                      ; EACCES
-        beq     fs_readdir
-        jmp     os_error
-fs_rd_got:
-        ldx     #<-4                    ; fsize, to fs_num (fs_entry)
-:       lda     RIA_XSTACK
-        sta     z:fs_num+4,x            ; (zero page: it wraps)
-        inx
-        bne     :-
-        ldx     #8                      ; fdate, ftime, crdate, crtime,
-        jsr     fs_skip                 ; then fattrib
-        sta     fs_attr
-        ldx     #12                     ; altname
-        jsr     fs_skip
-        lda     #1                      ; the name, to frame B
-        jsr     fs_page
-        jsr     fs_name
-        sty     fs_nlen
-        sec                             ; (SEC keeps Z: fs_name's)
-        beq     @rts                    ; an empty name: the end
-        lda     fs_attr
-        and     #FA_HIDSYS
-        bne     fs_readdir
-        jsr     fs_match
-        bcs     fs_readdir
-@rts:   rts
-
-; fs_name — the XSTACK's text to INDEX, up to its 0 (copied too; past
-; the data the XSTACK reads 0), and the rest dropped: A = Y = its
-; length, Z from it.
-fs_name:
-        ldy     #0
-:       lda     RIA_XSTACK
-        sta     (INDEX),y
-        beq     :+
-        iny
-        bne     :-
-:       ria_zxstack
-        tya
-        rts
-
-; fs_match — C=0 when the name at INDEX (0 at its end) matches the
-; pattern at fs_pat: "*" any run, "?" any one character, letters in
-; either case, "." like any other; at the end of the name, the pattern
-; may still have "*"s.
-fs_match:
-        ldy     #0                      ; Y: the pattern, X: the name
-        ldx     #0
-        stz     fs_star                 ; no "*" seen
-@loop:  phy
-        txa
-        tay
-        lda     (INDEX),y
-        ply
-        cmp     #0
-        beq     @end
-        jsr     dialect_upper
-        sta     fs_ch
-        lda     (fs_pat),y
-        cmp     #'*'
-        bne     :+
-        iny                             ; try it matching nothing first
-        sty     fs_star                 ; (the place after it: not 0)
-        stx     fs_starn
-        bra     @loop
-:       cmp     #'?'
-        beq     @one
-        jsr     dialect_upper
-        cmp     fs_ch                   ; (not 0: the pattern's end is no
-        bne     @back                   ; match)
-@one:   iny
-        inx
-        bra     @loop
-@back:  ldy     fs_star                 ; the last "*" takes one more
-        beq     @no
-        inc     fs_starn
-        ldx     fs_starn
-        bra     @loop
-@end:   lda     (fs_pat),y              ; the name is done
-        cmp     #'*'
-        bne     :+
-        iny
-        bra     @end
-:       cmp     #1                      ; C=0 when at the pattern's end
-        rts
-@no:    sec
-        rts
+.endscope
+.segment "CODE"
 
 ; dir_close — close the directory FILES or KILL has open, if any. Also
 ; called after an error or a break (io_restore).
