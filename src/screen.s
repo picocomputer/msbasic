@@ -3,7 +3,8 @@
 ; ----------------------------------------------------------------------------
 ; CLS, COLOR AND LOCATE: GW-BASIC's screen statements, as escape sequences
 ; to the terminal (term.rst), which keeps the colors and the cursor itself.
-; Each argument is sent as it is read; one left out sends nothing.
+; Each argument is sent as it is read (LOCATE's row and column once
+; both are read); one left out sends nothing.
 ;
 ; CLS: the screen cleared in the background color (ED 2), the cursor at
 ; the top left (CUP); PRINT's column 0, CSRLIN's row 1. In a text window
@@ -16,13 +17,14 @@
 ; is the terminal's DECSCUSR style, 0 to 6. GW-BASIC's fourth and fifth,
 ; the cursor's scan lines, do not port: a fifth is a Syntax error. The
 ; column becomes PRINT's (POSX), so TAB and the commas go on from it, and
-; the row CSRLIN's (tty_row). In a text window (VIEW PRINT, gfx.s) the
-; terminal is in origin mode, so the row and the column count from the
-; window's corner and stop at its edges, as CSRLIN and POS count: a
-; LOCATE past the window's edge stops there. PROVISIONAL: GW-BASIC 3.23
-; counts LOCATE's and CSRLIN's line on the whole screen, and a LOCATE
-; outside the window is an Illegal function call there; the owner
-; decides.
+; the row CSRLIN's (tty_row). The row and the column are both read before
+; either is sent, so one that is wrong moves nothing (GW-BASIC 3.23 does
+; the same). In a text window (VIEW PRINT, gfx.s) they count, as
+; GW-BASIC's, from the top left of the text area, not the window's, and
+; one outside the window is an Illegal function call; the terminal is in
+; origin mode, so they are sent less the window's corner (scr_pos). POSX
+; and tty_row count from the window's corner, so POS, TAB and the commas
+; count from its left column, and CSRLIN adds its top line (misc2.s).
 ; ----------------------------------------------------------------------------
 COLOR:                          ; (CHRGET's A and flags, from the dispatch)
         bne     :+
@@ -121,18 +123,25 @@ scr_comma:
         jmp     CHKCOM
 
 LOCATE:
-        jsr     scr_arg         ; row: VPA, ESC [ row d
+        jsr     scr_arg         ; row
+        ldy     #1
+        jsr     scr_pos
+        php
+        phx
+        jsr     scr_carg        ; column
+        ldy     #0
+        jsr     scr_pos
         bcs     :+
-        lda     #'d'
-        ldy     #1              ; CSRLIN's row (tty_row)
+        lda     #'G'            ; CHA, ESC [ col G
         jsr     scr_rc
-        sta     tty_row
-:       jsr     scr_carg         ; column: CHA, ESC [ col G
+        sta     POSX            ; PRINT's column
+:       plx
+        plp
         bcs     :+
-        lda     #'G'
-        ldy     #0              ; PRINT's column (POSX)
+        lda     #'d'            ; VPA, ESC [ row d
+        ldy     #1
         jsr     scr_rc
-        sta     POSX
+        sta     tty_row         ; CSRLIN's row
 :       jsr     scr_carg         ; cursor: 0 hides it, 1 shows it
         bcs     :+
         cpx     #2
@@ -144,19 +153,35 @@ LOCATE:
         pla
         jsr     OUTDO
 :       jsr     scr_carg         ; shape: 0 to 6, DECSCUSR (ESC [ n SP q)
-        bcs     scr_rts
+        bcs     scr_prt
         cpx     #7
         bcs     scr_fc
         lda     #' '
         jsr     scr_cnum
         lda     #'q'
         jmp     OUTDO
+; scr_pos — LOCATE's row (Y 1) or column (Y 0) as scr_arg gave it, C=1
+; left out, else X: 0 is an Illegal function call. In a text window
+; (vp_on), so is one outside it, and X becomes the terminal's, from the
+; window's corner (origin mode). C kept.
+scr_pos:
+        bcs     scr_prt
+        lda     vp_on
+        beq     @all
+        txa
+        sec
+        sbc     vp_l,y          ; vp_t with Y 1
+        cmp     tty_width,y     ; the window's width or height (one
+        bcs     scr_fc          ; before vp_l wraps past it: vp_r<256)
+        tax
+        inx
+@all:   txa
+        beq     scr_fc          ; (C=0 still)
+scr_prt: rts
 ; scr_rc — ESC [, the row or column X (1 up), then A; then A = X less
 ; 1, at most the last of tty_width (Y 0) or tty_height (Y 1): the cursor
 ; placed, no wrap is pending.
-scr_rc: cpx     #0
-        beq     scr_fc
-        phx
+scr_rc: phx
         phy
         jsr     scr_cnum
         ply

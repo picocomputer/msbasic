@@ -9,7 +9,7 @@ Illegal function call
 Ok
 [38;5;1m[48;5;2mSyntax error
 Ok
-[5d[10GX 11 
+[10G[5dX 11 
 Ok
 [20GY 21 
 Ok
@@ -30,5 +30,5 @@ Ok
 Ok
 [2J[HSyntax error
 Ok
-[1d[1GA              15 
+[1G[1dA              15 
 Ok

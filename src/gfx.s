@@ -321,14 +321,16 @@ vp_fc:  jmp     IQERR
 ; counts the rows and columns of CUP, VPA, CHA and DECERA from the
 ; window's corner and keeps the cursor inside it. BASIC keeps the
 ; window's size as the terminal's (tty_width and tty_height), and PRINT,
-; TAB, POS, the commas, LOCATE, CSRLIN, CLS, FILES and the LIST pager
-; count in it; the whole text area's is in scr_w and scr_h. The line
+; TAB, POS, the commas, CLS, FILES and the LIST pager count in it, from
+; its corner; LOCATE and CSRLIN count from the text area's, as
+; GW-BASIC's (screen.s, misc2.s); the whole text area's size is in scr_w
+; and scr_h. The line
 ; editor lays an INPUT reply out inside the window by itself. The first
 ; form is the full width. The corners of the second may come in either
 ; order. A window of one line or one column is an Illegal function call,
 ; as is one past the text area: the terminal's least is two (DECSTBM,
-; DECSLRM). PROVISIONAL: GW-BASIC 3.23 takes VIEW PRINT 5 TO 5; the
-; owner decides. The cursor goes to the window's corner (GW-BASIC 3.23: CSRLIN
+; DECSLRM), as on a VT100 (GW-BASIC 3.23 takes VIEW PRINT 5 TO 5). The
+; cursor goes to the window's corner (GW-BASIC 3.23: CSRLIN
 ; is the top line after it). VIEW PRINT alone: the whole text area, with
 ; the cursor at its corner. The window there was goes first, so after an
 ; error the whole text area is the window (GW-BASIC keeps the old one).

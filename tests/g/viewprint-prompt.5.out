@@ -42,7 +42,7 @@ Ok
 
 STOP PROMPT 30 
 Ok
-[?6h[?69h[1;80s[2;4rCONT 1 
+[?6h[?69h[1;80s[2;4rCONT 2 
 
 
 
@@ -83,7 +83,7 @@ Ok
 
 
 
-AFTER CONT 3 
+AFTER CONT 4 
 7[?69l[r8[?6h[?69h[1;80s[2;20rBreak in 50
 Ok
 
@@ -126,7 +126,7 @@ Ok
 
 
 
-BIG PROMPT 19 
+BIG PROMPT 20 
 Ok
 
 
@@ -168,7 +168,7 @@ Ok
 
 
 
-BIG AFTER CONT 19 
+BIG AFTER CONT 20 
 7[?69l[r8[?6h[?69h[1;20s[1;20r7[?69l[r8Ok
 
 

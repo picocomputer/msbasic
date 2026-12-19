@@ -38,7 +38,7 @@
 
 
 
-STRIP WINDOW 3 
+STRIP WINDOW 4 
 Break in 207[?69l[r8
 Ok
 
@@ -123,7 +123,7 @@ Ok
 
 
 
-AFTER CONT 3 
+AFTER CONT 4 
 Break in 407[?69l[r8
 Ok
 [?6h[?69h[1;80s[2;3r7[?69l[r8Ok
@@ -167,7 +167,7 @@ Ok
 
 
 
-TYPED AT THE PROMPT 2 
+TYPED AT THE PROMPT 3 
 7[?69l[r8[?6h[?69h[1;40s[1;4r7[?69l[r8
 
 
@@ -334,7 +334,7 @@ NOT AGAIN 7
 
 
 
-PAGES KEEP 5 
+PAGES KEEP 6 
 7[?69l[r8[?6h[?69h[1;80s[2;6rBreak in 1007[?69l[r8
 Ok
 
@@ -419,7 +419,7 @@ Ok
 
 
 
-CONSOLE 0 5 
+CONSOLE 0 6 
 7[?69l[r8Ok
 [?6h[?69h[1;40s[2;4rBreak in 1307[?69l[r8
 Ok

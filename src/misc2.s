@@ -17,7 +17,8 @@ L3188:
         jsr     fre_sum         ; float it unsigned
         jmp     o3_uflt         ; (float.s)
 ; CSRLIN (UNARY: no argument): the terminal's cursor row, from 1, in
-; both dialects (tty_row, print.s out_col). After a row filled to the
+; both dialects (tty_row, print.s out_col), counted on the whole text
+; area in a text window too, as GW-BASIC's. After a row filled to the
 ; width it is the next row, as POS's column is that row's: where the next
 ; character goes (but not past the last row: the screen scrolls there).
 ; POS(x): the column count, from 0 in dialect 4 (Altair BASIC 4.x:
@@ -29,6 +30,13 @@ CSRLIN_FN:
         iny
         cpy     tty_height
         bcc     :+
+        dey
+:       lda     vp_on           ; in a text window (VIEW PRINT): the
+        beq     :+              ; screen's line, as GW-BASIC's (tty_row
+        tya                     ; counts from the window's top line)
+        clc
+        adc     vp_t
+        tay
         dey
 :
 .if DIALECT = 5
