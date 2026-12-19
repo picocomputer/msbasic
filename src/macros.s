@@ -31,6 +31,7 @@
         bcs :+
         lda #255
 :       sta tty_width,y
+        sta scr_w,y               ; (the whole text area's: gfx.s)
         dey
         bpl :--
 .endmacro

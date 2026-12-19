@@ -33,41 +33,171 @@
 .assert GS_BASE = FRAMES, error, "the drawing code runs in the page cache's first frame"
 
 ; ----------------------------------------------------------------------------
-; g_prompt — back at the prompt (program.s RESTART): with console 0, or
-; console 2 in a mode whose strip holds no whole line (5 rows of 40
-; columns: g_mtab bit 6), the console canvas shows in place of the
-; graphics till CONT (g_cont).
-; g_cont — CONT (typed.s): the graphics the prompt hid are shown again.
+; The text window's (VIEW PRINT: vp_stmt, below; ram.s vp_l up).
+; vp_num — a number, 0 to 255, to vp_l at vp_ix; vp_ix on.
 ; ----------------------------------------------------------------------------
+vp_num: jsr     GETBYT
+        txa
+        ldx     vp_ix
+        sta     vp_l,x
+        inc     vp_ix
+        rts
+
+; vp_chk — C=1 when vp_l to vp_b is not a window: an edge 0, one line or
+; column or fewer, or past the text area. vp_ix bit 7: the second form,
+; and a pair the other way round is turned round; else the first form,
+; and the window is the full width.
+vp_chk: bit     vp_ix           ; the first form: the full width of
+        bmi     :+              ; the text area there is now (CONT's
+        lda     scr_w           ; too)
+        sta     vp_r
+:       ldx     #1
+@v:     lda     vp_l,x
+        beq     @bad
+        cmp     vp_r,x
+        bcc     @in
+        beq     @bad
+        bit     vp_ix
+        bpl     @bad
+        ldy     vp_r,x
+        sta     vp_r,x
+        tya
+        sta     vp_l,x
+        bra     @v
+@in:    lda     scr_w,x
+        cmp     vp_r,x
+        bcc     @bad
+        dex
+        bpl     @v
+        clc
+        rts
+@bad:   sec
+        rts
+
+; vp_pair — ESC [, X, ";", Y, then A.
+vp_pair:
+        pha
+        phy
+        lda     #';'
+        jsr     scr_cnum
+        plx
+        pla
+        jmp     scr_numc
+
+; vp_set — the window vp_l to vp_b becomes the terminal's and BASIC's,
+; with the cursor at its corner: tty_width and tty_height, and
+; vp_on, with bit 7 when it can't hold a line of 254 from its first
+; column in its first 10 lines (the line editor's most: rln.c
+; RLN_MAX_ROWS), when the prompt gives it up (g_prompt).
+vp_set: ldx     #t_vpa          ; ESC [?6h, ESC [?69h
+        jsr     scr_out
+        ldx     vp_l            ; ESC [ l ; r s
+        ldy     vp_r
+        lda     #'s'
+        jsr     vp_pair
+        ldx     vp_t            ; ESC [ t ; b r
+        ldy     vp_b
+        lda     #'r'
+        jsr     vp_pair
+        ldx     #1
+:       lda     vp_r,x
+        sec
+        sbc     vp_l,x
+        inc     a
+        sta     tty_width,x
+        dex
+        bpl     :-
+        ldx     tty_height      ; at most 10 lines of the width
+        cpx     #10
+        bcc     :+
+        ldx     #10
+:       lda     #0
+:       clc
+        adc     tty_width
+        bcs     :+
+        dex
+        bne     :-
+        cmp     #LINE_MAX
+:       lda     #0              ; C=1: it holds one: 1, else $FF
+        sbc     #0
+        ora     #1
+        sta     vp_on
+        jmp     scr_hm
+
+; ----------------------------------------------------------------------------
+; g_prompt — back at the prompt (program.s RESTART, typed.s AUTO): a line
+; typed there can always be 254 characters long (LINE_MAX), so a line Tab
+; brings back from the program is never cut short. A text window (VIEW
+; PRINT) that can't hold one (vp_on bit 7) waits for CONT, and the prompt
+; has the whole text area (vp_drop). Then with console 0, or console 2 in
+; a mode whose strip holds no whole line (5 rows of 40 columns: g_mtab
+; bit 6), the console canvas shows in place of the graphics till CONT
+; (g_cont), and a window waits for CONT too.
+; g_cont — CONT (typed.s): the graphics the prompt hid are shown again,
+; then the window that waits is set again, as VIEW PRINT sets it, when
+; it still fits the text area (else the whole text area stays). A window
+; typed at the prompt over the console canvas is the one that waits
+; (vp_drop first: the picture's tty_size would forget it).
+; ----------------------------------------------------------------------------
+g_cont: lda     g_hide
+        beq     :+
+        jsr     vp_drop         ; one typed at the prompt waits too
+        jsr     GS_REDO
+:       lda     vp_sus
+        beq     gp_rts
+        stz     vp_sus
+        jsr     vp_chk
+        bcc     vp_set
+gp_rts: rts
+
 g_prompt:
-        ldx     g_mode
-        beq     g_rts
+        bit     vp_on
+        bpl     :+
+        jsr     vp_drop
+:       ldx     g_mode
+        beq     gp_rts
         lda     g_hide
-        bne     g_rts
+        bne     gp_rts
         lda     gv_con
         beq     :+
         cmp     #2
-        bne     g_rts
+        bne     gp_rts
         bit     g_mtab-1,x
-        bvc     g_rts
-:       inc     g_hide
+        bvc     gp_rts
+:       jsr     vp_drop
+        inc     g_hide
         bra     g_con0
 
-g_cont: lda     g_hide
-        beq     g_rts
-        jmp     GS_REDO
-
 ; ----------------------------------------------------------------------------
+; g_new — a new program (NEW and LOAD: program.s SCRTCH), but not while
+; CHAIN reads its file (lsav_chain); g_run — RUN's (timer.s): back to
+; the console (g_off), and the whole text area, with no window waiting.
 ; g_drop — back to the console, but not while CHAIN reads its file
-; (lsav_chain): NEW and LOAD (program.s SCRTCH) and a changed line
-; (setptrs_edit), after which the program can't CONT.
-; g_off — back to the console (SCREEN alone, RUN, and g_drop's): the
+; (lsav_chain): a changed line (setptrs_edit), CLEAR, a program that
+; stops (prog_stop), after which the program can't CONT.
+; g_off — back to the console (SCREEN alone, and g_drop's): the
 ; mode's frames go back to the cache, and the console canvas is selected.
 ; g_con0 — the console canvas only (and the prompt's, g_prompt).
 ; tty_size — the terminal's width and height into tty_width and
-; tty_height (init.s; again after every change of the screen), and
-; CSRLIN's row kept on the screen.
+; tty_height, and into scr_w and scr_h (init.s; again after every change
+; of the screen, whose terminal then has no margins: a text window goes,
+; and no CONT sets it again), and CSRLIN's row kept on the screen.
+; vp_drop — the text window, if one is set, waits for CONT (vp_sus), and
+; the whole text area is the terminal's and BASIC's (vp_rst): its
+; margins go, the cursor stays where it is (DECSC, DECRC), and POSX and
+; tty_row count from the text area's corner again. Origin mode (DECOM)
+; stays set: with no margins it moves nothing.
 ; ----------------------------------------------------------------------------
+vp_drop:
+        lda     vp_on
+        beq     g_rts
+        sta     vp_sus          ; (not 0)
+        bra     vp_rst
+g_new:  lda     lsav_chain
+        bne     g_rts
+g_run:  jsr     g_off
+        stz     vp_sus
+        bra     tty_size
 g_drop: lda     lsav_chain
         bne     g_rts
 g_off:  lda     g_mode
@@ -83,7 +213,23 @@ g_con0: lda     #0              ; xreg $1:0:00 (vga.rst, Canvas Types): 0
         lda     #RIA_OP_XREG
         jsr     o6_call
 tty_size:
-        TTY_SIZE
+        lda     vp_on
+        beq     vp_sz
+        stz     vp_sus
+vp_rst: lda     #t_vpr          ; ESC 7, ESC [?69l, ESC [r, ESC 8
+        jsr     msg_out
+        lda     vp_l            ; POSX + vp_l - 1
+        dec     a
+        clc
+        adc     POSX
+        sta     POSX
+        lda     vp_t            ; tty_row + vp_t - 1
+        dec     a
+        clc
+        adc     tty_row
+        sta     tty_row
+        stz     vp_on
+vp_sz:  TTY_SIZE
         lda     tty_height
         cmp     tty_row
         beq     :+
@@ -133,6 +279,10 @@ g_gp:   cmp     #'('
         pla
         ldx     #GW_GETPUT
         bra     g_go
+VIEW:   cmp     #TOKEN_PRINT    ; VIEW PRINT (below); else the first
+        beq     vp_stmt         ; of the chain
+        ldx     #GW_VIEW
+        .byte   $2C
 PALETTE:
         ldx     #GW_PALETTE
         .byte   $2C
@@ -142,8 +292,6 @@ PMAP_FN:
         ldx     #GW_PMAP
         .byte   $2C
 WINDOW: ldx     #GW_WINDOW
-        .byte   $2C
-VIEW:   ldx     #GW_VIEW
         .byte   $2C
 PAINT:  ldx     #GW_PAINT
         .byte   $2C
@@ -160,9 +308,67 @@ g_line: ldx     #GW_LINE
         .byte   $2C
 PSET:   ldx     #GW_PSET
 g_go:   lda     g_mode
-        beq     g_fc
+        beq     vp_fc
 g_jw:   jmp     (GS_WT,x)       ; (CLS's too: screen.s)
+vp_fc:  jmp     IQERR
 .assert GW_CLS < $80, error, "g_go: a BIT abs over LDX # reads below $8000"
+
+; ----------------------------------------------------------------------------
+; VIEW PRINT [topline TO bottomline] and VIEW PRINT (leftcolumn,topline)-
+; (rightcolumn,bottomline): the text window, as the terminal's scroll
+; region (DECSTBM) and side margins (DECLRMM and DECSLRM; term.rst,
+; Scrolling and Margins), in origin mode (DECOM), so that the terminal
+; counts the rows and columns of CUP, VPA, CHA and DECERA from the
+; window's corner and keeps the cursor inside it. BASIC keeps the
+; window's size as the terminal's (tty_width and tty_height), and PRINT,
+; TAB, POS, the commas, LOCATE, CSRLIN, CLS, FILES and the LIST pager
+; count in it; the whole text area's is in scr_w and scr_h. The line
+; editor lays an INPUT reply out inside the window by itself. The first
+; form is the full width. The corners of the second may come in either
+; order. A window of one line or one column is an Illegal function call,
+; as is one past the text area: the terminal's least is two (DECSTBM,
+; DECSLRM). PROVISIONAL: GW-BASIC 3.23 takes VIEW PRINT 5 TO 5; the
+; owner decides. The cursor goes to the window's corner (GW-BASIC 3.23: CSRLIN
+; is the top line after it). VIEW PRINT alone: the whole text area, with
+; the cursor at its corner. The window there was goes first, so after an
+; error the whole text area is the window (GW-BASIC keeps the old one).
+; Any other VIEW: the graphics' (g_go: VIEW heads the chain below).
+; ----------------------------------------------------------------------------
+vp_stmt:
+        stz     vp_sus          ; the window there was goes first, the
+        jsr     tty_size        ; cursor kept
+        jsr     CHRGET
+        bne     @arg
+        ldx     #t_clr+4        ; alone: ESC [ H
+        jsr     scr_out
+        jmp     scr_hm
+@arg:   cmp     #'('
+        bne     @lines
+        stz     vp_ix           ; (l,t)-(r,b)
+@pt:    jsr     CHKOPN
+        jsr     vp_num
+        jsr     CHKCOM
+        jsr     vp_num
+        jsr     CHKCLS
+        lda     vp_ix
+        cmp     #4
+        beq     @chk            ; (C=1: the corners in either order)
+        lda     #TOKEN_MINUS
+        jsr     SYNCHR
+        bra     @pt
+@lines: lda     #1              ; t TO b: the full width (vp_chk)
+        sta     vp_l
+        sta     vp_ix
+        jsr     vp_num
+        lda     #TOKEN_TO
+        jsr     SYNCHR
+        inc     vp_ix
+        jsr     vp_num
+        clc                     ; (t and b in this order)
+@chk:   ror     vp_ix
+        jsr     vp_chk
+        bcs     vp_fc
+        jmp     vp_set
 
 ; ----------------------------------------------------------------------------
 ; SCREEN mode, console, apage, vpage. A mode picks a new size and depth

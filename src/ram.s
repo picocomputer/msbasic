@@ -785,6 +785,22 @@ kb_prime:       .res 1
 g_mode:         .res 1
 g_hide:         .res 1
 g_flip:         .res 1
+; The text window (VIEW PRINT, gfx.s), from 1: its left column, top
+; line, right column and bottom line, in this order. vp_on: 0 none;
+; else the terminal has it, and BASIC counts in it (tty_width and
+; tty_height are its size): 1, or $FF when the prompt gives it up
+; (g_prompt). vp_sus: not 0 while the window waits for CONT. vp_ix:
+; VIEW PRINT's next argument in sc_v. scr_w and scr_h: the whole text
+; area's width and height, in this order (tty_size).
+vp_l:           .res 1
+vp_t:           .res 1
+vp_r:           .res 1
+vp_b:           .res 1
+vp_on:          .res 1
+vp_sus:         .res 1
+vp_ix:          .res 1
+scr_w:          .res 1
+scr_h:          .res 1
 buf_clr_end:
 ; SCREEN's arguments as read: mode, console, apage, vpage; $FF for one
 ; left out.

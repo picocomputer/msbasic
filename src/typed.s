@@ -148,6 +148,7 @@ AUTO:
 @on:    lda     #1
         sta     auto_on
         jsr     prog_stop               ; from a program it ends
+        jsr     g_prompt                ; a line of 254 (gfx.s)
         jmp     L2351                   ; as GW-BASIC: no Ok
 
 ; ------------------------------------------------------------

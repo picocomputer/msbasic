@@ -110,5 +110,13 @@ t_cur = * - msgs
     .byte   "?25", 0                ; then l or h (screen.s scr_hl)
 t_85 = * - msgs
     .byte   "8;5;", 0
+t_clrw = * - msgs                   ; CLS in a text window: DECERA, CUP
+    .byte   "$z", $1B, "[H", 0
+t_vpa = * - msgs                    ; VIEW PRINT: DECOM, DECLRMM set
+    .byte   "?6h", $1B, "[?69h", 0
+; The text window goes, the cursor kept: DECSC, DECLRMM reset, DECSTBM,
+; DECRC (gfx.s vp_rst); without ESC [ first.
+t_vpr = * - msgs
+    .byte   $1B, "7", $1B, "[?69l", $1B, "[r", $1B, "8", 0
 msgs_end:
     .assert msgs_end - msgs <= 256, error, "msg_out: the messages must lie within 256 bytes of msgs"

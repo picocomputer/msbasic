@@ -6,7 +6,9 @@
 ; Each argument is sent as it is read; one left out sends nothing.
 ;
 ; CLS: the screen cleared in the background color (ED 2), the cursor at
-; the top left (CUP); PRINT's column 0, CSRLIN's row 1.
+; the top left (CUP); PRINT's column 0, CSRLIN's row 1. In a text window
+; (VIEW PRINT, gfx.s), the window alone (DECERA in origin mode), and its
+; top left.
 ; COLOR [fg][,bg]: the terminal's 256 colors (SGR 38;5;n, 48;5;n); COLOR
 ; alone, SGR 0. GW-BASIC's third argument, the border, is a Syntax error.
 ; LOCATE [row][,[col][,[cursor][,shape]]]: row (VPA) and column (CHA)
@@ -14,7 +16,13 @@
 ; is the terminal's DECSCUSR style, 0 to 6. GW-BASIC's fourth and fifth,
 ; the cursor's scan lines, do not port: a fifth is a Syntax error. The
 ; column becomes PRINT's (POSX), so TAB and the commas go on from it, and
-; the row CSRLIN's (tty_row).
+; the row CSRLIN's (tty_row). In a text window (VIEW PRINT, gfx.s) the
+; terminal is in origin mode, so the row and the column count from the
+; window's corner and stop at its edges, as CSRLIN and POS count: a
+; LOCATE past the window's edge stops there. PROVISIONAL: GW-BASIC 3.23
+; counts LOCATE's and CSRLIN's line on the whole screen, and a LOCATE
+; outside the window is an Illegal function call there; the owner
+; decides.
 ; ----------------------------------------------------------------------------
 COLOR:                          ; (CHRGET's A and flags, from the dispatch)
         bne     :+
@@ -52,8 +60,11 @@ CLS:
         jne     g_jw            ; as ever
 scr_cls:
         ldx     #t_clr
-        jsr     scr_out
-        stz     POSX
+        lda     vp_on           ; in a text window (VIEW PRINT): the
+        beq     :+              ; window only, as GW-BASIC's
+        ldx     #t_clrw
+:       jsr     scr_out
+scr_hm: stz     POSX
         stz     tty_row
         stz     tty_wrap
 scr_rts:

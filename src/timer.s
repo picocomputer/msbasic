@@ -146,9 +146,9 @@ clk_get:
 
 ; timer_run — RUN (flow2.s): each clock's value now, so TIMER(x) counts
 ; from 0; then CLEARC, which RUN goes on into as before. Back to the
-; console first (gfx.s g_off).
+; console and the whole text area first (gfx.s g_run).
 timer_run:
-        jsr     g_off
+        jsr     g_run
         ldy     #3
 @clk:   jsr     clk_get
         sta     timer_base,y
