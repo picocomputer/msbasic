@@ -275,10 +275,12 @@ fp_polyk:
         bit     fp_mode         ; FAC = P(FAC)
         bpl     :+
         inx
-:       lda     ktl,x
-        sta     fp_p
+:       lda     ktl,x           ; (XRAM: portal 1 steps through it)
+        sta     RIA_ADDR1
         lda     kth,x
-        sta     fp_p+1
+        sta     RIA_ADDR1+1
+        lda     #1
+        sta     RIA_STEP1
         fp_both fp_poly, poly
 fp_a2b: ldx     #9
 :       lda     FACSIGN,x
@@ -308,10 +310,12 @@ fp_ldk: txa                     ; 5 or 9 bytes each
 :       adc     fp_t
         adc     #<k_s
         ldy     #>k_s
-:       sta     fp_p
+:       sta     RIA_ADDR1       ; (XRAM: portal 1, set at each use)
         bcc     :+
         iny
-:       sty     fp_p+1
+:       sty     RIA_ADDR1+1
+        lda     #1
+        sta     RIA_STEP1
         fp_both fp_ldb, ldb
 ; fp_byte — FAC = the signed byte in A.
 fp_byte:

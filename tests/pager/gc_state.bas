@@ -1,6 +1,6 @@
 10 REM String space's state (gc.s) after each step: PGT 16 gives sp_lo,
 20 REM sp_hint and sp_bound, SPFREE each page's free bytes (RAM
-30 REM at 2304), PGT 19 the check every free and merge ends with (0: right).
+30 REM at SPFREE), PGT 19 the check every free and merge ends with (0: right).
 40 DEF SEG=0:R={{pgt_res}}:DIM A$(3),B$(20)
 50 GOSUB 900:FOR I=0 TO 3:A$(I)=STRING$(200,65+I):NEXT:GOSUB 900
 60 FOR I=0 TO 9:B$(I)=STRING$(20,97+I):NEXT:GOSUB 900
@@ -11,5 +11,5 @@
 110 END
 900 PGT 16,0:L=PEEK(R):PGT 16,1:H=PEEK(R):PGT 16,2:B=PEEK(R)
 910 PGT 19:PRINT "LO";L;"HINT";H;"BOUND";B;"CHECK";PEEK(R):PRINT "F";
-920 FOR P=255 TO L STEP -1:PRINT PEEK(2304+P);:NEXT:PRINT:RETURN
+920 FOR P=255 TO L STEP -1:PRINT PEEK({{SPFREE}}+P);:NEXT:PRINT:RETURN
 RUN

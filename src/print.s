@@ -244,23 +244,6 @@ print_fit:
 @done:  lda @pflen
         rts
 
-; msg_nl — msg_out on a line of its own (CRDONZ first). Falls into
-; msg_out.
-msg_nl:
-        pha
-        jsr CRDONZ
-        pla
-
-; ----------------------------------------------------------
-; msg_out — STROUT for one of message.s's messages: A = its offset from
-; msgs (lda #name-msgs). Falls into STROUT.
-; ----------------------------------------------------------
-msg_out:
-        clc
-        adc #<msgs
-        ldy #>msgs
-        bcc STROUT
-        iny
 ; ----------------------------------------------------------
 ; STROUT(Y:A) — print the text at Y:A, up to a 0 or a quote (STRLIT's
 ; ends), straight from where it lies: nothing goes into string space,

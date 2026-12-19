@@ -240,6 +240,14 @@ sn_vend:
 SND_RUN = sn_end - sn_start + sn_vend - sn_vars
 .export SND_RUN
 
+; BASIC's tables in XRAM (dialect.cfg XRY: message.s, error.s,
+; fpconst.s) go to %O.y, the ROM's asset dialect-<label>y, their XRAM
+; load address first; INIT reads it (init.s).
+.import __XMSG_LOAD__
+.segment "XHDR"
+        .word   __XMSG_LOAD__
+.assert __XMSG_LOAD__ = XR_TAB, lderror, "dialect.cfg XRY: at XR_TAB (defines.s)"
+
 ; SCREEN's table (gfx.s), resident: each mode's pages and flags (gset.s
 ; MFLAGS, bits 0-2, 6, 7), and in bits 3-5 its frames past GS_FR0, the
 ; fewest of any mode's.

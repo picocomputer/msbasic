@@ -109,6 +109,16 @@ XR_PAL              := $96AC
 XR_CFG              := $96CC
 ; The sound's: the OPL2 and the instruments (sound.inc, shared with gm.s).
 .include "sound.inc"
+; BASIC's tables, past the sound's; provisional, as the sound's places are.
+; XR_SLOT: the pager's PGSLOT, page -> its slot in basic.tmp, a page
+; (paging.s pg_sl; init.s sets it up). XR_TAB: where the asset
+; dialect-<label>y goes, which INIT reads with the loader's XRAM mode
+; (msbasic.s XHDR, dialect.cfg XRY): the messages (message.s, msg_out,
+; from the page start), the error words (error.s, err_words) and the
+; maths' series and constants (fpconst.s, fparith.s ldb).
+XR_SLOT             := $BA00
+XR_TAB              := $BB00
+.assert <XR_SLOT = 0 .and XR_GM + GM_SIZE <= XR_SLOT .and XR_SLOT + $100 <= XR_TAB, error, "XR_SLOT: a page of its own, past the sound's"
 
 ; A mode's drawing code (gset.s) runs at GS_BASE, the first of the page
 ; cache's frames (ram.s FRAMES): its variables first (GV, then the mode's
@@ -167,7 +177,7 @@ fill    .byte           ; VIEW's fill colour, and its border's
 bord    .byte
 nw      .res 16         ; WINDOW's corners as read
 .endstruct
-GS_BASE             := $0A00
+GS_BASE             := $0900
 GS_OWN              := 36
 GS_VARS             := .sizeof(GV) + GS_OWN
 GS_JT               := GS_BASE + GS_VARS

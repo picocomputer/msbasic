@@ -13,7 +13,8 @@ segment holds, then the image.
 The link also writes each graphics mode's drawing code to a file of its
 own, OUT.a to OUT.l (src/dialect.cfg), which the ROM carries as the
 assets dialect-<label>a to dialect-<label>l, and the sound code to OUT.z,
-the asset dialect-<label>z. The sound code runs so that it ends exactly
+the asset dialect-<label>z, and BASIC's tables in XRAM to OUT.y, the
+asset dialect-<label>y. The sound code runs so that it ends exactly
 at HEADER (MEMTOP + 1), under the image's start-up code: the first link
 measures it (SND_RUN, its code and variables) with __SND_START__ at a
 placeholder, and the second sets __SND_START__ to HEADER less that.
@@ -152,6 +153,17 @@ def main():
     print(f"  sound ({os.path.basename(path)}): "
           f"{os.path.getsize(path) - 2} bytes of code, {snd_run} bytes run "
           f"from ${snd_start:04X} to HEADER: {taken}")
+
+    # BASIC's tables in XRAM (src/dialect.cfg XRY): its XRAM address,
+    # then the data, which INIT reads with the loader's XRAM mode.
+    path = f"{args.out}.y"
+    with open(path, "rb") as f:
+        data = f.read()
+    if len(data) < 3:
+        raise SystemExit(f"{path}: no tables")
+    at = data[0] | data[1] << 8
+    print(f"  tables in XRAM ({os.path.basename(path)}): {len(data) - 2} "
+          f"bytes, ${at:04X}-${at + len(data) - 3:04X}")
 
 if __name__ == "__main__":
     main()

@@ -1,4 +1,5 @@
-.segment "CODE"
+.pushseg
+.segment "XMSG"
 
 ; Dialect 4 prints messages the old way, in upper case: "?SYNTAX ERROR IN
 ; 10", "OK", "BREAK IN 10". Dialect 5 prints them as GW-BASIC does:
@@ -6,9 +7,11 @@
 ; when the cursor is not in column 0 already (CRDONZ), as both do.
 ;
 ; msgs to msgs_end: the messages printed by msg_out (print.s), A = the
-; message's offset from msgs (lda #name-msgs, jsr msg_out: 5 bytes where
-; lda #<name, ldy #>name, jsr STROUT is 7). They must lie within 256
-; bytes of msgs (asserted below). Others may print them with STROUT too.
+; message's offset from msgs (lda #name-msgs, jsr msg_out). They are in
+; XRAM, from the page start XR_TAB (defines.s; the asset
+; dialect-<label>y, which INIT reads), and msg_out reads them through
+; portal 1, so they must lie within the 256 bytes of that page (asserted
+; below). Nothing else reads them: STROUT can't.
 msgs:
 .if DIALECT = 4
 QT_ERROR:
@@ -98,7 +101,7 @@ dialect_unable:
     .byte   "Unable to load dialect ", 0
 .endif
 ; This dialect's label, from its build: 4 or 5 (dialect.s
-; also matches a label against it).
+; dialect_is_running matches a label against the same, in its code).
 dialect_self:
     .byte   '0' + DIALECT, 0
 ; The screen statements' escape sequences, after ESC [ (screen.s)
@@ -120,3 +123,4 @@ t_vpr = * - msgs
     .byte   $1B, "7", $1B, "[?69l", $1B, "[r", $1B, "8", 0
 msgs_end:
     .assert msgs_end - msgs <= 256, error, "msg_out: the messages must lie within 256 bytes of msgs"
+.popseg

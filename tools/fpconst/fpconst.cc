@@ -23,8 +23,10 @@ int main(int c,char**v){ struct P{const char*n;fn f,w;Q a,b;}; Q tl=.1251Q,sl=.1
   for(int i=0;i<8;i++){sprintf(nm[z],"ex%d",i);ks.push_back({nm[z++],exp2q(i/8.Q)});} for(int i=1;i<=4;i++){sprintf(nm[z],"at%d",i);ks.push_back({nm[z++],atanq(i/4.Q)});} ks.push_back({"2pi",2/M_PIq});ks.push_back({"ln2",M_LN2q});ks.push_back({"l2e",M_LOG2Eq}); for(int i=0;i<6;i++){sprintf(nm[z],"e%d",1<<i);ks.push_back({nm[z++],powq(10,1<<i)});}
   puts("; Made by tools/fpconst (see there); not edited by hand.\n; A number: the exponent, then the mantissa with the sign for its top bit. A series:\n; the count of terms less one, then its coefficients, the highest power first; a\n; double's is two, the first in singles (fparith.s poly).\nk_one = 0"); for(int i=0;i<(int)ks.size();i++)printf("k_%s = %d\n",ks[i].n,i);
   const char*hl[]={"ktl","kth"}; for(int q=0;q<2;q++){printf("%s:\n",hl[q]);for(auto&p:ps){if(!q)printf("p_%s:",p.n);printf(" .byte %cps_%s,%cpd_%s\n",q?'>':'<',p.n,q?'>':'<',p.n);}}
+  puts("; The series and the constants are in XRAM, the asset dialect-<label>y (fparith.s\n; ldb reads them through portal 1).\n.pushseg\n.segment \"FPX\"");
   // COS's last term is 1, and so is the first constant: shared
   auto tab=[&](int d,bool cs){int N=d?8:4;K.P=8*N-8;K.G=8;int i=0;for(auto&p:ps){if(!strcmp(p.n,"cos")!=cs){i++;continue;}int n=atoi(v[1+i+6*d]);i++;Poly r=remez(p.f,p.w,p.a,p.b,n);if(!strcmp(p.n,"log"))r.c[0]+=ldexpq(1,3-8*N);/* every cut on the way makes LOG2 a little small: 2 more in the guard byte */if(!strcmp(p.n,"cos"))r.c[0]=1;int m=d&&c>13?atoi(v[13+i-1]):0;printf("p%c_%s: .byte %d ; error 2^%.1f\n",d?'d':'s',p.n,m?m-1:n-1,log2((double)r.err));for(int j=n-1;j>=cs;j--){if(m&&j==n-1-m)printf("        .byte %d\n",n-m);if(m&&j>=n-m){K.P=24;pk(r.c[j],4);K.P=56;}else pk(r.c[j],N);}}
     if(cs){printf("k_%c:\n",d?'d':'s');for(auto&k:ks)pk(k.v,N);}};
   tab(0,false);tab(0,true);tab(1,true);tab(1,false);
+  puts(".popseg");
    }

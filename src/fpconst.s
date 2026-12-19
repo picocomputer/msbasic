@@ -38,6 +38,10 @@ kth:
  .byte >ps_atn,>pd_atn
  .byte >ps_log,>pd_log
  .byte >ps_exp,>pd_exp
+; The series and the constants are in XRAM, the asset dialect-<label>y (fparith.s
+; ldb reads them through portal 1).
+.pushseg
+.segment "FPX"
 ps_sin: .byte 3 ; error 2^-28.2
         .byte $79,$96,$C9,$81,$11
         .byte $7D,$23,$2F,$48,$F7
@@ -174,3 +178,4 @@ pd_exp: .byte 3 ; error 2^-62.2
         .byte $7C,$63,$58,$46,$B8,$25,$0C,$D1,$00
         .byte $7E,$75,$FD,$EF,$FC,$16,$2C,$75,$3C
         .byte $80,$31,$72,$17,$F7,$D1,$CF,$79,$A8
+.popseg

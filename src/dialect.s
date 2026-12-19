@@ -254,13 +254,12 @@ dialect_upper:
 ; (dialect_label) names the running dialect. Both are upper case.
 ; ------------------------------------------------------------
 dialect_is_running:
-        ldy     #$FF
-:       iny
-        jsr     dialect_getc
-        cmp     dialect_self,y
+        ldy     #0              ; '0' + DIALECT alone (message.s
+        jsr     dialect_getc    ; dialect_self, which is in XRAM)
+        eor     #'0' + DIALECT
         bne     :+
-        tax
-        bne     :-
+        iny
+        jsr     dialect_getc    ; Z=1: its end
 :       rts
 
 ; ------------------------------------------------------------

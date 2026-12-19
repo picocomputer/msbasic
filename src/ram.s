@@ -1,7 +1,8 @@
 ; ----------------------------------------------------------------------------
 ; BASIC's RAM, in address order: zero page; the 6502 stack; INBUF, KBUF
-; and the five paging tables at $0200-$08FF; the pager's frames from
-; SPFREE ($0900); FRAMES ($0A00) up to the image; and the cold
+; and the four paging tables and SPFREE at $0200-$08FF (the fifth
+; table, PGSLOT, is in XRAM); the pager's frames from FRAMES ($0900) up
+; to the image; and the cold
 ; variables at the top of
 ; the image (BUFFERS). A few RAM variables sit in the code beside their
 ; routines (file.s's tables, numout.s's FOUTBUF, float.s's num_u and the
@@ -184,7 +185,7 @@ fp_mb:         .res 1   ; the multiplier's bits left; a count
 fp_t:          .res 1
 fp_xb:         .res 1   ; a product's byte below the guard byte
 fp_eh:         .res 1   ; the exponent's high byte while it is worked out
-fp_p:          .res 2   ; the constants
+fp_free:       .res 2   ; free: fp_p's, before the constants went to XRAM
 fp_cn:         .res 1   ; the series' terms left; a count
 
 ; The interpreter's busiest, moved in from plain RAM (batch G).
@@ -532,14 +533,13 @@ PG_KBUF         = 1
 
 ; The paging tables, a page each (paging.s; init.s COLD_START sets them up). A
 ; frame is a RAM page that holds a 64 KB page; it is named by its high
-; byte, never 0.
+; byte, never 0. The fifth, PGSLOT, is in XRAM (defines.s XR_SLOT): it is
+; read only on a miss, beside an OS call (paging.s pg_sl).
 PG2FR           = $0400             ; 64 KB page -> its frame; 0: not in RAM
 FR2PG           = $0500             ; frame -> its 64 KB page; for a frame
                                     ; of the clock's, 0: empty, 1: lent
 PGUSED          = $0600             ; page -> not 0: used lately
-PGSLOT          = $0700             ; page -> its slot in basic.tmp (the
-                                    ; file offset / 256)
-PGSTATE         = $0800             ; page -> 0: its slot holds it as it
+PGSTATE         = $0700             ; page -> 0: its slot holds it as it
                                     ; is; else the slot is stale
 PG_FRESH        = $40               ; PGSTATE of a page never written (any
                                     ; value but 0 and PG_JUNK would do)
@@ -553,13 +553,13 @@ PG_JUNK         = $FF               ; PGSTATE of a string page whose old
 ; are at its bottom, [0, F), and its strings fill F up to its top (256,
 ; or $FC in page $FF). 255: empty; 0: full, or locked (gc.s). An entry
 ; for a page below sp_lo means nothing.
-SPFREE          = $0900
+SPFREE          = $0800
 
 ; FRAMES: the pager's frames start here, a page each, and run up to
 ; MEMTOP, the byte below HEADER (header.s). While INIT runs they stop
 ; below the image; then INIT's pages are frames too (init.s
 ; init_done).
-FRAMES          = $0A00
+FRAMES          = $0900
 FR_FIRST        = >FRAMES           ; the clock's first frame
 
 ; The 64 KB (paging.s, region.s). These are 64 KB addresses, not RAM.
@@ -584,14 +584,14 @@ MEMSIZ          = FAKE_END
 ; zp_clr (these were 0 in zero page's zp_clr, or in the image).
 ; LOWBSS is kept full, each byte there one less in the image: these
 ; up to buf_clr, and some of gc.s's. So is GAPBSS,
-; FR2PG's entries for pages 4 to 9 (gc.s's ps_old and ps_new): those
+; FR2PG's entries for pages 4 to 8 (gc.s's ps_old, sp_alt, sp_avoid): those
 ; pages are the tables and SPFREE, never frames. GAPBSS is zeroed with
 ; FR2PG's bottom half at start-up (init.s), before anything there is
 ; used.
 ; ----------------------------------------------------------------------------
 .import __LOWBSS_SIZE__, __GAPBSS_SIZE__
 .assert __LOWBSS_SIZE__ = $80, lderror, "LOWBSS is not full: move variables into it (ram.s)"
-.assert __GAPBSS_SIZE__ = 6, lderror, "GAPBSS is not full: move variables into it (ram.s)"
+.assert __GAPBSS_SIZE__ = 5, lderror, "GAPBSS is not full: move variables into it (ram.s)"
 .assert FR_FIRST > >SPFREE, error, "GAPBSS: FR2PG's entries for the tables' pages must be no frame's"
 .segment "LOWBSS"
 swap_fd:        .res 1  ; the OS fd of basic.tmp, the working memory

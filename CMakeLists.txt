@@ -72,7 +72,7 @@ function(basic_rom target)
         add_dependencies(${lib} basic_version)
         set(image ${out}/dialect-${label}.bin)
         set(modes)
-        foreach(letter a b c d e f g h i j k l z)
+        foreach(letter a b c d e f g h i j k l z y)
             list(APPEND modes ${image}.${letter})
         endforeach()
         add_custom_command(
@@ -107,6 +107,12 @@ function(basic_rom target)
     # straight into XRAM. Read by the first PLAY, SFX or INSTRUMENT.
     foreach(label 5 4)
         rp6502_asset(${target} dialect-${label}z ${out}/dialect-${label}.bin.z)
+    endforeach()
+    # BASIC's tables in XRAM: each dialect's messages, error words and
+    # maths' series and constants (src/dialect.cfg XRY), which INIT reads
+    # straight into XRAM at every start.
+    foreach(label 5 4)
+        rp6502_asset(${target} dialect-${label}y ${out}/dialect-${label}.bin.y)
     endforeach()
     add_library(dialect-gm-obj OBJECT src/gm.s)
     set(gm ${out}/dialect-gm.bin)
@@ -209,10 +215,16 @@ if(BASIC_HOST_CXX AND NOT BASIC_PAGER_TEST)
             foreach(size single double)
                 add_test(NAME float.${routine}.${size}
                     COMMAND ${ftest} ${CMAKE_CURRENT_BINARY_DIR}/dialect-4 ${routine} ${size})
+                list(APPEND ftests float.${routine}.${size})
             endforeach()
         endforeach()
         add_test(NAME float.convert
             COMMAND ${ftest} ${CMAKE_CURRENT_BINARY_DIR}/dialect-4 convert double)
+        # They read the image and its symbols (dialect-4.bin, .bin.y, .dbg)
+        # straight from the build: after the build's own test, which may
+        # link them again, never while it does.
+        set_tests_properties(${ftests} float.convert PROPERTIES
+            FIXTURES_REQUIRED rp6502.build)
     else()
         message(STATUS "No libquadmath: the float tests are left out")
     endif()

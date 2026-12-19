@@ -6,10 +6,10 @@
 #include <cstdlib>
 #include <map>
 #include <string>
-struct Cpu { uint8_t m[65536]; uint8_t a=0,x=0,y=0,s=0xff; bool c=0,z=0,n=0,v=0,d=0; uint16_t pc=0; uint64_t cy=0; bool bad=false, stopped=false; int stop=-1;
+struct Cpu { uint8_t m[65536]; uint8_t xr[65536]; uint8_t a=0,x=0,y=0,s=0xff; bool c=0,z=0,n=0,v=0,d=0; uint16_t pc=0; uint64_t cy=0; bool bad=false, stopped=false; int stop=-1;
   std::map<std::string,int> L;
   // a built dialect: B.bin, its load address first, and the symbols in B.dbg
-  bool load(const std::string&b){ FILE*f=fopen((b+".bin").c_str(),"rb"); if(!f)return false; memset(m,0,sizeof m); int lo=fgetc(f),hi=fgetc(f); size_t n=fread(m+(hi<<8|lo),1,65536-(hi<<8|lo),f); (void)n; fclose(f); f=fopen((b+".dbg").c_str(),"r"); if(!f)return false; static char l[65536]; while(fgets(l,sizeof l,f)){char*p=strstr(l,"name=\""),*v=strstr(l,",val=0x");if(strncmp(l,"sym",3)||!p||!v)continue;p+=6;*strchr(p,'"')=0;if(*p!='@'&&!L.count(p))L[p]=strtol(v+7,0,16);} fclose(f); return true; }
+  bool load(const std::string&b){ FILE*f=fopen((b+".bin").c_str(),"rb"); if(!f)return false; memset(m,0,sizeof m); memset(xr,0,sizeof xr); int lo=fgetc(f),hi=fgetc(f); size_t n=fread(m+(hi<<8|lo),1,65536-(hi<<8|lo),f); (void)n; fclose(f); f=fopen((b+".bin.y").c_str(),"rb"); if(f){lo=fgetc(f);hi=fgetc(f);n=fread(xr+(hi<<8|lo),1,65536-(hi<<8|lo),f);fclose(f);} f=fopen((b+".dbg").c_str(),"r"); if(!f)return false; static char l[65536]; while(fgets(l,sizeof l,f)){char*p=strstr(l,"name=\""),*v=strstr(l,",val=0x");if(strncmp(l,"sym",3)||!p||!v)continue;p+=6;*strchr(p,'"')=0;if(*p!='@'&&!L.count(p))L[p]=strtol(v+7,0,16);} fclose(f); return true; }
   int at(const char*l){ auto i=L.find(l); if(i==L.end()){fprintf(stderr,"no label %s\n",l);exit(1);} return i->second; }
   void nz(uint8_t q){z=!q;n=q>>7;}
   uint8_t f(){return m[pc++];} uint16_t f2(){uint16_t q=m[pc]|m[(uint16_t)(pc+1)]<<8;pc+=2;return q;}
@@ -23,7 +23,13 @@ struct Cpu { uint8_t m[65536]; uint8_t a=0,x=0,y=0,s=0xff; bool c=0,z=0,n=0,v=0,
   void br(bool t){int8_t d=f();cy+=2;if(t){uint16_t o=pc;pc+=d;cy+=1+((o^pc)>>8?1:0);}}
   void push(uint8_t q){m[0x100+s--]=q;} uint8_t pull(){return m[0x100+ ++s];}
   uint8_t sh(int k,uint8_t q){bool o=c; switch(k){case 0:c=q>>7;q<<=1;break;case 1:c=q>>7;q=q<<1|o;break;case 2:c=q&1;q>>=1;break;default:c=q&1;q=q>>1|o<<7;} nz(q);return q;}
-  bool step(){ uint8_t o=f(); int aaa=o>>5,bbb=(o>>2)&7,cc=o&3;
+  // the RIA's XRAM portals (RW0/STEP0/ADDR0 at $FFE4, RW1/STEP1/ADDR1 at $FFE8): an absolute
+  // access to RW reads or writes XRAM at ADDR, then ADDR steps by STEP
+  bool step(){ uint8_t o=m[pc]; uint16_t t=m[(uint16_t)(pc+1)]|m[(uint16_t)(pc+2)]<<8; int pt=(t==0xFFE4||t==0xFFE8)&&(((o&0x0C)==0x0C&&!(o&0x10))||o==0x9C)?t:0;
+    uint16_t a0=m[0xFFE6]|m[0xFFE7]<<8,a1=m[0xFFEA]|m[0xFFEB]<<8; m[0xFFE4]=xr[a0]; m[0xFFE8]=xr[a1];
+    bool r=step0(); if(pt){ uint16_t&ad=pt==0xFFE4?a0:a1; bool w=o==0x8C||o==0x8D||o==0x8E||o==0x9C||o==0x0E||o==0x2E||o==0x4E||o==0x6E||o==0xCE||o==0xEE||o==0x0C;
+      if(w) xr[ad]=m[pt]; ad+=(int8_t)m[pt+1]; m[pt+2]=ad; m[pt+3]=ad>>8; } return r; }
+  bool step0(){ uint8_t o=f(); int aaa=o>>5,bbb=(o>>2)&7,cc=o&3;
     static const int M1[8]={7,1,0,4,8,2,6,5};
     if(cc==1||(cc==2&&(o&0x1f)==0x12)){ int md=cc==2?9:M1[bbb]; if(o==0x89){uint8_t q=f();cy+=2;z=!(a&q);return true;}
       if(aaa==4){uint16_t e=ea(md,false);m[e]=a;return true;} uint8_t q=m[ea(md,true)]; switch(aaa){case 0:a|=q;nz(a);break;case 1:a&=q;nz(a);break;case 2:a^=q;nz(a);break;case 3:adc(q,true);break;case 5:a=q;nz(a);break;case 6:cmp(a,q);break;case 7:adc(~q);break;} return true; }

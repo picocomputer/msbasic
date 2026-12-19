@@ -352,33 +352,26 @@ div_cm: ldx     #0              ; C: ARG's mantissa at or above FAC's
         bne     :-
 :       rts
 
-ldb:    lda     (fp_p)          ; ARG = the constant at (fp_p), fp_p past it
-        sta     ARG
-        ldy     #1
-        lda     (fp_p),y
+ldb:    lda     RIA_RW1         ; ARG = the next constant through portal 1
+        sta     ARG             ; (XRAM, step 1: fp_ldk and fp_polyk set
+        lda     RIA_RW1         ; it, fpconst.s)
         sta     ARGSIGN
         ora     #$80
         sta     ARGM
 .if N > 4
+        ldy     #1
 :       iny
-        lda     (fp_p),y
+        lda     RIA_RW1
         sta     ARG,y
         cpy     #N
         bne     :-
 .else
         .repeat N-1,I
-        iny
-        lda     (fp_p),y
+        lda     RIA_RW1
         sta     ARGM+1+I
         .endrepeat
 .endif
-        tya
-        sec
-        adc     fp_p
-        sta     fp_p
-        bcc     :+
-        inc     fp_p+1
-:       rts
+        rts
 poly:
 .if N > 4
         ldx     #N+1
@@ -387,8 +380,8 @@ poly:
         dex
         bpl     :-
 .else
-        .repeat N+2,I           ; FAC = P(FAC): at (fp_p) the count less
-                                ; one, then the coefficients
+        .repeat N+2,I           ; FAC = P(FAC): at portal 1 the count
+                                ; less one, then the coefficients
         lda     FACSIGN+I
         sta     fp_u+I
         .endrepeat
@@ -425,12 +418,9 @@ po_t:
         bne     po_t
         rts
 .if N = 4
-po_n:   lda     (fp_p)          ; a count
+po_n:   lda     RIA_RW1         ; a count
         sta     fp_cn
-        inc     fp_p
-        bne     :+
-        inc     fp_p+1
-:       rts
+        rts
 .else
 po_n    = S::po_n
 .endif

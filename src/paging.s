@@ -6,8 +6,9 @@
 ; The working memory is 64 KB, kept in SAVE:basic.tmp (swap_fd, opened by
 ; init.s COLD_START). It is in 256-byte pages; a page is brought into a
 ; RAM frame when it is used, and goes back to the file when the frame is
-; wanted for another. The five tables at $0400-$08FF (ram.s) say where
-; each page is:
+; wanted for another. Five tables say where each page is, four at
+; $0400-$07FF (ram.s) and PGSLOT in XRAM (defines.s XR_SLOT, read by
+; pg_sl only on a miss, beside an OS call):
 ;   PG2FR    page -> its frame (a RAM page's high byte); 0: not in RAM.
 ;   FR2PG    frame -> its page. For a frame of the clock's, 0 is empty
 ;            and 1 lent out (pg_borrow): pages 0 and 1 never use one.
@@ -144,14 +145,15 @@ pg_in:
         bcc     @one
         txa
         inc     a
+        beq     @one              ; page 255: the next would be page 0
         cmp     ARYEND
         bcs     @one
 @next:  lda     PGSTATE+1,x
         ora     PG2FR+1,x
         bne     @one
-        lda     PGSLOT,x
+        jsr     pg_sl
         inc     a
-        cmp     PGSLOT+1,x
+        cmp     RIA_RW1           ; (portal 1 stepped on to page X+1's)
         bne     @one
         lda     #1                ; X's frame is lent while the clock
         sta     FR2PG,y           ; looks, so it is not taken; and only a
@@ -198,6 +200,23 @@ pg_in:
         tya
         rts
 
+; pg_sl — A = page X's slot, PGSLOT's entry (in XRAM, XR_SLOT): portal 1
+; set to it, step 1, so a second read of RIA_RW1 is page X+1's. X and Y
+; kept. pg_sw — page X's slot = A. Y changed; A and X kept. Portal 1 is
+; set at each use: the pager may run in the middle of anything.
+pg_sl:  stx     RIA_ADDR1
+        lda     #>XR_SLOT
+        sta     RIA_ADDR1+1
+        lda     #1
+        sta     RIA_STEP1
+        lda     RIA_RW1
+        rts
+pg_sw:  stx     RIA_ADDR1
+        ldy     #>XR_SLOT
+        sty     RIA_ADDR1+1
+        sta     RIA_RW1
+        rts
+
 ; pg_out — write frame A, which holds page X, to the page's slot; the
 ; slot then holds it (PGSTATE 0). X kept; A and Y changed.
 pg_out:
@@ -223,7 +242,7 @@ pg_out:
 ; past 32 KB, where X's sign (RIA_SPIN's N) is set, so a failure, -1, is
 ; told by RIA_SREG+1's sign.
 pg_seek:
-        lda     PGSLOT,x
+        jsr     pg_sl
         cmp     swap_pos
         beq     @rts
         sta     swap_pos

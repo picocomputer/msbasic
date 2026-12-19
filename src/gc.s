@@ -1010,12 +1010,13 @@ sp_turn_e:
 sp_turn_rts:
         rts
 
-; gc_swap — pages X and Y's rows swap in PG2FR, PGUSED, PGSLOT, PGSTATE
-; and SPFREE (gc_tabs), and FR2PG follows. X kept; A and Y changed.
+; gc_swap — pages X and Y's rows swap in PG2FR, PGUSED, PGSTATE and
+; SPFREE (gc_tabs) and in PGSLOT (XRAM: paging.s pg_sl), and FR2PG
+; follows. X kept; A and Y changed.
 gc_swap:
         stx     mg_p
         sty     mg_q
-        ldx     #4
+        ldx     #3
 gc_swap_t:
         lda     gc_tabs,x
         sta     gc_swap_l1+2
@@ -1037,7 +1038,16 @@ gc_swap_s2:
         plx
         dex
         bpl     gc_swap_t
+        ldx     mg_p            ; PGSLOT's: X's, then Y's
+        jsr     pg_sl
+        pha
         ldx     mg_q
+        jsr     pg_sl
+        ldx     mg_p
+        jsr     pg_sw
+        pla
+        ldx     mg_q
+        jsr     pg_sw
         jsr     gc_swap_fr
         ldx     mg_p
 gc_swap_fr:
@@ -1048,7 +1058,7 @@ gc_swap_fr:
 :       rts
 
 gc_tabs:
-        .byte   >PG2FR, >PGUSED, >PGSLOT, >PGSTATE, >SPFREE
+        .byte   >PG2FR, >PGUSED, >PGSTATE, >SPFREE
 
 ; ----------------------------------------------------------------------------
 ; String space's RAM, here in the code beside it (as file.s's tables
@@ -1063,11 +1073,6 @@ gc_len:         .res 1
 sp_lo:          .res 1
 sp_l:           .res 1
 sp_len:         .res 1
-; sp_alt: the hint page before the last change (GETSPA tries it next).
-; sp_avoid: a page GETSPA passes by (0: none; only CAT sets it, and
-; clears it once STRINI has its room).
-sp_alt:         .res 1
-sp_avoid:       .res 1
 ; The locks: each one's page (0: free) and F.
 lk_pg:          .res SP_LOCKS
 lk_f:           .res SP_LOCKS
@@ -1116,5 +1121,10 @@ in_x:           .res 2
 sw_b            = in_x          ; SWAP's (var.s): it compares no strings
 .segment "GAPBSS"               ; (FR2PG's unused entries: ram.s)
 ps_old:         .res 3
-ps_new:         .res 3
+; sp_alt: the hint page before the last change (GETSPA tries it next).
+; sp_avoid: a page GETSPA passes by (0: none; only CAT sets it, and
+; clears it once STRINI has its room).
+sp_alt:         .res 1
+sp_avoid:       .res 1
 .segment "CODE"
+ps_new:         .res 3

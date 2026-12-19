@@ -108,6 +108,24 @@ COLD_START:
         jsr chrout_reset
         stz more_height           ; the LIST pager is off
 
+        ; BASIC's tables in XRAM: the messages, the error words and the
+        ; maths' series and constants, ROM:dialect-<label>y, read
+        ; straight there (the loader's SYS_MODE_XRAM; defines.s XR_TAB),
+        ; before anything is printed. They are this dialect's, so every
+        ; start reads them, a dialect switch's too. An asset from the ROM
+        ; is trusted; should it not open, BASIC can't print its words: it
+        ; prints "?" and ends, as the loader does.
+        lda #'y'
+        sta RIA_XSTACK
+        lda #'0' + DIALECT
+        sta RIA_XSTACK
+        lda #SYS_MODE_XRAM
+        jsr SYS_LOAD
+        bcc :+
+        jsr OUTQUES
+        jmp fatal_end
+:
+
         ; Dialect 4 reads typed letters as upper case, as the old
         ; machines did; dialect 5 takes them as typed. Set at every
         ; start: the other dialect may have changed it.
@@ -174,11 +192,15 @@ COLD_START:
         ; fresh, in the slot of its own number, not in RAM, and none
         ; pinned; pages 0 and 1 in frames $02 and $03 (INBUF1's and
         ; KBUF's pages). Every frame of the clock's is empty.
-        ldx #0
+        ldx #0                    ; (PGSLOT in XRAM: paging.s pg_sl)
+        stx RIA_ADDR1
+        lda #>XR_SLOT
+        sta RIA_ADDR1+1
+        lda #1
+        sta RIA_STEP1
 :       stz PG2FR,x
         stz PGUSED,x
-        txa
-        sta PGSLOT,x
+        stx RIA_RW1
         lda #PG_FRESH
         sta PGSTATE,x
         inx

@@ -35,7 +35,7 @@
 ;              cross a page); the temporary it makes is dropped.
 ;   16,n       pgt_res = string space's state (gc.s): n 0 sp_lo, 1
 ;              sp_hint, 2 sp_bound, 3 to 2+SP_LOCKS the locks' pages,
-;              then their F (each page's F is SPFREE, RAM at 2304, for
+;              then their F (each page's F is SPFREE, RAM at 2048, for
 ;              PEEK).
 ;   17,p       pgt_res = page p's F, a locked page's from its lock.
 ;   18,f       f 128: a merge's moves find no page with room, so no
@@ -335,10 +335,10 @@ pgt_ck:
         dex
         bpl     :-
         inx
-@sl:    lda     PGSLOT,x
+@sl:    jsr     pg_sl           ; (XRAM: paging.s)
         and     #7
         tay
-        lda     PGSLOT,x
+        jsr     pg_sl
         lsr     a
         lsr     a
         lsr     a

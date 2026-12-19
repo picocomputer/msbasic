@@ -177,8 +177,8 @@ UNFNC:
 .endmacro
 
 ; Error messages. A message's entry is its error number, the GW-BASIC
-; number, then its words with bit 7 set on the last byte; a 0 ends the
-; table. A number with no entry prints as "Unprintable error", as in
+; number, then its words and a 0; another 0 (an entry with no words) ends
+; the table. A number with no entry prints as "Unprintable error", as in
 ; GW-BASIC.
 ; define_error takes the words in two parts: the first, and the " error"
 ; that ends some of them (blank when there is none, e.g. "NEXT without
@@ -190,23 +190,12 @@ UNFNC:
 ; for every entry.
 ; The table: each entry's words, in order of number; where the numbers
 ; skip, a byte before the entry holds $7F + how many are skipped (bit 7
-; set). In the words, a piece err_pieces (error.s) lists is a byte 1-31,
-; its place in that list (the first piece that matches there, so the
-; longest when they are longest first); ERR_PIECES holds the pieces,
-; each with bit 7 set on its last byte.
+; set). It is in XRAM (segment XERR, the asset dialect-<label>y, which
+; INIT reads), so its words are kept whole.
 .macro init_error_table
-        .segment "ERROR"
-ERR_PIECES:
-        ew_code .set 0
-        err_pieces ew_put
-        .assert ew_code < ' ' .and * - ERR_PIECES <= 256, error, "err_pieces: 31 at most, 256 bytes"
+        .segment "XERR"
 ERROR_MESSAGES:
         err_prev .set 0
-.endmacro
-
-.macro ew_put w
-        ew_code .set ew_code + 1
-        htasc   w
 .endmacro
 
 ; ew_ch — ew_c = EW_S's character i, as the dialect prints it.
@@ -218,7 +207,7 @@ ERROR_MESSAGES:
 .endmacro
 
 .macro define_error code, num, msg, tail
-        .segment "ERROR"
+        .segment "XERR"
         .ifnblank code
             code = num
         .endif
@@ -237,57 +226,17 @@ ERROR_MESSAGES:
         .define EW_S .concat(msg, tail)
     .endif
 .endif
-        ew_pack
+        .repeat .strlen(EW_S), J
+            ew_ch   J
+            .assert ew_c >= ' ' && ew_c < $7F, error, "error words: a character from ' ' to $7E"
+            .byte   ew_c
+        .endrep
+        .byte   0
         .undefine EW_S
 .endmacro
 
-; ew_pack — EW_S's characters as the dialect prints them, each piece
-; err_pieces lists as its number; bit 7 on the last byte.
-.macro ew_pack
-        ew_pos .set 0
-    .repeat .strlen(EW_S)
-      .if ew_pos < .strlen(EW_S)
-        ew_hit .set 0
-        ew_len .set 1
-        ew_code .set 0
-        err_pieces ew_try
-        .if ew_hit = 0
-            ew_ch   ew_pos
-            ew_b .set ew_c
-            .assert ew_b >= ' ' && ew_b < $80, error, "error words: a character from ' ' to $7F"
-        .else
-            ew_b .set ew_hit
-        .endif
-        ew_pos .set ew_pos + ew_len
-        .byte   ew_b | ((ew_pos = .strlen(EW_S)) * $80)
-      .endif
-    .endrep
-.endmacro
-
-; ew_try — ew_hit = this piece's number and ew_len = its length, if no
-; piece matched yet and it matches EW_S at ew_pos, and is not all of it
-; (one byte with bit 7 would read as a gap).
-.macro ew_try w
-        ew_code .set ew_code + 1
-    .if ew_hit = 0
-      .if ew_pos + .strlen(w) <= .strlen(EW_S) && (ew_pos > 0 || .strlen(w) < .strlen(EW_S))
-        ew_ok .set 1
-        .repeat .strlen(w), J
-          ew_ch   ew_pos + J
-          .if ew_c <> .strat(w, J)
-            ew_ok .set 0
-          .endif
-        .endrep
-        .if ew_ok
-            ew_hit .set ew_code
-            ew_len .set .strlen(w)
-        .endif
-      .endif
-    .endif
-.endmacro
-
 .macro end_error_table
-        .segment "ERROR"
+        .segment "XERR"
         .byte   0
 .endmacro
 

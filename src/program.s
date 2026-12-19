@@ -2546,10 +2546,12 @@ token_name:
 ; column is not 0, then in dialect 4 "?", then err_words. A, X and Y
 ; changed.
 ; err_words — print the words of error X as the table has them (built
-; per dialect by define_error, macros.s); dialect 4 then prints " ERROR",
-; for every error. A number with no words (0, or one the table lacks: in
-; a gap, or past its end) prints as "Unprintable error". Nothing on the
-; output path uses INDEX.
+; per dialect by define_error, macros.s; in XRAM); dialect 4 then prints
+; " ERROR", for every error. A number with no words (0, or one the table
+; lacks: in a gap, or past its end) prints as "Unprintable error".
+; Nothing on the output path uses INDEX. It may run in the middle of an
+; expression (dialect 5's Overflow goes on), so it reads the table with
+; xr_get, portal 1 set at each byte.
 err_line:
         jsr     CRDONZ
 .if DIALECT = 4
@@ -2564,52 +2566,28 @@ err_words:
         txa
         tay                             ; Y counts down to the entry
 @entry:
-        lda     (INDEX)
+        jsr     xr_get
         beq     @unprintable            ; end of the table
         bpl     @words
 :       dey                             ; a gap: $7F + the numbers with
         dec     a                       ; no words
         bmi     :-
-        jsr     o4_incidx
         bra     @entry
 @words: dey
-        beq     @char
-@skip:  lda     (INDEX)                 ; past the words
-        jsr     o4_incidx
-        tax
-        bpl     @skip
+        beq     @out
+:       jsr     xr_get                  ; past the words, to their 0
+        bne     :-
         bra     @entry
 @unprintable:
         ldx     #ERR_UNPRINT
         bra     @search
-@char:  lda     (INDEX),y               ; (Y = 0) each byte to the one
-        and     #$7F                    ; with bit 7: a character, or a
-        cmp     #' '                    ; piece's number (macros.s)
-        bcs     @out
-        ldx     #$FF                    ; ERR_PIECES's piece A: past A-1
-@sk:    dec     a                       ; of them
-        beq     @pc
-:       inx
-        bit     ERR_PIECES,x
-        bpl     :-
-        bra     @sk
-@pc:    inx                             ; its characters
-        lda     ERR_PIECES,x
-        bmi     @last
-        jsr     OUTDO
-        bra     @pc
-@last:  and     #$7F
-@out:   jsr     OUTDO
-@nx:
-        lda     (INDEX),y
-        iny
-        asl     a
-        bcc     @char
-.if DIALECT = 4
+@out:   jsr     OUTDO                   ; the first character, then the
+.if DIALECT = 4                         ; rest
+        jsr     xr_out
         lda     #QT_ERROR-msgs
-        jmp     msg_out
+        bra     msg_out
 .else
-        rts
+        bra     xr_out
 .endif
 
 ; o4_incidx — INDEX + 1. A, X, Y and C kept.
@@ -2618,6 +2596,39 @@ o4_incidx:
         bne     :+
         inc     INDEX+1
 :       rts
+
+; ----------------------------------------------------------------------------
+; msg_nl — msg_out on a line of its own (CRDONZ first). Falls into
+; msg_out.
+; msg_out — print one of message.s's messages: A = its offset from msgs
+; (lda #name-msgs). They are in XRAM, in msgs's page (message.s).
+; xr_out — print the text in XRAM at INDEX, up to its 0, a byte at a
+; time through OUTDO; INDEX past the 0. A changed; X and Y kept.
+; xr_get — A = the byte in XRAM at INDEX, INDEX + 1; N and Z from A. X and
+; Y kept. Portal 1 is set at each byte: OUTDO may use it (the pager, for
+; a random file's record), and an error's words may come in the middle
+; of anything.
+; ----------------------------------------------------------------------------
+msg_nl:
+        pha
+        jsr     CRDONZ
+        pla
+msg_out:
+        sta     INDEX
+        lda     #>msgs
+        sta     INDEX+1
+xr_out: jsr     xr_get
+        beq     xr_rts
+        jsr     OUTDO
+        bra     xr_out
+xr_get: lda     INDEX
+        sta     RIA_ADDR1
+        lda     INDEX+1
+        sta     RIA_ADDR1+1
+        jsr     o4_incidx
+        lda     RIA_RW1
+xr_rts: rts
+.assert <msgs = 0, lderror, "msg_out: msgs at a page start"
 
 ; ----------------------------------------------------------------------------
 ; err_clean — put I/O back to the terminal after an error: tear down
