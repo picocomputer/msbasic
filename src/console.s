@@ -136,9 +136,9 @@ INKEY_FN:
 
 ; ------------------------------------------------------------
 ; ISCNTC — break detection via OS sidechannel.
-;   sig_test (macros.s) loads the latched Ctrl-C flag into V and
-;   clears the latch: the tick's copy (tick.s sig_get), since the
-;   tick's read of RIA_IRQ clears it there. So the SIGINT poll itself
+;   sig_get (tick.s) loads the latched Ctrl-C flag into V and
+;   clears the latch: the tick's copy, since the tick's read of
+;   RIA_IRQ clears it there. So the SIGINT poll itself
 ;   doesn't compete with GET for tty: bytes.
 ;   V=0 → no break (rts). V=1 → break:
 ;     1. Call lsav_abort to tear down SAVE state if LIST was mid-
@@ -153,7 +153,7 @@ INKEY_FN:
 ;        prompt from a program does.
 ; ------------------------------------------------------------
 ISCNTC:
-        sig_test                  ; V = the Ctrl-C latch; cleared (macros.s)
+        jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.s)
         bvs break_to_stop
         rts
 
@@ -168,7 +168,7 @@ ISCNTC:
 ; ------------------------------------------------------------
 wr_wait:
         jsr tm_wait               ; ON TIMER keeps counting (events.s)
-        sig_test                  ; V = the Ctrl-C latch; cleared (macros.s)
+        jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.s)
         bvs :+
         rts
 :       jsr break_io
@@ -253,7 +253,7 @@ con_read:
         jsr tm_tick               ; ON TIMER keeps counting (events.s)
         ; SIGINT before anything else — once Ctrl-C has latched, no line
         ; goes to the caller.
-        sig_test                  ; V = the Ctrl-C latch; cleared (macros.s)
+        jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.s)
         bvs @sigint
 
         lda offer_len             ; an offer starts the line (typed.s)

@@ -2,14 +2,13 @@
 
 ; ----------------------------------------------------------------------------
 ; NUMBERS AS TEXT: PRINT, STR$, PRINT USING's digits and LIST's numbers.
-; One way in every build:
-; a single shows 7 digits, a double 16, rounded to the nearest (a half up),
-; laid out as GW-BASIC lays them out: plain while it
-; fits, else d.ddd with E (a double's D), the sign and two digits. LIST
-; shows as many as the number needs (num_list). The number is multiplied or
+; A single shows 7 digits, a double 16, rounded to the nearest (a half
+; up), laid out as GW-BASIC lays them out: plain while it fits, else
+; d.ddd with E (a double's D), the sign and two digits. LIST shows as
+; many as the number needs (num_list). The number is multiplied or
 ; divided by a power of ten (float.s ten_scale) to a whole number of 9
-; digits, a double's 18, and those are taken. A whole number
-; from 1 to 65535 is taken from its 16 bits (as LINPRT).
+; digits, a double's 18, and those are taken. A whole number from 1 to
+; 65535 is taken from its 16 bits (as LINPRT).
 ; ----------------------------------------------------------------------------
 
 NO_WANT = 19                    ; the digits made, a double's 18, and the half

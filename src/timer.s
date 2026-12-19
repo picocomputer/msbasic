@@ -1,5 +1,5 @@
-; TIMER, both dialects, every build: a whole number in the smallest type
-; that holds it (file.s float_pos).
+; TIMER, both dialects: a whole number in the smallest type that holds
+; it (file.s float_pos).
 ;
 ;   TIMER       seconds since midnight, local time, as GW-BASIC's. The
 ;               OS gives whole seconds only (RIA_OP_TIME_GET), so there

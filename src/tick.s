@@ -7,9 +7,8 @@
 ;
 ; Reading RIA_IRQ ends the request and clears both bits, so the tick
 ; keeps SIGINT in irq_flags (ram.s) and BASIC's Ctrl-C check reads it
-; there (sig_get, through the sig_test macro). SIGINT is enabled too,
-; so a Ctrl-C reaches irq_flags at once, and still does with no VGA,
-; when VSYNC never comes.
+; there (sig_get). SIGINT is enabled too, so a Ctrl-C reaches irq_flags
+; at once, and still does with no VGA, when VSYNC never comes.
 ;
 ; Frames are counted from the RIA's frame counter (RIA_VSYNC), not from
 ; interrupts: on the Pico one frame may interrupt twice, its number
@@ -48,10 +47,12 @@
 ; behind are not heard.
 ;
 ; Portal 1's ADDR and STEP are kept round its use and put back, as the
-; RIA manual says a handler must (ria.rst, XRAM Portals), so a program's
-; own use of portal 1 is undisturbed. They, and A, X and Y, are kept on
-; the stack: at most 9 bytes under SP with the CPU's own 3, wherever SP
-; is, and 16 with the call of SND_TICK and its own (snd.s: two JSR
+; RIA manual says a handler must (ria.rst, XRAM Portals), so BASIC's own
+; users of portal 1, which a tick may interrupt (the pager; the
+; messages, the maths' tables and the overlays in XRAM; PCOPY; the
+; sound's statements), are undisturbed. They, and A, X and Y, are kept
+; on the stack: at most 9 bytes under SP with the CPU's own 3, wherever
+; SP is, and 16 with the call of SND_TICK and its own (snd.s: two JSR
 ; levels and en_tlw's one push; measured, sound batch 3, stage 9). No
 ; BASIC code reads below SP (checked over every TXS when this was
 ; written), and CHKMEM keeps SPACE_FOR_GOSUB (32) bytes free, so those
@@ -177,8 +178,7 @@ irq:
 
 ; sig_get — V=1: a Ctrl-C came since the last look, and the latch is
 ; cleared (only once it is seen set: the tick only sets it). A, X, Y and
-; C kept; N and Z changed, as BIT RIA_IRQ changes them in the builds
-; without G (macros.s sig_test).
+; C kept; N and Z changed.
 sig_get:
         bit     irq_flags
         bvc     :+

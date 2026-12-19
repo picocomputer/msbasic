@@ -290,8 +290,8 @@ COLD_START:
         sta RIA_IRQ
         cli
 
-        ; The banner: what this is, which build, which dialect, and the
-        ; memory free.
+        ; The banner: what this is, its version (the build's date and
+        ; time), which dialect, and the memory free.
         ; STROUT prints them where they lie, in RAM, with no lookup:
         ; these pages are not frames till init_done.
         lda #<QT_BANNER

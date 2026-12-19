@@ -1432,7 +1432,7 @@ sn_qput:
 sn_rts2: rts
 
 ; sn_brk — as wr_wait (console.s): TIMER's count kept up; then a Ctrl-C
-; (BASIC's, sig_test) is a Break at the statement's start, so CONT runs
+; (BASIC's, sig_get) is a Break at the statement's start, so CONT runs
 ; it again. Before it, the music and the effects cut, as the tick cuts
 ; them at its next frame (IRQ_SNDC), since an entry put in after that
 ; would play; and every setting put back as it was before the statement
@@ -1443,7 +1443,7 @@ sn_rts2: rts
 ; sn_qclr — PLAY 0 and SFX 0: what A says cut (en_cut), with interrupts
 ; off, as the engine runs in the tick. A, X, Y changed.
 sn_brk: jsr     tm_wait         ; (events.s)
-        sig_test                ; V: a Ctrl-C, now forgotten (macros.s)
+        jsr     sig_get         ; V: a Ctrl-C, now forgotten (tick.s)
         bvs     :+
         rts
 :       sei

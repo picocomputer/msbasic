@@ -10,13 +10,6 @@
     .byte    .strat(str,.strlen(str)-1) | $80
 .endmacro
 
-; sig_test — V=1: Ctrl-C was typed since the last look; the latch is
-; cleared, where the tick keeps it (tick.s sig_get): the tick's read of
-; RIA_IRQ clears it there. A, X, Y and C kept.
-.macro sig_test
-        jsr     sig_get
-.endmacro
-
 ; TTY_SIZE — the terminal's width and height (the RIA's line editor's:
 ; RIA_ATTR_RLN_WIDTH and HEIGHT) into tty_width and tty_height; 255, no
 ; limit, for one under 2. Inline in tty_size (gfx.s), which INIT's

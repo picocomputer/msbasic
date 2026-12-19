@@ -1010,14 +1010,14 @@ rb_mapw:
 ; that empty line. Nothing waiting on the device is thrown away.
 ; A and C are kept when there was no Ctrl-C.
 dev_break:
-        sig_test                        ; V = the Ctrl-C latch; cleared
+        jsr     sig_get                 ; V = the Ctrl-C latch; cleared
         bvs     dev_brk
         rts
 ; dev_break_byte — the same, just after a read returned the byte in A.
 ; On a Break the byte is kept as the look-ahead, unless it is the $03
 ; TTY: delivers for the Ctrl-C itself.
 dev_break_byte:
-        sig_test
+        jsr     sig_get
         bvs     :+
         rts
 :       cmp     #$03

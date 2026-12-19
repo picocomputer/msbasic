@@ -42,11 +42,11 @@ if(BASIC_PAGER_TEST)
 else()
     set(basic_pager_test 0)
 endif()
-# Graphics are in both dialects, in every build: the VSYNC interrupt and
-# the devices in XRAM (src/tick.s), and the screen (src/gfx.s). Each
-# mode's drawing code (src/gset.s) is not in the dialect's image: the ROM
-# carries it, for each dialect, as the assets dialect-<label>a to
-# dialect-<label>l (modes 1 to 12), which SCREEN reads.
+# Graphics are in both dialects: the VSYNC interrupt and the devices in
+# XRAM (src/tick.s), and the screen (src/gfx.s). Each mode's drawing
+# code (src/gset.s) is not in the dialect's image: the ROM carries it,
+# for each dialect, as the assets dialect-<label>a to dialect-<label>l
+# (modes 1 to 12), which SCREEN reads.
 
 function(basic_rom target)
     add_executable(${target})

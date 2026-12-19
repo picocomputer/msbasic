@@ -116,14 +116,14 @@ DEF:
 
 ; ----------------------------------------------------------------------------
 ; DEF SEG [=n]: which memory PEEK, POKE and WAIT reach (poke.s). DEF SEG
-; selects XRAM, in every build and both dialects; DEF SEG=0 selects the
-; 6502's memory. Any other number, 1 included, is Illegal function call:
-; numbers are kept for real segments on a future machine. A string is a
-; Type mismatch (FRMNUM). CLEARC selects XRAM again
-; (program.s), so RUN, CLEAR, NEW, LOAD, CHAIN, a program edit and a
-; dialect switch all do. As GW-BASIC's DEF (GWEVAL.ASM 1208-1226): SEG is
-; the letters S, E, G after DEF, not a keyword; it may be typed; n is
-; read as an address is (FRMADR: FRMQNT, GWMAIN.ASM 3076-3082).
+; selects XRAM, in both dialects; DEF SEG=0 selects the 6502's memory.
+; Any other number, 1 included, is Illegal function call: numbers are
+; kept for real segments on a future machine. A string is a Type
+; mismatch (FRMNUM). CLEARC selects XRAM again (program.s), so RUN,
+; CLEAR, NEW, LOAD, CHAIN, a program edit and a dialect switch all do.
+; As GW-BASIC's DEF (GWEVAL.ASM 1208-1226): SEG is the letters S, E, G
+; after DEF, not a keyword; it may be typed; n is read as an address is
+; (FRMADR: FRMQNT, GWMAIN.ASM 3076-3082).
 ; ----------------------------------------------------------------------------
 ; Dialect 5: SEG is a name (var.s name_step), and so is each letter of
 ; DEF S E G, which GW-BASIC also takes (its SYNCHR skips spaces).
