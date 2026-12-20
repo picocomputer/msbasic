@@ -1,11 +1,6 @@
 ; ----------------------------------------------------------------------------
-; THE SCREEN, both dialects: what must stay resident of SCREEN,
-; PALETTE, PCOPY, PSET, PRESET, VIEW, WINDOW, LINE, CIRCLE, PAINT, DRAW,
-; graphics GET and PUT, the functions POINT and PMAP, and CLS's and
-; COLOR's graphics part (screen.s). Everything else, the reading of their
-; arguments included, is in the mode's drawing code (gset.s), one for
-; each mode, 1 to 12; here are SCREEN itself, the stubs that jump into
-; the mode's code, and the console's canvas for g_off, the prompt and CONT.
+; Here are SCREEN itself, the stubs that jump into the mode's code, and
+; the console's canvas for g_off, the prompt and CONT.
 ;
 ; Each mode's code is an asset in the ROM, dialect-<label><letter> (a for
 ; mode 1). SCREEN with a mode takes the page cache's first frames, as
@@ -18,11 +13,6 @@
 ; changed line give the frames back (g_off, g_drop); STOP, Ctrl-C and an
 ; error keep them, for CONT; CHAIN keeps them, as it keeps the files. A
 ; program that never draws loses none.
-;
-; Every statement here but SCREEN is Illegal function call on the
-; console (g_go), as GW-BASIC's are in SCREEN 0. GW-BASIC's rules are
-; kept where it has one (checked against GW-BASIC 3.23 in SCREEN 1, 320
-; by 200 at 2 bits, which is SCREEN 5,1 here): see gset.s.
 ;
 ; It lives in HEADER, below the interpreter, as tick.s does. SCREEN's
 ; table of the modes, g_mtab, is in msbasic.s, after the modes.
@@ -180,8 +170,8 @@ g_prompt:
 ; g_con0 — the console canvas only (and the prompt's, g_prompt).
 ; tty_size — the terminal's width and height into tty_width and
 ; tty_height, and into scr_w and scr_h (init.s; again after every change
-; of the screen, whose terminal then has no margins: a text window goes,
-; and no CONT sets it again), and CSRLIN's row kept on the screen.
+; of the screen, whose terminal then has no margins), and CSRLIN's row
+; kept on the screen.
 ; vp_drop — the text window, if one is set, waits for CONT (vp_sus), and
 ; the whole text area is the terminal's and BASIC's (vp_rst): its
 ; margins go, the cursor stays where it is (DECSC, DECRC), and POSX and
@@ -252,8 +242,7 @@ xw:     sta     RIA_XSTACK
         rts
 
 ; g_col — COLOR's (screen.s) in a graphics mode: colour X, A 0 the
-; drawing colour, 1 the background, $FF both back to the defaults (the
-; mode's code clamps the colour to the last slot). A and X kept.
+; drawing colour, 1 the background, $FF both back to the defaults.
 g_col:  ldy     g_mode
         beq     g_rts
         jmp     GS_COLOR
@@ -264,9 +253,7 @@ g_col:  ldy     g_mode
 ; POINT and PMAP: Illegal function call on the console, else the mode's
 ; code reads their arguments and runs them (gset.s, through its table of
 ; entries, GS_WT). Each stub is X its entry's offset, then a BIT abs that
-; skips the next stub's LDX: the most used last, as each BIT skipped is 4
-; cycles (PSET's way in is 14 cycles, LINE's 18, POINT's 22: no slower
-; than a JSR to a check and a JMP). g_gp — GET's and PUT's graphics form
+; skips the next stub's LDX. g_gp — GET's and PUT's graphics form
 ; (file.s, rnd_put bit 7 set for PUT): a "(" or STEP next, as GW-BASIC
 ; tells them apart (GWSTS.ASM); then it does not come back. Else back to
 ; the file's form.
@@ -373,25 +360,20 @@ vp_stmt:
         jmp     vp_set
 
 ; ----------------------------------------------------------------------------
-; SCREEN mode, console, apage, vpage. A mode picks a new size and depth
-; (the mode's code, its palette's defaults, the view, no window, the last
-; point at the centre) and clears every page; with none, the console or
+; SCREEN mode, console, apage, vpage. Without a mode, the console or
 ; the pages of the mode there is change, without clearing. A console left
 ; out is 0 with a mode, else kept; an apage left out is 0 with a mode,
 ; else kept; a vpage left out is the apage when one is given, else 0 with
 ; a mode, else kept. SCREEN alone goes back to the console. Everything is
 ; checked before anything changes, but for the mode's code, which can't
-; be read till its frames are taken. With the console as it was, only
-; the shown page changes, and between frames (gset.s gs_show).
+; be read till its frames are taken.
 ;
 ; A new mode's code goes in the page cache's first frames, read from the
 ; ROM to GS_JT (system.inc SYS_MODE_ASSET); its variables are what the
-; frames held (gset.s gs_init sets each one it reads before it reads it).
+; frames held.
 ; Nothing is read when the mode is on already. Its frames (g_mtab bits 3
-; to 5, past GS_FR0) are emptied (a page whose slot is stale is written
-; first) and taken from the clock (pg_lo); CHRGET's page, if one was
-; there, is brought back into another (txt_pg). Out of memory, with
-; nothing changed, when fewer than 8 frames would be left to the cache.
+; to 5, past GS_FR0) are emptied and taken from the clock (pg_lo);
+; CHRGET's page, if one was there, is brought back into another (txt_pg).
 ; When the code can't be read, the frames go back and the console is
 ; selected (g_off), and the error is the file system's (os_error's).
 ; ----------------------------------------------------------------------------
@@ -471,23 +453,15 @@ sc_fill:
         lsr     a
         and     #7
         clc
-        adc     #FR_FIRST + GS_FR0
-        pha                     ; (the first frame left to the cache)
-        adc     #8
-        bcs     @om
-        cmp     pg_hi
-        bcc     :+
-        beq     :+
-@om:    jmp     MEMERR
-:       pla
+        adc     #FR_FIRST + GS_FR0  ; (the first frame left to the cache)
         ldx     #FR_FIRST
         jsr     fr_empty
         stx     pg_lo
         stx     pg_hand
         ldy     TXTPG           ; CHRGET's page, back in a frame
         jsr     txt_pg
-        lda     sc_v            ; the mode on, once its code is read
-        sta     g_mode          ; (else g_off)
+        lda     sc_v
+        sta     g_mode
         ora     #'a' - 1        ; ROM:dialect-<label><letter>, the
         sta     RIA_XSTACK      ; letter a for mode 1
         lda     #'0' + DIALECT

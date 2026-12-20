@@ -1,6 +1,5 @@
 ; ----------------------------------------------------------------------------
-; THE SOUND, both dialects: what must stay resident of PLAY, SFX and
-; INSTRUMENT (basic-g.rst, Sound). The rest is the sound code (snd.s),
+; The rest is the sound code (snd.s),
 ; the asset dialect-<label>z, which the first PLAY, SFX or INSTRUMENT
 ; reads (snd_need) into the page cache's top frames, from its first page
 ; up to HEADER: the link places it to end exactly there (tools/
@@ -50,9 +49,7 @@ PLAY_STMT:
 ; Its frames, from its first page up (sn_start) to HEADER, are emptied
 ; and taken from the clock (pg_hi down), as SCREEN takes a mode's, and
 ; CHRGET's page is brought back (txt_pg); none when it fits in the part
-; of a page under HEADER that is no frame. Out of memory, with nothing
-; changed, when fewer than 8 frames would be left to the cache, as
-; SCREEN's. A capped cache (CACHE_FRAMES) lies under the sound code: no
+; of a page under HEADER that is no frame. A capped cache (CACHE_FRAMES) lies under the sound code: no
 ; frames, no check. Then ROM:dialect-<label>z into them, and its
 ; SND_INIT, which reads ROM:dialect-gm into XRAM and sets the chip. When
 ; either asset can't be read, the frames go back and the error is the
@@ -62,9 +59,6 @@ snd_need:
         lda     snd_on
         bne     snd_rts
 .if CACHE_FRAMES = 0
-        lda     #>(sn_start - $800) ; 8 frames left at least, from pg_lo
-        cmp     pg_lo
-        bcc     snd_om
         ldx     #>sn_start      ; pg_hi from HEADER's page down to the
         stx     pg_hi           ; sound code's first
         lda     #>(MEMTOP + 1)
@@ -83,7 +77,6 @@ snd_need:
         bcs     snd_err
         inc     snd_on          ; (0 to 1) the tick calls it from now
 snd_rts: rts
-snd_om: jmp     MEMERR
 snd_err: jsr     snd_back
         jmp     os_error        ; (file.s)
 .if CACHE_FRAMES
@@ -93,9 +86,7 @@ snd_err: jsr     snd_back
 ; ----------------------------------------------------------------------------
 ; snd_drop — CLEARC's (program.s), but not while CHAIN reads its file:
 ; the sound dropped, if it is read. snd_on goes first, so the tick no
-; longer calls the sound code (one store: the tick sees 1 or 0). Then
-; the sound code, still in its frames, unmaps the OPL2 (snd.s SND_DROP),
-; which cuts every note at once; then the frames go back. A, X, Y
+; longer calls the sound code (one store: the tick sees 1 or 0). A, X, Y
 ; changed.
 ; snd_back — the sound code's frames back to the clock: pg_hi back to
 ; HEADER's page, as init_done set it (init.s; a capped cache never

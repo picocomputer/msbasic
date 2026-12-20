@@ -1,6 +1,5 @@
 ; The sound's places in XRAM, shared by the dialects (defines.s) and the
-; instruments' asset (gm.s). Provisional, as the page says (basic-g.rst
-; Sound): the final map comes once everything is built.
+; instruments' asset (gm.s).
 ;
 ; XR_OPL: the OPL2's 256 registers, mapped at a page start (xreg
 ; $0:1:01, ria.rst), so a register's address is its number.
@@ -25,6 +24,11 @@ GM_INS              := 11
 GM_OP               := 5
 GM_SIZE             := 128 * GM_INS + GM_INS + 4 * GM_OP
 XR_DRM              := (XR_INS + 128 * GM_INS) & $FF00
+; XR_SV: PLAY's settings as they were before the statement, for a
+; Ctrl-C to put back (snd.s ps_strs, sn_brk): the tempo and ON PLAY's
+; arm in the 3 bytes below it, then SV_N bytes, in one page.
+XR_SV               := $B9A4
+.assert XR_GM + GM_SIZE <= XR_SV - 3, error, "XR_SV: after the standard instruments"
 .assert <XR_OPL = 0, error, "XR_OPL: the OPL2 at a page start"
 .assert <XR_MQ = 0 .and XR_OPL + 256 <= XR_MQ .and XR_MQ + 22 * 256 <= XR_INS, error, "XR_MQ: the music's and the effects' queues, a page each, the drums' two"
 .assert XR_INS + GM_SIZE + GM_INS - GM_OP <= XR_DRM + 256, error, "XR_DRM: the drums (and 6 bytes past H) in one page"

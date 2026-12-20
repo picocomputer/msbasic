@@ -4,25 +4,18 @@
 ; mode, 1 to 12, in each dialect (msbasic.s), each in its own scope and
 ; segment, with MODE set; the link writes each to a file of its own, the
 ; ROM's asset dialect-<label><letter> (dialect.cfg, CMakeLists.txt), and
-; SCREEN reads it with the loader to run at GS_JT (gfx.s SCREEN). Only
-; what differs by mode is written with .if or a constant; the rest is the
-; same in every mode. The variables come first (defines.s GV), then the
-; jump table, so gfx.s finds both at the same place whatever the mode.
-; Each statement's entry (GS_WT) reads its own arguments: only the
-; keywords, the stubs that jump here and SCREEN's checks are resident.
+; SCREEN reads it with the loader to run at GS_JT (gfx.s SCREEN). The
+; variables come first (defines.s GV), then the jump table, so gfx.s
+; finds both at the same place whatever the mode.
 ;
-; GW-BASIC's rules are kept where it has one (checked against GW-BASIC
-; 3.23 in SCREEN 1, 320 by 200 at 2 bits, which is SCREEN 5,1 here): a
-; colour past the last slot is the last slot in PSET and PRESET, but
-; Illegal function call in VIEW; VIEW and WINDOW put the last point at
-; the view's centre; a coordinate is rounded as each dialect rounds
-; (AYINT).
+; A colour past the last slot is the last slot in PSET and PRESET, but
+; Illegal function call in VIEW; a coordinate is rounded as each dialect
+; rounds (AYINT).
 ;
 ; The picture is mode 3's bitmap (vga.rst): row by row from the top, each
 ; row BPR bytes, the leftmost pixel of a byte in its top bits. XRAM is
 ; reached through portal 0: a pixel is read, changed and written with a
-; step of 0, and a run of whole bytes written with a step of 1. Fills
-; write whole bytes.
+; step of 0, and a run of whole bytes written with a step of 1.
 ;
 ; A point is clipped to the view (gv_cx1 to gv_cy2, absolute) before it
 ; is drawn or read. With a window a coordinate is a single, mapped onto
@@ -97,16 +90,10 @@ LAST    = (1 << BPP) - 1        ; the last palette slot
 ; pat, the colour in every pixel of a byte; fo, the axis of the float
 ; code (0 x, 4 y: each); DRAW's singles (gs_draw): the angle's cosine
 ; twice, then its sine and less its sine, the pen's exact place, x then
-; y, and a move, x then y. ft, a float kept for each axis (w_scale), in
-; WINDOW's corners as read (gv_nw), which nothing wants once they are
-; sorted into gv_wr, and VIEW's border (dbox, whose lines are cut with
-; them: clip) has drawn before it is used. In the first page, as GV's
-; are (ldfac).
-; rect's, in GV's that nothing wants while it fills (nor while gphdr
-; runs, for u): u, a word, in the point read's y (gv_ty: gs_map, read
-; only by gs_commit and POINT right after); lm and rm, a fill's masks
-; at its left and right ends, in VIEW's colours (read before VIEW fills);
-; nb, its bytes past the first, in gv_step (a coordinate's reading's).
+; y, and a move, x then y. In the first page, as GV's are (ldfac).
+; lm and rm, a fill's masks at its left and right ends, in VIEW's colours
+; (read before VIEW fills); nb, its bytes past the first, in gv_step (a
+; coordinate's reading's).
 t       = GV_BASE + .sizeof(GV)
 pat     = t + 2
 fo      = pat + 1
@@ -196,9 +183,7 @@ paltab:
 ; gs_init — a new mode: its size, the palette's defaults, the colours
 ; (the last slot and 0), the whole screen as the view with no window and
 ; the last point at its centre, DRAW's scale and angle, and every page
-; cleared. The variables are not in the code's file (they are what the
-; frames held before): each one read before a statement writes it is set
-; here.
+; cleared.
 ; ----------------------------------------------------------------------------
 gs_init:
         lda     #$FF            ; the colours: the last slot and 0
@@ -326,7 +311,7 @@ xcall:  ldx     xtab,y
         bne     :-
         iny
         lda     #RIA_OP_XREG
-        jmp     o6_call         ; (Y kept)
+        jmp     o6_call
 
 ; For each console: the bitmap's configuration (vga.rst, Mode 3,
 ; mode3_config_t) to its page: no wrap, at 0 and the picture's top, the
@@ -476,8 +461,8 @@ xr_at:  sta     RIA_ADDR0
 ; g_coord — [STEP](x, y) at TXTPTR, A the character there (g_coordg: from
 ; CHRGOT): the point read
 ; (gv_tx, gv_ty, relative, and with a window gv_tl too: gs_map), which
-; then becomes the last point (gs_commit). Every coordinate is read here.
-; x waits on the stack while y is read, so a POINT(x, y) inside y harms
+; then becomes the last point (gs_commit). STEP waits on the stack while
+; x is read, and x while y is read, so a POINT(x, y) inside either harms
 ; nothing.
 ; g_xy — the point read only, from x in FAC, past the "(" (POINT).
 ; gs_map — the coordinates read (gv_step, gv_iv, gv_iy) to the point
@@ -494,9 +479,11 @@ g_coord:
         bne     :+
         dex
         jsr     CHRGET
-:       stx     gv_step
+:       phx                     ; (a POINT in x clears gv_step)
         jsr     CHKOPN
         jsr     FRMNUM
+        pla
+        sta     gv_step
         jsr     g_xy
 gs_commit:
         stz     dok             ; (DRAW's exact place is lost)
@@ -836,8 +823,6 @@ plot:   jsr     pixad
         sta     RIA_RW0
         rts
 
-; (WINDOW's sorting and scaling: here, before rdpix and rect, so that
-; rdv's and rect's row loops are each on one page in every mode.)
 wsort:  jsr     each
         lda     #<(gv_nw + 8)
         jsr     ldarg
@@ -1380,8 +1365,7 @@ w_map:  lda     #<gv_wo
         stz     VALTYP
         jmp     AYINT
 
-w_inv:  jsr     fp_a2b          ; (fp.s: FAC, from GIVAYF or a single
-                                ; loaded, is exact)
+w_inv:  jsr     fp_a2b
         lda     #<gv_ws
         jsr     ldfac
         jsr     FDIVT
@@ -1472,13 +1456,9 @@ gs_color:
 
 
 
-; LINE's and CIRCLE's floats while a line is cut (clip), in WINDOW's
-; corners as read (gv_nw), which nothing wants then. PAINT's words, there
-; too: the run taken from the list (PCS, PCE, PCY; PCD its way, a byte) in
-; VIEW's corners (gv_x1 up), the run to add (PNS to PND) and the part of
-; a row looked through (PSA, PSB), in gv_nw, and the row's stretched ends
-; (PXL, PXR) where rect wants them, which it leaves as they are (they are
-; in the view). All are offsets from GV_BASE, for cmpw and cpw.
+; PAINT's words: the run taken from the list (PCS, PCE, PCY; PCD its way,
+; a byte) in VIEW's corners (gv_x1 up), the run to add (PNS to PND) and
+; the part of a row looked through (PSA, PSB), in gv_nw.
 T0      = gv_nw
 T2      = gv_nw + 8
 TILE_MAX = 64
@@ -1498,14 +1478,9 @@ PSB     = GV::nw + 14
 
 ; ----------------------------------------------------------------------------
 ; LINE, CIRCLE AND PAINT. Each reads its own arguments, with the reader's
-; routines (g_coord, g_color), and draws: in the mode's code, as
-; only a program that draws pays for it. Where the manual leaves a rule
-; out, the rule is GW-BASIC 3.23's, measured in its SCREEN 1 (SCREEN 5,1
-; here) by comparing what POINT reads after the same statements.
+; routines (g_coord, g_color), and draws.
 ; ----------------------------------------------------------------------------
 
-; (outc: here, before LINE, so that dline's pixel loop is on one page in
-; every mode.)
 ; outc — A = where the point at GV_BASE+Y (x, y) is past the view: 1 left,
 ; 2 right, 4 above, 8 below.
 outc:   stz     oc
@@ -1799,7 +1774,7 @@ cl_out: sec
         rts
 clip:   jsr     fp_sng
         stz     fo
-        lda     #8              ; (enough for any line)
+        lda     #8
         sta     ccnt
 @lp:    ldy     #GV::x2
         jsr     outc
@@ -1862,15 +1837,15 @@ clip:   jsr     fp_sng
         lda     #<T0
         jsr     ldarg
         jsr     FDIVT
-        sec                     ; rounded, a half away from 0: its size
-        jsr     fp_whole        ; (fp.s) in fp_w, below 65536 (C=0), as
-        lda     fp_w+1          ; b2 - b1 is
+        sec
+        jsr     fp_whole
+        lda     fp_w+1
         ldy     fp_w
         ldx     FACSIGN
         bpl     :+
         jsr     o3_neg          ; (eval.s) A (high), Y
-:       ldx     cb1             ; b1 gains it, as 16 bits: the sum is
-        pha                     ; between b1 and b2
+:       ldx     cb1
+        pha
         tya
         clc
         adc     GV_BASE,x
@@ -2085,8 +2060,7 @@ c_rts:  rts
 ; (measured: it agrees on 128 arcs of radius 8 to 100, aspects 0.5 to 2):
 ; the angle in eighths of a turn, t; its eighth o (7 at most); then o N
 ; plus, or (o + 1) N less, the radius times the sine of the part of the
-; eighth from the nearer of o and o + 1 that the count is kept by,
-; rounded: the offset along the eighth's shorter axis, as the points
+; eighth, rounded: the offset along the eighth's shorter axis, as the points
 ; are counted (plot8).
 ca_def: lda     cbit            ; left out: 0 for the start, $FFFF for
         lsr     a               ; the end
@@ -2381,9 +2355,8 @@ c_r2:   .byte   $80, $35, $04, $F3
 ; CHR$(0) when left out or ""). From a point off the view or on the
 ; border nothing is painted; the point becomes the last point.
 ;
-; The way is GW-BASIC's queue of runs (ADVGRP.ASM PAINT), with the rules
-; GW-BASIC 3.23 shows (measured: these agree with it pixel for pixel on
-; every scene compared): a run is part of a row, pixels not the border's
+; The way is GW-BASIC's queue of runs (ADVGRP.ASM PAINT): a run is part
+; of a row, pixels not the border's
 ; colour, with the way it came (up, down, or both for the first) and a
 ; count. A run taken from the queue is stretched to the border both ways
 ; and painted. If that changed nothing and its row is no tile's
@@ -2392,9 +2365,8 @@ c_r2:   .byte   $80, $35, $04, $F3
 ; past where it came from, are looked through for runs to add: a run
 ; is added when a pixel of it is not yet what the painting makes it, or
 ; when its row is a tile's background row (the tile's byte is the
-; background byte) and fewer than 2 rows on the way to it changed nothing
-; (the count: 0 after a row that changed). So a tile's background rows
-; are painted through, and the painting ends.
+; background byte). So a tile's background rows are painted through, and
+; the painting ends.
 ; The queue is a ring in all of BASIC's free pages (from ARYEND, at least
 ; 1: region.s rg_room merges the strings when there is none), 8 bytes a
 ; run; Out of memory when it is full. The pages are given back (fresh,
@@ -2520,7 +2492,7 @@ pgo:    bit     psol            ; (DRAW's P comes in here)
         jsr     push
         bra     ppop
 ; prel — the queue's pages given back (paging.s), at the end and at Out
-; of memory: from ARYEND to sp_lo, which nothing moves while it paints.
+; of memory.
 prel:   lda     ARYEND
         ldx     sp_lo
         jmp     pg_rel
@@ -2665,7 +2637,7 @@ srow:   sta     sd
 ; scan — the row gv_ay, from PSA to PSB: each run in it not of the
 ; border's colour is added to the queue, going way sd with the count
 ; scnt, when a pixel of it is not yet the tile's, or when the row is a
-; tile's background row and the count is below 2.
+; tile's background row.
 scan:   ldy     #GV::ay
         ldx     #GV::cy1
         jsr     cmpw
@@ -2875,8 +2847,8 @@ qpage:  lda     qh,x
 ; colour; P paint,border: PAINT from the pen. As GW-BASIC 3.23 (measured
 ; in its SCREEN 1): a move is scaled by S, its whole number of pixels
 ; toward 0, then turned by the angle (square pixels: no aspect), and the
-; pen keeps its exact place across DRAWs, each point rounded (x + 1/2,
-; down), till another statement sets the last point; M x,y is on the
+; pen keeps its exact place across DRAWs, each point rounded, till
+; another statement sets the last point; M x,y is on the
 ; screen, past VIEW's corner and any WINDOW; C's and P's colour is the
 ; colour of the statement running (gv_c), which PSET, LINE and the rest
 ; set, and stays it; a colour is its number's low byte, past the last
@@ -2900,10 +2872,9 @@ gs_draw:
 ; (MACLNG.ASM). mc_go — the string expression at TXTPTR run a command at
 ; a time: its letter found in dtab (bit 7 set for one that takes a
 ; number; a 0 ends it), and ddisp called. Spaces are passed over, and a
-; lower case letter is the capital. A command's number: digits (16 bits,
-; round past 65535), or =name; (a numeric variable or array element, as
-; the dialect rounds it to an integer), after any + or - signs; left out
-; (the string's end, or a letter next) it is 1. ddisp gets X, the
+; lower case letter is the capital. A command's number: digits (16
+; bits), or =name; (a numeric variable or array element, as the dialect
+; rounds it to an integer), after any + or - signs. ddisp gets X, the
 ; letter's place in dtab (0 the first), mc_val the number and bit 7 of
 ; mc_got set when one was given; it returns for the next command. X
 ; name; runs that string variable's string, then goes on (as deep as the
@@ -2949,6 +2920,8 @@ mc_cmd: jsr     mc_fetch
         eor     mc_got
         asl     a               ; C: bit 7, it takes a number
         bne     @lk
+        bit     mc_got          ; a byte of 128 up is no letter
+        bmi     mc_fc
         phy                     ; its place
         bcc     @call
         jsr     mc_fetch        ; its number
@@ -3081,16 +3054,15 @@ mc_var: jsr     mc_name
         sta     mc_val+1
         rts
 
-; mc_name — name; in the string: a letter, then anything to the ";" (40
-; characters at most, as GW-BASIC's SCNVAR has it), put in INBUF (idle
-; while a statement runs) and read there as an expression (FRMEVL):
+; mc_name — name; in the string: a letter, then anything to the ";",
+; put in INBUF (idle while a statement runs) and read there as an expression (FRMEVL):
 ; its value in FAC, TXTPTR as it was. Dialect 5 puts each name in as its
 ; cruncher does (program.s: NAMPFX, its bucket, its letters), so an
 ; array's subscripts may be names too. Untokenized, the text can only be
 ; a name, with subscripts (names, numbers, parentheses), as GW-BASIC's
 ; SCNVAR (MACLNG.ASM) reads one: a byte of 128 up, which FRMEVL would
 ; take for a word (an operator, a function: a string built), is Illegal
-; function call. Nothing it reads makes a string, but an array it makes
+; function call. An array it makes
 ; (auto-DIM: array.s, region.s rg_room) may merge the string pages,
 ; which moves the texts DRAW is reading (mc_ptr, and those its X
 ; commands came from): then it is Out of memory (a merge that gives
@@ -3348,7 +3320,7 @@ dscf:   jsr     fp_sng
         lda     #<T2
         jmp     stfac
 
-; dP — P paint,border: both needed.
+; dP — P paint,border.
 dP:     jsr     mc_vscn
         jsr     dlow
         phx
@@ -3803,7 +3775,7 @@ gs_cls: cmp     #2
 ; garr — , array: a numeric array's elements, from ap, alen bytes. One
 ; not there is Illegal function call, a string array Type mismatch.
 garr:   jsr     CHKCOM
-        jsr     PTRNAM          ; (var.s) the name only
+        jsr     PTRNAM
         jsr     find_array      ; (array.s) C=1: LOWTR at its entry
         bcc     gpfc
         lda     var_key
@@ -4003,10 +3975,7 @@ psol                := gs_end + GB::psol
 ptlen               := gs_end + GB::ptlen
 pbord               := gs_end + GB::pbord
 pbg                 := gs_end + GB::pbg
-pbpat               := gv_arg           ; (VIEW's and WINDOW's: PAINT's, once it paints)
-; PAINT's while it paints, and GET's and PUT's row (rb), in the
-; coordinate reader's (gv_iv, gv_iy, gv_tl, gv_tx: gs_map), which nothing
-; wants once their arguments are read (and the point is the last point).
+pbpat               := gv_arg
 qn                  := gv_iv            ; IN THIS ORDER: qn, qh, qt
 qh                  := gv_iv + 2
 qt                  := gv_iv + 4

@@ -5,21 +5,17 @@
 ; KEY (events.s has their GOSUBs, as for ON TIMER) and keeps the Ctrl-C
 ; that reading RIA_IRQ clears.
 ;
-; Reading RIA_IRQ ends the request and clears both bits, so the tick
-; keeps SIGINT in irq_flags (ram.s) and BASIC's Ctrl-C check reads it
-; there (sig_get). SIGINT is enabled too, so a Ctrl-C reaches irq_flags
+; The tick keeps SIGINT in irq_flags (ram.s) and BASIC's Ctrl-C check
+; reads it there (sig_get). SIGINT is enabled too, so a Ctrl-C reaches irq_flags
 ; at once, and still does with no VGA, when VSYNC never comes.
 ;
 ; Frames are counted from the RIA's frame counter (RIA_VSYNC), not from
 ; interrupts: on the Pico one frame may interrupt twice, its number
 ; guessed and then put right (rp6502 host/pico/ria/sys/vga.c), so each
 ; tick takes the frames the counter moved since the last (vs_last), and
-; one that finds it unmoved does nothing more. While VSYNC is on it
-; counts ON VSYNC's frames down by those (vs_left) and sets IRQ_VSYNC
-; when they run out, then starts again from n, so nothing drifts.
-; When SCREEN has a page to show (g_flip, gfx.s), it writes that page's
-; address into the bitmap's configuration, between frames, so the
-; picture does not tear. While KEY is on, it reads the RIA's key map
+; one that finds it unmoved does nothing more. It counts ON VSYNC's
+; frames down by those (vs_left) and sets IRQ_VSYNC when they run out,
+; then starts again from n. It reads the RIA's key map
 ; (XR_KEYBOARD, defines.s) and compares it with its copy (kb_copy): a key
 ; that went down, even while another is held, sets IRQ_KEY. The compare
 ; is here, not between statements, so it costs once a frame, not once a
@@ -27,24 +23,8 @@
 ; (INPUT, a sort) is still seen. ev_latch (between statements) makes
 ; those bits the events' EV_REQ. While the sound is read (snd_on,
 ; sound.s), it calls the sound code's SND_TICK (snd.s) each frame, with
-; portal 1 kept. A Ctrl-C is kept twice: for BASIC (IRQ_SIGINT), and for
-; the sound (IRQ_SNDC), which BASIC's check doesn't clear.
-;
-; Its cycles (65C02), counted: about 100 a frame with neither KEY nor a
-; page to show; about 700 with KEY on and no key changed; about 780 at
-; most with that, a page shown and ON VSYNC's GOSUB due; each byte of
-; the key map that changed (8 keys; a USB keyboard changes a few at
-; once) adds about 42. At 100 kHz a frame is about 1,666 (ria.rst,
-; PHI2). With the sound read, measured in the emulator with the VIA's
-; T2 (sound batch 3, stage 9; SND_TICK again since it plays only the
-; channels in use): about 210 a frame with nothing playing (SND_TICK's
-; 40 and portal 1 kept); with music, SND_TICK's own: about 710 a frame
-; with one part and no note starting, 2,370 with nine, about 11,500
-; when nine notes start at once, 15,400 when each of them loads a new
-; instrument, and about 21,600 at worst seen (nine parts of L64 at
-; T255 under nine such effects, a note started on every channel each
-; frame). That is 16% of a frame at 8 MHz; under about 1.3 MHz such a
-; frame outlasts a frame, and the notes that fall behind are not heard.
+; portal 1 kept. A Ctrl-C is kept for BASIC (IRQ_SIGINT), and
+; cuts the sound at once (SND_CUT).
 ;
 ; Portal 1's ADDR and STEP are kept round its use and put back, as the
 ; RIA manual says a handler must (ria.rst, XRAM Portals), so BASIC's own
@@ -77,10 +57,12 @@ irq:
         lda     RIA_IRQ         ; what happened; the read clears it
         tay
         and     #IRQ_SIGINT
+        beq     :+
         tsb     irq_flags       ; a Ctrl-C, kept for sig_get
-        lsr     a               ; and for the sound (IRQ_SNDC)
-        tsb     irq_flags
-        tya
+        lda     snd_on          ; and the sound cut at once (snd.s)
+        beq     :+
+        jsr     SND_CUT
+:       tya
         bpl     irq_out         ; no VSYNC: Ctrl-C alone
         lda     RIA_VSYNC       ; the frames since the last tick, by the
         tax                     ; counter
@@ -166,8 +148,8 @@ irq:
 @chg:   tay                     ; a byte that changed: the keys in it
         ora     kb_copy-$E0,x   ; that went down, (new | old) ^ old, set
         eor     kb_copy-$E0,x   ; IRQ_KEY, but not in KEY ON's copy
-        beq     :+              ; (kb_prime). No scratch byte: irq_t
-        lda     kb_prime        ; holds the frames, for SND_TICK
+        beq     :+              ; (kb_prime)
+        lda     kb_prime
         bne     :+
         lda     #IRQ_KEY
         tsb     irq_flags
@@ -247,7 +229,7 @@ ev_start:
 ; ----------------------------------------------------------------------------
 ; ON VSYNC[(n)] GOSUB line (ON, flow2.s, with TXTPTR at the $FF): the
 ; subroutine every n frames, n 1 to 32767, 1 when none is given; 0 or
-; negative is Illegal function call, more than 32767 Overflow. A line of
+; negative is Illegal function call. A line of
 ; 0 is no subroutine, and a missing line is Undefined line number, with
 ; nothing changed, as ON TIMER's. The count starts again; on, off or
 ; stopped stays as it was.
@@ -392,7 +374,7 @@ INKEYN_FN:
 ; kb_map — the RIA's key map at XRAM X (low) and A (high), or none with
 ; $FFFF (xreg $0:0:00, ria.rst; api.rst XREG: the device, the channel
 ; and the register, then the value, high byte first). A refusal is
-; ignored: INKEY(n) then reads keys up.
+; ignored.
 ; g_shut — before a dialect switch (dialect.s): no tick, and no key map,
 ; so the next dialect finds the RIA as a program starts with it.
 ; ----------------------------------------------------------------------------

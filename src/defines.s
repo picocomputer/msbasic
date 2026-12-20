@@ -89,12 +89,10 @@ EV_FRAME            := $01
 XR_KEYBOARD         := $9640
 .assert XR_KEYBOARD & $1F = 0, error, "INKEY(n): the key map starts on a multiple of 32"
 ; The tick's latches (irq_flags, tick.s): bit 6 SIGINT, as RIA_IRQ has
-; it, and bit 5 a copy of it that only the sound clears (IRQ_SNDC:
-; sound.s snd_need, and the sound code); an event's bit, 1 shifted left by its index, says the tick saw it
+; it; an event's bit, 1 shifted left by its index, says the tick saw it
 ; happen (VSYNC's count ran out, a key went down; the sound's ON PLAY
 ; came due). TIMER's bit is never set (tm_tick counts it).
 IRQ_SIGINT          := $40
-IRQ_SNDC            := IRQ_SIGINT >> 1  ; the same Ctrl-C, for the sound
 IRQ_PLAY            := 1 << EV_PLAY
 IRQ_VSYNC           := 1 << EV_VSYNC
 IRQ_KEY             := 1 << EV_KEY

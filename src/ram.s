@@ -783,7 +783,7 @@ tty_wrap:       .res 1  ; $FF when a row filled to the width has the
 in_semi_nl:     .res 1  ; 1 while INPUT; or LINE INPUT; reads its reply:
                         ; Enter leaves the cursor on the line (con_read)
 ; The tick's (tick.s). irq_flags: what it saw for BASIC (IRQ_SIGINT,
-; IRQ_SNDC, IRQ_PLAY, IRQ_VSYNC, IRQ_KEY, defines.s); it only sets
+; IRQ_PLAY, IRQ_VSYNC, IRQ_KEY, defines.s); it only sets
 ; bits, and BASIC clears one only once it has seen it set. kb_prime: not
 ; 0 while the next tick only copies the key map (KEY ON).
 irq_flags:      .res 1
