@@ -179,6 +179,7 @@ PRINT_LINNUM:
 ; ----------------------------------------------------------------------------
 RESTART:
         jsr     g_prompt                ; the console, for console 2 (gfx.s)
+        jsr     scr_edit                ; the cursor shows (screen.s)
         jsr     lsav_none
         lda     auto_run                ; cold-boot auto-load suppresses
         bne     L2351                   ; the first "OK" so the program
@@ -235,6 +236,7 @@ L2351:
         sty     SAVTXT+1                ; NEWSTT)
         jsr     txt_set
         jsr     tb_prog                 ; the program's cursor and status
+        jsr     scr_prog                ; and LOCATE's cursor (screen.s)
         jmp     NEWSTT2                 ; (SAVSTK: L2351's)
 
 ; crunch_line — PARSE_INPUT_LINE; then, when the line has a number too big,

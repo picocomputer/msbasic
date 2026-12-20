@@ -139,21 +139,54 @@ LOCATE:
 :       jsr     scr_carg         ; cursor: 0 hides it, 1 shows it
         bcs     :+
         cpx     #2
-        bcs     scr_fc
-        lda     scr_hl,x        ; DECTCEM: ESC [ ?25 l, or h
-        pha
-        ldx     #t_cur
-        jsr     scr_out
-        pla
-        jsr     OUTDO
+        bcs     scr_fc2
+        txa                     ; the program's cursor: 1 hidden
+        eor     #1
+        sta     scr_cv
+        jsr     scr_vis
 :       jsr     scr_carg         ; shape: 0 to 6, DECSCUSR (ESC [ n SP q)
         bcs     scr_prt
         cpx     #7
         bcs     scr_fc
+        stx     scr_cs          ; the program's shape
+scr_shp:
         lda     #' '
         jsr     scr_cnum
         lda     #'q'
         jmp     OUTDO
+scr_fc2:
+        jmp     IQERR
+; scr_vis — DECTCEM, ESC [ ?25 l (X 0, hidden) or h (X 1). A, X, Y lost.
+scr_vis:
+        lda     scr_hl,x
+        pha
+        ldx     #t_cur
+        jsr     scr_out
+        pla
+        jmp     OUTDO
+; scr_edit — the prompt's line editor: the cursor shown, in the
+; terminal's own shape (0). scr_prog — the program's, as LOCATE last set
+; it, before a line typed at the prompt runs. Either is sent only when
+; the program changed the cursor (scr_cv or scr_cs not 0; CLEARC clears
+; both: events.s ev_init). A, X, Y lost.
+scr_edit:
+        lda     scr_cv
+        ora     scr_cs
+        beq     scr_prt
+        ldx     #1
+        jsr     scr_vis
+        ldx     #0
+        bra     scr_shp
+scr_prog:
+        lda     scr_cv
+        ora     scr_cs
+        beq     scr_prt
+        lda     scr_cv
+        eor     #1
+        tax
+        jsr     scr_vis
+        ldx     scr_cs
+        bra     scr_shp
 ; scr_pos — LOCATE's row (Y 1) or column (Y 0) as scr_arg gave it, C=1
 ; left out, else X: 0 is an Illegal function call. In a text window
 ; (vp_on), so is one outside it, and X becomes the terminal's, from the

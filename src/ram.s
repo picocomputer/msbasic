@@ -795,6 +795,10 @@ dv_up:          .res 1
 ; when TABLET(-3) and TABLET(-4) last read them, in the tablet's order;
 ; tb_rec, the contact TABLET(c,0) last read, as the tablet has it.
 tb_v:           .res 4
+; The program's cursor, as LOCATE set it (screen.s): scr_cv 1 hidden,
+; scr_cs its shape (0 the terminal's own). CLEARC clears them.
+scr_cv:         .res 1
+scr_cs:         .res 1
 tb_rec:         .res 4
 ; The screen's (gfx.s). g_mode: 0 on the console, else the mode, 1 to
 ; 12, whose drawing code is in its frames from GS_BASE; the rest is in

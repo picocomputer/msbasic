@@ -15,20 +15,20 @@ Ok
 Ok
 [3dZ 2 
 Ok
-[?25lOk
-[?25h[4 qOk
-[?25h[6 qSyntax error
+[?25l[?25h[0 qOk
+[?25l[0 q[?25h[4 q[?25h[0 qOk
+[?25h[4 q[?25h[6 qSyntax error[?25h[0 q
 Ok
-Illegal function call
+[?25h[6 qIllegal function call[?25h[0 q
 Ok
-Illegal function call
+[?25h[6 qIllegal function call[?25h[0 q
 Ok
-[?25hIllegal function call
+[?25h[6 q[?25hIllegal function call[?25h[0 q
 Ok
-[90G
+[?25h[6 q[90G
  80 
-Ok
-[2J[HSyntax error
+[?25h[0 qOk
+[?25h[6 q[2J[HSyntax error[?25h[0 q
 Ok
 [1G[1dA              15 
 Ok
