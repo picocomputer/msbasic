@@ -47,8 +47,8 @@
 ; wheel and pan count from now (tick.s tb_init).
 ev_init:
         jsr     tb_init
-        stz     scr_cv          ; the cursor as the terminal keeps it
-        stz     scr_cs          ; (screen.s scr_edit)
+        stz     scr_cv          ; the program's cursor: the terminal's
+        stz     scr_cs          ; own (screen.s scr_edit)
         ldx     #ev_end-ev_state-1
 :       stz     ev_state,x
         dex

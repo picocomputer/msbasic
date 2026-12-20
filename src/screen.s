@@ -143,12 +143,14 @@ LOCATE:
         txa                     ; the program's cursor: 1 hidden
         eor     #1
         sta     scr_cv
+        sta     scr_tv          ; and the terminal's
         jsr     scr_vis
 :       jsr     scr_carg         ; shape: 0 to 6, DECSCUSR (ESC [ n SP q)
         bcs     scr_prt
         cpx     #7
-        bcs     scr_fc
+        bcs     scr_fc2
         stx     scr_cs          ; the program's shape
+        stx     scr_ts          ; and the terminal's
 scr_shp:
         lda     #' '
         jsr     scr_cnum
@@ -165,27 +167,36 @@ scr_vis:
         pla
         jmp     OUTDO
 ; scr_edit — the prompt's line editor: the cursor shown, in the
-; terminal's own shape (0). scr_prog — the program's, as LOCATE last set
-; it, before a line typed at the prompt runs. Either is sent only when
-; the program changed the cursor (scr_cv or scr_cs not 0; CLEARC clears
-; both: events.s ev_init). A, X, Y lost.
+; terminal's own shape (0), sent when the terminal has another (scr_tv,
+; scr_ts: what was last sent, which CLEARC leaves alone, so a CHAIN or a
+; CLEAR after LOCATE ,,0 still gets it back). scr_prog — the program's,
+; as LOCATE last set it (scr_cv, scr_cs; CLEARC clears them: events.s
+; ev_init), before a line typed at the prompt runs, sent when the
+; terminal's differs. A, X, Y lost.
 scr_edit:
-        lda     scr_cv
-        ora     scr_cs
+        lda     scr_tv
+        ora     scr_ts
         beq     scr_prt
+        stz     scr_tv
+        stz     scr_ts
         ldx     #1
         jsr     scr_vis
         ldx     #0
         bra     scr_shp
 scr_prog:
         lda     scr_cv
-        ora     scr_cs
+        cmp     scr_tv
+        bne     :+
+        lda     scr_cs
+        cmp     scr_ts
         beq     scr_prt
-        lda     scr_cv
+:       lda     scr_cv
+        sta     scr_tv
         eor     #1
         tax
         jsr     scr_vis
         ldx     scr_cs
+        stx     scr_ts
         bra     scr_shp
 ; scr_pos — LOCATE's row (Y 1) or column (Y 0) as scr_arg gave it, C=1
 ; left out, else X: 0 is an Illegal function call. In a text window
