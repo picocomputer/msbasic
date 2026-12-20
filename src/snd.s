@@ -839,8 +839,8 @@ sv_at:  stx     RIA_ADDR0
         rts
 
 ; pt_def — the part being read (pt_blk) given the defaults (basic-g.rst,
-; PLAY and SFX): instrument 0, MN, no tie, octave 4, L4, V8 (@V
-; 71), no X; and the drum part's own, @A 12 and the pitches (dr_std), in
+; PLAY and SFX): instrument 0, MN, no tie, octave 4, L4, V15 (@V
+; 127), no X; and the drum part's own, @A 15 and the pitches (dr_std), in
 ; ps_fx's set, the music's or the effects'.
 pt_def: ldx     #PT_DN - 1
 :       lda     pt_dft,x
@@ -857,7 +857,7 @@ pt_def: ldx     #PT_DN - 1
         cpx     #7
         bne     :-
         rts
-pt_dft:         .byte   0, 0, 0, 4, 4, 8 * 8 + 7
+pt_dft:         .byte   0, 0, 0, 4, 4, 15 * 8 + 7
 PT_DN           = * - pt_dft
 .assert pt_atv - pt_blk = PT_DN - 1, error, "pt_dft: pt_blk's settings"
 
@@ -2316,12 +2316,12 @@ dr_ofs:         .byte   <(XR_INS + 128 * GM_INS), <(XR_INS + 129 * GM_INS)
                 .byte   <(XR_INS + 129 * GM_INS + 3 * GM_OP)
 dr_op:          .byte   $10, $14, $12, $15, $11
 dr_pr:          .byte   $A6, $B6, $A7, $B7, $A8, $B8
-; The drum part's defaults: @A 12 (its TL to add, 12, with ML: dr_a);
+; The drum part's defaults: @A 15 (its TL to add, 0, with ML: dr_a);
 ; @BD 35, the kick's note; @SH 52, the open hi-hat's; @MC 42 (F#2), the
 ; tom's: A0 and B0 as sn_pitch makes them (tests/g/snddrum). The cymbal
 ; shares channels 7 and 8 with the hi-hat and the tom (opl.md 5.2), and
 ; takes their pitches as they are.
-dr_std:         .byte   $40 + 12, $8B, $06, $65, $0B, $CF, $07
+dr_std:         .byte   $40 + 0, $8B, $06, $65, $0B, $CF, $07
 
 ; en_ins — instrument A's 11 bytes from the working copy, XR_INS + A x
 ; 11, A 0 to 127, into en_ib, A kept in en_t; en_rdi — those at portal
