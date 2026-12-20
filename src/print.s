@@ -306,8 +306,11 @@ strprt_m:
         sta wr_len
         stz wr_n
         ldy #0
-        lda chrout_vec
-        cmp #<chrout_fd
+        lda chrout_vec            ; CHROUT not chrout_fd (both bytes: a
+        cmp #<chrout_fd           ; buffer's or a count's may share either)
+        bne strprt_one
+        lda chrout_vec+1
+        cmp #>chrout_fd
         bne strprt_one
         lda out_fd
         cmp #RB_FD
@@ -346,7 +349,6 @@ strprt_one:
         bne strprt_one
 strprt_done:
         rts
-.assert <chrout_fd <> <chrout_buf && <chrout_fd <> <list_count, lderror, "strprt_m: chrout_vec's low byte must tell chrout_fd"
 
 ; ----------------------------------------------------------
 ; OUTSP — output a space.

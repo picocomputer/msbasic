@@ -596,6 +596,8 @@ sn_play:
         jsr     sn_left
         cli
         bcs     @w
+        bit     irq_flags       ; ended, but by a Ctrl-C since the look
+        bvs     @w              ; (the tick's cut)? sn_brk breaks then
         rts
 
 ; ps_get — string X's text (its descriptor ps_dl, ps_dh) to be read by
@@ -905,13 +907,19 @@ sn_sfx: lda     #8              ; the effects' MF, MB and drum settings
 @tk:    jsr     fx_take         ; the channels: MB, or else wait
         bcc     @tkn
         lda     fx_mb
-        bne     @fr
-        jsr     sn_brk
+        beq     :+
+        jmp     ps_free
+:       jsr     sn_brk
         bra     @tk
 @tkn:   lda     #0              ; read again, into them
         bra     @rd
-@go:    sei                     ; a clock: a record not counting, from 0,
-        ldx     #0              ; T120
+@go:    sei                     ; a Ctrl-C since the look: the tick has
+        bit     irq_flags       ; cut already, so the effect does not
+        bvc     :+              ; start after it, and sn_brk breaks
+        cli
+        jsr     sn_brk
+:       ldx     #0              ; a clock: a record not counting, from 0,
+                                ; T120
 :       txa
         clc
         adc     #7
@@ -961,8 +969,9 @@ sn_sfx: lda     #8              ; the effects' MF, MB and drum settings
         ldy     sx_sl
         lda     ck_rec+6,y
         bne     @mf
+        bit     irq_flags       ; ended, but by a Ctrl-C since the look
+        bvs     @mf             ; (the tick's cut)? sn_brk breaks then
 @rts:   rts
-@fr:    jmp     ps_free
 
 ; fx_take — a channel for each part of the effect (ps_act not 0): the
 ; drum part (9) the drums', FX_0 + 9; the others, the first first, the
