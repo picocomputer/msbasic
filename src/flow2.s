@@ -564,14 +564,13 @@ L28B7:
         rts
 on_word:
         jeq     ON_ERROR                ; Z: ON's CMP #TOKEN_ERROR
-        cmp     #TOKEN_KEY              ; ON KEY (tick.s)
-        jeq     ON_KEY
         cmp     #$FF                    ; a function: TIMER, or one that
         bne     ON_EXPR                 ; starts an expression
         ldy     #$01
         jsr     txt_pk
         cmp     #TOKEN_TIMER
         jeq     ON_TIMER
-        jmp     ON_VSYNC                ; ON VSYNC, ON PLAY (tick.s), or
+        jmp     ON_VSYNC                ; ON VSYNC, ON PLAY, ON KEYBOARD,
+                                        ; ON GAMEPAD, ON TABLET (tick.s), or
                                         ; back to ON_EXPR
 

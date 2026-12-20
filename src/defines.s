@@ -69,33 +69,58 @@ WH_FRAME            := 7
 ; line can be as long as a FOR, WHILE or GOSUB token. So no walker reads
 ; a frame there, whatever it holds: each knows the top by its place
 ; (memory.s GTFORPNT, region.s rg_for). The events are PLAY (the sound), TIMER,
-; VSYNC and KEY (tick.s): ev_hook makes the highest index's GOSUB first,
-; so PLAY's is made last and its subroutine runs first.
+; VSYNC, KEYBOARD, GAMEPAD and TABLET (tick.s): ev_hook makes the highest
+; index's GOSUB first, so PLAY's is made last and its subroutine runs
+; first. VSYNC to TABLET are in their tokens' order (token.s), so the
+; event is the token less TOKEN_VSYNC, plus EV_VSYNC.
 EV_ON               := $01
 EV_STOP             := $02
 EV_REQ              := $04
 EV_PLAY             := 0
 EV_TIMER            := 1
 EV_VSYNC            := 2
-EV_KEY              := 3
-EV_N                := 4
+EV_KEYBOARD         := 3
+EV_GAMEPAD          := 4
+EV_TABLET           := 5
+EV_N                := 6
 EV_FRAME            := $01
 .assert EV_FRAME + EV_N - 1 < $80, error, "an event's frame token is under the statements' tokens"
 
 ; The XRAM (the plan's first map; NOTES-XRAM.md at the top of
 ; the repository has what would make the code smaller where it moves).
-; XR_KEYBOARD: the RIA's 32-byte key map; INKEY(n) ORs n/8 into its low
+; The RIA's input devices, mapped once at start-up and never moved
+; (init.s, tick.s dv_map), all in the page of the bitmap's configuration,
+; which the tick's portal 1 already points at (tick.s):
+; XR_GAMEPAD: the four gamepads, 10 bytes each (ria.rst, Gamepads).
+; XR_KEYBOARD: the 32-byte key map; KEYBOARD(n) ORs n/8 into its low
 ; byte, so it starts on a multiple of 32.
+; XR_TABLET: the tablet, 4 bytes (cursor, status, wheel, pan), then 8
+; contacts of 4 (flags, y_lo, x_lo, yx_hi) (ria.rst, Tablet).
+XR_GAMEPAD          := $9600
 XR_KEYBOARD         := $9640
-.assert XR_KEYBOARD & $1F = 0, error, "INKEY(n): the key map starts on a multiple of 32"
+XR_TABLET           := $9660
+.assert XR_KEYBOARD & $1F = 0, error, "KEYBOARD(n): the key map starts on a multiple of 32"
+.assert <XR_GAMEPAD = 0, error, "GAMEPAD(p,o): the gamepads start a page"
+.assert XR_GAMEPAD + 40 <= XR_KEYBOARD .and XR_KEYBOARD + 32 <= XR_TABLET, error, "the devices overlap"
 ; The tick's latches (irq_flags, tick.s): bit 6 SIGINT, as RIA_IRQ has
 ; it; an event's bit, 1 shifted left by its index, says the tick saw it
-; happen (VSYNC's count ran out, a key went down; the sound's ON PLAY
-; came due). TIMER's bit is never set (tm_tick counts it).
+; happen (VSYNC's count ran out, a key, a button or a contact went down,
+; the wheel moved; the sound's ON PLAY came due). TIMER's bit is never
+; set (tm_tick counts it).
 IRQ_SIGINT          := $40
 IRQ_PLAY            := 1 << EV_PLAY
 IRQ_VSYNC           := 1 << EV_VSYNC
-IRQ_KEY             := 1 << EV_KEY
+IRQ_KEYBOARD        := 1 << EV_KEYBOARD
+IRQ_GAMEPAD         := 1 << EV_GAMEPAD
+IRQ_TABLET          := 1 << EV_TABLET
+.assert IRQ_TABLET < IRQ_SIGINT, error, "irq_flags: the events' bits under SIGINT's"
+; The tick's copy of each device (ram.s dv_copy): the key map's 32
+; bytes, the gamepads' 4 button bytes each (dpad, sticks, BTN0, BTN1,
+; masked: tick.s gp_mask), the tablet's wheel and pan, then its 8
+; contacts' buttons.
+DV_GP               := 32
+DV_TB               := DV_GP + 16
+DV_END              := DV_TB + 10
 
 ; The picture, BASIC's palette and the bitmap's configuration (vga.rst,
 ; Mode 3). XR_PAL holds 16 colours, two bytes each, low byte first. The
@@ -105,6 +130,8 @@ XR_PIC              := $0000
 XR_PIC_END          := $9600
 XR_PAL              := $96AC
 XR_CFG              := $96CC
+.assert XR_PIC_END <= XR_GAMEPAD .and XR_TABLET + 36 <= XR_PAL, error, "the devices: past the picture, under the palette"
+.assert >XR_GAMEPAD = >XR_CFG .and >XR_TABLET = >(XR_CFG + 11), error, "the tick: the devices and the shown page's address in one page"
 ; The sound's: the OPL2 and the instruments (sound.inc, shared with gm.s).
 .include "sound.inc"
 ; BASIC's tables, past the sound's; provisional, as the sound's places are.

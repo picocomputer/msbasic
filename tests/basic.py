@@ -98,6 +98,13 @@ These directions stand between typed lines, or before the first:
                          set a lock light, or toggle it, as the emulator's
                          lock command (the key map's bits 1 to 3); at
                          once, as press
+  #! pad <n> <words>...  a gamepad, as the emulator's pad command: player
+                         n 0 to 3 (GAMEPAD's 1 to 4) connects, presses,
+                         releases, or moves a stick or a trigger; at once,
+                         as press
+  #! tablet <words>...   the tablet, as the emulator's tablet command:
+                         the pointer at x y with buttons, touches, the
+                         wheel and the pan, or clear; at once, as press
   #! only <4|5> <line>   type <line> only when the case starts in that
                          dialect (for the replies to a game that plays
                          differently there, as dialect 4 drops fractions
@@ -217,7 +224,7 @@ LINE_START = b"\x1b[4l\x1b[?2004h"
 LINE_END = b"\x1b[?2004l"
 # The directions that stand between typed lines, or before the first.
 STEP_DIRECTIONS = (b"reply", b"wait", b"ahead", b"prompt", b"dialect", b"exit", b"key", b"only",
-                   b"press", b"release", b"lock")
+                   b"press", b"release", b"lock", b"pad", b"tablet")
 # Each dialect's prompt, as the console shows it.
 PROMPTS = {b"4": b"OK\r\n", b"5": b"Ok\r\n"}
 # How many of the last lines BASIC printed a failed wait shows.
@@ -288,7 +295,8 @@ class Case:
                 self.steps.append(("wait", line[8:], None))
             elif line.startswith(b"#! key "):
                 self.steps.append(("key", line[7:], None))
-            elif line.startswith((b"#! press ", b"#! release ", b"#! lock ")):
+            elif line.startswith((b"#! press ", b"#! release ", b"#! lock ", b"#! pad ",
+                                  b"#! tablet ")):
                 kind, keys = line[3:].split(b" ", 1)
                 self.steps.append((kind.decode(), keys, None))
             elif re.fullmatch(rb"#! reply( \d+)?", line):
@@ -593,7 +601,7 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
                 machine.command(f"wait exit {machine.frames}")
                 owed = None
                 break
-            elif kind in ("press", "release", "lock"):
+            elif kind in ("press", "release", "lock", "pad", "tablet"):
                 last = f"{kind} {data.decode()}"
                 machine.command(last)
             elif kind == "key":

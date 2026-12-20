@@ -1,0 +1,29 @@
+# The tablet's cursor and status (XRAM $9660 and $9661): the program's
+# while a line runs, typed or in the program, and during its INPUT; the
+# arrow and SHARED (1 and 1) while the prompt reads a line, so the mouse
+# edits it.
+wait "Ok\r\n"
+type "10 TABLET(-1)=3:TABLET(-2)=0:INPUT A\r"
+type "RUN\r"
+wait "? "
+run 2
+peek xram:0x9660 3 0
+type "1\r"
+wait "Ok\r\n"
+run 2
+peek xram:0x9660 1 1
+type "INPUT B\r"
+wait "? "
+run 2
+peek xram:0x9660 3 0
+type "1\r"
+wait "Ok\r\n"
+run 2
+peek xram:0x9660 1 1
+type "10 INPUT A\r"
+type "INPUT B\r"
+wait "? "
+run 2
+peek xram:0x9660 1 1
+type "1\r"
+wait "Ok\r\n"

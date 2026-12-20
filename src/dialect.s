@@ -298,7 +298,7 @@ dialect_switch:
         jsr     ria_close
         lda     swap_fd
         jsr     ria_close
-        jsr     g_shut                  ; no tick, no key map (tick.s)
+        jsr     g_shut                  ; no tick, no device mapped (tick.s)
         ; What INBUF still holds of LOAD's file goes to its start, for
         ; the next dialect's LOAD to go on from (init.s): once the label,
         ; which lies in INBUF too, is on the XSTACK.

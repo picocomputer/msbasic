@@ -782,12 +782,20 @@ tty_wrap:       .res 1  ; $FF when a row filled to the width has the
                         ; out_col)
 in_semi_nl:     .res 1  ; 1 while INPUT; or LINE INPUT; reads its reply:
                         ; Enter leaves the cursor on the line (con_read)
-; The tick's (tick.s). irq_flags: what it saw for BASIC (IRQ_SIGINT,
-; IRQ_PLAY, IRQ_VSYNC, IRQ_KEY, defines.s); it only sets
-; bits, and BASIC clears one only once it has seen it set. kb_prime: not
-; 0 while the next tick only copies the key map (KEY ON).
+; The tick's (tick.s). irq_flags: what it saw for BASIC (IRQ_SIGINT and
+; an event's IRQ_ bit, defines.s); it only sets bits, and BASIC clears
+; one only once it has seen it set. dv_prime: a device's IRQ_ bit while
+; the next tick only copies it (its ON, tick.s ev_start). dv_up: the
+; buttons that went down in the device the tick reads (tick.s dv_chg).
 irq_flags:      .res 1
-kb_prime:       .res 1
+dv_prime:       .res 1
+dv_up:          .res 1
+; The tablet's (tick.s): tb_v, the program's cursor and status
+; (TABLET(-1) and TABLET(-2)), then the wheel's and the pan's counters
+; when TABLET(-3) and TABLET(-4) last read them, in the tablet's order;
+; tb_rec, the contact TABLET(c,0) last read, as the tablet has it.
+tb_v:           .res 4
+tb_rec:         .res 4
 ; The screen's (gfx.s). g_mode: 0 on the console, else the mode, 1 to
 ; 12, whose drawing code is in its frames from GS_BASE; the rest is in
 ; its variables (defines.s).
@@ -823,12 +831,14 @@ buf_clr_end:
 ; left out.
 sc_v:           .res 4
 g_fv:           .res 2
-; The tick's own: the key map as it last
-; read it (byte 0's four low bits, which are no keys, set). vs_last: the
-; RIA's frame counter (RIA_VSYNC) at the last tick.
+; The tick's own: each device as it last read it (tick.s, dv_copy's
+; DV_ offsets): the key map (byte 0's four low bits, which are no keys,
+; set), the gamepads' button bytes, the tablet's wheel and pan and its
+; contacts' buttons. vs_last: the RIA's frame counter (RIA_VSYNC) at the
+; last tick.
 vs_last:        .res 1
 irq_t:          .res 1
-kb_copy:        .res 32
+dv_copy:        .res DV_END
 ; The name PTRGET (var.s) has read: VARNAM (zero page) points at it,
 ; laid out as an entry: its bucket at (VARNAM),2, its characters from
 ; (VARNAM),3. var_key: its type and length, as an entry keeps them;

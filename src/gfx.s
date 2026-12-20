@@ -199,7 +199,7 @@ g_off:  lda     g_mode
         sta     pg_lo
 g_con0: ldx     #1              ; xreg $1:0:00 (vga.rst, Canvas Types): 0
         stx     RIA_XSTACK      ; the VGA, then channel 0, register 0
-        lda     #0              ; and 0, as kb_map's (tick.s)
+        lda     #0              ; and 0, as dv_map's (tick.s)
         tax
         jsr     xr_ch0
 tty_size:

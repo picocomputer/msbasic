@@ -3,7 +3,7 @@
 ; line and event ON / OFF / STOP, checked before each statement, as
 ; GW-BASIC 3.23's traps (BIMISC.ASM 344-541, GOTRP; GWSTS.ASM 935-1290;
 ; GWMAIN.ASM 1670-1676 NEWSTT, 2154-2180 RETURN). The events are PLAY,
-; TIMER, VSYNC and KEY (tick.s); the table (ram.s) has a state byte and
+; TIMER, VSYNC, KEYBOARD, GAMEPAD and TABLET (tick.s); the table (ram.s) has a state byte and
 ; a line for each of EV_N events, and the code loops over it (here, and
 ; region.s's stack walk).
 ;
@@ -38,12 +38,15 @@
 
 .segment "HEADER"
 
-.assert EV_N = 4 .and EV_FRAME = 1, error, "events.s: four events, frames 1 to 4"
+.assert EV_N = 6 .and EV_FRAME = 1, error, "events.s: six events, frames 1 to 6"
 
 ; ev_init — every event off, with no line and no ON TIMER, ON PLAY
 ; not armed (pl_arm) and a trap of it the tick saw forgotten (ev_latch
-; keeps PLAY's even while it is off); NEWSTT back to ISCNTC.
+; keeps PLAY's even while it is off); NEWSTT back to ISCNTC. The
+; tablet's cursor and status are the arrow and SHARED again, and its
+; wheel and pan count from now (tick.s tb_init).
 ev_init:
+        jsr     tb_init
         ldx     #ev_end-ev_state-1
 :       stz     ev_state,x
         dex
@@ -53,10 +56,11 @@ ev_init:
                                 ; on into ev_patch
 ; ev_patch — NEWSTT calls ev_hook while some event is on, else ISCNTC.
 ev_patch:
-        lda     ev_state
-        ora     ev_state+1
-        ora     ev_state+2
-        ora     ev_state+3
+        ldx     #EV_N-1
+        lda     #0
+:       ora     ev_state,x
+        dex
+        bpl     :-
         ldx     #<ISCNTC
         ldy     #>ISCNTC
         lsr     a               ; C: EV_ON (bit 0) in some event
@@ -70,8 +74,8 @@ ev_patch:
 ; ev_hook — NEWSTT's call before each statement while an event is on
 ; (SAVTXT and SAVSTK already set). The timer is counted (tm_tick), and
 ; what the tick saw is taken (ev_latch, tick.s); then an
-; event runs if it may (GW-BASIC's GOTRP): KEY's first, then VSYNC's,
-; then TIMER's, then PLAY's. Ends in ISCNTC.
+; event runs if it may (GW-BASIC's GOTRP): TABLET's first, then
+; GAMEPAD's, KEYBOARD's, VSYNC's, TIMER's, then PLAY's. Ends in ISCNTC.
 ev_hook:
         jsr     tm_tick
         jsr     ev_latch
@@ -155,30 +159,38 @@ ev_ret:
 
 ; ----------------------------------------------------------------------------
 ; TIMER ON / OFF / STOP. MIDSTMT (string.s) comes here with TXTPTR at the
-; $FF and A the token after it; any token but TIMER, VSYNC or PLAY is a
-; Syntax error. Nothing may follow (GW-BASIC's EOSCH1).
+; $FF and A the token after it; any token but TIMER, PLAY and VSYNC to
+; TABLET is a Syntax error. Nothing may follow (GW-BASIC's EOSCH1).
 ; PLAY ON / OFF / STOP the same; PLAY with anything else after it is the
 ; PLAY statement (sound.s PLAY_STMT), entered with TXTPTR at what follows.
 ; TIMER ON starts the count again, as GW-BASIC 3.23's (measured: the
 ; event comes n after it, whatever ran before); STOP lets it go on.
-; VSYNC ON / OFF / STOP the same, and KEY ON / OFF / STOP
-; (tick.s KEY_STMT) comes in at ev_word with A the word after KEY and Y
-; the event. VSYNC ON starts its count again too; KEY ON forgets what
-; the keys did while KEY was off (tick.s ev_start).
+; VSYNC, KEYBOARD, GAMEPAD and TABLET ON / OFF / STOP the same, their
+; event the token's place after VSYNC's. VSYNC ON starts its count again
+; too; a device's ON forgets what it did while it was off (tick.s
+; ev_start). TABLET( is TABLET(n)=v (tick.s tb_set).
 ; ----------------------------------------------------------------------------
 TIMER_STMT:
-        ldy     #EV_VSYNC
-        cmp     #TOKEN_VSYNC
-        beq     :+
-        ldy     #EV_TIMER
-        cmp     #TOKEN_TIMER
-        beq     :+
+        sec                     ; VSYNC to TABLET: the event, in the
+        sbc     #TOKEN_VSYNC    ; tokens' order (tick.s ON_VSYNC)
+        cmp     #EV_N-EV_VSYNC
+        bcs     :+
+        adc     #EV_VSYNC
+        tay
+        bra     @word
+:       ldy     #EV_TIMER
+        cmp     #<(TOKEN_TIMER-TOKEN_VSYNC)
+        beq     @word
         ldy     #EV_PLAY
-        cmp     #TOKEN_PLAY
-        bne     :++             ; (@to_SYNERR's)
-:       jsr     CHRGET          ; the TIMER, VSYNC or PLAY token
+        cmp     #<(TOKEN_PLAY-TOKEN_VSYNC)
+        jne     SYNERR
+@word:  jsr     CHRGET          ; the function's token
         jsr     CHRGET          ; ON, OFF or STOP
-        cpy     #EV_PLAY
+        cpy     #EV_TABLET
+        bne     :+
+        cmp     #'('
+        jeq     tb_set
+:       cpy     #EV_PLAY
         bne     ev_word
         cmp     #TOKEN_ON       ; PLAY: one of the three words, else its
         beq     ev_word         ; statement
@@ -197,7 +209,6 @@ ev_word:
         cpx     #TOKEN_ON
         beq     @past_SYNERR
 @to_SYNERR:
-:
         jmp     SYNERR
 @past_SYNERR:
         jsr     ev_start        ; (tick.s; Y kept)

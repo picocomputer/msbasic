@@ -273,15 +273,26 @@ COLD_START:
         stz VAREND
         stz ARYTAB
         stz STREND
-        jsr SCRTCH            ; the 0 before line 1 (prog_empty), then
-                              ; CLEARC, which empties string space
-        ; The devices (tick.s): the key map in XRAM, then the tick, on
-        ; VSYNC and on Ctrl-C (the write to RIA_IRQ clears what was
-        ; pending). The interrupts were off till here: from a reset, or
-        ; the dialect's g_shut.
+        ; The devices (tick.s): the keyboard, the gamepads and the
+        ; tablet in XRAM, for good, before CLEARC reads the tablet's
+        ; wheel (tb_init).
         lda #>XR_KEYBOARD
         ldx #<XR_KEYBOARD
-        jsr kb_map
+        ldy #0
+        jsr dv_map
+        lda #>XR_GAMEPAD
+        ldx #<XR_GAMEPAD
+        ldy #2
+        jsr dv_map
+        lda #>XR_TABLET
+        ldx #<XR_TABLET
+        ldy #3
+        jsr dv_map
+        jsr SCRTCH            ; the 0 before line 1 (prog_empty), then
+                              ; CLEARC, which empties string space
+        ; The tick, on VSYNC and on Ctrl-C (the write to RIA_IRQ clears
+        ; what was pending). The interrupts were off till here: from a
+        ; reset, or the dialect's g_shut.
         lda #<irq
         sta $FFFE
         lda #>irq

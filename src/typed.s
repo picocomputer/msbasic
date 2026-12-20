@@ -625,9 +625,9 @@ ren_lc_line:
 ; (cn_skip). A 0 that does not mean line 0 is passed over: the 0 of ON
 ; ERROR GOTO 0 or GO TO 0 (trapping off, GW-BASIC's own exception), of
 ; RESUME 0 (the failed statement again; GW-BASIC's RENUM misses it) and
-; of ON TIMER(n) GOSUB 0 (no subroutine; and ON VSYNC's, ON KEY's
-; and ON PLAY's). ren_p1 to ren_p3 keep the bytes before, spaces left
-; out, the nearest first.
+; of ON TIMER(n) GOSUB 0 (no subroutine; and ON VSYNC's, ON PLAY's,
+; ON KEYBOARD's, ON GAMEPAD's and ON TABLET's). ren_p1 to ren_p3 keep
+; the bytes before, spaces left out, the nearest first.
 ren_next_lc:
 @byte:  iny
         lda     (HIGHTR),y
@@ -641,10 +641,12 @@ ren_next_lc:
         beq     @end
         cmp     #TOKEN_TIMER            ; ON TIMER: its GOSUB 0 is none
         beq     @on
-        cmp     #TOKEN_VSYNC            ; ON VSYNC too (tick.s)
+        cmp     #TOKEN_PLAY             ; ON PLAY too
         beq     @on
-        cmp     #TOKEN_PLAY             ; and ON PLAY
-        bne     @fn
+        cmp     #TOKEN_VSYNC            ; and ON VSYNC, ON KEYBOARD, ON
+        bcc     @fn                     ; GAMEPAD and ON TABLET (tick.s)
+        cmp     #TOKEN_TABLET+1
+        bcs     @fn
 @on:    ldx     ren_p1
         cpx     #TOKEN_ON
         bne     @fn
@@ -676,12 +678,6 @@ ren_next_lc:
         bne     :+                      ; subroutine, as ON ERROR GOTO 0
         bit     ren_tm
         bmi     @keep
-        ldx     ren_p2                  ; ON KEY GOSUB 0 too (tick.s)
-        cpx     #TOKEN_KEY
-        bne     :+
-        ldx     ren_p3
-        cpx     #TOKEN_ON
-        beq     @keep
 :       ldx     ren_p2
         cmp     #TOKEN_GOTO
 .if DIALECT = 4

@@ -99,8 +99,6 @@
         keyword_rts "CLS", CLS
         keyword_rts "COLOR", COLOR
         keyword_rts "LOCATE", LOCATE
-        ; The tick's (tick.s): KEY ON / OFF / STOP, ON KEY.
-        keyword_rts "KEY", KEY_STMT, TOKEN_KEY
         ; And the screen's (gfx.s). SCREEN is a word of VIEW and WINDOW
         ; too.
         keyword_rts "SCREEN", SCREEN, TOKEN_SCREEN
@@ -217,9 +215,14 @@
         keyword_fn "DATE$", DATE_FN ; clock.s
         keyword_fn "TIME$", TIME_FN
         keyword_fn "INKEY$", INKEY_FN           ; console.s
-        keyword_fn "INKEY", INKEYN_FN           ; INKEY(n), tick.s
         keyword_fn "VSYNC", VSYNC_FN, TOKEN_VSYNC ; or alone; ON VSYNC,
                                                 ; VSYNC ON (tick.s)
+        ; The input devices (tick.s): each a function, its ON event GOSUB
+        ; through ON and its ON / OFF / STOP through MIDSTMT, as VSYNC's.
+        ; VSYNC to TABLET in their events' order (defines.s).
+        keyword_fn "KEYBOARD", KEYBOARD_FN, TOKEN_KEYBOARD
+        keyword_fn "GAMEPAD", GAMEPAD_FN, TOKEN_GAMEPAD
+        keyword_fn "TABLET", TABLET_FN, TOKEN_TABLET
         keyword_fn "POINT", POINT_FN            ; gfx.s
         keyword_fn "PMAP", PMAP_FN
         keyword_fn "CSRLIN", CSRLIN_FN          ; misc2.s

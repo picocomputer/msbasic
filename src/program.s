@@ -196,6 +196,8 @@ L2351:
         jsr     ln_free                 ; no line held (text.s: a Break
                                         ; in LIST leaves its pins)
         jsr     auto_prompt             ; AUTO's next number (typed.s)
+        jsr     tb_edit                 ; the mouse edits: the arrow and
+                                        ; SHARED (tick.s)
         jsr     INLIN
         jsr     auto_typed              ; Ctrl-C ends AUTO
         lda     in_at                   ; the line in INBUF, page 0: the
@@ -232,6 +234,7 @@ L2351:
         ldy     #PG_KBUF                ; so note its start here (see
         sty     SAVTXT+1                ; NEWSTT)
         jsr     txt_set
+        jsr     tb_prog                 ; the program's cursor and status
         jmp     NEWSTT2                 ; (SAVSTK: L2351's)
 
 ; crunch_line — PARSE_INPUT_LINE; then, when the line has a number too big,
