@@ -112,7 +112,7 @@ sn_std:
         clc                     ; (SND_INIT's)
 sn_rts: rts
 GM_PAGES        = (GM_SIZE + 255) / 256
-.assert <XR_GM = 0 .and <XR_INS = 0 .and XR_INS + GM_PAGES * 256 <= XR_GM, error, "sn_std: the copies in whole pages"
+.assert <XR_GM = 0 .and <XR_INS = 0 .and (XR_INS + GM_PAGES * 256 <= XR_GM .or XR_GM + GM_PAGES * 256 <= XR_INS), error, "sn_std: the copies in whole pages"
 
 ; SND_DROP — snd_drop's (sound.s). Its page in XRAM keeps what was
 ; written to it.

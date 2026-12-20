@@ -86,8 +86,15 @@ EV_N                := 6
 EV_FRAME            := $01
 .assert EV_FRAME + EV_N - 1 < $80, error, "an event's frame token is under the statements' tokens"
 
-; The XRAM (the plan's first map; NOTES-XRAM.md at the top of
-; the repository has what would make the code smaller where it moves).
+; The XRAM. The picture at the bottom (XR_PIC), the OPL2 at the top
+; (XR_OPL, $FF00), and everything else BASIC keeps there packed under
+; the OPL2, from the top down: the sound's queues, its two copies of the
+; instruments (PLAY's saved settings in the standard copy's last page),
+; the pager's slot table, the devices' page (with the palette and the
+; bitmap's configuration) and, lowest, the tables and overlays asset
+; (XR_TAB). Between the picture's end and XR_TAB, nothing of BASIC's:
+; programs' own (XR_FREE to XR_TAB - 1). The asset grows down: if it
+; outgrows its pages, XR_TAB goes down a page (and dialect.cfg XRY).
 ; The RIA's input devices, mapped once at start-up and never moved
 ; (init.s, tick.s dv_map), all in the page of the bitmap's configuration,
 ; which the tick's portal 1 already points at (tick.s):
@@ -96,9 +103,9 @@ EV_FRAME            := $01
 ; byte, so it starts on a multiple of 32.
 ; XR_TABLET: the tablet, 4 bytes (cursor, status, wheel, pan), then 8
 ; contacts of 4 (flags, y_lo, x_lo, yx_hi) (ria.rst, Tablet).
-XR_GAMEPAD          := $9600
-XR_KEYBOARD         := $9640
-XR_TABLET           := $9660
+XR_GAMEPAD          := $DB00
+XR_KEYBOARD         := XR_GAMEPAD + $40
+XR_TABLET           := XR_GAMEPAD + $60
 .assert XR_KEYBOARD & $1F = 0, error, "KEYBOARD(n): the key map starts on a multiple of 32"
 .assert <XR_GAMEPAD = 0, error, "GAMEPAD(p,o): the gamepads start a page"
 .assert XR_GAMEPAD + 40 <= XR_KEYBOARD .and XR_KEYBOARD + 32 <= XR_TABLET, error, "the devices overlap"
@@ -125,26 +132,32 @@ DV_END              := DV_TB + 10
 ; The picture, BASIC's palette and the bitmap's configuration (vga.rst,
 ; Mode 3). XR_PAL holds 16 colours, two bytes each, low byte first. The
 ; picture is 38,400 bytes, whatever the mode: as many pages as fit
-; (gset.s NPG). The sound uses some of $9700 up (sound.inc).
+; (gset.s NPG). XR_PAL and XR_CFG share the devices' page.
 XR_PIC              := $0000
 XR_PIC_END          := $9600
-XR_PAL              := $96AC
-XR_CFG              := $96CC
-.assert XR_PIC_END <= XR_GAMEPAD .and XR_TABLET + 36 <= XR_PAL, error, "the devices: past the picture, under the palette"
+XR_PAL              := XR_GAMEPAD + $AC
+XR_CFG              := XR_GAMEPAD + $CC
+.assert XR_TABLET + 36 <= XR_PAL .and XR_PAL + 32 <= XR_CFG .and XR_CFG + 14 <= XR_GAMEPAD + $100, error, "the devices' page: the devices, the palette, then the configuration"
 .assert >XR_GAMEPAD = >XR_CFG .and >XR_TABLET = >(XR_CFG + 11), error, "the tick: the devices and the shown page's address in one page"
 ; The sound's: the OPL2 and the instruments (sound.inc, shared with gm.s).
 .include "sound.inc"
-; BASIC's tables, past the sound's; provisional, as the sound's places are.
+; BASIC's tables, under the sound's.
 ; XR_SLOT: the pager's PGSLOT, page -> its slot in basic.tmp, a page
-; (paging.s pg_sl; init.s sets it up). XR_TAB: where the asset
-; dialect-<label>y goes, which INIT reads with the loader's XRAM mode
-; (msbasic.s XHDR, dialect.cfg XRY): the messages (message.s, msg_out,
-; from the page start), the error words (error.s, err_words) and the
-; maths' series and constants (fpconst.s, fparith.s ldb); then the
-; overlays' code (overlay.s), at the addresses the link gives it.
-XR_SLOT             := $BA00
-XR_TAB              := $BB00
-.assert <XR_SLOT = 0 .and XR_GM + GM_SIZE <= XR_SLOT .and XR_SLOT + $100 <= XR_TAB, error, "XR_SLOT: a page of its own, past the sound's"
+; (paging.s pg_sl; init.s sets it up), under the standard instruments.
+; Under it the devices' page (above). XR_TAB, lowest, under that: where
+; the asset dialect-<label>y goes, which INIT reads with the loader's
+; XRAM mode (msbasic.s XHDR, dialect.cfg XRY, whose start and size are
+; these): the messages (message.s, msg_out, from the page start), the
+; error words (error.s, err_words) and the maths' series and constants
+; (fpconst.s, fparith.s ldb); then the overlays' code (overlay.s), at
+; the addresses the link gives it. XR_FREE: the picture's end, the
+; first byte that is the programs'; theirs up to XR_TAB - 1.
+XR_SLOT             := $DC00
+XR_TAB              := $C400
+XR_FREE             := XR_PIC_END
+.assert <XR_SLOT = 0 .and XR_SLOT + $100 <= XR_GM, error, "XR_SLOT: a page of its own, under the sound's"
+.assert XR_GAMEPAD + $100 <= XR_SLOT, error, "the devices' page: under XR_SLOT"
+.assert <XR_TAB = 0 .and XR_PIC_END <= XR_TAB .and XR_TAB < XR_GAMEPAD, error, "XR_TAB: a page start, past the picture, under the devices"
 
 ; A mode's drawing code (gset.s) runs at GS_BASE, the first of the page
 ; cache's frames (ram.s FRAMES): its variables first (GV, then the mode's
