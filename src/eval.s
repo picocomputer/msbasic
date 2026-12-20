@@ -846,7 +846,7 @@ CONST_EL:
         txa                     ; A = the high
         plx                     ; X = the code
         cpx     #LINCON
-        beq     uint_el         ; 0 to 65529
+        beq     uint_el         ; 0 to 65534
 @give:  jsr     GIVINT          ; -32768 to 32767, an integer
         jmp     CHRGET
 @digit: sbc     #DIGCON         ; C=1: 0 to 9

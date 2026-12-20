@@ -55,10 +55,10 @@ ria_tab_completion:
         sbc #'0'
         cmp #10
         bcs @bad                  ; not a digit
-        ; LINNUM = LINNUM*10 + digit; past 65529 → @bad (no such line
+        ; LINNUM = LINNUM*10 + digit; past 65534 → @bad (no such line
         ; can exist, so FNDLIN would not find it either).
         ldx #LINNUM
-        jsr o4_x10                ; Y kept
+        jsr o4_xln                ; Y kept
         bcs @bad
         iny
         bra @parse                ; (as before: leading zeros could count Y

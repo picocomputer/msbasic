@@ -879,8 +879,8 @@ PARSE_INPUT_LINE:
         jmp     @loop
 
 ; ---A LINE NUMBER: LINCON AND ITS 2 BYTES------------------------------
-; Its digits, 0 to 65529 (a space ends them, as it ends every number).
-; One past 65529, or with a fraction (10.5), or after a "." (.5), is no
+; Its digits, 0 to 65534 (a space ends them, as it ends every number).
+; One past 65534, or with a fraction (10.5), or after a "." (.5), is no
 ; line number: it stays as typed (crunch_typed), and a statement that
 ; wants a line number finds digits there, a Syntax error (LINGET), as
 ; GW-BASIC's LINGET (GWMAIN.ASM 1985-1992) intends; after ERL it is a
@@ -897,8 +897,8 @@ PARSE_INPUT_LINE:
         cmp     #10
         bcs     @lend
         phx                             ; INDEX = INDEX * 10 + the digit;
-        ldx     #INDEX                  ; 6553 or more: one digit more
-        jsr     o4_x10                  ; is past 65529
+        ldx     #INDEX                  ; C=1: past 65534
+        jsr     o4_xln
         plx
         bcs     @lbig
         inx

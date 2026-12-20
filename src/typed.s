@@ -241,8 +241,8 @@ num_space:
 
 ; auto_next — NUMBERED_LINE calls this with the line's number in LINNUM:
 ; the current line is now that line, and in AUTO the next number is that
-; line's plus the increment. At 65530 or more AUTO stops (GW-BASIC's
-; AUTRES, GWMAIN.ASM 683-696).
+; line's plus the increment. At 65535 or more AUTO stops (GW-BASIC's
+; AUTRES, GWMAIN.ASM 683-696, stops at 65530: its last line is 65529).
 ; ------------------------------------------------------------
 auto_next:
         lda     LINNUM
@@ -258,10 +258,10 @@ auto_next:
         lda     LINNUM+1
         adc     auto_inc+1
         bcs     @stop
-        cmp     #>65530                 ; ($FF: no higher)
-        bcc     @ok
-        cpx     #<65530
-        bcs     @stop
+        cpx     #$FF                    ; 65535: no line
+        bne     @ok
+        cmp     #$FF
+        beq     @stop
 @ok:    stx     auto_line
         sta     auto_line+1
         rts
@@ -416,7 +416,7 @@ ov_merge:
 ; RESEQ, GWMAIN.ASM 3101-3313). The lines from old (default the first)
 ; are numbered from new (default 10) by increment (default 10). If that
 ; would put a line before one that is not renumbered, or number a line
-; past 65529, or the increment is 0: Illegal function call, before
+; past 65534, or the increment is 0: Illegal function call, before
 ; anything changes. Line buffer overflow, also before anything changes,
 ; if a line would list longer than LINE_MAX (254) characters (its line
 ; numbers gain digits): the line editor and LOAD could not read it back,
@@ -484,7 +484,7 @@ ov_merge:
         lda     HIGHDS+1
         sbc     LOWTR+1
         bcc     @fc
-        jsr     ren_cur0                ; the last new number <= 65529
+        jsr     ren_cur0                ; the last new number <= 65534
         jsr     lowtr_hdr
         beq     @chk                    ; no lines
 @count: jsr     ren_next
@@ -492,11 +492,10 @@ ov_merge:
         beq     @chk                    ; that was the last
         jsr     ren_step                ; C=1: past 65535
         bcs     @fc
-        lda     ren_cur
-        cmp     #<65530
-        lda     ren_cur+1
-        sbc     #>65530
-        bcc     @count
+        lda     ren_cur                 ; 65535: no line
+        and     ren_cur+1
+        inc     a
+        bne     @count
 @fc:    jmp     IQERR
 
 ; Each line is read whole through a RAM pointer, HIGHTR (text.s ln_ram:

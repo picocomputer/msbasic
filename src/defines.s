@@ -278,7 +278,7 @@ LF                  := 10
 ; (GW-BASIC's KRUNCH and its codes, GWMAIN.ASM 1243-1350, 1728-1746): a
 ; code byte, then the number's bytes, low byte first. A line number
 ; where one follows GOTO, GOSUB, THEN and the like is LINCON and 2 bytes
-; (0 to 65529); a constant is an integer (0 to 9 a code alone, 10 to 255
+; (0 to 65534); a constant is an integer (0 to 9 a code alone, 10 to 255
 ; INT1CON and a byte, 256 to 32767 INTCON and 2 bytes), a single (SNGCON
 ; and its 4 bytes, packed as a variable holds it), or &H or &O (HEXCON
 ; or OCTCON and 2 bytes). The bytes after a code can be anything, 0, ":"

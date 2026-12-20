@@ -10,7 +10,7 @@ hop_SYNERR2:                    ; (in reach of ON, flow2.s)
 ; CHRGET: LINCON's number (the cruncher's), or PTRCON's pointer (a jump
 ; has used it: defines.s), then A and the flags from CHRGET after it.
 ; Digits there are a number the cruncher could not take as a line
-; number (past 65529, or 10.5), kept as typed: Syntax error.
+; number (past 65534, or 10.5), kept as typed: Syntax error.
 ; Anything else is no number: LINNUM = 0,
 ; A kept, C=1. X and Y are changed. linget_con: the same when TXTPTR is
 ; known to be at a LINCON or PTRCON (GOTO, GOSUB, ON TIMER). lc_tok keeps
@@ -58,18 +58,19 @@ linget_con:
 ; linget_digits — the typed digits of a line's own number, at TXTPTR in
 ; INBUF (A and C from CHRGET; C=1, no digit, is 0). A space ends the
 ; number, as it ends every number.
-; Past 65529: Syntax error (Altair 4.0 manual; GW-BASIC's
-; LINGET). Returns LINNUM, TXTPTR at the byte after the digits, and A and
-; the flags from NUMGOT there. X and Y are changed.
+; Past 65534: Syntax error (the Altair 4.0 manual's and GW-BASIC's LINGET
+; stop at 65529; 65535 is CURLIN's mark of a typed line). Returns LINNUM,
+; TXTPTR at the byte after the digits, and A and the flags from NUMGOT
+; there. X and Y are changed.
 linget_digits:
         stz     LINNUM
         stz     LINNUM+1
 L28BE:
         bcs     L28B7           ; C from CHRGET, then NUMGET: no digit
         sbc     #$2F            ; C=0 here: A - "0"
-        ldx     #LINNUM         ; line numbers are 0 to 65529 (Altair
-        jsr     o4_x10          ; 4.0 manual; GW-BASIC's LINGET): no
-        bcs     hop_SYNERR2     ; more digits after 6553
+        ldx     #LINNUM         ; line numbers are 0 to 65534: past
+        jsr     o4_xln          ; it, no more digits
+        bcs     hop_SYNERR2
         jsr     NUMGET
         bra     L28BE
 
@@ -313,15 +314,21 @@ fp_map:
         rts
 
 ; o4_x10 — the word in zero page at X (0,X and 1,X) times 10, plus the
-; digit A (0 to 9), with C=0; but C=1 and the word left as it was when it
-; is 6553 or more (one digit more would pass 65529, the last line
-; number). Y kept. The line number readers share it (linget_digits, the
-; cruncher's line numbers, tab completion).
+; digit A (0 to 9), with C=0; but C=1 and the word left as it was when
+; that would pass 65535. Y kept. DRAW's and PLAY's numbers (gset.s,
+; snd.s) and the line numbers' readers share it.
+; o4_xln — the same, for a line number: C=1 at 65535 too, which no line
+; may have (CURLIN's mark of a typed line): linget_digits, the
+; cruncher's line numbers, tab completion.
+o4_xln:
+        cmp     #5              ; (word, digit) past (6553, 4): C=1
+        .byte   $2C             ; BIT abs: skips the cmp #6
 o4_x10:
+        cmp     #6              ; (word, digit) past (6553, 5): C=1
         pha
-        lda     0,x
-        cmp     #<6553
-        lda     1,x
+        lda     0,x             ; the three bytes less 6553 and the
+        sbc     #<6553          ; digit's limit (the cmp gave the first
+        lda     1,x             ; borrow): no borrow, too big
         sbc     #>6553
         bcs     @big
         lda     1,x             ; word * 4: A low, 1,X high
@@ -337,9 +344,9 @@ o4_x10:
         pla
         adc     1,x
         sta     1,x
-        asl     0,x             ; * 10 (below 65530: C=0 after)
+        asl     0,x             ; * 10 (6553 at most: 65530, C=0 after)
         rol     1,x
-        pla                     ; + the digit
+        pla                     ; + the digit (65535 at most)
         adc     0,x
         sta     0,x
         bcc     @rts

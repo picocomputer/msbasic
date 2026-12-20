@@ -2989,7 +2989,7 @@ mc_str: sta     mc_len          ; the string read: A bytes at INDEX
         sta     mc_ptr
         lda     INDEX+1
         sta     mc_ptr+1
-mc_cmd: jsr     mc_fetch
+mc_cmd: jsr     mr_fetch
         bne     @find
         pla                     ; its end: back to the one it ran from
         sta     mc_len
@@ -3010,22 +3010,22 @@ mc_cmd: jsr     mc_fetch
         ldy     #$FF
 @lk:    iny
         lda     dtab,y
-        beq     mc_fc
+        beq     mr_fc
         eor     mc_got
         asl     a               ; C: bit 7, it takes a number
         bne     @lk
         bit     mc_got          ; a byte of 128 up is no letter
-        bmi     mc_fc
+        bmi     mr_fc
         phy                     ; its place
         bcc     @call
-        jsr     mc_fetch        ; its number
+        jsr     mr_fetch        ; its number
         beq     @one
         jsr     ISLETC          ; (var.s) C=1: a letter, the next command
         bcs     @back
         jsr     mc_vsc3
         sec
         bra     @got
-@back:  jsr     mc_back
+@back:  jsr     mr_back
 @one:   lda     #1
         sta     mc_val
         stz     mc_val+1
@@ -3036,7 +3036,7 @@ mc_cmd: jsr     mc_fetch
         bra     mc_cmd
 mc_x:   lda     #2              ; X name;
         jsr     CHKMEM          ; (memory.s) the stack's room
-        jsr     mc_name
+        jsr     mr_name
         jsr     FRESTK          ; A: its length, INDEX: its text
         tax
         lda     mc_ptr          ; the string read, kept till then
@@ -3048,45 +3048,16 @@ mc_x:   lda     #2              ; X name;
         txa
         jmp     mc_str
 
-; mc_fetch — A = the next character, Z=1 (A = 0) at the string's end.
-; mc_fetchz — the same, Illegal function call at the end. mc_back — the
-; character read goes back. Y and INDEX changed.
-mc_fetch:
-        lda     mc_len
-        beq     mc_rts
-        dec     mc_len
-        lda     mc_ptr
-        sta     INDEX
-        lda     mc_ptr+1
-        sta     INDEX+1
-        inc     mc_ptr
-        bne     :+
-        inc     mc_ptr+1
-:       ldy     #0
-        jsr     idx_rd          ; (string.s)
-        cmp     #' '
-        beq     mc_fetch
-        cmp     #96             ; (Z=0)
-        bcc     mc_rts
-        sbc     #32
-mc_rts: rts
-mc_fetchz:
-        jsr     mc_fetch
-        bne     mc_rts
-mc_fc:  jmp     IQERR
-mc_back:
-        inc     mc_len
-        lda     mc_ptr
-        bne     :+
-        dec     mc_ptr+1
-:       dec     mc_ptr
-        rts
+; The characters: mr_fetch, mr_fetchz, mr_back (mread.inc, the sound
+; code's too).
+.include "mread.inc"
 
 ; mc_vscn — a number into mc_val (VALSCN): "=", signs, digits up to the
-; first other character, which goes back unless it is a ";". mc_vsc3 —
-; the same from its first character in A.
+; first other character, which goes back unless it is a ";"; past 65535
+; is Illegal function call, as PLAY's past 255. mc_vsc3 — the same from
+; its first character in A. X changed.
 mc_vscn:
-        jsr     mc_fetchz
+        jsr     mr_fetchz
 mc_vsc3:
         cmp     #'='
         beq     mc_var
@@ -3101,43 +3072,29 @@ mc_vsc3:
         sta     mc_val+1
         sty     mc_val
         rts
-@num:   stz     mc_val
-        stz     mc_val+1
+@num:   stz     LINNUM          ; (free while DRAW runs)
+        stz     LINNUM+1
 @dig:   cmp     #';'
-        beq     mc_rts
-        cmp     #'9'+1
-        bcs     mc_back
-        cmp     #'0'
-        bcc     mc_back         ; (a "," too)
-        and     #$0F
-        pha
-        lda     mc_val+1        ; times 10, in INDEX: 4 times, plus
-        sta     INDEX+1         ; once, twice
-        lda     mc_val
-        asl     a
-        rol     INDEX+1
-        asl     a
-        rol     INDEX+1
-        clc
-        adc     mc_val
-        sta     INDEX
-        lda     INDEX+1
-        adc     mc_val+1
-        asl     INDEX
-        rol     a
-        sta     mc_val+1
-        pla                     ; and the digit
-        clc
-        adc     INDEX
-        sta     mc_val
-        bcc     :+
-        inc     mc_val+1
-:       jsr     mc_fetch
+        beq     @st
+        sec
+        sbc     #'0'
+        cmp     #10
+        bcs     @bk             ; (a "," too)
+        ldx     #LINNUM         ; times 10, plus the digit; C=1: past
+        jsr     o4_x10          ; 65535 (misc1.s)
+        bcs     mr_fc
+        jsr     mr_fetch
         bne     @dig
+        bra     @st
+@bk:    jsr     mr_back
+@st:    lda     LINNUM
+        sta     mc_val
+        lda     LINNUM+1
+        sta     mc_val+1
         rts
 
 ; mc_var — =name;: its value, an integer as the dialect rounds it.
-mc_var: jsr     mc_name
+mc_var: jsr     mr_name
         jsr     CHKNUM
         jsr     AYINT
         lda     FAC_LAST
@@ -3146,85 +3103,8 @@ mc_var: jsr     mc_name
         sta     mc_val+1
         rts
 
-; mc_name — name; in the string: a letter, then anything to the ";",
-; put in INBUF (idle while a statement runs) and read there as an expression (FRMEVL):
-; its value in FAC, TXTPTR as it was. Dialect 5 puts each name in as its
-; cruncher does (program.s: NAMPFX, its bucket, its letters), so an
-; array's subscripts may be names too. Untokenized, the text can only be
-; a name, with subscripts (names, numbers, parentheses), as GW-BASIC's
-; SCNVAR (MACLNG.ASM) reads one: a byte of 128 up, which FRMEVL would
-; take for a word (an operator, a function: a string built), is Illegal
-; function call. An array it makes
-; (auto-DIM: array.s, region.s rg_room) may merge the string pages,
-; which moves the texts DRAW is reading (mc_ptr, and those its X
-; commands came from): then it is Out of memory (a merge that gives
-; pages up raises sp_lo; one that gives none is Out of memory already).
-mc_name:
-        jsr     mc_fetchz
-        jsr     ISLETC
-        bcc     @fc
-        ldx     #0
-.if ::DIALECT = 5
-        stz     mc_got          ; bit 7: in a name
-.endif
-@cp:    tay                     ; a word's byte: none
-        bmi     @fc
-        cmp     #';'
-        beq     @end
-.if ::DIALECT = 5
-        jsr     is_namech       ; (var.s)
-        bcs     :+
-        stz     mc_got
-        bra     @put
-:       bit     mc_got
-        bmi     @in
-        jsr     ISLETC
-        bcc     @put            ; a digit outside a name
-        dec     mc_got
-        pha
-        lda     #NAMPFX
-        sta     INBUF,x
-        inx
-        stx     mc_val          ; (its bucket's place)
-        stz     INBUF,x
-        inx
-        pla
-@in:    sta     INBUF,x
-        inx
-        ldy     mc_val          ; the bucket: the letters' sum's low 5
-        clc                     ; bits
-        adc     INBUF,y
-        and     #$1F
-        sta     INBUF,y
-        bra     @nx
-.endif
-@put:   sta     INBUF,x
-        inx
-@nx:    cpx     #80
-        bcs     @fc
-        phx
-        jsr     mc_fetchz
-        plx
-        bra     @cp
-@end:   stz     INBUF,x
-        lda     TXTPTR
-        pha
-        lda     TXTPG
-        pha
-        ldx     #0
-        jsr     inbuf_set       ; (program.s)
-        lda     sp_lo           ; (gc.s)
-        pha
-        jsr     FRMEVL
-        pla
-        cmp     sp_lo
-        jne     MEMERR
-        jsr     CHRGOT
-        jne     SYNERR
-        ply
-        pla
-        jmp     txt_set         ; (text.s)
-@fc:    jmp     mc_fc
+; mr_name — name; (mname.inc, the sound code's too).
+.include "mname.inc"
 
 ; The commands' letters (bit 7: it takes a number), for mc_go; each
 ; direction's x and y (bits 0-1, 2-3: 0 none, 1 plus, 2 minus); the
@@ -3248,7 +3128,7 @@ ddisp:  cpx     #8
         jmp     (dcmd - 16,x)
 
 ; dM — M[+|-]x,y.
-dM:     jsr     mc_fetchz
+dM:     jsr     mr_fetchz
         ldx     #0
         cmp     #'+'
         beq     :+
@@ -3256,12 +3136,12 @@ dM:     jsr     mc_fetchz
         beq     :+
         dex
 :       stx     dmr             ; $FF: to x, y
-        jsr     mc_back
+        jsr     mr_back
         ldx     #0
         jsr     @v
-        jsr     mc_fetchz
+        jsr     mr_fetchz
         cmp     #','
-        bne     dfc
+        bne     mr_nfc
         ldx     #4
         jsr     @v
         bit     dmr
@@ -3279,7 +3159,6 @@ dM:     jsr     mc_fetchz
 @st:    plx
         stx     fo
         jmp     stfac
-dfc:    jmp     IQERR
 
 ; drel — the pen moved by dd, turned; d_to — then to gv_tl, rounded, the
 ; line drawn unless B (from the new point to the old, as GW-BASIC draws
@@ -3415,7 +3294,7 @@ mcfac:  jsr     fp_sng
 dP:     jsr     mc_vscn
         jsr     dlow
         phx
-        jsr     mc_fetchz
+        jsr     mr_fetchz
         cmp     #','
         bne     dfc2
         jsr     mc_vscn
@@ -3465,7 +3344,7 @@ dA:     jsr     dgot1           ; 0 to 3: TA 0, 90, 180 or 270
         sta     mc_val+1
         bra     dangs
 @deg:   .byte   0, 90, 180, <270
-dT:     jsr     mc_fetchz       ; TA n, -360 to 360
+dT:     jsr     mr_fetchz       ; TA n, -360 to 360
         cmp     #'A'
         bne     dfc2
         jsr     mc_vscn
@@ -4082,3 +3961,7 @@ mc_ptr              := gs_end + GB::mc_ptr
 mc_len              := gs_end + GB::mc_len
 mc_val              := gs_end + GB::mc_val
 mc_got              := gs_end + GB::mc_got
+mr_ptr              := mc_ptr                ; (mread.inc)
+mr_len              := mc_len
+mr_ng               := mc_got
+mr_nb               := mc_val

@@ -262,7 +262,7 @@ sn_instr:
         bra     sn_put
 @set:   jsr     CHKCOM
         jsr     FRMSTK          ; (string.s) A: its length, INDEX: its text
-        jsr     sn_sset         ; read by sn_fetch, as PLAY's strings
+        jsr     sn_sset         ; read by mr_fetch, as PLAY's strings
         lda     sn_bd           ; "OPL"'s one byte
         sta     sn_buf
         ldy     #0              ; its table
@@ -277,7 +277,7 @@ sn_instr:
         beq     :+
         lda     #$FF
 :       sta     sn_opb
-        jsr     sn_fetch
+        jsr     mr_fetch
 :       beq     @done           ; A: the next character, Z: the end
         jsr     sn_one
         bra     :-
@@ -361,31 +361,19 @@ sn_rmck:
 sn_fc:  jmp     IQERR
 ; sn_dnum — a number's digits, the first's value in A (sn_dig): its
 ; value, up to 255, in sn_v; then A the character after them, Z=1 (A =
-; 0) at the end. Over 255 is Illegal function call.
+; 0) at the end. Over 255 is Illegal function call. X changed.
 sn_dnum:
-        stz     sn_v
-@dig:   pha
-        lda     sn_v            ; times 10, plus the digit, up to 255
-        cmp     #26
-        bcs     sn_fc
-        asl     a
-        asl     a
-        adc     sn_v
-        asl     a
+        stz     LINNUM          ; (free while the sound code reads)
+        stz     LINNUM+1
+@dig:   ldx     #LINNUM         ; times 10, plus the digit (misc1.s),
+        jsr     o4_x10          ; up to 255
+        lda     LINNUM+1
+        bne     sn_fc
+        lda     LINNUM
         sta     sn_v
-        pla
-        adc     sn_v
-        bcs     sn_fc
-        sta     sn_v
-        jsr     sn_fetch
+        jsr     mr_fetch
         jsr     sn_dig
         bcc     @dig
-        rts
-
-; sn_fetchz — sn_fetch, Illegal function call at the end.
-sn_fetchz:
-        jsr     sn_fetch
-        beq     sn_fc
         rts
 
 
@@ -404,7 +392,7 @@ sn_one: stz     sn_h            ; the name, 5 bits a letter (sn_tab)
         bne     :-
         ora     sn_h
         sta     sn_h
-        jsr     sn_fetch
+        jsr     mr_fetch
         bne     @let
 @num:   jsr     sn_dig          ; its number: one digit at least
         bcs     sn_fc
@@ -476,13 +464,9 @@ sn_one: stz     sn_h            ; the name, 5 bits a letter (sn_tab)
 @next:  lda     sn_c
         rts
 
-; sn_sset — the string to read: A bytes at INDEX (a 64 KB address).
-; sn_fetch — A = its next character, spaces passed over; Z=1 (A = 0)
-; at its end. As DRAW's (gset.s
-; mc_fetch): INSTRUMENT's settings and PLAY's strings. sn_fetchz — the
-; same, Illegal function call at the end. sn_back — the character read
-; (A) goes back; none when A = 0, the end. Y and INDEX changed; C kept
-; by sn_back.
+; sn_sset — the string to read: A bytes at INDEX (a 64 KB address),
+; for mr_fetch (mread.inc, DRAW's too): INSTRUMENT's settings and
+; PLAY's and SFX's strings.
 sn_sset:
         sta     pt_len
         lda     INDEX
@@ -490,40 +474,18 @@ sn_sset:
         lda     INDEX+1
         sta     pt_ptr+1
         rts
-sn_fetch:
-        lda     pt_len
-        beq     @rts
-        dec     pt_len
-        lda     pt_ptr
-        sta     INDEX
-        lda     pt_ptr+1
-        sta     INDEX+1
-        inc     pt_ptr
-        bne     :+
-        inc     pt_ptr+1
-:       ldy     #0
-        jsr     idx_rd          ; (string.s)
-        cmp     #' '
-        beq     sn_fetch
-        cmp     #96             ; (Z=0)
-        bcc     @rts
-        sbc     #32
-@rts:   rts
+; sn_back — the character read (A) goes back, none when A = 0, the
+; end; then mr_back (mread.inc). Y changed, C kept.
 sn_back:
         tay
-        beq     @rts
-        inc     pt_len
-        lda     pt_ptr
-        bne     :+
-        dec     pt_ptr+1
-:       dec     pt_ptr
-@rts:   rts
+        beq     mr_rts
+.include "mread.inc"
 
-; sn_num — a number, if one comes next: digits, or =name; (sn_name, a
+; sn_num — a number, if one comes next: digits, or =name; (mr_name, a
 ; numeric variable's value as an integer): C=0, A its value, 0 to 255
 ; (more, or negative, is Illegal function call). None: C=1, and the
 ; character goes back. sn_nmax — one that must come, under X; Z from it.
-sn_num: jsr     sn_fetch
+sn_num: jsr     mr_fetch
         cmp     #'='
         beq     @var
         jsr     sn_dig
@@ -533,24 +495,22 @@ sn_num: jsr     sn_fetch
         lda     sn_v
         clc
         rts
-@var:   jsr     sn_name
+@var:   jsr     mr_name
         jsr     CHKNUM          ; (eval.s)
         jsr     AYINT           ; (array.s)
         lda     FAC_LAST-1
-        bne     sn_fc0
+        bne     mr_fc
         lda     FAC_LAST
         clc
         rts
 sn_nmax:
         stx     sn_m
         jsr     sn_num
-        bcs     sn_fc0
+        bcs     mr_fc
         cmp     sn_m
-        bcs     sn_fc0
+        bcs     mr_fc
         tay
         rts
-
-sn_fc0: jmp     IQERR
 
 
 ; sn_dig — C=0: A was a digit, and is its value now; C=1: it wasn't,
@@ -633,7 +593,7 @@ sn_play:
         jsr     pt_go
         jsr     sn_pad          ; behind the PLAY's start: a rest first
         bcc     @lp
-        jsr     sn_fetch
+        jsr     mr_fetch
         beq     @end
         jsr     sn_cmd
         bra     @lp
@@ -658,7 +618,7 @@ sn_play:
         rts
 
 ; ps_get — string X's text (its descriptor ps_dl, ps_dh) to be read by
-; sn_fetch: pt_ptr, pt_len. X kept.
+; mr_fetch: pt_ptr, pt_len. X kept.
 ps_get: phx
         lda     ps_dl,x
         ldy     ps_dh,x
@@ -834,10 +794,10 @@ ps_strs:
 @tx:    dex                     ; place its start, or past its @D, no X
         bmi     @txd
         jsr     ps_get
-        jsr     sn_fetch
+        jsr     mr_fetch
         cmp     #'@'
         bne     @mel
-        jsr     sn_fetch
+        jsr     mr_fetch
         cmp     #'D'
         bne     @mel
         ldy     #9              ; the drum part: the last string, with RM
@@ -954,7 +914,7 @@ sn_sfx: lda     #8              ; the effects' MF, MB and drum settings
         sta     pt_len
         jsr     pt_def
         stz     sx_n
-@cm:    jsr     sn_fetch
+@cm:    jsr     mr_fetch
         beq     @e
         jsr     sn_cmd
         bra     @cm
@@ -1117,7 +1077,7 @@ sn_lt:  sbc     #'A' - 1        ; (C=0: A - 'A')
         bpl     :-
         sta     pt_nt
         stz     pt_acc
-        jsr     sn_fetch
+        jsr     mr_fetch
         plx
         cmp     #'-'
         beq     @fl
@@ -1196,7 +1156,7 @@ sn_tail:
         inc     pt_e+2
 :       dex
         bne     @dv
-@dot:   jsr     sn_fetch
+@dot:   jsr     mr_fetch
         cmp     #'.'
         bne     @ct
         lda     pt_e+4          ; half again
@@ -1600,7 +1560,7 @@ sn_V:   ldx     #16             ; V n: @V 8n + 7
         asl     a
         ora     #7
         bra     :+
-sn_at:  jsr     sn_fetch        ; @V n, 0 to 127; @n, the instrument
+sn_at:  jsr     mr_fetch        ; @V n, 0 to 127; @n, the instrument
         ldx     #128
         cmp     #'V'
         bne     @ins
@@ -1640,10 +1600,10 @@ dr_cmd: ldx     #4
         beq     @ac
         cmp     #'@'
         beq     dr_at
-        jsr     sn_back         ; (A is not 0)
+        jsr     mr_back         ; (A is not 0)
         jsr     sn_num
         bcc     @n
-        jsr     sn_fetch
+        jsr     mr_fetch
         ldx     #DR_NC - 1
 :       cmp     dr_ok,x
         jeq     sn_cmdt
@@ -1677,11 +1637,11 @@ dr_bit:         .byte   $10, $08, $04, $02, $01
 ; dr_pset — note A's A0 and B0 (with no key) into dr_pit at Y (0, 2, 4:
 ; channel 6, 7, 8, plus ps_fx), for the drum part's next entries. Each in
 ; ps_fx's set.
-dr_at:  jsr     sn_fetch
+dr_at:  jsr     mr_fetch
         cmp     #'A'
         beq     @a
         ldx     #2
-:       cmp     sn_drums,x      ; B, S, M (X kept by sn_fetch)
+:       cmp     sn_drums,x      ; B, S, M (X kept by mr_fetch)
         beq     @p
         dex
         bpl     :-
@@ -1695,7 +1655,7 @@ dr_at:  jsr     sn_fetch
         ldy     ps_fx
         sta     dr_a,y
         rts
-@p:     jsr     sn_fetch
+@p:     jsr     mr_fetch
         cmp     dr_p2,x         ; then D, H, C
         bne     @fc
         txa
@@ -1720,15 +1680,18 @@ dr_pset:
         rts
 dr_p2:          .byte   "DHC"
 
+; mr_name — name; (mname.inc, DRAW's too).
+.include "mname.inc"
+
 ; sn_M — MN, ML, MS (pt_art: $00, $40, $80); MF, MB (sn_mb, in an SFX
 ; fx_mb: 0, 1).
-sn_M:   jsr     sn_fetch
+sn_M:   jsr     mr_fetch
         ldx     #4
 :       cmp     sn_mtab,x
         beq     :+
         dex
         bpl     :-
-        bra     sn_fc4
+        bra     mr_nfc
 :       txa
         cpx     #3
         bcs     @fb
@@ -1747,11 +1710,11 @@ sn_M:   jsr     sn_fetch
 sn_mtab:        .byte   "NLSFB"
 
 ; sn_X — X name;: that string read now, then the rest of this one.
-sn_X:   jsr     sn_name
+sn_X:   jsr     mr_name
         jsr     FRESTK          ; (string.s) A: its length, INDEX: its text
         ldx     pt_xd
         cpx     #2
-        bcs     sn_om
+        bcs     mr_om
         pha
         lda     pt_ptr
         sta     pt_xpl,x
@@ -1762,87 +1725,6 @@ sn_X:   jsr     sn_name
         inc     pt_xd
         pla
         jmp     sn_sset
-sn_om:  jmp     MEMERR
-sn_fc4: jmp     IQERR
-
-; sn_name — name; in the string, as DRAW's (gset.s mc_name, which is in
-; a mode's code, so not here): a letter, then anything to the ";",
-; put in INBUF (idle while a statement runs) and
-; read there as an expression (FRMEVL): its value in FAC, TXTPTR as it
-; was. Dialect 5 puts each name in as its cruncher does (program.s:
-; NAMPFX, its bucket, its letters). Untokenized, the text can only be a
-; name, with subscripts (names, numbers, parentheses), as GW-BASIC's
-; SCNVAR (MACLNG.ASM) reads one: a byte of 128 up, which FRMEVL would
-; take for a word (an operator, a function: a string built), is Illegal
-; function call. Nothing it reads makes a string, but an array it makes
-; (auto-DIM: array.s, region.s rg_room) may merge the string pages, which
-; moves the texts PLAY is reading (pt_ptr, SV_PTRL, pt_xpl): then it is
-; Out of memory (a merge that gives pages up raises sp_lo).
-sn_name:
-        jsr     sn_fetchz
-        jsr     ISLETC          ; (var.s)
-        bcc     sn_fc4
-        ldx     #0
-.if DIALECT = 5
-        stz     sn_ng           ; bit 7: in a name
-.endif
-@cp:    tay                     ; a word's byte: none
-        bmi     sn_fc4
-        cmp     #';'
-        beq     @end
-.if DIALECT = 5
-        jsr     is_namech       ; (var.s)
-        bcs     :+
-        stz     sn_ng
-        bra     @put
-:       bit     sn_ng
-        bmi     @in
-        jsr     ISLETC
-        bcc     @put            ; a digit outside a name
-        dec     sn_ng
-        pha
-        lda     #NAMPFX
-        sta     INBUF,x
-        inx
-        stx     sn_nb           ; (its bucket's place)
-        stz     INBUF,x
-        inx
-        pla
-@in:    sta     INBUF,x
-        inx
-        ldy     sn_nb           ; the bucket: the letters' sum's low 5
-        clc                     ; bits
-        adc     INBUF,y
-        and     #$1F
-        sta     INBUF,y
-        bra     @nx
-.endif
-@put:   sta     INBUF,x
-        inx
-@nx:    cpx     #80
-        bcs     sn_fc4
-        phx
-        jsr     sn_fetchz
-        plx
-        bra     @cp
-@end:   stz     INBUF,x
-        lda     TXTPTR
-        pha
-        lda     TXTPG
-        pha
-        ldx     #0
-        jsr     inbuf_set       ; (program.s)
-        lda     sp_lo           ; (gc.s)
-        pha
-        jsr     FRMEVL
-        pla
-        cmp     sp_lo
-        bne     sn_om
-        jsr     CHRGOT
-        jne     SYNERR
-        ply
-        pla
-        jmp     txt_set         ; (text.s)
 
 ; ----------------------------------------------------------------------------
 ; SND_TICK — the engine: the tick's, each frame while the sound is read
@@ -2793,10 +2675,12 @@ pt_tie:         .res    1       ; $80: an & since the last entry
 pt_oct:         .res    1       ; O
 pt_l:           .res    1       ; L
 pt_atv:         .res    1       ; @V (V n is 8n + 7)
-; Its place: the string read (sn_fetch), and the strings its X commands
+; Its place: the string read (mr_fetch), and the strings its X commands
 ; came from (pt_xd deep).
 pt_ptr:         .res    2
 pt_len:         .res    1
+mr_ptr          = pt_ptr        ; (mread.inc)
+mr_len          = pt_len
 pt_xd:          .res    1
 pt_xpl:         .res    2
 pt_xph:         .res    2
@@ -2895,7 +2779,7 @@ sx_p:           .res    1
 sx_n:           .res    1
 sx_sl:          .res    1
 .if DIALECT = 5
-sn_ng:          .res    1       ; sn_name's
-sn_nb:          .res    1
+mr_ng:          .res    1       ; mr_name's (mname.inc)
+mr_nb:          .res    1
 .endif
 .popseg
