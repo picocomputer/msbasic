@@ -27,32 +27,45 @@
 1410 REM SCREEN 1,0:COLOR 8,0 - CGA palette 0 on a dark gray background
 1420 PALETTE 0,21162:PALETTE 1,1376:PALETTE 2,53:PALETTE 3,693:COLOR 3,0
 1440 LR=50:SR=44
-1450 LOCATE 1,1,1:INPUT "title of chart";T$
-1460 INPUT "how many items in chart";N
+1445 REM INPUT is the line reader at 2000, which Escape leaves
+1450 LOCATE 1,1,1:P$="title of chart":GOSUB 2000:T$=L$
+1460 P$="how many items in chart":GOSUB 2000:N=INT(VAL(L$)):IF N<1 OR N>100 THEN 1460
 1470 S=0
 1480 FOR I=1 TO N
-1490 INPUT "numeric value ,name";R(I),A$(I)
+1490 P$="numeric value ,name":GOSUB 2000:J=INSTR(L$,","):R(I)=VAL(L$):A$(I)="":IF J THEN A$(I)=MID$(L$,J+1)
 1500 S=S+R(I)
 1510 NEXT
+1515 IF S=0 THEN 1460
 1520 FOR I=1 TO N:R(I)=R(I)/S:NEXT
 1530 A2=0
 1540 CLS:LOCATE ,,0
-1550 LOCATE 2,20-LEN(T$)/2:PRINT T$
+1550 LOCATE 2,20-LEN(T$)\2:PRINT T$
 1560 LINE (8*(19.5-LEN(T$)/2)-8,7)-(8*(19.5+LEN(T$)/2)  ,16),3,B
 1570 FOR C=1 TO N
 1580 A1=A2:A2=A2+R(C)*2*3.1415926#
 1590 AA=(A1+A2)/2
-1600 CX=160+COS(AA)*(LR-SR)
-1610 CY=100-SIN(AA)*(LR-SR)
+1595 REM INT(X+.5) rounds as dialect 5 does, so dialect 4 draws the same
+1600 CX=INT(160+COS(AA)*(LR-SR)+.5)
+1610 CY=INT(100-SIN(AA)*(LR-SR)+.5)
 1620 CIRCLE (CX,CY),SR,1,-A1-.001,-A2,5/6
-1630 PAINT (CX+COS(AA)*.8*SR,CY-SIN(AA)*.8*SR),C MOD 4,1
-1640 LX=CX+COS(AA)*(16+SR)-4*LEN(A$(C)):LY=CY-SIN(AA)*(SR+16)
+1630 PAINT (INT(CX+COS(AA)*.8*SR+.5),INT(CY-SIN(AA)*.8*SR+.5)),C MOD 4,1
+1640 LX=INT(CX+COS(AA)*(16+SR)-4*LEN(A$(C))+.5):LY=INT(CY-SIN(AA)*(SR+16)+.5)
 1650 LOCATE 1+(LY\8),1+(LX\8):PRINT A$(C);
 1660 LINE ((LX\8)*8,8*((LY\8)+1))-((LX\8)*8+8*LEN(A$(C)),8*((LY\8)+1)),1
 1670 NEXT C
 1680 LOCATE 23,1
 1700 PRINT"Another Chart? (Y or N)";
 1710 A$=INKEY$:IF A$="" THEN 1710
+1720 IF A$=CHR$(27) THEN 1298
 1730 IF A$="N" OR A$="n" THEN 1298
 1740 IF A$="Y" OR A$="y" THEN 1400
 1750 GOTO 1680
+2000 REM Reads a line into L$ after the prompt P$, as INPUT does, but
+2010 REM Escape leaves, and letters keep their case in both dialects
+2020 PRINT P$;"? ";:L$=""
+2030 K$=INKEY$:IF K$="" THEN 2030
+2040 IF K$=CHR$(27) THEN 1298
+2050 IF K$=CHR$(13) THEN PRINT:RETURN
+2060 IF (K$=CHR$(8) OR K$=CHR$(127)) AND LEN(L$)>0 THEN L$=LEFT$(L$,LEN(L$)-1):PRINT CHR$(8);" ";CHR$(8);
+2070 IF LEN(K$)=1 AND K$>=" " AND K$<CHR$(127) THEN L$=L$+K$:PRINT K$;
+2080 GOTO 2030
