@@ -24,7 +24,7 @@
 1140 IF CMD$ = " " THEN GOTO 1300
 1150 GOTO 1110
 1298 PLAY 0
-1299 SCREEN:COLOR:CLS:CHAIN "SAMPLES.BAS",1000
+1299 SCREEN:COLOR:CLS:CHAIN "ROM:SAMPLES.BAS",1000
 1300 REM SOUND f,d becomes background PLAY on instrument 80, the square
 1301 REM lead. SOUND waited for the sound before it, so each waits for
 1302 REM PLAY(0) to reach 0. SOUND 20000,1, a silent tick that paced the

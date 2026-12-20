@@ -21,7 +21,7 @@
 1140 IF CMD$ = " " THEN GOTO 1320
 1150 GOTO 1110
 1313 SCREEN:COLOR:CLS:LOCATE ,,1
-1314 CHAIN "SAMPLES.BAS",1000
+1314 CHAIN "ROM:SAMPLES.BAS",1000
 1320 REM SCREEN 1,0:COLOR 8,0 - CGA palette 0 on a dark gray background.
 1330 REM 320x240 has square pixels on a 4:3 screen, so aspect 1 draws the
 1335 REM round circles that 5/6 drew on CGA, at the same size on the screen.

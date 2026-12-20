@@ -24,7 +24,7 @@
 1140 IF CMD$ = " " THEN GOTO 1300
 1150 GOTO 1110
 1298 PLAY 0:INSTRUMENT 80
-1299 SCREEN:COLOR:CLS:CHAIN "SAMPLES.BAS",1000
+1299 SCREEN:COLOR:CLS:CHAIN "ROM:SAMPLES.BAS",1000
 1300 REM The PC speaker's square wave is instrument 80, square lead, an
 1301 REM octave up: GW-BASIC's octaves 2 to 6 are O4 to O8 here, and O8
 1302 REM stops at F#, so O3 to O7 are played at twice the pitch.

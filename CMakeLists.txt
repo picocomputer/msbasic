@@ -48,8 +48,21 @@ endif()
 # for each dialect, as the assets dialect-<label>a to dialect-<label>l
 # (modes 1 to 12), which SCREEN reads.
 
+#
+# basic_rom(<target> [<program>...]) adds the BASIC programs to the ROM as
+# well, each a named asset by its file name, which RUN "ROM:<name>" loads.
+# The dialects are built once, for the first target; a later target uses
+# those images, so it is built after the first one.
 function(basic_rom target)
-    add_executable(${target})
+    if(TARGET dialect-5)
+        add_executable(${target} EXCLUDE_FROM_ALL)
+        add_dependencies(${target} ${basic_rom_first})
+        set(build_dialects OFF)
+    else()
+        add_executable(${target})
+        set(basic_rom_first ${target} PARENT_SCOPE)
+        set(build_dialects ON)
+    endif()
     target_link_options(${target} PRIVATE
         -C ${CMAKE_CURRENT_SOURCE_DIR}/src/boot.cfg
     )
@@ -62,6 +75,11 @@ function(basic_rom target)
     set(out ${CMAKE_CURRENT_BINARY_DIR})
     foreach(label 5 4)
         set(lib dialect-${label})
+        set(image ${out}/dialect-${label}.bin)
+        rp6502_asset(${target} dialect-${label} ${image})
+        if(NOT build_dialects)
+            continue()
+        endif()
         add_library(${lib} OBJECT src/msbasic.s)
         target_compile_options(${lib} PRIVATE
             "SHELL:--asm-define DIALECT=${label}"
@@ -70,7 +88,6 @@ function(basic_rom target)
             "SHELL:--asm-include-dir ${CMAKE_CURRENT_BINARY_DIR}"
         )
         add_dependencies(${lib} basic_version)
-        set(image ${out}/dialect-${label}.bin)
         set(modes)
         foreach(letter a b c d e f g h i j k l z y)
             list(APPEND modes ${image}.${letter})
@@ -92,7 +109,6 @@ function(basic_rom target)
             COMMAND_EXPAND_LISTS
             VERBATIM
         )
-        rp6502_asset(${target} dialect-${label} ${image})
     endforeach()
     # Each dialect's drawing code, a mode at a time (src/gfx.s SCREEN),
     # after the dialects, which the RIA finds first.
@@ -115,24 +131,36 @@ function(basic_rom target)
     foreach(label 5 4)
         rp6502_asset(${target} dialect-${label}y ${out}/dialect-${label}.bin.y)
     endforeach()
-    add_library(dialect-gm-obj OBJECT src/gm.s)
     set(gm ${out}/dialect-gm.bin)
-    add_custom_command(
-        OUTPUT ${gm}
-        COMMAND ${CMAKE_LINKER} -C ${CMAKE_CURRENT_SOURCE_DIR}/src/gm.cfg
-            -o ${gm} $<TARGET_OBJECTS:dialect-gm-obj>
-        DEPENDS dialect-gm-obj $<TARGET_OBJECTS:dialect-gm-obj> src/gm.cfg
-        COMMAND_EXPAND_LISTS
-        VERBATIM
-    )
+    if(build_dialects)
+        add_library(dialect-gm-obj OBJECT src/gm.s)
+        add_custom_command(
+            OUTPUT ${gm}
+            COMMAND ${CMAKE_LINKER} -C ${CMAKE_CURRENT_SOURCE_DIR}/src/gm.cfg
+                -o ${gm} $<TARGET_OBJECTS:dialect-gm-obj>
+            DEPENDS dialect-gm-obj $<TARGET_OBJECTS:dialect-gm-obj> src/gm.cfg
+            COMMAND_EXPAND_LISTS
+            VERBATIM
+        )
+    endif()
     rp6502_asset(${target} dialect-gm ${gm})
     rp6502_asset(${target} help src/help.txt)
+    foreach(program IN LISTS ARGN)
+        get_filename_component(name ${program} NAME)
+        rp6502_asset(${target} ${name} ${program})
+    endforeach()
     rp6502_byproduct(${target} RAM(0x0200) ${target}.0200)
     rp6502_byproduct(${target} RAM(0xFC80) ${target}.FC80)
     rp6502_executable(${target} RESET 0x0200)
 endfunction()
 
 basic_rom(basic)
+
+# samples.rp6502: BASIC with the programs in samples/ in the ROM, which
+# RUN "ROM:SAMPLES.BAS" starts. Not built by default:
+# cmake --build build/cc65/release --target samples
+file(GLOB basic_samples CONFIGURE_DEPENDS samples/*.BAS)
+basic_rom(samples ${basic_samples})
 
 # Tests: each tests/cases/**/name.bas (typed input) with name.out (what
 # BASIC prints) is one test, run by tests/basic.py, and so is each case
