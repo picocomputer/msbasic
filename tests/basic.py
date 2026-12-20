@@ -89,8 +89,8 @@ These directions stand between typed lines, or before the first:
   #! key <name>          press a key, named as the emulator's key command
                          names it, such as c+ctrl
   #! press <key>...      hold keys down in the keyboard's HID bitmap (the
-  #! release <key>...    RIA's key map, which INKEY(n) and ON KEY read),
-                         by name or 0xNN, as the emulator's
+  #! release <key>...    RIA's key map, which KEYBOARD(n) and ON KEYBOARD
+                         read), by name or 0xNN, as the emulator's
                          press and release commands; at once, with no
                          wait: put a #! wait before, for what the program
                          prints when it is ready

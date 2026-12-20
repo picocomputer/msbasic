@@ -313,8 +313,9 @@ dv_bit: .byte   IRQ_KEYBOARD, IRQ_GAMEPAD, IRQ_TABLET
 ; (ram.s), so both are pl_n,x with X the event. Nothing is counted
 ; here: the sound's tick compares the music left with n.
 ; ON KEYBOARD GOSUB line, ON GAMEPAD and ON TABLET: one trap for the
-; whole device, no n; ON KEYBOARD(n) is a Syntax error (no per-key
-; traps). On, off or stopped stays as it was.
+; whole device, no n (no per-key traps). On, off or stopped stays as it
+; was. With "(" after the device, it is the device's function, which
+; starts ON's expression (ON KEYBOARD(n)+1 GOTO ...).
 ; ----------------------------------------------------------------------------
 ; ON_VSYNC is entered with A the function token after ON: any other but
 ; VSYNC, PLAY, KEYBOARD, GAMEPAD and TABLET starts an expression
@@ -329,6 +330,15 @@ ON_VSYNC:
         jcs     ON_EXPR
         adc     #EV_VSYNC
         tax
+        cpx     #EV_KEYBOARD    ; a device with "(" after it is a
+        bcc     :+              ; function: ON's expression
+        ldy     #1
+@sp:    iny
+        jsr     txt_pk          ; (X, Y kept)
+        cmp     #' '
+        beq     @sp
+        cmp     #'('
+        jeq     ON_EXPR
 :       phx                     ; the event
         jsr     CHRGET          ; the function's token
         jsr     CHRGET          ; "(" or GOSUB (CHRGET keeps X)
