@@ -561,13 +561,13 @@ init_fd:
 .if DIALECT = 4
 QT_BANNER:
         .byte   "PICOCOMPUTER 6502 BASIC ", BASIC_VERSION_UPPER, CR, LF
-        .byte   "MICROSOFT BASIC 4 DIALECT", CR, LF, 0
+        .byte   "MICROSOFT BASIC DIALECT 4", CR, LF, 0
 QT_BYTES_FREE:
         .byte   " BYTES FREE", CR, LF, 0
 .else
 QT_BANNER:
         .byte   "Picocomputer 6502 BASIC ", BASIC_VERSION, CR, LF
-        .byte   "Microsoft BASIC 5 dialect", CR, LF, 0
+        .byte   "Microsoft BASIC dialect 5", CR, LF, 0
 QT_BYTES_FREE:
         .byte   " Bytes free", CR, LF, 0
 .endif
