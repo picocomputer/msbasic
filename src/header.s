@@ -64,6 +64,8 @@ prog_flush:
         jsr ev_typed              ; (events.s)
         beq flush_rts             ; a typed line
 tty_flush:
+        stz ink_esc               ; an ESC INKEY$ kept goes too
+tty_fl1:
         ldx #$7F                  ; up to 127 bytes a read
         lda tty_fd
         jsr o6_readx              ; flags: CMP #1 of the count
@@ -71,6 +73,10 @@ tty_flush:
                                   ; not yet defined here); STZ keeps
                                   ; the flags
         bcc flush_rts             ; C=0: nothing read, done
-        bpl tty_flush             ; N=0: 1-127 read; N=1 is -1 ($FF),
+        bpl tty_fl1               ; N=0: 1-127 read; N=1 is -1 ($FF),
 flush_rts:                        ; a failed read: stop, never hang
         rts
+; ink_esc — $1B: the next INKEY$ starts with ESC, the second of an
+; ESC ESC its last read (INKEY_FN, console.s); else 0
+ink_esc:
+        .byte 0

@@ -103,19 +103,32 @@ GETIN:
 ;   (the arrow keys, F1, ...) comes whole: after ESC, the bytes waiting
 ;   are read to the sequence's end, as col_adv follows one (print.s),
 ;   and ESC O takes one byte more (SS3: F1-F4); an ESC with nothing
-;   waiting after it is the Escape key. At most 24 bytes (FOUTBUF);
-;   the rest come next time. Printing's place in a sequence is kept.
+;   waiting after it is the Escape key. So is an ESC with another ESC
+;   right after it, as when Escape is pressed twice, or held, while the
+;   program is busy: the second is kept in ink_esc (header.s), and the next INKEY$
+;   starts with it. At most 24 bytes (FOUTBUF); the rest come next time.
+;   Printing's place in a sequence is kept.
 ; ------------------------------------------------------------
 INKEY_FN:
         lda col_esc
         pha
         stz col_esc
         ldy #0
+        lda ink_esc
+        stz ink_esc               ; (flags kept)
+        bne @got                  ; the ESC kept: col_esc is 0
 @next:  lda tty_fd
         jsr o6_read1              ; Z=1: one byte (Y kept)
         bne @end
         lda RIA_XSTACK
-        sta FOUTBUF,y
+        cmp #$1B                  ; ESC ESC: the first is the Escape key
+        bne @got
+        ldx col_esc
+        cpx #$81
+        bne @got
+        sta ink_esc
+        bra @end
+@got:   sta FOUTBUF,y
         iny
         ldx col_esc               ; ESC O: as after an intermediate,
         cpx #$81                  ; one byte more
