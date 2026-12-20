@@ -805,7 +805,8 @@ g_flip:         .res 1
 ; line, right column and bottom line, in this order. vp_on: 0 none;
 ; else the terminal has it, and BASIC counts in it (tty_width and
 ; tty_height are its size): 1, or $FF when the prompt gives it up
-; (g_prompt). vp_sus: not 0 while the window waits for CONT. vp_ix:
+; (g_prompt). vp_sus: not 0 while the window waits for CONT; never while
+; one is set (vp_set's callers clear it first, vp_drop clears vp_on). vp_ix:
 ; VIEW PRINT's next argument in sc_v. scr_w and scr_h: the whole text
 ; area's width and height, in this order (tty_size).
 vp_l:           .res 1

@@ -145,8 +145,8 @@ COLD_START:
 
         ; The terminal's width and height, into tty_width and
         ; tty_height (the screen mode sets them); 255, no limit, when it
-        ; has none (macros.s TTY_SIZE). Read here, and again after every
-        ; change of the screen (gfx.s tty_size).
+        ; has none. Read here, and again after every change of the
+        ; screen (gfx.s tty_size).
         ; PRINT, the column count, CSRLIN, FILES and the LIST pager use
         ; them.
         jsr tty_size

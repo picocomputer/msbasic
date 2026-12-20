@@ -115,12 +115,6 @@ scr_arg:
         rts
 @none:  sec
         rts
-; scr_comma — past the "," before the next argument, if there is one
-; (gfx.s SCREEN).
-scr_comma:
-        jsr     CHRGOT
-        beq     scr_rts
-        jmp     CHKCOM
 
 LOCATE:
         jsr     scr_arg         ; row

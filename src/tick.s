@@ -71,13 +71,11 @@ irq:
         beq     irq_out         ; none: no new frame
         stx     vs_last
         sta     irq_t
-        lda     ev_state+EV_VSYNC
-        lsr     a               ; C: VSYNC on (or stopped)
-        bcc     @dev
-        lda     vs_left
-        ora     vs_left+1
-        beq     @dev            ; idle: no ON VSYNC
-        lda     vs_left         ; (C=1)
+        lda     vs_left         ; counted whether VSYNC is on or not:
+        ora     vs_left+1       ; off, ev_latch forgets it, and VSYNC
+        beq     @dev            ; ON starts the count again (vs_start);
+        lda     vs_left         ; 0 is idle: no ON VSYNC
+        sec
         sbc     irq_t
         sta     vs_left
         lda     vs_left+1
@@ -374,7 +372,8 @@ INKEYN_FN:
 ; kb_map — the RIA's key map at XRAM X (low) and A (high), or none with
 ; $FFFF (xreg $0:0:00, ria.rst; api.rst XREG: the device, the channel
 ; and the register, then the value, high byte first). A refusal is
-; ignored.
+; ignored. xr_ch0 — the same past the device, which is pushed already:
+; register 0 of channel 0 = A (high), X (low) (gfx.s g_con0's).
 ; g_shut — before a dialect switch (dialect.s): no tick, and no key map,
 ; so the next dialect finds the RIA as a program starts with it.
 ; ----------------------------------------------------------------------------
@@ -385,7 +384,7 @@ g_shut:
         tax
 kb_map:
         stz     RIA_XSTACK      ; the RIA
-        stz     RIA_XSTACK      ; channel 0
+xr_ch0: stz     RIA_XSTACK      ; channel 0
         stz     RIA_XSTACK      ; KEYBOARD
         sta     RIA_XSTACK
         stx     RIA_XSTACK

@@ -10,25 +10,6 @@
     .byte    .strat(str,.strlen(str)-1) | $80
 .endmacro
 
-; TTY_SIZE — the terminal's width and height (the RIA's line editor's:
-; RIA_ATTR_RLN_WIDTH and HEIGHT) into tty_width and tty_height; 255, no
-; limit, for one under 2. Inline in tty_size (gfx.s), which INIT's
-; start-up calls too (init.s). A, X and Y changed.
-.macro TTY_SIZE
-        .assert RIA_ATTR_RLN_HEIGHT = RIA_ATTR_RLN_WIDTH | 1, error, "TTY_SIZE: the height's attribute follows the width's"
-        ldy #1
-:       tya
-        ora #RIA_ATTR_RLN_WIDTH
-        jsr ria_attr_get          ; (Y kept)
-        cmp #2
-        bcs :+
-        lda #255
-:       sta tty_width,y
-        sta scr_w,y               ; (the whole text area's: gfx.s)
-        dey
-        bpl :--
-.endmacro
-
 ; PAGER_ARM — the --More-- pager armed, at LIST's and FILES's start
 ; (pager.s), inline: each is an overlay (overlay.s), and each group holds
 ; its own copy. It checks the gates; when they pass it takes the height

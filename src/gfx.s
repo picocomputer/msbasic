@@ -20,6 +20,7 @@
 
 .segment "HEADER"
 
+.assert RIA_ATTR_RLN_HEIGHT = RIA_ATTR_RLN_WIDTH | 1, error, "tty_size: the height's attribute follows the width's"
 .assert GS_BASE = FRAMES, error, "the drawing code runs in the page cache's first frame"
 
 ; ----------------------------------------------------------------------------
@@ -196,16 +197,14 @@ g_off:  lda     g_mode
         stz     g_hide
         lda     #FR_FIRST
         sta     pg_lo
-g_con0: lda     #0              ; xreg $1:0:00 (vga.rst, Canvas Types): 0
-        jsr     xr_head         ; (A kept)
+g_con0: ldx     #1              ; xreg $1:0:00 (vga.rst, Canvas Types): 0
+        stx     RIA_XSTACK      ; the VGA, then channel 0, register 0
+        lda     #0              ; and 0, as kb_map's (tick.s)
         tax
-        jsr     xw
-        lda     #RIA_OP_XREG
-        jsr     o6_call
+        jsr     xr_ch0
 tty_size:
-        lda     vp_on
-        beq     vp_sz
-        stz     vp_sus
+        lda     vp_on           ; (with a window set, none waits: vp_sus
+        beq     vp_sz           ; is 0)
 vp_rst: lda     #t_vpr          ; ESC 7, ESC [?69l, ESC [r, ESC 8
         jsr     msg_out
         lda     vp_l            ; POSX + vp_l - 1
@@ -219,7 +218,17 @@ vp_rst: lda     #t_vpr          ; ESC 7, ESC [?69l, ESC [r, ESC 8
         adc     tty_row
         sta     tty_row
         stz     vp_on
-vp_sz:  TTY_SIZE
+vp_sz:  ldy     #1              ; the line editor's width and height
+:       tya                     ; (RIA_ATTR_RLN_WIDTH and HEIGHT); 255,
+        ora     #RIA_ATTR_RLN_WIDTH ; no limit, for one under 2
+        jsr     ria_attr_get    ; (Y kept)
+        cmp     #2
+        bcs     :+
+        lda     #255
+:       sta     tty_width,y
+        sta     scr_w,y
+        dey
+        bpl     :--
         lda     tty_height
         cmp     tty_row
         beq     :+
@@ -227,19 +236,6 @@ vp_sz:  TTY_SIZE
 :       dec     a
         sta     tty_row
 g_rts:  rts
-
-; xr_head — an xreg call's start (api.rst, XREG): device 1, the VGA;
-; channel 0; register A. xw — a value for it: A high, X low. A and X
-; kept (but xr_head's X).
-xr_head:
-        ldx     #1
-        stx     RIA_XSTACK
-        stz     RIA_XSTACK
-        sta     RIA_XSTACK
-        rts
-xw:     sta     RIA_XSTACK
-        stx     RIA_XSTACK
-        rts
 
 ; g_col — COLOR's (screen.s) in a graphics mode: colour X, A 0 the
 ; drawing colour, 1 the background, $FF both back to the defaults.
@@ -380,9 +376,9 @@ vp_stmt:
 SCREEN:
         jeq     g_off           ; alone: the console
         ldy     #0
-@arg:   phy
+        phy
         jsr     scr_arg         ; (screen.s) X, or C=1 left out
-        ply
+@arg:   ply
         lda     #$FF
         bcs     :+
         txa                     ; (a 255 given is no less wrong as 254:
@@ -390,12 +386,11 @@ SCREEN:
         bne     :+
         dec     a
 :       sta     sc_v,y
-        cpy     #3
+        iny
+        cpy     #4
         beq     @got
         phy
-        jsr     scr_comma
-        ply
-        iny
+        jsr     scr_carg        ; the next, past its ","
         bra     @arg
 @got:   cmp     #$FF            ; the vpage left out: the apage, when
         bne     :+              ; that is given
