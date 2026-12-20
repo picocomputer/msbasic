@@ -50,7 +50,8 @@ endif()
 
 #
 # basic_rom(<target> [<program>...]) adds the BASIC programs to the ROM as
-# well, each a named asset by its file name, which RUN "ROM:<name>" loads.
+# well, each a named asset by its file name, which RUN "ROM:<name>" loads,
+# with ROM: put in front of the .BAS names it quotes (tools/romify.py).
 # The dialects are built once, for the first target; a later target uses
 # those images, so it is built after the first one.
 function(basic_rom target)
@@ -145,9 +146,21 @@ function(basic_rom target)
     endif()
     rp6502_asset(${target} dialect-gm ${gm})
     rp6502_asset(${target} help src/help.txt)
+    # Each program goes in with ROM: put in front of the .BAS names it
+    # quotes (tools/romify.py), so its CHAIN and RUN find the others there.
     foreach(program IN LISTS ARGN)
         get_filename_component(name ${program} NAME)
-        rp6502_asset(${target} ${name} ${program})
+        set(rom_program ${out}/${target}-rom/${name})
+        add_custom_command(
+            OUTPUT ${rom_program}
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${out}/${target}-rom
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tools/romify.py
+                ${program} ${rom_program}
+            DEPENDS ${program} tools/romify.py
+            VERBATIM
+        )
+        rp6502_asset(${target} ${name} ${rom_program})
     endforeach()
     rp6502_byproduct(${target} RAM(0x0200) ${target}.0200)
     rp6502_byproduct(${target} RAM(0xFC80) ${target}.FC80)
