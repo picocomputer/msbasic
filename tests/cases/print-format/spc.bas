@@ -1,0 +1,7 @@
+PRINT "A";SPC(3);"B"
+PRINT "A";SPC(0);"B"
+PRINT SPC(1)"X"
+PRINT "A"SPC(2)"B"SPC(2)"C"
+PRINT "A";SPC(2.7);"B"
+PRINT "ABCDEF";SPC(2);"B"
+N=5:PRINT "[";SPC(N);"]"

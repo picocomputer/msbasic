@@ -1,0 +1,23 @@
+REM PRINT USING with doubles: 16 digits, D in the E form, as GW-BASIC
+PRINT USING "##";1D16
+PRINT USING "###########.##";123456789012.345#
+PRINT USING "#";.5#;.49999999999#
+PRINT USING "##.##^^^^";1D16;9.9999999999999999D-5
+PRINT USING "#.###############";1#/3
+PRINT USING "##################";1D16+1;99999999999999999#
+PRINT USING "#.####################^^^^";1#/3
+PRINT USING "+#.#^^^^";9.96D10;1.5D-30
+PRINT USING "$$#####,.##";1234567.891#
+PRINT USING "###.##";-1#/3
+PRINT USING "**#####.###";2#/3
+PRINT USING "#####.##-";-12345.678#
+PRINT USING "##.##";99.999#
+PRINT USING "#.##^^^^";0#
+PRINT USING "################.#";1234567890123456.7#
+PRINT USING "###,###,###,###.##";123456789012.345#
+PRINT USING "########################";1D23
+PRINT USING "#.######################";1#/7
+PRINT USING "###.###";12.5#;.0005#;.00049999999999#
+PRINT USING "#####";99999.5#
+PRINT USING "##.##^^^^";9.995D10;9.9949999999D10
+PRINT USING "##.##";12.345#;12.346#

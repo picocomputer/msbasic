@@ -1,0 +1,31 @@
+10 REM INKEY$: "" WITH NO KEY, NEVER WAITING; A KEY THAT SENDS AN ESCAPE
+20 REM SEQUENCE COMES WHOLE, ALSO WITH KEYS QUEUED BEHIND IT; ESC O TAKES
+30 REM ONE BYTE MORE (F1); AN ESC WITH NOTHING AFTER IT IS THE ESCAPE KEY
+40 PRINT "FIRST";LEN(INKEY$)
+50 PRINT "BUSY":T=TIMER(.01)
+60 IF TIMER(.01)-T<30 THEN 60
+70 K$=INKEY$:IF K$="" THEN PRINT "NONE":GOTO 100
+80 PRINT "LEN";LEN(K$);"CODE";ASC(K$);MID$(K$,2)
+90 GOTO 70
+100 PRINT "READY"
+110 K$=INKEY$:IF K$="" THEN 110
+120 PRINT "LEN";LEN(K$);"CODE";ASC(K$)
+RUN
+#! wait BUSY
+#! ahead
+#! key left
+#! ahead
+#! key left
+#! ahead
+#! key x
+#! ahead
+#! key f1
+#! ahead
+#! key up+shift
+#! ahead
+#! key q
+#! ahead
+#! key delete
+#! wait READY
+#! ahead
+#! key escape

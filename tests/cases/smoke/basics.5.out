@@ -1,0 +1,9 @@
+ 2 HI
+ .3333333 
+Ok
+ 1.414214      1E+10         .001 
+Ok
+Missing operand
+Ok
+10 PRINT 1+1;"HI":PRINT 1/3
+Ok

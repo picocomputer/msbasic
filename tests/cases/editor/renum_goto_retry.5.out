@@ -1,0 +1,21 @@
+S 1 
+S 2 
+Break in 4
+Ok
+Ok
+S 3 
+END 4 
+Ok
+10000 PRINT "S";I:IF I=2 THEN STOP
+20000 RETURN
+30000 FOR I=1 TO 3:GOSUB 10000:NEXT I:PRINT "END";I:END
+Ok
+Ok
+S 1 
+S 2 
+Break in 4
+Ok
+Ok
+S 3 
+END 4 
+Ok

@@ -1,0 +1,12 @@
+AND 16  14  8  0 
+Ok
+OR 6  10 -1  257 
+Ok
+NOT-1  0 -2 -32768  32767 
+Ok
+HIGH 0 -1  0 
+Ok
+MASK 52  4096  4 
+Ok
+FRAC 8  254  16 
+Ok

@@ -1,0 +1,20 @@
+[2J[HCONSOLE 2 
+C3 5  5 
+[7G[5d[2J[HCLS 1  0  160  100  0  0 
+[7G[5d[2J[HCLS 0 1  0  160  100  0 
+[7G[5dCLS 1 5  6  160  100  0 
+[7G[5d[2J[HCLS 2 1  0  319  199  3 
+[7G[5d[2J[HVIEW 0  1  0  50  30  0  0 
+[7G[5dVIEW 1  5  6  50  30  3  0 
+[7G[5d[2J[HVIEW 2  1  0  50  30  3  3 
+[7G[5dVIEW 3  5  6  50  30  3  0 
+V SCREEN 160  100 -1  0 
+[2J[HWINDOW 160  100  5.015674  4.974874 
+[2J[HCOLOR 1  1  1 
+[2J[HDRAW 1  1  2 
+PAST LAST 5  5 
+ALONE 3  0 
+BG 3  2  1 
+C256 5  5 NEW MODE 3  0 
+CONSOLE 5 
+OK

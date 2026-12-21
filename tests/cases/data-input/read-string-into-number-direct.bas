@@ -1,0 +1,2 @@
+100 DATA XYZ
+READ N

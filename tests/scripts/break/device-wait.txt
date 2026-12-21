@@ -1,0 +1,17 @@
+wait "Ok\r\n"
+type "10 ON ERROR GOTO 100\r20 OPEN \"TTY:\" FOR INPUT AS 1\r30 LINE INPUT #1,A$:PRINT \"GOT \";A$\r40 END\r100 PRINT \"TRAPPED\";ERR:RESUME NEXT\rRUN\r"
+run 10
+key c+ctrl
+wait "Break in 30\r\n"
+expect-not "TRAPPED"
+expect "Ok\r\n"
+type "PRINT EOF(1)\r"
+wait "-1 \r\n"
+# The line editor was reading no line, so the Break poked it nothing: a
+# poke would start a line and end it with ^C shown, and the next read of
+# con: would get that empty line.
+expect-not console "^C"
+type "CONT\r"
+run 10
+type "hi\r"
+wait "GOT hi\r\n"

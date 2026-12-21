@@ -1,0 +1,12 @@
+10 INPUT B,C,D
+20 PRINT "B C D";B;C;D
+30 INPUT E,F
+40 PRINT "E F";E;F
+50 INPUT G
+60 PRINT "G";G
+RUN
+#! reply 4
+1,2,
+,5
+,
+7

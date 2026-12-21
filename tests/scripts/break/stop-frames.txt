@@ -1,0 +1,22 @@
+# STOP, END and the LIST pager's Q leave the stack as their statement
+# found it: after each, the open GOSUB and FOR are found by RETURN and NEXT.
+wait "Ok\r\n"
+type "10 FOR I=1 TO 30:PRINT TAB(I);I:NEXT\r20 FOR I=1 TO 2:GOSUB 100:NEXT:PRINT \"DONE\"\r30 END\r"
+type "100 IF I=1 THEN STOP ELSE END\r110 PRINT \"BACK\";I:RETURN\r"
+type "200 REM\r210 REM\r220 REM\r230 REM\r240 REM\r250 REM\r260 REM\r270 REM\r280 REM\r290 REM\r300 REM\r310 REM\r320 REM\r330 REM\r340 REM\r350 REM\r360 REM\r370 REM\r380 REM\r390 REM\r400 REM\r410 REM\r420 REM\r430 REM\r440 REM\r450 REM\r"
+type "RUN 20\r"
+wait "Break in 100\r\nOk\r\n"
+type "LIST\r"
+wait "--MORE--"
+type "q"
+wait "Break\r\nOk\r\n"
+type "GOTO 110\r"
+wait "BACK 1 \r\n"
+wait "Ok\r\n"
+type "LIST\r"
+wait "--MORE--"
+run 5
+key c+ctrl
+wait "Break\r\nOk\r\n"
+type "CONT\r"
+wait "BACK 2 \r\nDONE\r\n"

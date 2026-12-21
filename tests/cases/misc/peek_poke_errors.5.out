@@ -1,0 +1,38 @@
+Illegal function call
+Ok
+Illegal function call
+Ok
+Overflow
+Ok
+Overflow
+Ok
+Syntax error
+Ok
+Type mismatch
+Ok
+Type mismatch
+Ok
+-1 IS 65535 -1 
+Ok
+Overflow
+Ok
+Syntax error
+Ok
+Type mismatch
+Ok
+Ok
+Illegal function call in 10
+Ok
+Overflow in 20
+Ok
+-1 IS 65535 -1 
+Syntax error in 40
+Ok
+Syntax error in 40
+Ok
+Type mismatch in 50
+Ok
+Ok
+A STRING ADDRESS IS A TYPE MISMATCH
+Type mismatch
+Ok

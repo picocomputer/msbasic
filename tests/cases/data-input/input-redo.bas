@@ -1,0 +1,10 @@
+10 INPUT "N";N
+20 PRINT "N=";N
+30 INPUT A,B
+40 PRINT A;B
+RUN
+#! reply 4
+ABC
+12
+1,X
+5,6

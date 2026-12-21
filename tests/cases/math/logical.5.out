@@ -1,0 +1,34 @@
+AND-1  0  0  0 
+Ok
+OR-1 -1 -1  0 
+Ok
+NOT 0 -1 -1 
+Ok
+Ok
+COMBINED 0 -1  0 
+Ok
+BOTH
+Ok
+EITHER
+Ok
+NEITHER
+Ok
+Ok
+ 6 -7 -5  8  15 -6 
+Ok
+-1 -1  0 -1 
+Ok
+-1  0 -1 -2 
+Ok
+-1  0  8 -8 
+Ok
+ 40001 
+Ok
+-40002 
+Ok
+ 32768 
+Ok
+ 0 
+Ok
+Type mismatch
+Ok

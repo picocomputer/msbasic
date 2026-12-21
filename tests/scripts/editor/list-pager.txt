@@ -1,0 +1,8 @@
+# The LIST pager stops at --MORE-- and reads a key from tty: to go on
+# (tty: must be open for reading as well as writing).
+wait "Ok\r\n"
+type "10 REM\r20 REM\r30 REM\r40 REM\r50 REM\r60 REM\r70 REM\r80 REM\r90 REM\r100 REM\r110 REM\r120 REM\r130 REM\r140 REM\r150 REM\r160 REM\r170 REM\r180 REM\r190 REM\r200 REM\r210 REM\r220 REM\r230 REM\r240 REM\r250 REM\r260 REM\r270 REM\r280 REM\r290 REM\r300 REM\r310 REM\r320 REM\r330 REM\r340 REM\r350 REM\rLIST\r"
+wait "MORE--"
+type " "
+wait "350 REM"
+wait "Ok\r\n"

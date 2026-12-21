@@ -1,0 +1,30 @@
+Ok
+Ok
+-16777213 -16777214 -16777215 -16777216 
+Overflow
+Ok
+AFTER-16777216 
+Ok
+ 16777214  16777215  16777216 
+Overflow
+Ok
+AFTER 16777216 
+Ok
+STEP 0 LOOPS
+Ok
+ 1  1.5  2  2.5  3 
+Ok
+ 1E+08  1E+08  1E+08 
+Ok
+Overflow
+Ok
+ERR 6  20  16777216 
+Ok
+Ok
+ 1.5E+38 
+Overflow in 10
+Ok
+Ok
+Overflow in 10
+Overflow in 20
+Ok

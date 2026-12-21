@@ -1,0 +1,24 @@
+# In AUTO a typed line refused with Line buffer overflow comes back in
+# the line editor with its number, and AUTO goes on (dialect 4).
+wait "Ok\r\n"
+type "NEW DIALECT 4\r"
+wait "BYTES FREE\r\n"
+wait "OK\r\n"
+# In AUTO: the line comes back with its number.
+type "AUTO 10\r"
+wait console "10 "
+type "?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:REM\r"
+wait "?LINE BUFFER OVERFLOW ERROR\r\nOK\r\n"
+wait console "OK\r\n"
+wait console "?:REM"
+key backspace
+key backspace
+key backspace
+key backspace
+type "\r"
+wait console "20 "
+key c+ctrl
+wait console "^C\r\n"
+type "LIST 10\r"
+wait "10 PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:"
+wait "PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT\r\nOK\r\n"

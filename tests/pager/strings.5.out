@@ -1,0 +1,20 @@
+ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijkl
+AT 152 
+ 100  65  121 vwxyz0hijkl
+-1 -1 -1  50  49 
+-1 -1  1  2 
+ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstu******123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijkl
+<<LSET>>ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234567                                
+                                        ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234567
+ 24690  12 
+ 12345 -1.5 
+QQQQQQQQQQ|
+ 1234567 8 
+ABCabcdxyz012
+ 3.14 nopqr Z
+LINE ONE|ABCDEF
+ERROR 53 IN 260 
+ON
+LIT 60 AT 195 
+DONE
+Ok

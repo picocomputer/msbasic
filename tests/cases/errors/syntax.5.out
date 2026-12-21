@@ -1,0 +1,31 @@
+OPEN PAREN
+Missing operand
+Ok
+BAD OPERAND
+Missing operand
+Ok
+MISSING EQUALS
+Syntax error
+Ok
+UNCLOSED
+Syntax error
+Ok
+BAD STATEMENT
+Syntax error
+Ok
+LINE NUMBER TOO BIG
+Ok
+Syntax error
+Ok
+BEFORE
+Syntax error in 20
+Ok
+10 PRINT "BEFORE"
+20 X=)
+30 PRINT "AFTER"
+Ok
+BEFORE
+A
+B
+Missing operand in 20
+Ok

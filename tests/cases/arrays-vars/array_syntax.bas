@@ -1,0 +1,8 @@
+A(1=2
+A 1)=2
+A()=2
+PRINT A(1,
+DIM
+DIM F
+F=3:PRINT F
+DIM G(2):PRINT G

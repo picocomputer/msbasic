@@ -1,0 +1,4 @@
+10 READ A$,B$
+20 PRINT A$;B$
+30 DATA "AB"C,D
+RUN

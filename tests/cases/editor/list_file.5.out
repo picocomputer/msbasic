@@ -1,0 +1,26 @@
+Ok
+Ok
+Ok
+Ok
+Missing operand
+Ok
+Missing operand
+Ok
+Type mismatch
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+Ok
+L.TXT
+[10 PRINT "TEN"]
+[20 PRINT "TWENTY"]
+M.TXT
+[10 PRINT "TEN"]
+[20 PRINT "TWENTY"]
+[30 PRINT "THIRTY"]
+N.TXT
+[20 PRINT "TWENTY"]
+[30 PRINT "THIRTY"]
+Ok

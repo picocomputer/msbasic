@@ -1,0 +1,36 @@
+OK
+OK
+[38;5;15m[48;5;1m[2J[HAT 2 
+OK
+[38;5;200mOK
+[48;5;17mOK
+[0mOK
+?ILLEGAL FUNCTION CALL ERROR
+OK
+[38;5;1m[48;5;2m?SYNTAX ERROR
+OK
+?ILLEGAL FUNCTION CALL ERROR
+OK
+[10G[5dX 10 
+OK
+[20GY 20 
+OK
+[3dZ 1 
+OK
+[?25l[?25h[0 qOK
+[?25l[0 q[?25h[4 q[?25h[0 qOK
+[?25h[4 q[?25h[6 q?SYNTAX ERROR[?25h[0 q
+OK
+[?25h[6 q?ILLEGAL FUNCTION CALL ERROR[?25h[0 q
+OK
+[?25h[6 q?ILLEGAL FUNCTION CALL ERROR[?25h[0 q
+OK
+[?25h[6 q[?25h?ILLEGAL FUNCTION CALL ERROR[?25h[0 q
+OK
+[?25h[6 q[90G
+ 79 
+[?25h[0 qOK
+[?25h[6 q[2J[H?SYNTAX ERROR[?25h[0 q
+OK
+[1G[1dA              14 
+OK

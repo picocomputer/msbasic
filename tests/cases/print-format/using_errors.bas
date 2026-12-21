@@ -1,0 +1,14 @@
+PRINT USING "!";1
+PRINT USING "\ \";2
+PRINT USING "#";"A"
+PRINT USING "#########################";1
+PRINT USING "###################.#####";1
+PRINT USING "";1
+PRINT USING "AB";1
+PRINT USING "##";
+PRINT USING "##"
+PRINT USING 5;1
+PRINT USING "##",1
+PRINT USING "##";1 X
+PRINT USING "##";1:
+PRINT USING "!";"A";1

@@ -1,0 +1,11 @@
+# A Ctrl-C that stops a typed line (no program) is a Break; the line typed
+# at the next prompt runs as typed: the Ctrl-C's own byte is not left
+# in front of it.
+wait "Ok\r\n"
+type "FOR I=1 TO 1E9:NEXT\r"
+run 10
+key c+ctrl
+wait "Break\r\nOk\r\n"
+type "PRINT 42\r"
+wait " 42 \r\nOk\r\n"
+expect-not "Syntax"

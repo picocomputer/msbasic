@@ -1,0 +1,15 @@
+10 FOR I=1 TO 50
+20 X$=LEFT$("AB",1)+MID$("XCD",2,1)+RIGHT$("EF",1)
+30 N=LEN(X$+"!")+ASC(X$+"")+VAL(STR$(I)+"")
+40 IF X$+""<>"ACF" THEN PRINT "WRONG":END
+50 NEXT
+60 PRINT X$;N
+RUN
+PRINT "A"+"B"
+PRINT "A"+"B"
+PRINT "A"+"B"
+PRINT "A"+"B"
+PRINT LEN("A");LEN("B");LEN("C");LEN("D")
+PRINT ASC("A");ASC("B");ASC("C");ASC("D")
+PRINT VAL("1")+VAL("2")+VAL("3")+VAL("4")
+PRINT "<"+CHR$(65)+">":PRINT "<"+CHR$(66)+">":PRINT "<"+CHR$(67)+">":PRINT "<"+CHR$(68)+">"

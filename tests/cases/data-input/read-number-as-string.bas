@@ -1,0 +1,5 @@
+10 READ A$,B$
+20 PRINT "[";A$;"]"
+30 PRINT "[";B$;"]"
+40 DATA 1.50, -2E3
+RUN

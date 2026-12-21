@@ -1,0 +1,11 @@
+DIM A$(3)
+PRINT A$(4)
+A$(1)=5
+DIM A$(2)
+PRINT A$(-1)
+10 DIM B$(2)
+20 B$(3)="X"
+RUN
+30 B$(1)=1
+20 REM
+RUN

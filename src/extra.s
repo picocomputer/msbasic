@@ -10,25 +10,15 @@
         stz     RIA_OP
 .endmacro
 
-; ------------------------------------------------------------
-; ria_open
-;   In:  A = O_* flags. Filename bytes already pushed to RIA_XSTACK
-;        in reverse order; trailing 0 short-stacks for free.
-;   Out: A/X = SPIN return (kernel fd / hi byte).
-;        C clear on success, C set on failure (rc<0).
-;   Side effect: consumes the pushed filename either way.
-; ------------------------------------------------------------
-ria_open:
-        sta     RIA_A
-        lda     #RIA_OP_OPEN
-        sta     RIA_OP
-        jsr     RIA_SPIN
-        bmi     :+
-        clc
-        rts
-:       sec
-        rts
-
+; ria_attr_set — set RIA attribute A to X (0-255).
+ria_attr_set:
+        stx     RIA_XSTACK            ; the upper bytes short-stack to 0
+        ldx     #RIA_OP_ATTR_SET
+        .byte   $2C                   ; BIT abs: skips the LDX
+; ria_attr_get — A, X and RIA_SREG = RIA attribute A.
+ria_attr_get:
+        ldx     #RIA_OP_ATTR_GET
+        .byte   $2C                   ; BIT abs: skips the LDX
 ; ------------------------------------------------------------
 ; ria_close
 ;   In:  A = kernel fd.
@@ -36,47 +26,39 @@ ria_open:
 ;   tty:/con: are no-ops in the OS so closing them is harmless.
 ; ------------------------------------------------------------
 ria_close:
+        ldx     #RIA_OP_CLOSE
+; o6_callx — the RIA operation X, with RIA_A = A. Out: as o6_call.
+o6_callx:
         sta     RIA_A
-        lda     #RIA_OP_CLOSE
+        txa
+; o6_call — start the RIA operation A and wait for it. Out: RIA_SPIN's
+;   A and X; RIA_SPIN ends with LDX, so N and Z are X's (the high byte):
+;   callers' BMI after it test that. Y kept.
+o6_call:
         sta     RIA_OP
         jmp     RIA_SPIN              ; tail-call
 
 ; ------------------------------------------------------------
-; ria_push_string
-;   Evaluate the next BASIC expression as a string and push its
-;   bytes onto RIA_XSTACK in reverse order. Trailing 0 comes
-;   from short-stacking past the bottom. Errors (?FILE DATA)
-;   on empty string or non-string type via lsav_err_baddata.
-;   Trashes A/X/Y.
+; ria_push_name — push A bytes at INDEX (a 64 KB address, a string's
+; text) onto RIA_XSTACK in reverse order. The trailing 0 comes from
+; short-stacking past the bottom. None pushes nothing: the OS judges the
+; name. Both its pages are looked up before the first push (string.s
+; str_map): a lookup between the pushes and the OS call could miss, and
+; the pager's own calls use the XSTACK.
+; A, X and Y changed. rp_loop — push Y bytes (not 0) that str_map or
+; str_ram set up: the directory statements' ria_push_ram (fsdir.inc),
+; for plain RAM, jumps here.
 ; ------------------------------------------------------------
-ria_push_string:
-        jsr     FRMEVL
-        jsr     CHKSTR
-        jsr     FREFAC                 ; A=length, INDEX=ptr to bytes
+ria_push_name:
         tay
-        jeq     lsav_err_baddata       ; empty string ⇒ error. jeq, not beq:
-                                       ; target's in CODE, out of branch range.
-@push_loop:
+        beq     rp_rts
+        jsr     str_map
+        jsr     rp_loop
+        jmp     str_unpin
+rp_loop:
         dey
-        lda     (INDEX),y
+        jsr     str_byte
         sta     RIA_XSTACK
         tya
-        bne     @push_loop
-        rts
-
-; ------------------------------------------------------------
-; LINPRTNS — like upstream LINPRT but skips the leading
-; sign-position space FOUT normally emits. Used by LIST/SAVE
-; (listings start at column 0) and the cold-boot banner. Same
-; logic as LINPRT in float.s, but enters FOUT at FOUT1 with Y=0
-; (the STR$-style entry that drops the sign char).
-; ------------------------------------------------------------
-LINPRTNS:
-        sta     FAC+1
-        stx     FAC+2
-        ldx     #$90
-        sec
-        jsr     FLOAT2
-        ldy     #$00
-        jsr     FOUT1
-        jmp     STROUT
+        bne     rp_loop
+rp_rts: rts

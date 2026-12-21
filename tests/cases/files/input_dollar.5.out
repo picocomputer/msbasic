@@ -1,0 +1,36 @@
+Ok
+ 4  10  67 
+Ok
+DE
+Ok
+Illegal function call
+Ok
+Illegal function call
+Ok
+Bad file number
+Ok
+Bad file number
+Ok
+Input past end
+Ok
+Input past end
+Ok
+Ok
+Ok
+Bad file mode
+Ok
+Ok
+Ok
+DEFG
+Ok
+FIELD overflow
+Ok
+Ok
+Syntax error
+Ok
+Syntax error
+Ok
+10 A$=INPUT$(3):PRINT "[";A$;"]";LEN(A$)
+Ok
+[xyz] 3 
+Ok

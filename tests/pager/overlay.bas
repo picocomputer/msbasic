@@ -1,0 +1,17 @@
+10 REM RENUM runs in the overlay window (overlay.s), whose frames are
+20 REM lent while it runs: none is left lent after it, after an error in
+30 REM it, or after one an ON ERROR handler traps.
+40 ON ERROR GOTO 100
+50 RENUM 10,,0
+60 GOSUB 200:PRINT "AFTER TRAPPED";L:END
+100 GOSUB 200:PRINT "IN HANDLER";L:RESUME NEXT
+200 DEF SEG=0:L=PEEK({{ov_on}}):FOR F={{OV_LO}} TO {{OV_END}}-1
+210 IF PEEK(1280+F)=1 THEN L=L+1
+220 NEXT:RETURN
+GOSUB 200:PRINT "BEFORE";L
+RENUM 10,,0
+GOSUB 200:PRINT "AFTER ERROR";L
+RUN
+RENUM 1000,40,10
+LIST 1000-1020
+GOSUB 1040:PRINT "AFTER RENUM";L

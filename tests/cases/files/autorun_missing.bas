@@ -1,0 +1,4 @@
+#! startup
+#! args NOPE.BAS
+LIST
+PRINT "STILL AT PROMPT"

@@ -1,0 +1,8 @@
+10 DATA abc,"Def",ghI, mixed Case
+20 READ A$,B$,C$,D$:PRINT A$;"|";B$;"|";C$;"|";D$
+30 REM Rem Kept
+40 X = 1:PRINT "x";X
+Ok
+abc|Def|ghI|mixed Case
+x 1 
+Ok

@@ -1,0 +1,80 @@
+Ok
+SAVE 0 
+Ok
+Ok
+Ok
+Ok
+Ok
+Ok
+Ok
+30 SAVES 0 
+ERROR 53  0 
+ERROR 53  0 
+ERROR 53  0 
+ERROR 53  0 
+ERROR 2  0 
+TRAPPED 0 
+CHAINED 0  1 
+MERGED 0 
+Ok
+AFTER CHAIN 0 
+Ok
+20 GOSUB 800:PRINT "CHAINED";L;K
+Ok
+LIST 0 
+Ok
+Ok
+LIST TO FILE 0 
+Ok
+CHAINED 0  0 
+40 GOSUB 800:PRINT "MERGED";L:END
+Ok
+LIST IN PROGRAM 0 
+Ok
+Ok
+SAVE A 0 
+Ok
+Ok
+LOAD 0 
+Ok
+Ok
+MERGE 0 
+Ok
+40 GOSUB 800:PRINT "MERGED";L:END
+Ok
+File not found
+Ok
+LOAD ERROR 0 
+Ok
+File not found
+Ok
+MERGE ERROR 0 
+Ok
+File not found
+Ok
+CHAIN ERROR 0 
+Ok
+File not found
+Ok
+RUN FILE ERROR 0 
+Ok
+Syntax error
+Ok
+SAVE ERROR 0 
+Ok
+Syntax error
+Ok
+LIST ERROR 0 
+Ok
+Ok
+RUN FILE 20  0 
+Ok
+AFTER RUN FILE 0 
+Ok
+Ok
+Ok
+LISTING
+Break in 5
+Ok
+BREAK 0 
+Ok

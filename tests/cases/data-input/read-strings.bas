@@ -1,0 +1,7 @@
+10 READ A$,B$,C$,D$
+20 PRINT "[";A$;"]"
+30 PRINT "[";B$;"]"
+40 PRINT "[";C$;"]"
+50 PRINT "[";D$;"]"
+60 DATA HELLO,"A,B",  LEADING SPACES  ,"  QUOTED SPACES  "
+RUN

@@ -1,0 +1,19 @@
+Ok
+Bad file number
+Ok
+10 PRINT "RAN"
+15 REM KEPT
+Ok
+Ok
+Bad file number in 10
+Ok
+TRAPPED 52  20 
+RESUMED
+Ok
+Ok
+Ok
+Bad file number
+Ok
+Ok
+OPEN AGAIN
+Ok

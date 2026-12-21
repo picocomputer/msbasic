@@ -1,37 +1,218 @@
 .segment "CODE"
 
-CONRND1:
-        .byte   $98,$35,$44,$7A
-CONRND2:
-        .byte   $68,$28,$B1,$46
+; RND(X), and RND alone, which is RND(1) (BASIC-80 5.0; GW-BASIC's ISFUN
+; and RNDMON, GWEVAL.ASM 902-913, MATH1.ASM 2583-2592),
+; in both dialects.
+; A: the character after the name.
+;
+; Both dialects have GW-BASIC 3.23's generator and its RANDOMIZE
+; statement. It is seeded from the
+; OS once, at start-up (init.s), so a program that never seeds does not
+; repeat, and nothing sets the sequence back after that.
 
-RND:
-        jsr     SIGN
-        tax
-        bmi     L3F01
-        lda     #<RNDSEED
-        ldy     #>RNDSEED
-        jsr     LOAD_FAC_FROM_YA
-        txa
-        beq     RTS19
-        lda     #<CONRND1
-        ldy     #>CONRND1
-        jsr     FMULT
-        lda     #<CONRND2
-        ldy     #>CONRND2
-        jsr     FADD
-L3F01:
-        ldx     FAC_LAST
-        lda     FAC+1
-        sta     FAC_LAST
-        stx     FAC+1
-        stz     FACSIGN
+; GW-BASIC 3.23's generator ($RND, MATH2.ASM 1654-1735): a 24-bit
+; linear congruential one, X = (X*214013 + 2531011) mod 2^24, and the
+; number is X/2^24. RNDSEED holds X, low byte first.
+; - RND(X) for X > 0, and RND alone: the next number.
+; - RND(0): the last number again.
+; - RND(X) for X < 0: X becomes the 24-bit mantissa of the single X, its
+;   top bit set (so RND(-1) and RND(-.5) are the same), then the next.
+; Checked digit for digit against GW-BASIC 3.23.
+;
+; RANDOMIZE takes a 16-bit N and sets all of X from N alone: X = $000052,
+; one step, then + N*&H43FD00 (the model PC-BASIC worked out, which
+; GW-BASIC 3.23 matches). $52 is X's low byte in GW-BASIC after a RUN
+; (&H4FC752), so RANDOMIZE N gives GW-BASIC's numbers for N there.
+; GW-BASIC keeps X's low byte as RND has stepped it instead, so there
+; two RANDOMIZE 5 in a row differ; here they give the same numbers.
+;
+; X is set by exactly three things: the OS, once, at start-up (init.s),
+; RND(-n) and RANDOMIZE; RND steps it. RUN, CLEAR, NEW, LOAD and a line
+; typed leave it where it is
+; (GW-BASIC sets it back to &H4FC752 at RUN, which
+; this does not copy).
+
+RND_FN:
+        cmp     #'('
+        bne     @next                   ; RND alone: the next number
+        jsr     par_sng                 ; RND(X%) or RND(X#): a single,
+                                        ; as GW-BASIC 3.23 has it
         lda     FAC
-        sta     FACEXTENSION
+        beq     @value                  ; RND(0): the last number again
+        bit     FACSIGN
+        bpl     @next
+        lda     FAC+3                   ; the single X's mantissa
+        sta     RNDSEED
+        lda     FAC+2
+        sta     RNDSEED+1
+        lda     FAC+1
+        sta     RNDSEED+2
+@next:  jsr     rnd_step
+@value: lda     RNDSEED+2               ; X/2^24
+        sta     FAC+1
+        lda     RNDSEED+1
+        sta     FAC+2
+        lda     RNDSEED
+        sta     FAC+3
+        stz     FAC+4
+        stz     FACSIGN
         lda     #$80
         sta     FAC
-        jsr     NORMALIZE_FAC2
-        ldx     #<RNDSEED
-        ldy     #>RNDSEED
-GOMOVMF:
-        jmp     STORE_FAC_AT_YX_ROUNDED
+        jsr     fp_sng
+        jmp     fp_norm
+
+; ----------------------------------------------------------------------------
+; "RANDOMIZE" STATEMENT, as GW-BASIC 3.23:
+;   RANDOMIZE n   n any number. GW-BASIC takes the bytes of n as it is
+;                 stored, by its type:
+;                 an integer (RANDOMIZE 5, B%) is N
+;                 itself; a single (5!, 1.0, A, 2.5*2) gives N from its
+;                 bytes (m3 m2 m1 exp, sign in m1): low (m1 xor m3), high
+;                 (exp xor m2); 0 is 0. A string is Illegal function
+;                 call. A double gives N from its first 4 bytes as
+;                 a single's.
+;   RANDOMIZE     prints "Random number seed (-32768 to 32767)" (dialect
+;                 4: in upper case), with no
+;                 "?", and reads a line. A reply that is not one number
+;                 (abc, 5,6, 12abc) is "?Redo from start" (dialect 4:
+;                 ?REDO FROM START) and asks again; an empty one is 0.
+;                 The number is rounded to an integer; one outside the
+;                 range (40000) is ?Redo from start too (no bad
+;                 reply asks again silently).
+;                 A reply the number reader refuses (1E39: Overflow)
+;                 gives that error, then ?Redo from start, in both
+;                 dialects, as INPUT's reply does.
+;                 Ctrl-C is a Break, and CONT asks again.
+; ----------------------------------------------------------------------------
+RANDOMIZE:
+        beq     @ask
+        jsr     FRMTYP
+        bit     VALTYP
+        jmi     IQERR
+        lda     VALTYP
+        cmp     #VT_INT
+        bne     :+
+        lda     FAC_LAST        ; an integer: N
+        ldy     FAC_LAST-1
+        bra     @seed
+:
+        stz     VALTYP          ; a double: N from its first 4 bytes as they
+                                ; are, a single's, not rounded (GW-BASIC 3.23)
+        lda     FAC
+        tay                     ; 0: N is 0
+        beq     @seed
+        lda     FAC+1                   ; m1 with the sign in bit 7
+        asl     a
+        asl     FACSIGN
+        ror     a
+        eor     FAC+3                   ; low: m1 xor m3
+        pha
+        lda     FAC                     ; high: exp xor m2
+        eor     FAC+2
+        tay
+        pla
+        bra     @seed
+@redo:  lda     #ERRREENTRY-msgs        ; ?Redo from start, then again
+        jsr     msg_out
+@ask:   lda     #QT_RND_SEED-msgs
+        jsr     msg_out
+        stz     lin_semi
+        jsr     inlin_nl                ; (file.s; Ctrl-C is a Break)
+        jsr     txt_inbuf               ; read the reply as a number
+                                        ; (text.s: TXTPTR kept in STRNG2)
+        tsx                             ; FIN's Overflow (1E39) or a bad
+                                        ; &H or &O: the error, then ?Redo
+                                        ; from start, as INPUT's (RESPERR
+        stx     input_fin_sp            ; runs RANDOMIZE again); SP as at
+        ldx     #FM_INT                 ; entry. To be rounded to an integer
+        jsr     FIN
+        stz     input_fin_sp
+        jsr     CHRGOT
+        tax                             ; 0: the reply ended there
+        jsr     txt_s2                  ; (X kept)
+        txa
+        bne     @redo
+        jsr     FITRND                  ; out of range (40000): asked again
+        bcs     @redo
+        lda     FAC_LAST
+        ldy     FAC_LAST-1
+@seed:  sta     ARG+1                   ; N
+        sty     ARG+2
+        stz     ARG+3
+        ldx     #rnd_k_step - rnd_k
+        jsr     rnd_mul                 ; N*&H43FD00; its low byte is 0
+        lda     #<RND_X0                ; + X = $000052 stepped once
+        sta     RNDSEED
+        clc
+        lda     FAC+2
+        adc     #>RND_X0
+        sta     RNDSEED+1
+        lda     FAC+3
+        adc     #^RND_X0
+        sta     RNDSEED+2
+        rts
+RND_X0 = ($52*214013 + 2531011) & $FFFFFF     ; rnd_step's from X = $000052
+
+; QT_RND_SEED is in message.s.
+
+; rnd_step — X = (X*214013 + 2531011) mod 2^24.
+rnd_step:
+        ldx     #2
+:       lda     RNDSEED,x
+        sta     ARG+1,x
+        dex
+        bpl     :-
+        ldx     #rnd_k_mul - rnd_k
+        jsr     rnd_mul
+        clc
+        lda     FAC+1
+        adc     #<2531011
+        sta     RNDSEED
+        lda     FAC+2
+        adc     #>2531011
+        sta     RNDSEED+1
+        lda     FAC+3
+        adc     #^2531011
+        sta     RNDSEED+2
+        rts
+
+; rnd_mul — FAC+1..FAC+3 = ARG+1..ARG+3 times the 3-byte constant at
+; rnd_k+X, mod 2^24; all low byte first. FAC holds the constant's bits as
+; they are shifted out. ARG is lost.
+rnd_mul:
+        stz     FAC+1
+        stz     FAC+2
+        stz     FAC+3
+        ldy     #3
+@byte:  lda     rnd_k,x
+        sta     FAC
+        inx
+        phy
+        ldy     #8
+@bit:   lsr     FAC
+        bcc     @shift
+        clc
+        lda     FAC+1
+        adc     ARG+1
+        sta     FAC+1
+        lda     FAC+2
+        adc     ARG+2
+        sta     FAC+2
+        lda     FAC+3
+        adc     ARG+3
+        sta     FAC+3
+@shift: asl     ARG+1
+        rol     ARG+2
+        rol     ARG+3
+        dey
+        bne     @bit
+        ply
+        dey
+        bne     @byte
+        rts
+
+rnd_k:
+rnd_k_mul:
+        .faraddr 214013
+rnd_k_step:
+        .faraddr $43FD00

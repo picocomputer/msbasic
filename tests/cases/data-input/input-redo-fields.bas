@@ -1,0 +1,14 @@
+10 INPUT A
+20 PRINT "A=";A
+30 INPUT B,C,D
+40 PRINT B;C;D
+50 INPUT E
+60 PRINT "E=";E
+RUN
+#! reply 6
+12X
+-1.5E2
+1,,3
+ + 4 5 
+1 2
++4

@@ -1,0 +1,8 @@
+#! args PROG.BAS
+#! startup
+#! file PROG.BAS
+10 PRINT "RUNNING PROG.BAS"
+20 A=42
+#! endfile
+PRINT "TYPED AFTER IT";A
+LIST

@@ -1,62 +1,124 @@
 ; SAVE writes the program out as plain text — same byte stream LIST
 ; emits — by redirecting CHROUT (via out_fd) to the save fd and
-; calling LIST.
+; listing the program (list_whole).
 ;
-; LOAD installs lsav_load_chrin as the GETLN hook so the existing
-; INLIN / interpreter loop reads each line from the file as if the
-; user were typing it. NUMBERED_LINE inserts the line and tail-jumps
-; back to L2351, which reads the next line, until lsav_load_chrin
-; hits EOF — at which point it closes the file, restores GETLN to
-; con:, prints "OK", and returns CR so INLIN finishes its current
-; line and the main loop falls back to reading from con: as usual.
+; LOAD, MERGE and CHAIN set lsav_mode, so that the main loop's INLIN
+; (inline.s) reads each line from the file as if the user were typing
+; it. NUMBERED_LINE inserts the line and tail-jumps back to L2351, which
+; reads the next line, until INLIN finds the file's end, closes it and
+; goes back to Ok (RESTART), or runs the program.
 ;
-; Hooking GETLN sidesteps the fact that NUMBERED_LINE → SETPTRS goes
-; through STKINI (which rebases SP to STACK_TOP every line) — that
+; Reading lines there sidesteps the fact that NUMBERED_LINE → SETPTRS
+; goes through STKINI (which rebases SP to STACK_TOP every line) — that
 ; makes calling NUMBERED_LINE as a subroutine impossible, so we let
 ; the existing tail-jump architecture do the work.
 
 .segment "CODE"
 
-lsav_err_baddata:
-        ldx     #ERR_BADDATA
-        jmp     ERROR
-
 ; ============================================================
 ; SAVE "filename"
 ; Open file for write (creating/truncating), redirect CHROUT
-; to the file fd, JSR LIST to detokenize the program, restore
+; to the file fd, list the program (list_whole), restore
 ; CHROUT back to tty, close the file.
 ; ============================================================
-SAVE:
-        jsr     ria_push_string
-        lda     #O_WRONLY | O_CREAT | O_TRUNC
-        jsr     ria_open
-        bcs     lsav_err_baddata
-        sta     lsav_fd
-        sta     out_fd                 ; redirect CHROUT to the file
+; SAVE "name"[,A]: ,A (Altair 4.0 manual 2-5d) writes the same text, as
+; every program file here is text. Any other option, ,P included, is a
+; Syntax error before the file is made (GW-BASIC's SAVE, DSKCOM.ASM
+; 477-515, checks before it opens). In dialect 5, SAVE with ,A then goes
+; back to Ok, as LIST does (list_stop): GW-BASIC 3.23 saves ,A with LIST,
+; so the rest of the line and the program do not run; a plain SAVE goes
+; on (GW-BASIC's binary SAVE does), though both write text here.
+; SAVE, LOAD, RUN "file" (with lsav_opt, lsav_open and lsav_ropen), MERGE
+; (typed.s), LIST (program.s) and the end of CHAIN's file (chain.s
+; chn_ret) are the overlay group OVB (overlay.s): their code is in XRAM,
+; copied to the window to run. Nothing resident may jump, branch or fall
+; into it (tools/link_dialect.py checks).
+.segment "OVB"
+ov_save:
+        jsr     fs_eval                ; the name (freed in lsav_open)
+        ldx     #'A'
+        jsr     lsav_opt
+.if DIALECT = 5
+        beq     @name
+        jsr     @name
+        jmp     list_stop
+.endif
+@name:  jsr     lsav_open
+        jsr     dialect_save_line      ; REM ... dialect <label>
 
-        ; LIST is normally entered from statement dispatch with A and
-        ; the carry flag set up by CHRGOT (A = current char, carry
-        ; set on non-digits). Re-establish that state from the
-        ; end-of-stmt $00 left over after FRMEVL so LIST's internal
-        ; LINGET sees "no line range given" rather than walking off
-        ; into garbage.
+        ; LIST's lines, all of them, through out_fd
+        jsr     list_whole
+        bra     lsav_close
+
+; lsav_opt — SAVE's ,A and LOAD's ,R: the statement ends here (A = 0,
+; Z=1), or with "," and the letter X (A = X, Z=0); else Syntax error.
+lsav_opt:
         jsr     CHRGOT
-        jsr     LIST
+        beq     @rts
+        cmp     #','
+        bne     @syn
+        jsr     CHRGET
+.if DIALECT = 5
+        jsr     name_step               ; the letter is a name in dialect 5
+.endif                                  ; (var.s)
+        stx     LINNUM
+        cmp     LINNUM
+        bne     @syn
+        jsr     CHRGET
+        bne     @syn
+        txa
+@rts:   rts
+@syn:   jmp     SYNERR                 ; (LOAD: the error closes the file)
 
-        ; Restore output to tty and close. Clear lsav_fd before SPIN
-        ; so that a CLOSE failure (failed flush ⇒ truncated file)
-        ; can route through ERROR with the LOAD-active flag already
-        ; down — otherwise program.s's guard would mistake the next
-        ; direct command for a stray non-numbered line.
-        lda     tty_fd
-        sta     out_fd
-        lda     lsav_fd
-        stz     lsav_fd
-        jsr     ria_close
-        cpx     #$FF
-        beq     lsav_err_baddata       ; flush failed ⇒ file truncated
+; lsav_open — make the file named by fs_desc (fs_eval), empty, and send
+; CHROUT to it: SAVE and LIST to a file. The name's temporary is freed
+; once the file is open (file.s f_open); an error frees it with the rest.
+lsav_open:
+        lda     #O_WRONLY | O_CREAT | O_TRUNC
+        jsr     lsav_fopen
+        sta     out_fd                 ; redirect CHROUT to the file
         rts
+
+; lsav_close — output back to the terminal, and the file closed, by
+; lsav_abort (lsav_fd is not 0 here: lsav_open made it). lsav_fd is
+; cleared before a CLOSE failure (failed flush ⇒ truncated file) routes
+; through ERROR, so the LOAD-active flag is already down — otherwise
+; program.s's guard would mistake the next direct command for a stray
+; non-numbered line. OVB's (SAVE, LIST to a file); BLOAD and BSAVE
+; (OVD) have it inline.
+lsav_close:
+        jsr     lsav_abort
+        jmi     os_error               ; flush failed ⇒ file truncated
+        rts                            ; (N: lsav_abort's close)
+.segment "CODE"
+
+; ============================================================
+; lsav_panic — recover I/O state on any BASIC error mid-LOAD or
+; mid-SAVE. Restores out_fd to tty, ends LOAD's reading (lsav_mode),
+; closes lsav_fd if open, and cancels any
+; pending auto-run. Idempotent: when no LOAD/SAVE is active
+; this is all no-ops, so calling it from ERROR's prologue
+; covers the rare cases that don't have a dedicated teardown
+; (e.g. OOMERR while NUMBERED_LINE inserts a loaded line, or
+; any future error path inside LIST during SAVE) without
+; disturbing normal-error flow.
+; LOAD is atomic: an error part-way through it
+; (a line too long, a bad line number, out of memory, a bad read, a
+; direct statement in the file) leaves no program at all, never half of
+; one. MERGE keeps the lines it has read.
+; ============================================================
+lsav_panic:
+        lda     lsav_chain             ; a CHAIN: what it kept is lost
+        beq     :+                     ; (chain.s): no variables and no
+        stz     lsav_chain             ; strings
+        jsr     sp_clear               ; (gc.s)
+        jsr     var_clear
+:       bit     lsav_mode              ; LOAD (not MERGE) reading a file?
+        bpl     :+
+        jsr     prog_empty             ; then no program
+:       stz     auto_run
+        stz     lsav_mode
+        stz     lsav_keep              ; on into lsav_abort
 
 ; ============================================================
 ; lsav_abort — release SAVE-mid-LIST state when Ctrl-C interrupts
@@ -64,226 +126,227 @@ SAVE:
 ; message goes there (not into the save file), closes the file
 ; fd, and clears the LOAD-active flag. A no-op when out_fd is
 ; already tty (the only redirector is SAVE). Called from
-; ISCNTC before jmp STOP; STKINI in the STOP→ERROR→RESTART
+; ISCNTC before the Break (brk_end); STKINI in the Break→RESTART
 ; path resets SP, so we don't preserve registers.
+; Flags out: N=1 when the close failed (RIA_SPIN's LDX of the result's
+; high byte; the STZ after it keeps N), N=0 when no file was open.
+; lsav_close reads N.
 ; ============================================================
 lsav_abort:
-        lda     out_fd
-        cmp     tty_fd
-        beq     @done
         lda     tty_fd
         sta     out_fd
         lda     lsav_fd
+        beq     @done
         jsr     ria_close
-        stz     lsav_fd
+        stz     lsav_fd                ; STZ: N stays the close's
 @done:
         rts
 
 ; ============================================================
-; lsav_panic — recover I/O state on any BASIC error mid-LOAD or
-; mid-SAVE. Restores out_fd to tty, restores GETLN to the
-; default INLIN, closes lsav_fd if open, and cancels any
-; pending auto-run. Idempotent: when no LOAD/SAVE is active
-; this is all no-ops, so calling it from ERROR's prologue
-; covers the rare cases that don't have a dedicated teardown
-; (e.g. OOMERR while NUMBERED_LINE inserts a loaded line, or
-; any future error path inside LIST during SAVE) without
-; disturbing normal-error flow. Preserves X across RIA_SPIN
-; because ERROR uses X as the message-table offset.
+; LOAD "filename"[,R] and RUN "filename"[,R]
+; Open file, clear current program, set lsav_mode, and
+; jmp into the interpreter's input loop, which then reads the file's
+; lines (INLIN, inline.s) to its end.
+; RUN "filename" is a LOAD that arms auto_run, so the EOF runs it
+; as it does for the launch argument. Both close every file once
+; the program's file is open, as GW-BASIC does. ,R runs the program and
+; keeps the files open (Altair 4.0 manual 2-5c; GW-BASIC's LRUN and
+; LOAD, DSKCOM.ASM 296-336: RUNFLG 201 for ,R): lsav_keep tells the RUN
+; at the end not to close them. Anything else after the name is a
+; Syntax error, found once the file is open, as GW-BASIC finds it.
 ; ============================================================
-lsav_panic:
-        lda     tty_fd
-        sta     out_fd
-        sta     in_fd                  ; CHKIN may have redirected input
-                                       ; for INPUT#; restore so the next
-                                       ; GET#/INPUT# starts clean
-        lda     #<CHRIN
-        sta     getln_vec
-        lda     #>CHRIN
-        sta     getln_vec+1
-        stz     auto_run
-        lda     lsav_fd
-        beq     @done
-        stz     lsav_fd
-        phx
-        jsr     ria_close
-        plx
-@done:
-        rts
-
-; ============================================================
-; LOAD "filename"
-; Open file, clear current program, install the GETLN hook, and
-; jmp into the interpreter's input loop. The hook (lsav_load_chrin)
-; feeds bytes from the file; on EOF it closes the file, restores
-; the default GETLN, resets the stack, and jmps to RESTART.
-; RUN "filename" is a LOAD that arms auto_run, so the EOF types
-; RUN as it does for the launch argument.
-; ============================================================
-RUNFILE:
+.segment "OVB"
+ov_runfile:
         lda     #$01
-        bra     lsav_load
-LOAD:
+        .byte   $2C                    ; BIT abs: skips the LDA #0 (it
+ov_load:                               ; reads $00A9, zero page)
         lda     #$00
 lsav_load:
         pha                            ; auto_run, set once the file is open
-        jsr     ria_push_string
-        lda     #O_RDONLY
-        jsr     ria_open
-        jcs     lsav_err_baddata       ; STKINI in ERROR drops the byte
-        sta     lsav_fd
-        pla
-        sta     auto_run
-        stz     TEMP1                  ; LOAD borrows TEMP1 as the
-                                       ; per-line byte counter (float/
-                                       ; string scratch, idle here)
-
+        jsr     lsav_ropen
+        ldx     #'R'
+        jsr     lsav_opt
+        sta     lsav_keep              ; ,R: run it, keep the files
+        bne     @open
+        jsr     close_all_files
+        bcc     @open                  ; C: close_all_files's, one failed:
+        jmp     close_raise            ; not loaded
+@open:  pla
+        ora     lsav_keep
+        sta     auto_run                ; Z=1: no RUN after it (STA keeps Z)
+        bne     :+
+        jsr     prog_flush              ; from a program it ends: its keys
+:       lda     #$80                    ; go; ,R runs on
+        sta     lsav_mode
         jsr     SCRTCH                 ; clear current program
-
-        lda     #<lsav_load_chrin
-        sta     getln_vec
-        lda     #>lsav_load_chrin
-        sta     getln_vec+1
-
+        jmp     lsav_go
+.segment "CODE"
+; lsav_go — the end of LOAD, MERGE (typed.s) and CHAIN (chain.s), which
+; have set lsav_fd and lsav_mode: the file's lines go in through INLIN,
+; from the interpreter's input loop. AUTO goes off.
+lsav_go:
+        jsr     ov_give                ; an overlay's frames (overlay.s)
+        lda     #$01
+        sta     lsav_first             ; a dialect line may come first
+        stz     in_nx                  ; INBUF holds nothing yet
+        stz     in_len
+        stz     auto_on
+        lda     #$FF                   ; the program's line is done: an error
+        sta     CURLIN                 ; from here is the file's
+        sta     CURLIN+1
         jmp     L2351                  ; into the interpreter input loop
 
-; ============================================================
-; lsav_load_err — abort an in-progress LOAD due to bad data
-; (line >255 chars, or a non-numbered line — both indicate either
-; a corrupt save file or a stray text file). Closes the fd,
-; restores the default GETLN, clears the LOAD-active flag, and
-; routes through ERROR. The program built up before the bad line
-; is preserved, so the user can LIST to see how far LOAD got.
-; STKINI inside ERROR resets SP, so we don't bother cleaning up
-; whatever the caller pushed on entry.
-; ============================================================
-lsav_load_err:
-        lda     lsav_fd
-        jsr     ria_close
-        lda     #<CHRIN
-        sta     getln_vec
-        lda     #>CHRIN
-        sta     getln_vec+1
-        stz     lsav_fd
-        stz     auto_run               ; cancel any pending auto-run
-        ldx     #ERR_BADDATA
-        jmp     ERROR
-
-; ============================================================
-; lsav_load_chrin — GETLN hook for LOAD mode.
-; Reads one byte from lsav_fd and returns it in A, translating
-; LF→CR to match what INLIN expects. On EOF: close the file,
-; restore the default GETLN, print "OK", and return CR so INLIN
-; finishes its current line cleanly.
-; ============================================================
-lsav_load_chrin:
-        ; INLIN holds its buffer index in X across each jsr GETLN, and
-        ; RIA_SPIN clobbers X. Preserve via the 6502 stack.
-        phx
-        phy
-
-        ; auto_run state machine for cold-boot auto-load:
-        ;   0/1 = read from file (1 = auto-load mode; same byte path
-        ;         as a user-typed LOAD, but takes the auto-run branch
-        ;         on EOF).
-        ;   2..4 = post-EOF: emit "UN\r" one byte per call (the 'R'
-        ;         was emitted directly from the EOF path).
-        lda     auto_run
-        cmp     #$02
-        bcs     @emit_run
-
-        lda     #$01
-        sta     RIA_XSTACK             ; count = 1; hi byte short-stacks to 0
-        lda     lsav_fd
-        sta     RIA_A
-        lda     #RIA_OP_READ_XSTACK
-        sta     RIA_OP
-        jsr     RIA_SPIN
-        bmi     @read_err              ; failure → surface as bad data
-                                       ; rather than silent EOF
-        cmp     #$01
-        bne     @eof
-        lda     RIA_XSTACK             ; pop the byte
-        cmp     #$0A
-        bne     @check_cr
-        lda     #$0D
-@check_cr:
-        cmp     #$0D
-        beq     @reset_count
-        ; Non-CR byte. Bump the per-line counter; wrap to 0 → line is
-        ; too long (>=256 bytes without a terminator) → fail the LOAD.
-        inc     TEMP1
-        beq     @too_long
-        bra     @done
-@reset_count:
-        stz     TEMP1
-@done:
-        ply                            ; PLX/PLY don't touch A, so the
-        plx                            ; byte we just computed survives
+; lsav_ropen — open the file named by the next expression to read, as
+; lsav_fd: LOAD, RUN "file", MERGE and CHAIN. lsav_fopen — open the
+; file named by fs_desc with the flags in A, as lsav_fd (A = it). From
+; here an error or a Break closes it (lsav_panic, lsav_abort). An OS
+; error is raised. Both are OVB's (CHAIN, in OVA, and BLOAD and BSAVE,
+; in OVD, have them inline: chain.s, below).
+.segment "OVB"
+lsav_ropen:
+        jsr     fs_eval                ; (file.s)
+        lda     #O_RDONLY
+lsav_fopen:
+        jsr     f_open                 ; (file.s)
+        sta     lsav_fd
         rts
+.segment "CODE"
 
-@too_long:
-@read_err:
-        bra     lsav_load_err          ; STKINI in ERROR resets SP
+; ============================================================
+; BSAVE "name",address,length and BLOAD "name",address,length (both
+; dialects): length bytes of the memory DEF SEG selects
+; (XRAM, or RAM with DEF SEG=0, each byte as PEEK and POKE reach it:
+; poke.s seg_rd, seg_wr), from address on. BSAVE makes the file new and
+; writes them, a raw copy with no header; BLOAD reads them from the
+; file's start. Both numbers are needed (a missing one is the error a
+; missing argument gives), each as PEEK's address (GETADR: 0 to 65535,
+; a negative one counting back from 65536). An address and length that
+; run past 65535 are Illegal function call, before the file is
+; opened. Length 0: BSAVE makes an empty file, BLOAD reads nothing (the
+; file must still open). BLOAD reads no more than length bytes; a file
+; that ends first has what it holds read, then Input past end.
+; The file is SAVE's and LOAD's: lsav_fd, so any error closes it
+; (lsav_panic), as a Break does (lsav_abort). Its bytes move in blocks:
+; RAM's over the XSTACK, up to 255 a call; XRAM's straight from or to the
+; file, up to $7FFF. Each call says how many it moved, and the next goes
+; on from there. A write that moves none waits (wr_wait); a read that
+; moves none is the file's end. A failed OS call is its error through the
+; one table (os_error).
+; BLOAD and BSAVE are OVD's (overlay.s; its entry and table there), with
+; lsav_fopen and lsav_close (OVB's) inline.
+; ============================================================
+bl_len          = st_u                  ; the bytes left (2)
+bl_op           = st_u+2                ; bit 7: BSAVE
+bl_n            = st_u+3                ; the bytes a call moved (2)
 
-@eof:
-        ; STROUT below clobbers CHROUT's scratch slots, but X/Y are on
-        ; the 6502 stack from entry, safe there.
-        lda     lsav_fd
-        jsr     ria_close
-        stz     lsav_fd                ; clear LOAD-active flag
-
-        lda     auto_run
-        cmp     #$01
-        beq     @start_auto_run
-
-        ; Normal LOAD EOF: restore vec, print "OK", return CR.
-        lda     #<CHRIN
-        sta     getln_vec
-        lda     #>CHRIN
-        sta     getln_vec+1
-        lsr     Z14
-        lda     #<QT_OK
-        ldy     #>QT_OK
-        jsr     STROUT
-        ply
-        plx
-        lda     #$0D
-        rts
-
-@start_auto_run:
-        ; Cold-boot auto-load: emit 'R' now, queue "UN\r" for
-        ; subsequent calls. Don't restore getln_vec yet — we want
-        ; the OS to keep routing GETLN through us until "RUN\r" is
-        ; fully delivered to INLIN.
-        lda     #$02                   ; next call → emit_run with idx 0
-        sta     auto_run
-        ply
-        plx
-        lda     #'R'
-        rts
-
-@emit_run:
-        ; auto_run = 2/3/4 → emit "UN\r"[auto_run-2].
+.segment "OVD"
+ov_bsave:
         sec
-        sbc     #$02
-        tay
-        lda     @run_tail,y
-        inc     auto_run
-        cmp     #$0D
-        bne     @emit_done
-        ; CR is the last char. Restore vec and idle the state machine
-        ; before INLIN exits with "RUN" in INPUTBUFFER and RESTART
-        ; dispatches it.
-        stz     auto_run
-        ldy     #<CHRIN
-        sty     getln_vec
-        ldy     #>CHRIN
-        sty     getln_vec+1
-@emit_done:
-        ply
-        plx
+        .byte   $24                     ; BIT zp: skips the CLC
+ov_bload:
+        clc
+        ror     bl_op
+        jsr     fs_eval                 ; the name, kept as a temporary
+                                        ; (fs_desc) until the OS has it
+        jsr     CHKCOM
+        jsr     FRMADR                  ; the address
+        lda     LINNUM+1
+        pha
+        lda     LINNUM
+        pha
+        jsr     CHKCOM
+        jsr     FRMADR                  ; the length
+        jsr     CHKEND
+        lda     LINNUM
+        sta     bl_len
+        lda     LINNUM+1
+        sta     bl_len+1
+        pla                             ; DEST: the address; the end,
+        sta     DEST                    ; address + length, 65536 at most
+        clc
+        adc     bl_len
+        tax
+        pla
+        sta     DEST+1
+        adc     bl_len+1
+        bcc     @fits
+        bne     @iq
+        txa
+        beq     @fits
+@iq:    jmp     IQERR
+@fits:  lda     #O_RDONLY               ; open it; the name's temporary
+        bit     bl_op                   ; freed once the OS has read it
+        bpl     :+
+        lda     #O_WRONLY | O_CREAT | O_TRUNC
+:       jsr     f_open                  ; (lsav_fopen's: file.s)
+        sta     lsav_fd
+@next:  lda     bl_len
+        ora     bl_len+1
+        bne     @more
+        jsr     lsav_abort              ; (lsav_close's)
+        jmi     os_error
         rts
-
-@run_tail:
-        .byte   "UN", $0D
+@more:
+        bit     def_seg
+        bmi     @xram
+        ldy     bl_len                  ; RAM: Y = the bytes, 255 at most
+        lda     bl_len+1
+        beq     :+
+        ldy     #$FF
+:       ldx     #RIA_OP_READ_XSTACK
+        bit     bl_op
+        bmi     @push
+        sty     RIA_XSTACK              ; (the high byte short-stacks to 0)
+        bra     @call
+@push:  dey                             ; the last byte first
+        lda     (DEST),y
+        sta     RIA_XSTACK
+        tya
+        bne     @push
+        ldx     #RIA_OP_WRITE_XSTACK
+        bra     @call
+@xram:  lda     DEST+1                  ; the address, then the count, each
+        sta     RIA_XSTACK              ; high byte first
+        lda     DEST
+        sta     RIA_XSTACK
+        lda     bl_len+1
+        bpl     :+
+        lda     #$7F
+:       sta     RIA_XSTACK
+        lda     bl_len
+        sta     RIA_XSTACK
+        ldx     #RIA_OP_READ_XRAM
+        bit     bl_op
+        bpl     @call
+        ldx     #RIA_OP_WRITE_XRAM
+@call:  lda     lsav_fd
+        jsr     os_do                   ; (file.s)
+        sta     bl_n
+        stx     bl_n+1
+        tax                             ; (RAM: all of the count)
+        ora     bl_n+1
+        bne     :+
+        bit     bl_op                   ; none: BLOAD's file has ended;
+        jpl     in_past                 ; (lsav_panic closes the file)
+        jsr     wr_wait                 ; BSAVE waits, and goes on
+:       lda     bl_op                   ; BLOAD to RAM: pull them
+        ora     def_seg
+        bmi     @on
+        ldy     #0
+        jsr     rd_cp1                  ; (console.s)
+@on:    clc
+        lda     DEST
+        adc     bl_n
+        sta     DEST
+        lda     DEST+1
+        adc     bl_n+1
+        sta     DEST+1
+        sec
+        lda     bl_len
+        sbc     bl_n
+        sta     bl_len
+        lda     bl_len+1
+        sbc     bl_n+1
+        sta     bl_len+1
+        jmp     @next
+.segment "CODE"

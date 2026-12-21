@@ -1,0 +1,23 @@
+[AB         ]
+[        XYZ]
+[A VERY LONG]
+[A VERY LONG]
+[] 0 
+[     ]
+[     ]
+[  XY]
+[DATA        ]
+DATA KEPT: LITERAL TEXT
+[CDEF  ]
+?TYPE MISMATCH ERROR IN 130
+OK
+10 A$="HELLO WORLD":B$=A$
+OK
+90 READ F$:LSET F$="DATA":PRINT "[";F$;"]"
+110 RESTORE:READ F$:PRINT "DATA KEPT: ";F$
+120 H$="ABC"+"DEF":LSET H$=MID$(H$,3):PRINT "[";H$;"]"
+130 LSET A$=1
+140 DATA "LITERAL TEXT"
+OK
+Z     
+OK
