@@ -190,11 +190,11 @@ else()
     file(GLOB_RECURSE basic_scripts CONFIGURE_DEPENDS tests/scripts/*.txt tests/gscripts/*.txt)
 endif()
 # A case marked "#! mode" puts BASIC in a graphics mode, whose code
-# (29 frames) SCREEN takes from the page cache, leaving it 8 at least
+# (30 frames) SCREEN takes from the page cache, leaving it 8 at least
 # (src/gfx.s SCREEN). A build whose cache is capped below that
 # (BASIC_CACHE_FRAMES, as Frames7) leaves those cases out.
 set(basic_no_modes OFF)
-if(BASIC_CACHE_FRAMES GREATER 0 AND BASIC_CACHE_FRAMES LESS 37)
+if(BASIC_CACHE_FRAMES GREATER 0 AND BASIC_CACHE_FRAMES LESS 38)
     set(basic_no_modes ON)
 endif()
 # basic.<name> runs in dialect 4, basic5.<name> in dialect 5; a case that

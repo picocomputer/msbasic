@@ -954,58 +954,13 @@ rect:   ldy     #GV::rx1        ; the box cut to the view: its first
         ldx     #GV::ry1
         jsr     cmpw
         bmi     sp_rts
-        ldx     #3              ; the first row's first byte
-:       lda     gv_rx1,x
-        sta     gv_ax,x
-        dex
-        bpl     :-
-        jsr     pixad
-        lda     lmask,x
-        sta     lm
-        ldx     #GV::rx1        ; the bytes past the first
-        jsr     xb
-        sta     nb
-        ldx     #GV::rx2
-        jsr     xb
-        sec
-        sbc     nb
-        sta     nb
-        lda     gv_rx2
-        and     #PPB - 1
-        tax
-        lda     rmask,x
-        sta     rm
-        lda     nb
-        bne     @row
-        lda     rm              ; one byte: both ends' masks
-        and     lm
-        sta     lm
-@row:   lda     u
-        sta     RIA_ADDR0
-        lda     u+1
-        sta     RIA_ADDR0+1
-        stz     RIA_STEP0
-        lda     RIA_RW0
-        eor     pat
-        and     lm
-        eor     RIA_RW0
-        ldy     #1
-        sty     RIA_STEP0
-        sta     RIA_RW0         ; (on to the next byte)
-        ldy     nb
-        beq     @next
-        dey
-        beq     @end
-        lda     pat
-:       sta     RIA_RW0
-        dey
-        bne     :-
-@end:   stz     RIA_STEP0
-        lda     RIA_RW0
-        eor     pat
-        and     rm
-        eor     RIA_RW0
-        sta     RIA_RW0
+        ldx     #GV::ry1        ; the first row
+        ldy     #GV::ay
+        jsr     cpw
+        ldx     #GV::rx1
+        ldy     #GV::rx2
+        jsr     span
+@row:   jsr     rrow
 @next:  lda     gv_ay
         cmp     gv_ry2
         bne     :+
@@ -1034,6 +989,75 @@ rect:   ldy     #GV::rx1        ; the box cut to the view: its first
         eor     t
         bpl     @rts
         jmp     cpw
+@rts:   rts
+
+; span — the bytes of row gv_ay from the x at GV_BASE+X to the one at
+; GV_BASE+Y (not before it): portal 0 at the first, a step of 0 (pixad),
+; u its XRAM address; lm and rm the masks of
+; the first and the last, lm both when they are one byte; nb the bytes
+; past the first. A = nb, Z from it.
+span:   phy
+        ldy     #GV::ax
+        jsr     cpw
+        jsr     pixad
+spn2:   lda     lmask,x
+        sta     lm
+        ldx     #GV::ax
+        jsr     xb
+        sta     nb
+        plx
+        jsr     xb
+        sec
+        sbc     nb
+        sta     nb
+        lda     GV_BASE,x
+        and     #PPB - 1
+        tax
+        lda     rmask,x
+        sta     rm
+        ldy     nb
+        bne     :+
+        and     lm
+        sta     lm
+:       lda     nb
+        rts
+
+; spanb — span's, in row rb (rdb: u not set; rrow1 then).
+spanb:  phy
+        ldy     #GV::ax
+        jsr     cpw
+        jsr     rdb
+        bra     spn2
+
+; rrow — span's bytes (from u) filled with pat, the first and the last
+; through their masks; rrow1: from where portal 0 is, a step of 0.
+rrow:   lda     u
+        sta     RIA_ADDR0
+        lda     u+1
+        sta     RIA_ADDR0+1
+        stz     RIA_STEP0
+rrow1:
+        lda     RIA_RW0
+        eor     pat
+        and     lm
+        eor     RIA_RW0
+        ldy     #1
+        sty     RIA_STEP0
+        sta     RIA_RW0         ; (on to the next byte)
+        ldy     nb
+        beq     @rts
+        dey
+        beq     @end
+        lda     pat
+:       sta     RIA_RW0
+        dey
+        bne     :-
+@end:   stz     RIA_STEP0
+        lda     RIA_RW0
+        eor     pat
+        and     rm
+        eor     RIA_RW0
+        sta     RIA_RW0
 @rts:   rts
 
 ; cmpw — N=1 when the word at GV_BASE+Y is less than the one at
@@ -1441,8 +1465,8 @@ gs_color:
 
 
 ; PAINT's words: the run taken from the list (PCS, PCE, PCY; PCD its way,
-; a byte) in VIEW's corners (gv_x1 up), the run to add (PNS to PND) and
-; the part of a row looked through (PSA, PSB), in gv_nw.
+; a byte) in VIEW's corners (gv_x1 up), the run to add (PNS to PND), in
+; gv_nw; a run's end (PCE, PNE, PXR) is the x past its last pixel.
 T0      = gv_nw
 T2      = gv_nw + 8
 TILE_MAX = 64
@@ -1457,8 +1481,9 @@ PNY     = GV::nw + 4
 PND     = GV::nw + 6
 PXL     = GV::rx1
 PXR     = GV::rx2
-PSA     = GV::nw + 12
-PSB     = GV::nw + 14
+CX2X    = GV::nw + 12         ; the view's right, past it
+FL      = GV::nw + 8          ; find's last pixel
+PXI     = GV::ry2             ; PXR less 1
 
 ; ----------------------------------------------------------------------------
 ; LINE, CIRCLE AND PAINT. Each reads its own arguments, with the reader's
@@ -2461,6 +2486,10 @@ c_r2:   .byte   $80, $35, $04, $F3
 ; when its row is a tile's background row (the tile's byte is the
 ; background byte). So a tile's background rows are painted through, and
 ; the painting ends.
+; A row is read through portal 0 a byte at a time (find): the bytes the
+; same as the one before, whose pixels all go on as it did, are passed
+; over, and a run is painted a whole byte at a time (rrow). The stretch
+; to the left, mostly no pixel, is a pixel at a time.
 ; The queue is a ring in all of BASIC's free pages (from ARYEND, at least
 ; 1: region.s rg_room merges the strings when there is none), 8 bytes a
 ; run; Out of memory when it is full. The pages are given back (fresh,
@@ -2573,9 +2602,17 @@ pgo:    bit     psol            ; (DRAW's P comes in here)
 :       stz     qn,x            ; (qn, qh, qt: empty)
         dex
         bpl     :-
+        lda     gv_cx2          ; (the view's right, past it: cx2x)
+        ldx     gv_cx2+1
+        inc     a
+        bne     :+
+        inx
+:       sta     GV_BASE + CX2X
+        stx     GV_BASE + CX2X + 1
         ldx     #GV::ax         ; the first run: the start, both ways
         ldy     #PNS
         jsr     cpw
+        jsr     incax
         ldy     #PNE
         jsr     cpw
         ldx     #GV::ay
@@ -2599,7 +2636,7 @@ ppop:   jsr     ISCNTC
         ldy     #GV::ay
         jsr     cpw
         jsr     prow
-        ldx     #PCS            ; stretched left
+        ldx     #PCS            ; stretched left, a pixel at a time
         ldy     #GV::ax
         jsr     cpw
 @l:     ldy     #GV::cx1
@@ -2613,30 +2650,22 @@ ppop:   jsr     ISCNTC
 @ld:    ldx     #GV::ax
         ldy     #PXL
         jsr     cpw
-        ldx     #PCE            ; and right
+        ldx     #PCE            ; and right (PXR past it)
         ldy     #GV::ax
         jsr     cpw
-@r:     ldy     #GV::ax
-        ldx     #GV::cx2
-        jsr     cmpw
-        bpl     @rd
-        jsr     incax
-        jsr     isbord
-        bne     @r
-        jsr     decax
-@rd:    ldx     #GV::ax
+        ldx     #CX2X
+        jsr     fnonb
         ldy     #PXR
         jsr     cpw
+        jsr     decax           ; (PXI: the last)
+        ldy     #PXI
+        jsr     cpw
         ldx     #PXL            ; does painting it change anything?
-        ldy     #PSA
+        ldy     #GV::ax
         jsr     cpw
         ldx     #PXR
-        ldy     #PSB
-        jsr     cpw
-        stz     sneed
-        jsr     @chg
-        lda     sneed
-        bne     @pnt
+        jsr     ftile
+        bcc     @pnt
         bit     psol            ; no: the count goes up, and unless it is
         bpl     :+              ; a background row it was done already
         lda     tpat
@@ -2649,61 +2678,35 @@ ppop:   jsr     ISCNTC
         bne     @cnt
         dec     a               ; (255 at most)
         bra     @cnt
-@pnt:   ldx     #PCY            ; yes: painted (PXL to PXR), the count 0
-        ldy     #GV::ry1
-        jsr     cpw
-        ldy     #GV::ry2
-        jsr     cpw
-        lda     tpat
-        sta     pat
-        jsr     rect
+@pnt:   ldx     #PXL            ; yes: painted, PXL to PXI
+        ldy     #PXI
+        jsr     spanb
+        jsr     rrow1
         lda     #0
-@cnt:   sta     scnt
+@cnt:   sta     GV_BASE + PND + 1
         lda     gv_x2 + PCD - PCY
         bne     @way
-        lda     #1              ; the first run: down and up
-        jsr     srow
+        inc     a               ; the first run: down and up
+        jsr     @all
         lda     #$FF
-        jsr     srow
+        jsr     @all
 @next:  jmp     ppop
-@way:   jsr     srow            ; on its way, the whole width
-        ldx     #PCS            ; back, past each end of where it came
-        ldy     #PSB            ; from
-        jsr     cpw
-        lda     gv_nw + PSB - GV::nw
-        bne     :+
-        dec     gv_nw + PSB - GV::nw + 1
-:       dec     gv_nw + PSB - GV::nw
-        jsr     @back
+@all:   ldx     #PXL
+        ldy     #PXR
+        bra     srow
+@way:   jsr     @all            ; on its way, the whole width; back,
+        jsr     @bk             ; past each end of where it came from
+        ldx     #PXL
+        ldy     #PCS
+        jsr     srow
+        jsr     @bk
         ldx     #PCE
-        ldy     #PSA
-        jsr     cpw
-        inc     gv_nw + PSA - GV::nw
-        bne     :+
-        inc     gv_nw + PSA - GV::nw + 1
-:       ldx     #PXR
-        ldy     #PSB
-        jsr     cpw
-        jsr     @back
+        ldy     #PXR
+        jsr     srow
         jmp     ppop
-@back:  lda     gv_x2 + PCD - PCY
+@bk:    lda     gv_x2 + PCD - PCY
         eor     #$FF
         inc     a
-        bra     srow
-; @chg — sneed not 0 when a pixel from PSA to PSB in the row is not yet
-; the tile's (gv_ax changed).
-@chg:   ldx     #PSA
-        ldy     #GV::ax
-        jsr     cpw
-:       jsr     rdb
-        eor     tpat
-        and     pmask,x
-        tsb     sneed
-        jsr     incax
-        ldy     #PSB
-        ldx     #GV::ax
-        jsr     cmpw
-        bpl     :-
         rts
 prts:   rts
 
@@ -2713,9 +2716,19 @@ pclamp: cpx     #LAST
         ldx     #LAST
 :       rts
 
-; srow — the row A (1 or -1) from the run's (PCY), from PSA to PSB,
-; looked through for runs to add, going that way (scan).
-srow:   sta     sd
+; srow — the row A (1 or -1) from the run's (PCY), from the x at
+; GV_BASE+X to the one at GV_BASE+Y (not that one), looked through for
+; runs to add, going that way (scan).
+srow:   sta     GV_BASE + PND
+        stx     sa
+        sty     sb
+        lda     GV_BASE,x       ; none: nothing
+        cmp     GV_BASE,y
+        bne     :+
+        lda     GV_BASE+1,x
+        cmp     GV_BASE+1,y
+        beq     prts
+:       lda     GV_BASE + PND
         ldx     #0
         tay
         bpl     :+
@@ -2723,27 +2736,20 @@ srow:   sta     sd
 :       clc
         adc     gv_x2           ; (PCY)
         sta     gv_ay
+        sta     GV_BASE + PNY
         txa
         adc     gv_x2+1
         sta     gv_ay+1
+        sta     GV_BASE + PNY + 1
         ; on into scan
 
-; scan — the row gv_ay, from PSA to PSB: each run in it not of the
-; border's colour is added to the queue, going way sd with the count
-; scnt, when a pixel of it is not yet the tile's, or when the row is a
-; tile's background row.
-scan:   ldy     #GV::ay
-        ldx     #GV::cy1
-        jsr     cmpw
-        bmi     prts
-        ldy     #GV::cy2
-        ldx     #GV::ay
-        jsr     cmpw
-        bmi     prts
-        ldy     #PSB
-        ldx     #PSA
-        jsr     cmpw
-        bmi     prts
+; scan — the row gv_ay, from sa to sb: each run in it not of the
+; border's colour (PNS to PNE, not PNE) is added to the queue, going way
+; PND with its count, when a pixel of it is not yet the tile's, or when
+; the row is a tile's background row (sneed0).
+scan:   ldx     #2              ; a row off the view: none
+        jsr     inax
+        bcs     prts
         jsr     prow
         stz     sneed0
         bit     psol
@@ -2751,73 +2757,199 @@ scan:   ldy     #GV::ay
         lda     tpat
         cmp     pbg
         bne     :+
-        lda     scnt
+        lda     GV_BASE + PND + 1
         cmp     #PLIM
         bcs     :+
         dec     sneed0
-:       ldx     #PSA
+:       ldx     sa
         ldy     #GV::ax
         jsr     cpw
-@x:     ldy     #PSB            ; past the end: done
-        ldx     #GV::ax
-        jsr     cmpw
-        bmi     @rts
-        jsr     isbord
-        bne     @run
-        jsr     incax
-        bra     @x
-@run:   ldx     #GV::ax
-        ldy     #PNS
+        ldx     sb              ; past the border's pixels: none left,
+        jsr     fbord           ; done
+@run:   bcs     frts
+        ldy     #PNS            ; a run from there to the border's or
+                                ; the end
         jsr     cpw
         lda     sneed0
         sta     sneed
-@px:    jsr     rdb             ; not yet the tile's?
-        eor     tpat
-        and     pmask,x
-        tsb     sneed
-        jsr     incax
-        ldy     #PSB
-        ldx     #GV::ax
-        jsr     cmpw
-        bmi     :+
-        jsr     isbord
-        bne     @px
-:       jsr     decax           ; the run's end
-        ldx     #GV::ax
+        jsr     rnonb
+        php
         ldy     #PNE
         jsr     cpw
-        jsr     incax
-        lda     sneed
-        beq     @x
-        ldx     #GV::ay
-        ldy     #PNY
-        jsr     cpw
-        lda     sd
-        sta     gv_nw + PND - GV::nw
-        lda     scnt
-        sta     gv_nw + PND - GV::nw + 1
+        lda     sneed           ; added when a pixel of it is not yet
+        beq     :+              ; the tile's (or a background row)
         jsr     push
-        bra     @x
-@rts:   rts
+:       plp
+        bcs     frts
+        jsr     rbord           ; on past the border's pixels
+        bra     @run
+frts:   ldx     #GV::ax
+        rts
+
+; find — from gv_ax in row rb to the x at GV_BASE+X (not that one): C=0
+; at the first pixel that does not pass, gv_ax there; C=1 when all pass,
+; gv_ax at the end; X = GV::ax. fnonb: a pixel passes when it is not the border's
+; colour; fbord: when it is; ftile: when it is the tile's. rnonb and
+; rbord: the same, on from where the last stopped (C=0), nothing else
+; having moved portal 0. The pixels passed that are not yet the tile's
+; are set in sneed. A byte's pixels that pass are worked out only when
+; it is not the same as the last, and the bytes the same as one whose
+; pixels all pass are passed over, but the last's: fc, the bytes left to
+; the last's (lb); fy, the pixel stopped at.
+ftile:  ldy     tpat
+        lda     #$FF
+        clc
+        bra     find
+rbord:  lda     #$FF
+        .byte   $2C             ; BIT abs: past the lda
+rnonb:  lda     #0
+        sec
+        bra     :+
+fbord:  lda     #$FF
+        .byte   $2C
+fnonb:  lda     #0
+        clc
+:       ldy     pbpat
+find:   sta     @ff+1
+        sty     @fk+1
+        bcc     :+
+        ldy     fy
+        lda     @pv+1
+        bra     @new
+:       lda     GV_BASE,x       ; the last pixel, the end's less 1; none
+        ldy     GV_BASE+1,x     ; when the end is the start (C=1)
+        cmp     gv_ax
+        bne     :+
+        cpy     gv_ax+1
+        beq     frts
+:       sec
+        sbc     #1
+        sta     GV_BASE + FL
+        bcs     :+
+        dey
+:       sty     GV_BASE + FL + 1
+        and     #PPB - 1
+        sta     @lp+1
+        ldx     #FL
+        jsr     xb
+        sta     lb
+        ldx     #GV::ax         ; the bytes to the last's
+        jsr     xb
+        pha
+        eor     #$FF
+        sec
+        adc     lb
+        sta     fc
+        pla                     ; the portal at the start's, a step of 1
+        clc
+        adc     rb
+        sta     RIA_ADDR0
+        lda     rb+1
+        adc     #0
+        sta     RIA_ADDR0+1
+        lda     #1
+        sta     RIA_STEP0
+        lda     gv_ax
+        and     #PPB - 1
+        tay
+        lda     RIA_RW0
+@new:   sta     @pv+1           ; byte A: its pixels not the tile's,
+        sta     @pw+1           ; and those that pass
+        tax
+        eor     tpat
+        sta     @pd+1
+        txa
+@fk:    eor     #0
+.if BPP = 2
+        sta     @pp+1
+        lsr     a
+        ora     @pp+1
+        and     #$55
+        sta     @pp+1
+        asl     a
+        ora     @pp+1
+.elseif BPP = 4
+        cmp     #$10            ; C: the left pixel's
+        and     #$0F
+        beq     :+
+        lda     #$0F
+:       bcc     :+
+        ora     #$F0
+:
+.endif
+@ff:    eor     #0
+        sta     @pp+1
+@px:    lda     pmask,y         ; pixel Y: not passing, there
+@pp:    bit     #0
+        beq     @fnd
+@pd:    and     #0
+        tsb     sneed
+        lda     fc              ; the last: all passed (C=1)
+        bne     :+
+@lp:    cpy     #0
+        beq     @end
+:       iny                     ; the next pixel
+        cpy     #PPB
+        bcc     @px
+        ldy     #0              ; the next byte
+        dec     fc
+        lda     RIA_RW0
+@pv:    cmp     #0
+        bne     @new
+        lda     @pp+1
+        inc     a
+        bne     @px
+        ldx     fc              ; the same, all passing: passed over
+        beq     @px
+        lda     @pd+1
+        tsb     sneed
+:       lda     RIA_RW0
+        dex
+        beq     :+
+@pw:    cmp     #0
+        beq     :-
+:       stx     fc
+        bra     @new
+@fnd:   clc
+@end:   php                     ; gv_ax: byte lb less fc, pixel Y
+        sty     fy
+        lda     lb
+        sec
+        sbc     fc
+        stz     gv_ax+1
+.repeat SH
+        asl     a
+        rol     gv_ax+1
+.endrepeat
+        sta     gv_ax
+        tya
+        ora     gv_ax
+        sta     gv_ax
+        plp
+        bcc     @rts
+        jsr     incax           ; (at the end: past it)
+@rts:   ldx     #GV::ax
+        rts
 
 ; prow — row gv_ay: rb, its first byte's XRAM address on the drawn
 ; page, and tpat, the tile's byte for it.
-prow:   lda     gv_ay
-        ldx     gv_ay+1
-        sta     pyl
-        stx     pyl+1
-        jsr     prb2
-        lda     #0              ; the row MOD the tile's length
-        ldx     #16
+prow:   jsr     prb
+        lda     gv_ay           ; the row MOD the tile's length: the
+        sta     pyl             ; row's high bit (0 or 1, less than a
+        lda     #0              ; length past 1) then its low byte
+        ldx     ptlen
+        dex
+        beq     @t
+        lda     gv_ay+1
+        ldx     #8
 :       asl     pyl
-        rol     pyl+1
         rol     a
         cmp     ptlen
         bcc     :+
         sbc     ptlen
 :       dex
         bne     :--
-        tax
+@t:     tax
         lda     tbuf,x
         sta     tpat
         rts
@@ -3930,15 +4062,18 @@ qn                  := gv_iv            ; IN THIS ORDER: qn, qh, qt
 qh                  := gv_iv + 2
 qt                  := gv_iv + 4
 pcap                := gv_iv + 6
-tpat                := gv_tl
+tpat                := pat            ; (rrow paints with it)
 rb                  := gv_tl + 1
 pyl                 := gv_tl + 3
 pnpg                := gv_tl + 5
-scnt                := gv_tl + 6
-sd                  := gv_tl + 7
 ccen                := gv_tl + 4      ; CIRCLE: the centre, absolute (past rb)
 sneed0              := gv_tx
 sneed               := gv_tx + 1
+lb                  := gv_nw + 14       ; find: the last byte, the bytes
+fc                  := gv_nw + 15       ; left (FL: the last pixel's x)
+fy                  := gv_nw + 10
+sa                  := gv_ry1           ; scan: from, to (offsets)
+sb                  := gv_ry1 + 1
 .assert gv_iy = gv_iv + 4, error, "PAINT's queue: gv_iv, gv_iy"
 tbuf                := gs_end + GB::tbuf
 vset                := gs_end + GB::vset
