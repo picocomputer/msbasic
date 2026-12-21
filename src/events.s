@@ -185,7 +185,7 @@ TIMER_STMT:
         beq     @word
         ldy     #EV_PLAY
         cmp     #<(TOKEN_PLAY-TOKEN_VSYNC)
-        jne     SYNERR
+        bne     :++
 @word:  jsr     CHRGET          ; the function's token
         jsr     CHRGET          ; ON, OFF or STOP
         cpy     #EV_TABLET
@@ -211,6 +211,7 @@ ev_word:
         cpx     #TOKEN_ON
         beq     @past_SYNERR
 @to_SYNERR:
+:
         jmp     SYNERR
 @past_SYNERR:
         jsr     ev_start        ; (tick.s; Y kept)

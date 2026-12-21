@@ -327,7 +327,7 @@ ON_VSYNC:
         sec                     ; VSYNC to TABLET: the event, in the
         sbc     #TOKEN_VSYNC    ; tokens' order
         cmp     #EV_N-EV_VSYNC
-        jcs     ON_EXPR
+        bcs     @to_ON_EXPR
         adc     #EV_VSYNC
         tax
         cpx     #EV_KEYBOARD    ; a device with "(" after it is a
@@ -338,7 +338,10 @@ ON_VSYNC:
         cmp     #' '
         beq     @sp
         cmp     #'('
-        jeq     ON_EXPR
+        bne     @past_ON_EXPR
+@to_ON_EXPR:
+        jmp     ON_EXPR
+@past_ON_EXPR:
 :       phx                     ; the event
         jsr     CHRGET          ; the function's token
         jsr     CHRGET          ; "(" or GOSUB (CHRGET keeps X)
