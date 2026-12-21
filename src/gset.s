@@ -8,8 +8,8 @@
 ; variables come first (defines.s GV), then the jump table, so gfx.s
 ; finds both at the same place whatever the mode.
 ;
-; A colour past the last slot is the last slot in PSET and PRESET, as
-; GW-BASIC's, but Illegal function call in COLOR and VIEW; a coordinate is rounded as each dialect
+; A colour past the last slot is an Illegal function call (GW-BASIC
+; draws its drawing statements' in the last); a coordinate is rounded as each dialect
 ; rounds (AYINT).
 ;
 ; The picture is mode 3's bitmap (vga.rst): row by row from the top, each
@@ -584,7 +584,8 @@ g_sng:  jsr     FRCFLT
         jmp     FRCSNG
 
 ; g_color — [, colour] into gv_c: A when left out (the end, or a ","
-; with nothing before the next); past the last slot, the last slot.
+; with nothing before the next); past the last slot, Illegal function
+; call.
 ; g_colfg — the same, the drawing colour when left out.
 g_colfg:
         lda     gv_fg
@@ -596,7 +597,7 @@ g_color:
         cmp     #','
         beq     :+
         jsr     GETBYT
-        jsr     pclamp
+        jsr     pchk
         stx     gv_c
 :       rts
 
@@ -1441,12 +1442,12 @@ gs_pmap:
 @int:   jsr     AYINT
 :       jmp     o3_setint
 
-; gs_color — COLOR's (screen.s, gfx.s g_col): colour X (past the last
-; slot, Illegal function call, as GW-BASIC's COLOR) becomes the drawing colour (A = 0: PSET's and the rest's
-; when left out) or the background (A = 1: PRESET's, and CLS's fill); A =
-; $FF, COLOR alone: the last slot and 0, as a new mode has them. The
-; colour of the statement running (gv_c) stays, as GW-BASIC's ATRBYT
-; does. X kept.
+; gs_color — COLOR's (screen.s, gfx.s g_col): colour X (past the last slot,
+; Illegal function call, as GW-BASIC's COLOR) becomes the drawing colour (A
+; = 0: PSET's and the rest's when left out) or the background (A = 1:
+; PRESET's, and CLS's fill); A = $FF, COLOR alone: the last slot and 0, as a
+; new mode has them. The colour of the statement running (gv_c) stays, as
+; GW-BASIC's ATRBYT does. X kept.
 gs_color:
         tay
         bpl     :+
@@ -2467,7 +2468,7 @@ c_r2:   .byte   $80, $35, $04, $F3
 ; ----------------------------------------------------------------------------
 ; gs_paint — PAINT [STEP](x, y)[, [colour or tile][, [border][, background]]]:
 ; the area round the point, out to the border's colour, painted. A
-; colour past the last slot is the last; a tile is a string of 1 to 64
+; colour past the last slot is an Illegal function call; a tile is a string of 1 to 64
 ; bytes, each a byte of the picture (8, 4 or 2 pixels), row y painted
 ; with byte y MOD its length. The border is the colour's, or with a tile
 ; the drawing colour. The background, a string, is a byte (the first;
@@ -2508,7 +2509,7 @@ gs_paint:
         bit     VALTYP
         bmi     @tile
         jsr     CONINT          ; (string.s) X
-        jsr     pclamp
+        jsr     pchk
         stx     gv_c
         bra     @bord
 @fc:    jmp     IQERR
@@ -2534,7 +2535,7 @@ gs_paint:
         jsr     arg
         bcs     @bg
         jsr     GETBYT
-        jsr     pclamp
+        jsr     pchk
         stx     pbord
 @bg:    stz     pbg
         jsr     larg
@@ -2710,11 +2711,11 @@ ppop:   jsr     ISCNTC
         rts
 prts:   rts
 
-; pclamp — X past the last slot is the last.
-pclamp: cpx     #LAST
-        bcc     :+
-        ldx     #LAST
-:       rts
+; pchk — X past the last slot: Illegal function call.
+pchk:   cpx     #LAST + 1
+        bcs     :+
+        rts
+:       jmp     IQERR
 
 ; srow — the row A (1 or -1) from the run's (PCY), from the x at
 ; GV_BASE+X to the one at GV_BASE+Y (not that one), looked through for
@@ -3438,20 +3439,22 @@ dP:     jsr     mc_vscn
         sta     psol
         stz     pbg
         jmp     pgo
-; dgot — X: the number given (else Illegal function call), its low byte,
-; past the last slot the last; dlow — the same, given or not. dgot1 — A:
+dfc2:   jmp     IQERR
+; dgot — X: the number given (else Illegal function call), a slot (else
+; Illegal function call too); dlow — the same, given or not. dgot1 — A:
 ; the number given, under 256, Z from it.
 dgot:   bit     mc_got
         bpl     dfc2
-dlow:   ldx     mc_val
-        jmp     pclamp
+dlow:   lda     mc_val+1
+        bne     dfc2
+        ldx     mc_val
+        jmp     pchk
 dgot1:  bit     mc_got
         bpl     dfc2
         lda     mc_val+1
         bne     dfc2
         lda     mc_val
         rts
-dfc2:   jmp     IQERR
 dB:     lda     #$80            ; B, N: the next move's
         .byte   $2C             ; BIT abs: skip the lda
 dN:     lda     #$40
