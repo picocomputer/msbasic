@@ -98,6 +98,7 @@
         ; GW-BASIC's screen statements (screen.s).
         keyword_rts "CLS", CLS
         keyword_rts "COLOR", COLOR
+        keyword_rts "TCOLOR", TCOLOR
         keyword_rts "LOCATE", LOCATE
         ; And the screen's (gfx.s). SCREEN is a word of VIEW and WINDOW
         ; too.

@@ -8,8 +8,8 @@
 ; variables come first (defines.s GV), then the jump table, so gfx.s
 ; finds both at the same place whatever the mode.
 ;
-; A colour past the last slot is the last slot in PSET and PRESET, but
-; Illegal function call in VIEW; a coordinate is rounded as each dialect
+; A colour past the last slot is the last slot in PSET and PRESET, as
+; GW-BASIC's, but Illegal function call in COLOR and VIEW; a coordinate is rounded as each dialect
 ; rounds (AYINT).
 ;
 ; The picture is mode 3's bitmap (vga.rst): row by row from the top, each
@@ -1441,8 +1441,8 @@ gs_pmap:
 @int:   jsr     AYINT
 :       jmp     o3_setint
 
-; gs_color — COLOR's (screen.s, gfx.s g_col): colour X, past the last
-; slot the last, becomes the drawing colour (A = 0: PSET's and the rest's
+; gs_color — COLOR's (screen.s, gfx.s g_col): colour X (past the last
+; slot, Illegal function call, as GW-BASIC's COLOR) becomes the drawing colour (A = 0: PSET's and the rest's
 ; when left out) or the background (A = 1: PRESET's, and CLS's fill); A =
 ; $FF, COLOR alone: the last slot and 0, as a new mode has them. The
 ; colour of the statement running (gv_c) stays, as GW-BASIC's ATRBYT
@@ -1455,9 +1455,9 @@ gs_color:
         stz     gv_bg
         rts
 :       txa
-        cmp     #LAST
+        cmp     #LAST + 1
         bcc     :+
-        lda     #LAST
+        jmp     IQERR
 :       sta     gv_fg,y
         rts
 .assert gv_bg = gv_fg + 1, error, "gs_color: the background follows the drawing colour"

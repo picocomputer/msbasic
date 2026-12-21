@@ -1,8 +1,10 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
-; CLS, COLOR AND LOCATE: GW-BASIC's screen statements, as escape sequences
+; CLS, TCOLOR AND LOCATE: GW-BASIC's screen statements, as escape sequences
 ; to the terminal (term.rst), which keeps the colors and the cursor itself.
+; COLOR is the picture's (gset.s gs_color) and the text's TCOLOR, so a line
+; means one thing whatever the mode.
 ; Each argument is sent as it is read (LOCATE's row and column once
 ; both are read); one left out sends nothing.
 ;
@@ -10,8 +12,12 @@
 ; the top left (CUP); PRINT's column 0, CSRLIN's row 1. In a text window
 ; (VIEW PRINT, gfx.s), the window alone (DECERA in origin mode), and its
 ; top left.
-; COLOR [fg][,bg]: the terminal's 256 colors (SGR 38;5;n, 48;5;n); COLOR
-; alone, SGR 0. GW-BASIC's third argument, the border, is a Syntax error.
+; TCOLOR [fg][,bg]: the terminal's 256 colors (SGR 38;5;n, 48;5;n);
+; TCOLOR alone, SGR 0. A third argument is a Syntax error.
+; COLOR [fg][,bg]: the drawing colour and the background of a graphics
+; mode, slots of its palette; COLOR alone, the last slot and 0. With no
+; mode, Illegal function call. GW-BASIC's third, the border, is a Syntax
+; error.
 ; LOCATE [row][,[col][,[cursor][,shape]]]: row (VPA) and column (CHA)
 ; from 1, as GW-BASIC's; cursor 0 hides it, 1 shows it (DECTCEM); shape
 ; is the terminal's DECSCUSR style, 0 to 6. GW-BASIC's fourth and fifth,
@@ -28,21 +34,27 @@
 ; ----------------------------------------------------------------------------
 COLOR:                          ; (CHRGET's A and flags, from the dispatch)
         bne     :+
-        lda     #$FF            ; (gfx.s: the drawing colours' defaults)
+        lda     #$FF            ; COLOR alone: the defaults
+        jmp     g_col
+:       jsr     scr_arg
+        bcs     :+
+        lda     #0              ; the drawing colour
         jsr     g_col
-        ldx     #t_rst          ; COLOR alone: SGR 0
+:       jsr     scr_carg
+        bcs     scr_rts
+        lda     #1              ; the background
+        jmp     g_col
+
+TCOLOR:                         ; (CHRGET's A and flags, from the dispatch)
+        bne     :+
+        ldx     #t_rst          ; TCOLOR alone: SGR 0
         bra     scr_out
 :       jsr     scr_arg
         bcs     :+
-        lda     #0              ; (the drawing colour too)
-        jsr     g_col
         ldy     #'3'
         jsr     scr_color
 :       jsr     scr_carg
         bcs     scr_rts
-        lda     #1              ; in a graphics mode the drawing
-        ldy     g_mode          ; background, and not the terminal's
-        jne     GS_COLOR        ; (its cells would hide the picture)
         ldy     #'4'
 ; scr_color — ESC [, Y (3 or 4), 8;5;, the color X, m.
 scr_color:

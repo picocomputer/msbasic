@@ -237,11 +237,12 @@ vp_sz:  ldy     #1              ; the line editor's width and height
         sta     tty_row
 g_rts:  rts
 
-; g_col — COLOR's (screen.s) in a graphics mode: colour X, A 0 the
-; drawing colour, 1 the background, $FF both back to the defaults.
+; g_col — COLOR's (screen.s): colour X, A 0 the drawing colour, 1 the
+; background, $FF both back to the defaults. With no mode, Illegal
+; function call.
 g_col:  ldy     g_mode
-        beq     g_rts
-        jmp     GS_COLOR
+        jne     GS_COLOR
+        jmp     IQERR
 
 ; ----------------------------------------------------------------------------
 ; The statements PALETTE, PCOPY, PSET, PRESET, VIEW, WINDOW, LINE's
@@ -356,19 +357,18 @@ vp_stmt:
         jmp     vp_set
 
 ; ----------------------------------------------------------------------------
-; SCREEN mode, console, apage, vpage. Without a mode, the console or
-; the pages of the mode there is change, without clearing. A console left
-; out is 0 with a mode, else kept; an apage left out is 0 with a mode,
-; else kept; a vpage left out is the apage when one is given, else 0 with
-; a mode, else kept. SCREEN alone goes back to the console. Everything is
+; SCREEN mode, console, apage, vpage. Without a mode, or with the mode
+; on already, the console or the pages of the mode there is change,
+; without clearing. A console left out is 0 with a new mode, else kept;
+; an apage left out is 0 with a new mode, else kept; a vpage left out is
+; the apage when one is given, else 0 with a new mode, else kept. SCREEN alone goes back to the console. Everything is
 ; checked before anything changes, but for the mode's code, which can't
 ; be read till its frames are taken.
 ;
 ; A new mode's code goes in the page cache's first frames, read from the
 ; ROM to GS_JT (system.inc SYS_MODE_ASSET); its variables are what the
-; frames held.
-; Nothing is read when the mode is on already. Its frames (g_mtab bits 3
-; to 5, past GS_FR0) are emptied and taken from the clock (pg_lo);
+; frames held. Its frames (g_mtab bits 3 to 5, past GS_FR0) are emptied
+; and taken from the clock (pg_lo);
 ; CHRGET's page, if one was there, is brought back into another (txt_pg).
 ; When the code can't be read, the frames go back and the console is
 ; selected (g_off), and the error is the file system's (os_error's).
@@ -398,7 +398,11 @@ SCREEN:
         sta     sc_v+3
 :       jsr     CHRGOT          ; a fifth: Syntax error, with nothing
         jne     SYNERR          ; changed
-        lda     sc_v            ; the mode: 1 to 12, or $FF none
+        lda     g_mode          ; the mode on already: kept, as one
+        beq     :+              ; left out
+        cmp     sc_v
+        beq     @keep
+:       lda     sc_v            ; the mode: 1 to 12, or $FF none
         dec     a
         cmp     #12
         bcc     sc_new
@@ -406,7 +410,7 @@ SCREEN:
         bne     g_fc
         lda     g_mode          ; none: the mode there is, and what is
         beq     g_fc            ; left out is kept (sc_v and gv_mode up
-        lda     #$FF            ; are in the same order)
+@keep:  lda     #$FF            ; are in the same order)
         clc
         bra     sc_fill
 g_fc:   jmp     IQERR
@@ -440,8 +444,6 @@ sc_fill:
         bcc     g_fc
         plp
         bcc     @show
-        cpx     g_mode          ; the mode on already: its code is there
-        beq     @init
         lda     g_mtab-1,x      ; its frames
         lsr     a
         lsr     a
@@ -464,7 +466,7 @@ sc_fill:
         lda     #SYS_MODE_ASSET
         jsr     SYS_LOAD        ; (C=1: it did not open)
         bcs     @err
-@init:  jsr     GS_INIT
+        jsr     GS_INIT
         sec                     ; (a new mode)
 @show:  jmp     GS_SHOW
 @err:   jsr     errno_os        ; (file.s) X: the error
