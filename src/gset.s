@@ -44,16 +44,12 @@ RS      = 3 + (BPR >= 80) + (BPR >= 160)
 PSZ     = BPR * HGT             ; a page's bytes
 NPG     = (::XR_PIC_END - ::XR_PIC) / PSZ ; the pages that fit
 ; The VGA (vga.rst, Canvas Types, Mode 0): the canvas of the mode's own
-; size (console 0 and 1); the 4:3 canvas of its width (console 2), C43
-; tall; the terminal's rows, PX scanlines each.
+; size (console 0 and 1); the terminal's rows there, PX scanlines each.
 .if WID = 320
 CANVAS  = 1 + (HGT = 180) + (HGT = 200) * 4
-CAN43   = 1
 .else
 CANVAS  = 3 + (HGT = 360) + (HGT = 400) * 3
-CAN43   = 3
 .endif
-C43     = WID * 3 / 4
 PX      = WID / 40
 ; Console 1: the terminal from scanline 0 to the end of its last whole
 ; row (C1END, 0 for the canvas's foot where the rows fill it), so its
@@ -61,20 +57,26 @@ PX      = WID / 40
 ; canvas would be centred by the VGA with BEGIN and END 0 (vga.rst Mode 0;
 ; firmware core/vga/mode/mode0.h mode0_layout).
 C1END   = (HGT / PX * PX) * (HGT .mod PX <> 0)
-; Console 2 (modes not 240 or 480 tall): the picture, then C2ROWS rows of
-; text right under it, together in the middle of the 4:3 canvas, the
-; scanlines left over split above (C2TOP) and below. The picture from
-; C2TOP (mode 3's BEGIN, and its y_pos_px so its top row shows there:
-; vga.rst Modes), the terminal from C2BEG to C2END.
-CON2    = HGT < C43
-C2ROWS  = (C43 - HGT) / PX
-C2TOP   = (C43 - HGT - C2ROWS * PX) / 2
-C2BEG   = C2TOP + HGT
-C2END   = C2BEG + C2ROWS * PX
-; For SCREEN's table (msbasic.s g_mtab): the pages, bit 7 no console 2,
-; bit 6 a text strip that can't hold a whole line (the prompt shows the
-; console instead: gfx.s g_prompt).
-MFLAGS  = NPG | ((1 - CON2) << 7) | ((CON2 .and (C2ROWS * WID / 8 < ::LINE_MAX)) << 6)
+; Console 2 (modes not 240 or 480 tall): the 640 by 480 canvas, for text
+; of 80 columns whatever the mode; the picture, its pixels doubled when
+; it is 320 wide (C2DBL, mode 3's options), then C2ROWS rows of text right
+; under it, C2PX scanlines each, together in the middle, the scanlines
+; left over split above (C2TOP) and below. The picture from C2TOP (mode
+; 3's BEGIN, and its y_pos_px so its top row shows there: vga.rst Modes)
+; to C2BEG, the terminal from there to C2END.
+C2CAN   = 3
+C2HGT   = 480
+C2PX    = 16
+C2DBL   = (WID = 320) * $30
+C2PIC   = HGT * (640 / WID)
+CON2    = C2PIC < C2HGT
+C2ROWS  = (C2HGT - C2PIC) / C2PX
+C2TOP   = (C2HGT - C2PIC - C2ROWS * C2PX) / 2
+C2BEG   = C2TOP + C2PIC
+C2END   = C2BEG + C2ROWS * C2PX
+.assert (CON2 = 0) .or (C2ROWS * 80 >= ::LINE_MAX), error, "console 2: the text holds a whole line, so the prompt can use it (gfx.s g_prompt)"
+; For SCREEN's table (msbasic.s g_mtab): the pages, and bit 7 no console 2.
+MFLAGS  = NPG | ((1 - CON2) << 7)
 
 PPB     = 8 / BPP               ; pixels a byte
 .if BPP = 1
@@ -356,7 +358,7 @@ xfill:  sta     RIA_RW0
 ; configuration between frames (tick.s), so the picture does not tear;
 ; SCREEN waits for that, or a Ctrl-C. Else all of it: the bitmap's
 ; configuration (XR_CFG) on the shown page with BASIC's palette; the
-; canvas, the mode's own for console 0 and 1, the 4:3 one for console 2;
+; canvas, the mode's own for console 0 and 1, 640 by 480 for console 2;
 ; mode 3 on plane 0; and the terminal on plane 1: none (console 0), over
 ; the picture (1), or under it (2), as the constants above place them.
 ; Then the terminal's size is read again.
@@ -453,22 +455,22 @@ xcall:  ldx     xtab,y
 ; then each value high byte first. For console 0 and 1: the picture at
 ; 0; the canvas, mode 3 on plane 0 from scanline 0 to the picture's
 ; foot; then the terminal (mode 0, plane 1) from scanline 0 to C1END.
-; For console 2 (XT2): the picture at C2TOP; the 4:3 canvas, the picture
+; For console 2 (XT2): the picture at C2TOP; the 640 by 480 canvas, the picture
 ; from C2TOP, the terminal from C2BEG to C2END.
 .if .not .definedmacro(xm3)     ; (once: each mode's scope expands them)
 .macro xcfg top
         .byte   0, 0, 0, 0, <(top), >(top), <WID, >WID, <HGT, >HGT
 .endmacro
-.macro xm3 can, top
-        .byte   17, 1, 0, 0, 0, can, 0, 3, 0, 3 - SH, >XR_CFG, <XR_CFG
-        .byte   0, 0, >(top), <(top), >(top + HGT), <(top + HGT)
+.macro xm3 can, dbl, top, foot
+        .byte   17, 1, 0, 0, 0, can, 0, 3, 0, 3 - SH | dbl, >XR_CFG, <XR_CFG
+        .byte   0, 0, >(top), <(top), >(foot), <(foot)
 .endmacro
 .macro xm0 beg, end
         .byte   11, 1, 0, 1, 0, 0, 0, 1, >(beg), <(beg), >(end), <(end)
 .endmacro
 .endif
 xtab:   xcfg    0
-        xm3     CANVAS, 0
+        xm3     CANVAS, 0, 0, HGT
         xm0     0, C1END
 .if CON2
 .if C2TOP
@@ -477,7 +479,7 @@ XT2     = * - xtab
 .else
 XT2     = * - xtab              ; (the configuration as console 0's)
 .endif
-        xm3     CAN43, C2TOP
+        xm3     C2CAN, C2DBL, C2TOP, C2BEG
         xm0     C2BEG, C2END
 .endif
 

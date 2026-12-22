@@ -120,10 +120,9 @@ vp_set: ldy     #t_vpa          ; ESC [?6h, ESC [?69h
 ; typed there can always be 254 characters long (LINE_MAX), so a line Tab
 ; brings back from the program is never cut short. A text window (VIEW
 ; PRINT) that can't hold one (vp_on bit 7) waits for CONT, and the prompt
-; has the whole text area (vp_drop). Then with console 0, or console 2 in
-; a mode whose strip holds no whole line (5 rows of 40 columns: g_mtab
-; bit 6), the console canvas shows in place of the graphics till CONT
-; (g_cont), and a window waits for CONT too.
+; has the whole text area (vp_drop), which can: console 2's is 5 rows of 80
+; at least (gset.s). Then with console 0 the console canvas shows in place
+; of the graphics till CONT (g_cont), and a window waits for CONT too.
 ; g_cont — CONT (typed.s): the graphics the prompt hid are shown again,
 ; then the window that waits is set again, as VIEW PRINT sets it, when
 ; it still fits the text area (else the whole text area stays). A window
@@ -145,17 +144,12 @@ g_prompt:
         bit     vp_on
         bpl     :+
         jsr     vp_drop
-:       ldx     g_mode
+:       lda     g_mode
         beq     gp_rts
         lda     g_hide
+        ora     gv_con
         bne     gp_rts
-        lda     gv_con
-        beq     :+
-        cmp     #2
-        bne     gp_rts
-        bit     g_mtab-1,x
-        bvc     gp_rts
-:       jsr     vp_drop
+        jsr     vp_drop
         inc     g_hide
         bra     g_con0
 
