@@ -27,8 +27,9 @@
 1320 REM SCREEN 1,0:COLOR 8,0 - CGA palette 0 on a dark gray background.
 1330 REM 320x240 has square pixels on a 4:3 screen, so aspect 1 draws the
 1335 REM round circles that 5/6 drew on CGA, at the same size on the screen.
-1336 REM Color 0 has no +32, so the picture shows round the text.
-1340 SCREEN 2,1:PALETTE 0,21130:PALETTE 1,1376:PALETTE 2,53:PALETTE 3,693:COLOR 3,0
+1336 REM Color 0 less its 32 is see-through: the picture shows round the text
+1338 DEF FNRGB(R,G,B)=32+R+64*G+2048*B
+1340 SCREEN 2,1:PALETTE 0,FNRGB(10,10,10)-32:PALETTE 1,FNRGB(0,21,0):PALETTE 2,FNRGB(21,0,0):PALETTE 3,FNRGB(21,10,0):COLOR 3,0
 1350 S1=.5+RND*5:S2=RND*2
 1360 CLS
 1365 LOCATE 30,1:PRINT"Press ESC to exit";

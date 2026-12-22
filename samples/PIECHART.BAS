@@ -26,8 +26,9 @@
 1299 CHAIN "SAMPLES.BAS",1000
 1300 DIM R(100),A$(100)
 1410 REM SCREEN 1,0:COLOR 8,0 - CGA palette 0 on a dark gray background
-1415 REM Color 0 has no +32, so the picture shows round the text
-1420 SCREEN 5,1:PALETTE 0,21130:PALETTE 1,1376:PALETTE 2,53:PALETTE 3,693:COLOR 3,0:CLS
+1413 DEF FNRGB(R,G,B)=32+R+64*G+2048*B
+1415 REM Color 0 less its 32 is see-through: the picture shows round the text
+1420 SCREEN 5,1:PALETTE 0,FNRGB(10,10,10)-32:PALETTE 1,FNRGB(0,21,0):PALETTE 2,FNRGB(21,0,0):PALETTE 3,FNRGB(21,10,0):COLOR 3,0:CLS
 1440 LR=50:SR=44
 1445 REM INPUT is the line reader at 2000, which Escape leaves
 1450 LOCATE 1,1,1:P$="title of chart":GOSUB 2000:T$=L$
