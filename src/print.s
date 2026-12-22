@@ -388,11 +388,11 @@ out_col:
 @dn:    jsr row_dn
 :       cpx tty_width             ; a line of the terminal filled to its
         bne @keep                 ; width: the terminal goes on to the
-        cpx #255                  ; next line at the next character, so
-        beq @keep                 ; the column is 0 (POS 1 in GW-BASIC)
-        dex                       ; and the row waits for it (tty_wrap).
-        cmp #$09                  ; Not with no width (255), nor after a
-        beq @keep                 ; TAB: it stops at the last column.
+        dex                       ; next line at the next character, so
+        cmp #$09                  ; the column is 0 (POS 1 in GW-BASIC)
+        beq @keep                 ; and the row waits for it (tty_wrap).
+                                  ; Not after a TAB: it stops at the last
+                                  ; column.
         ldx #0
         dec tty_wrap
 @still: eor #$08                  ; one that didn't: $08-$0F end the wait;

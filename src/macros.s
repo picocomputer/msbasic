@@ -20,7 +20,6 @@
 ;     running program keeps upstream's straight-through behavior.
 ;   - out_fd == tty_fd (not SAVE or LIST to a file: no --More--
 ;     bytes should land in saved files).
-;   - a terminal height (init.s: 255 when it has none).
 ; A, X and Y changed.
 .macro PAGER_ARM
         .local  done
@@ -30,8 +29,6 @@
         jsr     o6_isterm               ; (console.s)
         bne     done
         lda     tty_height
-        cmp     #255                    ; no height
-        beq     done
         dec     a                       ; one row for the prompt
         sta     more_height             ; the pager is on
         sta     more_rows_left

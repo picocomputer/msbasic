@@ -2174,18 +2174,18 @@ fs_cwd:
 cwd_rts:
         rts
 
-; fs_header — print the absolute path of the directory listed: in lines of the terminal's width (126 at most). The OS
+; fs_header — print the absolute path of the directory listed: in lines of the terminal's width. The OS
 ; resolves it: CHDIR to the directory part, GETCWD, then CHDIR back to
 ; where the drive it names was, and to the directory that was current.
 ; A path the OS can't give (GETCWD's ERANGE) is no line at all.
 ; The frames (above): the current directory in B, the drive's folder in
 ; C, the listed path in A, over the spec.
 fs_header:
-        lda     tty_width               ; lines of at most 126 (fs_w), and
-        cmp     #126+1                  ; a name at most 7 less (fs_nm,
-        bcc     :+                      ; fs_entry): when that is less
-        lda     #126                    ; than 0 it is 249 up, more than
-:       sta     fs_w                    ; a line holds, so all of it
+        lda     tty_width               ; the lines (fs_w), and a name at
+        sta     fs_w                    ; most 7 less (fs_nm, fs_entry):
+                                        ; when that is less than 0 it is 249
+                                        ; up, more than a line holds, so all
+                                        ; of it
         sec
         sbc     #7
         sta     fs_nm

@@ -95,7 +95,7 @@ COLD_START:
 
         ; The console: tty:, read and written (the LIST pager reads its
         ; keys from it: an O_WRONLY tty: reads nothing), and con:, read.
-        ; Output and GETIN's input (the pager's keys) are tty:; INLIN
+        ; Output and INKEY$'s keys (the pager's too) are tty:; INLIN
         ; reads con: (con_read). Output works from here (POSX), so a
         ; fatal error below can be printed.
         ldx #3                    ; "tty:"
@@ -150,8 +150,7 @@ COLD_START:
         jsr ria_attr_set
 
         ; The terminal's width and height, into tty_width and
-        ; tty_height (the screen mode sets them); 255, no limit, when it
-        ; has none. Read here, and again after every change of the
+        ; tty_height (the screen mode sets them). Read here, and again after every change of the
         ; screen (gfx.s tty_size).
         ; PRINT, the column count, CSRLIN, FILES and the LIST pager use
         ; them.

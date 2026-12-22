@@ -78,26 +78,6 @@ o6_readx:
         rts
 
 ; ------------------------------------------------------------
-; GETIN
-;   Non-blocking read of one byte from tty:. Returns A=char
-;   or A=0/Z=1 if no byte ready. Preserves X, Y. Used by the LIST
-;   pager.
-; ------------------------------------------------------------
-GETIN:
-        phx
-        phy
-        lda tty_fd
-        jsr o6_read1              ; Z=1: one byte read
-        bne :+
-        lda RIA_XSTACK            ; pop the byte
-        .byte $2C                 ; BIT abs: skips the LDA
-:       lda #$00
-        ply                       ; PLY/PLX preserve A
-        plx
-        cmp #$00                  ; re-establish Z flag from A
-        rts
-
-; ------------------------------------------------------------
 ; INKEY_FN — INKEY$ (UNARY: no argument): the key waiting on tty:, or
 ;   "" when none; it never waits. A key that sends an escape sequence
 ;   (the arrow keys, F1, ...) comes whole: after ESC, the bytes waiting
@@ -108,8 +88,13 @@ GETIN:
 ;   program is busy: the second is kept in ink_esc (header.s), and the next INKEY$
 ;   starts with it. At most 24 bytes (FOUTBUF); the rest come next time.
 ;   Printing's place in a sequence is kept.
+; ink_key — the key alone, in FOUTBUF with a 0 after it; Y = its length,
+;   0 for none. A and X changed. The LIST pager's too (pager.s).
 ; ------------------------------------------------------------
 INKEY_FN:
+        jsr ink_key
+        jmp LD353                 ; a new string, as DATE$'s (clock.s)
+ink_key:
         lda col_esc
         pha
         stz col_esc
@@ -141,11 +126,11 @@ INKEY_FN:
         bcs @end
         lda col_esc
         bne @next                 ; in a sequence: read on
-@end:   lda #0                    ; its 0 after it; then a new string, as
-        sta FOUTBUF,y             ; DATE$'s (clock.s)
+@end:   lda #0                    ; its 0 after it
+        sta FOUTBUF,y
         pla
         sta col_esc
-        jmp LD353
+        rts
 
 ; ------------------------------------------------------------
 ; ISCNTC — break detection via OS sidechannel.

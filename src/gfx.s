@@ -220,16 +220,13 @@ vp_rst: lda     #t_vpr          ; ESC 7, ESC [?69l, ESC [r, ESC 8
         sta     tty_row
         stz     vp_on
 vp_sz:  ldy     #1              ; the line editor's width and height
-:       tya                     ; (RIA_ATTR_RLN_WIDTH and HEIGHT); 255,
-        ora     #RIA_ATTR_RLN_WIDTH ; no limit, for one under 2
+:       tya                     ; (RIA_ATTR_RLN_WIDTH and HEIGHT)
+        ora     #RIA_ATTR_RLN_WIDTH
         jsr     ria_attr_get    ; (Y kept)
-        cmp     #2
-        bcs     :+
-        lda     #255
-:       sta     tty_width,y
+        sta     tty_width,y
         sta     scr_w,y
         dey
-        bpl     :--
+        bpl     :-
         lda     tty_height
         cmp     tty_row
         beq     :+
