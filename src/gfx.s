@@ -361,7 +361,7 @@ vp_stmt:
 ; too, and with the text cleared, as GW-BASIC's. A console left out is 0 with a new mode, else kept;
 ; an apage left out is 0 with a new mode, else kept; a vpage left out is
 ; the apage when one is given, else 0 with a new mode, else kept. SCREEN
-; alone goes back to the console, cleared, in its normal colours. Everything is
+; alone, or SCREEN 0, goes back to the console, cleared, in its normal colours. Everything is
 ; checked before anything changes, but for the mode's code, which can't
 ; be read till its frames are taken.
 ;
@@ -374,12 +374,14 @@ vp_stmt:
 ; selected (g_off), and the error is the file system's (os_error's).
 ; ----------------------------------------------------------------------------
 SCREEN:
-        bne     @mode
-        lda     g_mode          ; alone: the console, in its normal colours
+        bne     sc_args
+sc_text:                        ; alone, or mode 0 (GW-BASIC's): the
+        lda     g_mode          ; console, in its normal colours
         jeq     col_norm        ; (screen.s), and cleared when a mode was on
-        jsr     g_off           ; (GW-BASIC's SCREEN 0)
+        jsr     g_off
         jmp     scr_cls
-@mode:  ldy     #0
+sc_args:
+        ldy     #0
         phy
         jsr     scr_arg         ; (screen.s) X, or C=1 left out
 @arg:   ply
@@ -406,7 +408,8 @@ SCREEN:
         beq     :+              ; left out
         cmp     sc_v
         beq     @keep
-:       lda     sc_v            ; the mode: 1 to 12, or $FF none
+:       lda     sc_v            ; the mode: 0 the console, whatever comes
+        beq     sc_text         ; after it; 1 to 12; or $FF none
         dec     a
         cmp     #12
         bcc     sc_new
