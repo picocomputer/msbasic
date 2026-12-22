@@ -185,7 +185,7 @@ fp_mb:         .res 1   ; the multiplier's bits left; a count
 fp_t:          .res 1
 fp_xb:         .res 1   ; a product's byte below the guard byte
 fp_eh:         .res 1   ; the exponent's high byte while it is worked out
-fp_free:       .res 2   ; free: fp_p's, before the constants went to XRAM
+pal_c:         .res 2   ; PALETTE's colour, as it is sent (gset.s, overlay.s)
 fp_cn:         .res 1   ; the series' terms left; a count
 
 ; The interpreter's busiest, moved in from plain RAM (batch G).

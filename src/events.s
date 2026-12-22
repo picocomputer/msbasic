@@ -302,8 +302,8 @@ tm_start:
 tm_rts: rts
 
 ; tm_wait — tm_tick from a loop where BASIC waits and runs no statement
-; (con_read's wait for a typed line, wr_wait, dev_break, WAIT, the LIST
-; pager), so the count keeps up while it waits: the 16-bit difference
+; (wr_wait, and through it INPUT$; a device's read, file.s fget; PLAY and
+; SFX, snd.s sn_brk; the strings' GC), so the count keeps up while it waits: the 16-bit difference
 ; would wrap after about 65 s without a tick. The event's GOSUB still
 ; waits for the next statement, as GW-BASIC's (INPUT is not cut off).
 ; A, X, Y and the flags kept.

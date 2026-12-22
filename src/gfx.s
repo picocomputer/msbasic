@@ -193,6 +193,8 @@ g_drop: lda     lsav_chain
         bne     g_rts
 g_off:  lda     g_mode
         beq     g_rts
+        jsr     pal_flush       ; its last colours, while its code is there
+        sta     pal_st          ; (not 0: screen.s pal_sync)
         stz     g_mode
         stz     g_hide
         lda     #FR_FIRST
@@ -237,19 +239,13 @@ vp_sz:  ldy     #1              ; the line editor's width and height
         sta     tty_row
 g_rts:  rts
 
-; g_col — COLOR's (screen.s): colour X, A 0 the drawing colour, 1 the
-; background, $FF both back to the defaults. With no mode, Illegal
-; function call.
-g_col:  ldy     g_mode
-        jne     GS_COLOR
-        jmp     IQERR
-
 ; ----------------------------------------------------------------------------
-; The statements PALETTE, PCOPY, PSET, PRESET, VIEW, WINDOW, LINE's
+; The statements PCOPY, PSET, PRESET, VIEW, WINDOW, LINE's
 ; graphics form (file.s LINE), CIRCLE, PAINT and DRAW, and the functions
 ; POINT and PMAP: Illegal function call on the console, else the mode's
 ; code reads their arguments and runs them (gset.s, through its table of
-; entries, GS_WT). Each stub is X its entry's offset, then a BIT abs that
+; entries, GS_WT). PALETTE is the same, but on the console it is an
+; overlay (overlay.s ov_palst). Each stub is X its entry's offset, then a BIT abs that
 ; skips the next stub's LDX. g_gp — GET's and PUT's graphics form
 ; (file.s, rnd_put bit 7 set for PUT): a "(" or STEP next, as GW-BASIC
 ; tells them apart (GWSTS.ASM); then it does not come back. Else back to
@@ -266,9 +262,6 @@ g_gp:   cmp     #'('
 VIEW:   cmp     #TOKEN_PRINT    ; VIEW PRINT (below); else the first
         beq     vp_stmt         ; of the chain
         ldx     #GW_VIEW
-        .byte   $2C
-PALETTE:
-        ldx     #GW_PALETTE
         .byte   $2C
 PCOPY:  ldx     #GW_PCOPY
         .byte   $2C
@@ -291,10 +284,16 @@ POINT_FN:
 g_line: ldx     #GW_LINE
         .byte   $2C
 PSET:   ldx     #GW_PSET
+        .byte   $2C
+PALETTE:
+        ldx     #GW_PALETTE
 g_go:   lda     g_mode
-        beq     vp_fc
+        beq     g_con
 g_jw:   jmp     (GS_WT,x)       ; (CLS's too: screen.s)
+g_con:  txa                     ; GW_PALETTE is 0
+        jeq     ov_pal
 vp_fc:  jmp     IQERR
+.assert GW_PALETTE = 0, error, "g_con: PALETTE's entry is the first"
 .assert GW_CLS < $80, error, "g_go: a BIT abs over LDX # reads below $8000"
 
 ; ----------------------------------------------------------------------------
@@ -444,6 +443,9 @@ sc_fill:
         bcc     g_fc
         plp
         bcc     @show
+        jsr     pal_flush       ; the mode there was: its last colours,
+        stx     pal_st          ; while its code is there (X not 0:
+                                ; screen.s pal_sync)
         lda     g_mtab-1,x      ; its frames
         lsr     a
         lsr     a

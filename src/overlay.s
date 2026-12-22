@@ -24,7 +24,8 @@
 ; Groups now: OVA, CHAIN (chain.s, with var_pack: region.s) and DELETE
 ; (typed.s); OVB, LOAD, RUN "file", SAVE, LIST, MERGE, chn_ret, the end
 ; of CHAIN's file, and AUTO (the code in loadsave.s, program.s,
-; typed.s, dialect.s and chain.s); OVC, RENUM; OVD, NAME, CHDIR, MKDIR,
+; typed.s, dialect.s and chain.s) and the console's PALETTE (screen.s);
+; OVC, RENUM; OVD, NAME, CHDIR, MKDIR,
 ; RMDIR, KILL (file.s), BLOAD and BSAVE (loadsave.s); OVE, FILES.
 ; A helper two groups use is copied into each: fsdir.inc (OVD, OVE),
 ; lscan.inc (list_scan: OVB, and DELETE's in OVA), linspc.inc (LINSPC:
@@ -65,7 +66,8 @@ OV_LIST         = 14
 OV_MERGE        = 15
 OV_CHNRET       = 16
 OV_AUTO         = 17
-OV_COUNT        = 18
+OV_PALETTE      = 18                    ; (on the console: gfx.s g_con)
+OV_COUNT        = 19
 
 ; The window's frames: OV_LO up to OV_END, not OV_END itself. Its last
 ; may be the sound code's first page: lent too, whether or not the sound
@@ -136,6 +138,8 @@ RMDIR:  ldx     #OV_RMDIR
 KILL:   ldx     #OV_KILL
         .byte   $2C
 FILES:  ldx     #OV_FILES
+        .byte   $2C
+ov_pal: ldx     #OV_PALETTE             ; (gfx.s)
         .byte   $2C
 RENUM:  ldx     #OV_RENUM               ; (typed.s)
 
@@ -216,6 +220,7 @@ ov_sg:  .byte   0 * OV_ROWLEN           ; RENUM: OVC
         .byte   4 * OV_ROWLEN
         .byte   4 * OV_ROWLEN
         .byte   4 * OV_ROWLEN
+        .byte   4 * OV_ROWLEN
 .assert * - ov_sg = OV_COUNT, error, "overlay.s: ov_sg is by statement number"
 ov_gt:  OV_ROW  __OVC_LOAD__, __OVC_SIZE__
         OV_ROW  __OVD_LOAD__, __OVD_SIZE__
@@ -246,8 +251,8 @@ ovb_go: jsr     CHRGOT
         jmp     (ovb_tab - 2 * OV_LOAD,x)
 ovb_tab:
         .word   ov_load, ov_runfile, ov_save, ov_list, ov_merge, ov_chnret
-        .word   ov_auto
-.assert * - ovb_tab = 2 * (OV_AUTO - OV_LOAD + 1), error, "overlay.s: OVB's table is by statement number"
+        .word   ov_auto, ov_palst
+.assert * - ovb_tab = 2 * (OV_PALETTE - OV_LOAD + 1), error, "overlay.s: OVB's table is by statement number"
 
 .segment "OVD"
 ovd_go: jsr     CHRGOT

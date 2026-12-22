@@ -67,7 +67,8 @@ INPUTS_FN:
         adc     FAC
         jsr     rd_mem          ; (console.s)
         bra     @more
-@key:   jsr     wr_wait         ; Ctrl-C: a Break (A, X, Y kept if not)
+@key:   jsr     pal_flush       ; (screen.s)
+        jsr     wr_wait         ; Ctrl-C: a Break (A, X, Y kept if not)
         lda     tty_fd
         jsr     o6_read1        ; Z=1: a key
         bne     @key

@@ -168,7 +168,9 @@ INKEY_FN:
 ISCNTC:
         jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.s)
         bvs break_to_stop
+        bmi :+                    ; (N: IRQ_PAL)
         rts
+:       jmp GS_PALW               ; colours wait for the terminal (gset.s)
 
 ; ------------------------------------------------------------
 ; wr_wait — a write took nothing (wr_call, BSAVE): returns when there
@@ -263,6 +265,8 @@ rd_xs:  ldx #RIA_OP_READ_XSTACK
 ;   TAB typed with its Enter is completed before the read ends the line.
 ; ------------------------------------------------------------
 con_read:
+        jsr pal_flush             ; (screen.s) nothing is sent while the
+                                  ; editor echoes
         jsr tm_tick               ; ON TIMER keeps counting (events.s)
         ; SIGINT before anything else — once Ctrl-C has latched, no line
         ; goes to the caller.

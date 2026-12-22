@@ -1,10 +1,9 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
-; CLS, TCOLOR AND LOCATE: GW-BASIC's screen statements, as escape sequences
-; to the terminal (term.rst), which keeps the colors and the cursor itself.
-; COLOR is the picture's (gset.s gs_color) and the text's TCOLOR, so a line
-; means one thing whatever the mode.
+; CLS, COLOR, PALETTE AND LOCATE: GW-BASIC's screen statements, as escape
+; sequences to the terminal (term.rst), which keeps the colors and the cursor
+; itself. COLOR and PALETTE are the picture's and the text's in one.
 ; Each argument is sent as it is read (LOCATE's row and column once
 ; both are read); one left out sends nothing.
 ;
@@ -12,12 +11,16 @@
 ; the top left (CUP); PRINT's column 0, CSRLIN's row 1. In a text window
 ; (VIEW PRINT, gfx.s), the window alone (DECERA in origin mode), and its
 ; top left.
-; TCOLOR [fg][,bg]: the terminal's 256 colors (SGR 38;5;n, 48;5;n);
-; TCOLOR alone, SGR 0. A third argument is a Syntax error.
-; COLOR [fg][,bg]: the drawing colour and the background of a graphics
-; mode, slots of its palette; COLOR alone, the last slot and 0. With no
-; mode, Illegal function call. GW-BASIC's third, the border, is a Syntax
-; error.
+; In a graphics mode it is the mode's (gset.s gs_clsst), then this one.
+; COLOR [fg][,bg]: the text's color and its background, of the terminal's
+; 256 (SGR 38;5;n, 48;5;n); COLOR alone, SGR 0. In a graphics mode, the
+; drawing color and the picture's background too, both slots of the mode's
+; palette; COLOR alone, the last slot and 0. GW-BASIC's third, the border,
+; is a Syntax error. Which colors are solid and which show the picture
+; behind the text is the palette's: its alpha bits.
+; PALETTE: a mode's is gset.s's (gs_palette), which changes the picture at
+; once and the terminal a little later, with no wait; the console's is
+; ov_palst, below.
 ; LOCATE [row][,[col][,[cursor][,shape]]]: row (VPA) and column (CHA)
 ; from 1, as GW-BASIC's; cursor 0 hides it, 1 shows it (DECTCEM); shape
 ; is the terminal's DECSCUSR style, 0 to 6. GW-BASIC's fourth and fifth,
@@ -33,29 +36,55 @@
 ; count from its left column, and CSRLIN adds its top line (misc2.s).
 ; ----------------------------------------------------------------------------
 COLOR:                          ; (CHRGET's A and flags, from the dispatch)
-        bne     :+
-        lda     #$FF            ; COLOR alone: the defaults
-        jmp     g_col
-:       jsr     scr_arg
-        bcs     :+
-        lda     #0              ; the drawing colour
-        jsr     g_col
-:       jsr     scr_carg
-        bcs     scr_rts
-        lda     #1              ; the background
-        jmp     g_col
-
-TCOLOR:                         ; (CHRGET's A and flags, from the dispatch)
-        bne     :+
-        ldx     #t_rst          ; TCOLOR alone: SGR 0
-        bra     scr_out
-:       jsr     scr_arg
+        bne     @args
+        ldx     #t_rst          ; COLOR alone: SGR 0
+        jsr     scr_out
+        lda     g_mode
+        beq     pal_sync
+        ldx     GS_LAST         ; and a mode's, the last slot and 0
+        ldy     #'3'
+        jsr     col_set
+        ldx     #0
+        bra     @bg
+@args:  jsr     scr_arg
         bcs     :+
         ldy     #'3'
-        jsr     scr_color
+        jsr     col_set
 :       jsr     scr_carg
-        bcs     scr_rts
+        bcs     pal_sync
+@bg:    ldy     #'4'
+        jsr     col_set
+; pal_sync — the terminal's palette back as it starts (OSC 104), once
+; after SCREEN went from the console to a mode, from a mode to another or
+; back (pal_st): the first COLOR's or PALETTE's, not SCREEN's. A mode's
+; own colours follow from its worker (gset.s), and its background goes at
+; once: the terminal may still have the console's.
+pal_sync:
+        lda     pal_st
+        beq     pal_rts
+        stz     pal_st
+        lda     #<pal_rst
+        ldy     #>pal_rst
+        jsr     STROUT          ; (print.s)
+        lda     g_mode
+        beq     pal_rts
+        lda     #IRQ_PAL        ; what is marked already
+        tsb     irq_flags
+; col_bg — a mode's background, the text's (CLS too: gset.s gs_cls).
+col_bg: ldx     gv_bg
         ldy     #'4'
+        bra     scr_color
+; col_set — the color X, the drawing color and the text's (Y '3') or the
+; background (Y '4'), on into scr_color. In a mode, one past the last
+; slot is an Illegal function call.
+col_set:
+        lda     g_mode
+        beq     scr_color
+        cpx     GS_LAST
+        beq     :+
+        bcs     scr_fc0
+:       txa
+        sta     gv_fg-'3',y
 ; scr_color — ESC [, Y (3 or 4), 8;5;, the color X, m.
 scr_color:
         jsr     scr_csi
@@ -67,6 +96,37 @@ scr_color:
         plx
         lda     #'m'
         bra     scr_numc
+scr_fc0:
+        jmp     IQERR
+pal_rts:
+        rts
+pal_rst:
+        .byte   $1B, "]104", $07, 0
+pal_st: .byte   0
+
+; pal_arm — a mode's PALETTE (gset.s) marked a slot: its worker is
+; called from ISCNTC until none is.
+pal_arm:
+        lda     #IRQ_PAL
+        tsb     irq_flags
+        bra     pal_sync
+; pal_flush — every marked slot sent now: before Ok and a typed line, in
+; the waits where no statement runs, and before the mode's code goes. The
+; worker's code is only ever called with IRQ_PAL set, and this clears it.
+; A, X and Y kept.
+pal_flush:
+        bit     irq_flags       ; (N: IRQ_PAL)
+        bpl     @rts
+        pha
+        phx
+        phy
+:       jsr     GS_PALS
+        bit     irq_flags
+        bmi     :-
+        ply
+        plx
+        pla
+@rts:   rts
 
 CLS:
         ldx     #GW_CLS         ; CLS [0 to 2] in a graphics mode: the
@@ -249,3 +309,67 @@ scr_fc: jmp     IQERR
 ; The escape sequences' texts (t_clr, t_rst, t_cur, t_85) are
 ; message.s's.
 scr_hl: .byte   "lh"            ; LOCATE's cursor 0 and 1, after t_cur
+
+; PALETTE entry, colour with no graphics mode (gfx.s g_con; an overlay,
+; overlay.s): any of the terminal's 256 colours, sent at once as PRINT
+; sends, with a wait for the terminal when it is full (ESC ]4;n;#rrggbb
+; BEL). Nothing of it is kept. The console is the lowest plane, where a
+; colour shows with or without its alpha bit, so none is sent. PALETTE
+; alone: all of them as they start (OSC 104).
+.segment "OVB"
+ov_palst:
+        bne     :+
+        inc     pal_st
+        jmp     pal_sync
+:       jsr     GETBYT          ; the entry
+        phx
+        jsr     CHKCOM
+        jsr     FRMADR          ; (poke.s) LINNUM
+        lda     LINNUM
+        sta     pal_c
+        lda     LINNUM+1
+        sta     pal_c+1
+        jsr     pal_sync        ; a mode's colours go first
+        lda     #<@osc
+        ldy     #>@osc
+        jsr     STROUT
+        plx
+        lda     #';'
+        jsr     scr_numc
+        lda     #'#'
+        jsr     OUTDO
+        lda     pal_c           ; red, bits 0 to 4
+        asl     a
+        asl     a
+        asl     a
+        jsr     @hex
+        lda     pal_c+1         ; green, bits 6 to 10
+        lsr     a
+        ror     pal_c
+        lsr     a
+        ror     pal_c
+        lsr     a
+        ror     pal_c
+        lda     pal_c
+        and     #$F8
+        jsr     @hex
+        lda     pal_c+1         ; blue, bits 11 up
+        and     #$F8
+        jsr     @hex
+        lda     #$07
+        jmp     OUTDO
+@hex:   pha
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        jsr     :+
+        pla
+        and     #$0F
+:       cmp     #10
+        bcc     :+
+        adc     #6
+:       adc     #'0'
+        jmp     OUTDO
+@osc:   .byte   $1B, "]4;", 0
+.segment "CODE"

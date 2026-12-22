@@ -53,6 +53,9 @@ runner, not typed:
                          cache's frames and leaves it 8 at least: a build
                          with the cache capped below that (Frames7)
                          leaves it out, under ctest and with --no-modes
+  #! colors              at the end of the output, the colour each palette
+                         entry was last sent (OSC 4) since the palette's
+                         last reset (OSC 104), a line each
   #! file <name> [crlf|cr] [noend] [escapes]
                          the lines that follow, up to "#! endfile", are
                          written to the file <name> in the folder BASIC
@@ -109,6 +112,12 @@ These directions stand between typed lines, or before the first:
                          dialect (for the replies to a game that plays
                          differently there, as dialect 4 drops fractions
                          where dialect 5 rounds)
+
+A graphics mode's PALETTE reaches the terminal from a worker that sends one
+colour a frame (src/gset.s gs_palw), so where its OSC 4 lands in the output, and
+how many there are, is a matter of speed. They are taken out before the
+comparison: ESC ]4;nn;... BEL, nn two digits. The console's PALETTE sends no
+leading zero, so entries 0 to 9 and 100 to 255 of it are compared in place.
 
 The seed of the OS's random numbers and of the memory fill is the case's own,
 so a run repeats exactly; --memseed gives another.
@@ -248,6 +257,7 @@ class Case:
         self.timeout = DEFAULT_TIMEOUT
         self.args = []
         self.banner = False
+        self.colors = False
         self.startup = False
         self.default = False
         self.mode = False
@@ -348,6 +358,8 @@ class Case:
             self.args = rest
         elif key == "banner":
             self.banner = True
+        elif key == "colors":
+            self.colors = True
         elif key == "startup":
             self.startup = True
         elif key == "default":
@@ -632,6 +644,7 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
         problem += f" (memseed {memseed})\n" \
             + ("BASIC printed last:\n" if tail else "BASIC printed nothing\n") \
             + "".join(f"  {line}\n" for line in tail)
+    text = take_colors(text, case.colors)
     # A banner after a dialect switch shows the free memory, which changes
     # with every change to the interpreter.
     # Only a banner's line starts with the number: FILES prints a space
@@ -652,6 +665,22 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     if err:
         problem = (problem or "") + "stderr: " + err.decode("latin-1")
     return text, problem
+
+
+def take_colors(text, last):
+    """<text> without the palette worker's OSC 4; with <last>, the colour each
+    entry was last sent, at its end."""
+    worker = rb"\x1b\]4;(\d\d);(#[0-9A-F]{6}|rgba:0/0/0/0)\x07"
+    if last:
+        sent = {}
+        for m in re.finditer(rb"\x1b\]4;(\d+);([^\x07\x1b]*)\x07|\x1b\]104\x07", text):
+            if m.group(1):
+                sent[int(m.group(1))] = m.group(2)
+            else:
+                sent.clear()
+        tail = b"".join(b"%d %s\n" % item for item in sorted(sent.items()))
+        return re.sub(worker, b"", text) + tail
+    return re.sub(worker, b"", text)
 
 
 def after_banner(text):

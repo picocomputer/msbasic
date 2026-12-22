@@ -178,6 +178,7 @@ PRINT_LINNUM:
 ; WARM RESTART ENTRY
 ; ----------------------------------------------------------------------------
 RESTART:
+        jsr     pal_flush               ; the last colours land (screen.s)
         jsr     g_prompt                ; the console, for console 2 (gfx.s)
         jsr     scr_edit                ; the cursor shows (screen.s)
         jsr     lsav_none

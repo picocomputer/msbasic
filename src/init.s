@@ -18,6 +18,8 @@ COLD_START:
         ldy #>reset_exit
         sty $FFFD
         sta init_mode
+        sta pal_st                ; after a dialect switch, the terminal may
+                                  ; have a mode's colours (screen.s)
         stx init_fd
         ldx #STACK_TOP
         txs
