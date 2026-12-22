@@ -1,6 +1,6 @@
 ; ----------------------------------------------------------------------------
 ; Here are SCREEN itself, the stubs that jump into the mode's code, and
-; the console's canvas for g_off, the prompt and CONT.
+; the console's canvas for g_off, and the prompt's screen and CONT's.
 ;
 ; Each mode's code is an asset in the ROM, dialect-<label><letter> (a for
 ; mode 1). SCREEN with a mode takes the page cache's first frames, as
@@ -9,10 +9,9 @@
 ; its variables first, then the same jump table (defines.s GS_INIT up),
 ; so the code here calls the mode's and reads its variables at fixed
 ; addresses; the variables are not in the code's file. SCREEN with the
-; mode that is on reads nothing. A bare SCREEN, RUN, NEW, LOAD and a
-; changed line give the frames back (g_off, g_drop); STOP, Ctrl-C and an
-; error keep them, for CONT; CHAIN keeps them, as it keeps the files. A
-; program that never draws loses none.
+; mode that is on reads nothing. A bare SCREEN and RUN give the frames
+; back (g_off); everything else keeps them, and the picture. A program
+; that never draws loses none.
 ;
 ; It lives in HEADER, below the interpreter, as tick.s does. SCREEN's
 ; table of the modes, g_mtab, is in msbasic.s, after the modes.
@@ -121,16 +120,19 @@ vp_set: ldy     #t_vpa          ; ESC [?6h, ESC [?69h
 ; brings back from the program is never cut short. A text window (VIEW
 ; PRINT) that can't hold one (vp_on bit 7) waits for CONT, and the prompt
 ; has the whole text area (vp_drop), which can: console 2's is 5 rows of 80
-; at least (gset.s). Then with console 0 the console canvas shows in place
-; of the graphics till CONT (g_cont), and a window waits for CONT too.
-; g_cont — CONT (typed.s): the graphics the prompt hid are shown again,
-; then the window that waits is set again, as VIEW PRINT sets it, when
-; it still fits the text area (else the whole text area stays). A window
-; typed at the prompt over the console canvas is the one that waits
-; (vp_drop first: the picture's tty_size would forget it).
+; at least (gset.s). With console 0, which has no text, the prompt goes
+; over the picture, as console 1's, till CONT (g_hide). Nothing else of
+; the screen changes when a program stops, nor when a line is changed or
+; a program is loaded: SCREEN alone and RUN put the console back.
+; g_cont — CONT (typed.s): console 0 has no text again, then the window
+; that waits is set again, as VIEW PRINT sets it, when it still fits the
+; text area (else the whole text area stays). A window typed at the
+; prompt over console 0's picture is the one that waits (vp_drop first:
+; the picture's tty_size would forget it).
 ; ----------------------------------------------------------------------------
 g_cont: lda     g_hide
         beq     :+
+        stz     gv_con
         jsr     vp_drop         ; one typed at the prompt waits too
         jsr     GS_REDO
 :       lda     vp_sus
@@ -150,19 +152,17 @@ g_prompt:
         ora     gv_con
         bne     gp_rts
         jsr     vp_drop
+        inc     gv_con
+        jsr     GS_REDO         ; (which clears g_hide)
         inc     g_hide
-        bra     g_con0
+        rts
 
 ; ----------------------------------------------------------------------------
-; g_new — a new program (NEW and LOAD: program.s SCRTCH), but not while
-; CHAIN reads its file (lsav_chain); g_run — RUN's (timer.s): back to
-; the console (g_off), and the whole text area, with no window waiting.
-; g_drop — back to the console, but not while CHAIN reads its file
-; (lsav_chain): a changed line (setptrs_edit), CLEAR, a program that
-; stops (prog_stop), after which the program can't CONT.
-; g_off — back to the console (SCREEN alone, and g_drop's): the
-; mode's frames go back to the cache, and the console canvas is selected.
-; g_con0 — the console canvas only (and the prompt's, g_prompt).
+; g_run — RUN's (timer.s), a dialect switch's (dialect.s) and SCREEN's
+; alone: back to the console (g_off), and the whole text area, with no
+; window waiting (g_txt).
+; g_off — the mode's frames go back to the cache, and the console canvas
+; is selected.
 ; tty_size — the terminal's width and height into tty_width and
 ; tty_height, and into scr_w and scr_h (init.s; again after every change
 ; of the screen, whose terminal then has no margins), and CSRLIN's row
@@ -178,13 +178,9 @@ vp_drop:
         beq     g_rts
         sta     vp_sus          ; (not 0)
         bra     vp_rst
-g_new:  lda     lsav_chain
-        bne     g_rts
 g_run:  jsr     g_off
-        stz     vp_sus
+g_txt:  stz     vp_sus
         bra     tty_size
-g_drop: lda     lsav_chain
-        bne     g_rts
 g_off:  lda     g_mode
         beq     g_rts
         jsr     col_norm        ; (screen.s)
@@ -192,7 +188,7 @@ g_off:  lda     g_mode
         stz     g_hide
         lda     #FR_FIRST
         sta     pg_lo
-g_con0: ldx     #1              ; xreg $1:0:00 (vga.rst, Canvas Types): 0
+        ldx     #1              ; xreg $1:0:00 (vga.rst, Canvas Types): 0
         stx     RIA_XSTACK      ; the VGA, then channel 0, register 0
         lda     #0              ; and 0, as dv_map's (tick.s)
         tax
@@ -368,9 +364,11 @@ SCREEN:
         bne     sc_args
 sc_text:                        ; alone, or mode 0 (GW-BASIC's): the
         lda     g_mode          ; console, in its normal colours
-        jeq     col_norm        ; (screen.s), and cleared when a mode was on
-        jsr     g_off
+        beq     :+              ; (screen.s), and the whole text area;
+        jsr     g_run           ; cleared when a mode was on
         jmp     scr_cls
+:       jsr     col_norm
+        jmp     g_txt
 sc_args:
         ldy     #0
         phy

@@ -1,10 +1,10 @@
 OK
 OK
 OK
-[0m]104[38;5;3m[48;5;0m[2J[HSCREEN FIRST 1 -1 -1 
+[0m]104[38;5;3m[48;5;0m[49m[2J[H[48;5;0mSCREEN FIRST 1 -1 -1 
 DRAWN 3  2  1 
 [0m]104[2J[HCONSOLE 1 -1 -1 
-[0m]104[38;5;15m[48;5;0m[2J[HSOUND FIRST 1 -1 -1  2 
+[0m]104[38;5;15m[48;5;0m[49m[2J[H[48;5;0mSOUND FIRST 1 -1 -1  2 
 CLEARED 0 -1 
-[0m]104[38;5;15m[48;5;0m[2J[H[0m]104[2J[HMUSIC THROUGH SCREEN-1 -1 
+[0m]104[38;5;15m[48;5;0m[49m[2J[H[48;5;0m[0m]104[2J[HMUSIC THROUGH SCREEN-1 -1 
 OK

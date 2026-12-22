@@ -1,26 +1,23 @@
-[0m]104[38;5;3m[48;5;0m[2J[HCHAINED 5  5  3 
+[0m]104[38;5;3m[48;5;0m[49m[2J[H[48;5;0mCHAINED 5  5  3 
 Ok
 10 PRINT "CHAINED";POINT(0);POINT(1);POINT(5,5)
 Ok
 AT THE PROMPT-1 
 Ok
-[0m]104Ok
-LOAD 0 
 Ok
-Illegal function call
+LOAD-1 
 Ok
-[0m]104[38;5;3m[48;5;0m[2J[HOk
-[0m]104Ok
-NEW 0 
 Ok
-[0m]104[38;5;3m[48;5;0m[2J[HOk
+Ok
+Ok
+NEW-1 
+Ok
+Ok
 [0m]104Illegal function call in 10
 Ok
-[0m]104[38;5;3m[48;5;0m[2J[HOk
-[0m]104CLEAR DROPS
-Illegal function call
+[0m]104[38;5;3m[48;5;0m[49m[2J[H[48;5;0mOk
+CLEAR KEEPS 160 
 Ok
-[0m]104[38;5;3m[48;5;0m[2J[HOk
-[0m]104EDIT DROPS
-Illegal function call
+Ok
+EDIT KEEPS 160 
 Ok

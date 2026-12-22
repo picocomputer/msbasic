@@ -336,7 +336,7 @@ gs_init:
         sec                     ; (a new mode)
         jsr     gs_show
         jsr     col_mode        ; (screen.s) its colours, the text's too,
-        jmp     scr_cls         ; and the text cleared, as GW-BASIC does
+        jmp     gs_ctxt         ; and the text cleared, as GW-BASIC does
 ; xfill — A written through portal 0, Y bytes (256 for 0), then X less 1
 ; pages more (CLS 0).
 xfill:  sta     RIA_RW0
@@ -3986,21 +3986,23 @@ gs_cls: cmp     #2
         sta     gv_c
         pla                     ; 0: the text too; 1: not; none: not
         beq     @txt            ; with a VIEW set
-        bpl     @rts
+        bpl     cls_r
         bit     vset
-        bmi     @rts
-@txt:   lda     gv_con
-        lsr     a
-        bcs     :+              ; console 2: the text is under the picture,
-        jsr     @bg             ; and cleared as it is
+        bmi     cls_r
+@txt:
+gs_ctxt:
+        lda     gv_con
+        cmp     #2              ; console 2: the text is under the picture,
+        bne     :+              ; and cleared as it is
+        jsr     col_bg
         jmp     scr_cls
-:       ldy     #t_49           ; console 1: over it, and cleared in the
-        jsr     scr_out         ; terminal's default background (SGR 49),
-        jsr     scr_cls         ; which shows it; then COLOR's again
-@bg:    ldx     gv_bg
+:       ldy     #t_49           ; else over it (console 0's when the program
+        jsr     scr_out         ; stops: gfx.s g_prompt), and cleared in the
+        jsr     scr_cls         ; terminal's default background (SGR 49),
+col_bg: ldx     gv_bg           ; which shows it; then COLOR's again
         ldy     #t_bg
         jmp     scr_color       ; (screen.s)
-@rts:   rts
+cls_r:  rts
 
 ; garr — , array: a numeric array's elements, from ap, alen bytes. One
 ; not there is Illegal function call, a string array Type mismatch.

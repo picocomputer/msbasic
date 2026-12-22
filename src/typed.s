@@ -571,8 +571,7 @@ ov_merge:
         jsr     ev_typed                ; list_stop and prog_stop
         beq     :+                      ; (program.s, OVB's), copied: from
         stz     OLDTEXT+1               ; a program it ends (events.s),
-        jsr     g_drop                  ; the screen goes (gfx.s) and
-        jsr     tty_flush               ; its keys go
+        jsr     tty_flush               ; and its keys go
 :       ldx     SAVSTK                  ; the stack as the statement found
         txs                             ; it
         clc

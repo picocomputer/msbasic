@@ -673,7 +673,7 @@ tb_init:
 ; $0:0:0Y, ria.rst; api.rst XREG: the device, the channel and the
 ; register, then the value, high byte first). A refusal is ignored. Y
 ; kept. xr_ch0 — the same past the device, which is pushed already:
-; register 0 of channel 0 = A (high), X (low) (gfx.s g_con0's).
+; register 0 of channel 0 = A (high), X (low) (gfx.s g_off's).
 ; g_shut — before a dialect switch (dialect.s): no tick, and no device
 ; mapped, so the next dialect finds the RIA as a program starts with it.
 ; ----------------------------------------------------------------------------
