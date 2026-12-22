@@ -81,6 +81,8 @@ f_lab           = f_bpos
 f_col_t:        .res F_MAX              ; PRINT # column; while PRINT #
                                         ;  runs, the terminal's (col_swap)
 f_col           = f_col_t-1
+f_esc_t:        .res F_MAX              ; its escape sequence (print.s
+f_esc           = f_esc_t-1             ;  col_esc), as f_col its column
 f_la_t:         .res F_MAX              ; look-ahead: 0 none, 1 f_lab holds
 f_la            = f_la_t-1              ;  a byte, $FF end of file seen.
                                         ;  A random file: $FF when the
@@ -196,8 +198,8 @@ open_go:
         sta     f_fd,x
         lda     f_new_len
         sta     f_reclen,x
-        ldy     #o5_fzero_n             ; f_reclo .. f_la, f_bpos and f_col
-        clc                             ; among them, all 0
+        ldy     #o5_fzero_n             ; f_reclo .. f_la, f_bpos, f_col
+        clc                             ; and f_esc among them, all 0
 :       stz     f_reclo,x
         txa
         adc     #F_MAX                  ; (C stays 0: under 256)
@@ -516,13 +518,18 @@ io_restore:
         lda     tty_fd
         sta     out_fd
 ; col_swap — POSX and file X's column (f_col) change places: the file's
-; column is POSX while PRINT # runs, the terminal's kept in f_col. A and
-; Y changed.
+; column is POSX while PRINT # runs, the terminal's kept in f_col. So do
+; col_esc and f_esc: an escape sequence left open in a file is not the
+; terminal's. A and Y changed.
 col_swap:
         lda     POSX
         ldy     f_col,x
         sta     f_col,x
         sty     POSX
+        lda     col_esc                 ; (print.s)
+        ldy     f_esc,x
+        sta     f_esc,x
+        sty     col_esc
 :       rts
 
 ; ------------------------------------------------------------
