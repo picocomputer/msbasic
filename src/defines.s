@@ -229,7 +229,7 @@ GS_BASE             := $0900
 GS_OWN              := 36
 GS_VARS             := .sizeof(GV) + GS_OWN
 GS_JT               := GS_BASE + GS_VARS
-; The jump table: four JMPs for the resident code's calls, the number of
+; The jump table: five JMPs for the resident code's calls, the number of
 ; slots in the palette, a byte, then the statements' entries, a word each,
 ; which the resident stubs jump through with X their offset from GS_WT
 ; (gfx.s g_go: JMP (GS_WT,X)). Each statement reads its own arguments,
@@ -240,8 +240,9 @@ GS_SHOW             := GS_JT+3        ; sc_v's mode, console and pages
 GS_REDO             := GS_JT+6        ; the mode shown again (CONT)
 GS_PALS             := GS_JT+9        ; the palette's marked colours, all sent
                                         ; now (events.s pal_wait)
-GS_COLS             := GS_JT+12       ; how many slots the palette has (a byte)
-GS_WT               := GS_JT+13
+GS_NORM             := GS_JT+12       ; VIEW, WINDOW and DRAW as they start
+GS_COLS             := GS_JT+15       ; how many slots the palette has (a byte)
+GS_WT               := GS_JT+16
 GW_PALETTE          := 0
 GW_PCOPY            := 2
 GW_PSET             := 4

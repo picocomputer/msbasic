@@ -284,7 +284,7 @@ dialect_switch:
         ldy     dialect_label+1
         jsr     STROUT
         jmp     CRDO
-@go:    jsr     g_run                   ; back to the console (gfx.s)
+@go:    jsr     g_scr                   ; back to the console (gfx.s)
         stz     lsav_mode               ; close_all_files keeps the files
         jsr     close_all_files         ; while LOAD is reading; here they
         jsr     close_raise             ; must go, or the fds are lost. A

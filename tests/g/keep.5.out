@@ -15,12 +15,11 @@ Ok
  2 
 Ok
 Ok
-[0m]104AFTER ERROR
-Illegal function call in 70
+AFTER ERROR 1 
 Ok
-[0m]104[38;5;3m[48;5;0m[49m[2J[H[48;5;0mOk
 Ok
- 160 
+[0m]104[2J[HOk
+Illegal function call
 Ok
 [0m]104[38;5;1m[48;5;0m[48;5;0m[2J[H-1 
 Ok

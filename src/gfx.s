@@ -9,9 +9,9 @@
 ; its variables first, then the same jump table (defines.s GS_INIT up),
 ; so the code here calls the mode's and reads its variables at fixed
 ; addresses; the variables are not in the code's file. SCREEN with the
-; mode that is on reads nothing. A bare SCREEN and RUN give the frames
-; back (g_off); everything else keeps them, and the picture. A program
-; that never draws loses none.
+; mode that is on reads nothing. A bare SCREEN, NEW and LOAD give the
+; frames back (g_off); everything else keeps them, and the picture. A
+; program that never draws loses none.
 ;
 ; It lives in HEADER, below the interpreter, as tick.s does. SCREEN's
 ; table of the modes, g_mtab, is in msbasic.s, after the modes.
@@ -122,8 +122,8 @@ vp_set: ldy     #t_vpa          ; ESC [?6h, ESC [?69h
 ; has the whole text area (vp_drop), which can: console 2's is 5 rows of 80
 ; at least (gset.s). With console 0, which has no text, the prompt goes
 ; over the picture, as console 1's, till CONT (g_hide). Nothing else of
-; the screen changes when a program stops, nor when a line is changed or
-; a program is loaded: SCREEN alone and RUN put the console back.
+; the screen changes when a program stops, nor when a line is changed:
+; SCREEN alone, NEW and LOAD put the console back.
 ; g_cont — CONT (typed.s): console 0 has no text again, then the window
 ; that waits is set again, as VIEW PRINT sets it, when it still fits the
 ; text area (else the whole text area stays). A window typed at the
@@ -132,7 +132,6 @@ vp_set: ldy     #t_vpa          ; ESC [?6h, ESC [?69h
 ; ----------------------------------------------------------------------------
 g_cont: lda     g_hide
         beq     :+
-        stz     gv_con
         jsr     vp_drop         ; one typed at the prompt waits too
         jsr     GS_REDO
 :       lda     vp_sus
@@ -152,15 +151,20 @@ g_prompt:
         ora     gv_con
         bne     gp_rts
         jsr     vp_drop
-        inc     gv_con
+        inc     gv_con          ; (shown as console 1, and 0 still)
         jsr     GS_REDO         ; (which clears g_hide)
+        stz     gv_con
         inc     g_hide
         rts
 
 ; ----------------------------------------------------------------------------
-; g_run — RUN's (timer.s), a dialect switch's (dialect.s) and SCREEN's
-; alone: back to the console (g_off), and the whole text area, with no
-; window waiting (g_txt).
+; g_new — NEW's and LOAD's (program.s SCRTCH), but not while CHAIN reads
+; its file (lsav_chain); g_scr — SCREEN's alone, and a dialect switch's
+; (dialect.s): back to the console, cleared when a mode was on.
+; g_run — RUN's (timer.s): the mode, its picture and its colours stay, as
+; GW-BASIC's, but VIEW, WINDOW and DRAW's scale and angle are as a new
+; mode has them, and console 0 has no text again.
+; All of them: the whole text area, with no window waiting (g_txt).
 ; g_off — the mode's frames go back to the cache, and the console canvas
 ; is selected.
 ; tty_size — the terminal's width and height into tty_width and
@@ -175,10 +179,22 @@ g_prompt:
 ; ----------------------------------------------------------------------------
 vp_drop:
         lda     vp_on
-        beq     g_rts
+        beq     gp_rts
         sta     vp_sus          ; (not 0)
         bra     vp_rst
-g_run:  jsr     g_off
+g_new:  lda     lsav_chain
+        bne     gp_rts
+g_scr:  lda     g_mode
+        beq     g_txt
+        jsr     g_off
+        jsr     g_txt
+        jmp     scr_cls
+g_run:  lda     g_mode
+        beq     g_txt
+        lda     g_hide
+        beq     :+
+        jsr     GS_REDO
+:       jsr     GS_NORM
 g_txt:  stz     vp_sus
         bra     tty_size
 g_off:  lda     g_mode
@@ -364,10 +380,8 @@ SCREEN:
         bne     sc_args
 sc_text:                        ; alone, or mode 0 (GW-BASIC's): the
         lda     g_mode          ; console, in its normal colours
-        beq     :+              ; (screen.s), and the whole text area;
-        jsr     g_run           ; cleared when a mode was on
-        jmp     scr_cls
-:       jsr     col_norm
+        jne     g_scr           ; (screen.s), and the whole text area;
+        jsr     col_norm        ; cleared when a mode was on
         jmp     g_txt
 sc_args:
         ldy     #0
@@ -396,7 +410,9 @@ sc_args:
         lda     g_mode          ; the mode on already: kept, as one
         beq     :+              ; left out
         cmp     sc_v
-        beq     @keep
+        bne     :+
+        jsr     PALETTE         ; but its palette, as it starts (CHRGOT is
+        bra     @keep           ; at the end: PALETTE alone)
 :       lda     sc_v            ; the mode: 0 the console, whatever comes
         beq     sc_text         ; after it; 1 to 12; or $FF none
         dec     a

@@ -1708,6 +1708,8 @@ SCRTCH:
         stz     trcflg                  ; NEW turns the trace off (Altair
                                         ; 4.0 manual, TRON)
         stz     auto_on                 ; and AUTO (GW-BASIC's SCRTCH)
+        jsr     g_new                   ; back to the console (gfx.s), but
+                                        ; CHAIN keeps the screen
         jsr     prog_empty
 ; ----------------------------------------------------------------------------
 SETPTRS:

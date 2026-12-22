@@ -4,18 +4,19 @@ Ok
 Ok
 AT THE PROMPT-1 
 Ok
+[0m]104[2J[HOk
+LOAD 0 
 Ok
-LOAD-1 
-Ok
-Ok
-Ok
-Ok
-NEW-1 
-Ok
-Ok
-[0m]104Illegal function call in 10
+Illegal function call
 Ok
 [0m]104[38;5;3m[48;5;0m[49m[2J[H[48;5;0mOk
+[0m]104[2J[HOk
+NEW 0 
+Ok
+[0m]104[38;5;3m[48;5;0m[49m[2J[H[48;5;0mOk
+RUN 160 
+Ok
+Ok
 CLEAR KEEPS 160 
 Ok
 Ok

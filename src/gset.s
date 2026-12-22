@@ -116,6 +116,7 @@ gs_start:
         jmp     gs_show
         jmp     gs_redo
         jmp     gs_pals
+        jmp     gs_norm
         .assert * = GS_COLS, lderror, "the palette's slots: GS_COLS"
         .byte   LAST + 1
         .assert * = GS_WT, lderror, "the statements' entries: GS_WT"
@@ -312,15 +313,7 @@ paltab:
 gs_init:
         lda     #LAST           ; (gv_fg and gv_bg are col_mode's, below)
         sta     gv_c
-        stz     gv_won
-        lda     #4              ; DRAW: S4, TA0
-        sta     dscl
-        stz     mc_val
-        stz     mc_val+1
-        jsr     dangs
-        lda     #$80            ; VIEW alone
-        sta     gv_arg
-        jsr     gs_view
+        jsr     gs_norm
         jsr     gs_pal
 .if BPP = 1
         ldx     #1              ; slot 1 is white here, red there
@@ -337,6 +330,18 @@ gs_init:
         jsr     gs_show
         jsr     col_mode        ; (screen.s) its colours, the text's too,
         jmp     gs_ctxt         ; and the text cleared, as GW-BASIC does
+; gs_norm — RUN's too (gfx.s g_run): no window, DRAW's scale and angle,
+; and the whole screen as the view, the last point at its centre.
+gs_norm:
+        stz     gv_won
+        lda     #4              ; DRAW: S4, TA0
+        sta     dscl
+        stz     mc_val
+        stz     mc_val+1
+        jsr     dangs
+        lda     #$80            ; VIEW alone
+        sta     gv_arg
+        jmp     gs_view
 ; xfill — A written through portal 0, Y bytes (256 for 0), then X less 1
 ; pages more (CLS 0).
 xfill:  sta     RIA_RW0
