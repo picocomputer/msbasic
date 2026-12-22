@@ -701,7 +701,8 @@ def prompts(case, text):
     printed: the banner cases pin each dialect's prompt."""
     if case.banner or start_label(case)[0] != "5":
         return text
-    return re.sub(rb"(?m)^Ok$", b"OK", text)
+    # (SCREEN's OSC 104 or its CUP can come right before it.)
+    return re.sub(rb"(?m)(^|\x07|\x1b\[H)Ok$", rb"\1OK", text)
 
 
 def check(case, emu, rom, workdir, label=None, update=False, save_file=None,

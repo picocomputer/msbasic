@@ -203,6 +203,9 @@ gs_init:
         sta     gv_arg
         jsr     gs_view
         jsr     gs_pal
+.if BPP = 1
+        jsr     pal_arm         ; slot 1 is white here, red there (pal_new)
+.endif
         lda     #<XR_PIC        ; every page cleared
         ldy     #>XR_PIC
         jsr     xr_at

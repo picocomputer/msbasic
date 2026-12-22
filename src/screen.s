@@ -36,44 +36,27 @@
 ; count from its left column, and CSRLIN adds its top line (misc2.s).
 ; ----------------------------------------------------------------------------
 COLOR:                          ; (CHRGET's A and flags, from the dispatch)
-        bne     @args
+        bne     col_args
         ldx     #t_rst          ; COLOR alone: SGR 0
         jsr     scr_out
         lda     g_mode
-        beq     pal_sync
-        ldx     GS_LAST         ; and a mode's, the last slot and 0
+        beq     col_rts
+; col_mode — a mode's colors as it starts with them: the last slot on 0
+; (SCREEN's: gfx.s).
+col_mode:
+        ldx     GS_LAST
         ldy     #'3'
         jsr     col_set
         ldx     #0
-        bra     @bg
-@args:  jsr     scr_arg
+        bra     col_b
+col_args:
+        jsr     scr_arg
         bcs     :+
         ldy     #'3'
         jsr     col_set
 :       jsr     scr_carg
-        bcs     pal_sync
-@bg:    ldy     #'4'
-        jsr     col_set
-; pal_sync — the terminal's palette back as it starts (OSC 104), once
-; after SCREEN went from the console to a mode, from a mode to another or
-; back (pal_st): the first COLOR's or PALETTE's, not SCREEN's. A mode's
-; own colours follow from its worker (gset.s), and its background goes at
-; once: the terminal may still have the console's.
-pal_sync:
-        lda     pal_st
-        beq     pal_rts
-        stz     pal_st
-        lda     #<pal_rst
-        ldy     #>pal_rst
-        jsr     STROUT          ; (print.s)
-        lda     g_mode
-        beq     pal_rts
-        lda     #IRQ_PAL        ; what is marked already
-        tsb     irq_flags
-; col_bg — a mode's background, the text's (CLS too: gset.s gs_cls).
-col_bg: ldx     gv_bg
-        ldy     #'4'
-        bra     scr_color
+        bcs     col_rts
+col_b:  ldy     #'4'
 ; col_set — the color X, the drawing color and the text's (Y '3') or the
 ; background (Y '4'), on into scr_color. In a mode, one past the last
 ; slot is an Illegal function call.
@@ -96,24 +79,39 @@ scr_color:
         plx
         lda     #'m'
         bra     scr_numc
+; col_bg — a mode's background, the text's (CLS: gset.s gs_cls).
+col_bg: ldx     gv_bg
+        ldy     #'4'
+        bra     scr_color
 scr_fc0:
         jmp     IQERR
-pal_rts:
-        rts
+
+; col_norm — the terminal's colors as it starts with them: SGR 0, and
+; its palette (OSC 104). SCREEN's, and every way back to the console
+; (gfx.s g_off). What a mode's PALETTE had still to send is dropped, and
+; its worker's code can go: ISCNTC calls it no more. A, X and Y lost.
+col_norm:
+        lda     #IRQ_PAL
+        trb     irq_flags
+        ldx     #t_rst
+        jsr     scr_out
+; pal_norm — the palette alone (PALETTE, on the console).
+pal_norm:
+        lda     #<pal_rst
+        ldy     #>pal_rst
+        jmp     STROUT          ; (print.s)
 pal_rst:
         .byte   $1B, "]104", $07, 0
-pal_st: .byte   0
 
 ; pal_arm — a mode's PALETTE (gset.s) marked a slot: its worker is
 ; called from ISCNTC until none is.
 pal_arm:
         lda     #IRQ_PAL
         tsb     irq_flags
-        bra     pal_sync
-; pal_flush — every marked slot sent now: before Ok and a typed line, in
-; the waits where no statement runs, and before the mode's code goes. The
-; worker's code is only ever called with IRQ_PAL set, and this clears it.
-; A, X and Y kept.
+col_rts:
+        rts
+; pal_flush — every marked slot sent now: before Ok and a typed line, and
+; in the waits where no statement runs. A, X and Y kept.
 pal_flush:
         bit     irq_flags       ; (N: IRQ_PAL)
         bpl     @rts
@@ -318,10 +316,8 @@ scr_hl: .byte   "lh"            ; LOCATE's cursor 0 and 1, after t_cur
 ; alone: all of them as they start (OSC 104).
 .segment "OVB"
 ov_palst:
-        bne     :+
-        inc     pal_st
-        jmp     pal_sync
-:       jsr     GETBYT          ; the entry
+        jeq     pal_norm
+        jsr     GETBYT          ; the entry
         phx
         jsr     CHKCOM
         jsr     FRMADR          ; (poke.s) LINNUM
@@ -329,7 +325,6 @@ ov_palst:
         sta     pal_c
         lda     LINNUM+1
         sta     pal_c+1
-        jsr     pal_sync        ; a mode's colours go first
         lda     #<@osc
         ldy     #>@osc
         jsr     STROUT

@@ -193,8 +193,7 @@ g_drop: lda     lsav_chain
         bne     g_rts
 g_off:  lda     g_mode
         beq     g_rts
-        jsr     pal_flush       ; its last colours, while its code is there
-        sta     pal_st          ; (not 0: screen.s pal_sync)
+        jsr     col_norm        ; (screen.s)
         stz     g_mode
         stz     g_hide
         lda     #FR_FIRST
@@ -358,9 +357,11 @@ vp_stmt:
 ; ----------------------------------------------------------------------------
 ; SCREEN mode, console, apage, vpage. Without a mode, or with the mode
 ; on already, the console or the pages of the mode there is change,
-; without clearing. A console left out is 0 with a new mode, else kept;
+; without clearing. A new mode starts with its own colours, the text's
+; too, and with the text cleared, as GW-BASIC's. A console left out is 0 with a new mode, else kept;
 ; an apage left out is 0 with a new mode, else kept; a vpage left out is
-; the apage when one is given, else 0 with a new mode, else kept. SCREEN alone goes back to the console. Everything is
+; the apage when one is given, else 0 with a new mode, else kept. SCREEN
+; alone goes back to the console, cleared, in its normal colours. Everything is
 ; checked before anything changes, but for the mode's code, which can't
 ; be read till its frames are taken.
 ;
@@ -373,8 +374,12 @@ vp_stmt:
 ; selected (g_off), and the error is the file system's (os_error's).
 ; ----------------------------------------------------------------------------
 SCREEN:
-        jeq     g_off           ; alone: the console
-        ldy     #0
+        bne     @mode
+        lda     g_mode          ; alone: the console, in its normal colours
+        jeq     col_norm        ; (screen.s), and cleared when a mode was on
+        jsr     g_off           ; (GW-BASIC's SCREEN 0)
+        jmp     scr_cls
+@mode:  ldy     #0
         phy
         jsr     scr_arg         ; (screen.s) X, or C=1 left out
 @arg:   ply
@@ -443,9 +448,9 @@ sc_fill:
         bcc     g_fc
         plp
         bcc     @show
-        jsr     pal_flush       ; the mode there was: its last colours,
-        stx     pal_st          ; while its code is there (X not 0:
-                                ; screen.s pal_sync)
+        phx
+        jsr     col_norm        ; (screen.s) while the code of the mode
+        plx                     ; there was is there
         lda     g_mtab-1,x      ; its frames
         lsr     a
         lsr     a
@@ -470,6 +475,9 @@ sc_fill:
         bcs     @err
         jsr     GS_INIT
         sec                     ; (a new mode)
+        jsr     GS_SHOW
+        jsr     col_mode        ; (screen.s) its colours, the text's too,
+        jmp     scr_cls         ; and the text cleared, as GW-BASIC does
 @show:  jmp     GS_SHOW
 @err:   jsr     errno_os        ; (file.s) X: the error
         phx
