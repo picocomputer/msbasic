@@ -22,6 +22,12 @@ COLD_START:
         ldx #STACK_TOP
         txs
         stx SAVSTK                ; an error goes back to this stack
+        lda #>XR_HIST+HIST_N-1    ; the prompt's history is empty
+:       jsr hist_ptr              ; (tabcomp.s: A its page)
+        stx RIA_RW0               ; HIST_END
+        dec a
+        cmp #>XR_HIST
+        bcs :-
         cld
 
         ; CHRGET runs in zero page; the image carries a copy.

@@ -15,7 +15,8 @@ chrout_buf:
 
 ; ------------------------------------------------------------
 ; ria_tab_completion
-;   Called from con_read's wait loop when the user presses TAB, C=1.
+;   Called from con_read's wait loop with a key the line editor did not
+;   take, Y its last byte: TAB, or an arrow (hist_key).
 ;   Only the main loop's own read recalls a line: L2351 (program.s) sets
 ;   SAVSTK and calls INLIN, which calls con_read, so SP is 6 below it
 ;   here; a statement's read (INPUT, LINE INPUT, RANDOMIZE) is deeper.
@@ -30,9 +31,12 @@ chrout_buf:
 ria_tab_completion:
         tsx
         txa
-        adc #6-1                  ; (C=1)
-        cmp SAVSTK
+        clc
+        adc #6
+        eor SAVSTK
         bne @bad                  ; not the prompt
+        cpy #$09                  ; TAB?
+        bne hist_key
         ; --- Phase A: peek current readline buffer onto xstack. ---
         lda #RIA_OP_RLN_PEEK
         jsr o6_call               ; extra.s
@@ -93,6 +97,7 @@ ria_tab_completion:
         ; trailing 0 terminator comes from short-stacking past the
         ; bottom.
         jsr push_inbuf
+tab_poke:
         ldx #(esc_clear_line_end - esc_clear_line - 1)
 @esc:   lda esc_clear_line,x      ; --- Phase E: the poke. ---
         sta RIA_XSTACK
@@ -122,3 +127,79 @@ push_inbuf:
 
 esc_clear_line: .byte $1B, '[', 'H', $1B, '[', '2', '5', '6', 'P'
 esc_clear_line_end:
+
+; ------------------------------------------------------------
+; The prompt's history: the commands typed there, a line with no number,
+; in XRAM (defines.s XR_HIST), round and round. hist_n is the line being
+; typed and hist_at the one that shows. The line after hist_n is always
+; HIST_END, as is every one not used yet (init.s), so the arrows stop at
+; both ends.
+; hist_key — ria_tab_completion's, Y the last byte of the key's sequence:
+; Up (A) and Down (B). The line that shows is kept as it is, edited or
+; not, and the one before or after it takes its place.
+; hist_add — INBUF's line becomes the newest (program.s).
+; hist_ptr — portal 0 at line A's first character, going down. X = $FF.
+; Y kept.
+; ------------------------------------------------------------
+HIST_END = $FF
+hist_key:
+        tya
+        sec
+        sbc #'A'
+        cmp #2
+        bcs hist_rts
+        asl a                     ; -1, or 1
+        dec a
+        pha
+        lda #RIA_OP_RLN_PEEK
+        jsr o6_call
+        lda RIA_XSTACK            ; (the cursor's place)
+        lda hist_at
+        jsr hist_ptr
+:       lda RIA_XSTACK
+        sta RIA_RW0
+        bne :-
+        pla
+        clc
+        adc hist_at
+        tay
+        jsr hist_ptr
+        lda RIA_RW0
+        inc a
+        beq hist_rts              ; HIST_END
+        sty hist_at
+        lda #1                    ; its page from the bottom up, so its
+        sta RIA_ADDR0             ; first character is pushed last; a 0
+        sta RIA_STEP0             ; empties the XSTACK of what is past it
+:       lda RIA_RW0
+        bne :+
+        stz RIA_OP
+:       sta RIA_XSTACK
+        dex
+        bne :--
+        bra tab_poke
+hist_add:
+        lda hist_n
+        jsr hist_ptr
+:       inx
+        lda INBUF,x
+        sta RIA_RW0
+        bne :-
+        inc hist_n
+        lda hist_n
+        inc a
+        jsr hist_ptr
+        stx RIA_RW0               ; HIST_END
+hist_rts:
+        rts
+hist_ptr:
+        and #HIST_N-1
+        ora #>XR_HIST
+        sta RIA_ADDR0+1
+        ldx #$FF
+        stx RIA_ADDR0
+        stx RIA_STEP0
+        rts
+.assert HIST_END = $FF, error, "hist_add: hist_ptr's X"
+hist_n:  .byte 0
+hist_at: .byte 0

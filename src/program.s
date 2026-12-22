@@ -200,6 +200,8 @@ L2351:
         jsr     auto_prompt             ; AUTO's next number (typed.s)
         jsr     tb_edit                 ; the mouse edits: the arrow and
                                         ; SHARED (tick.s)
+        lda     hist_n                  ; the arrows start from the newest
+        sta     hist_at                 ; (tabcomp.s)
         jsr     INLIN
         jsr     auto_typed              ; Ctrl-C ends AUTO
         lda     in_at                   ; the line in INBUF, page 0: the
@@ -224,6 +226,7 @@ L2351:
         ; non-numbered line would execute mid-LOAD as if typed.
         lda     lsav_fd
         jne     dialect_load_line
+        jsr     hist_add                ; (tabcomp.s)
         jsr     dialect_new             ; NEW DIALECT is typed-only
         jsr     crunch_line             ; the line runs from KBUF, so an
                                         ; INPUT or LINE INPUT reply, read

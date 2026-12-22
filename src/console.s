@@ -255,7 +255,8 @@ rd_xs:  ldx #RIA_OP_READ_XSTACK
 ;   (term.rst, "poke the text before the first read()").
 ;
 ;   While the user types, it polls the Ctrl-C latch and
-;   RIA_OP_RLN_LASTKEY, to catch a TAB and run line-number completion.
+;   RIA_OP_RLN_LASTKEY, to catch a TAB, which brings back a program line,
+;   and Up and Down, which bring back a command (tabcomp.s).
 ;   LASTKEY pushes a "consumed" flag on top of the key bytes — true when
 ;   the line editor already acted on the key (typing, arrows,
 ;   backspace, etc.); we drop those so only keys the editor passed
@@ -278,14 +279,14 @@ con_read:
 :
         lda #RIA_OP_RLN_LASTKEY
         jsr o6_call
-        cmp #1                    ; exactly one key byte? (TAB is 1-byte)
-        bne @drain                ; 0 or 2+ key bytes — just drain
-        lda RIA_XSTACK            ; pop consumed flag (pushed last → on top)
+        tax                       ; the key's bytes
+        beq @read                 ; no key
+        ldy RIA_XSTACK            ; pop consumed flag (pushed last → on top)
         bne @drain                ; line editor already acted on it — ignore
-        lda RIA_XSTACK            ; pop the key byte
-        cmp #$09                  ; TAB?
-        bne @read                 ; xstack already empty here
-        jsr ria_tab_completion    ; (C=1 from the CMP)
+:       ldy RIA_XSTACK            ; Y = its last byte: TAB, or an arrow's
+        dex
+        bne :-
+        jsr ria_tab_completion
 @drain:
         ria_zxstack               ; idempotent: stz RIA_OP
 @read:  lda con_fd

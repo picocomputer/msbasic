@@ -158,6 +158,11 @@ XR_CFG              := XR_GAMEPAD + $CC
 XR_SLOT             := $DC00
 XR_TAB              := $C400
 XR_FREE             := XR_PIC_END
+; The prompt's history (tabcomp.s): HIST_N lines, a page each, the first
+; character at the page's end and the rest down from it, to a 0.
+XR_HIST             := $A000
+HIST_N              = 32
+.assert XR_HIST & ((HIST_N << 8) - 1) = 0 .and XR_HIST >= XR_FREE .and XR_HIST + (HIST_N << 8) <= XR_TAB, error, "XR_HIST: whole, between the picture and the tables"
 .assert <XR_SLOT = 0 .and XR_SLOT + $100 <= XR_GM, error, "XR_SLOT: a page of its own, under the sound's"
 .assert XR_GAMEPAD + $100 <= XR_SLOT, error, "the devices' page: under XR_SLOT"
 .assert <XR_TAB = 0 .and XR_PIC_END <= XR_TAB .and XR_TAB < XR_GAMEPAD, error, "XR_TAB: a page start, past the picture, under the devices"
