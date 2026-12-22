@@ -893,8 +893,7 @@ fget:
         lda     f_mode,x
         bpl     fg_eof                  ; a file: the end
         jsr     dev_break               ; a device: nothing yet
-        jsr     pal_flush               ; (screen.s)
-        jsr     tm_wait                 ; ON TIMER keeps counting (events.s)
+        jsr     pal_wait                ; ON TIMER keeps counting (events.s)
         bra     @peek
 @take:  stz     f_la,x                  ; the look-ahead taken
         rts

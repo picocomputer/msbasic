@@ -122,7 +122,7 @@ IRQ_GAMEPAD         := 1 << EV_GAMEPAD
 IRQ_TABLET          := 1 << EV_TABLET
 .assert IRQ_TABLET < IRQ_SIGINT, error, "irq_flags: the events' bits under SIGINT's"
 ; Bit 7 is not the tick's: a graphics mode's palette has colours the
-; terminal has not been sent (screen.s pal_arm). ISCNTC tests it.
+; terminal has not been sent (gset.s pal_mark). ISCNTC tests it.
 IRQ_PAL             := $80
 ; The tick's copy of each device (ram.s dv_copy): the key map's 32
 ; bytes, the gamepads' 4 button bytes each (dpad, sticks, BTN0, BTN1,
@@ -178,10 +178,13 @@ mode    .byte           ; IN THIS ORDER, as SCREEN's arguments (ram.s
 con     .byte           ; sc_v): the mode, 1 to 12; the console, 0 to
 apage   .byte           ; 2; the page drawn on, and the page shown
 vpage   .byte
-fg      .byte           ; the drawing colour and the background
-bg      .byte
+fg      .byte           ; the drawing colour
 c       .byte           ; the colour of the statement running
 abase   .word           ; the drawn page's XRAM address
+fill    .byte           ; VIEW's fill colour, and its border's
+bord    .byte
+bg      .byte           ; the background: t_bg less t_fg past fg
+                        ; (screen.s col_set)
 cx1     .word           ; the view, absolute: the clip
 cy1     .word
 cx2     .word
@@ -215,27 +218,25 @@ rx1     .word           ; a box to fill, absolute (clipped to the view)
 ry1     .word
 rx2     .word
 ry2     .word
-fill    .byte           ; VIEW's fill colour, and its border's
-bord    .byte
 nw      .res 16         ; WINDOW's corners as read
 .endstruct
 GS_BASE             := $0900
 GS_OWN              := 36
 GS_VARS             := .sizeof(GV) + GS_OWN
 GS_JT               := GS_BASE + GS_VARS
-; The jump table: five JMPs for the resident code's calls, the last
-; slot of the palette, a byte, then the statements' entries, a word each, which the resident stubs jump through
-; with X their offset from GS_WT (gfx.s g_go: JMP (GS_WT,X)). Each
-; statement reads its own arguments, from the dispatch's TXTPTR.
-GS_INIT             := GS_JT+0        ; a new mode, sc_v's (ram.s)
+; The jump table: four JMPs for the resident code's calls, the number of
+; slots in the palette, a byte, then the statements' entries, a word each,
+; which the resident stubs jump through with X their offset from GS_WT
+; (gfx.s g_go: JMP (GS_WT,X)). Each statement reads its own arguments,
+; from the dispatch's TXTPTR. The palette's worker is right after it.
+GS_INIT             := GS_JT+0        ; a new mode, sc_v's (ram.s), shown
 GS_SHOW             := GS_JT+3        ; sc_v's mode, console and pages
                                         ; shown (C=1: a new mode)
 GS_REDO             := GS_JT+6        ; the mode shown again (CONT)
-GS_PALW             := GS_JT+9        ; the palette's worker (ISCNTC's)
-GS_PALS             := GS_JT+12       ; and one colour sent now (screen.s
-                                        ; pal_flush)
-GS_LAST             := GS_JT+15       ; the palette's last slot (a byte)
-GS_WT               := GS_JT+16
+GS_PALS             := GS_JT+9        ; the palette's marked colours, all sent
+                                        ; now (events.s pal_wait)
+GS_COLS             := GS_JT+12       ; how many slots the palette has (a byte)
+GS_WT               := GS_JT+13
 GW_PALETTE          := 0
 GW_PCOPY            := 2
 GW_PSET             := 4
@@ -252,6 +253,7 @@ GW_GETPUT           := 24             ; graphics GET and PUT (rnd_put
                                         ; bit 7 PUT)
 GW_CLS              := 26             ; CLS's arguments, in a mode
 GS_JT_END           := GS_WT+28
+GS_PALW             := GS_JT_END      ; the palette's worker (ISCNTC's)
 GV_BASE             := GS_BASE
 gv_mode             := GV_BASE+GV::mode
 gv_con              := GV_BASE+GV::con

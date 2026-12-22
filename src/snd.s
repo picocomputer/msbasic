@@ -1382,8 +1382,7 @@ sn_rts2: rts
 ; block in pt_blk then (sn_pc $FF). A, X, Y kept when there was none.
 ; sn_qclr — PLAY 0 and SFX 0: what A says cut (en_cut), with interrupts
 ; off, as the engine runs in the tick. A, X, Y changed.
-sn_brk: jsr     pal_flush       ; (screen.s)
-        jsr     tm_wait         ; (events.s)
+sn_brk: jsr     pal_wait        ; (events.s)
         jsr     sig_get         ; V: a Ctrl-C, now forgotten (tick.s)
         bvs     :+
         rts

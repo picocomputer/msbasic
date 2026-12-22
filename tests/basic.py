@@ -669,13 +669,22 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
 
 def take_colors(text, last):
     """<text> without the palette worker's OSC 4; with <last>, the colour each
-    entry was last sent, at its end."""
-    worker = rb"\x1b\]4;(\d\d);(#[0-9A-F]{6}|rgba:0/0/0/0)\x07"
+    entry was last sent, at its end: the five bits of each channel that the
+    terminal keeps, or rgba:0/0/0/0 for one that is see-through."""
+    worker = rb"\x1b\]4;\d\d;rgba:[0-9A-F]{2}/[0-9A-F]{2}/[0-9A-F]{2}/[0-9A-F]\x07"
+
+    def kept(color):
+        m = re.fullmatch(rb"rgba:(..)/(..)/(..)/(.)", color)
+        if m and int(m.group(4), 16) < 8:
+            return b"rgba:0/0/0/0"
+        rgb = b"".join(m.groups()[:3]) if m else color[1:]
+        return b"#%06X" % (int(rgb, 16) & 0xF8F8F8)
+
     if last:
         sent = {}
         for m in re.finditer(rb"\x1b\]4;(\d+);([^\x07\x1b]*)\x07|\x1b\]104\x07", text):
             if m.group(1):
-                sent[int(m.group(1))] = m.group(2)
+                sent[int(m.group(1))] = kept(m.group(2))
             else:
                 sent.clear()
         tail = b"".join(b"%d %s\n" % item for item in sorted(sent.items()))

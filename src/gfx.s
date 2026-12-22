@@ -80,7 +80,7 @@ vp_pair:
 ; vp_on, with bit 7 when it can't hold a line of 254 from its first
 ; column in its first 10 lines (the line editor's most: rln.c
 ; RLN_MAX_ROWS), when the prompt gives it up (g_prompt).
-vp_set: ldx     #t_vpa          ; ESC [?6h, ESC [?69h
+vp_set: ldy     #t_vpa          ; ESC [?6h, ESC [?69h
         jsr     scr_out
         ldx     vp_l            ; ESC [ l ; r s
         ldy     vp_r
@@ -323,7 +323,7 @@ vp_stmt:
         jsr     tty_size        ; cursor kept
         jsr     CHRGET
         bne     @arg
-        ldx     #t_clr+4        ; alone: ESC [ H
+        ldy     #t_clr+4        ; alone: ESC [ H
         jsr     scr_out
         jmp     scr_hm
 @arg:   cmp     #'('
@@ -448,9 +448,8 @@ sc_fill:
         bcc     g_fc
         plp
         bcc     @show
-        phx
         jsr     col_norm        ; (screen.s) while the code of the mode
-        plx                     ; there was is there
+                                ; there was is there (X kept)
         lda     g_mtab-1,x      ; its frames
         lsr     a
         lsr     a
@@ -473,11 +472,7 @@ sc_fill:
         lda     #SYS_MODE_ASSET
         jsr     SYS_LOAD        ; (C=1: it did not open)
         bcs     @err
-        jsr     GS_INIT
-        sec                     ; (a new mode)
-        jsr     GS_SHOW
-        jsr     col_mode        ; (screen.s) its colours, the text's too,
-        jmp     scr_cls         ; and the text cleared, as GW-BASIC does
+        jmp     GS_INIT         ; and it is shown (gset.s)
 @show:  jmp     GS_SHOW
 @err:   jsr     errno_os        ; (file.s) X: the error
         phx

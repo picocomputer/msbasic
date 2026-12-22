@@ -35,106 +35,15 @@
 ; and tty_row count from the window's corner, so POS, TAB and the commas
 ; count from its left column, and CSRLIN adds its top line (misc2.s).
 ; ----------------------------------------------------------------------------
-COLOR:                          ; (CHRGET's A and flags, from the dispatch)
-        bne     col_args
-        ldx     #t_rst          ; COLOR alone: SGR 0
-        jsr     scr_out
-        lda     g_mode
-        beq     col_rts
-; col_mode — a mode's colors as it starts with them: the last slot on 0
-; (SCREEN's: gfx.s).
-col_mode:
-        ldx     GS_LAST
-        ldy     #'3'
-        jsr     col_set
-        ldx     #0
-        bra     col_b
-col_args:
-        jsr     scr_arg
-        bcs     :+
-        ldy     #'3'
-        jsr     col_set
-:       jsr     scr_carg
-        bcs     col_rts
-col_b:  ldy     #'4'
-; col_set — the color X, the drawing color and the text's (Y '3') or the
-; background (Y '4'), on into scr_color. In a mode, one past the last
-; slot is an Illegal function call.
-col_set:
-        lda     g_mode
-        beq     scr_color
-        cpx     GS_LAST
-        beq     :+
-        bcs     scr_fc0
-:       txa
-        sta     gv_fg-'3',y
-; scr_color — ESC [, Y (3 or 4), 8;5;, the color X, m.
-scr_color:
-        jsr     scr_csi
-        tya
-        jsr     OUTDO
-        phx
-        lda     #t_85
-        jsr     msg_out
-        plx
-        lda     #'m'
-        bra     scr_numc
-; col_bg — a mode's background, the text's (CLS: gset.s gs_cls).
-col_bg: ldx     gv_bg
-        ldy     #'4'
-        bra     scr_color
-scr_fc0:
-        jmp     IQERR
-
-; col_norm — the terminal's colors as it starts with them: SGR 0, and
-; its palette (OSC 104). SCREEN's, and every way back to the console
-; (gfx.s g_off). What a mode's PALETTE had still to send is dropped, and
-; its worker's code can go: ISCNTC calls it no more. A, X and Y lost.
-col_norm:
-        lda     #IRQ_PAL
-        trb     irq_flags
-        ldx     #t_rst
-        jsr     scr_out
-; pal_norm — the palette alone (PALETTE, on the console).
-pal_norm:
-        lda     #<pal_rst
-        ldy     #>pal_rst
-        jmp     STROUT          ; (print.s)
-pal_rst:
-        .byte   $1B, "]104", $07, 0
-
-; pal_arm — a mode's PALETTE (gset.s) marked a slot: its worker is
-; called from ISCNTC until none is.
-pal_arm:
-        lda     #IRQ_PAL
-        tsb     irq_flags
-col_rts:
-        rts
-; pal_flush — every marked slot sent now: before Ok and a typed line, and
-; in the waits where no statement runs. A, X and Y kept.
-pal_flush:
-        bit     irq_flags       ; (N: IRQ_PAL)
-        bpl     @rts
-        pha
-        phx
-        phy
-:       jsr     GS_PALS
-        bit     irq_flags
-        bmi     :-
-        ply
-        plx
-        pla
-@rts:   rts
-
 CLS:
         ldx     #GW_CLS         ; CLS [0 to 2] in a graphics mode: the
         lda     g_mode          ; mode's (gset.s gs_clsst); on the console
         jne     g_jw            ; as ever
 scr_cls:
-        ldx     #t_clr
+        ldy     #t_clr
         lda     vp_on           ; in a text window (VIEW PRINT): the
         beq     :+              ; window only, as GW-BASIC's
-        ldx     #t_clrw
+        ldy     #t_clrw
 :       jsr     scr_out
 scr_hm: stz     POSX
         stz     tty_row
@@ -142,11 +51,19 @@ scr_hm: stz     POSX
 scr_rts:
         rts
 
-; scr_out — ESC [, then message.s's text X (t_clr and the others: their
-; offsets from msgs, for msg_out). A, X and Y lost.
+; col_norm — the terminal's colors as it starts with them: SGR 0, and
+; its palette (OSC 104). SCREEN's, and every way back to the console
+; (gfx.s g_off). What a mode's PALETTE had still to send is dropped, and
+; its worker's code can go: ISCNTC calls it no more. As scr_out.
+col_norm:
+        lda     #IRQ_PAL
+        trb     irq_flags
+        ldy     #t_nrm
+; scr_out — ESC [, then message.s's text Y (t_clr and the others: their
+; offsets from msgs, for msg_out). A changed; X and Y kept.
 scr_out:
         jsr     scr_csi
-        txa
+        tya
         jmp     msg_out
 ; scr_csi — ESC [. A changed; X and Y kept.
 scr_csi:
@@ -185,6 +102,45 @@ scr_arg:
         rts
 @none:  sec
         rts
+
+COLOR:                          ; (CHRGET's A and flags, from the dispatch)
+        bne     col_args
+        ldy     #t_rst          ; COLOR alone: SGR 0
+        jsr     scr_out
+        lda     g_mode
+        beq     scr_rts
+; col_mode — a mode's colors as it starts with them: the last slot on 0
+; (a new mode's: gset.s gs_init).
+col_mode:
+        ldx     GS_COLS
+        dex
+        ldy     #t_fg
+        jsr     col_set
+        ldx     #0
+        bra     col_b
+col_args:
+        jsr     scr_arg
+        bcs     :+
+        ldy     #t_fg
+        jsr     col_set
+:       jsr     scr_carg
+        bcs     scr_rts
+col_b:  ldy     #t_bg
+; col_set — the color X, the drawing color and the text's (Y t_fg) or the
+; background (Y t_bg), on into scr_color. In a mode, one past the last
+; slot is an Illegal function call.
+col_set:
+        lda     g_mode
+        beq     scr_color
+        cpx     GS_COLS
+        bcs     scr_fc2
+        txa
+        sta     gv_fg-t_fg,y
+; scr_color — the text's color (Y t_fg) or its background (Y t_bg): X.
+scr_color:
+        jsr     scr_out
+        lda     #'m'
+        bra     scr_numc
 
 LOCATE:
         jsr     scr_arg         ; row
@@ -230,12 +186,8 @@ scr_fc2:
         jmp     IQERR
 ; scr_vis — DECTCEM, ESC [ ?25 l (X 0, hidden) or h (X 1). A, X, Y lost.
 scr_vis:
-        lda     scr_hl,x
-        pha
-        ldx     #t_cur
-        jsr     scr_out
-        pla
-        jmp     OUTDO
+        ldy     scr_hl,x
+        jmp     scr_out
 ; scr_edit — the prompt's line editor: the cursor shown, in the
 ; terminal's own shape (0), sent when the terminal has another (scr_tv,
 ; scr_ts: what was last sent, which CLEARC leaves alone, so a CHAIN or a
@@ -304,9 +256,8 @@ scr_rc: phx
         rts
 scr_fc: jmp     IQERR
 
-; The escape sequences' texts (t_clr, t_rst, t_cur, t_85) are
-; message.s's.
-scr_hl: .byte   "lh"            ; LOCATE's cursor 0 and 1, after t_cur
+; The escape sequences' texts (t_clr and the others) are message.s's.
+scr_hl: .byte   t_hide, t_show  ; LOCATE's cursor 0 and 1
 
 ; PALETTE entry, colour with no graphics mode (gfx.s g_con; an overlay,
 ; overlay.s): any of the terminal's 256 colours, sent at once as PRINT
@@ -316,39 +267,35 @@ scr_hl: .byte   "lh"            ; LOCATE's cursor 0 and 1, after t_cur
 ; alone: all of them as they start (OSC 104).
 .segment "OVB"
 ov_palst:
-        jeq     pal_norm
-        jsr     GETBYT          ; the entry
+        bne     :+
+        lda     #t_104
+        jmp     msg_out
+:       jsr     GETBYT          ; the entry
         phx
         jsr     CHKCOM
         jsr     FRMADR          ; (poke.s) LINNUM
-        lda     LINNUM
-        sta     pal_c
-        lda     LINNUM+1
-        sta     pal_c+1
-        lda     #<@osc
-        ldy     #>@osc
-        jsr     STROUT
+        lda     #t_osc4
+        jsr     msg_out
         plx
         lda     #';'
-        jsr     scr_numc
+        jsr     scr_numc        ; (LINNUM kept)
         lda     #'#'
         jsr     OUTDO
-        lda     pal_c           ; red, bits 0 to 4
+        lda     LINNUM          ; red, bits 0 to 4
         asl     a
         asl     a
         asl     a
         jsr     @hex
-        lda     pal_c+1         ; green, bits 6 to 10
-        lsr     a
-        ror     pal_c
-        lsr     a
-        ror     pal_c
-        lsr     a
-        ror     pal_c
-        lda     pal_c
+        lda     LINNUM+1        ; green, bits 6 to 10
+        ldx     #3
+:       lsr     a
+        ror     LINNUM
+        dex
+        bne     :-
+        lda     LINNUM
         and     #$F8
         jsr     @hex
-        lda     pal_c+1         ; blue, bits 11 up
+        lda     LINNUM+1        ; blue, bits 11 up
         and     #$F8
         jsr     @hex
         lda     #$07
@@ -366,5 +313,4 @@ ov_palst:
         adc     #6
 :       adc     #'0'
         jmp     OUTDO
-@osc:   .byte   $1B, "]4;", 0
 .segment "CODE"

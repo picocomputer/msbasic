@@ -301,12 +301,20 @@ tm_start:
         bra     tm_addn
 tm_rts: rts
 
+; pal_wait — a mode's colours still to go to the terminal, all sent now
+; (gset.s gs_pals), then tm_wait: before Ok and a typed line, and in the
+; waits where no statement runs. Not wr_wait's, which can be in the middle
+; of an escape sequence of the program's. A, X and Y kept.
 ; tm_wait — tm_tick from a loop where BASIC waits and runs no statement
 ; (wr_wait, and through it INPUT$; a device's read, file.s fget; PLAY and
 ; SFX, snd.s sn_brk; the strings' GC), so the count keeps up while it waits: the 16-bit difference
 ; would wrap after about 65 s without a tick. The event's GOSUB still
 ; waits for the next statement, as GW-BASIC's (INPUT is not cut off).
 ; A, X, Y and the flags kept.
+pal_wait:
+        bit     irq_flags       ; (N: IRQ_PAL)
+        bpl     tm_wait
+        jsr     GS_PALS
 tm_wait:
         php
         pha
