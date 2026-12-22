@@ -271,9 +271,3 @@ if(BASIC_HOST_CXX AND NOT BASIC_PAGER_TEST)
         message(STATUS "No libquadmath: the float tests are left out")
     endif()
 endif()
-
-rp6502_web(basic CONFIG [[
-    title: 'Microsoft BASIC',
-    db: 'msbasic',
-    footer: true,
-]])
