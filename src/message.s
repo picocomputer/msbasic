@@ -91,12 +91,12 @@ QT_OVERFLOW:
 ; The dialect line SAVE writes, and a switch that fails (dialect.s)
 .if DIALECT = 4
 dialect_rem:
-    .byte   "REM PICOCOMPUTER 6502 BASIC DIALECT ", 0
+    .byte   "REM PICOCOMPUTER BASIC DIALECT ", 0
 dialect_unable:
     .byte   "UNABLE TO LOAD DIALECT ", 0
 .else
 dialect_rem:
-    .byte   "REM Picocomputer 6502 BASIC dialect ", 0
+    .byte   "REM Picocomputer BASIC dialect ", 0
 dialect_unable:
     .byte   "Unable to load dialect ", 0
 .endif

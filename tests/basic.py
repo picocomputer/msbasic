@@ -651,7 +651,7 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     # first, and its count of free bytes on the drive is compared.
     text = re.sub(rb"(?im)^\d+( BYTES FREE)", rb"N\1", text)
     # and the version, which is the build time on a developer's machine.
-    text = re.sub(rb"(?im)^(picocomputer 6502 basic ).*\n", rb"\1VERSION\n", text)
+    text = re.sub(rb"(?im)^(picocomputer basic ).*\n", rb"\1VERSION\n", text)
     if case.startup:
         m = re.search(rb"(?i)BYTES FREE\n", text)
         if m:

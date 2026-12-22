@@ -4,7 +4,7 @@
 961 REM Written by Bill Gates and Neil Konzen of Microsoft for IBM, 1981.
 962 REM Released by Microsoft under the MIT licence in
 963 REM github.com/microsoft/MS-DOS (v1.25/bin/DONKEY.BAS).
-964 REM Ported to Picocomputer 6502 BASIC. It runs in dialect 4 or 5.
+964 REM Ported to Picocomputer BASIC. It runs in dialect 4 or 5.
 980 SAMPLES$="NO"
 990 GOTO 1010
 1000 SAMPLES$="YES"

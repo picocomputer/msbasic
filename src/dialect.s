@@ -1,5 +1,5 @@
 ; Dialect switching: NEW DIALECT <label> typed at the prompt, the
-; "REM Picocomputer 6502 BASIC dialect <label>" line that SAVE writes
+; "REM Picocomputer BASIC dialect <label>" line that SAVE writes
 ; first and LOAD reads (any first line "REM ... DIALECT <label>"), and
 ; the call into the loader. See system.inc.
 ;

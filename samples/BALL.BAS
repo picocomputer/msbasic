@@ -3,7 +3,7 @@
 960 REM Licensed Material - Program Property of IBM
 961 REM Written by Microsoft for IBM. Released by Microsoft under the
 962 REM MIT licence in github.com/microsoft/MS-DOS (v1.25/bin/BALL.BAS).
-963 REM Ported to Picocomputer 6502 BASIC. It runs in dialect 4 or 5.
+963 REM Ported to Picocomputer BASIC. It runs in dialect 4 or 5.
 980 SAMPLES$="NO"
 990 GOTO 1010
 1000 SAMPLES$="YES"
