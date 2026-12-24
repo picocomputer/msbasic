@@ -178,7 +178,7 @@ PRINT_LINNUM:
 ; WARM RESTART ENTRY
 ; ----------------------------------------------------------------------------
 RESTART:
-        jsr     pal_wait                ; the last colours land (events.s)
+        jsr     tm_wait                 ; ON TIMER keeps counting (events.s)
         jsr     g_prompt                ; the console, for console 2 (gfx.s)
         jsr     scr_edit                ; the cursor shows (screen.s)
         jsr     lsav_none

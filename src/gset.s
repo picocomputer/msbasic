@@ -115,7 +115,6 @@ gs_start:
         jmp     gs_init
         jmp     gs_show
         jmp     gs_redo
-        jmp     gs_pals
         jmp     gs_norm
         .assert * = GS_COLS, lderror, "the palette's slots: GS_COLS"
         .byte   LAST + 1
@@ -135,126 +134,6 @@ gs_start:
         .word   gs_getput
         .word   gs_clsst
         .assert * - gs_start = GS_JT_END - GS_JT, error, "the drawing code's jump table"
-
-; ----------------------------------------------------------------------------
-; The worker: PALETTE's colours on their way to the terminal (term.rst,
-; OSC 4). ISCNTC calls gs_palw between statements while IRQ_PAL is set
-; (and WAIT's and PAINT's loops do, through it): one marked slot a frame,
-; round and round. Its colour is read from XRAM as it is sent, so a slot
-; changed many times is sent once, as it is then, and the last change is
-; always sent. When no slot is marked, IRQ_PAL is cleared and ISCNTC
-; calls it no more. In an escape sequence of the program's own (col_esc)
-; it waits. gs_pals sends them all, with no wait for the frame (events.s
-; pal_wait).
-;
-; A colour is ESC ]4;nn;rgba:rr/gg/bb/a BEL, with a from 8 up when it is
-; solid. It goes a byte at a time. The terminal takes no ESC, being
-; behind with what is printed: the slot stays marked, for a later frame.
-; Once it has the ESC, each byte is offered until it is taken, or what is
-; printed next would be lost in the sequence. A console that has stopped
-; stops this as it does PRINT, and a Ctrl-C then is seen when it goes on.
-;
-; Nothing of the statements' is used (ISCNTC is called inside some, and
-; PRINT # can have the output): A, X, Y, pal_c, pal_d and portal 0.
-; This is the first code after the jump table: GS_PALW.
-; ----------------------------------------------------------------------------
-gs_palw:
-        lda     col_esc
-        bne     pal_r
-        lda     RIA_VSYNC
-        cmp     #0              ; (self-modified: the frame of the last)
-pal_fr = * - 1
-        beq     pal_r
-        sta     pal_fr
-pal_one:                        ; one marked slot, if there is one
-        ldy     #LAST + 1
-        ldx     #0              ; (self-modified: the slot sent last)
-pal_x = * - 1
-@next:  dex
-        bpl     :+
-        ldx     #LAST
-:       lda     pal_new,x
-        bne     pal_go
-        dey
-        bne     @next
-        lda     #IRQ_PAL
-        trb     irq_flags
-pal_r:  rts
-gs_pals:
-        pha
-        phx
-        phy
-:       jsr     pal_one
-        bit     irq_flags       ; (N: IRQ_PAL)
-        bmi     :-
-        ply
-        plx
-        pla
-        rts
-; Slot X, by the text pal_t. pal_c, pal_c+1 and pal_d are one number of 24
-; bits, low byte first: the colour, and the slot's two digits above it. A
-; byte of the text from TURN up turns it left, round into itself, by the
-; bits past TURN, and sends its low four as a hex digit. A channel is its
-; five bits and the three below them, which the terminal drops.
-pal_go: stx     pal_x
-        jsr     pal_at
-        lda     RIA_RW0
-        sta     pal_c
-        lda     RIA_RW0
-        sta     pal_c+1
-        txa                     ; the slot, as two digits
-.if BPP = 4
-        cmp     #10
-        bcc     :+
-        adc     #5              ; (C=1)
-:
-.endif
-        sta     pal_d
-        ldy     #0
-@next:  lda     pal_t,y
-        bpl     @put
-        tax                     ; (N while there are bits to turn)
-:       lda     pal_d
-        asl     a
-        rol     pal_c
-        rol     pal_c+1
-        rol     pal_d
-        dex
-        bmi     :-
-        lda     pal_c
-        and     #$0F
-        cmp     #10
-        bcc     :+
-        adc     #6
-:       adc     #'0'
-@put:   pha                     ; the text's byte Y
-        sta     RIA_XSTACK
-        lda     tty_fd
-        ldx     #RIA_OP_WRITE_XSTACK
-        jsr     o6_callx
-        tax                     ; the bytes taken
-        beq     @full
-        pla
-        iny
-        cpy     #pal_te - pal_t
-        bne     @next
-        ldx     pal_x
-        stz     pal_new,x
-        rts
-@full:  pla
-        cpy     #0
-        bne     @put            ; begun: until it is taken
-        rts                     ; the ESC: a later frame
-TURN    = $7F
-pal_t:  .byte   $1B, "]4;", TURN+4, TURN+4      ; the slot
-        .byte   ";rgba:", TURN+15, TURN+4       ; red: bits 4 to 0
-        .byte   "/", TURN+14, TURN+4            ; green: 10 to 6
-        .byte   "/", TURN+15, TURN+4            ; blue: 15 to 11
-        .byte   "/", TURN+6, $07                ; alpha: 5
-pal_te:
-; The slots the terminal has not been sent: not 0.
-pal_new:
-        .res    LAST + 1, 0
 
 ; The screen's corners: the last x and y (the width and height less 1)
 ; the second.
@@ -315,10 +194,6 @@ gs_init:
         sta     gv_c
         jsr     gs_norm
         jsr     gs_pal
-.if BPP = 1
-        ldx     #1              ; slot 1 is white here, red there
-        jsr     pal_mark
-.endif
         lda     #<XR_PIC        ; every page cleared
         ldy     #>XR_PIC
         jsr     xr_at
@@ -328,8 +203,8 @@ gs_init:
         jsr     xfill
         sec                     ; (a new mode)
         jsr     gs_show
-        jsr     col_mode        ; (screen.s) its colours, the text's too,
-        jmp     gs_ctxt         ; and the text cleared, as GW-BASIC does
+        jsr     col_mode        ; (screen.s) its colours, and the text
+        jmp     gs_ctxt         ; cleared, as GW-BASIC does
 ; gs_norm — RUN's too (gfx.s g_run): no window, DRAW's scale and angle,
 ; and the whole screen as the view, the last point at its centre.
 gs_norm:
@@ -492,20 +367,13 @@ XT2     = * - xtab              ; (the configuration as console 0's)
 ; PALETTE slot, colour: the slot (0 to the last of the depth) gets the
 ; RIA colour (0 to 65535: vga.rst, Colors and Palettes; less than 0
 ; counts back from 65536, as POKE's address). PALETTE alone: the
-; depth's defaults (gs_pal, also a new mode's). The picture has it at
-; once. The terminal's same entry gets it from the worker: the slot is
-; only marked here (pal_new).
+; depth's defaults (gs_pal, also a new mode's). The picture's alone: the
+; text's palette is PRINT's PALETTE( (screen.s).
 ; ----------------------------------------------------------------------------
 gs_palette:
         jsr     CHRGOT
-        bne     @one
-        jsr     gs_pal
-        ldx     #LAST
-:       jsr     pal_mark
-        dex
-        bpl     :-
-        rts
-@one:   jsr     GETBYT          ; the slot
+        beq     gs_pal
+        jsr     GETBYT          ; the slot
         cpx     #LAST + 1
         jcs     pfc0
         phx
@@ -517,11 +385,6 @@ gs_palette:
         sta     RIA_RW0
         lda     LINNUM+1
         sta     RIA_RW0
-; pal_mark — slot X is the worker's to send. X kept.
-pal_mark:
-        lda     #IRQ_PAL
-        sta     pal_new,x
-        tsb     irq_flags
         rts
 
 gs_pal:
@@ -1592,7 +1455,6 @@ gs_pmap:
 @int:   jsr     AYINT
 :       jmp     o3_setint
 
-.assert gv_bg - gv_fg = t_bg - t_fg, error, "COLOR: the background follows the drawing colour (screen.s col_set)"
 
 ; PAINT's words: the run taken from the list (PCS, PCE, PCY; PCD its way,
 ; a byte) in VIEW's corners (gv_x1 up), the run to add (PNS to PND), in
@@ -3996,17 +3858,7 @@ gs_cls: cmp     #2
         bmi     cls_r
 @txt:
 gs_ctxt:
-        lda     gv_con
-        cmp     #2              ; console 2: the text is under the picture,
-        bne     :+              ; and cleared as it is
-        jsr     col_bg
-        jmp     scr_cls
-:       ldy     #t_49           ; else over it (console 0's when the program
-        jsr     scr_out         ; stops: gfx.s g_prompt), and cleared in the
-        jsr     scr_cls         ; terminal's default background (SGR 49),
-col_bg: ldx     gv_bg           ; which shows it; then COLOR's again
-        ldy     #t_bg
-        jmp     scr_color       ; (screen.s)
+        jmp     scr_cls         ; (screen.s) in the text's background
 cls_r:  rts
 
 ; garr — , array: a numeric array's elements, from ap, alen bytes. One

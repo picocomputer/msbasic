@@ -1,4 +1,4 @@
-[0m]104[38;5;3m[48;5;0m[49m[2J[H[48;5;0mSAME MODE 3 -1 -1 
+[2J[HSAME MODE 3 -1 -1 
 Break in 40
 Ok
 STOPPED 2 
@@ -18,10 +18,10 @@ Ok
 AFTER ERROR 1 
 Ok
 Ok
-[0m]104[2J[HOk
+[0;37;40m]104[2J[HOk
 Illegal function call
 Ok
-[0m]104[38;5;1m[48;5;0m[48;5;0m[2J[H-1 
+[2J[H-1 
 Ok
-[0m]104[2J[H-1 
+[0;37;40m]104[2J[H-1 
 Ok

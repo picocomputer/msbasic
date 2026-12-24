@@ -11,13 +11,13 @@ Syntax error
 Ok
 Illegal function call in 10
 Ok
-Ok
+[0;37;40m]104Ok
 Illegal function call in 10
 Ok
-Ok
+[0;37;40m]104Ok
 Undefined line number in 10
 Ok
-Ok
+[0;37;40m]104Ok
 Syntax error
 Ok
 Syntax error in 10

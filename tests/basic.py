@@ -29,7 +29,9 @@ runner waited for and what BASIC printed. Everything BASIC printed is compared
 at the end: output after the first OK (the banner is dropped).
 
 Line endings are compared as \\n. In a banner, the version line reads as
-VERSION and the number that starts a "<n> BYTES FREE" line as N. In a case
+VERSION (after the reset of the text's colors that BASIC's start, NEW and
+LOAD send, ESC [0;37;40m ESC ]104 BEL, which stays as printed) and the
+number that starts a "<n> BYTES FREE" line as N. In a case
 that starts in dialect 5, a line that is just "Ok" (dialect 5's prompt)
 reads as "OK" (dialect 4's), in what BASIC printed and in the .out, so
 that one .out serves both when nothing else differs; a case marked
@@ -53,9 +55,6 @@ runner, not typed:
                          cache's frames and leaves it 8 at least: a build
                          with the cache capped below that (Frames7)
                          leaves it out, under ctest and with --no-modes
-  #! colors              at the end of the output, the colour each palette
-                         entry was last sent (OSC 4) since the palette's
-                         last reset (OSC 104), a line each
   #! file <name> [crlf|cr] [noend] [escapes]
                          the lines that follow, up to "#! endfile", are
                          written to the file <name> in the folder BASIC
@@ -112,12 +111,6 @@ These directions stand between typed lines, or before the first:
                          dialect (for the replies to a game that plays
                          differently there, as dialect 4 drops fractions
                          where dialect 5 rounds)
-
-A graphics mode's PALETTE reaches the terminal from a worker that sends one
-colour a frame (src/gset.s gs_palw), so where its OSC 4 lands in the output, and
-how many there are, is a matter of speed. They are taken out before the
-comparison: ESC ]4;nn;... BEL, nn two digits. The console's PALETTE sends no
-leading zero, so entries 0 to 9 and 100 to 255 of it are compared in place.
 
 The seed of the OS's random numbers and of the memory fill is the case's own,
 so a run repeats exactly; --memseed gives another.
@@ -257,7 +250,6 @@ class Case:
         self.timeout = DEFAULT_TIMEOUT
         self.args = []
         self.banner = False
-        self.colors = False
         self.startup = False
         self.default = False
         self.mode = False
@@ -358,8 +350,6 @@ class Case:
             self.args = rest
         elif key == "banner":
             self.banner = True
-        elif key == "colors":
-            self.colors = True
         elif key == "startup":
             self.startup = True
         elif key == "default":
@@ -644,14 +634,16 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
         problem += f" (memseed {memseed})\n" \
             + ("BASIC printed last:\n" if tail else "BASIC printed nothing\n") \
             + "".join(f"  {line}\n" for line in tail)
-    text = take_colors(text, case.colors)
     # A banner after a dialect switch shows the free memory, which changes
     # with every change to the interpreter.
     # Only a banner's line starts with the number: FILES prints a space
     # first, and its count of free bytes on the drive is compared.
     text = re.sub(rb"(?im)^\d+( BYTES FREE)", rb"N\1", text)
     # and the version, which is the build time on a developer's machine.
-    text = re.sub(rb"(?im)^(picocomputer basic ).*\n", rb"\1VERSION\n", text)
+    # The reset of the text's colors (ESC [0;37;40m ESC ]104 BEL) that NEW,
+    # LOAD and BASIC's start send may stand before it on the line.
+    text = re.sub(rb"(?im)^((?:\x1b\[[0-9;]*m|\x1b\]104\x07)*picocomputer basic ).*\n",
+                  rb"\1VERSION\n", text)
     if case.startup:
         m = re.search(rb"(?i)BYTES FREE\n", text)
         if m:
@@ -665,31 +657,6 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     if err:
         problem = (problem or "") + "stderr: " + err.decode("latin-1")
     return text, problem
-
-
-def take_colors(text, last):
-    """<text> without the palette worker's OSC 4; with <last>, the colour each
-    entry was last sent, at its end: the five bits of each channel that the
-    terminal keeps, or rgba:0/0/0/0 for one that is see-through."""
-    worker = rb"\x1b\]4;\d\d;rgba:[0-9A-F]{2}/[0-9A-F]{2}/[0-9A-F]{2}/[0-9A-F]\x07"
-
-    def kept(color):
-        m = re.fullmatch(rb"rgba:(..)/(..)/(..)/(.)", color)
-        if m and int(m.group(4), 16) < 8:
-            return b"rgba:0/0/0/0"
-        rgb = b"".join(m.groups()[:3]) if m else color[1:]
-        return b"#%06X" % (int(rgb, 16) & 0xF8F8F8)
-
-    if last:
-        sent = {}
-        for m in re.finditer(rb"\x1b\]4;(\d+);([^\x07\x1b]*)\x07|\x1b\]104\x07", text):
-            if m.group(1):
-                sent[int(m.group(1))] = kept(m.group(2))
-            else:
-                sent.clear()
-        tail = b"".join(b"%d %s\n" % item for item in sorted(sent.items()))
-        return re.sub(worker, b"", text) + tail
-    return re.sub(worker, b"", text)
 
 
 def after_banner(text):

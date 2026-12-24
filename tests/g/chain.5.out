@@ -1,19 +1,19 @@
-[0m]104[38;5;3m[48;5;0m[49m[2J[H[48;5;0mCHAINED 5  5  3 
+[2J[HCHAINED 5  5  3 
 Ok
 10 PRINT "CHAINED";POINT(0);POINT(1);POINT(5,5)
 Ok
 AT THE PROMPT-1 
 Ok
-[0m]104[2J[HOk
+[0;37;40m]104[2J[HOk
 LOAD 0 
 Ok
 Illegal function call
 Ok
-[0m]104[38;5;3m[48;5;0m[49m[2J[H[48;5;0mOk
-[0m]104[2J[HOk
+[2J[HOk
+[0;37;40m]104[2J[HOk
 NEW 0 
 Ok
-[0m]104[38;5;3m[48;5;0m[49m[2J[H[48;5;0mOk
+[2J[HOk
 RUN 160 
 Ok
 Ok

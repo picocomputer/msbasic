@@ -160,7 +160,9 @@ g_prompt:
 ; ----------------------------------------------------------------------------
 ; g_new — NEW's and LOAD's (program.s SCRTCH), but not while CHAIN reads
 ; its file (lsav_chain); g_scr — SCREEN's alone, and a dialect switch's
-; (dialect.s): back to the console, cleared when a mode was on.
+; (dialect.s): back to the console, cleared when a mode was on, and the
+; text's colors and palette as they start (screen.s col_norm), with or
+; without a mode.
 ; g_run — RUN's (timer.s): the mode, its picture and its colours stay, as
 ; GW-BASIC's, but VIEW, WINDOW and DRAW's scale and angle are as a new
 ; mode has them, and console 0 has no text again.
@@ -184,7 +186,8 @@ vp_drop:
         bra     vp_rst
 g_new:  lda     lsav_chain
         bne     gp_rts
-g_scr:  lda     g_mode
+g_scr:  jsr     col_norm        ; (screen.s) the text's colors as they
+        lda     g_mode          ; start, with or without a mode
         beq     g_txt
         jsr     g_off
         jsr     g_txt
@@ -199,7 +202,6 @@ g_txt:  stz     vp_sus
         bra     tty_size
 g_off:  lda     g_mode
         beq     g_rts
-        jsr     col_norm        ; (screen.s)
         stz     g_mode
         stz     g_hide
         lda     #FR_FIRST
@@ -246,8 +248,8 @@ g_rts:  rts
 ; graphics form (file.s LINE), CIRCLE, PAINT and DRAW, and the functions
 ; POINT and PMAP: Illegal function call on the console, else the mode's
 ; code reads their arguments and runs them (gset.s, through its table of
-; entries, GS_WT). PALETTE is the same, but on the console it is an
-; overlay (overlay.s ov_palst). Each stub is X its entry's offset, then a BIT abs that
+; entries, GS_WT). PALETTE is the same: the picture's alone (the text's is
+; PRINT's PALETTE(, screen.s). Each stub is X its entry's offset, then a BIT abs that
 ; skips the next stub's LDX. g_gp — GET's and PUT's graphics form
 ; (file.s, rnd_put bit 7 set for PUT): a "(" or STEP next, as GW-BASIC
 ; tells them apart (GWSTS.ASM); then it does not come back. Else back to
@@ -290,12 +292,9 @@ PSET:   ldx     #GW_PSET
 PALETTE:
         ldx     #GW_PALETTE
 g_go:   lda     g_mode
-        beq     g_con
+        beq     vp_fc
 g_jw:   jmp     (GS_WT,x)       ; (CLS's too: screen.s)
-g_con:  txa                     ; GW_PALETTE is 0
-        jeq     ov_pal
 vp_fc:  jmp     IQERR
-.assert GW_PALETTE = 0, error, "g_con: PALETTE's entry is the first"
 .assert GW_CLS < $80, error, "g_go: a BIT abs over LDX # reads below $8000"
 
 ; ----------------------------------------------------------------------------
@@ -360,8 +359,8 @@ vp_stmt:
 ; ----------------------------------------------------------------------------
 ; SCREEN mode, console, apage, vpage. Without a mode, or with the mode
 ; on already, the console or the pages of the mode there is change,
-; without clearing. A new mode starts with its own colours, the text's
-; too, and with the text cleared, as GW-BASIC's. A console left out is 0 with a new mode, else kept;
+; without clearing. A new mode starts with its own colours and with the
+; text cleared, as GW-BASIC's; the text's colors stay. A console left out is 0 with a new mode, else kept;
 ; an apage left out is 0 with a new mode, else kept; a vpage left out is
 ; the apage when one is given, else 0 with a new mode, else kept. SCREEN
 ; alone, or SCREEN 0, goes back to the console, cleared, in its normal colours. Everything is
@@ -379,10 +378,9 @@ vp_stmt:
 SCREEN:
         bne     sc_args
 sc_text:                        ; alone, or mode 0 (GW-BASIC's): the
-        lda     g_mode          ; console, in its normal colours
-        jne     g_scr           ; (screen.s), and the whole text area;
-        jsr     col_norm        ; cleared when a mode was on
-        jmp     g_txt
+        jmp     g_scr           ; console, the text in its normal colours
+                                ; (screen.s), and the whole text area;
+                                ; cleared when a mode was on
 sc_args:
         ldy     #0
         phy
@@ -456,8 +454,6 @@ sc_fill:
         bcc     g_fc
         plp
         bcc     @show
-        jsr     col_norm        ; (screen.s) while the code of the mode
-                                ; there was is there (X kept)
         lda     g_mtab-1,x      ; its frames
         lsr     a
         lsr     a

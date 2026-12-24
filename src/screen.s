@@ -1,9 +1,11 @@
 .segment "CODE"
 
 ; ----------------------------------------------------------------------------
-; CLS, COLOR, PALETTE AND LOCATE: GW-BASIC's screen statements, as escape
-; sequences to the terminal (term.rst), which keeps the colors and the cursor
-; itself. COLOR and PALETTE are the picture's and the text's in one.
+; CLS, COLOR AND LOCATE: GW-BASIC's screen statements, and PRINT's COLOR(
+; and PALETTE(, as escape sequences to the terminal (term.rst), which
+; keeps the text's colors and the cursor itself. The text's colors and
+; the picture's are apart: the statements COLOR and PALETTE are the
+; picture's alone, and PRINT's items the text's alone.
 ; Each argument is sent as it is read (LOCATE's row and column once
 ; both are read); one left out sends nothing.
 ;
@@ -12,15 +14,21 @@
 ; (VIEW PRINT, gfx.s), the window alone (DECERA in origin mode), and its
 ; top left.
 ; In a graphics mode it is the mode's (gset.s gs_clsst), then this one.
-; COLOR [fg][,bg]: the text's color and its background, of the terminal's
-; 256 (SGR 38;5;n, 48;5;n); COLOR alone, SGR 0. In a graphics mode, the
-; drawing color and the picture's background too, both slots of the mode's
-; palette; COLOR alone, the last slot and 0. GW-BASIC's third, the border,
-; is a Syntax error. Which colors are solid and which show the picture
-; behind the text is the palette's: its alpha bits.
-; PALETTE: a mode's is gset.s's (gs_palette), which changes the picture at
-; once and the terminal a little later, with no wait; the console's is
-; ov_palst, below.
+; COLOR [fg][,bg]: the drawing color and the picture's background, both
+; slots of the mode's palette; COLOR alone, the last slot and 0, as a
+; new mode has them. The drawing color is DRAW's too, at once (GW-BASIC's
+; DRAW keeps the color of the last statement that drew: COLOR 3 alone
+; does not reach it). With no graphics mode, an Illegal function call,
+; as PSET is. GW-BASIC's third, the border, is a Syntax error.
+; PALETTE: a mode's (gset.s gs_palette), the picture's alone.
+; PRINT COLOR([fg][,bg]): the text's color and its background, of the
+; terminal's 256 (SGR 38;5;n, 48;5;n); COLOR(), the colors as they
+; start: SGR 0, then color 7 on color 0 (SGR 37 and 40), so the
+; palette's entries 7 and 0 are the normal text's. PRINT PALETTE(entry, colour): the terminal's
+; entry, 0 to 255, gets the RIA colour (OSC 4), see-through when its
+; alpha bit is clear; PALETTE(), all of them as they start (OSC 104).
+; Both are items of PRINT that print nothing and take no room on the
+; line; the "(" follows the word with no space, as TAB('s does.
 ; LOCATE [row][,[col][,[cursor][,shape]]]: row (VPA) and column (CHA)
 ; from 1, as GW-BASIC's; cursor 0 hides it, 1 shows it (DECTCEM); shape
 ; is the terminal's DECSCUSR style, 0 to 6. GW-BASIC's fourth and fifth,
@@ -51,14 +59,14 @@ scr_hm: stz     POSX
 scr_rts:
         rts
 
-; col_norm — the terminal's colors as it starts with them: SGR 0, and
-; its palette (OSC 104). SCREEN's, and every way back to the console
-; (gfx.s g_off). What a mode's PALETTE had still to send is dropped, and
-; its worker's code can go: ISCNTC calls it no more. As scr_out.
+; col_norm — the text's colors and the terminal's palette as they start
+; (t_rst, then OSC 104): gfx.s g_scr's, for BASIC's start, NEW, LOAD,
+; RUN "file", SCREEN alone or 0 and a dialect switch. A, Y changed; X kept.
 col_norm:
-        lda     #IRQ_PAL
-        trb     irq_flags
-        ldy     #t_nrm
+        ldy     #t_rst
+        jsr     scr_out
+        lda     #t_104
+        jmp     msg_out
 ; scr_out — ESC [, then message.s's text Y (t_clr and the others: their
 ; offsets from msgs, for msg_out). A changed; X and Y kept.
 scr_out:
@@ -86,16 +94,21 @@ scr_numc:
 
 ; scr_carg — past the "," before the next argument, if there is one,
 ; then scr_arg.
-; scr_arg — the next argument: C=1 when it is left out (a "," or the end),
-; else X = it, 0 to 255 (Illegal function call past that), C=0.
+; scr_arg — the next argument: C=1 when it is left out (a ",", the end,
+; or the ")" of PRINT's COLOR( ), else X = it, 0 to 255 (Illegal function
+; call past that), C=0.
 scr_carg:
         jsr     CHRGOT
+        beq     scr_arg
+        cmp     #')'
         beq     scr_arg
         jsr     CHKCOM
 scr_arg:
         jsr     CHRGOT
         beq     @none
         cmp     #','
+        beq     @none
+        cmp     #')'
         beq     @none
         jsr     GETBYT
         clc
@@ -104,43 +117,73 @@ scr_arg:
         rts
 
 COLOR:                          ; (CHRGET's A and flags, from the dispatch)
+        php
+        lda     g_mode          ; the picture's: with none, an Illegal
+        beq     col_fc          ; function call (the stack is ERROR's)
+        plp
         bne     col_args
-        ldy     #t_rst          ; COLOR alone: SGR 0
-        jsr     scr_out
-        lda     g_mode
-        beq     scr_rts
 ; col_mode — a mode's colors as it starts with them: the last slot on 0
 ; (a new mode's: gset.s gs_init).
 col_mode:
         ldx     GS_COLS
         dex
-        ldy     #t_fg
-        jsr     col_set
-        ldx     #0
-        bra     col_b
+        stz     gv_bg
+col_fg: stx     gv_fg
+        stx     gv_c            ; DRAW's too
+        rts
 col_args:
         jsr     scr_arg
         bcs     :+
-        ldy     #t_fg
-        jsr     col_set
+        jsr     col_chk
+        jsr     col_fg
 :       jsr     scr_carg
-        bcs     scr_rts
-col_b:  ldy     #t_bg
-; col_set — the color X, the drawing color and the text's (Y t_fg) or the
-; background (Y t_bg), on into scr_color. In a mode, one past the last
-; slot is an Illegal function call.
-col_set:
-        lda     g_mode
-        beq     scr_color
+        bcs     col_r
+        jsr     col_chk
+        stx     gv_bg
+col_r:  rts
+; col_chk — X is a slot of the mode, else an Illegal function call.
+col_chk:
         cpx     GS_COLS
-        bcs     scr_fc2
-        txa
-        sta     gv_fg-t_fg,y
+        bcc     col_r
+col_fc: jmp     IQERR
+
+; pr_color — PRINT's COLOR([fg][,bg]) (print.s print_dispatch; TXTPTR at
+; the word).
+pr_color:
+        jsr     pr_open
+        bne     :+
+        ldy     #t_rst          ; COLOR(): the colors as they start
+        jsr     scr_out
+        bra     pr_close
+:       jsr     scr_arg
+        bcs     :+
+        ldy     #t_fg
+        jsr     scr_color
+:       jsr     scr_carg
+        bcs     pr_close
+        ldy     #t_bg
+        jsr     scr_color
+; pr_close — the ")", then on with the PRINT, as after any item.
+pr_close:
+        jsr     CHKCLS
+        jmp     print_go
+; pr_open — the "(" right after the word, as TAB('s; then what follows
+; it: Z=1 a ")".
+pr_open:
+        ldy     #1
+        jsr     txt_pk          ; (text.s: it may be on the next page)
+        cmp     #'('
+        jne     SYNERR
+        jsr     CHRGET
+        jsr     CHRGET
+        cmp     #')'
+        rts
 ; scr_color — the text's color (Y t_fg) or its background (Y t_bg): X.
+; A, X, Y lost.
 scr_color:
         jsr     scr_out
         lda     #'m'
-        bra     scr_numc
+        jmp     scr_numc
 
 LOCATE:
         jsr     scr_arg         ; row
@@ -259,17 +302,18 @@ scr_fc: jmp     IQERR
 ; The escape sequences' texts (t_clr and the others) are message.s's.
 scr_hl: .byte   t_hide, t_show  ; LOCATE's cursor 0 and 1
 
-; PALETTE entry, colour with no graphics mode (gfx.s g_con; an overlay,
-; overlay.s): any of the terminal's 256 colours, sent at once as PRINT
-; sends, with a wait for the terminal when it is full (ESC ]4;n;#rrggbb
-; BEL). Nothing of it is kept. The console is the lowest plane, where a
-; colour shows with or without its alpha bit, so none is sent. PALETTE
-; alone: all of them as they start (OSC 104).
-.segment "OVB"
-ov_palst:
+; pr_pal — PRINT's PALETTE(entry, colour) (print.s print_dispatch; TXTPTR
+; at the word): any of the terminal's 256 colours, sent at once as PRINT
+; sends (ESC ]4;n;rgba:rr/gg/bb/a BEL). The colour is the RIA's (vga.rst,
+; Colors and Palettes): red in bits 0 to 4, green 6 to 10, blue 11 to 15,
+; each sent as its five bits and three zeros below them; bit 5, the
+; alpha, as 8 (solid) or 0 (see-through). PALETTE(): all of them as they
+; start (OSC 104).
+pr_pal: jsr     pr_open
         bne     :+
         lda     #t_104
-        jmp     msg_out
+        jsr     msg_out
+        jmp     pr_close
 :       jsr     GETBYT          ; the entry
         phx
         jsr     CHKCOM
@@ -279,36 +323,44 @@ ov_palst:
         plx
         lda     #';'
         jsr     scr_numc        ; (LINNUM kept)
-        lda     #'#'
-        jsr     OUTDO
+        lda     #t_rgba
+        jsr     msg_out
         lda     LINNUM          ; red, bits 0 to 4
         asl     a
         asl     a
         asl     a
         jsr     @hex
-        lda     LINNUM+1        ; green, bits 6 to 10
-        ldx     #3
+        lda     LINNUM+1        ; green, bits 6 to 10: LINNUM right by 3,
+        ldx     #3              ; so the alpha is its bit 2
 :       lsr     a
         ror     LINNUM
         dex
         bne     :-
-        lda     LINNUM
-        and     #$F8
-        jsr     @hex
+        jsr     @byte
         lda     LINNUM+1        ; blue, bits 11 up
-        and     #$F8
-        jsr     @hex
+        jsr     @hex8
+        lda     LINNUM          ; the alpha: 8 or 0
+        and     #$04
+        asl     a
+        ora     #'0'
+        jsr     OUTDO
         lda     #$07
-        jmp     OUTDO
-@hex:   pha
+        jsr     OUTDO
+        jmp     pr_close
+@byte:  lda     LINNUM
+@hex8:  and     #$F8
+@hex:   pha                     ; two hex digits, then a "/"
         lsr     a
         lsr     a
         lsr     a
         lsr     a
-        jsr     :+
+        jsr     @dig
         pla
         and     #$0F
-:       cmp     #10
+        jsr     @dig
+        lda     #'/'
+        jmp     OUTDO
+@dig:   cmp     #10
         bcc     :+
         adc     #6
 :       adc     #'0'

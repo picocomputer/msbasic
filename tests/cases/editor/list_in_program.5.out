@@ -9,7 +9,7 @@ Ok
 Ok
 10 PRINT "START"
 Ok
-Ok
+[0;37;40m]104Ok
 Break in 10
 Ok
 10 STOP:PRINT "A"

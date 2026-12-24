@@ -6,6 +6,6 @@ C= 5
 SUB I= 1 
 SUB I= 2 
 Ok
-Ok
+[0;37;40m]104Ok
 FOR Without NEXT in 10
 Ok

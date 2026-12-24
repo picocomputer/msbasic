@@ -1,0 +1,19 @@
+OK
+OK
+OK
+POS[38;5;1m 3 [38;5;2m[48;5;3m 6 ]4;1;rgba:F8/00/00/8 9 [0;37;40m]104 12 
+[38;5;1m          TAB[0;37;40m       TAB]104       TAB
+SPC[38;5;1m   [0;37;40mSPC 9 
+[38;5;14m[48;5;4m              ZONE 2        ZONE 3[0;37;40m
+ZONE 1        [38;5;1m              ZONE 3[0;37;40m
+ZONE 1        [38;5;1mZONE 2[0;37;40m        ]104ZONE 3
+ENDS[38;5;1m
+THE LINE]104
+STAYS[0;37;40m ON]104 IT 11 
+[0;37;40m
+ALONE ABOVE
+[0;37;40mALONE BEFORE
+[0;37;40m              ALONE COMMA 25 
+[38;5;10mUSING   3.14[0;37;40m
+[38;5;1m]4;1;rgba:F8/00/00/8BOTH  5[0;37;40m]104
+OK

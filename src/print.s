@@ -52,6 +52,10 @@ print_dispatch:
         beq print_advance
         cmp #TOKEN_USING          ; PRINT USING (using.s) ends the PRINT
         jeq prinus
+        cmp #TOKEN_COLOR          ; COLOR( and PALETTE(: the text's colors
+        jeq pr_color              ; (screen.s), items that print nothing
+        cmp #TOKEN_PALETTE
+        jeq pr_pal
         jsr FRMEVL                ; evaluate expression
         bit VALTYP
         bpl @num                  ; type bit 7 set → string

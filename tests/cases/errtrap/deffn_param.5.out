@@ -6,7 +6,7 @@ TRAPPED 5  50 X 7
 NESTED 7 
 OK 7  5.291502 
 Ok
-Ok
+[0;37;40m]104Ok
 Illegal function call in 20
 Ok
 X 7 

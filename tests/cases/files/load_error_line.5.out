@@ -1,34 +1,34 @@
 Ok
 Ok
-Direct statement in file
+[0;37;40m]104Direct statement in file
 Ok
-Direct statement in file after 65529
+[0;37;40m]104Direct statement in file after 65529
 Ok
-Syntax error after 100
+[0;37;40m]104Syntax error after 100
+Ok
+[0;37;40m]104Direct statement in file after 65529
+Ok
+Missing operand
+Ok
+Missing operand
 Ok
 Direct statement in file after 65529
 Ok
 Missing operand
 Ok
-Missing operand
-Ok
-Direct statement in file after 65529
-Ok
-Missing operand
-Ok
-Ok
+[0;37;40m]104Ok
 SCREEN
 Overflow in 20
 Ok
 FROM THE FILE
 Ok
-Ok
+[0;37;40m]104Ok
 P
 Overflow in 20
 Illegal function call
 Ok
-Ok
-Syntax error
+[0;37;40m]104Ok
+[0;37;40m]104Syntax error
 Ok
 Can't continue
 Ok

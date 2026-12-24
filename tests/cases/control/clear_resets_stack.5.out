@@ -1,10 +1,10 @@
  1 
 NEXT without FOR in 10
 Ok
-Ok
+[0;37;40m]104Ok
 RETURN without GOSUB in 100
 Ok
-Ok
+[0;37;40m]104Ok
 Break in 10
 Ok
 Ok

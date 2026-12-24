@@ -104,25 +104,23 @@ dialect_self:
 ; but for those said to have their ESC (msg_out)
 t_clr = * - msgs
     .byte   "2J", $1B, "[H", 0
-t_rst = * - msgs
-    .byte   "0m", 0
-t_nrm = * - msgs                    ; the colours as they start: SGR 0, and
-    .byte   "0m"                    ; on into t_104
-t_104 = * - msgs                    ; the palette as it starts: OSC 104, with
-                                    ; its ESC
+t_rst = * - msgs                    ; the text's colors as they start: SGR 0,
+    .byte   "0;37;40m", 0           ; then color 7 on color 0 (SGR 37, 40)
+t_104 = * - msgs                    ; the text's palette as it starts: OSC
+                                    ; 104, with its ESC
     .byte   $1B, "]104", $07, 0
-t_osc4 = * - msgs                   ; the console's PALETTE: OSC 4, with its ESC
+t_osc4 = * - msgs                   ; PALETTE(: OSC 4, with its ESC
     .byte   $1B, "]4;", 0
+t_rgba = * - msgs
+    .byte   "rgba:", 0
 t_hide = * - msgs                   ; DECTCEM: the cursor hidden, and shown
     .byte   "?25l", 0
 t_show = * - msgs
     .byte   "?25h", 0
-t_fg = * - msgs                     ; COLOR's, then the color and m
+t_fg = * - msgs                     ; COLOR('s, then the color and m
     .byte   "38;5;", 0
 t_bg = * - msgs
     .byte   "48;5;", 0
-t_49 = * - msgs                     ; the default background (CLS)
-    .byte   "49m", 0
 t_clrw = * - msgs                   ; CLS in a text window: DECERA, CUP
     .byte   "$z", $1B, "[H", 0
 t_vpa = * - msgs                    ; VIEW PRINT: DECOM, DECLRMM set

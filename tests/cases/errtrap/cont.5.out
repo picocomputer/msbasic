@@ -11,7 +11,7 @@ TYPED
 Ok
 B
 Ok
-Ok
+[0;37;40m]104Ok
 H 11  65535 
 AFTER
 Ok
@@ -21,7 +21,7 @@ H 17  65535
 Ok
 ERR 0 
 Ok
-Ok
+[0;37;40m]104Ok
 RUNS OFF THE END
 Ok
 Ok

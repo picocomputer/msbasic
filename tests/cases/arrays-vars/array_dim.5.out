@@ -18,7 +18,7 @@ Ok
 G5 1 
 Subscript out of range in 30
 Ok
-Ok
+[0;37;40m]104Ok
 Ok
  0  25  100 
 Ok
@@ -32,7 +32,7 @@ Subscript out of range
 Ok
 Subscript out of range in 20
 Ok
-Ok
+[0;37;40m]104Ok
 IMPLICIT 11
 Subscript out of range
 Ok
