@@ -359,7 +359,7 @@ vp_stmt:
 ; ----------------------------------------------------------------------------
 ; SCREEN mode, console, apage, vpage. Without a mode, or with the mode
 ; on already, the console or the pages of the mode there is change,
-; without clearing. A new mode starts with its own colours and with the
+; without clearing, and the palette stays. A new mode starts with its own colours and with the
 ; text cleared, as GW-BASIC's; the text's colors stay. A console left out is 0 with a new mode, else kept;
 ; an apage left out is 0 with a new mode, else kept; a vpage left out is
 ; the apage when one is given, else 0 with a new mode, else kept. SCREEN
@@ -406,11 +406,9 @@ sc_args:
 :       jsr     CHRGOT          ; a fifth: Syntax error, with nothing
         jne     SYNERR          ; changed
         lda     g_mode          ; the mode on already: kept, as one
-        beq     :+              ; left out
-        cmp     sc_v
-        bne     :+
-        jsr     PALETTE         ; but its palette, as it starts (CHRGOT is
-        bra     @keep           ; at the end: PALETTE alone)
+        beq     :+              ; left out, its palette too (GW-BASIC's
+        cmp     sc_v            ; SCREEN puts the palette back as it
+        beq     @keep           ; starts: PALETTE alone does that here)
 :       lda     sc_v            ; the mode: 0 the console, whatever comes
         beq     sc_text         ; after it; 1 to 12; or $FF none
         dec     a
