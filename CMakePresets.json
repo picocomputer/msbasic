@@ -48,6 +48,18 @@
             }
         },
         {
+            "name": "cc65/ScratchCheck",
+            "displayName": "cc65/ScratchCheck",
+            "description": "cc65, optimized, with the check of zero page's scratch run (src/scheck.s): a case fails with ?Scratch when two users of a byte meet, or by a wrong answer when one reads a byte that was dead; every case runs, slower",
+            "inherits": "base",
+            "binaryDir": "${sourceDir}/build/cc65/scratchcheck",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CC65_TARGET_SYSTEM": "rp6502",
+                "BASIC_SCRATCH_CHECK": "ON"
+            }
+        },
+        {
             "name": "cc65/Frames7",
             "displayName": "cc65/Frames7",
             "description": "cc65, optimized, with the pager held to 7 frames (BASIC_CACHE_FRAMES), the fewest the cases pass with: every case pages hard, and no graphics mode fits (the cases marked #! mode are left out); run tests/basic.py with --slow and --no-modes",
@@ -81,6 +93,14 @@
             "name": "cc65/PagerTest",
             "displayName": "cc65/PagerTest",
             "configurePreset": "cc65/PagerTest",
+            "targets": [
+                "all"
+            ]
+        },
+        {
+            "name": "cc65/ScratchCheck",
+            "displayName": "cc65/ScratchCheck",
+            "configurePreset": "cc65/ScratchCheck",
             "targets": [
                 "all"
             ]

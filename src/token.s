@@ -97,13 +97,12 @@
                                                 ; it is passed over
         ; GW-BASIC's screen statements (screen.s).
         keyword_rts "CLS", CLS
-        keyword_rts "COLOR", COLOR
-        keyword_rts "TCOLOR", TCOLOR
+        keyword_rts "COLOR", COLOR, TOKEN_COLOR ; PRINT's COLOR( too
         keyword_rts "LOCATE", LOCATE
         ; And the screen's (gfx.s). SCREEN is a word of VIEW and WINDOW
         ; too.
         keyword_rts "SCREEN", SCREEN, TOKEN_SCREEN
-        keyword_rts "PALETTE", PALETTE
+        keyword_rts "PALETTE", PALETTE, TOKEN_PALETTE ; and PALETTE(
         keyword_rts "PCOPY", PCOPY
         keyword_rts "PSET", PSET, TOKEN_PSET    ; PUT's actions too
         keyword_rts "PRESET", PRESET, TOKEN_PRESET

@@ -69,6 +69,9 @@
 .if PAGER_TEST
 .include "pgtest.s"
 .endif
+.if SCRATCH_CHECK
+.include "scheck.s"
+.endif
 .include "init.s"
 ; Each mode's drawing code (gset.s): one source, assembled for each mode,
 ; 1 to 12, into a segment of its own, which the link writes to a file of

@@ -243,8 +243,9 @@ pg_out:
 ; told by RIA_SREG+1's sign.
 pg_seek:
         jsr     pg_sl
-        cmp     swap_pos
-        beq     @rts
+        cmp     #$00              ; self-modified: swap_pos, basic.tmp's
+swap_pos = * - 1                  ; position / 256; 0: not known (slot 0
+        beq     @rts              ; is page 0's, never read or written)
         sta     swap_pos
         stz     RIA_XSTACK        ; the offset, slot * 256, high byte first
         stz     RIA_XSTACK
@@ -294,7 +295,8 @@ pg_fail:
 ; kept.
 pg_call:
         pha
-        lda     swap_fd
+        lda     #$FF              ; self-modified: swap_fd, basic.tmp's
+swap_fd = * - 1                   ; OS fd (init.s COLD_START opens it)
         sta     RIA_A
         pla
         jmp     o6_call
@@ -307,16 +309,25 @@ pg_call:
 ; a page with nothing to write (pg_in's read-ahead). Out: C=0 and A = the
 ; frame, empty; X and Y changed. Each frame that can be taken is found
 ; within two rounds, so a third round means there is none: C=1.
-pg_clean:       .byte   0
+; The clock's variables are operands here: pg_hand, the frame it looked
+; at last; its frames, pg_lo up to pg_hi, not pg_hi itself; and
+; pg_clean.
+pg_hand = pg_victim + 3
+pg_hi = pg_victim + 6
+pg_lo = pg_victim + 13
+pg_clean = pg_victim + 40
 pg_victim:
         ldy     #3                ; the rounds begun, counted down
-@next:  ldx     pg_hand
+@next:  ldx     #$FF              ; self-modified: pg_hand
+        .assert * - 1 = pg_hand, error, "pg_hand: not this operand"
         inx
-        cpx     pg_hi
+        cpx     #$FF              ; self-modified: pg_hi
+        .assert * - 1 = pg_hi, error, "pg_hi: not this operand"
         bcc     @at
         dey
         beq     @rts              ; (C=1)
-        ldx     pg_lo
+        ldx     #$FF              ; self-modified: pg_lo
+        .assert * - 1 = pg_lo, error, "pg_lo: not this operand"
 @at:    stx     pg_hand
         cpx     PIN0
         beq     @next
@@ -329,8 +340,9 @@ pg_victim:
         cmp     #1
         beq     @next             ; lent
         tax
-        bit     pg_clean          ; read-ahead: a page to write is passed by
-        bpl     :+
+        lda     #$00              ; self-modified: pg_clean. Read-ahead:
+        .assert * - 1 = pg_clean, error, "pg_clean: not this operand"
+        bpl     :+                ; a page to write is passed by
         lda     PGSTATE,x
         bne     @next
 :       lda     PGUSED,x
@@ -399,6 +411,7 @@ pg_free:
 ; rg_mv). Nothing is copied: the run they move in turns (pm_rot), and a
 ; pinned frame keeps its page. A, X and Y changed.
 pg_shift:
+        scr_wrap SC_PM, pm_p, 3
         stx     pm_q
         cmp     pm_q
         beq     pm_rts          ; no pages
@@ -429,9 +442,11 @@ pm_rot: lda     pm_p
         lda     pm_p
         ldx     pm_r
 ; pm_rev — the pages A up to X (not included), reversed.
+pm_a = pm_rev + 5
 pm_rev: sta     pm_a
 @l:     dex
-        cpx     pm_a
+        cpx     #$FF            ; self-modified: pm_a, its place
+        .assert * - 1 = pm_a, error, "pm_a: not this operand"
         beq     pm_rts
         bcc     pm_rts
         ldy     pm_a
@@ -444,9 +459,10 @@ pm_rts: rts
 ; has shrunk. Each is fresh again and loses its frame (pg_free). A, X
 ; and Y changed.
 pg_rel:
-        stx     pm_a
+        stx     @end
         tax
-@p:     cpx     pm_a
+@p:     cpx     #$FF            ; self-modified: the end
+@end = * - 1
         bcs     pm_rts
         jsr     pg_free
         inx

@@ -43,16 +43,19 @@ FM_RANDOM       = 3
 FM_APPEND       = 4                     ; OPEN only: becomes FM_OUTPUT
 FM_DEVICE       = $80                   ; bit 7: a device, not a file
 
-LFTAB:          .res F_MAX              ; the OS file descriptor
-f_fd            = LFTAB-1
-f_mode_t:       .res F_MAX              ; 0 closed, else FM_* | FM_DEVICE
-f_mode          = f_mode_t-1
+.segment "LOWBSS"                       ; (ram.s: OPEN sets these three
+LFTAB:          .res F_MAX              ; before they are read) the OS
+f_fd            = LFTAB-1               ; file descriptor
 f_reclen_t:     .res F_MAX              ; record length, 1-255
 f_reclen        = f_reclen_t-1
 f_bufhi_t:      .res F_MAX              ; random: the record buffer's page
                                         ; in the 64 KB (rb_take; it starts
-                                        ; at the page's start)
+                                        ; at the page's start). Read only
+                                        ; for a file open as random
 f_bufhi         = f_bufhi_t-1
+.segment "CODE"
+f_mode_t:       .res F_MAX              ; 0 closed, else FM_* | FM_DEVICE
+f_mode          = f_mode_t-1
 ; OPEN zeroes the arrays from f_reclo to f_la in one loop: keep them
 ; together, in any order.
 f_reclo_t:      .res F_MAX              ; random: record last read/written,
@@ -81,6 +84,8 @@ f_lab           = f_bpos
 f_col_t:        .res F_MAX              ; PRINT # column; while PRINT #
                                         ;  runs, the terminal's (col_swap)
 f_col           = f_col_t-1
+f_esc_t:        .res F_MAX              ; its escape sequence (print.s
+f_esc           = f_esc_t-1             ;  col_esc), as f_col its column
 f_la_t:         .res F_MAX              ; look-ahead: 0 none, 1 f_lab holds
 f_la            = f_la_t-1              ;  a byte, $FF end of file seen.
                                         ;  A random file: $FF when the
@@ -89,20 +94,21 @@ f_la            = f_la_t-1              ;  a byte, $FF end of file seen.
 o5_fzero_n      = (f_la - f_reclo) / F_MAX + 1
 
 ; f_cur, f_pos, f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok,
-; rnd_cnt, rl_lo, rl_hi, rl_d, rl_ep, rl_e, rnd_rec, lset_len,
-; fs_num, fs_c and fs_dlen are in ram.s: in zero page but rnd_cnt
-; (LOWBSS). f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok, the rl_,
+; rl_lo, rl_hi, rl_d, rl_ep, rl_e, rnd_rec, lset_len,
+; fs_num, fs_c and fs_dlen are in ram.s, in zero page. f_cnt,
+; f_new_mode, f_new_len, lin_semi, mw_tok, the rl_,
 ; lset_len, fs_c and fs_dlen share st_u, the statements' union.
-f_in:           .byte 0                 ; the file INPUT # reads: a subscript
-                                        ; may call EOF, which moves f_cur
-f_err:          .byte 0                 ; a close failed, not yet raised:
-                                        ;  its BASIC error (close_raise)
-clr_keep:       .byte 0                 ; CLEARC keeps a close error (edit)
+; Operands, each of the instruction that reads it:
+; f_in — the file INPUT # reads (INPUT_FILE): a subscript may call EOF,
+; which moves f_cur.
+; f_err — a close failed, not yet raised: its BASIC error (close_raise).
+; clr_keep — CLEARC keeps a close error (edit; program.s).
 ; Random files
 REC_BYTES       = 4                     ; a record number's bytes
-; f_rnd, f_new_num, mw_want, rnd_put, fld_used, lset_flag and
-; lset_pad are statements' own, in INBUF (in_u, ram.s).
-cv_num:         .res BYTES_VAL          ; MKS$, CVS, MKD$, CVD: a packed number
+; f_rnd, f_new_num, mw_want, rnd_put, rnd_cnt, fld_used, lset_flag and
+; lset_pad are statements' own, in zero page's scratch run (ram.s).
+; (cv_num, MKS$'s, CVS's, MKD$'s and CVD's packed number: ram.s, the
+; scratch run)
 
 ; ============================================================
 ; OPEN
@@ -114,6 +120,7 @@ cv_num:         .res BYTES_VAL          ; MKS$, CVS, MKD$, CVD: a packed number
 ; and no function touches it.
 OPEN:
         jsr     fs_eval
+        scr_hold SC_OPEN, f_new_mode, 3, f_new_num, 1
         lda     #128                    ; the default record length
         sta     f_new_len
         stz     f_new_len+1
@@ -196,8 +203,8 @@ open_go:
         sta     f_fd,x
         lda     f_new_len
         sta     f_reclen,x
-        ldy     #o5_fzero_n             ; f_reclo .. f_la, f_bpos and f_col
-        clc                             ; among them, all 0
+        ldy     #o5_fzero_n             ; f_reclo .. f_la, f_bpos, f_col
+        clc                             ; and f_esc among them, all 0
 :       stz     f_reclo,x
         txa
         adc     #F_MAX                  ; (C stays 0: under 256)
@@ -209,12 +216,14 @@ open_go:
         lda     #FM_DEVICE              ; through the LDX and LDA)
         bcs     :+
         lda     #0
-:       sta     mw_want
+:       scr_take SC_MW, mw_want, 1
+        sta     mw_want
         lda     f_new_mode
         cmp     #FM_APPEND              ; append writes as output
         bne     :+
         lda     #FM_OUTPUT
 :       ora     mw_want
+        scr_drop SC_MW, mw_want, 1
         sta     f_mode,x
         lda     f_new_mode              ; (f_new_mode's last use)
         cmp     #FM_RANDOM
@@ -304,6 +313,7 @@ o5x_as:
 ; mw_tok is st_u+3 (ram.s), clear of st_u to st_u+2: OPEN's
 ; f_new_mode and f_new_len live there across its calls.
 match_word:
+        scr_wrap SC_MW, mw_tok, 1, mw_want, 1
         jsr     CHRGOT
         lda     TXTPTR          ; its 64 KB place, for @fail
         pha
@@ -441,13 +451,16 @@ close_file:
 ; Altair 4.0 manual says MERGE acts as if the lines were typed (2811-
 ; 2812). The file MERGE reads is not one of the numbered files.
 ; ------------------------------------------------------------
+lsav_keep = close_all_files + 11        ; (its operand, below)
 close_all_files:
         clc                             ; C=0 for the early returns (LDA
         lda     lsav_chain              ; and STZ keep it): LOAD reads C.
         bne     @done                   ; CHAIN leaves them open (chain.s)
         lda     lsav_mode
         bmi     @done
-        lda     lsav_keep               ; the RUN after LOAD ,R or RUN ,R:
+        lda     #$00                    ; self-modified: lsav_keep
+        .assert * - 1 = lsav_keep, error, "lsav_keep: not this operand"
+                                        ; the RUN after LOAD ,R or RUN ,R:
         beq     :+                      ; the files stay open (Altair 4.0
         stz     lsav_keep               ; manual 2-5c; GW-BASIC's RUNFLG)
         rts
@@ -471,7 +484,8 @@ close_all_files:
 ; close_raise — raise the close error close_all_files kept; return when
 ; there is none.
 close_raise:
-        ldx     f_err
+        ldx     #0                      ; self-modified: f_err
+f_err = * - 1
         beq     :+
         stz     f_err
         jmp     ERROR
@@ -513,16 +527,21 @@ io_restore:
         bmi     :+
         lda     #$FF
         sta     CURDVC
-        lda     tty_fd
+        tty_fd  lda
         sta     out_fd
 ; col_swap — POSX and file X's column (f_col) change places: the file's
-; column is POSX while PRINT # runs, the terminal's kept in f_col. A and
-; Y changed.
+; column is POSX while PRINT # runs, the terminal's kept in f_col. So do
+; col_esc and f_esc: an escape sequence left open in a file is not the
+; terminal's. A and Y changed.
 col_swap:
         lda     POSX
         ldy     f_col,x
         sta     f_col,x
         sty     POSX
+        lda     col_esc                 ; (print.s)
+        ldy     f_esc,x
+        sta     f_esc,x
+        sty     col_esc
 :       rts
 
 ; ------------------------------------------------------------
@@ -606,8 +625,10 @@ hop_CRDO:
 INPUT_FILE:
         jsr     file_in_open
 @var:   jsr     PTRFOR
-        lda     f_in
+        lda     #0                      ; self-modified: f_in
+@f_in = * - 1
         sta     f_cur
+        scr_hold SC_INF, f_cnt, 1
         jsr     in_item
         jsr     in_assign
         jsr     CHRGOT
@@ -615,6 +636,7 @@ INPUT_FILE:
         jsr     CHKCOM
         bra     @var
 @done:  rts
+f_in = @f_in
 
 ; file_in_open — #n, at TXTPTR: the file must be open for input.
 ; Random: the record buffer is read (fget).
@@ -639,6 +661,7 @@ LINE:
         jsr     line_var
         lda     f_in
         sta     f_cur
+        scr_hold SC_INF, f_cnt, 1
         jsr     in_line
         jmp     in_assign
 
@@ -666,6 +689,7 @@ inbuf_str:
 ; printed. Returns A = X = 0 (Z=1) after a prompt and ",", else $FF:
 ; INPUT prints "? " then.
 in_prompt:
+        scr_hold SC_INP, lin_semi, 1
         stz     lin_semi
         cmp     #';'
         bne     :+
@@ -697,8 +721,11 @@ in_prompt:
 ; printed it.
 inlin_nl:
         lda     lin_semi                ; 0 or $FF; only bit 0 is used
+        scr_drop SC_INP, lin_semi, 1
         jsr     @sup
+        scr_take SC_INAT, in_at, 1
         jsr     INLIN
+        scr_drop SC_INAT, in_at, 1
         pha
         lda     #0
         jsr     @sup
@@ -958,8 +985,9 @@ rb_get:
         phx
         jsr     pg_r
         plx
-        sta     rb_ptr+1
-        lda     (rb_ptr),y
+        sta     rb_gpg
+        lda     $FF00,y                 ; self-modified: the buffer's page
+rb_gpg = * - 1
         clc
         rts
 
@@ -970,21 +998,20 @@ rb_put:
         ldx     CURDVC
         jsr     rb_next
         jsr     pg_w
-        sta     rb_ptr+1
+        sta     rb_ppg
         pla
-        sta     (rb_ptr),y
+        sta     $FF00,y                 ; self-modified: the buffer's page
+rb_ppg = * - 1
         rts
 
-; rb_next — Y = the place of the next byte of file X's record, rb_ptr's
-; low byte 0 and A its page (to be looked up); the position moves past
-; it.
+; rb_next — Y = the place of the next byte of file X's record and A its
+; page (to be looked up); the position moves past it.
 rb_next:
         lda     f_bpos,x
         cmp     f_reclen,x
         beq     rb_over
         tay
         inc     f_bpos,x
-        stz     rb_ptr
         lda     f_bufhi,x
         rts
 rb_over:
@@ -1086,6 +1113,7 @@ fn_false:
 ;   A device: 1 when a byte is waiting, else 0. (GW-BASIC's COM: gives
 ; the characters waiting, 255 at most: COMLOC, GIOCOM.ASM 596-608.)
 LOC_FN:
+        scr_wrap SC_LOC, f_pos, 9
         jsr     fn_file
         lda     f_mode,x
         bmi     @dev
@@ -1121,6 +1149,7 @@ LOC_FN:
 ; that holds it (whole_int); 0 for a device. (GW-BASIC gives a double:
 ; DSKLOF, GIODSK.ASM 116-127, sets VALTYP 8.)
 LOF_FN:
+        scr_wrap SC_LOC, f_pos, 9
         jsr     fn_file
         lda     f_mode,x
         bmi     fn_false        ; a device: 0
@@ -1173,6 +1202,7 @@ rec_rd:
 ; o5_set: SEEK_SET to f_pos.
 ; ------------------------------------------------------------
 f_tell:
+        scr_wrap SC_FTELL, f_pos, 4
         lda     #0
         tax
 f_seek0:
@@ -1340,6 +1370,7 @@ rb_take:
 ; file (CLEARC) while LOWTR holds where the line goes.
 ; ------------------------------------------------------------
 rb_free:
+        scr_wrap SC_RL, rl_lo, 5
         phx
         lda     LOWTR
         pha
@@ -1415,6 +1446,7 @@ rb_desc:
 ; than the record length: "FIELD overflow".
 ; ============================================================
 FIELD:
+        scr_hold SC_FIELD, lset_len, 1, f_rnd, 1, fld_used, 1
         jsr     rnd_file
         stz     fld_used
 @next:  jsr     CHRGOT
@@ -1435,6 +1467,7 @@ FIELD:
         bcs     @over                   ; called EOF of another file)
 :       pha
         jsr     fp_map                  ; misc1.s: INDEX, the descriptor
+        scr_take SC_PS, ps_old, 3
         ldy     #2                      ; (written); its old value kept
 :       lda     (INDEX),y
         sta     ps_old,y
@@ -1452,6 +1485,7 @@ FIELD:
         lda     ps_old                  ; the old value dies (gc.s)
         ldx     ps_old+1
         ldy     ps_old+2
+        scr_drop SC_PS, ps_old, 3
         jsr     sp_free
         pla
         sta     fld_used
@@ -1483,12 +1517,15 @@ rnd_cur:
 LSET:   sec
         .byte   $24                     ; BIT zp: skips the CLC
 RSET:   clc
+        scr_hold SC_LSET, lset_len, 1, lset_flag, 2
         ror     lset_flag
         jsr     line_var                ; FORPNT = the variable
         jsr     str_own                 ; (string.s) A,Y: its descriptor
 @eval:  jsr     CHKEQ
         jsr     FRMSTK                  ; A = its length, INDEX = its text
-        jsr     @put                    ; (string.s: its temporary freed
+        scr_take SC_MV, mv_cnt, 3       ; (mv_cnt+1 is kept from one move
+        jsr     @put                    ; to the next)
+        scr_drop SC_MV, mv_cnt, 3       ; (string.s: its temporary freed
         jmp     fr_late                 ; once it is put)
 @put:   pha
         jsr     lset_dsc
@@ -1552,6 +1589,7 @@ lset_dsc:
 GET:    clc
         .byte   $24                     ; BIT zp: skips the SEC
 PUT:    sec
+        scr_hold SC_GETPUT, rnd_put, 1
         ror     rnd_put
         jsr     g_gp                    ; (gfx.s) the graphics form
         jsr     o5_fnum_nz              ; as GW-BASIC 3.23: 0 is "Bad file
@@ -1559,15 +1597,18 @@ PUT:    sec
                                         ; is not an open random file, up to
         cpx     #F_MAX+1                ; 255, "Bad file mode"
         jcs     fm_bad
+        scr_hold SC_GETPUT, rnd_cnt, 2
         jsr     rnd_file1
         jsr     CHRGOT
         beq     @next
         jsr     CHKCOM
         jsr     FRMNUM
+        scr_hold SC_GETPUT, f_pos, 13
         jsr     rnd_cur                 ; (the record may call EOF, LOC or
         jsr     rec_get                 ; LOF of another file)
         bra     @have
-@next:  ldx     f_cur                   ; the last one, plus 1
+@next:  scr_hold SC_GETPUT, f_pos, 13
+        ldx     f_cur                   ; the last one, plus 1
         ldy     #rnd_rec-f_pos
         jsr     rec_rd
         ldx     #<-4
@@ -1644,7 +1685,7 @@ rnd_dev:
         pha                             ; (the byte is off the XSTACK)
         jsr     rb_mapw
         pla
-        ldy     rnd_cnt
+        ldy     rnd_cnt                 ; the bytes moved so far
         sta     (DEST),y
         iny
         sty     rnd_cnt
@@ -1670,7 +1711,7 @@ rnd_write:
         tay
         jsr     wr_to
         jsr     str_unpin
-        lda     tty_fd
+        tty_fd  lda
         sta     out_fd
         rts
 
@@ -1757,6 +1798,7 @@ rec_offset:
 ; gives back exactly the number MKS$ was given.
 ; ============================================================
 MKI_FN:
+        scr_wrap SC_CV, cv_num, BYTES_VAL
         jsr     CHKNUM
         jsr     RNDINT                  ; GW-BASIC's CINT, Overflow, in
         lda     FAC+2                   ; both dialects: high byte first,
@@ -1767,6 +1809,7 @@ MKI_FN:
         bra     mk_copy
 
 MKS_FN:
+        scr_wrap SC_CV, cv_num, BYTES_VAL
         jsr     CHKNUM
         ldx     #<cv_num
         ldy     #>cv_num
@@ -1781,7 +1824,8 @@ mk_copy:
         tya
         jsr     STRSPA
         ldy     #0
-:       ldx     cv_k
+:       ldx     #0                      ; self-modified: cv_k, the place
+cv_k = * - 1                            ; in cv_num
         lda     cv_num,x
         ldx     #FAC+1
         jsr     wr64
@@ -1791,6 +1835,7 @@ mk_copy:
         jmp     PUTNEW                  ; back to UNARY, which just returns
 
 CVI_FN:
+        scr_wrap SC_CV, cv_num, BYTES_VAL
         ldy     #1
         jsr     cv_copy
         lda     cv_num                  ; the high byte
@@ -1798,6 +1843,7 @@ CVI_FN:
         jmp     GIVINT          ; an integer
 
 CVS_FN:
+        scr_wrap SC_CV, cv_num, BYTES_VAL
         ldy     #3
         jsr     cv_copy
         jmp     LOAD_FAC_FROM_YA
@@ -1854,7 +1900,7 @@ cv_copy:
 FA_HIDSYS       = $06                   ; fattrib: Hidden, System
 FA_DIR          = $10                   ; fattrib: Directory
 
-dir_fd:         .byte $FF               ; the open directory, $FF none
+; dir_fd — the open directory, $FF none: dir_close's operand.
 fs_pat          = f_pos                 ; the pattern (fs_copy): f_pos is
                                         ; idle in FILES and KILL, and
                                         ; pu_number leaves it alone
@@ -2167,18 +2213,18 @@ fs_cwd:
 cwd_rts:
         rts
 
-; fs_header — print the absolute path of the directory listed: in lines of the terminal's width (126 at most). The OS
+; fs_header — print the absolute path of the directory listed: in lines of the terminal's width. The OS
 ; resolves it: CHDIR to the directory part, GETCWD, then CHDIR back to
 ; where the drive it names was, and to the directory that was current.
 ; A path the OS can't give (GETCWD's ERANGE) is no line at all.
 ; The frames (above): the current directory in B, the drive's folder in
 ; C, the listed path in A, over the spec.
 fs_header:
-        lda     tty_width               ; lines of at most 126 (fs_w), and
-        cmp     #126+1                  ; a name at most 7 less (fs_nm,
-        bcc     :+                      ; fs_entry): when that is less
-        lda     #126                    ; than 0 it is 249 up, more than
-:       sta     fs_w                    ; a line holds, so all of it
+        lda     tty_width               ; the lines (fs_w), and a name at
+        sta     fs_w                    ; most 7 less (fs_nm, fs_entry):
+                                        ; when that is less than 0 it is 249
+                                        ; up, more than a line holds, so all
+                                        ; of it
         sec
         sbc     #7
         sta     fs_nm
@@ -2272,7 +2318,8 @@ fs_entry:
         inx
         cpx     #3
         bne     :-
-:       lda     #6                      ; "######"
+:       scr_drop SC_FSNUM, fs_num, 5
+        lda     #6                      ; "######"
         ldy     #0
         dex
         bmi     @put                    ; up to 999999: bytes
@@ -2342,7 +2389,8 @@ fs_shift:       .byte   10, 20, 30      ; div = 2^shift
 ; dir_close — close the directory FILES or KILL has open, if any. Also
 ; called after an error or a break (io_restore).
 dir_close:
-        ldy     dir_fd
+        ldy     #$FF                    ; self-modified: dir_fd
+dir_fd = * - 1
         bmi     :+
         lda     #RIA_OP_CLOSEDIR
         jsr     o5_opy

@@ -44,16 +44,19 @@
 
 .segment "CODE"
 
-; Kept from CHAIN to the file's end (in the image: 0 at a start).
+; Kept from CHAIN to the file's end (chn_low and chn_drp in the image:
+; 0 at a start; lsav_chain in zero page's zp_clr, ram.s: 0 at a start
+; too; chn_line in LOWBSS, ram.s: CHAIN sets it, and it is read only at
+; its file's end).
 ; lsav_chain is read by close_all_files (file.s: the files stay open),
 ; CLEARC and prog_empty (program.s: the variables stay),
 ; dialect_load_line (dialect.s: another dialect is Bad file mode),
 ; INLIN at the file's end (inline.s: on to chn_ret) and
 ; lsav_panic (loadsave.s: an error drops the kept variables and
 ; strings); each load of the dialect clears it.
-lsav_chain:     .byte   0       ; not 0 while a CHAIN reads its file;
-                                ; bit 7: CHAIN MERGE
-chn_line:       .word   0       ; the line to start at; 0: the first
+.segment "LOWBSS"
+chn_line:       .res    2       ; the line to start at; 0: the first
+.segment "CODE"
 chn_low:        .word   0       ; DEF FN text from here on is gone
 chn_drp:        .byte   0       ; bit 7: chn_lift1 frees (chn_dropent)
 
@@ -134,16 +137,18 @@ ov_chain:
         jsr     chn_scan
         jsr     chn_drop        ; the strings of the rest die (gc.s)
         jsr     var_pack        ; region.s
+        scr_take SC_PK, pk_src, 12
         lda     #$80
         sta     pk_mode
         jsr     ary_pack
+        scr_drop SC_PK, pk_src, 12
         jsr     var_relink
         jsr     sp_rebp         ; the kept strings' headers (gc.s: the
                                 ; descriptors moved)
 @kept:  jsr     sp_merge        ; (gc.s; the COMMON marks are off)
         bit     chn_mode        ; the DEF table's letters single
         bmi     :+              ; precision again, but with MERGE
-        ldx     #25             ; (OPTION BASE stays: it follows them)
+        ldx     #25             ; (the loop clears only the 26 letters)
 @dt:    stz     DEFTBL,x
         dex
         bpl     @dt
@@ -229,7 +234,7 @@ ov_chnret:
         stz     lsav_chain
         jsr     RESTORE_ALL
         jsr     stk_clean       ; program.s
-        stz     OLDTEXT+1       ; no CONT
+        stz     OLDTEXTH        ; no CONT
         jsr     STXTPT          ; from the start (the 0 before it)
         lda     chn_line
         ldy     chn_line+1

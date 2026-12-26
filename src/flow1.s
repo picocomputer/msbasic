@@ -35,6 +35,7 @@ FOR:
         cmp     #VN_DBL         ; GW-BASIC 3.23 has it
         jeq     L2C43
         lda     VALTYP+1        ; bit 7: an integer variable (for_lim;
+        scr_hold SC_FOR, for_typ, 1
         sta     for_typ         ; NEXT finds it in the step)
 .if DIALECT = 5
         jsr     CHKEQ
@@ -49,6 +50,7 @@ FOR:
         ldy     #>for_val
         jsr     STORE_FAC_AT_YX
         jsr     DATAN           ; the FOR statement's end, a 64 KB
+        scr_take SC_FOREND, for_end, 2
         sty     for_end         ; address: Y in page SCNPG
         lda     SCNPG
         sta     for_end+1
@@ -91,6 +93,7 @@ FOR:
         pha
         lda     for_end+1
         pha
+        scr_drop SC_FOREND, for_end, 2
 .else
         jsr     LET_EQ
         jsr     GTFORPNT        ; Flags: Z=1, a frame of this variable,
@@ -165,6 +168,7 @@ L2665:
 ; PERFORM NEXT STATEMENT
 ; ----------------------------------------------------------------------------
 NEWSTT:
+        scr_all                 ; (the scratch run is dead: ram.s)
         lda     TXTPTR          ; where this statement starts and the
         sta     SAVTXT          ; stack it starts with (GW-BASIC's
         lda     TXTPG           ; SAVTXT, SAVSTK): for a trapped error,
@@ -175,12 +179,14 @@ NEWSTT:
                                 ; GW-BASIC, never by program text a
                                 ; typed line runs (GOSUB, a handler).
 ; Self-modifying: ev_patch (events.s) points this call at ev_hook while
-; an event trap is on, and back at ISCNTC when none is, so the check
-; before each statement costs nothing while no trap is on. It comes after
-; SAVTXT and SAVSTK, so an error ev_hook raises (Out of memory for the
-; trap's GOSUB) is the statement's own, with the stack it starts with.
-; ISCNTC's Break goes back to SAVSTK (END4).
-ev_jsr: jsr     ISCNTC
+; an event trap is on, and back at nst_cc (console.s), ISCNTC, when none
+; is, so the check before each statement costs nothing while no trap is
+; on. Its opcode too: nst_cc makes it BIT ($2C), which calls nothing,
+; and the tick (tick.s) makes it JSR again when a Ctrl-C comes. It comes
+; after SAVTXT and SAVSTK, so an error ev_hook raises (Out of memory for
+; the trap's GOSUB) is the statement's own, with the stack it starts
+; with. ISCNTC's Break goes back to SAVSTK (END4).
+ev_jsr: jsr     nst_cc
         lda     (TXTPTR)
         bne     COLON; new: 1 cycle more on ":" case
         ; A line's end: the next line's link and number follow. Read here
@@ -203,10 +209,11 @@ ev_jsr: jsr     ISCNTC
         tya
         adc     TXTPTR
         sta     TXTPTR          ; (no carry: on this page)
+; Self-modified: the opcode is trcflg, a bit (the trace is off: nothing
+; is done) or TRON's jsr (var.s).
 nst_trace:
-        bit     trcflg
-        bpl     NEWSTT2
-        jsr     trace_line
+trcflg:
+        bit     trace_line
 NEWSTT2:
         jsr     CHRGET
         jsr     EXECUTE_STATEMENT
@@ -332,7 +339,7 @@ RESTORE_ALL:
         ldy     #>TXTTAB
 SETDA:
         sta     DATPTR
-        sty     DATPTR+1
+        sty     DATPTRH
 RET2:
         rts
 
@@ -378,6 +385,7 @@ brk_drop:
         phy
         jsr     fn_err          ; a Break in a DEF FN's formula: the calls
         jsr     stk_clean       ; end, as at an ERROR
+        scr_all
         ply
         plx                     ; (A)
         plp
@@ -413,11 +421,11 @@ RET1:
 ; changed; C and X kept (brk_drop carries C to L2701's PHP through here).
 o6_old:
         sta     OLDTEXT
-        sty     OLDTEXT+1
+        sty     OLDTEXTH
         lda     CURLIN
         ldy     CURLIN+1
         sta     OLDLIN
-        sty     OLDLIN+1
+        sty     OLDLINH
         rts
 
 ; o6_lowm1 — (A,Y) = LOWTR - 1, the TXTPTR before a line FNDLIN or FL1
@@ -571,6 +579,7 @@ blk_scan:
         inx
         stx     @close+1
         sta     @err+1
+        scr_hold SC_FOR, for_lin, 3
         lda     CURLIN
         sta     for_lin
         lda     CURLIN+1
@@ -641,7 +650,7 @@ blk_scan:
         beq     @skip
         cmp     #$00
         bne     @quote
-        jmp     @term           ; (JMP: as quick as BRA, and reaches)
+        bra     @term
 @rem:   jsr     REM             ; to the line's end
         jmp     @term
 @data:  jsr     DATA            ; to the ":" or the line's end
@@ -689,11 +698,12 @@ o6_forlin:
         rts
 .endif
 
-; for_val, the start value, kept till the first pass (dialect 5); for_end,
-; the FOR statement's end (dialect 5) or WHILE's condition; for_lin, the
-; line the look is in; for_depth, the FORs or WHILEs it has open: in
-; INBUF (in_u, ram.s). for_first (bit 7 clear while NEXT runs as
-; FOR's first pass, dialect 5) is in ram.s.
+; for_val, the start value, kept till the first pass (dialect 5): in
+; INBUF (in_u, ram.s). for_end, the FOR statement's end (dialect 5) or
+; WHILE's condition; for_lin, the line the look is in; for_depth, the
+; FORs or WHILEs it has open; for_typ: in zero page's scratch run
+; (ram.s). for_first (0 while NEXT runs as FOR's first pass, dialect 5)
+; is NEXT's branch (eval.s).
 
 ; ----------------------------------------------------------------------------
 ; "WHILE" AND "WEND" STATEMENTS, AS GW-BASIC'S (FIVEO.ASM 59-130), IN
@@ -713,11 +723,12 @@ o6_forlin:
 ; goes and BASIC goes on after the WEND, in its line (for_lin). A string
 ; is Type mismatch, as GW-BASIC's VSIGN has it; an error in c is in the
 ; WHILE's line, with the frame gone (WHILE) or kept (WEND) by SAVSTK.
-; for_end and for_lin are FOR's, in INBUF (in_u, ram.s): WHILE and
-; WEND set and read them in their own statement, and no expression
-; reaches them (FOR keeps for_val there over its expressions too).
+; for_end and for_lin are FOR's, in zero page's scratch run (ram.s):
+; WHILE and WEND set and read them in their own statement, and no
+; expression writes them.
 ; ----------------------------------------------------------------------------
 WHILE:
+        scr_take SC_FOREND, for_end, 2
         lda     TXTPTR          ; the condition's place, kept over the
         sta     for_end         ; look (64 KB)
         lda     TXTPG
@@ -753,6 +764,7 @@ WHILE:
         pha
         lda     for_end
         ldy     for_end+1
+        scr_drop SC_FOREND, for_end, 2
         jsr     txt_set
 wh_eval:
         jsr     FRMNUM
@@ -784,6 +796,7 @@ WEND:
         jmp     ERROR
 :       txs                     ; the frame on top: all above it go
         stx     SAVSTK
+        scr_hold SC_FOR, for_lin, 2
         lda     CURLIN          ; where to go on when c is false
         sta     for_lin
         lda     CURLIN+1

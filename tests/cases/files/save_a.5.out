@@ -2,14 +2,14 @@ Ok
 Ok
 -1 -1 -1 -1 -1 
 Ok
-Ok
-Ok
+[0;37;40m]104Ok
+[0;37;40m]104Ok
 10 PRINT "SAVED WITH ,A"
 20 REM SAME TEXT
 Ok
+[0;37;40m]104Ok
 Ok
-Ok
-Ok
-Ok
+[0;37;40m]104Ok
+[0;37;40m]104Ok
 10 SAVE "C.BAS",A:PRINT "IN A PROGRAM"
 Ok

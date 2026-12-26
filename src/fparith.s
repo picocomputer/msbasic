@@ -372,7 +372,7 @@ ldb:    lda     RIA_RW1         ; ARG = the next constant through portal 1
         .endrepeat
 .endif
         rts
-poly:
+poly:   scr_wrap SC_POLY, fp_u, N+2
 .if N > 4
         ldx     #N+1
 :       lda     FACSIGN,x
@@ -426,7 +426,8 @@ po_n    = S::po_n
 .endif
 
 sq_rts: rts
-sqr:    lda     FAC             ; the mantissa to ARG, the root made in its place
+sqr:    scr_wrap SC_AR, fp_stk, 1 | SCR_KEEP, fp_mb, 5
+        lda     FAC             ; the mantissa to ARG, the root made in its place
         beq     sq_rts
         ldx     #N-1
 :       ldy     FACM,x

@@ -8,18 +8,18 @@ ERL 0  7
 Ok
 Syntax error
 Ok
-Ok
+[0;37;40m]104Ok
 Syntax error in 20
 Ok
-Ok
+[0;37;40m]104Ok
 ? ?Redo from start
 ? ?Redo from start
 ? INPUT 50 
 Ok
-Ok
+[0;37;40m]104Ok
 FILE 5  40 
 Ok
-Ok
+[0;37;40m]104Ok
 Ok
 PAGES OK
 Ok

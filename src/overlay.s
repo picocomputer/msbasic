@@ -24,7 +24,8 @@
 ; Groups now: OVA, CHAIN (chain.s, with var_pack: region.s) and DELETE
 ; (typed.s); OVB, LOAD, RUN "file", SAVE, LIST, MERGE, chn_ret, the end
 ; of CHAIN's file, and AUTO (the code in loadsave.s, program.s,
-; typed.s, dialect.s and chain.s); OVC, RENUM; OVD, NAME, CHDIR, MKDIR,
+; typed.s, dialect.s and chain.s);
+; OVC, RENUM; OVD, NAME, CHDIR, MKDIR,
 ; RMDIR, KILL (file.s), BLOAD and BSAVE (loadsave.s); OVE, FILES.
 ; A helper two groups use is copied into each: fsdir.inc (OVD, OVE),
 ; lscan.inc (list_scan: OVB, and DELETE's in OVA), linspc.inc (LINSPC:
@@ -187,7 +188,8 @@ ov_run:
 ; lent (ov_on); else nothing. Touches no page, so it may run while
 ; overlay code is still on its way out. A, X and C changed.
 ov_give:
-        lda     ov_on
+        lda     #$00                    ; self-modified: ov_on, not 0: the
+ov_on = * - 1                           ; window's frames are lent
         beq     @rts
         stz     ov_on
         ldx     #OV_LO

@@ -1,18 +1,10 @@
 .segment "EXTRA"
 
 ; ------------------------------------------------------------
-; more_prompt — emit "--More--" to tty, then run the pico-firmware
-; monitor's 3-state escape-sequence eater (mon.c) — WAIT →
-; WAIT_ESC → WAIT_CSI → END — block-waiting on GETIN at every
-; transition. q/Q/Ctrl-C in WAIT trigger ?BREAK; inside
-; WAIT_ESC/WAIT_CSI they're just sequence bytes. On dismissal,
-; erase the prompt with BS×8 SP×8 BS×8.
-;
-; Block-wait (not bounded poll) is deliberate: terminals over
-; slow links can send the bytes of an escape sequence seconds
-; apart, and a poll budget drops late arrivals into the next OK
-; prompt. The tradeoff is that bare Esc parks the pager in
-; WAIT_ESC until the user presses another key.
+; more_prompt — "--More--" on the terminal, then a key, whole as INKEY$
+; reads it (console.s ink_key), so an arrow leaves nothing behind it. q,
+; Q and Ctrl-C are a Break; a LF is passed by, for a CR LF; any other
+; goes on, and the prompt is erased with BS×8 SP×8 BS×8.
 ;
 ; Overlay bytes (--More--, BS/SP/BS erase) go through chrout_raw: no
 ; column and no pager.
@@ -31,13 +23,14 @@ more_prompt:
         inx
         bra     :-
 
-@wait_first:                              ; state: WAIT
+@wait_first:
         jsr     tm_tick                   ; ON TIMER keeps counting
         jsr     ISCNTC                    ; SIGINT latched while scrolling:
                                           ; a Break
-        jsr     GETIN
-        beq     @wait_first               ; block-spin until a byte arrives
-        cmp     #$0A                      ; n
+        jsr     ink_key
+        lda     FOUTBUF                   ; its first byte: 0, none yet
+        beq     @wait_first
+        cmp     #$0A
         beq     @wait_first
         cmp     #$03                      ; Ctrl-C byte from tty:
         beq     @break
@@ -45,25 +38,6 @@ more_prompt:
         beq     @break
         cmp     #'Q'
         beq     @break
-        cmp     #$1B                      ; ESC → WAIT_ESC
-        bne     @erase                    ; non-ESC → END
-
-@wait_esc:                                ; state: WAIT_ESC
-        jsr     GETIN
-        beq     @wait_esc                 ; block-spin for next byte
-        cmp     #'['
-        beq     @wait_csi
-        cmp     #'O'
-        bne     @erase                    ; non-CSI-intro → END
-
-@wait_csi:                                ; state: WAIT_CSI
-        jsr     GETIN
-        beq     @wait_csi                 ; block-spin for next byte
-        cmp     #$40
-        bcc     @wait_csi                 ; <$40: param/intermediate byte
-        cmp     #$7F
-        bcs     @wait_csi                 ; ≥$7F: not a CSI final byte
-        ; $40..$7E → CSI final → END, fall through to erase
 
 @erase: ldx     #24                       ; BS x8, SP x8, BS x8: X 24 to
 :       lda     #' '                      ; 17 BS, 16 to 9 SP, 8 to 1 BS
@@ -99,6 +73,7 @@ more_prompt_str: .byte "--MORE--", 0
 ;
 ; A and Y kept, X changed.
 ; ------------------------------------------------------------
+more_rows_left = pager_chk + 13           ; (its operand, below)
 pager_chk:
         ldx     #$FF                      ; LF: the row it leaves
         cmp     #$0A
@@ -106,8 +81,9 @@ pager_chk:
         ldx     #0                        ; a character: the row it is on
         cmp     #$20
         bcc     @rts                      ; other control: C=0
-:       cpx     more_rows_left
-        clc
+:       cpx     #$FF                      ; self-modified: more_rows_left,
+        .assert * - 1 = more_rows_left, error, "more_rows_left: not this operand"
+        clc                               ; the rows left on the page
         bne     @rts
         pha                               ; the last row: a new page, its
         txa                               ; rows less the prompt's, less

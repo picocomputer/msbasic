@@ -17,6 +17,15 @@ CACHE_FRAMES = 0
 .ifndef PAGER_TEST
 PAGER_TEST = 0
 .endif
+; SCRATCH_CHECK 1 adds the scratch run's check (ram.s; src/scheck.s):
+; who holds each of its bytes, a stop when two meet, and junk wherever
+; the bytes are dead. SCRATCH_JUNK seeds the junk. A test build only.
+.ifndef SCRATCH_CHECK
+SCRATCH_CHECK = 0
+.endif
+.ifndef SCRATCH_JUNK
+SCRATCH_JUNK = $A5
+.endif
 
 ; --- 6502 STACK ---
 ; The stack start can not be changed
@@ -64,9 +73,8 @@ WH_FRAME            := 7
 ; trap made, EV_FRAME plus the index. It is no FOR, WHILE or GOSUB token
 ; (each $80 up), so every stack walker stops at it as at a GOSUB frame.
 ; A walk past the stack's top reads the byte at $0200 (INBUF1, ram.s),
-; which may be anything: in_len, the count of the line typed last
-; ("RUN" and its CR are 4), INPUT's ",", or argv's first offset: a typed
-; line can be as long as a FOR, WHILE or GOSUB token. So no walker reads
+; which may be anything: INPUT's ",", or argv's first offset. So no
+; walker reads
 ; a frame there, whatever it holds: each knows the top by its place
 ; (memory.s GTFORPNT, region.s rg_for). The events are PLAY (the sound), TIMER,
 ; VSYNC, KEYBOARD, GAMEPAD and TABLET (tick.s): ev_hook makes the highest
@@ -155,6 +163,11 @@ XR_CFG              := XR_GAMEPAD + $CC
 XR_SLOT             := $DC00
 XR_TAB              := $C400
 XR_FREE             := XR_PIC_END
+; The prompt's history (tabcomp.s): HIST_N lines, a page each, the first
+; character at the page's end and the rest down from it, to a 0.
+XR_HIST             := $A000
+HIST_N              = 32
+.assert XR_HIST & ((HIST_N << 8) - 1) = 0 .and XR_HIST >= XR_FREE .and XR_HIST + (HIST_N << 8) <= XR_TAB, error, "XR_HIST: whole, between the picture and the tables"
 .assert <XR_SLOT = 0 .and XR_SLOT + $100 <= XR_GM, error, "XR_SLOT: a page of its own, under the sound's"
 .assert XR_GAMEPAD + $100 <= XR_SLOT, error, "the devices' page: under XR_SLOT"
 .assert <XR_TAB = 0 .and XR_PIC_END <= XR_TAB .and XR_TAB < XR_GAMEPAD, error, "XR_TAB: a page start, past the picture, under the devices"
@@ -175,10 +188,11 @@ mode    .byte           ; IN THIS ORDER, as SCREEN's arguments (ram.s
 con     .byte           ; sc_v): the mode, 1 to 12; the console, 0 to
 apage   .byte           ; 2; the page drawn on, and the page shown
 vpage   .byte
-fg      .byte           ; the drawing colour and the background
-bg      .byte
+fg      .byte           ; the drawing colour
 c       .byte           ; the colour of the statement running
-abase   .word           ; the drawn page's XRAM address
+fill    .byte           ; VIEW's fill colour, and its border's
+bord    .byte
+bg      .byte           ; the background
 cx1     .word           ; the view, absolute: the clip
 cy1     .word
 cx2     .word
@@ -212,26 +226,24 @@ rx1     .word           ; a box to fill, absolute (clipped to the view)
 ry1     .word
 rx2     .word
 ry2     .word
-fill    .byte           ; VIEW's fill colour, and its border's
-bord    .byte
 nw      .res 16         ; WINDOW's corners as read
 .endstruct
 GS_BASE             := $0900
-GS_OWN              := 36
+GS_OWN              := 34
 GS_VARS             := .sizeof(GV) + GS_OWN
 GS_JT               := GS_BASE + GS_VARS
-; The jump table: four JMPs for the resident code's calls, then the
-; statements' entries, a word each, which the resident stubs jump through
-; with X their offset from GS_WT (gfx.s g_go: JMP (GS_WT,X)). Each
-; statement reads its own arguments, from the dispatch's TXTPTR.
-GS_INIT             := GS_JT+0        ; a new mode, sc_v's (ram.s)
+; The jump table: four JMPs for the resident code's calls, the number of
+; slots in the palette, a byte, then the statements' entries, a word each,
+; which the resident stubs jump through with X their offset from GS_WT
+; (gfx.s g_go: JMP (GS_WT,X)). Each statement reads its own arguments,
+; from the dispatch's TXTPTR.
+GS_INIT             := GS_JT+0        ; a new mode, sc_v's (ram.s), shown
 GS_SHOW             := GS_JT+3        ; sc_v's mode, console and pages
                                         ; shown (C=1: a new mode)
 GS_REDO             := GS_JT+6        ; the mode shown again (CONT)
-GS_COLOR            := GS_JT+9        ; COLOR's (screen.s): colour X,
-                                        ; A 0 the drawing colour, 1 the
-                                        ; background, $FF both defaults
-GS_WT               := GS_JT+12
+GS_NORM             := GS_JT+9        ; VIEW, WINDOW and DRAW as they start
+GS_COLS             := GS_JT+12       ; how many slots the palette has (a byte)
+GS_WT               := GS_JT+13
 GW_PALETTE          := 0
 GW_PCOPY            := 2
 GW_PSET             := 4
@@ -256,7 +268,6 @@ gv_vpage            := GV_BASE+GV::vpage
 gv_fg               := GV_BASE+GV::fg
 gv_bg               := GV_BASE+GV::bg
 gv_c                := GV_BASE+GV::c
-gv_abase            := GV_BASE+GV::abase
 gv_cx1              := GV_BASE+GV::cx1
 gv_cy1              := GV_BASE+GV::cy1
 gv_cx2              := GV_BASE+GV::cx2

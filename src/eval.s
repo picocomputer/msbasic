@@ -14,13 +14,13 @@
 ; ----------------------------------------------------------------------------
 NEXT:
 .if DIALECT = 5
-        lda     #$80
+        lda     #next_step-for_first-1
         sta     for_first
 next_at:                        ; TXTPTR at the NEXT's place (64 KB)
         lda     TXTPTR
         sta     next_txt
         lda     TXTPG
-        sta     next_txt+1
+        sta     next_txth
         jsr     CHRGOT
 .endif
         bne     NEXT1
@@ -70,10 +70,12 @@ o3_setint:
 NEXT3:
 .if DIALECT = 5
         lda     STACK+FR_NEXT,x ; this loop's own NEXT? If not, the
-        cmp     next_txt        ; frames stay, as GW-BASIC's (NEXT86.ASM
-        bne     NEXT_NOFOR      ; 70-73: SAVSTK is not moved)
-        lda     STACK+FR_NEXT+1,x
-        cmp     next_txt+1
+        cmp     #$00            ; frames stay, as GW-BASIC's (NEXT86.ASM
+next_txt = * - 1                ; 70-73: SAVSTK is not moved). Self-
+        bne     NEXT_NOFOR      ; modified: next_txt and next_txth, this
+        lda     STACK+FR_NEXT+1,x ; NEXT's place
+        cmp     #$00
+next_txth = * - 1
         bne     NEXT_NOFOR
 .endif
         txs
@@ -83,18 +85,19 @@ NEXT3:
         ; other lookup. (The frame keeps its 64 KB address.)
         lda     STACK+FR_STEP+1,x ; the variable's type (for_typ): bit 7
         eor     #$80            ; clear there for an integer (FLAG:
+        scr_hold SC_FOR, for_typ, 1
         sta     for_typ         ; flow1.s's for_lim)
         lda     FORPNT+1
         FP_MAPW                 ; (macros.s: pg_vw inline)
         sta     FORPNT+1
 .if DIALECT = 5
-        bit     for_first
-        bmi     @step
+        bra     next_step       ; self-modified: for_first, the offset;
+for_first = * - 1               ; 0 while NEXT runs as FOR's first pass
         lda     #<for_val       ; the first pass: the start value (an
         ldy     #>for_val       ; integer already for an integer
         jsr     LOAD_FAC_FROM_YA ; variable: for_int)
         bit     for_typ
-        bpl     @set
+        bpl     next_set
         jsr     FRCINT
         lda     FAC_LAST-1      ; (LETINT's store, at the RAM address)
         sta     (FORPNT)
@@ -102,9 +105,9 @@ NEXT3:
         lda     FAC_LAST
         sta     (FORPNT),y
         jmp     o3_icmp
-@step:
+next_step:
 .endif
-        bit     for_typ
+        lda     for_typ
         bmi     next_int
         tsx
         txa
@@ -126,7 +129,8 @@ NEXT3:
         jsr     FADD
 .endif
         jsr     next_moved
-@set:   jsr     SETFOR
+next_set:
+        jsr     SETFOR
         tsx
         txa
         clc
@@ -238,8 +242,6 @@ nm_rts: rts
 o3_iovf:                        ; Overflow (also array.s, float.s, string.s)
         ldx     #ERR_OVERFLOW
         jmp     ERROR
-
-; next_txt, this NEXT's place, is in ram.s.
 
 ; int_both — C=0 when both operands are integers (VT_INT). Each type is
 ; 0, VT_INT or VT_DBL here (both are numbers), so the AND is VT_INT only
@@ -372,6 +374,7 @@ FRMNUM:
 ; FRMNUMT — FRMNUM for a place that takes an integer: VT_INT kept.
 FRMNUMT:
         jsr     FRMTYP
+        scr_evl
 
 ; ----------------------------------------------------------------------------
 ; MAKE SURE (FAC) IS NUMERIC
@@ -441,11 +444,13 @@ chk_left:                       ; the left operand of operator Y; A kept
 ; ----------------------------------------------------------------------------
 FRMEVL:
         jsr     FRMTYP
+        scr_evl
         jsr     FRCFLT
         lda     FAC
         rts
 
 FRMTYP:
+        scr_evl                 ; (what an expression may write is dead)
         ldx     TXTPTR
         bne     L2C4E
         jsr     txt_prev        ; back onto the page before (text.s)
@@ -510,7 +515,8 @@ L2CA3:
 L2CA4:
         jsr     FRM_RECURSE
         pla
-        ldy     LASTOP
+        ldy     #$00            ; self-modified: LASTOP
+LASTOP = * - 1
         bpl     PREFNC
         tax
         beq     GOEX
@@ -738,6 +744,7 @@ el_tok:
 PARCHK:
         jsr     CHKOPN
 par_in: jsr     FRMTYP
+        scr_evl
 CHKCLS:
         lda     #$29
         .byte   $2C
@@ -939,7 +946,8 @@ var_str:
 
 ; var_none — a name that is not there, in an expression (var.s
 ; NAMENOTFOUND, at FRM_VARIABLE's level): 0 of its type, or "", a
-; descriptor in zero page whose length is 0 (LASTPT+1, always 0).
+; descriptor in zero page whose length is 0 (SCN's low byte, always 0:
+; ram.s; no temporary's, so FRETMS passes it by).
 var_none:
         lda     VALTYP
         bne     :+
@@ -947,7 +955,7 @@ var_none:
         ldy     #>C_ZERO
         sta     FAC_LAST-1
         bra     var_ny
-:       lda     #<(LASTPT+1)
+:       lda     #<SCN
         ldy     #0
         bra     var_str
 
@@ -1323,7 +1331,8 @@ MOD_OP:
         ; MOD: the divisor's size, doubled until it is the dividend's, is
         ; taken away where it can be, and halved again down to itself:
         ; every step is exact.
-@mod:   lda     ARGSIGN
+@mod:   scr_take SC_MOD, fp_ex, 1
+        lda     ARGSIGN
         pha
         stz     ARGSIGN
         stz     FACSIGN
@@ -1347,7 +1356,8 @@ MOD_OP:
         dec     fp_t1+1
         cmp     fp_ex
         bne     @sub
-@end:   pla
+@end:   scr_drop SC_MOD, fp_ex, 1
+        pla
         ldx     FAC             ; (a 0 has no sign)
         beq     :+
         sta     FACSIGN
@@ -1594,14 +1604,15 @@ STRCMP:
         jsr     FREFAK          ; the strings' places straight to
         sta     FAC             ; str_cmp's sc_b and sc_a (string.s: both
         stx     sc_b            ; are in the 64 KB, and either may cross
-        sty     sc_b+1          ; a page)
+        sty     sc_bh           ; a page)
         lda     ARG_LAST-1
         ldy     ARG_LAST
+        scr_take SC_INX, in_x, 2
         sta     in_x
-        sty     in_x+1
+        sty     in_xh
         jsr     dsc_get
         stx     sc_a
-        sty     sc_a+1
+        sty     sc_ah
         tax
         sec
         sbc     FAC
@@ -1617,7 +1628,8 @@ L2E74:
         php
         jsr     fr_late
         lda     in_x
-        ldy     in_x+1
+        ldy     in_xh
+        scr_drop SC_INX, in_x, 2
         jsr     FRETMP
         plp
         bne     L2E84

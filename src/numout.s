@@ -13,13 +13,6 @@
 
 NO_WANT = 19                    ; the digits made, a double's 18, and the half
 
-; FOUTBUF: a number's text, PRINT's, STR$'s and LIST's (and HEX$'s and
-; OCT$'s, string.s; and DATE$'s and TIME$'s text, clock.s). Plain RAM in
-; the code.
-; The longest: a byte before it, 1.23456789012345678D+29, and the 0.
-FOUTBUF:        .res    25
-FOUTBUF_END:
-
 ; ----------------------------------------------------------------------------
 ; FOUT — FAC, a double when VALTYP is VT_DBL, else a single, as PRINT
 ; shows it, at FOUTBUF+1, a space or "-" first, ending in a 0; returns
@@ -29,6 +22,7 @@ FOUTBUF_END:
 FOUT:
         ldy     #$01
 FOUT1:
+        scr_wrap SC_NUM, ts_n, 9, dfo_y, 1 | SCR_KEEP
         stz     no_form
         lda     #' '
         bit     FACSIGN
@@ -66,9 +60,10 @@ no_end: ldy     dfo_y
 nl_x            = fp_t1+1       ; the number: the exponent, the mantissa
 nl_k            = fp_t1         ; its dfo_k
 nl_d            = fp_t2         ; its digits, as no_digits made them
-num_nx:         .byte   0       ; bit 7: the next thing would read on; bit 6:
-                                ; it is a number (lst_on, program.s)
+; num_nx: bit 7: the next thing would read on; bit 6: it is a number
+; (lst_on, program.s). An operand in num_list.
 num_list:
+        scr_wrap SC_NLIST, fin_l, 9, no_form, 1 | SCR_KEEP, dfo_y, 1
         stz     no_form
         stz     dfo_y
         jsr     no_easy         ; 0, or a whole number under 65536
@@ -90,7 +85,7 @@ num_list:
         bvs     @try
         dey                     ; a single from 6, so one typed with 6 or
 @try:   phy                     ; fewer keeps its digits (9E9)
-        jsr     @round
+        jsr     nl_round
         stz     FACSIGN         ; the digits as N, for ten_num
         ldx     #BYTES_VAL
         stx     fin_l
@@ -131,7 +126,7 @@ num_list:
 :       iny
         cpy     no_w
         bcc     @try
-@last:  jsr     @round
+@last:  jsr     nl_round
 @show:  lda     no_pd           ; the places it may take
         cmp     no_n
         bcs     :+
@@ -158,21 +153,22 @@ num_list:
         jsr     num_text
 @mark:  lda     #'#'
         bit     no_form
-        bmi     @end            ; an E or a D
+        bmi     nl_end          ; an E or a D
         bit     VALTYP
-        bvs     @put
+        bvs     nl_put
         lda     #'!'
         bit     no_form
-        bvc     @put            ; no point
-        bit     num_nx
-        bmi     @put
+        bvc     nl_put          ; no point
+        ldx     num_nx
+        bmi     nl_put
         ldx     no_n
         cpx     #8
-        bcc     @end
-@put:   jsr     dfo_put
-@end:   jmp     no_end
-; @round — the digits again, rounded to Y.
-@round: lda     nl_k
+        bcc     nl_end
+nl_put: jsr     dfo_put
+nl_end: jmp     no_end
+; nl_round — the digits again, rounded to Y.
+nl_round:
+        lda     nl_k
         sta     dfo_k
         ldx     #NO_WANT
 :       lda     nl_d,x
@@ -226,6 +222,7 @@ num_round:
 ; digits. One digit more or fewer, and the guess was one off: again.
 ; ----------------------------------------------------------------------------
 no_digits:
+        scr_wrap SC_AR, fp_stk, 6
         jsr     no_prec
         lda     FACM            ; V = 256*(e-1) + the mantissa less its top
         asl     a               ; bit: 256*LOG2, near enough, + 128*256
@@ -288,7 +285,7 @@ no_digits:
 @whole: lda     no_w            ; to decimal, two digits a byte, by doubling:
         lsr     a               ; 5 bytes or 10 at fp_r
         inc     a
-        sta     ts_n
+        sta     @bn             ; (the count, in the operand at @bit)
         ldx     #9
 :       stz     fp_r,x
         dex
@@ -299,7 +296,8 @@ no_digits:
         sta     fp_mb
         phy
         ldy     #8
-@bit:   ldx     ts_n
+@bit:   ldx     #$00            ; self-modified: fp_r's bytes in use
+@bn = * - 1
         asl     fp_mb
 :       lda     fp_r-1,x
         adc     fp_r-1,x
@@ -351,7 +349,7 @@ no_digits:
         sta     dfo_d,y
         iny
         inx
-        cpx     ts_n
+        cpx     @bn
         bne     @high
         lda     ts_c            ; the half
         beq     :+

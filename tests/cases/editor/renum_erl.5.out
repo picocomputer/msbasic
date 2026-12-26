@@ -16,7 +16,7 @@ Ok
 1120 PRINT ERL-&H10;ERL+1E1
 1130 PRINT ERL+"20"+1020
 Ok
-Ok
+[0;37;40m]104Ok
 Undefined line 65000 in 40
 Undefined line 2 in 50
 Ok

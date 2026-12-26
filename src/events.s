@@ -28,7 +28,8 @@
 ; CONT keeps them.
 ;
 ; The check costs nothing while no event is on: NEWSTT calls ISCNTC
-; through ev_jsr (flow1.s), and ev_patch points that call at ev_hook only
+; through ev_jsr (flow1.s; and only after a Ctrl-C: nst_cc, console.s),
+; and ev_patch points that call at ev_hook only
 ; while an event is on. Self-modifying: every change of state ends in
 ; ev_patch, and ev_init (CLEARC) patches again.
 ;
@@ -53,24 +54,30 @@ ev_init:
 :       stz     ev_state,x
         dex
         bpl     :-
+        stz     vs_left+1       ; (zero page: ON VSYNC's count, idle;
+        stz     vs_left         ; the high byte first, as the loop did)
         lda     #IRQ_PLAY       ; (after pl_arm: the tick sets it no more)
         trb     irq_flags
                                 ; on into ev_patch
-; ev_patch — NEWSTT calls ev_hook while some event is on, else ISCNTC.
+; ev_patch — NEWSTT calls ev_hook while some event is on, else nst_cc
+; (console.s), ISCNTC, which ends its own call till a Ctrl-C comes: so
+; the opcode is JSR here, always. A, X, Y changed.
 ev_patch:
         ldx     #EV_N-1
         lda     #0
 :       ora     ev_state,x
         dex
         bpl     :-
-        ldx     #<ISCNTC
-        ldy     #>ISCNTC
+        ldx     #<nst_cc
+        ldy     #>nst_cc
         lsr     a               ; C: EV_ON (bit 0) in some event
         bcc     :+
         ldx     #<ev_hook
         ldy     #>ev_hook
 :       stx     ev_jsr+1
         sty     ev_jsr+2
+        lda     #$20            ; JSR
+        sta     ev_jsr
         rts
 
 ; ev_hook — NEWSTT's call before each statement while an event is on
@@ -262,7 +269,8 @@ ON_TIMER:
         cmp     #$80
         bcs     :+              ; a half or more
 @fc:    jmp     IQERR
-:       lda     FAC+1           ; the mantissa, in fs_num's top 3 bytes
+:       scr_take SC_ONTM, fs_num, 5
+        lda     FAC+1           ; the mantissa, in fs_num's top 3 bytes
         sta     fs_num+4        ; of 5 (FILES's, idle in a statement)
         lda     FAC+2
         sta     fs_num+3
@@ -283,6 +291,7 @@ ON_TIMER:
         sta     tm_n,x
         dex
         bpl     :-
+        scr_drop SC_ONTM, fs_num, 5
         stx     tm_set          ; ($FF: an ON TIMER given)
                                 ; on into tm_start: the count starts
 ; tm_start — the count starts again: n ms from now (none before any ON
@@ -297,13 +306,14 @@ tm_start:
         ldy     #0              ; the ms clock
         jsr     clk_get
         sta     tm_base
-        stx     tm_base+1
+        stx     tm_bhi
         bra     tm_addn
 tm_rts: rts
 
 ; tm_wait — tm_tick from a loop where BASIC waits and runs no statement
-; (con_read's wait for a typed line, wr_wait, dev_break, WAIT, the LIST
-; pager), so the count keeps up while it waits: the 16-bit difference
+; (wr_wait, and through it INPUT$; a device's read, file.s fget; PLAY and
+; SFX, snd.s sn_brk; the strings' GC; a typed line, console.s con_read;
+; the prompt, program.s RESTART), so the count keeps up while it waits: the 16-bit difference
 ; would wrap after about 65 s without a tick. The event's GOSUB still
 ; waits for the next statement, as GW-BASIC's (INPUT is not cut off).
 ; A, X, Y and the flags kept.
@@ -336,12 +346,14 @@ tm_tick:
         jsr     clk_get         ; now (timer.s)
         tay
         sec
-        sbc     tm_base         ; the ms gone, low byte
-        sty     tm_base
+        sbc     #0              ; the ms gone, low byte (self-modified:
+tm_base = * - 1                 ; tm_base, the ms clock's low 16 bits
+        sty     tm_base         ; when last read)
         pha
         txa
-        sbc     tm_base+1       ; and high
-        stx     tm_base+1
+        sbc     #0              ; and high (self-modified: tm_bhi)
+tm_bhi = * - 1
+        stx     tm_bhi
         eor     #$FF            ; tm_left - d = tm_left + ~d + 1
         tax
         pla

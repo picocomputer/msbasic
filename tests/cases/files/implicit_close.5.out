@@ -14,7 +14,7 @@ FOUR: PROGRAM END KEPT IT
 Ok
 Ok
 Ok
-Ok
+[0;37;40m]104Ok
 Bad file number
 Ok
 Ok
@@ -25,7 +25,7 @@ Ok
 File not found
 Ok
 Ok
-Ok
+[0;37;40m]104Ok
 Bad file number
 Ok
 B.TXT: A FAILED LOAD KEEPS IT-1 

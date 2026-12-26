@@ -29,7 +29,9 @@ runner waited for and what BASIC printed. Everything BASIC printed is compared
 at the end: output after the first OK (the banner is dropped).
 
 Line endings are compared as \\n. In a banner, the version line reads as
-VERSION and the number that starts a "<n> BYTES FREE" line as N. In a case
+VERSION (after the reset of the text's colors that BASIC's start, NEW and
+LOAD send, ESC [0;37;40m ESC ]104 BEL, which stays as printed) and the
+number that starts a "<n> BYTES FREE" line as N. In a case
 that starts in dialect 5, a line that is just "Ok" (dialect 5's prompt)
 reads as "OK" (dialect 4's), in what BASIC printed and in the .out, so
 that one .out serves both when nothing else differs; a case marked
@@ -166,6 +168,9 @@ every case's time limit by N, for a build that runs slower on purpose,
 such as one with BASIC_CACHE_FRAMES=7 (preset cc65/Frames7), which
 pages all the time. That build has too few frames for a graphics mode:
 run it with --no-modes too, which leaves out the cases marked #! mode.
+The scratch check's build (preset cc65/ScratchCheck; src/scheck.s) is
+slower too: its ctest runs each case with --slow 8 and --skip
+tests/scratchcheck.skip, the cases whose answers depend on BASIC's speed.
 
 CI (.github/workflows/ci.yml) runs this for 4 and 5, as
 parallel jobs, besides ctest.
@@ -216,7 +221,8 @@ DEFAULT_ROM = os.path.join(ROOT, "build", "cc65", "release", "basic", "basic.rp6
 DEFAULT_TIMEOUT = 10.0
 # --slow: every case's time limit is multiplied by this.
 SLOW = [1.0]
-# Seconds of real time after which an emulator that does not answer is killed.
+# Seconds of real time after which an emulator that does not answer is killed
+# (times --slow).
 WALL_LIMIT = 120
 # What the line editor writes when it starts to read a line, and when it ends
 # one (term.rst, Modes: 4 and ?2004).
@@ -467,7 +473,7 @@ class Machine:
         self.err_thread.start()
         # Only for an emulator that stops answering: BASIC's own time is
         # counted in frames.
-        self.guard = threading.Timer(WALL_LIMIT, self.proc.kill)
+        self.guard = threading.Timer(WALL_LIMIT * SLOW[0], self.proc.kill)
         self.guard.start()
         self.command("reply on")
 
@@ -638,7 +644,10 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     # first, and its count of free bytes on the drive is compared.
     text = re.sub(rb"(?im)^\d+( BYTES FREE)", rb"N\1", text)
     # and the version, which is the build time on a developer's machine.
-    text = re.sub(rb"(?im)^(picocomputer 6502 basic ).*\n", rb"\1VERSION\n", text)
+    # The reset of the text's colors (ESC [0;37;40m ESC ]104 BEL) that NEW,
+    # LOAD and BASIC's start send may stand before it on the line.
+    text = re.sub(rb"(?im)^((?:\x1b\[[0-9;]*m|\x1b\]104\x07)*picocomputer basic ).*\n",
+                  rb"\1VERSION\n", text)
     if case.startup:
         m = re.search(rb"(?i)BYTES FREE\n", text)
         if m:
@@ -672,7 +681,8 @@ def prompts(case, text):
     printed: the banner cases pin each dialect's prompt."""
     if case.banner or start_label(case)[0] != "5":
         return text
-    return re.sub(rb"(?m)^Ok$", b"OK", text)
+    # (SCREEN's sequences can come right before it.)
+    return re.sub(rb"(?m)(^|\x07|\x1b\[H|\x1b\[48;5;0m)Ok$", rb"\1OK", text)
 
 
 def check(case, emu, rom, workdir, label=None, update=False, save_file=None,

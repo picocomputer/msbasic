@@ -1,26 +1,24 @@
-CHAINED 5  5  3 
+[2J[HCHAINED 5  5  3 
 Ok
 10 PRINT "CHAINED";POINT(0);POINT(1);POINT(5,5)
 Ok
 AT THE PROMPT-1 
 Ok
-Ok
+[0;37;40m]104[2J[HOk
 LOAD 0 
 Ok
 Illegal function call
 Ok
-Ok
-Ok
+[2J[HOk
+[0;37;40m]104[2J[HOk
 NEW 0 
 Ok
-Ok
-Illegal function call in 10
-Ok
-Ok
-CLEAR DROPS
-Illegal function call
+[2J[HOk
+RUN 160 
 Ok
 Ok
-EDIT DROPS
-Illegal function call
+CLEAR KEEPS 160 
+Ok
+Ok
+EDIT KEEPS 160 
 Ok

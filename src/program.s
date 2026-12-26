@@ -19,8 +19,10 @@ MEMERR:
 ; has dropped the FOR frames above it from SP but not from memory.
 ; ----------------------------------------------------------------------------
 ERROR:
-        lda     crunch_sp               ; the cruncher's FIN: the number
-        jne     crunch_unwind           ; stays as typed, no error
+        lda     #$00                    ; self-modified: crunch_sp, the
+crunch_sp = * - 1                       ; stack while FIN reads for
+        jne     crunch_unwind           ; crunch_num, 0: not. The number
+                                        ; stays as typed, no error
         stx     ERRNUM
         stz     PIN1                    ; no primitive runs on (paging.s)
         stz     PIN2
@@ -51,11 +53,11 @@ ERRESM:
         lda     SAVTXT                  ; leaves OLDTXT alone)
         sta     OLDTEXT
         lda     SAVTXT+1
-        sta     OLDTEXT+1
+        sta     OLDTEXTH
         lda     ERRLIN
         sta     OLDLIN
         lda     ERRLIN+1
-        sta     OLDLIN+1
+        sta     OLDLINH
 :
         ; The stack goes back to where the failed statement started, so
         ; FOR and GOSUB survive, for the handler, or for CONT or a direct
@@ -78,6 +80,7 @@ ERRESM:
         jsr     stk_clean               ; the string temporaries the failed
                                         ; statement left go (gc.s), once
                                         ; VAL's byte is back
+        scr_all                         ; (and the scratch run's windows)
         lda     TRAPPTR+1
         beq     ERRFATAL                ; no trap
         lda     ERRLIN
@@ -93,7 +96,7 @@ ERRESM:
         lda     SAVTXT
         sta     ERRTXT
         lda     SAVTXT+1
-        sta     ERRTXT+1
+        sta     ERRTXTH
         lda     TRAPPTR
         ldy     TRAPPTR+1
         jsr     txt_set
@@ -106,9 +109,9 @@ ERRESM:
 ; the variables stay (chain.s).
 ; ----------------------------------------------------------------------------
 prog_empty:
-        stz     ln_hint+1               ; no line: no hint (ln_find)
+        stz     ln_hinth                ; no line: no hint (ln_find)
 .if DIALECT = 5
-        stz     nam_key+1               ; nor a name kept (namecross.s)
+        stz     nk_pg                   ; nor a name kept (namecross.s)
 .endif
         stz     ptr_flg                 ; nor a line pointer (ptr_off)
         lda     #>TXTTAB                ; the 0 before line 1, and a zero
@@ -178,6 +181,7 @@ PRINT_LINNUM:
 ; WARM RESTART ENTRY
 ; ----------------------------------------------------------------------------
 RESTART:
+        jsr     tm_wait                 ; ON TIMER keeps counting (events.s)
         jsr     g_prompt                ; the console, for console 2 (gfx.s)
         jsr     scr_edit                ; the cursor shows (screen.s)
         jsr     lsav_none
@@ -193,15 +197,20 @@ L2351:
         tsx                             ; an error before a statement
         stx     SAVSTK                  ; runs (a line typed, a command)
                                         ; keeps the stack as it is here
+        scr_all                         ; (the scratch run is dead: ram.s)
         jsr     close_raise             ; a close an edit's CLEARC kept
         jsr     ln_free                 ; no line held (text.s: a Break
                                         ; in LIST leaves its pins)
         jsr     auto_prompt             ; AUTO's next number (typed.s)
         jsr     tb_edit                 ; the mouse edits: the arrow and
                                         ; SHARED (tick.s)
+        lda     hist_n                  ; the arrows start from the newest
+        sta     hist_at                 ; (tabcomp.s)
+        scr_take SC_INAT, in_at, 1
         jsr     INLIN
         jsr     auto_typed              ; Ctrl-C ends AUTO
         lda     in_at                   ; the line in INBUF, page 0: the
+        scr_drop SC_INAT, in_at, 1
         ldy     #PG_INBUF               ; place before it
         jsr     txt_set
         jsr     CHRGET                  ; C=0: a digit, read below at
@@ -223,6 +232,7 @@ L2351:
         ; non-numbered line would execute mid-LOAD as if typed.
         lda     lsav_fd
         jne     dialect_load_line
+        jsr     hist_add                ; (tabcomp.s)
         jsr     dialect_new             ; NEW DIALECT is typed-only
         jsr     crunch_line             ; the line runs from KBUF, so an
                                         ; INPUT or LINE INPUT reply, read
@@ -244,8 +254,18 @@ L2351:
 ; when a file is being read. Y kept.
 crunch_line:
         stz     cr_ovf
+        scr_take SC_CR, f_pos, 6
+.if DIALECT = 5
+        scr_take SC_CRS, cr_prev, 4
+.endif
         jsr     PARSE_INPUT_LINE
-        lda     cr_ovf
+.if DIALECT = 5
+        scr_drop SC_CRS, cr_prev, 4
+.endif
+        scr_drop SC_CR, f_pos, 6
+        scr_drop SC_TOK, TEMP3, 2, TEMP2, 1
+        lda     #$00                    ; self-modified: cr_ovf, not 0: the
+cr_ovf = * - 1                          ; line had a number too big
         beq     @rts
         phy
 .if DIALECT = 4
@@ -322,7 +342,7 @@ NUMBERED_LINE:
         jsr     chn_lowtr               ; setptrs_edit's stack reset);
                                         ; CHAIN MERGE's first change
                                         ; (chain.s)
-        stz     ln_hint+1               ; no hint while lines move (an Out
+        stz     ln_hinth                ; no hint while lines move (an Out
                                         ; of memory leaves none)
         jsr     setptrs_edit            ; (keeps LOWTR, LINNUM, EOLPNTR)
         jsr     ln_size                 ; FLAG: Z=1 when nothing more
@@ -392,7 +412,7 @@ NUMBERED_LINE:
         lda     LOWTR                   ; the next line entered searches
         sta     ln_hint                 ; from here (ln_find)
         lda     LOWTR+1
-        sta     ln_hint+1
+        sta     ln_hinth
         lda     lsav_fd                 ; from a file: the last line in
         beq     :+
         lda     LINNUM
@@ -494,9 +514,10 @@ ln_sh_rts:
 ; ln_h and lc_at changed.
 ptr_off:
 .if DIALECT = 5
-        stz     nam_key+1               ; the text changes: no name kept
+        stz     nk_pg                   ; the text changes: no name kept
 .endif                                  ; at its place (namecross.s)
-        bit     ptr_flg
+        lda     #$00                    ; self-modified: ptr_flg
+ptr_flg = * - 1
         bpl     @rts
         stz     ptr_flg
         lda     #<(TXTTAB+1)
@@ -520,9 +541,10 @@ ptr_off:
         plx
         bra     @line
 @rts:   rts
-@ptr:   sty     lc_at                   ; the code's place
+@ptr:   scr_hold SC_LC, lc_tok, 3
+        sty     lc_at                   ; the code's place
         lda     SCNPG
-        sta     lc_at+1
+        sta     lc_ath
         jsr     scn_iny                 ; the pointer: its line at + 1
         lda     (SCN),y
         pha
@@ -533,6 +555,7 @@ ptr_off:
         jsr     ptr_num                 ; ln_h+2, ln_h+3: its number
         lda     #LINCON
         jsr     lc_wr
+        scr_drop SC_LC, lc_tok, 3
         bra     @next
 
 ; ptr_num — ln_h = the header of the line whose pointer is A (low), X
@@ -550,24 +573,26 @@ ptr_num:
 ; and lines typed in order so find their place in a step or two. The
 ; hint is a line's start or 0 (high byte, none): set after each line is
 ; entered, cleared by any other change to where lines are (prog_empty,
-; DELETE, an edit until it is done); RENUM moves no line.
+; DELETE, an edit until it is done); RENUM moves no line. It is kept in
+; the operands here, ln_hinth and ln_hint (in the image: 0 when a
+; dialect is loaded).
+ln_hinth = ln_find + 1
+ln_hint = ln_find + 5
 ln_find:
-        ldx     ln_hint+1
+        ldx     #$00                    ; self-modified: ln_hinth
         beq     @all
-        lda     ln_hint
+        lda     #$00                    ; self-modified: ln_hint
+        .assert * - 1 = ln_hint, error, "ln_hint: not this operand"
         jsr     FL1                     ; from the hint: it stops there
         bcs     @rts                    ; (C=0) only when the line is below
         lda     LOWTR                   ; the hint's, or the hint is the
         eor     ln_hint                 ; end: then from the start (EOR
         bne     @rts                    ; keeps C)
         lda     LOWTR+1
-        eor     ln_hint+1
+        eor     ln_hinth
         bne     @rts
 @all:   jmp     FNDLIN
 @rts:   rts
-
-ln_hint:        .word   0               ; ln_find's line (in the image: 0
-                                        ; when a dialect is loaded)
 
 ; ----------------------------------------------------------------------------
 
@@ -946,6 +971,7 @@ PARSE_INPUT_LINE:
 ; inside it is searched. FORI=1TO9 so holds the name FORI and is a Syntax
 ; error when it runs; TOTAL is a name.
 @search:
+        scr_hold SC_TOK, TEMP3, 2, TEMP2, 1
         stx     TXTPTR
         sty     STRNG2
         lda     #<TOKEN_NAME_TABLE
@@ -1448,6 +1474,8 @@ crunch_unwind:
         ldx     crunch_sp
         txs
         stz     crunch_sp
+        scr_kill fp_u, 23               ; (FIN's and the arithmetic's
+                                        ; windows end)
 .if DIALECT = 5
         stz     ovf_mode
 .endif
@@ -1529,27 +1557,13 @@ o4_cpup:
         inx
         jmp     crunch_put
 
-; crunch_sp is in ram.s. cn_end, cn_code, cn_tmp and cn_val lie
-; over numout's digits, dfo_d (numout.s), and after them (float.s num_u): the
-; cruncher runs no FOUT, and they are dead once the number is in KBUF.
-cn_end          = dfo_d         ; past the number, in INBUF
-cn_code         = cn_end+1      ; its code
-cn_tmp          = cn_code+1
-cn_val          = cn_tmp+1      ; its bytes, BYTES_VAL
-.if DIALECT = 5
-; The cruncher's own (cr_item, cl_word), live through the whole line.
-; The cn_ above never touch them, nor does FIN (the conversions'
-; bytes, TS_END, float.s): both asserted.
-cr_prev         = cn_val+BYTES_VAL
-cr_pend         = cr_prev+1
-cr_ctx          = cr_pend+1
-cr_last         = cr_ctx+1
-cr_cut          = cr_last+1
-.assert cr_cut < num_u+NUM_U_LEN, error, "cr_ past num_u"
-.assert cr_prev >= num_u+TS_END, error, "cr_ over FIN's numbers"
-.else
-.assert cn_val+BYTES_VAL <= num_u+NUM_U_LEN, error, "cn_ past num_u"
-.endif
+; crunch_sp is in ram.s, and so are cn_end, cn_code and cn_tmp and
+; (dialect 5) the cruncher's own, cr_prev to cr_cut: in zero page's
+; scratch run. cn_val, a number's bytes, BYTES_VAL, lies over numout's
+; digits, dfo_d (numout.s; float.s num_u): the cruncher runs no FOUT,
+; and it is dead once the number is in KBUF.
+cn_val          = dfo_d
+.assert cn_val >= num_u+TS_END && cn_val+BYTES_VAL <= num_u+NUM_U_LEN, error, "cn_val: in num_u, past FIN's numbers"
 
 ; ----------------------------------------------------------------------------
 ; cn_skip — Y past the bytes of the number whose code is A, the byte
@@ -1701,12 +1715,11 @@ crunch_lintoks_end:
 NEW:
         bne     L2520
 SCRTCH:
-        stz     trcflg                  ; NEW turns the trace off (Altair
+        jsr     TROFF                   ; NEW turns the trace off (Altair
                                         ; 4.0 manual, TRON)
         stz     auto_on                 ; and AUTO (GW-BASIC's SCRTCH)
-        jsr     g_new                   ; back to the console and
-                                        ; the whole text area (gfx.s),
-                                        ; but CHAIN keeps the screen
+        jsr     g_new                   ; back to the console (gfx.s), but
+                                        ; CHAIN keeps the screen
         jsr     prog_empty
 ; ----------------------------------------------------------------------------
 SETPTRS:
@@ -1718,9 +1731,6 @@ SETPTRS:
 ; keeps it round its moves), and so are LINNUM, EOLPNTR and TXTEND:
 ; NUMBERED_LINE and DELETE move the lines after it.
 setptrs_edit:
-        jsr     g_drop                  ; back to the console,
-                                        ; as no CONT follows an edit
-                                        ; (gfx.s); CHAIN MERGE keeps it
         lda     #1
         sta     clr_keep
         bra     SETPTRS
@@ -1731,12 +1741,7 @@ setptrs_edit:
 ; changed when it is ported.
 ; ----------------------------------------------------------------------------
 CLEAR:
-        bne     :+              ; (an argument: as below)
-        jsr     ev_typed        ; typed: no CONT after it, so back to
-        bne     CLEARC          ; the console (gfx.s)
-        jsr     g_drop
-        bra     CLEARC
-:
+        beq     CLEARC
         jmp     SYNERR          ; any argument: there is nothing to set it
                                 ; to (no string space size, memory top or
                                 ; stack size here), so it is a Syntax error
@@ -1761,12 +1766,14 @@ CLEARC:
         jsr     close_all_files         ; moves only the buffers above it
         ldx     #DEFTBL_END-DEFTBL-1 ; every letter single precision
 :       stz     DEFTBL,x        ; again, and OPTION BASE 0
-                                ; (opt_base, var.s; GW-BASIC's CLEARC)
+                                ; (opt_seen, var.s; GW-BASIC's CLEARC)
         dex
         bpl     :-
+        stz     opt_base
 @kept:  jsr     RESTORE_ALL             ; (RND is never set back here:
                                         ; seeded once, at start-up, init.s)
-        lda     clr_keep                ; a close that failed: raised now,
+        lda     #0                      ; self-modified: clr_keep (file.s).
+clr_keep = * - 1                        ; A close that failed: raised now,
         stz     clr_keep                ; or for an edit at L2351
         bne     STKINI
         jsr     close_raise
@@ -1778,7 +1785,7 @@ STKINI:
         txs
         pha                       ; push return-high
         phy                       ; push return-low (was tya; pha)
-        stz     OLDTEXT+1
+        stz     OLDTEXTH
 ; The rest of STKINI, without the stack and CONT (ERROR).
 stk_clean:
         ldx     #TEMPST                 ; (gc.s: their strings die)
@@ -1865,8 +1872,7 @@ list_stop:
 prog_stop:
         jsr     ev_typed                ; (events.s)
         beq     :+
-        stz     OLDTEXT+1
-        jsr     g_drop                  ; and the screen goes (gfx.s)
+        stz     OLDTEXTH
         jsr     tty_flush               ; a program's keys go
 :       ply                             ; this call's return
         pla
@@ -2423,6 +2429,7 @@ list_bufn:
         ldy     #>chrout_buf
         bra     list_to
 list_len:
+        scr_hold SC_LLEN, list_cnt, 2
         ldy     #255-LINE_MAX           ; (X and A: the line number)
         sty     list_cnt
         stz     list_cnt+1
@@ -2431,7 +2438,9 @@ list_len:
         ldy     #>list_count
 list_to:
         sty     chrout_vec+1
+        scr_take SC_LIST, TEMP3, 2, TEMP2, 1, num_nx, 1
         jsr     list_line
+        scr_drop SC_LIST, TEMP3, 2, TEMP2, 1, num_nx, 1
 chrout_reset:
         lda     #<chrout_fd
         sta     chrout_vec
@@ -2460,6 +2469,7 @@ kbuf_fits:
         lda     LINNUM+1
         jsr     list_len
         lda     list_cnt+1
+        scr_drop SC_LLEN, list_cnt, 2
         jne     line_lbo
         rts
 

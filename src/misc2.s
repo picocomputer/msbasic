@@ -98,6 +98,7 @@ DEF:
         iny
         lda     TXTPG
         jsr     wr64
+        scr_drop SC_FN, FNCNAM, 2
         jsr     CHRGOT
         cmp     #'('
         bne     @end
@@ -166,6 +167,7 @@ FNC:
         ldx     #$C0            ; a function's name, no arrays (PTRGET)
         stx     SUBFLG
         jsr     PTRGET3
+        scr_take SC_FN, FNCNAM, 2
         sta     FNCNAM
         sty     FNCNAM+1
         rts
@@ -203,6 +205,7 @@ L31F3:
         sta     INDEX+1
         lda     FNCNAM
         sta     INDEX
+        scr_drop SC_FN, FNCNAM, 2
         ldy     #$01
         lda     (INDEX),y
         bne     :+
@@ -247,7 +250,7 @@ L31F3:
         pla                     ; the key: fn_c is free now
         sta     fn_c
         pla
-        sta     fn_a+1
+        sta     fn_ah
         pla
         sta     fn_a
         pla
@@ -318,11 +321,12 @@ L31F3:
         pha
         lda     fn_sdsc
 @push:  pha
-        lda     fn_c            ; the key
+        lda     #$00            ; the key (self-modified: fn_c)
+@key = * - 1
         pha
-        lda     fn_a+1          ; the name
+        lda     #$00            ; the name (fn_ah, then fn_a)
         pha
-        lda     fn_a
+        lda     #$00
         pha
         lda     FNSTK           ; the link: dsc_walk sees it from now on
         pha
@@ -432,6 +436,9 @@ L31F3:
         jmp     o3_setint       ; GW-BASIC's
 @sres:  pla
         jmp     CHKSTR
+fn_c = @key                     ; L31F3's operands: lda # and pha, 3 times
+fn_ah = fn_c+3
+fn_a = fn_c+6
 
 FN_VAL = 5                      ; an FN entry's value at $0105,X
 ; fn_bp — the FN entry at $0101,X (FNSTK's newest), if it is a string's:

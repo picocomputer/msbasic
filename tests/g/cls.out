@@ -1,5 +1,5 @@
 [2J[HCONSOLE 2 
-C3 5  5 
+[2J[HC3 5  5 
 [7G[5d[2J[HCLS 1  0  160  100  0  0 
 [7G[5d[2J[HCLS 0 1  0  160  100  0 
 [7G[5dCLS 1 5  6  160  100  0 
@@ -15,6 +15,6 @@ V SCREEN 160  100 -1  0
 PAST LAST 5  5 
 ALONE 3  0 
 BG 3  2  1 
-C256 5  5 NEW MODE 3  0 
-CONSOLE 5 
+C256 5  5 [2J[H[2J[HNEW MODE 3  0 
+[0;37;40m]104[2J[HCONSOLE 5 
 OK

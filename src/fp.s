@@ -114,7 +114,8 @@ N = 8
 
 ; fp_add, fp_mul and the rest: at the size in use, not rounded.
 .macro fp_both name, op
-name:   bit     fp_mode
+name:   scr_wrap SC_AR, fp_stk, 1 | SCR_KEEP, fp_mb, 5
+        bit     fp_mode
         bmi     :+
         jmp     S::op
 :       jmp     D::op
@@ -233,6 +234,7 @@ fp_stt0:
 fp_sta: ldy     #0              ; FAC put by, fp_stb: ARG
         .byte $2C
 fp_stb: ldy     #ARGSIGN-FACSIGN
+        scr_take SC_AR, fp_stk, 6
         lda     fp_len
         inc     a
         sta     fp_cn
@@ -242,6 +244,7 @@ fp_stb: ldy     #ARGSIGN-FACSIGN
         iny
         dec     fp_cn
         bpl     :-
+        scr_drop SC_AR, fp_stk, 6
         rts
 fp_ldt0:
         ldx     #0
@@ -250,6 +253,7 @@ fp_ldargx:
         .byte $2C
 fp_ldfacx:
         ldy     #0
+        scr_take SC_AR, fp_stk, 6
         lda     fp_len
         inc     a
         sta     fp_cn
@@ -259,6 +263,7 @@ fp_ldfacx:
         iny
         dec     fp_cn
         bpl     :-
+        scr_drop SC_AR, fp_stk, 6
         rts
 fp_sqt0:
         jsr     fp_stt0         ; FAC put by, then squared
@@ -296,7 +301,8 @@ fp_b2a: ldx     #9
         rts
 ; fp_ldk — ARG = constant X (fpconst.s, k_).
 fp_one: ldx     #k_one          ; ARG = 1
-fp_ldk: txa                     ; 5 or 9 bytes each
+fp_ldk: scr_wrap SC_AR, fp_stk, 6
+        txa                     ; 5 or 9 bytes each
         stx     fp_t
         asl     a
         asl     a
@@ -407,9 +413,13 @@ fp_quart:
 qu_x:   pla
         pla
         rts
-SIN:    jsr     fp_quars
+SIN:    scr_wrap SC_AR, fp_stk, 6
+        scr_wrap SC_TRIG, fp_w, 4
+        jsr     fp_quars
         bra     sc_g
-COS:    lda     #1
+COS:    scr_wrap SC_AR, fp_stk, 6
+        scr_wrap SC_TRIG, fp_w, 4
+        lda     #1
         jsr     fp_quart
 sc_g:
         lda     fp_ik
@@ -425,7 +435,9 @@ sc_s:   lda     fp_ik
         beq     :+
         jsr     fp_neg
 :       jmp     fp_rnd
-TAN:    jsr     fp_quars        ; f/Q(f^2), or past 1/8 turn -Q/f
+TAN:    scr_wrap SC_AR, fp_stk, 6
+        scr_wrap SC_TRIG, fp_w, 4
+        jsr     fp_quars        ; f/Q(f^2), or past 1/8 turn -Q/f
         ldx     #p_tan-ktl
         jsr     fp_polyk
         lda     fp_ik
@@ -442,7 +454,9 @@ TAN:    jsr     fp_quars        ; f/Q(f^2), or past 1/8 turn -Q/f
 ; ATN: PI/2 - ATN(1/X) above 1; then with c the nearest quarter, ATN X =
 ; ATN c + ATN((X-c)/(1+X*c)), the last by its series.
 ; ----------------------------------------------------------------------------
-ATN:    lda     FACSIGN
+ATN:    scr_wrap SC_AR, fp_stk, 6
+        scr_wrap SC_ATN, fp_w, 4, fp_fl, 2
+        lda     FACSIGN
         sta     fp_sg
         stz     FACSIGN
         lda     FAC
@@ -526,7 +540,9 @@ fp_log2:
         jsr     fp_sqt0
         ldx     #p_log-ktl
         jmp     fp_polt0
-LOG:    lda     FAC
+LOG:    scr_wrap SC_AR, fp_stk, 6
+        scr_wrap SC_LOG, fp_ex, 1
+        lda     FAC
         beq     bad
         lda     FACSIGN
         bpl     :+
@@ -546,7 +562,9 @@ bad:    jmp     IQERR           ; not a number this function takes
 ; ----------------------------------------------------------------------------
 ; EXP: X*LOG2(E) = k + j/8 + f; 2^f is a series, 2^(j/8) one of 8 constants.
 ; ----------------------------------------------------------------------------
-EXP:    stz     fp_sg
+EXP:    scr_wrap SC_AR, fp_stk, 6
+        scr_wrap SC_EXP, fp_w, 4, fp_sg, 1
+        stz     fp_sg
         lda     FAC             ; from 512 up: far out of range
         cmp     #$8A
         bcs     ex_big
@@ -619,7 +637,9 @@ a8_rts: rts
 ; else 2^(Y*LOG2(X)), with Y times LOG2's whole part worked out exactly. A
 ; negative X needs a whole Y.
 ; ----------------------------------------------------------------------------
-FPWRT:  lda     FAC
+FPWRT:  scr_wrap SC_AR, fp_stk, 6
+        scr_wrap SC_PWR, fp_w, 7
+        lda     FAC
         bne     :+
         jsr     fp_one          ; X^0
         jmp     fp_b2a
@@ -706,7 +726,8 @@ pw_e:   lda     fp_sg
 ; ----------------------------------------------------------------------------
 ; INT: the whole number at or below FAC.
 ; ----------------------------------------------------------------------------
-INT:    lda     FAC
+INT:    scr_wrap SC_AR, fp_stk, 6
+        lda     FAC
         sec
         sbc     #$81
         bcs     :+
@@ -799,6 +820,8 @@ cm_s:   asl     a               ; bit 7: below
 ; any, so it is INT's.
 ; ----------------------------------------------------------------------------
 fp_whole:
+        scr_wrap SC_AR, fp_stk, 6
+        scr_wrap SC_WHOLE, fp_w, 2 | SCR_KEEP
         php
         stz     fp_w
         stz     fp_w+1
@@ -855,6 +878,7 @@ fp_shl: bit     fp_mode
 ; number, as GW-BASIC's CDBL). X and Y kept.
 ; ----------------------------------------------------------------------------
 FRCSNG:
+        scr_wrap SC_AR, fp_stk, 6
         lda     VALTYP
         cmp     #VT_DBL
         bne     frc_rts
@@ -889,6 +913,7 @@ frc_rts:
 ; MKD$ AND CVD (file.s has MKS$ and CVS).
 ; ----------------------------------------------------------------------------
 MKD_FN:
+        scr_wrap SC_CV, cv_num, BYTES_VAL
         jsr     CHKNUM
         jsr     CDBLF
         ldx     #<cv_num
@@ -898,6 +923,7 @@ MKD_FN:
         jmp     mk_copy         ; file.s
 
 CVD_FN:
+        scr_wrap SC_CV, cv_num, BYTES_VAL
         ldy     #BYTES_DBL-1
         jsr     cv_copy         ; file.s
         jmp     dload_fac

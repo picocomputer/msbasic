@@ -52,6 +52,7 @@ ovf_error:
 ; (GW-BASIC's DOINF: "machine infinity").
 ; ----------------------------------------------------------------------------
 fp_saturate:
+        scr_wrap SC_AR, fp_stk, 1 | SCR_KEEP, fp_mb, 5
         ldx     fp_len
         lda     #$FF
 :       sta     FACM-1,x
@@ -114,7 +115,7 @@ fp_words:
         pha
         lda     out_fd
         pha
-        lda     tty_fd          ; in PRINT #, the terminal's output and
+        tty_fd  lda             ; in PRINT #, the terminal's output and
         sta     out_fd          ; column for now
         phx
         jsr     fp_swap
@@ -127,12 +128,14 @@ fp_words:
         sta     fp_keep,x
         dex
         bpl     :-
+        scr_hide ts_c, dfo_y-ts_c+1
         jsr     INPRT
         ldx     #dfo_y-ts_c
 :       lda     fp_keep,x
         sta     ts_c,x
         dex
         bpl     :-
+        scr_show ts_c, dfo_y-ts_c+1
 @nl:    jsr     CRDO
         pla
         sta     out_fd
@@ -449,6 +452,7 @@ L3B10:
 ; else a single (VALTYP 0), and always a single in FM_INT and FM_SNG.
 ; ----------------------------------------------------------------------------
 FIN:
+        scr_wrap SC_FIN, fin_type, 1 | SCR_KEEP, fin_dbl, 8, fin_mode, 2
         stx     fin_mode
 .if DIALECT = 5
         ; As GW-BASIC's FIN: a number too big prints "Overflow" once
@@ -463,11 +467,13 @@ FIN:
 FIN0:
 .endif
         ; (A and C kept for fin_skip)
-        ldx     #SERLEN-INDX    ; INDX: the power of ten the digits give;
-:       stz     INDX,x          ; LOWTR: bit 7 a point (bit 6 a second
+        ldx     #FAC+BYTES_DBL-LOWTR
+:       stz     LOWTR,x         ; LOWTR: bit 7 a point (bit 6 a second
         dex                     ; one), bit 1 a D, bit 0 an exponent;
-        bpl     :-              ; EXPSGN; FAC to FACSIGN: N; SERLEN: $FF
-        stz     fin_type        ; a minus (ram.s: in a row)
+        bpl     :-              ; EXPSGN; FAC to FACSIGN: N (ram.s: in a
+        stz     INDX            ; row). INDX: the power of ten the digits
+        stz     SERLEN          ; give; SERLEN: $FF a minus (fin_cvt's)
+        stz     fin_type
         stz     fin_dbl
         stz     fin_e
         stz     fin_nd
@@ -589,8 +595,8 @@ FIN7:
 @eat:   jsr     NUMGET
 fin_done:                       ; (fin_amp comes here)
         ldx     #0              ; fin_dbl: VT_DBL to make a double; for
-        lda     #FM_INT         ; an integer variable a single whatever
-        bit     fin_mode        ; was typed
+        lda     fin_mode        ; an integer
+        and     #FM_INT         ; variable: a single whatever was typed
         bne     @prec
         ldx     #VT_DBL
         lda     fin_type
@@ -701,7 +707,8 @@ GETEXP:
 ; with over a hundred zeros could pass it.
 ; ----------------------------------------------------------------------------
 fin_cvt:
-        lda     SERLEN
+        lda     #$00            ; self-modified: SERLEN, the sign
+SERLEN = * - 1
         sta     FACSIGN
         lda     fin_dbl
         sta     VALTYP
@@ -720,6 +727,7 @@ fin_cvt:
 ; they are not is worked out as a double. Only a double with a power of ten
 ; past 27 takes two, and can then be the next number to the nearest.
 ten_num:
+        scr_wrap SC_AR, fp_stk, 6
         pha
         lda     #$80+8*BYTES_VAL
         sta     FAC
@@ -783,6 +791,7 @@ ten_fit:                        ; C=0 when A is from -13 to 13; A kept
         pla
         rts
 ten_scale:
+        scr_wrap SC_AR, fp_stk, 6
         sta     ts_c            ; what is left
 @step:  lda     ts_c
         beq     @rts
@@ -843,9 +852,9 @@ ten_scale:
 ;   while no_digits works out a number's digits.
 ; - the maths functions' numbers, fp_t0 to fp_t3 (fp.s, MATH_LEN), while
 ;   SQR, LOG, EXP, ^, SIN, COS, TAN or ATN runs.
-; - PRINT USING's number, pu_sign to pu_buf (using.s), TS_END to
-;   PU_END, while pu_number lays out one value (its busiest bytes are in
-;   zero page, over FIN's: ram.s fp_u).
+; - PRINT USING's number, pu_buf (using.s), TS_END to
+;   PU_END, while pu_number lays out one value (its other bytes are in
+;   zero page, over FIN's and fs_num: ram.s).
 ; - a number's digits, dfo_d (numout.s), PU_END to NO_END; while FOUT,
 ;   num_list or pu_number makes its text.
 ; Why they never meet: a maths function reads and prints no number, and
@@ -857,14 +866,14 @@ ten_scale:
 ; the union.
 ;
 ; From dfo_d on it is also the cruncher's number (program.s crunch_num:
-; cn_end, cn_code, cn_tmp, cn_val), from FIN's return until the number's
+; cn_val), from FIN's return until the number's
 ; bytes are in KBUF. The cruncher runs no FOUT; LIST's numbers
 ; (kbuf_fits's list_len) come after the line is crunched.
 ;
 ; NUM_U_LEN is the most any of them reaches, written out here because
 ; .res needs it before the later files say it; the assert below keeps it
 ; exact.
-NUM_U_LEN       = 67
+NUM_U_LEN       = 62
 num_u:          .res    NUM_U_LEN
 fp_t0           = num_u         ; the maths functions' numbers (fp.s: the
 fp_t1           = fp_t0+10      ; sign, the exponent, the mantissa);
@@ -873,7 +882,6 @@ fp_t3           = fp_t2+10
 MATH_LEN        = 40
 TS_END          = 10
 .assert NUM_U_LEN = .max(.max(TS_END, MATH_LEN), .max(PU_END, NO_END)), error, "num_u: set NUM_U_LEN to the most its users reach"
-.assert pu_sign >= num_u + TS_END, error, "num_u: PRINT USING's number over the conversions'"
 
 ; ----------------------------------------------------------------------------
 ; ----------------------------------------------------------------------------
@@ -1011,6 +1019,7 @@ LINPRT:
         .byte   $2C             ; BIT $00A0: skips the ldy #0
 LINPRTNS:
         ldy     #$00
+        scr_wrap SC_LPRT, ts_c, 3, dfo_y, 1
         sta     ts_h
         stx     ts_t
         lda     #' '

@@ -20,11 +20,11 @@ Overflow
 Ok
 ERR 6  20  16777216 
 Ok
-Ok
+[0;37;40m]104Ok
  1.5E+38 
 Overflow in 10
 Ok
-Ok
+[0;37;40m]104Ok
 Overflow in 10
 Overflow in 20
 Ok

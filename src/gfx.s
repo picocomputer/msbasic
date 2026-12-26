@@ -1,6 +1,6 @@
 ; ----------------------------------------------------------------------------
 ; Here are SCREEN itself, the stubs that jump into the mode's code, and
-; the console's canvas for g_off, the prompt and CONT.
+; the console's canvas for g_off, and the prompt's screen and CONT's.
 ;
 ; Each mode's code is an asset in the ROM, dialect-<label><letter> (a for
 ; mode 1). SCREEN with a mode takes the page cache's first frames, as
@@ -9,9 +9,8 @@
 ; its variables first, then the same jump table (defines.s GS_INIT up),
 ; so the code here calls the mode's and reads its variables at fixed
 ; addresses; the variables are not in the code's file. SCREEN with the
-; mode that is on reads nothing. A bare SCREEN, RUN, NEW, LOAD and a
-; changed line give the frames back (g_off, g_drop); STOP, Ctrl-C and an
-; error keep them, for CONT; CHAIN keeps them, as it keeps the files. A
+; mode that is on reads nothing. A bare SCREEN, NEW and LOAD give the
+; frames back (g_off); everything else keeps them, and the picture. A
 ; program that never draws loses none.
 ;
 ; It lives in HEADER, below the interpreter, as tick.s does. SCREEN's
@@ -80,7 +79,7 @@ vp_pair:
 ; vp_on, with bit 7 when it can't hold a line of 254 from its first
 ; column in its first 10 lines (the line editor's most: rln.c
 ; RLN_MAX_ROWS), when the prompt gives it up (g_prompt).
-vp_set: ldx     #t_vpa          ; ESC [?6h, ESC [?69h
+vp_set: ldy     #t_vpa          ; ESC [?6h, ESC [?69h
         jsr     scr_out
         ldx     vp_l            ; ESC [ l ; r s
         ldy     vp_r
@@ -120,15 +119,16 @@ vp_set: ldx     #t_vpa          ; ESC [?6h, ESC [?69h
 ; typed there can always be 254 characters long (LINE_MAX), so a line Tab
 ; brings back from the program is never cut short. A text window (VIEW
 ; PRINT) that can't hold one (vp_on bit 7) waits for CONT, and the prompt
-; has the whole text area (vp_drop). Then with console 0, or console 2 in
-; a mode whose strip holds no whole line (5 rows of 40 columns: g_mtab
-; bit 6), the console canvas shows in place of the graphics till CONT
-; (g_cont), and a window waits for CONT too.
-; g_cont — CONT (typed.s): the graphics the prompt hid are shown again,
-; then the window that waits is set again, as VIEW PRINT sets it, when
-; it still fits the text area (else the whole text area stays). A window
-; typed at the prompt over the console canvas is the one that waits
-; (vp_drop first: the picture's tty_size would forget it).
+; has the whole text area (vp_drop), which can: console 2's is 5 rows of 80
+; at least (gset.s). With console 0, which has no text, the prompt goes
+; over the picture, as console 1's, till CONT (g_hide). Nothing else of
+; the screen changes when a program stops, nor when a line is changed:
+; SCREEN alone, NEW and LOAD put the console back.
+; g_cont — CONT (typed.s): console 0 has no text again, then the window
+; that waits is set again, as VIEW PRINT sets it, when it still fits the
+; text area (else the whole text area stays). A window typed at the
+; prompt over console 0's picture is the one that waits (vp_drop first:
+; the picture's tty_size would forget it).
 ; ----------------------------------------------------------------------------
 g_cont: lda     g_hide
         beq     :+
@@ -145,30 +145,30 @@ g_prompt:
         bit     vp_on
         bpl     :+
         jsr     vp_drop
-:       ldx     g_mode
+:       lda     g_mode
         beq     gp_rts
         lda     g_hide
+        ora     gv_con
         bne     gp_rts
-        lda     gv_con
-        beq     :+
-        cmp     #2
-        bne     gp_rts
-        bit     g_mtab-1,x
-        bvc     gp_rts
-:       jsr     vp_drop
+        jsr     vp_drop
+        inc     gv_con          ; (shown as console 1, and 0 still)
+        jsr     GS_REDO         ; (which clears g_hide)
+        stz     gv_con
         inc     g_hide
-        bra     g_con0
+        rts
 
 ; ----------------------------------------------------------------------------
-; g_new — a new program (NEW and LOAD: program.s SCRTCH), but not while
-; CHAIN reads its file (lsav_chain); g_run — RUN's (timer.s): back to
-; the console (g_off), and the whole text area, with no window waiting.
-; g_drop — back to the console, but not while CHAIN reads its file
-; (lsav_chain): a changed line (setptrs_edit), CLEAR, a program that
-; stops (prog_stop), after which the program can't CONT.
-; g_off — back to the console (SCREEN alone, and g_drop's): the
-; mode's frames go back to the cache, and the console canvas is selected.
-; g_con0 — the console canvas only (and the prompt's, g_prompt).
+; g_new — NEW's and LOAD's (program.s SCRTCH), but not while CHAIN reads
+; its file (lsav_chain); g_scr — SCREEN's alone, and a dialect switch's
+; (dialect.s): back to the console, cleared when a mode was on, and the
+; text's colors and palette as they start (screen.s col_norm), with or
+; without a mode.
+; g_run — RUN's (timer.s): the mode, its picture and its colours stay, as
+; GW-BASIC's, but VIEW, WINDOW and DRAW's scale and angle are as a new
+; mode has them, and console 0 has no text again.
+; All of them: the whole text area, with no window waiting (g_txt).
+; g_off — the mode's frames go back to the cache, and the console canvas
+; is selected.
 ; tty_size — the terminal's width and height into tty_width and
 ; tty_height, and into scr_w and scr_h (init.s; again after every change
 ; of the screen, whose terminal then has no margins), and CSRLIN's row
@@ -181,23 +181,32 @@ g_prompt:
 ; ----------------------------------------------------------------------------
 vp_drop:
         lda     vp_on
-        beq     g_rts
+        beq     gp_rts
         sta     vp_sus          ; (not 0)
         bra     vp_rst
 g_new:  lda     lsav_chain
-        bne     g_rts
-g_run:  jsr     g_off
-        stz     vp_sus
+        bne     gp_rts
+g_scr:  jsr     col_norm        ; (screen.s) the text's colors as they
+        lda     g_mode          ; start, with or without a mode
+        beq     g_txt
+        jsr     g_off
+        jsr     g_txt
+        jmp     scr_cls
+g_run:  lda     g_mode
+        beq     g_txt
+        lda     g_hide
+        beq     :+
+        jsr     GS_REDO
+:       jsr     GS_NORM
+g_txt:  stz     vp_sus
         bra     tty_size
-g_drop: lda     lsav_chain
-        bne     g_rts
 g_off:  lda     g_mode
         beq     g_rts
         stz     g_mode
         stz     g_hide
         lda     #FR_FIRST
         sta     pg_lo
-g_con0: ldx     #1              ; xreg $1:0:00 (vga.rst, Canvas Types): 0
+        ldx     #1              ; xreg $1:0:00 (vga.rst, Canvas Types): 0
         stx     RIA_XSTACK      ; the VGA, then channel 0, register 0
         lda     #0              ; and 0, as dv_map's (tick.s)
         tax
@@ -219,16 +228,13 @@ vp_rst: lda     #t_vpr          ; ESC 7, ESC [?69l, ESC [r, ESC 8
         sta     tty_row
         stz     vp_on
 vp_sz:  ldy     #1              ; the line editor's width and height
-:       tya                     ; (RIA_ATTR_RLN_WIDTH and HEIGHT); 255,
-        ora     #RIA_ATTR_RLN_WIDTH ; no limit, for one under 2
+:       tya                     ; (RIA_ATTR_RLN_WIDTH and HEIGHT)
+        ora     #RIA_ATTR_RLN_WIDTH
         jsr     ria_attr_get    ; (Y kept)
-        cmp     #2
-        bcs     :+
-        lda     #255
-:       sta     tty_width,y
+        sta     tty_width,y
         sta     scr_w,y
         dey
-        bpl     :--
+        bpl     :-
         lda     tty_height
         cmp     tty_row
         beq     :+
@@ -237,19 +243,13 @@ vp_sz:  ldy     #1              ; the line editor's width and height
         sta     tty_row
 g_rts:  rts
 
-; g_col — COLOR's (screen.s): colour X, A 0 the drawing colour, 1 the
-; background, $FF both back to the defaults. With no mode, Illegal
-; function call.
-g_col:  ldy     g_mode
-        jne     GS_COLOR
-        jmp     IQERR
-
 ; ----------------------------------------------------------------------------
-; The statements PALETTE, PCOPY, PSET, PRESET, VIEW, WINDOW, LINE's
+; The statements PCOPY, PSET, PRESET, VIEW, WINDOW, LINE's
 ; graphics form (file.s LINE), CIRCLE, PAINT and DRAW, and the functions
 ; POINT and PMAP: Illegal function call on the console, else the mode's
 ; code reads their arguments and runs them (gset.s, through its table of
-; entries, GS_WT). Each stub is X its entry's offset, then a BIT abs that
+; entries, GS_WT). PALETTE is the same: the picture's alone (the text's is
+; PRINT's PALETTE(, screen.s). Each stub is X its entry's offset, then a BIT abs that
 ; skips the next stub's LDX. g_gp — GET's and PUT's graphics form
 ; (file.s, rnd_put bit 7 set for PUT): a "(" or STEP next, as GW-BASIC
 ; tells them apart (GWSTS.ASM); then it does not come back. Else back to
@@ -266,9 +266,6 @@ g_gp:   cmp     #'('
 VIEW:   cmp     #TOKEN_PRINT    ; VIEW PRINT (below); else the first
         beq     vp_stmt         ; of the chain
         ldx     #GW_VIEW
-        .byte   $2C
-PALETTE:
-        ldx     #GW_PALETTE
         .byte   $2C
 PCOPY:  ldx     #GW_PCOPY
         .byte   $2C
@@ -291,6 +288,9 @@ POINT_FN:
 g_line: ldx     #GW_LINE
         .byte   $2C
 PSET:   ldx     #GW_PSET
+        .byte   $2C
+PALETTE:
+        ldx     #GW_PALETTE
 g_go:   lda     g_mode
         beq     vp_fc
 g_jw:   jmp     (GS_WT,x)       ; (CLS's too: screen.s)
@@ -325,7 +325,7 @@ vp_stmt:
         jsr     tty_size        ; cursor kept
         jsr     CHRGET
         bne     @arg
-        ldx     #t_clr+4        ; alone: ESC [ H
+        ldy     #t_clr+4        ; alone: ESC [ H
         jsr     scr_out
         jmp     scr_hm
 @arg:   cmp     #'('
@@ -359,9 +359,11 @@ vp_stmt:
 ; ----------------------------------------------------------------------------
 ; SCREEN mode, console, apage, vpage. Without a mode, or with the mode
 ; on already, the console or the pages of the mode there is change,
-; without clearing. A console left out is 0 with a new mode, else kept;
+; without clearing, and the palette stays. A new mode starts with its own colours and with the
+; text cleared, as GW-BASIC's; the text's colors stay. A console left out is 0 with a new mode, else kept;
 ; an apage left out is 0 with a new mode, else kept; a vpage left out is
-; the apage when one is given, else 0 with a new mode, else kept. SCREEN alone goes back to the console. Everything is
+; the apage when one is given, else 0 with a new mode, else kept. SCREEN
+; alone, or SCREEN 0, goes back to the console, cleared, in its normal colours. Everything is
 ; checked before anything changes, but for the mode's code, which can't
 ; be read till its frames are taken.
 ;
@@ -374,7 +376,12 @@ vp_stmt:
 ; selected (g_off), and the error is the file system's (os_error's).
 ; ----------------------------------------------------------------------------
 SCREEN:
-        jeq     g_off           ; alone: the console
+        bne     sc_args
+sc_text:                        ; alone, or mode 0 (GW-BASIC's): the
+        jmp     g_scr           ; console, the text in its normal colours
+                                ; (screen.s), and the whole text area;
+                                ; cleared when a mode was on
+sc_args:
         ldy     #0
         phy
         jsr     scr_arg         ; (screen.s) X, or C=1 left out
@@ -399,10 +406,11 @@ SCREEN:
 :       jsr     CHRGOT          ; a fifth: Syntax error, with nothing
         jne     SYNERR          ; changed
         lda     g_mode          ; the mode on already: kept, as one
-        beq     :+              ; left out
-        cmp     sc_v
-        beq     @keep
-:       lda     sc_v            ; the mode: 1 to 12, or $FF none
+        beq     :+              ; left out, its palette too (GW-BASIC's
+        cmp     sc_v            ; SCREEN puts the palette back as it
+        beq     @keep           ; starts: PALETTE alone does that here)
+:       lda     sc_v            ; the mode: 0 the console, whatever comes
+        beq     sc_text         ; after it; 1 to 12; or $FF none
         dec     a
         cmp     #12
         bcc     sc_new
@@ -466,8 +474,7 @@ sc_fill:
         lda     #SYS_MODE_ASSET
         jsr     SYS_LOAD        ; (C=1: it did not open)
         bcs     @err
-        jsr     GS_INIT
-        sec                     ; (a new mode)
+        jmp     GS_INIT         ; and it is shown (gset.s)
 @show:  jmp     GS_SHOW
 @err:   jsr     errno_os        ; (file.s) X: the error
         phx

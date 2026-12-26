@@ -57,7 +57,7 @@ wr_call:
 ; ------------------------------------------------------------
 o6_isterm:
         lda out_fd
-        cmp tty_fd
+        tty_fd cmp
         rts
 
 ; ------------------------------------------------------------
@@ -78,26 +78,6 @@ o6_readx:
         rts
 
 ; ------------------------------------------------------------
-; GETIN
-;   Non-blocking read of one byte from tty:. Returns A=char
-;   or A=0/Z=1 if no byte ready. Preserves X, Y. Used by the LIST
-;   pager.
-; ------------------------------------------------------------
-GETIN:
-        phx
-        phy
-        lda tty_fd
-        jsr o6_read1              ; Z=1: one byte read
-        bne :+
-        lda RIA_XSTACK            ; pop the byte
-        .byte $2C                 ; BIT abs: skips the LDA
-:       lda #$00
-        ply                       ; PLY/PLX preserve A
-        plx
-        cmp #$00                  ; re-establish Z flag from A
-        rts
-
-; ------------------------------------------------------------
 ; INKEY_FN — INKEY$ (UNARY: no argument): the key waiting on tty:, or
 ;   "" when none; it never waits. A key that sends an escape sequence
 ;   (the arrow keys, F1, ...) comes whole: after ESC, the bytes waiting
@@ -108,16 +88,22 @@ GETIN:
 ;   program is busy: the second is kept in ink_esc (header.s), and the next INKEY$
 ;   starts with it. At most 24 bytes (FOUTBUF); the rest come next time.
 ;   Printing's place in a sequence is kept.
+; ink_key — the key alone, in FOUTBUF with a 0 after it; Y = its length,
+;   0 for none. A and X changed. The LIST pager's too (pager.s).
 ; ------------------------------------------------------------
 INKEY_FN:
+        jsr ink_key
+        jmp LD353                 ; a new string, as DATE$'s (clock.s)
+ink_key:
         lda col_esc
         pha
         stz col_esc
         ldy #0
-        lda ink_esc
+        lda #0                    ; self-modified: ink_esc (header.s)
+ink_esc = * - 1
         stz ink_esc               ; (flags kept)
         bne @got                  ; the ESC kept: col_esc is 0
-@next:  lda tty_fd
+@next:  tty_fd lda
         jsr o6_read1              ; Z=1: one byte (Y kept)
         bne @end
         lda RIA_XSTACK
@@ -141,11 +127,11 @@ INKEY_FN:
         bcs @end
         lda col_esc
         bne @next                 ; in a sequence: read on
-@end:   lda #0                    ; its 0 after it; then a new string, as
-        sta FOUTBUF,y             ; DATE$'s (clock.s)
+@end:   lda #0                    ; its 0 after it
+        sta FOUTBUF,y
         pla
         sta col_esc
-        jmp LD353
+        rts
 
 ; ------------------------------------------------------------
 ; ISCNTC — break detection via OS sidechannel.
@@ -164,7 +150,13 @@ INKEY_FN:
 ;        keys typed while a program ran, the Ctrl-C's own $03 with
 ;        them (a CONT'd GET never sees it), as every way back to the
 ;        prompt from a program does.
+; nst_cc — NEWSTT's check while no event is on (ev_jsr, flow1.s): the
+;   same, and NEWSTT calls it no more till the tick sees a Ctrl-C (or
+;   ev_patch, events.s, patches again). The opcode goes before the
+;   look, so a Ctrl-C between them is not lost. A changed.
 ; ------------------------------------------------------------
+nst_cc: lda     #$2C              ; BIT abs: no call
+        sta     ev_jsr
 ISCNTC:
         jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.s)
         bvs break_to_stop
@@ -183,7 +175,7 @@ wr_wait:
         jsr tm_wait               ; ON TIMER keeps counting (events.s)
         jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.s)
         bvs :+
-        rts
+wr_rts: rts
 :       jsr break_io
         jmp CONTROL_C_TYPED
 
@@ -254,7 +246,8 @@ rd_xs:  ldx #RIA_OP_READ_XSTACK
 ;   (term.rst, "poke the text before the first read()").
 ;
 ;   While the user types, it polls the Ctrl-C latch and
-;   RIA_OP_RLN_LASTKEY, to catch a TAB and run line-number completion.
+;   RIA_OP_RLN_LASTKEY, to catch a TAB, which brings back a program line,
+;   and Up and Down, which bring back a command (tabcomp.s).
 ;   LASTKEY pushes a "consumed" flag on top of the key bytes — true when
 ;   the line editor already acted on the key (typing, arrows,
 ;   backspace, etc.); we drop those so only keys the editor passed
@@ -262,30 +255,34 @@ rd_xs:  ldx #RIA_OP_READ_XSTACK
 ;   read: the user's Enter waits until the next read() (term.rst), so a
 ;   TAB typed with its Enter is completed before the read ends the line.
 ; ------------------------------------------------------------
+offer_len = con_read + 9          ; (its operand, below)
 con_read:
-        jsr tm_tick               ; ON TIMER keeps counting (events.s)
+        jsr tm_wait               ; (events.s) ON TIMER keeps counting
         ; SIGINT before anything else — once Ctrl-C has latched, no line
         ; goes to the caller.
         jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.s)
         bvs @sigint
 
-        lda offer_len             ; an offer starts the line (typed.s)
-        beq :+
+        lda #$00                  ; self-modified: offer_len, the text
+        .assert * - 1 = offer_len, error, "offer_len: not this operand"
+        beq :+                    ; at INBUF to offer: it starts the line
+                                  ; (typed.s)
         jsr offer_poke
 :
         lda #RIA_OP_RLN_LASTKEY
         jsr o6_call
-        cmp #1                    ; exactly one key byte? (TAB is 1-byte)
-        bne @drain                ; 0 or 2+ key bytes — just drain
-        lda RIA_XSTACK            ; pop consumed flag (pushed last → on top)
+        tax                       ; the key's bytes
+        beq @read                 ; no key
+        ldy RIA_XSTACK            ; pop consumed flag (pushed last → on top)
         bne @drain                ; line editor already acted on it — ignore
-        lda RIA_XSTACK            ; pop the key byte
-        cmp #$09                  ; TAB?
-        bne @read                 ; xstack already empty here
-        jsr ria_tab_completion    ; (C=1 from the CMP)
+:       ldy RIA_XSTACK            ; Y = its last byte: TAB, or an arrow's
+        dex
+        bne :-
+        jsr ria_tab_completion
 @drain:
         ria_zxstack               ; idempotent: stz RIA_OP
-@read:  lda con_fd
+@read:  lda #0                    ; self-modified: con_fd, the fd of the
+@con_fd = * - 1                   ; RP6502 con: device (init.s)
         jsr in_read
         beq con_read
 
@@ -331,8 +328,11 @@ con_read:
         bra @sdrain
 @sdone:                           ; the editor ended its line with CR LF,
         ria_zxstack               ; but not for INPUT; and LINE INPUT;
-        lda in_semi_nl            ; (in_semi_nl): there BASIC's own new
-        bne :+                    ; line comes before Break
+con_fd = @con_fd                  ; (its name, for the rest)
+        lda #0                    ; (in_semi_nl): there BASIC's own new
+in_semi_nl = * - 1                ; line comes before Break. Self-
+        bne :+                    ; modified: in_semi_nl, 1 while INPUT;
+                                  ; or LINE INPUT; reads its reply
         stz POSX
         jsr row_dn
 :       sec

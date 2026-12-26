@@ -1,0 +1,209 @@
+# Up and Down at the prompt bring back the commands typed there, not the
+# program lines, and stop at both ends. A line changed and left keeps the
+# change; INPUT's line has none of it.
+wait "Ok\r\n"
+key up
+run 4
+key down
+run 4
+type "PRINT 11\r"
+wait " 11 \r\nOk\r\n"
+type "10 PRINT 99\r"
+type "PRINT 22\r"
+wait " 22 \r\nOk\r\n"
+# past the oldest: still 11
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+type "1\r"
+wait " 111 \r\nOk\r\n"
+# a line half typed comes back
+type "PRINT 3"
+run 4
+key up
+run 4
+key down
+run 4
+key down
+run 4
+key down
+run 4
+type "3\r"
+wait " 33 \r\nOk\r\n"
+# the change to an older line stays
+key up
+run 4
+key up
+run 4
+key up
+run 4
+type "7"
+run 4
+key down
+run 4
+key up
+run 4
+type "\r"
+wait " 227 \r\nOk\r\n"
+# INPUT
+type "20 INPUT A$:PRINT \"[\";A$;\"]\"\r"
+type "RUN 20\r"
+wait "? "
+key up
+run 4
+type "X\r"
+wait "[X]\r\nOk\r\n"
+# 40 more: 31 can be reached
+type "PRINT 100\r"
+wait " 100 \r\nOk\r\n"
+type "PRINT 101\r"
+wait " 101 \r\nOk\r\n"
+type "PRINT 102\r"
+wait " 102 \r\nOk\r\n"
+type "PRINT 103\r"
+wait " 103 \r\nOk\r\n"
+type "PRINT 104\r"
+wait " 104 \r\nOk\r\n"
+type "PRINT 105\r"
+wait " 105 \r\nOk\r\n"
+type "PRINT 106\r"
+wait " 106 \r\nOk\r\n"
+type "PRINT 107\r"
+wait " 107 \r\nOk\r\n"
+type "PRINT 108\r"
+wait " 108 \r\nOk\r\n"
+type "PRINT 109\r"
+wait " 109 \r\nOk\r\n"
+type "PRINT 110\r"
+wait " 110 \r\nOk\r\n"
+type "PRINT 111\r"
+wait " 111 \r\nOk\r\n"
+type "PRINT 112\r"
+wait " 112 \r\nOk\r\n"
+type "PRINT 113\r"
+wait " 113 \r\nOk\r\n"
+type "PRINT 114\r"
+wait " 114 \r\nOk\r\n"
+type "PRINT 115\r"
+wait " 115 \r\nOk\r\n"
+type "PRINT 116\r"
+wait " 116 \r\nOk\r\n"
+type "PRINT 117\r"
+wait " 117 \r\nOk\r\n"
+type "PRINT 118\r"
+wait " 118 \r\nOk\r\n"
+type "PRINT 119\r"
+wait " 119 \r\nOk\r\n"
+type "PRINT 120\r"
+wait " 120 \r\nOk\r\n"
+type "PRINT 121\r"
+wait " 121 \r\nOk\r\n"
+type "PRINT 122\r"
+wait " 122 \r\nOk\r\n"
+type "PRINT 123\r"
+wait " 123 \r\nOk\r\n"
+type "PRINT 124\r"
+wait " 124 \r\nOk\r\n"
+type "PRINT 125\r"
+wait " 125 \r\nOk\r\n"
+type "PRINT 126\r"
+wait " 126 \r\nOk\r\n"
+type "PRINT 127\r"
+wait " 127 \r\nOk\r\n"
+type "PRINT 128\r"
+wait " 128 \r\nOk\r\n"
+type "PRINT 129\r"
+wait " 129 \r\nOk\r\n"
+type "PRINT 130\r"
+wait " 130 \r\nOk\r\n"
+type "PRINT 131\r"
+wait " 131 \r\nOk\r\n"
+type "PRINT 132\r"
+wait " 132 \r\nOk\r\n"
+type "PRINT 133\r"
+wait " 133 \r\nOk\r\n"
+type "PRINT 134\r"
+wait " 134 \r\nOk\r\n"
+type "PRINT 135\r"
+wait " 135 \r\nOk\r\n"
+type "PRINT 136\r"
+wait " 136 \r\nOk\r\n"
+type "PRINT 137\r"
+wait " 137 \r\nOk\r\n"
+type "PRINT 138\r"
+wait " 138 \r\nOk\r\n"
+type "PRINT 139\r"
+wait " 139 \r\nOk\r\n"
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+key up
+run 4
+type "\r"
+wait " 110 \r\nOk\r\n"

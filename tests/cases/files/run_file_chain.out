@@ -1,7 +1,7 @@
 OK
-OK
+[0;37;40m]104OK
 IN A, X= 7 
-IN B, X= 0 
+[0;37;40m]104IN B, X= 0 
 FLAG: FROM A
 OK
 ?BAD FILE NUMBER ERROR

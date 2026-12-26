@@ -10,8 +10,8 @@
 ; message's offset from msgs (lda #name-msgs, jsr msg_out). They are in
 ; XRAM, from the page start XR_TAB (defines.s; the asset
 ; dialect-<label>y, which INIT reads), and msg_out reads them through
-; portal 1, so they must lie within the 256 bytes of that page (asserted
-; below). Nothing else reads them: STROUT can't.
+; portal 1, so they must all start within that page (asserted below; the
+; last can end past it). Nothing else reads them: STROUT can't.
 msgs:
 .if DIALECT = 4
 QT_ERROR:
@@ -88,15 +88,11 @@ QT_OVERFLOW:
     .byte   "OVERFLOW", 0
 .endif
 
-; The dialect line SAVE writes, and a switch that fails (dialect.s)
+; A switch that fails (dialect.s)
 .if DIALECT = 4
-dialect_rem:
-    .byte   "REM PICOCOMPUTER 6502 BASIC DIALECT ", 0
 dialect_unable:
     .byte   "UNABLE TO LOAD DIALECT ", 0
 .else
-dialect_rem:
-    .byte   "REM Picocomputer 6502 BASIC dialect ", 0
 dialect_unable:
     .byte   "Unable to load dialect ", 0
 .endif
@@ -104,15 +100,27 @@ dialect_unable:
 ; dialect_is_running matches a label against the same, in its code).
 dialect_self:
     .byte   '0' + DIALECT, 0
-; The screen statements' escape sequences, after ESC [ (screen.s)
+; The screen statements' escape sequences, after ESC [ (screen.s scr_out),
+; but for those said to have their ESC (msg_out)
 t_clr = * - msgs
     .byte   "2J", $1B, "[H", 0
-t_rst = * - msgs
-    .byte   "0m", 0
-t_cur = * - msgs
-    .byte   "?25", 0                ; then l or h (screen.s scr_hl)
-t_85 = * - msgs
-    .byte   "8;5;", 0
+t_rst = * - msgs                    ; the text's colors as they start: SGR 0,
+    .byte   "0;37;40m", 0           ; then color 7 on color 0 (SGR 37, 40)
+t_104 = * - msgs                    ; the text's palette as it starts: OSC
+                                    ; 104, with its ESC
+    .byte   $1B, "]104", $07, 0
+t_osc4 = * - msgs                   ; PALETTE(: OSC 4, with its ESC
+    .byte   $1B, "]4;", 0
+t_rgba = * - msgs
+    .byte   "rgba:", 0
+t_hide = * - msgs                   ; DECTCEM: the cursor hidden, and shown
+    .byte   "?25l", 0
+t_show = * - msgs
+    .byte   "?25h", 0
+t_fg = * - msgs                     ; COLOR('s, then the color and m
+    .byte   "38;5;", 0
+t_bg = * - msgs
+    .byte   "48;5;", 0
 t_clrw = * - msgs                   ; CLS in a text window: DECERA, CUP
     .byte   "$z", $1B, "[H", 0
 t_vpa = * - msgs                    ; VIEW PRINT: DECOM, DECLRMM set
@@ -121,6 +129,13 @@ t_vpa = * - msgs                    ; VIEW PRINT: DECOM, DECLRMM set
 ; DECRC (gfx.s vp_rst); without ESC [ first.
 t_vpr = * - msgs
     .byte   $1B, "7", $1B, "[?69l", $1B, "[r", $1B, "8", 0
+; The dialect line SAVE writes (dialect.s): the last message
+dialect_rem:
+.if DIALECT = 4
+    .byte   "REM PICOCOMPUTER BASIC DIALECT ", 0
+.else
+    .byte   "REM Picocomputer BASIC dialect ", 0
+.endif
 msgs_end:
-    .assert msgs_end - msgs <= 256, error, "msg_out: the messages must lie within 256 bytes of msgs"
+    .assert dialect_rem - msgs < 256, error, "msg_out: the messages must start within 256 bytes of msgs"
 .popseg

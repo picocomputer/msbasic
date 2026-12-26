@@ -66,8 +66,10 @@ o6_to_list:
 ; pass.
 ; ----------------------------------------------------------------------------
 INPUTERR:
-        lda     Z8C
-        ldy     Z8C+1
+        lda     #$00            ; self-modified: Z8C and Z8CH
+Z8C = * - 1
+        ldy     #$00
+Z8CH = * - 1
         sta     CURLIN
         sty     CURLIN+1
 SYNERR4:
@@ -91,7 +93,7 @@ INPUT:
         jsr     OUTSP
 :       jsr     inlin_nl            ; (file.s; Ctrl-C is a Break)
         lda     #','
-        sta     INBUF1              ; (INLIN's in_len till now)
+        sta     INBUF1
         jsr     inp_check
         ldx     #<INBUF1                ; the reply: INBUF-1's 64 KB place
         ldy     #PG_INBUF
@@ -115,6 +117,7 @@ inp_check:
         sta     @start                  ; its 64 KB place
         lda     TXTPG
         sta     @starth
+        scr_hold SC_INPTR, INPTR, 2
         lda     #<INBUF1                ; the reply, after its ",": INBUF-1,
         sta     INPTR                   ; a 64 KB place in page 0
         lda     #PG_INBUF
@@ -180,7 +183,8 @@ inp_check:
         inx                             ; &H or &O unwind to RESPERR (A
         inx                             ; and C are kept for FIN). SP is
         stx     input_fin_sp            ; never 0: the GOSUB and FOR
-        ldx     inp_kind                ; checks keep stack headroom
+        ldx     #$00                    ; checks keep stack headroom
+@kind = * - 1                           ; (self-modified: inp_kind)
         jsr     FIN
         jsr     CHRGOT                 ; a bad number (12%, 40000X) asks
         beq     :+                      ; again before the range check,
@@ -219,6 +223,7 @@ inp_check:
 @redo:  stz     input_fin_sp
         pla                             ; RESPERR returns to NEWSTT
         pla
+inp_kind = @kind
 ; RESPERR: ?Redo from start, and the INPUT statement again.
 RESPERR:
         lda     #ERRREENTRY-msgs
@@ -232,8 +237,10 @@ inp_fm: .byte   FM_SNG, FM_DBL, FM_INT, $FF     ; by name_scan's type
 ; "READ" STATEMENT
 ; ----------------------------------------------------------------------------
 READ:
-        ldx     DATPTR
-        ldy     DATPTR+1
+        ldx     #$00                ; self-modified: DATPTR and DATPTRH
+DATPTR = * - 1
+        ldy     #$00
+DATPTRH = * - 1
         lda     #$98                ; READ
         .byte   $2C                 ; BIT abs — skip next 2 bytes
                                     ; (it reads zero page $A9, the lda's
@@ -249,6 +256,7 @@ L2ABE:
 ; ----------------------------------------------------------------------------
 PROCESS_INPUT_LIST:
         sta     INPUTFLG
+        scr_hold SC_INPTR, INPTR, 2
         stx     INPTR
         sty     INPTR+1
 PROCESS_INPUT_ITEM:
@@ -322,7 +330,7 @@ FINDATA:
         jsr     ln_next             ; (flow1.s) the next line, if any
         beq     GERR
         sta     Z8C
-        stx     Z8C+1
+        stx     Z8CH
 @stmt:  jsr     CHRGET              ; the statement's first word, past
         cmp     #TOKEN_DATA         ; any spaces (GW-BASIC's DATLOP reads
         bne     FINDATA             ; it with CHRGTR, GWMAIN.ASM 3025):
@@ -333,7 +341,8 @@ FINDATA:
 INPDONE:
         lda     INPTR
         ldy     INPTR+1
-        ldx     INPUTFLG
+        ldx     #$00                ; self-modified: INPUTFLG
+INPUTFLG = * - 1
         bpl     L2B94               ; INPUT
         jmp     SETDA               ; READ
 L2B94:                              ; INPUT: inp_check has seen that

@@ -133,7 +133,7 @@ lsav_panic:
 ; lsav_close reads N.
 ; ============================================================
 lsav_abort:
-        lda     tty_fd
+        tty_fd  lda
         sta     out_fd
         lda     lsav_fd
         beq     @done
@@ -245,6 +245,7 @@ ov_bsave:
         .byte   $24                     ; BIT zp: skips the CLC
 ov_bload:
         clc
+        scr_hold SC_BLOAD, st_u, 5
         ror     bl_op
         jsr     fs_eval                 ; the name, kept as a temporary
                                         ; (fs_desc) until the OS has it

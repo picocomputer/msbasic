@@ -6,7 +6,7 @@ Ok
 HANDLER 11 
 Illegal function call in 100
 Ok
-Ok
+[0;37;40m]104Ok
 GIVE UP
 Division by zero in 20
 Ok
@@ -14,32 +14,32 @@ Ok
 Ok
 Division by zero in 20
 Ok
-Ok
+[0;37;40m]104Ok
 OFF
 Division by zero in 30
 NOT REACHED
 Ok
-Ok
+[0;37;40m]104Ok
 Undefined line number in 10
 Ok
-Ok
+[0;37;40m]104Ok
 GO TO WORKS
 Ok
-Ok
+[0;37;40m]104Ok
 NEW TRAP
 SECOND HANDLER
 Ok
-Ok
+[0;37;40m]104Ok
 RESUME without error in 10
 Ok
 RESUME without error
 Ok
-Ok
+[0;37;40m]104Ok
 Undefined line number in 100
 Ok
 Syntax error in 100
 Ok
-Ok
+[0;37;40m]104Ok
 Syntax error in 10
 Ok
 Syntax error in 10
