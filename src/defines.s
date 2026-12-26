@@ -17,6 +17,15 @@ CACHE_FRAMES = 0
 .ifndef PAGER_TEST
 PAGER_TEST = 0
 .endif
+; SCRATCH_CHECK 1 adds the scratch run's check (ram.s; src/scheck.s):
+; who holds each of its bytes, a stop when two meet, and junk wherever
+; the bytes are dead. SCRATCH_JUNK seeds the junk. A test build only.
+.ifndef SCRATCH_CHECK
+SCRATCH_CHECK = 0
+.endif
+.ifndef SCRATCH_JUNK
+SCRATCH_JUNK = $A5
+.endif
 
 ; --- 6502 STACK ---
 ; The stack start can not be changed

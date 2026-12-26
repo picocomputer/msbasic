@@ -56,6 +56,7 @@ COLD_START:
 :       stz zp_clr-1,x
         dex
         bne :-
+        scr_all                   ; (the scratch run starts dead: ram.s)
         ldx #buf_clr_end-buf_clr  ; and their colder fellows, moved out
 :       stz buf_clr-1,x           ; to BUFFERS
         dex

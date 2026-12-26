@@ -165,6 +165,7 @@ L2665:
 ; PERFORM NEXT STATEMENT
 ; ----------------------------------------------------------------------------
 NEWSTT:
+        scr_all                 ; (the scratch run is dead: ram.s)
         lda     TXTPTR          ; where this statement starts and the
         sta     SAVTXT          ; stack it starts with (GW-BASIC's
         lda     TXTPG           ; SAVTXT, SAVSTK): for a trapped error,
@@ -381,6 +382,7 @@ brk_drop:
         phy
         jsr     fn_err          ; a Break in a DEF FN's formula: the calls
         jsr     stk_clean       ; end, as at an ERROR
+        scr_all
         ply
         plx                     ; (A)
         plp

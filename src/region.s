@@ -236,6 +236,7 @@ rg_dst = * - 1
 @go:    lda     VARPG           ; record buffers to move?
         cmp     RBTAB
         beq     @move
+        scr_take SC_RL, rl_lo, 5
         sta     rl_hi           ; the strings FIELD put in them: by the
         lda     RBTAB           ; same pages (file.s rb_desc)
         sta     rl_lo
@@ -244,7 +245,8 @@ rg_dst = * - 1
         stz     rl_e
         jsr     rb_walk
         jsr     rb_each         ; each open random file's buffer page
-@move:  lda     RBTAB
+@move:  scr_drop SC_RL, rl_lo, 5
+        lda     RBTAB
         sta     rg_from
         lda     #$C0            ; all three regions
         sta     rg_what

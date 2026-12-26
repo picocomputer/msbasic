@@ -1,0 +1,6 @@
+# Cases the scratch check's build (cmake --preset cc65/ScratchCheck) does
+# not run: what they print depends on how fast BASIC runs, and that build
+# is slower. Each fails the same way with the junk off
+# (-DBASIC_SCRATCH_JUNK=0), so not by the scratch run.
+misc/on_timer_stall  the event's rhythm, to 3 ms
+misc/timer_units     four clocks read within 10 ms

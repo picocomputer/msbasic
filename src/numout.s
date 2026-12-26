@@ -22,6 +22,7 @@ NO_WANT = 19                    ; the digits made, a double's 18, and the half
 FOUT:
         ldy     #$01
 FOUT1:
+        scr_wrap SC_NUM, ts_n, 9, dfo_y, 1 | SCR_KEEP
         stz     no_form
         lda     #' '
         bit     FACSIGN
@@ -62,6 +63,7 @@ nl_d            = fp_t2         ; its digits, as no_digits made them
 ; num_nx: bit 7: the next thing would read on; bit 6: it is a number
 ; (lst_on, program.s). An operand in num_list.
 num_list:
+        scr_wrap SC_NLIST, fin_l, 9, no_form, 1 | SCR_KEEP, dfo_y, 1
         stz     no_form
         stz     dfo_y
         jsr     no_easy         ; 0, or a whole number under 65536
@@ -221,6 +223,7 @@ num_round:
 ; digits. One digit more or fewer, and the guess was one off: again.
 ; ----------------------------------------------------------------------------
 no_digits:
+        scr_wrap SC_AR, fp_stk, 6
         jsr     no_prec
         lda     FACM            ; V = 256*(e-1) + the mantissa less its top
         asl     a               ; bit: 256*LOG2, near enough, + 128*256

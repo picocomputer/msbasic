@@ -119,6 +119,7 @@ REC_BYTES       = 4                     ; a record number's bytes
 ; and no function touches it.
 OPEN:
         jsr     fs_eval
+        scr_hold SC_OPEN, f_new_mode, 3
         lda     #128                    ; the default record length
         sta     f_new_len
         stz     f_new_len+1
@@ -309,6 +310,7 @@ o5x_as:
 ; mw_tok is st_u+3 (ram.s), clear of st_u to st_u+2: OPEN's
 ; f_new_mode and f_new_len live there across its calls.
 match_word:
+        scr_wrap SC_MW, mw_tok, 1
         jsr     CHRGOT
         lda     TXTPTR          ; its 64 KB place, for @fail
         pha
@@ -623,6 +625,7 @@ INPUT_FILE:
         lda     #0                      ; self-modified: f_in
 @f_in = * - 1
         sta     f_cur
+        scr_hold SC_INF, f_cnt, 1
         jsr     in_item
         jsr     in_assign
         jsr     CHRGOT
@@ -655,6 +658,7 @@ LINE:
         jsr     line_var
         lda     f_in
         sta     f_cur
+        scr_hold SC_INF, f_cnt, 1
         jsr     in_line
         jmp     in_assign
 
@@ -682,6 +686,7 @@ inbuf_str:
 ; printed. Returns A = X = 0 (Z=1) after a prompt and ",", else $FF:
 ; INPUT prints "? " then.
 in_prompt:
+        scr_hold SC_INP, lin_semi, 1
         stz     lin_semi
         cmp     #';'
         bne     :+
@@ -713,6 +718,7 @@ in_prompt:
 ; printed it.
 inlin_nl:
         lda     lin_semi                ; 0 or $FF; only bit 0 is used
+        scr_drop SC_INP, lin_semi, 1
         jsr     @sup
         jsr     INLIN
         pha
@@ -1102,6 +1108,7 @@ fn_false:
 ;   A device: 1 when a byte is waiting, else 0. (GW-BASIC's COM: gives
 ; the characters waiting, 255 at most: COMLOC, GIOCOM.ASM 596-608.)
 LOC_FN:
+        scr_wrap SC_LOC, f_pos, 9
         jsr     fn_file
         lda     f_mode,x
         bmi     @dev
@@ -1137,6 +1144,7 @@ LOC_FN:
 ; that holds it (whole_int); 0 for a device. (GW-BASIC gives a double:
 ; DSKLOF, GIODSK.ASM 116-127, sets VALTYP 8.)
 LOF_FN:
+        scr_wrap SC_LOC, f_pos, 9
         jsr     fn_file
         lda     f_mode,x
         bmi     fn_false        ; a device: 0
@@ -1189,6 +1197,7 @@ rec_rd:
 ; o5_set: SEEK_SET to f_pos.
 ; ------------------------------------------------------------
 f_tell:
+        scr_wrap SC_FTELL, f_pos, 4
         lda     #0
         tax
 f_seek0:
@@ -1356,6 +1365,7 @@ rb_take:
 ; file (CLEARC) while LOWTR holds where the line goes.
 ; ------------------------------------------------------------
 rb_free:
+        scr_wrap SC_RL, rl_lo, 5
         phx
         lda     LOWTR
         pha
@@ -1431,6 +1441,7 @@ rb_desc:
 ; than the record length: "FIELD overflow".
 ; ============================================================
 FIELD:
+        scr_hold SC_FIELD, lset_len, 1
         jsr     rnd_file
         stz     fld_used
 @next:  jsr     CHRGOT
@@ -1499,6 +1510,7 @@ rnd_cur:
 LSET:   sec
         .byte   $24                     ; BIT zp: skips the CLC
 RSET:   clc
+        scr_hold SC_LSET, lset_len, 1
         ror     lset_flag
         jsr     line_var                ; FORPNT = the variable
         jsr     str_own                 ; (string.s) A,Y: its descriptor
@@ -1580,10 +1592,12 @@ PUT:    sec
         beq     @next
         jsr     CHKCOM
         jsr     FRMNUM
+        scr_hold SC_GETPUT, f_pos, 13
         jsr     rnd_cur                 ; (the record may call EOF, LOC or
         jsr     rec_get                 ; LOF of another file)
         bra     @have
-@next:  ldx     f_cur                   ; the last one, plus 1
+@next:  scr_hold SC_GETPUT, f_pos, 13
+        ldx     f_cur                   ; the last one, plus 1
         ldy     #rnd_rec-f_pos
         jsr     rec_rd
         ldx     #<-4
@@ -2290,7 +2304,8 @@ fs_entry:
         inx
         cpx     #3
         bne     :-
-:       lda     #6                      ; "######"
+:       scr_drop SC_FSNUM, fs_num, 5
+        lda     #6                      ; "######"
         ldy     #0
         dex
         bmi     @put                    ; up to 999999: bytes

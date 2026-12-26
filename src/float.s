@@ -52,6 +52,7 @@ ovf_error:
 ; (GW-BASIC's DOINF: "machine infinity").
 ; ----------------------------------------------------------------------------
 fp_saturate:
+        scr_wrap SC_AR, fp_stk, 1 | SCR_KEEP, fp_mb, 5
         ldx     fp_len
         lda     #$FF
 :       sta     FACM-1,x
@@ -127,12 +128,14 @@ fp_words:
         sta     fp_keep,x
         dex
         bpl     :-
+        scr_hide ts_c, dfo_y-ts_c+1
         jsr     INPRT
         ldx     #dfo_y-ts_c
 :       lda     fp_keep,x
         sta     ts_c,x
         dex
         bpl     :-
+        scr_show ts_c, dfo_y-ts_c+1
 @nl:    jsr     CRDO
         pla
         sta     out_fd
@@ -449,6 +452,7 @@ L3B10:
 ; else a single (VALTYP 0), and always a single in FM_INT and FM_SNG.
 ; ----------------------------------------------------------------------------
 FIN:
+        scr_wrap SC_FIN, fin_type, 1 | SCR_KEEP, fin_dbl, 8
         stx     fin_mode
 .if DIALECT = 5
         ; As GW-BASIC's FIN: a number too big prints "Overflow" once
@@ -725,6 +729,7 @@ INDX = * - 1
 ; they are not is worked out as a double. Only a double with a power of ten
 ; past 27 takes two, and can then be the next number to the nearest.
 ten_num:
+        scr_wrap SC_AR, fp_stk, 6
         pha
         lda     #$80+8*BYTES_VAL
         sta     FAC
@@ -788,6 +793,7 @@ ten_fit:                        ; C=0 when A is from -13 to 13; A kept
         pla
         rts
 ten_scale:
+        scr_wrap SC_AR, fp_stk, 6
         sta     ts_c            ; what is left
 @step:  lda     ts_c
         beq     @rts
@@ -1016,6 +1022,7 @@ LINPRT:
         .byte   $2C             ; BIT $00A0: skips the ldy #0
 LINPRTNS:
         ldy     #$00
+        scr_wrap SC_LPRT, ts_c, 3, dfo_y, 1
         sta     ts_h
         stx     ts_t
         lda     #' '

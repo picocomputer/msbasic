@@ -72,6 +72,7 @@ o4_fndx:
 ; (1-5). X and Y changed.
 ; ------------------------------------------------------------
 num_txt:
+        scr_wrap SC_NTXT, ts_c, 3, dfo_y, 1
         sta     ts_t
         stx     ts_h
         stz     dfo_y
@@ -855,6 +856,7 @@ o4_ren_top:
         lda     #>(TXTTAB+1)
         sta     LOWTR+1
 ren_cur0:
+        scr_hold SC_RENUM, st_u, 6
         lda     ren_nn
         sta     ren_cur
         lda     ren_nn+1

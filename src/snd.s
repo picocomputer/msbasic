@@ -2540,6 +2540,7 @@ en_rb:          .byte   $20, $40, $60, $80, $E0, $23, $43, $63, $83, $E3
 ; TIMER's (file.s float_fs).
 ; ----------------------------------------------------------------------------
 SND_PLAYN:
+        scr_wrap SC_PLAYN, fs_num, 5
         lda     sn_mb
         beq     @z
         sei

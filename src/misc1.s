@@ -151,6 +151,7 @@ LET_EQ:                         ; FOR: the variable found already
         lda     VALTYP
         pha
         jsr     FRMTYP
+        scr_evl
         pla
         rol     a
         jsr     CHKVAL

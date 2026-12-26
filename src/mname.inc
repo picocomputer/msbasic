@@ -19,6 +19,7 @@
 ; memory (a merge that gives pages up raises sp_lo; one that gives none
 ; is Out of memory already). Nothing else it reads makes a string.
 mr_name:
+        scr_mrin
         jsr     mr_fetchz
         jsr     ISLETC          ; (var.s)
         bcc     mr_nfc
@@ -73,6 +74,7 @@ mr_name:
         lda     sp_lo           ; (gc.s)
         pha
         jsr     FRMEVL
+        scr_mrout
         pla
         cmp     sp_lo
         bne     mr_om

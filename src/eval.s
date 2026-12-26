@@ -374,6 +374,7 @@ FRMNUM:
 ; FRMNUMT — FRMNUM for a place that takes an integer: VT_INT kept.
 FRMNUMT:
         jsr     FRMTYP
+        scr_evl
 
 ; ----------------------------------------------------------------------------
 ; MAKE SURE (FAC) IS NUMERIC
@@ -443,11 +444,13 @@ chk_left:                       ; the left operand of operator Y; A kept
 ; ----------------------------------------------------------------------------
 FRMEVL:
         jsr     FRMTYP
+        scr_evl
         jsr     FRCFLT
         lda     FAC
         rts
 
 FRMTYP:
+        scr_evl                 ; (what an expression may write is dead)
         ldx     TXTPTR
         bne     L2C4E
         jsr     txt_prev        ; back onto the page before (text.s)
@@ -741,6 +744,7 @@ el_tok:
 PARCHK:
         jsr     CHKOPN
 par_in: jsr     FRMTYP
+        scr_evl
 CHKCLS:
         lda     #$29
         .byte   $2C
@@ -1327,7 +1331,8 @@ MOD_OP:
         ; MOD: the divisor's size, doubled until it is the dividend's, is
         ; taken away where it can be, and halved again down to itself:
         ; every step is exact.
-@mod:   lda     ARGSIGN
+@mod:   scr_take SC_MOD, fp_ex, 1
+        lda     ARGSIGN
         pha
         stz     ARGSIGN
         stz     FACSIGN
@@ -1351,7 +1356,8 @@ MOD_OP:
         dec     fp_t1+1
         cmp     fp_ex
         bne     @sub
-@end:   pla
+@end:   scr_drop SC_MOD, fp_ex, 1
+        pla
         ldx     FAC             ; (a 0 has no sign)
         beq     :+
         sta     FACSIGN

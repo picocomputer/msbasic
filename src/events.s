@@ -269,7 +269,8 @@ ON_TIMER:
         cmp     #$80
         bcs     :+              ; a half or more
 @fc:    jmp     IQERR
-:       lda     FAC+1           ; the mantissa, in fs_num's top 3 bytes
+:       scr_take SC_ONTM, fs_num, 5
+        lda     FAC+1           ; the mantissa, in fs_num's top 3 bytes
         sta     fs_num+4        ; of 5 (FILES's, idle in a statement)
         lda     FAC+2
         sta     fs_num+3
@@ -290,6 +291,7 @@ ON_TIMER:
         sta     tm_n,x
         dex
         bpl     :-
+        scr_drop SC_ONTM, fs_num, 5
         stx     tm_set          ; ($FF: an ON TIMER given)
                                 ; on into tm_start: the count starts
 ; tm_start — the count starts again: n ms from now (none before any ON

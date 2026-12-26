@@ -29,6 +29,169 @@ tf_n .set 0
 tty_set:
 .popseg
 
+; ----------------------------------------------------------------------------
+; The scratch run's windows (ram.s, THE SCRATCH RUN). Each marks where
+; a variable in the run is live. They assemble to nothing unless the
+; test build asks for the check (SCRATCH_CHECK, src/scheck.s), so the
+; release image has no byte of them. Every one keeps A, X, Y and the
+; flags. id is who (SC_, below); first, count name a row of the run's
+; bytes; a window may have up to three rows.
+;   scr_take id, first, count   a window starts: stop if another id
+;                               holds a byte of it. The same id may
+;                               take again inside (a count is kept).
+;   scr_drop id, first, count   it ends: the bytes are nobody's, and
+;                               junk; a count with SCR_KEEP ored in
+;                               leaves that row's values (a result the
+;                               caller reads).
+;   scr_hold id, first, count   as scr_take, for a statement's own: no
+;                               count, held till scr_drop or NEWSTT.
+;   scr_wrap id, first, count   at a routine's start: take, the routine
+;                               as a subroutine, drop, RTS.
+;   scr_sweep id, first, count  the bytes are dead here: stop if any is
+;                               held, and junk in them.
+;   scr_all                     every window ends, junk in the whole run
+;                               (NEWSTT, the prompt, an error, a start).
+;   scr_evl                     at FRMEVL's start and end (scheck.s).
+;   scr_mrin, scr_mrout         round mr_name's FRMEVL (mname.inc).
+;   scr_kill first, count       whoever holds these lets go: an unwind.
+;   scr_hide, scr_show first, count   the holders of these put by and
+;                               back, round a save and restore of the
+;                               bytes themselves (float.s fp_words).
+; ----------------------------------------------------------------------------
+.if SCRATCH_CHECK
+SCR_KEEP        = $80
+; Who: the run's owners (ram.s).
+SC_EV           = 1             ; a full FRMEVL's sweep
+SC_MR           = 2             ; mr_name's FRMEVL's
+SC_FN           = 3             ; FN's FNCNAM
+SC_TOK          = 4             ; the tokenizer's TOKBASE, TOKBASE_TOKEN
+SC_LIST         = 5             ; list_line's lst_ta, LSTATE
+SC_LOC          = 6             ; LOC, LOF
+SC_FTELL        = 7             ; OPEN's f_tell
+SC_GETPUT       = 8             ; GET and PUT, the file form
+SC_FILES        = 9             ; FILES, KILL, NAME: st_u's and fs_pat
+SC_FSNUM        = 10            ; FILES, KILL: an entry's size
+SC_TIMER        = 11            ; TIMER
+SC_PLAYN        = 12            ; PLAY(n)
+SC_ONTM         = 13            ; ON TIMER
+SC_RL           = 14            ; rb_free, rg_stp: rl_*
+SC_RENUM        = 15
+SC_USING        = 16            ; PRINT USING
+SC_OPEN         = 17
+SC_MW           = 18            ; match_word
+SC_BLOAD        = 19            ; BLOAD, BSAVE
+SC_FIELD        = 20
+SC_LSET         = 21            ; LSET, RSET
+SC_INF          = 22            ; INPUT #, LINE INPUT #
+SC_INP          = 23            ; INPUT, LINE INPUT, RANDOMIZE
+SC_FIN          = 24
+SC_NUM          = 25            ; FOUT, pu_number
+SC_NLIST        = 26            ; num_list
+SC_LPRT         = 27            ; LINPRT, LINPRTNS
+SC_NTXT         = 28            ; num_txt
+SC_POLY         = 29            ; a series
+SC_TRIG         = 30            ; SIN, COS, TAN
+SC_ATN          = 31
+SC_LOG          = 32
+SC_EXP          = 33
+SC_PWR          = 34            ; ^
+SC_WHOLE        = 35            ; fp_whole
+SC_MOD          = 36
+SC_AR           = 37            ; the arithmetic's own
+SC_IDS          = 64            ; (room for the tenants')
+
+.macro scr_row first, count
+    .ifnblank first
+        .assert (first) >= ::scr_run && (first) + ((count) & $7F) <= ::scr_end && ((count) & $7F) > 0, error, "scr_: a row outside the scratch run"
+        .byte   (first) - ::scr_run, count
+    .endif
+.endmacro
+.macro scr_rows id, a1, n1, a2, n2, a3, n3
+        scr_nr .set 1
+    .ifnblank a2
+        scr_nr .set 2
+    .endif
+    .ifnblank a3
+        scr_nr .set 3
+    .endif
+        .byte   id, scr_nr
+        scr_row a1, n1
+        scr_row a2, n2
+        scr_row a3, n3
+.endmacro
+.macro scr_take id, a1, n1, a2, n2, a3, n3
+        jsr     ::scr_tk
+        scr_rows id, a1, n1, a2, n2, a3, n3
+.endmacro
+.macro scr_hold id, a1, n1, a2, n2, a3, n3
+        jsr     ::scr_hd
+        scr_rows id, a1, n1, a2, n2, a3, n3
+.endmacro
+.macro scr_drop id, a1, n1, a2, n2, a3, n3
+        jsr     ::scr_dr
+        scr_rows id, a1, n1, a2, n2, a3, n3
+.endmacro
+.macro scr_sweep id, a1, n1, a2, n2, a3, n3
+        jsr     ::scr_sw
+        scr_rows id, a1, n1, a2, n2, a3, n3
+.endmacro
+.macro scr_wrap id, a1, n1, a2, n2, a3, n3
+        scr_take id, a1, n1, a2, n2, a3, n3
+        jsr     * + 3 + 5 + 2 * scr_nr + 1      ; (no label: it would end
+        scr_drop id, a1, n1, a2, n2, a3, n3     ; the caller's @ labels'
+        rts                                     ; scope)
+.endmacro
+.macro scr_all
+        jsr     ::scr_al
+.endmacro
+.macro scr_evl
+        jsr     ::scr_ev
+.endmacro
+.macro scr_mrin
+        inc     ::sck_mr
+.endmacro
+.macro scr_mrout
+        dec     ::sck_mr
+.endmacro
+.macro scr_kill first, count
+        jsr     ::scr_kl
+        scr_rows 0, first, count
+.endmacro
+.macro scr_hide first, count
+        jsr     ::scr_hi
+        scr_rows 0, first, count
+.endmacro
+.macro scr_show first, count
+        jsr     ::scr_sh
+        scr_rows 0, first, count
+.endmacro
+.else
+.macro scr_take id, a1, n1, a2, n2, a3, n3
+.endmacro
+.macro scr_hold id, a1, n1, a2, n2, a3, n3
+.endmacro
+.macro scr_drop id, a1, n1, a2, n2, a3, n3
+.endmacro
+.macro scr_sweep id, a1, n1, a2, n2, a3, n3
+.endmacro
+.macro scr_wrap id, a1, n1, a2, n2, a3, n3
+.endmacro
+.macro scr_all
+.endmacro
+.macro scr_evl
+.endmacro
+.macro scr_mrin
+.endmacro
+.macro scr_mrout
+.endmacro
+.macro scr_kill first, count
+.endmacro
+.macro scr_hide first, count
+.endmacro
+.macro scr_show first, count
+.endmacro
+.endif
+
 ; PAGER_ARM — the --More-- pager armed, at LIST's and FILES's start
 ; (pager.s), inline: each is an overlay (overlay.s), and each group holds
 ; its own copy. It checks the gates; when they pass it takes the height

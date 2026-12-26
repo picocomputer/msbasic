@@ -80,6 +80,7 @@ ERRESM:
         jsr     stk_clean               ; the string temporaries the failed
                                         ; statement left go (gc.s), once
                                         ; VAL's byte is back
+        scr_all                         ; (and the scratch run's windows)
         lda     TRAPPTR+1
         beq     ERRFATAL                ; no trap
         lda     ERRLIN
@@ -196,6 +197,7 @@ L2351:
         tsx                             ; an error before a statement
         stx     SAVSTK                  ; runs (a line typed, a command)
                                         ; keeps the stack as it is here
+        scr_all                         ; (the scratch run is dead: ram.s)
         jsr     close_raise             ; a close an edit's CLEARC kept
         jsr     ln_free                 ; no line held (text.s: a Break
                                         ; in LIST leaves its pins)
@@ -251,6 +253,7 @@ L2351:
 crunch_line:
         stz     cr_ovf
         jsr     PARSE_INPUT_LINE
+        scr_drop SC_TOK, TEMP3, 2, TEMP2, 1
         lda     #$00                    ; self-modified: cr_ovf, not 0: the
 cr_ovf = * - 1                          ; line had a number too big
         beq     @rts
@@ -956,6 +959,7 @@ PARSE_INPUT_LINE:
 ; inside it is searched. FORI=1TO9 so holds the name FORI and is a Syntax
 ; error when it runs; TOTAL is a name.
 @search:
+        scr_hold SC_TOK, TEMP3, 2, TEMP2, 1
         stx     TXTPTR
         sty     STRNG2
         lda     #<TOKEN_NAME_TABLE
@@ -1458,6 +1462,8 @@ crunch_unwind:
         ldx     crunch_sp
         txs
         stz     crunch_sp
+        scr_kill fp_u, 23               ; (FIN's and the arithmetic's
+                                        ; windows end)
 .if DIALECT = 5
         stz     ovf_mode
 .endif
@@ -2433,7 +2439,9 @@ list_len:
         ldy     #>list_count
 list_to:
         sty     chrout_vec+1
+        scr_take SC_LIST, TEMP3, 2, TEMP2, 1
         jsr     list_line
+        scr_drop SC_LIST, TEMP3, 2, TEMP2, 1
 chrout_reset:
         lda     #<chrout_fd
         sta     chrout_vec

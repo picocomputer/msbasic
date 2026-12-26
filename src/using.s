@@ -69,6 +69,7 @@ PU_END  = pu_buf+PU_BUF-num_u    ; num_u's bytes PRINT USING reaches
 
 ; TXTPTR at USING.
 prinus:
+        scr_hold SC_USING, st_u, 6
         jsr     CHRGET
         jsr     FRMEVL
         jsr     CHKSTR
@@ -405,6 +406,7 @@ pu_lit:
 ; not fit, a % goes before it ($PUFXE).
 ; ----------------------------------------------------------------------------
 pu_number:
+        scr_wrap SC_NUM, fp_u, 17
         jsr     no_prec         ; no_pd (numout.s)
         ldx     #' '
         lda     pu_flags

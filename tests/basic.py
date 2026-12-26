@@ -168,6 +168,9 @@ every case's time limit by N, for a build that runs slower on purpose,
 such as one with BASIC_CACHE_FRAMES=7 (preset cc65/Frames7), which
 pages all the time. That build has too few frames for a graphics mode:
 run it with --no-modes too, which leaves out the cases marked #! mode.
+The scratch check's build (preset cc65/ScratchCheck; src/scheck.s) is
+slower too: its ctest runs each case with --slow 8 and --skip
+tests/scratchcheck.skip, the cases whose answers depend on BASIC's speed.
 
 CI (.github/workflows/ci.yml) runs this for 4 and 5, as
 parallel jobs, besides ctest.

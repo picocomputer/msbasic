@@ -37,8 +37,9 @@
 ;
 ; One layout for both dialects; one that only a dialect's own code has
 ; (dialect 5's ovf_mode) is only in that one.
-; It is full in dialect 4, and 1 byte is free in dialect 5
-; (dialect.cfg ZP). The last to come in were the tick's own, and plain
+; It is full in dialect 4, and 1 byte is free in dialect 5 (the byte
+; before the scratch run). The last to come in were the tick's own,
+; and plain
 ; RAM's and the operands' busiest by use count (the regions' ARYPG and
 ; ARYEND, string space's sp_lo, sp_len and sf_f, PRINT's col_esc and
 ; tty_wrap, the terminal's size and row, FN's, in_len, g_mode,
@@ -139,16 +140,6 @@ VARNAM:        .res 2           ; a pointer to the name PTRGET read (var.s,
                                 ; name_scan; dialect 4: NAMBUF, always)
 FORPNT:        .res 2
 CPRTYP:        .res 1
-; TEMP3: a union. FNCNAM: FN's value pointer (misc2.s); TOKBASE: the
-; tokenizer's keyword name (program.s); lst_ta: dialect 5's LIST, the
-; class of the item before (program.s list_line). FN runs inside
-; FRMEVL; the tokenizer (PARSE_INPUT_LINE) and LIST run no FN, and
-; LIST's numbers go through FOUT and FIN, which touch neither. LIST never runs
-; inside the tokenizer (kbuf_fits lists the line once it is crunched).
-FNCNAM:
-TEMP3:         .res 2
-TOKBASE      = TEMP3
-lst_ta       = TEMP3
 DSCPTR:        .res 2
 ; inbuf_off to EXPSGN: rg_room (region.s) may merge the string pages (gc.s
 ; sp_merge), which writes none of them: its callers hold HIGHDS, HIGHTR
@@ -156,12 +147,6 @@ DSCPTR:        .res 2
 ; inbuf_off: where chrout_buf (tabcomp.s) puts the next character in
 ; INBUF: a listed line, or PRINT USING's number.
 inbuf_off:     .res 1
-; TEMP2: a union. TOKBASE_TOKEN: the tokenizer's list, $00 or $FF;
-; LSTATE: LIST's state, tokens, DATA, string or remark (both program.s,
-; never at once).
-TEMP2:         .res 1
-TOKBASE_TOKEN = TEMP2
-LSTATE       = TEMP2
 ; EXPSGN: the sign of FIN's exponent (the exponent is fin_e, below).
 ; FIN0 clears LOWTR to FAC's last byte in one loop, so nobody holds
 ; LOWTR, a pointer (FNDLIN, LIST, mv_up, array.s: LOWTRX and EXPSGN),
@@ -190,16 +175,11 @@ STRNG1:        .res 2           ; string pointers (string.s)
 STRNG2:        .res 2
 ARGTYP:        .res 1   ; the left operand's VALTYP, with ARG (eval.s)
 
-; The arithmetic's (fp.s, fparith.s). Nothing is live in them between calls
-; but the size, which every caller sets (fp_sng, fp_dbl, fp_val).
+; The arithmetic's size (fp.s, fparith.s), which every caller sets
+; (fp_sng, fp_dbl, fp_val), and which is live between calls. (Its
+; scratch, fp_stk to fp_cn, is the end of the scratch run, below.)
 fp_mode:       .res 1   ; bit 7: doubles
 fp_len:        .res 1   ; the mantissa's bytes and the guard byte, 4 or 8
-fp_stk:        .res 1   ; not 0: something was cut off below the guard byte
-fp_mb:         .res 1   ; the multiplier's bits left; a count
-fp_t:          .res 1
-fp_xb:         .res 1   ; a product's byte below the guard byte
-fp_eh:         .res 1   ; the exponent's high byte while it is worked out
-fp_cn:         .res 1   ; the series' terms left; a count
 
 ; The interpreter's busiest, moved in from plain RAM (batch G).
 lowtr_pg:      .res 1   ; LOWTR's page in the 64 KB, when LOWTR is a RAM
@@ -292,44 +272,6 @@ en_h         = en_u+3
 sn_bd:         .res 1   ; $BD as the "OPL" settings have it, with no drum
                         ; keyed (snd.s)
 
-; ----------------------------------------------------------------------------
-; Busy scratch moved in from plain RAM. Each is used by one routine or
-; family at a time; their comments are where they were.
-; ----------------------------------------------------------------------------
-
-; A union, 17 bytes: the maths functions' own (fp.s), which no conversion of a
-; number to or from text uses, and those conversions' (FIN, FOUT), which run no
-; maths function. PRINT USING's pu_number (using.s) also keeps its busiest
-; bytes over fin_type to fin_l and fp_fl/fp_sg: it runs FOUT and no_digits,
-; which use neither, and no FIN or maths function.
-fp_u:                           ; a series' X: the sign, exponent, mantissa
-; FIN's (float.s)
-fin_type:       .res    1
-fin_dbl:        .res    1       ; VT_DBL: make a double
-fin_nd:         .res    1       ; the digits, from the first that is not 0
-fin_e:          .res    1       ; the exponent typed
-fin_l:          .res    1       ; N's bytes in use come after FAC+fin_l
-; The conversions' (float.s FIN and ten_scale; numout.s)
-ts_n:           .res    1       ; the power of ten left; a count
-ts_c:           .res    1       ; a carry; a count
-ts_h:           .res    1
-ts_t:           .res    1
-
-; numout.s's (the digits are in num_u, float.s)
-no_pd:          .res    1       ; PRINT's digits: 7, or a double's 16
-no_w:           .res    1       ; the digits made: 9, or a double's 18
-no_n:           .res    1       ; dfo_d's digits, less the 0s at the end
-dfo_k:          .res    1       ; the number is .ddd*10^dfo_k
-no_form:        .res    1       ; what num_text wrote (bit 7 E, bit 6 .)
-dfo_y:          .res    1       ; FOUTBUF's last
-                .res    2
-fp_w            = fp_u+10       ; 2: whole numbers shifted out
-fp_ik           = fp_w+2        ; 2: the whole numbers taken off (fp_split)
-fp_ex           = fp_ik+2       ; LOG2's exponent; X^Y's bits left
-fp_fl           = fp_ex+1       ; ATN's, X^Y's
-fp_sg           = fp_fl+1       ; the result's sign
-.assert fp_sg = dfo_y+2, error, "fp_u: the union's length"
-
 ; The paging's and the walks' busiest (from LOWBSS: ram.s's cold
 ; variables, gc.s's bp_dl), by use count. Set before they are read.
 ; PIN0..PIN2 IN THIS ORDER (pgtest.s indexes them).
@@ -380,14 +322,114 @@ g_mode:         .res    1
 lsav_chain:     .res    1
 ; file.s's
 f_cur:          .res    1       ; the file being read or measured
+.if DIALECT = 4
+; program.s's
+cr_name:        .res    1       ; bit 7: the cruncher is in a name (dialect
+                                ; 5 copies a name whole: program.s)
+.else
+                .res    1       ; (free: dialect 5's one free byte)
+.endif
+
+; ----------------------------------------------------------------------------
+; THE SCRATCH RUN: the last 45 bytes of zero page, up to CHRGET. Work
+; areas laid end to end, each with its owners, so that a variable which
+; is dead whenever its bytes' owners run can live there too (a tenant),
+; and one that needs more than an area has can run on into the next.
+; Nothing in the run keeps a value from one statement to the next,
+; across a return to the prompt, or across a dialect's start: an owner
+; or a tenant sets every byte before it reads it. A statement is never
+; continued in its middle: ERROR unwinds it; RESUME, ?Redo from start
+; and CONT after a Break in a wait run it again from its start; a Break
+; at ISCNTC abandons it; and an event's GOSUB is made only at NEWSTT,
+; so a handler runs between statements. The tick (tick.s, and the sound
+; engine it calls) names no byte of the run. The terminal's output
+; (OUTDO, wr_to, col_adv, the --More-- pager) names no byte of M or L:
+; dialect 5 prints Overflow and Division by zero from inside the
+; arithmetic and goes on.
+;
+; The areas, in order of how often they are written, the least first,
+; and who may hold a byte of each, and across what:
+;
+; X, the expression's (TEMP3, f_pos, fs_num; 11 bytes). Written by
+; what an expression can call: FN (TEMP3), LOC and LOF (f_pos, fs_num),
+; TIMER and PLAY(n) (fs_num); and by the tokenizer and LIST's list_line
+; (TEMP3), GET and PUT, OPEN, FILES, KILL and NAME (f_pos; fs_pat is
+; its first two bytes), GET and PUT, FILES and ON TIMER (fs_num). Held
+; by: a function's body that calls no FRMEVL; a statement after its
+; last full
+; FRMEVL, to its end, across floats, the pager, string space's merges,
+; waits and mr_name's FRMEVL (mname.inc: a name, its subscripts and
+; numbers; it refuses every byte of 128 up, so no function and no FN
+; runs in it); the main loop's cruncher and LIST's code, which evaluate
+; nothing. Never across a full FRMEVL, nor one of the writers above.
+;
+; S, the statement's (rnd_rec, st_u; 10 bytes). Held by one statement,
+; from any point to its end, across any expression it evaluates: no
+; function, FN, garbage collection, pager, region move for a new
+; variable or array, or output writes S. No S statement runs inside
+; another. The holder must not be an owner of the bytes it takes: GET
+; and PUT's file form owns rnd_rec; st_u's are listed at st_u. A
+; holder of st_u+0 to +4 must not close a file or change the program's
+; size (rl_*, at st_u). Code that an expression can call never uses S.
+; The main loop may use S between statements, but only st_u+5 across
+; INLIN (CHAIN's end writes rl_* there).
+;
+; TEMP2, on its own (1 byte). Its owners are the tokenizer and
+; list_line. Held as S is, but never across a full FRMEVL: only across
+; mr_name's, floats, the pager and waits. (It is kept for a cell that
+; functions write.)
+;
+; M, the conversions' and the maths functions' union (fp_u; 17 bytes).
+; Held by a window that crosses no FRMEVL of any kind and calls none of
+; its bytes' writers. The writers, by offset: +0 to +8 FIN (the pager
+; may run while it reads its digits); +5 to +14 FOUT and num_list;
+; +6 to +8 and +14 LINPRT and INPRT (dialect 5's Overflow message runs
+; INPRT inside any arithmetic call, and puts +6 to +14 back); +0 to +5
+; a single's series (SIN, COS, TAN, ATN, LOG, EXP, ^), +0 to +9 a
+; double's; +10 and +11 fp_whole (every conversion of a float to 16
+; bits: FITRND, AYINT, GETADR and the like) and fp_split; +12 and +13
+; fp_split (SIN, COS, TAN, ATN, EXP, ^); +14 LOG, ^ and a float's MOD;
+; +15 and +16 ATN, EXP, ^ and pu_number, which also has +0 to +4.
+; Four results are read after the routine has returned, by its caller
+; at once: fin_type (the cruncher's FIN), fp_w (fp_whole's callers),
+; no_form (list_line's num_list) and dfo_y (PRINT's FOUT, print.s).
+;
+; L, the arithmetic's (fp_stk to fp_cn; 6 bytes). Held by a window
+; with no float call of any kind (GIVAYF, AYINT, fp_whole, INT, FIN
+; and FOUT are float calls; fp_sng, fp_dbl and fp_val are not) and no
+; FRMEVL. Nothing is live in them between the calls made from outside
+; the arithmetic, with one exception: fp_stk is carried from one
+; arithmetic call to the next inside ten_scale and no_digits (float.s,
+; numout.s; and ten_num, round ten_scale), so FIN's, FOUT's, num_list's
+; and pu_number's numbers depend on it: those three hold all six for
+; as long as they run.
+;
+; Two tenants may share a byte only when the one never runs inside the
+; other. The test build with BASIC_SCRATCH_CHECK (scheck.s) keeps who
+; holds each byte, stops when two meet, and fills the bytes with junk
+; wherever a rule above says they are dead: scr_take and scr_drop
+; (macros.s) mark each window. They assemble to nothing otherwise.
+;
+; IN THIS ORDER: f_pos, fs_num, rnd_rec (file.s reaches fs_num and
+; rnd_rec by index from f_pos; fsdir.inc's z:fs_num+4,x and file.s's
+; z:rnd_rec+4,x wrap in zero page); fp_u to fp_sg and fp_stk to fp_cn,
+; each in a row (tests/float/ftest.cc fills them by name).
+; ----------------------------------------------------------------------------
+scr_run:
+; TEMP3: a union. FNCNAM: FN's value pointer (misc2.s); TOKBASE: the
+; tokenizer's keyword name (program.s); lst_ta: dialect 5's LIST, the
+; class of the item before (program.s list_line). FN runs inside
+; FRMEVL; the tokenizer (PARSE_INPUT_LINE) and LIST run no FN, and
+; LIST's numbers go through FOUT and FIN, which touch neither. LIST never runs
+; inside the tokenizer (kbuf_fits lists the line once it is crunched).
+FNCNAM:
+TEMP3:         .res 2
+TOKBASE      = TEMP3
+lst_ta       = TEMP3
+; file.s's
 f_pos:          .res    4       ; a file position, low byte first
 fs_num:         .res    5       ; FILES: a number to print
 rnd_rec:        .res    4       ; the record number (REC_BYTES, file.s)
-; program.s's, eval.s's and flow1.s's
-.if DIALECT = 4
-cr_name:        .res    1       ; bit 7: the cruncher is in a name (dialect
-                                ; 5 copies a name whole: program.s)
-.endif
 ; st_u: a union of statements' own scratch. Each group is used by one
 ; statement (or its own routines) while it runs and is dead when it
 ; ends; none of these statements runs inside another, and no function
@@ -444,7 +486,59 @@ rl_hi           = st_u+1            ;  rl_lo up to rl_hi (not included)
 rl_d            = st_u+2            ;  move by rl_d pages; with bit 7 of
 rl_ep           = st_u+3            ;  rl_e, those in page rl_ep are
 rl_e            = st_u+4            ;  emptied
+; TEMP2: a union. TOKBASE_TOKEN: the tokenizer's list, $00 or $FF;
+; LSTATE: LIST's state, tokens, DATA, string or remark (both program.s,
+; never at once).
+TEMP2:         .res 1
+TOKBASE_TOKEN = TEMP2
+LSTATE       = TEMP2
+; (TEMP3 to TEMP2 were in zp_clr, or are cleared with it to no end:
+; none needs its 0.)
 zp_clr_end:
+; A union, 17 bytes: the maths functions' own (fp.s), which no conversion of a
+; number to or from text uses, and those conversions' (FIN, FOUT), which run no
+; maths function. PRINT USING's pu_number (using.s) also keeps its busiest
+; bytes over fin_type to fin_l and fp_fl/fp_sg: it runs FOUT and no_digits,
+; which use neither, and no FIN or maths function.
+fp_u:                           ; a series' X: the sign, exponent, mantissa
+; FIN's (float.s)
+fin_type:       .res    1
+fin_dbl:        .res    1       ; VT_DBL: make a double
+fin_nd:         .res    1       ; the digits, from the first that is not 0
+fin_e:          .res    1       ; the exponent typed
+fin_l:          .res    1       ; N's bytes in use come after FAC+fin_l
+; The conversions' (float.s FIN and ten_scale; numout.s)
+ts_n:           .res    1       ; the power of ten left; a count
+ts_c:           .res    1       ; a carry; a count
+ts_h:           .res    1
+ts_t:           .res    1
+
+; numout.s's (the digits are in num_u, float.s)
+no_pd:          .res    1       ; PRINT's digits: 7, or a double's 16
+no_w:           .res    1       ; the digits made: 9, or a double's 18
+no_n:           .res    1       ; dfo_d's digits, less the 0s at the end
+dfo_k:          .res    1       ; the number is .ddd*10^dfo_k
+no_form:        .res    1       ; what num_text wrote (bit 7 E, bit 6 .)
+dfo_y:          .res    1       ; FOUTBUF's last
+                .res    2
+fp_w            = fp_u+10       ; 2: whole numbers shifted out
+fp_ik           = fp_w+2        ; 2: the whole numbers taken off (fp_split)
+fp_ex           = fp_ik+2       ; LOG2's exponent; X^Y's bits left
+fp_fl           = fp_ex+1       ; ATN's, X^Y's
+fp_sg           = fp_fl+1       ; the result's sign
+.assert fp_sg = dfo_y+2, error, "fp_u: the union's length"
+; The arithmetic's scratch (fp.s, fparith.s; its size, fp_mode and
+; fp_len, is not scratch: above).
+fp_stk:        .res 1   ; not 0: something was cut off below the guard byte
+fp_mb:         .res 1   ; the multiplier's bits left; a count
+fp_t:          .res 1
+fp_xb:         .res 1   ; a product's byte below the guard byte
+fp_eh:         .res 1   ; the exponent's high byte while it is worked out
+fp_cn:         .res 1   ; the series' terms left; a count
+scr_end:
+SCR_LEN         = scr_end-scr_run
+.assert SCR_LEN = 45 && scr_end = $E7, error, "the scratch run: the last 45 bytes below CHRGET"
+.assert f_pos = TEMP3+2 && fs_num = f_pos+4 && rnd_rec = fs_num+5 && st_u = rnd_rec+4 && TEMP2 = st_u+6 && fp_u = TEMP2+1 && fp_stk = fp_sg+1 && fp_cn = fp_stk+5, error, "the scratch run: out of order"
 
 ; ----------------------------------------------------------------------------
 ; $0200-$08FF: the line buffers and the paging tables, at fixed places

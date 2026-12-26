@@ -98,6 +98,7 @@ DEF:
         iny
         lda     TXTPG
         jsr     wr64
+        scr_drop SC_FN, FNCNAM, 2
         jsr     CHRGOT
         cmp     #'('
         bne     @end
@@ -166,6 +167,7 @@ FNC:
         ldx     #$C0            ; a function's name, no arrays (PTRGET)
         stx     SUBFLG
         jsr     PTRGET3
+        scr_take SC_FN, FNCNAM, 2
         sta     FNCNAM
         sty     FNCNAM+1
         rts
@@ -203,6 +205,7 @@ L31F3:
         sta     INDEX+1
         lda     FNCNAM
         sta     INDEX
+        scr_drop SC_FN, FNCNAM, 2
         ldy     #$01
         lda     (INDEX),y
         bne     :+

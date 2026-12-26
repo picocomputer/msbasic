@@ -32,6 +32,7 @@ NEG32768:                       ; (FITINT's only)
 MAKINT:
         jsr     CHRGET
         jsr     FRMTYP
+        scr_evl
 
 ; ----------------------------------------------------------------------------
 ; Conversion of FAC to a 16-bit integer, in FAC_LAST-1 (high) and FAC_LAST.
