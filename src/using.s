@@ -39,15 +39,16 @@
 
 ; pu_desc, pu_len, pu_crlf and pu_any are operands, each of the
 ; instruction that reads it most (self-modified), as is pu_scan's @ch;
-; pu_plus is in INBUF (in_u, ram.s).
 ; pu_cnt, pu_end, pu_flags, pu_e, pu_c and pu_w are in ram.s (st_u,
-; a union with other statements' scratch).
+; a union with other statements' scratch), and so is pu_plus (rnd_rec's
+; first byte).
 ; The number's, used by pu_number alone and as a scratch byte or two
 ; (pu_k) between values, never across FRMEVL (which may run FIN, or a
 ; maths function). The busiest are in zero page, over FIN's bytes and
 ; fp_fl/fp_sg (ram.s fp_u: FIN's, and ATN's, EXP's and ^'s), which
 ; nothing uses while PRINT USING lays out a number (it runs no FIN and no
-; maths function). The rest lie in num_u, the number union (float.s),
+; maths function). pu_sign, pu_al, pu_lz, pu_np and pu_neg are
+; over fs_num (ram.s). pu_buf lies in num_u, the number union (float.s),
 ; over the maths functions' numbers and above the conversions' bytes that
 ; its FOUT and no_digits use (TS_END, float.s).
 pu_k    = fin_type              ; 2: fin_type, fin_dbl
@@ -57,19 +58,15 @@ pu_d    = fin_l                 ; digits after the point
 pu_sh   = fp_fl                 ; digits divided off before rounding
 pu_x    = fp_sg                 ; E form: the exponent
 .assert fin_dbl = fin_type+1, error, "pu_k: two bytes"
-pu_sign = num_u+TS_END          ; its sign: "-", "+" or " "
-pu_al   = pu_sign+1             ; its scale: the number is FAC*10^pu_al
-pu_lz   = pu_al+1               ; zeros before them
-pu_np   = pu_lz+1               ; E form: the field's places for them
-pu_neg  = pu_np+1               ; bit 7: the number is negative
 PU_BUF = 32
-pu_buf  = pu_neg+1              ; the part before the point, built back
+pu_buf  = num_u+TS_END          ; the part before the point, built back
                                 ; from its end, PU_BUF
 PU_END  = pu_buf+PU_BUF-num_u    ; num_u's bytes PRINT USING reaches
+.assert pu_buf >= num_u+TS_END && pu_buf+PU_BUF <= num_u+NUM_U_LEN, error, "pu_buf: in num_u, past the conversions'"
 
 ; TXTPTR at USING.
 prinus:
-        scr_hold SC_USING, st_u, 6
+        scr_hold SC_USING, st_u, 6, pu_plus, 1
         jsr     CHRGET
         jsr     FRMEVL
         jsr     CHKSTR
@@ -406,7 +403,7 @@ pu_lit:
 ; not fit, a % goes before it ($PUFXE).
 ; ----------------------------------------------------------------------------
 pu_number:
-        scr_wrap SC_NUM, fp_u, 17
+        scr_wrap SC_NUM, fp_u, 17, pu_sign, 5
         jsr     no_prec         ; no_pd (numout.s)
         ldx     #' '
         lda     pu_flags

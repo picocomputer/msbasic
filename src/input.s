@@ -117,6 +117,7 @@ inp_check:
         sta     @start                  ; its 64 KB place
         lda     TXTPG
         sta     @starth
+        scr_hold SC_INPTR, INPTR, 2
         lda     #<INBUF1                ; the reply, after its ",": INBUF-1,
         sta     INPTR                   ; a 64 KB place in page 0
         lda     #PG_INBUF
@@ -255,6 +256,7 @@ L2ABE:
 ; ----------------------------------------------------------------------------
 PROCESS_INPUT_LIST:
         sta     INPUTFLG
+        scr_hold SC_INPTR, INPTR, 2
         stx     INPTR
         sty     INPTR+1
 PROCESS_INPUT_ITEM:

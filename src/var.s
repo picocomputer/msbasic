@@ -233,13 +233,15 @@ SUBFLG = * - 1                  ; (self-modified: SUBFLG)
 o3_sub: stz     SUBFLG          ; (Y holds it)
         dey                     ; PTRNAM (SUBFLG 1) wants the name only:
         beq     L2F3C           ; A the character after it, as before
+        scr_hold SC_VAR, var_end, 1, var_key, 2
         iny                     ; $C0: an FN name, kind $80; $80 (FOR,
         tya                     ; DEF's parameters): 0
         asl     a
         sta     var_kind
         bne     L2F05V          ; an FN name is no parameter
         bra     L2F05P
-L2F05:  stz     var_kind        ; (SUBFLG is 0)
+L2F05:  scr_hold SC_VAR, var_end, 1, var_key, 2
+        stz     var_kind        ; (SUBFLG is 0)
 L2F05P:
         ; The running FN call's parameters come first, and only its own:
         ; GW-BASIC's PTRGET searches PARM1 (BIPTRG.ASM 188-196). They
@@ -332,6 +334,7 @@ NAMENOTFOUND:
 LD015:
         pla                     ; not back into FRM_VARIABLE: its value
         pla                     ; is given here, to its caller
+        scr_drop SC_VAR, var_end, 1 | SCR_KEEP, var_key, 2 | SCR_KEEP
         jmp     var_none        ; eval.s
 
 ; ----------------------------------------------------------------------------
@@ -373,12 +376,14 @@ SET_VARPNT_AND_YA:
         clc
         adc     var_end
         ldy     lowtr_pg
+        scr_drop SC_VAR, var_end, 1 | SCR_KEEP, var_key, 2 | SCR_KEEP
         rts
 fn_param:
         txa                     ; the value, at $0105,X
         clc
         adc     #FN_ENTRY-BYTES_VAL+1
         ldy     #>STACK
+        scr_drop SC_VAR, var_end, 1 | SCR_KEEP, var_key, 2 | SCR_KEEP
         rts
 
 ; ----------------------------------------------------------------------------
@@ -479,6 +484,7 @@ SWAP:
         jsr     CHKCOM
         jsr     PTRGET
         sta     INDEX
+        scr_take SC_INX, sw_b, 2
         sta     sw_b            ; (its 64 KB address, for the headers)
         sty     sw_bh
         tsx
@@ -528,7 +534,8 @@ SWAP:
         lda     sw_b
         ldy     sw_bh
         jsr     bp_set
-:       pla                     ; the first's address and VALTYP
+:       scr_drop SC_INX, sw_b, 2
+        pla                     ; the first's address and VALTYP
         pla
         pla
         pla
@@ -547,6 +554,7 @@ ERASE:
         jsr     PTRNAM          ; the name only
         jsr     find_array      ; LOWTR, lowtr_pg: its entry
         bcc     @fc
+        scr_take SC_PK, pk_src, 12
         lda     LOWTR
         sta     pk_drop
         lda     lowtr_pg
@@ -554,6 +562,7 @@ ERASE:
         jsr     chn_drop1       ; its strings die (chain.s)
         stz     pk_mode
         jsr     ary_pack
+        scr_drop SC_PK, pk_src, 12
         jsr     var_relink      ; (region.s)
         jsr     sp_rebp         ; the arrays after it moved: their
                                 ; strings' headers (gc.s)

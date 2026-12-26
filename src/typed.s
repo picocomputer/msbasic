@@ -524,6 +524,7 @@ ov_merge:
         jsr     ren_next_lc
         bcs     @cs
 @cend:  lda     list_cnt+1
+        scr_drop SC_LLEN, list_cnt, 2
         beq     :+
         ldx     #ERR_LBO
         jmp     ERROR

@@ -1,6 +1,11 @@
 # Cases the scratch check's build (cmake --preset cc65/ScratchCheck) does
 # not run: what they print depends on how fast BASIC runs, and that build
 # is slower. Each fails the same way with the junk off
-# (-DBASIC_SCRATCH_JUNK=0), so not by the scratch run.
+# (-DBASIC_SCRATCH_JUNK=0), so not by the scratch run; but misc/on_timer,
+# which is on the edge: it passes with the junk off and fails with it on
+# (the two builds differ by a few cycles a statement), and its failing
+# part passes with the junk on when clock reads are put between its
+# statements.
+misc/on_timer        "IN ON ERROR": three statements inside 20 ms after a stall
 misc/on_timer_stall  the event's rhythm, to 3 ms
 misc/timer_units     four clocks read within 10 ms

@@ -35,6 +35,7 @@ FOR:
         cmp     #VN_DBL         ; GW-BASIC 3.23 has it
         jeq     L2C43
         lda     VALTYP+1        ; bit 7: an integer variable (for_lim;
+        scr_hold SC_FOR, for_typ, 1
         sta     for_typ         ; NEXT finds it in the step)
 .if DIALECT = 5
         jsr     CHKEQ
@@ -49,6 +50,7 @@ FOR:
         ldy     #>for_val
         jsr     STORE_FAC_AT_YX
         jsr     DATAN           ; the FOR statement's end, a 64 KB
+        scr_take SC_FOREND, for_end, 2
         sty     for_end         ; address: Y in page SCNPG
         lda     SCNPG
         sta     for_end+1
@@ -91,6 +93,7 @@ FOR:
         pha
         lda     for_end+1
         pha
+        scr_drop SC_FOREND, for_end, 2
 .else
         jsr     LET_EQ
         jsr     GTFORPNT        ; Flags: Z=1, a frame of this variable,
@@ -576,6 +579,7 @@ blk_scan:
         inx
         stx     @close+1
         sta     @err+1
+        scr_hold SC_FOR, for_lin, 3
         lda     CURLIN
         sta     for_lin
         lda     CURLIN+1
@@ -646,7 +650,7 @@ blk_scan:
         beq     @skip
         cmp     #$00
         bne     @quote
-        jmp     @term           ; (JMP: as quick as BRA, and reaches)
+        bra     @term
 @rem:   jsr     REM             ; to the line's end
         jmp     @term
 @data:  jsr     DATA            ; to the ":" or the line's end
@@ -694,11 +698,12 @@ o6_forlin:
         rts
 .endif
 
-; for_val, the start value, kept till the first pass (dialect 5); for_end,
-; the FOR statement's end (dialect 5) or WHILE's condition; for_lin, the
-; line the look is in; for_depth, the FORs or WHILEs it has open: in
-; INBUF (in_u, ram.s). for_first (0 while NEXT runs as FOR's first
-; pass, dialect 5) is NEXT's branch (eval.s).
+; for_val, the start value, kept till the first pass (dialect 5): in
+; INBUF (in_u, ram.s). for_end, the FOR statement's end (dialect 5) or
+; WHILE's condition; for_lin, the line the look is in; for_depth, the
+; FORs or WHILEs it has open; for_typ: in zero page's scratch run
+; (ram.s). for_first (0 while NEXT runs as FOR's first pass, dialect 5)
+; is NEXT's branch (eval.s).
 
 ; ----------------------------------------------------------------------------
 ; "WHILE" AND "WEND" STATEMENTS, AS GW-BASIC'S (FIVEO.ASM 59-130), IN
@@ -718,11 +723,12 @@ o6_forlin:
 ; goes and BASIC goes on after the WEND, in its line (for_lin). A string
 ; is Type mismatch, as GW-BASIC's VSIGN has it; an error in c is in the
 ; WHILE's line, with the frame gone (WHILE) or kept (WEND) by SAVSTK.
-; for_end and for_lin are FOR's, in INBUF (in_u, ram.s): WHILE and
-; WEND set and read them in their own statement, and no expression
-; reaches them (FOR keeps for_val there over its expressions too).
+; for_end and for_lin are FOR's, in zero page's scratch run (ram.s):
+; WHILE and WEND set and read them in their own statement, and no
+; expression writes them.
 ; ----------------------------------------------------------------------------
 WHILE:
+        scr_take SC_FOREND, for_end, 2
         lda     TXTPTR          ; the condition's place, kept over the
         sta     for_end         ; look (64 KB)
         lda     TXTPG
@@ -758,6 +764,7 @@ WHILE:
         pha
         lda     for_end
         ldy     for_end+1
+        scr_drop SC_FOREND, for_end, 2
         jsr     txt_set
 wh_eval:
         jsr     FRMNUM
@@ -789,6 +796,7 @@ WEND:
         jmp     ERROR
 :       txs                     ; the frame on top: all above it go
         stx     SAVSTK
+        scr_hold SC_FOR, for_lin, 2
         lda     CURLIN          ; where to go on when c is false
         sta     for_lin
         lda     CURLIN+1

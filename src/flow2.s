@@ -193,8 +193,7 @@ GOSUB:
 ; becomes that pointer in place (lc_put). GOTO_LINNUM: the line
 ; linget_con or LINGET read (lc_tok): GOSUB's and RESUME's.
 GOTO_LINNUM:
-        lda     #$00            ; self-modified: lc_tok
-lc_tok = * - 1
+        lda     lc_tok
         cmp     #PTRCON
         bne     goto_num
         lda     LINNUM
@@ -561,6 +560,7 @@ L28A4:
 L28AC:
         jsr     CHRGET
         jsr     LINGET
+        scr_drop SC_LC, lc_tok, 3       ; (passed over: its lc_ are dead)
         cmp     #$2C
         beq     L28A4
         pla

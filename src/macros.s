@@ -98,7 +98,28 @@ SC_PWR          = 34            ; ^
 SC_WHOLE        = 35            ; fp_whole
 SC_MOD          = 36
 SC_AR           = 37            ; the arithmetic's own
+SC_CR           = 38            ; the cruncher's cells in X
+SC_FOR          = 39            ; FOR, WHILE, WEND, NEXT: for_lin, for_depth, for_typ
+SC_FOREND       = 40            ; FOR's and WHILE's for_end
+SC_LLEN         = 41            ; list_len's list_cnt
+SC_PK           = 42            ; ERASE's and CHAIN's ary_pack: pk_
+SC_AP           = 43            ; a new array's ap_s, ap_e
+SC_CV           = 44            ; MKx$, CVx: cv_num
+SC_PS           = 45            ; PUTSTR's and FIELD's ps_old, ps_new
+SC_INX          = 46            ; STRCMP's and INSTR's in_x, SWAP's sw_b
+SC_LC           = 47            ; LINGET's lc_tok, lc_at, lc_ath
+SC_SS           = 48            ; ss_len
+SC_PM           = 49            ; pg_shift's pm_p, pm_q, pm_r
+SC_DL           = 50            ; dialect_label
+SC_INAT         = 51            ; INLIN's in_at
+SC_INPTR        = 52            ; INPUT's and READ's INPTR
+SC_VAR          = 53            ; PTRGET's var_end, var_key, var_kind
+SC_MV           = 54            ; the block moves' mv_cnt, mv_k
+SC_CRS          = 55            ; dialect 5's cruncher's cells in S
 SC_IDS          = 64            ; (room for the tenants')
+scr_nr .set 0                   ; (a call's rows; made here, as its
+                                ; first .set would end the @ labels
+                                ; of the code it is in)
 
 .macro scr_row first, count
     .ifnblank first

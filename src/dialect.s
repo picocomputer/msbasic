@@ -115,6 +115,7 @@ o6_matched:
         sta     (INDEX),y
         bra     @trim
 @done:
+        scr_hold SC_DL, dialect_label, 2
         lda     INDEX                   ; keep it where printing can't
         sta     dialect_label
         lda     INDEX+1
@@ -252,11 +253,11 @@ dialect_upper:
 ; ------------------------------------------------------------
 dialect_is_running:
         ldy     #0              ; '0' + DIALECT alone (message.s
-        jsr     dialect_getc    ; dialect_self, which is in XRAM)
+        lda     (dialect_label),y ; dialect_self, which is in XRAM)
         eor     #'0' + DIALECT
         bne     :+
         iny
-        jsr     dialect_getc    ; Z=1: its end
+        lda     (dialect_label),y ; Z=1: its end
 :       rts
 
 ; ------------------------------------------------------------
@@ -311,21 +312,16 @@ dialect_switch:
 dialect_push:
         ldy     #$FF
 :       iny                             ; its end
-        jsr     dialect_getc
+        lda     (dialect_label),y
         bne     :-
 :       tya
         beq     :+
         dey
-        jsr     dialect_getc
+        lda     (dialect_label),y
         sta     RIA_XSTACK
         bra     :-
 :       rts
-
-; dialect_getc — A = the label's character Y; Z=1 at its end.
-dialect_getc:
-        lda     $FFFF,y
-        rts
-dialect_label = dialect_getc+1          ; the label's pointer (o6_matched)
+; (dialect_label, the label's pointer, o6_matched's: ram.s, over TEMP3.)
 
 ; ------------------------------------------------------------
 ; dialect_save_line — SAVE writes this line before the program. With

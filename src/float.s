@@ -452,7 +452,7 @@ L3B10:
 ; else a single (VALTYP 0), and always a single in FM_INT and FM_SNG.
 ; ----------------------------------------------------------------------------
 FIN:
-        scr_wrap SC_FIN, fin_type, 1 | SCR_KEEP, fin_dbl, 8
+        scr_wrap SC_FIN, fin_type, 1 | SCR_KEEP, fin_dbl, 8, fin_mode, 2
         stx     fin_mode
 .if DIALECT = 5
         ; As GW-BASIC's FIN: a number too big prints "Overflow" once
@@ -595,8 +595,7 @@ FIN7:
 @eat:   jsr     NUMGET
 fin_done:                       ; (fin_amp comes here)
         ldx     #0              ; fin_dbl: VT_DBL to make a double; for
-        lda     #$00            ; self-modified: fin_mode. An integer
-fin_mode = * - 1
+        lda     fin_mode        ; an integer
         and     #FM_INT         ; variable: a single whatever was typed
         bne     @prec
         ldx     #VT_DBL
@@ -617,7 +616,7 @@ fin_mode = * - 1
         bne     @prec
 @sng:   ldx     #0
 @prec:  stx     fin_dbl
-        jmp     fin_cvt         ; (too far for a bra)
+        bra     fin_cvt
 fin_zero:  jmp     ZERO_FAC
 
 ; ----------------------------------------------------------------------------
@@ -719,8 +718,7 @@ SERLEN = * - 1
         eor     #$FF
         inc     a
 :       clc
-        adc     #$00            ; self-modified: INDX
-INDX = * - 1
+        adc     INDX
 ; ten_num — FAC = N*10^A, N the whole number in all 8 bytes of FAC's
 ; mantissa, FACSIGN its sign: the nearest number of VALTYP's type. The one
 ; way from digits to a number: FIN's, and LIST's check of its own digits
@@ -854,9 +852,9 @@ ten_scale:
 ;   while no_digits works out a number's digits.
 ; - the maths functions' numbers, fp_t0 to fp_t3 (fp.s, MATH_LEN), while
 ;   SQR, LOG, EXP, ^, SIN, COS, TAN or ATN runs.
-; - PRINT USING's number, pu_sign to pu_buf (using.s), TS_END to
-;   PU_END, while pu_number lays out one value (its busiest bytes are in
-;   zero page, over FIN's: ram.s fp_u).
+; - PRINT USING's number, pu_buf (using.s), TS_END to
+;   PU_END, while pu_number lays out one value (its other bytes are in
+;   zero page, over FIN's and fs_num: ram.s).
 ; - a number's digits, dfo_d (numout.s), PU_END to NO_END; while FOUT,
 ;   num_list or pu_number makes its text.
 ; Why they never meet: a maths function reads and prints no number, and
@@ -868,14 +866,14 @@ ten_scale:
 ; the union.
 ;
 ; From dfo_d on it is also the cruncher's number (program.s crunch_num:
-; cn_end, cn_code, cn_tmp, cn_val), from FIN's return until the number's
+; cn_val), from FIN's return until the number's
 ; bytes are in KBUF. The cruncher runs no FOUT; LIST's numbers
 ; (kbuf_fits's list_len) come after the line is crunched.
 ;
 ; NUM_U_LEN is the most any of them reaches, written out here because
 ; .res needs it before the later files say it; the assert below keeps it
 ; exact.
-NUM_U_LEN       = 67
+NUM_U_LEN       = 62
 num_u:          .res    NUM_U_LEN
 fp_t0           = num_u         ; the maths functions' numbers (fp.s: the
 fp_t1           = fp_t0+10      ; sign, the exponent, the mantissa);
@@ -884,7 +882,6 @@ fp_t3           = fp_t2+10
 MATH_LEN        = 40
 TS_END          = 10
 .assert NUM_U_LEN = .max(.max(TS_END, MATH_LEN), .max(PU_END, NO_END)), error, "num_u: set NUM_U_LEN to the most its users reach"
-.assert pu_sign >= num_u + TS_END, error, "num_u: PRINT USING's number over the conversions'"
 
 ; ----------------------------------------------------------------------------
 ; ----------------------------------------------------------------------------

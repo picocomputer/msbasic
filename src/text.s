@@ -381,6 +381,7 @@ ln_put:
 ; At the end HIGHTR is LOWTR (the block's old start) and HIGHDS its new
 ; start, where LOWTR's byte went. A, X and Y changed.
 mv_up:
+        scr_wrap SC_MV, mv_cnt, 3
         sec
         lda     HIGHTR
         sbc     LOWTR
@@ -426,6 +427,7 @@ mv_us:  sta     $FFFF,y                 ; (patched: the destination)
 ; INDEX. (With DEST above INDEX the first bytes repeat: MID$=, string.s.)
 ; INDEX and DEST end past the block and the copy. A, X and Y changed.
 mv_down:
+        scr_wrap SC_MV, mv_cnt, 3
 mv_dnpt:
         lda     mv_cnt
         ora     mv_cnt+1
@@ -524,6 +526,7 @@ mv_map:
 ; mv_fill — mv_cnt bytes at DEST set to A, a part (one page) at a time;
 ; DEST ends past them. A, X and Y changed.
 mv_fill:
+        scr_wrap SC_MV, mv_cnt, 3
         sta     mv_fb+1
 mv_fpt: lda     mv_cnt
         ora     mv_cnt+1

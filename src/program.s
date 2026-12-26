@@ -206,9 +206,11 @@ L2351:
                                         ; SHARED (tick.s)
         lda     hist_n                  ; the arrows start from the newest
         sta     hist_at                 ; (tabcomp.s)
+        scr_take SC_INAT, in_at, 1
         jsr     INLIN
         jsr     auto_typed              ; Ctrl-C ends AUTO
         lda     in_at                   ; the line in INBUF, page 0: the
+        scr_drop SC_INAT, in_at, 1
         ldy     #PG_INBUF               ; place before it
         jsr     txt_set
         jsr     CHRGET                  ; C=0: a digit, read below at
@@ -252,7 +254,15 @@ L2351:
 ; when a file is being read. Y kept.
 crunch_line:
         stz     cr_ovf
+        scr_take SC_CR, f_pos, 6
+.if DIALECT = 5
+        scr_take SC_CRS, cr_prev, 4
+.endif
         jsr     PARSE_INPUT_LINE
+.if DIALECT = 5
+        scr_drop SC_CRS, cr_prev, 4
+.endif
+        scr_drop SC_CR, f_pos, 6
         scr_drop SC_TOK, TEMP3, 2, TEMP2, 1
         lda     #$00                    ; self-modified: cr_ovf, not 0: the
 cr_ovf = * - 1                          ; line had a number too big
@@ -531,7 +541,8 @@ ptr_flg = * - 1
         plx
         bra     @line
 @rts:   rts
-@ptr:   sty     lc_at                   ; the code's place
+@ptr:   scr_hold SC_LC, lc_tok, 3
+        sty     lc_at                   ; the code's place
         lda     SCNPG
         sta     lc_ath
         jsr     scn_iny                 ; the pointer: its line at + 1
@@ -544,6 +555,7 @@ ptr_flg = * - 1
         jsr     ptr_num                 ; ln_h+2, ln_h+3: its number
         lda     #LINCON
         jsr     lc_wr
+        scr_drop SC_LC, lc_tok, 3
         bra     @next
 
 ; ptr_num — ln_h = the header of the line whose pointer is A (low), X
@@ -1545,27 +1557,13 @@ o4_cpup:
         inx
         jmp     crunch_put
 
-; crunch_sp is in ram.s. cn_end, cn_code, cn_tmp and cn_val lie
-; over numout's digits, dfo_d (numout.s), and after them (float.s num_u): the
-; cruncher runs no FOUT, and they are dead once the number is in KBUF.
-cn_end          = dfo_d         ; past the number, in INBUF
-cn_code         = cn_end+1      ; its code
-cn_tmp          = cn_code+1
-cn_val          = cn_tmp+1      ; its bytes, BYTES_VAL
-.if DIALECT = 5
-; The cruncher's own (cr_item, cl_word), live through the whole line.
-; The cn_ above never touch them, nor does FIN (the conversions'
-; bytes, TS_END, float.s): both asserted.
-cr_prev         = cn_val+BYTES_VAL
-cr_pend         = cr_prev+1
-cr_ctx          = cr_pend+1
-cr_last         = cr_ctx+1
-cr_cut          = cr_last+1
-.assert cr_cut < num_u+NUM_U_LEN, error, "cr_ past num_u"
-.assert cr_prev >= num_u+TS_END, error, "cr_ over FIN's numbers"
-.else
-.assert cn_val+BYTES_VAL <= num_u+NUM_U_LEN, error, "cn_ past num_u"
-.endif
+; crunch_sp is in ram.s, and so are cn_end, cn_code and cn_tmp and
+; (dialect 5) the cruncher's own, cr_prev to cr_cut: in zero page's
+; scratch run. cn_val, a number's bytes, BYTES_VAL, lies over numout's
+; digits, dfo_d (numout.s; float.s num_u): the cruncher runs no FOUT,
+; and it is dead once the number is in KBUF.
+cn_val          = dfo_d
+.assert cn_val >= num_u+TS_END && cn_val+BYTES_VAL <= num_u+NUM_U_LEN, error, "cn_val: in num_u, past FIN's numbers"
 
 ; ----------------------------------------------------------------------------
 ; cn_skip — Y past the bytes of the number whose code is A, the byte
@@ -2431,6 +2429,7 @@ list_bufn:
         ldy     #>chrout_buf
         bra     list_to
 list_len:
+        scr_hold SC_LLEN, list_cnt, 2
         ldy     #255-LINE_MAX           ; (X and A: the line number)
         sty     list_cnt
         stz     list_cnt+1
@@ -2439,9 +2438,9 @@ list_len:
         ldy     #>list_count
 list_to:
         sty     chrout_vec+1
-        scr_take SC_LIST, TEMP3, 2, TEMP2, 1
+        scr_take SC_LIST, TEMP3, 2, TEMP2, 1, num_nx, 1
         jsr     list_line
-        scr_drop SC_LIST, TEMP3, 2, TEMP2, 1
+        scr_drop SC_LIST, TEMP3, 2, TEMP2, 1, num_nx, 1
 chrout_reset:
         lda     #<chrout_fd
         sta     chrout_vec
@@ -2470,6 +2469,7 @@ kbuf_fits:
         lda     LINNUM+1
         jsr     list_len
         lda     list_cnt+1
+        scr_drop SC_LLEN, list_cnt, 2
         jne     line_lbo
         rts
 

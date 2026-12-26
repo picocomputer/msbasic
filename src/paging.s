@@ -411,6 +411,7 @@ pg_free:
 ; rg_mv). Nothing is copied: the run they move in turns (pm_rot), and a
 ; pinned frame keeps its page. A, X and Y changed.
 pg_shift:
+        scr_wrap SC_PM, pm_p, 3
         stx     pm_q
         cmp     pm_q
         beq     pm_rts          ; no pages
@@ -432,14 +433,11 @@ pg_shift:
 ; page tables' rows swap (gc.s gc_swap), and FR2PG follows. A frame
 ; keeps its RAM, so a pinned pointer stays good. Pages 2 and up (pages
 ; 0 and 1 never move). A, X and Y changed.
-pm_rot: lda     #$FF            ; self-modified: pm_p,
-pm_p = * - 1
-        ldx     #$FF            ; pm_q
-pm_q = * - 1
+pm_rot: lda     pm_p
+        ldx     pm_q
         jsr     pm_rev
         lda     pm_q
-        ldx     #$FF            ; and pm_r
-pm_r = * - 1
+        ldx     pm_r
         jsr     pm_rev
         lda     pm_p
         ldx     pm_r

@@ -43,18 +43,19 @@ FM_RANDOM       = 3
 FM_APPEND       = 4                     ; OPEN only: becomes FM_OUTPUT
 FM_DEVICE       = $80                   ; bit 7: a device, not a file
 
-.segment "LOWBSS"                       ; (ram.s: OPEN sets these two
+.segment "LOWBSS"                       ; (ram.s: OPEN sets these three
 LFTAB:          .res F_MAX              ; before they are read) the OS
 f_fd            = LFTAB-1               ; file descriptor
 f_reclen_t:     .res F_MAX              ; record length, 1-255
 f_reclen        = f_reclen_t-1
+f_bufhi_t:      .res F_MAX              ; random: the record buffer's page
+                                        ; in the 64 KB (rb_take; it starts
+                                        ; at the page's start). Read only
+                                        ; for a file open as random
+f_bufhi         = f_bufhi_t-1
 .segment "CODE"
 f_mode_t:       .res F_MAX              ; 0 closed, else FM_* | FM_DEVICE
 f_mode          = f_mode_t-1
-f_bufhi_t:      .res F_MAX              ; random: the record buffer's page
-                                        ; in the 64 KB (rb_take; it starts
-                                        ; at the page's start)
-f_bufhi         = f_bufhi_t-1
 ; OPEN zeroes the arrays from f_reclo to f_la in one loop: keep them
 ; together, in any order.
 f_reclo_t:      .res F_MAX              ; random: record last read/written,
@@ -102,12 +103,12 @@ o5_fzero_n      = (f_la - f_reclo) / F_MAX + 1
 ; which moves f_cur.
 ; f_err — a close failed, not yet raised: its BASIC error (close_raise).
 ; clr_keep — CLEARC keeps a close error (edit; program.s).
-; rnd_cnt — GET/PUT: bytes moved so far (rnd_dev).
 ; Random files
 REC_BYTES       = 4                     ; a record number's bytes
-; f_rnd, f_new_num, mw_want, rnd_put, fld_used, lset_flag and
-; lset_pad are statements' own, in INBUF (in_u, ram.s).
-; (cv_num, MKS$'s, CVS's, MKD$'s and CVD's packed number: ram.s)
+; f_rnd, f_new_num, mw_want, rnd_put, rnd_cnt, fld_used, lset_flag and
+; lset_pad are statements' own, in zero page's scratch run (ram.s).
+; (cv_num, MKS$'s, CVS's, MKD$'s and CVD's packed number: ram.s, the
+; scratch run)
 
 ; ============================================================
 ; OPEN
@@ -119,7 +120,7 @@ REC_BYTES       = 4                     ; a record number's bytes
 ; and no function touches it.
 OPEN:
         jsr     fs_eval
-        scr_hold SC_OPEN, f_new_mode, 3
+        scr_hold SC_OPEN, f_new_mode, 3, f_new_num, 1
         lda     #128                    ; the default record length
         sta     f_new_len
         stz     f_new_len+1
@@ -215,12 +216,14 @@ open_go:
         lda     #FM_DEVICE              ; through the LDX and LDA)
         bcs     :+
         lda     #0
-:       sta     mw_want
+:       scr_take SC_MW, mw_want, 1
+        sta     mw_want
         lda     f_new_mode
         cmp     #FM_APPEND              ; append writes as output
         bne     :+
         lda     #FM_OUTPUT
 :       ora     mw_want
+        scr_drop SC_MW, mw_want, 1
         sta     f_mode,x
         lda     f_new_mode              ; (f_new_mode's last use)
         cmp     #FM_RANDOM
@@ -310,7 +313,7 @@ o5x_as:
 ; mw_tok is st_u+3 (ram.s), clear of st_u to st_u+2: OPEN's
 ; f_new_mode and f_new_len live there across its calls.
 match_word:
-        scr_wrap SC_MW, mw_tok, 1
+        scr_wrap SC_MW, mw_tok, 1, mw_want, 1
         jsr     CHRGOT
         lda     TXTPTR          ; its 64 KB place, for @fail
         pha
@@ -720,7 +723,9 @@ inlin_nl:
         lda     lin_semi                ; 0 or $FF; only bit 0 is used
         scr_drop SC_INP, lin_semi, 1
         jsr     @sup
+        scr_take SC_INAT, in_at, 1
         jsr     INLIN
+        scr_drop SC_INAT, in_at, 1
         pha
         lda     #0
         jsr     @sup
@@ -1441,7 +1446,7 @@ rb_desc:
 ; than the record length: "FIELD overflow".
 ; ============================================================
 FIELD:
-        scr_hold SC_FIELD, lset_len, 1
+        scr_hold SC_FIELD, lset_len, 1, f_rnd, 1, fld_used, 1
         jsr     rnd_file
         stz     fld_used
 @next:  jsr     CHRGOT
@@ -1462,6 +1467,7 @@ FIELD:
         bcs     @over                   ; called EOF of another file)
 :       pha
         jsr     fp_map                  ; misc1.s: INDEX, the descriptor
+        scr_take SC_PS, ps_old, 3
         ldy     #2                      ; (written); its old value kept
 :       lda     (INDEX),y
         sta     ps_old,y
@@ -1479,6 +1485,7 @@ FIELD:
         lda     ps_old                  ; the old value dies (gc.s)
         ldx     ps_old+1
         ldy     ps_old+2
+        scr_drop SC_PS, ps_old, 3
         jsr     sp_free
         pla
         sta     fld_used
@@ -1510,13 +1517,15 @@ rnd_cur:
 LSET:   sec
         .byte   $24                     ; BIT zp: skips the CLC
 RSET:   clc
-        scr_hold SC_LSET, lset_len, 1
+        scr_hold SC_LSET, lset_len, 1, lset_flag, 2
         ror     lset_flag
         jsr     line_var                ; FORPNT = the variable
         jsr     str_own                 ; (string.s) A,Y: its descriptor
 @eval:  jsr     CHKEQ
         jsr     FRMSTK                  ; A = its length, INDEX = its text
-        jsr     @put                    ; (string.s: its temporary freed
+        scr_take SC_MV, mv_cnt, 3       ; (mv_cnt+1 is kept from one move
+        jsr     @put                    ; to the next)
+        scr_drop SC_MV, mv_cnt, 3       ; (string.s: its temporary freed
         jmp     fr_late                 ; once it is put)
 @put:   pha
         jsr     lset_dsc
@@ -1580,6 +1589,7 @@ lset_dsc:
 GET:    clc
         .byte   $24                     ; BIT zp: skips the SEC
 PUT:    sec
+        scr_hold SC_GETPUT, rnd_put, 1
         ror     rnd_put
         jsr     g_gp                    ; (gfx.s) the graphics form
         jsr     o5_fnum_nz              ; as GW-BASIC 3.23: 0 is "Bad file
@@ -1587,6 +1597,7 @@ PUT:    sec
                                         ; is not an open random file, up to
         cpx     #F_MAX+1                ; 255, "Bad file mode"
         jcs     fm_bad
+        scr_hold SC_GETPUT, rnd_cnt, 2
         jsr     rnd_file1
         jsr     CHRGOT
         beq     @next
@@ -1674,8 +1685,7 @@ rnd_dev:
         pha                             ; (the byte is off the XSTACK)
         jsr     rb_mapw
         pla
-        ldy     #0                      ; self-modified: rnd_cnt, the
-rnd_cnt = * - 1                         ; bytes moved so far
+        ldy     rnd_cnt                 ; the bytes moved so far
         sta     (DEST),y
         iny
         sty     rnd_cnt
@@ -1788,6 +1798,7 @@ rec_offset:
 ; gives back exactly the number MKS$ was given.
 ; ============================================================
 MKI_FN:
+        scr_wrap SC_CV, cv_num, BYTES_VAL
         jsr     CHKNUM
         jsr     RNDINT                  ; GW-BASIC's CINT, Overflow, in
         lda     FAC+2                   ; both dialects: high byte first,
@@ -1798,6 +1809,7 @@ MKI_FN:
         bra     mk_copy
 
 MKS_FN:
+        scr_wrap SC_CV, cv_num, BYTES_VAL
         jsr     CHKNUM
         ldx     #<cv_num
         ldy     #>cv_num
@@ -1823,6 +1835,7 @@ cv_k = * - 1                            ; in cv_num
         jmp     PUTNEW                  ; back to UNARY, which just returns
 
 CVI_FN:
+        scr_wrap SC_CV, cv_num, BYTES_VAL
         ldy     #1
         jsr     cv_copy
         lda     cv_num                  ; the high byte
@@ -1830,6 +1843,7 @@ CVI_FN:
         jmp     GIVINT          ; an integer
 
 CVS_FN:
+        scr_wrap SC_CV, cv_num, BYTES_VAL
         ldy     #3
         jsr     cv_copy
         jmp     LOAD_FAC_FROM_YA

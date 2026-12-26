@@ -455,6 +455,7 @@ CAT:
         lda     FAC_LAST-1      ; the two lengths, from their
         ldy     FAC_LAST        ; descriptors
         jsr     dsc_get
+        scr_take SC_SS, ss_len, 1
         sta     ss_len
         pla
         sta     STRNG1
@@ -463,6 +464,7 @@ CAT:
         jsr     dsc_get
         clc
         adc     ss_len
+        scr_drop SC_SS, ss_len, 1
         ldx     #ERR_STRLONG
         bcs     o3_caterr
         cmp     #255            ; 254 at most (gc.s)
@@ -964,6 +966,7 @@ L3503:
 SUBSTRING2:
         txa
 SUBSTRING3:
+        scr_drop SC_SS, ss_len, 1
         pha
         jsr     STRSPA
         lda     DSCPTR
@@ -1045,6 +1048,7 @@ Z52 = * - 1
         lda     DSCPTR
         ldy     DSCPTR+1
         jsr     dsc_get
+        scr_take SC_SS, ss_len, 1
         sta     ss_len
         plx
         ldy     #$00
@@ -1318,6 +1322,7 @@ INSTR_FN:
         sta     STRNG2+1
         pla
         ply
+        scr_take SC_INX, in_x, 2
         sta     in_x
         sty     in_xh
         jsr     fr_get          ; X$; INDEX: its text
@@ -1367,6 +1372,7 @@ INSTR_FN:
         jsr     fr_late
         lda     in_x
         ldy     in_xh
+        scr_drop SC_INX, in_x, 2
         jsr     FRETMP
         ply
         jmp     SNGFLT

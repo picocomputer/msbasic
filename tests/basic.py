@@ -221,7 +221,8 @@ DEFAULT_ROM = os.path.join(ROOT, "build", "cc65", "release", "basic", "basic.rp6
 DEFAULT_TIMEOUT = 10.0
 # --slow: every case's time limit is multiplied by this.
 SLOW = [1.0]
-# Seconds of real time after which an emulator that does not answer is killed.
+# Seconds of real time after which an emulator that does not answer is killed
+# (times --slow).
 WALL_LIMIT = 120
 # What the line editor writes when it starts to read a line, and when it ends
 # one (term.rst, Modes: 4 and ?2004).
@@ -472,7 +473,7 @@ class Machine:
         self.err_thread.start()
         # Only for an emulator that stops answering: BASIC's own time is
         # counted in frames.
-        self.guard = threading.Timer(WALL_LIMIT, self.proc.kill)
+        self.guard = threading.Timer(WALL_LIMIT * SLOW[0], self.proc.kill)
         self.guard.start()
         self.command("reply on")
 

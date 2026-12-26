@@ -119,6 +119,7 @@ CINT_FN:
 ; (nam_copy) to look again, and to make it. A subscript may make an
 ; array, which goes at the end: none moves.
 ARRAY:
+        scr_hold SC_VAR, var_end, 1, var_key, 2
         lda     DIMFLG          ; VALTYP+1: the type, and DIMFLG's bits
         tsb     VALTYP+1        ; (kept over each subscript, below)
         jsr     find_array      ; C=1: LOWTR at it
@@ -147,7 +148,9 @@ L2FDE:
         pha
         lda     VALTYP
         pha
+        scr_drop SC_VAR, var_end, 1, var_key, 2
         jsr     MAKINT
+        scr_hold SC_VAR, var_end, 1, var_key, 2
         pla
         sta     VALTYP
         pla
@@ -296,6 +299,7 @@ MAKE_NEW_ARRAY:
 @big:   bra     SUBERR
 :       sta     ap_h
         jsr     ary_place       ; region.s: where it goes
+        scr_take SC_AP, ap_s, 4
         sta     ap_s
         stx     ap_s+1
         txa                     ; room for its header's page
@@ -369,6 +373,7 @@ L309A:
         sta     STREND+1
         jsr     ary_fin         ; (region.s) its own size: to STREND
         jsr     ap_map          ; (looked up again: the lookups above)
+        scr_drop SC_AP, ap_s, 4
         jsr     nam_link        ; (var.s) first in its bucket's chain
         lda     DIMFLG
         bne     RTS9
@@ -453,6 +458,7 @@ L3124:
         tay
         txa
 RTS9:
+        scr_drop SC_VAR, var_end, 1 | SCR_KEEP, var_key, 2 | SCR_KEEP
         rts
 
 ; ----------------------------------------------------------------------------

@@ -494,7 +494,7 @@ ary_zr: sec                     ; the bytes: A,Y less the start at 0,X
 ; the pages past the arrays given up. The chains must then be
 ; linked again (var_relink): links to the arrays that moved, or went,
 ; are wrong. A, X, Y, INDEX, DEST, LOWTR, STRNG2, EOLPNTR and the pk_
-; bytes (in_u) changed.
+; bytes (ram.s: the scratch run) changed.
 ; ----------------------------------------------------------------------------
 ary_pack:
         lda     ARYTAB          ; from the first array to the end, as
@@ -519,11 +519,13 @@ ary_pack:
         bcs     @on
         jsr     pk_own_len
         jsr     ary_place       ; where it goes: A, X
+        scr_take SC_AP, ap_s, 2
         sta     ap_s
         stx     ap_s+1
         jsr     ary_gap         ; the gap before it, zeroed
         lda     ap_s
         ldx     ap_s+1
+        scr_drop SC_AP, ap_s, 2
         jsr     ary_put
         sta     DEST            ; DEST: its new place, INDEX its old
         stx     DEST+1

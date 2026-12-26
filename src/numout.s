@@ -159,8 +159,7 @@ num_list:
         lda     #'!'
         bit     no_form
         bvc     nl_put          ; no point
-        ldx     #$00            ; self-modified: num_nx
-num_nx = * - 1
+        ldx     num_nx
         bmi     nl_put
         ldx     no_n
         cpx     #8

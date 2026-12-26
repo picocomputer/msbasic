@@ -1108,14 +1108,9 @@ gc_tabs:
 ; CHECK_VARIABLE).
 ; Callers' own: fr_dsc and fr_dsch, string.s FRESTK's temporary (fr_late
 ; frees it); in_x and in_xh, INSTR's and STRCMP's first string's
-; descriptor (eval.s), and SWAP's second (var.s: it compares no
-; strings); ps_old and ps_new, PUTSTR's and FIELD's old value (misc1.s,
-; file.s) and PUTSTR's new one.
+; descriptor (eval.s), and SWAP's second, sw_b and sw_bh (var.s: it
+; compares no strings); ps_old and ps_new, PUTSTR's and FIELD's old
+; value (misc1.s, file.s) and PUTSTR's new one. in_x, in_xh, ps_old and
+; ps_new are in zero page's scratch run (ram.s).
 ; ----------------------------------------------------------------------------
 bp_t            = bp_dp
-sw_b            = in_x
-sw_bh           = in_xh
-.segment "LOWBSS"               ; (ram.s: set before they are read)
-ps_old:         .res 3
-ps_new:         .res 3
-.segment "CODE"

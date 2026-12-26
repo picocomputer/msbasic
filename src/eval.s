@@ -85,6 +85,7 @@ next_txth = * - 1
         ; other lookup. (The frame keeps its 64 KB address.)
         lda     STACK+FR_STEP+1,x ; the variable's type (for_typ): bit 7
         eor     #$80            ; clear there for an integer (FLAG:
+        scr_hold SC_FOR, for_typ, 1
         sta     for_typ         ; flow1.s's for_lim)
         lda     FORPNT+1
         FP_MAPW                 ; (macros.s: pg_vw inline)
@@ -106,8 +107,7 @@ for_first = * - 1               ; 0 while NEXT runs as FOR's first pass
         jmp     o3_icmp
 next_step:
 .endif
-        lda     #$00            ; self-modified: for_typ
-for_typ = * - 1
+        lda     for_typ
         bmi     next_int
         tsx
         txa
@@ -1607,6 +1607,7 @@ STRCMP:
         sty     sc_bh           ; a page)
         lda     ARG_LAST-1
         ldy     ARG_LAST
+        scr_take SC_INX, in_x, 2
         sta     in_x
         sty     in_xh
         jsr     dsc_get
@@ -1626,10 +1627,9 @@ L2E74:
         jsr     str_cmp
         php
         jsr     fr_late
-        lda     #$00            ; self-modified: in_x, in_xh (string.s)
-in_x = * - 1
-        ldy     #$00
-in_xh = * - 1
+        lda     in_x
+        ldy     in_xh
+        scr_drop SC_INX, in_x, 2
         jsr     FRETMP
         plp
         bne     L2E84

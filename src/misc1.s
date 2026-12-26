@@ -15,19 +15,21 @@ hop_SYNERR2:                    ; (in reach of ON, flow2.s)
 ; A kept, C=1. X and Y are changed. linget_con: the same when TXTPTR is
 ; known to be at a LINCON or PTRCON (GOTO, GOSUB, ON TIMER). lc_tok keeps
 ; the code (0: no number) and lc_at its 64 KB place, for lc_put and
-; lc_line (below).
+; lc_line (below): in zero page's scratch run (ram.s).
 LINGET:
         bcc     hop_SYNERR2     ; typed digits: Syntax error
         cmp     #LINCON
         beq     linget_con
         cmp     #PTRCON
         beq     linget_con
+        scr_hold SC_LC, lc_tok, 3
         stz     lc_tok
         stz     LINNUM          ; no number
         stz     LINNUM+1
         sec
         rts
 linget_con:
+        scr_hold SC_LC, lc_tok, 3
         lda     (TXTPTR)
         sta     lc_tok
         ldy     TXTPG
@@ -94,6 +96,7 @@ lc_line:
         bne     @find
         lda     LINNUM
         ldy     LINNUM+1
+        scr_drop SC_LC, lc_tok, 3
         rts
 @find:  jsr     FNDLIN
         jcc     UNDERR
@@ -118,7 +121,8 @@ lc_put:
         jsr     lc_wr
         lda     ln_h+2
         ldy     ln_h+3
-@rts:   rts
+@rts:   scr_drop SC_LC, lc_tok, 3
+        rts
 
 ; lc_wr — A, then ln_h+2 and ln_h+3, to the 3 bytes at lc_at (lc_put,
 ; ptr_off). They may cross a page's end: each page is looked up to be
@@ -126,11 +130,9 @@ lc_put:
 ; byte's page, Y at its place. A, X and ln_h+1 (A) changed.
 lc_wr:
         sta     ln_h+1                  ; hdr_wr's loop from ln_h+1
-        lda     #$FF                    ; self-modified: lc_ath and
-lc_ath = * - 1                          ; lc_at, the code's 64 KB place
-        jsr     scn_atw                 ; (Y kept)
-        ldy     #$FF
-lc_at = * - 1
+        lda     lc_ath                  ; lc_ath and lc_at: the code's
+        jsr     scn_atw                 ; 64 KB place (Y kept)
+        ldy     lc_at
         ldx     #1
         jmp     hdr_wb                  ; (text.s)
 
@@ -280,6 +282,7 @@ L2963:
         dey                             ; value kept in ps_old
         bpl     :-
         jsr     fp_map
+        scr_take SC_PS, ps_old, 6
         ldy     #0
 :       lda     (INDEX),y
         sta     ps_old,y
@@ -304,6 +307,7 @@ L2963:
 :       lda     ps_old                  ; then the old value dies
         ldx     ps_old+1
         ldy     ps_old+2
+        scr_drop SC_PS, ps_old, 6
         jmp     sp_free
 ; fp_map — INDEX = the RAM address of the variable at FORPNT, a 64 KB
 ; address, to be written (a descriptor in zero page, such as FN's

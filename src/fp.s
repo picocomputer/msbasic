@@ -913,6 +913,7 @@ frc_rts:
 ; MKD$ AND CVD (file.s has MKS$ and CVS).
 ; ----------------------------------------------------------------------------
 MKD_FN:
+        scr_wrap SC_CV, cv_num, BYTES_VAL
         jsr     CHKNUM
         jsr     CDBLF
         ldx     #<cv_num
@@ -922,6 +923,7 @@ MKD_FN:
         jmp     mk_copy         ; file.s
 
 CVD_FN:
+        scr_wrap SC_CV, cv_num, BYTES_VAL
         ldy     #BYTES_DBL-1
         jsr     cv_copy         ; file.s
         jmp     dload_fac
