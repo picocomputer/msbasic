@@ -446,7 +446,7 @@ close_file:
 ; Altair 4.0 manual says MERGE acts as if the lines were typed (2811-
 ; 2812). The file MERGE reads is not one of the numbered files.
 ; ------------------------------------------------------------
-lsav_keep = close_all_files + 12        ; (its operand, below)
+lsav_keep = close_all_files + 11        ; (its operand, below)
 close_all_files:
         clc                             ; C=0 for the early returns (LDA
         lda     lsav_chain              ; and STZ keep it): LOAD reads C.

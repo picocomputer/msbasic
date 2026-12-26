@@ -229,9 +229,8 @@ sp_alt = * - 1                  ; before: when it is still a string
 :       lda     SPFREE,y
 gs_take:                        ; A: F (255: empty, 256)
         cmp     #255            ; F less the size: C=1 for 255 makes it
-        sbc     #$00            ; 255 less it, else one less; then one
-sp_len = * - 1                  ; more (self-modified: sp_len)
-        inc     a
+        sbc     sp_len          ; 255 less it, else one less; then one
+        inc     a               ; more
         sta     SPFREE,y
 ; gs_put — the header at A in page Y: FAC its owner, (FAC, 0).
 gs_put: sta     FRESPC
@@ -937,7 +936,7 @@ fr_dsch = * - 1
 ; the text too only then.
 ; ----------------------------------------------------------------------------
 FRETMS:
-        cpy     LASTPT+1
+        cpy     #0              ; (a zero-page address)
         bne     L34E2
         cmp     LASTPT
         bne     L34E2

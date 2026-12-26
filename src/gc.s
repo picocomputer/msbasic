@@ -403,8 +403,7 @@ sp_getf_lk:
 ; kept.
 ; ----------------------------------------------------------------------------
 sp_free:
-        cpy     #$00            ; self-modified: sp_lo
-sp_lo = * - 1
+        cpy     sp_lo
         bcc     sf_rts0
         ora     #0
         beq     sf_rts0
@@ -426,8 +425,7 @@ sf_t = * - 1
         beq     :+              ; the page's newest: nothing moves
         bcc     sf_bad          ; below F: free already (never)
         jsr     sf_slide
-:       lda     #$00            ; self-modified: sf_f
-sf_f = * - 1
+:       lda     sf_f
         sec                     ; F + L + 2: 0 when it reaches 256
         adc     #$00            ; self-modified: sf_l
 sf_l = * - 1
@@ -801,7 +799,6 @@ tmp_drop_d:
         sec
         sbc     #3
         sta     LASTPT
-        stz     LASTPT+1
         rts
 
 ; sp_rebp — every descriptor (string.s dsc_walk) whose string is in
@@ -1089,7 +1086,8 @@ gc_tabs:
 ; String space's RAM. Most of it is operands of the code that reads it
 ; (here, and string.s's): each is set before it is read, but sp_avoid,
 ; assembled 0 (sp_reset). The rest is here: each is set before it is
-; read (the locks, lk_pg and lk_f, are in ram.s, where they start at 0).
+; read (the locks, lk_pg and lk_f, are in ram.s, where they start at 0;
+; sp_lo, sp_len and sf_f are in zero page).
 ; sp_lo: the lowest string page (they are sp_lo up to $FF). sp_l: the
 ; length GETSPA places; sp_len: its size with its header (255 at most).
 ; sp_alt: the hint page before the last change (GETSPA tries it next).
@@ -1117,9 +1115,7 @@ gc_tabs:
 bp_t            = bp_dp
 sw_b            = in_x
 sw_bh           = in_xh
-.if DIALECT = 5
-.segment "LOWBSS"               ; (dialect 5's has the room)
-.endif
+.segment "LOWBSS"               ; (ram.s: set before they are read)
 ps_old:         .res 3
-.segment "CODE"
 ps_new:         .res 3
+.segment "CODE"

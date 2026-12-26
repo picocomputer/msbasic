@@ -109,10 +109,10 @@ rg_from = * - 1
         clc
         adc     rg_k
         jsr     pg_rel
-@ptr:   ldx     #9              ; the arrays' (and RBTAB, bit 6) page
-        bit     rg_what         ; bytes: ARYTAB+9 down to +1 (ram.s)
-        bvs     @ary
-        ldx     #7
+@ptr:   ldx     #5              ; ARYTAB's and ARYLAST's (and RBTAB's,
+        bit     rg_what         ; bit 6) page bytes: ARYTAB+5 down to +1
+        bvs     @ary            ; (ram.s)
+        ldx     #3
 @ary:   lda     ARYTAB,x
         clc
         adc     rg_k
@@ -120,17 +120,18 @@ rg_from = * - 1
         dex
         dex
         bpl     @ary
-        ldx     #STREND+1-VARPG ; STREND's; with bit 7 VAREND's and
-@var:   lda     VARPG,x         ; VARPG too
+        ldx     #VARPG-STREND   ; with bit 7 VARPG and VAREND's; ARYEND,
+        bit     rg_what         ; ARYPG and STREND's: STREND+9 down to
+        bmi     @var            ; +1 (ram.s)
+        ldx     #ARYEND-STREND
+@var:   lda     STREND,x
         clc
         adc     rg_k
-        sta     VARPG,x
-        bit     rg_what
-        bpl     @fix
+        sta     STREND,x
         dex
         dex
         bpl     @var
-@fix:   jsr     var_relink
+        jsr     var_relink
         lda     rg_what
         and     #$20
         beq     rg_rts

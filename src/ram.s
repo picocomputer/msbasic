@@ -29,17 +29,22 @@
 ; (VARNAM, VAREND, lowtr_pg), FOR/NEXT and GOSUB (FORPNT),
 ; the expression evaluator (CPRTYP,
 ; CPRMASK, ARGTYP); PRINT's and numout.s's busiest; then use count.
+; The tick (the interrupt: tick.s, and the sound engine it calls,
+; snd.s) has its own: en_u, sn_bd, irq_flags, vs_left and snd_on.
 ; A variable with one busy reader is that instruction's operand
 ; instead, self-modified (SUBFLG and fn_cur in var.s, LASTOP, next_txt,
 ; for_first and for_typ in eval.s, trcflg in flow1.s, and colder ones).
 ;
 ; One layout for both dialects; one that only a dialect's own code has
 ; (dialect 5's ovf_mode) is only in that one.
-; It is not full: the variables that became operands left 21 bytes
-; free in dialect 5 and 19 in dialect 4 (dialect.cfg ZP), for the
-; busiest of plain RAM's. The last to come in were the paging's and
-; the walks' busiest (the pins, PTRGET's var_end, the block moves'
-; counts, dsc_walk's page, bp_dl, rg_k).
+; It is full in dialect 4, and 1 byte is free in dialect 5
+; (dialect.cfg ZP). The last to come in were the tick's own, and plain
+; RAM's and the operands' busiest by use count (the regions' ARYPG and
+; ARYEND, string space's sp_lo, sp_len and sf_f, PRINT's col_esc and
+; tty_wrap, the terminal's size and row, FN's, in_len, g_mode,
+; lsav_chain); before them the paging's and the walks' busiest (the
+; pins, PTRGET's var_end, the block moves' counts, dsc_walk's page,
+; bp_dl, rg_k).
 ;
 ; What must stay in zero page, whatever its use count:
 ; - anything used as a pointer, (zp),y or (zp): LINNUM, INDEX, DEST,
@@ -85,10 +90,11 @@ CURDVC:        .res 1           ; $FF: no PRINT # under way (file.s)
 POSX:          .res 1
 ; The string temporaries, IN THIS ORDER only in that TEMPPT and LASTPT
 ; hold addresses inside TEMPST: TEMPPT the next free descriptor (TEMPST
-; to TEMPST+3*NUMTMP, PUTNEW), LASTPT the last one made; LASTPT+1 is
-; always 0 (a zero-page address). Descriptors are reached as 0,x.
+; to TEMPST+3*NUMTMP, PUTNEW), LASTPT the last one made, its low byte
+; (the high byte is 0: a zero-page address). Descriptors are reached as
+; 0,x.
 TEMPPT:        .res 1
-LASTPT:        .res 2
+LASTPT:        .res 1
 TEMPST:        .res 3*NUMTMP
 ; fp_r, 16 bytes: a product's or a quotient's mantissa as it is worked out
 ; (fparith.s). A single's uses the first 4 and a double's product all of
@@ -106,18 +112,26 @@ DEST:          .res 2
 HIGHDS:        .res 2           ; mv_up's block move: destination top,
 HIGHTR:        .res 2           ; and source top (text.s)
 ; Memory map pointers, 64 KB addresses (the regions: region.s), IN THIS
-; ORDER (rg_mv adds to their page bytes by index). VARPG:
-; the simple variables' first page; VAREND: their end; STREND: the end of
-; the arrays. String space (string.s GETSPA, gc.s): sp_hint,
-; the page a new string is tried in first, always a string page;
-; sp_bound, a bound on the free bytes (SPFREE) of every page above it.
+; ORDER: rg_mv adds to their page bytes by index, STREND+1, +3, +5 and,
+; when the simple variables move too, +7 and +9 (sp_hint, sp_bound and
+; sp_lo fill the gaps). STREND: the end of the arrays; ARYPG: the
+; arrays' first page; ARYEND: the page after the arrays' last: strings
+; and new pages start there or above; VAREND: the simple variables'
+; end; VARPG: their first page. String space (string.s GETSPA, gc.s):
+; sp_hint, the page a new string is tried in first, always a string
+; page; sp_bound, a bound on the free bytes (SPFREE) of every page
+; above it; sp_lo, the lowest string page (they are sp_lo up to $FF;
+; sp_reset sets it at every start).
 ; FRESPC: the place GETSPA gave last, where str_copy copies to.
-VARPG:         .res 1
-VAREND:        .res 2
 STREND:        .res 2
-.assert VAREND = VARPG+1 && STREND = VARPG+3, error, "rg_mv: VARPG, VAREND, STREND out of order"
 sp_hint:       .res 1
+ARYPG:         .res 1
 sp_bound:      .res 1
+ARYEND:        .res 1
+VAREND:        .res 2
+sp_lo:         .res 1
+VARPG:         .res 1
+.assert ARYPG = STREND+3 && ARYEND = STREND+5 && VAREND = STREND+6 && VARPG = STREND+9, error, "rg_mv: STREND, ARYPG, ARYEND, VAREND, VARPG out of order"
 FRESPC:        .res 2
 CURLIN:        .res 2
 INPTR:         .res 2           ; INPUT and READ: the reply or DATA
@@ -211,6 +225,11 @@ wr_len:        .res 1   ; strprt_m's string: its length (print.s)
 wr_n:          .res 1   ; wr_to's: the bytes written,
 in_at:         .res 1   ; INLIN's line, its place in INBUF (inline.s),
 in_nx:         .res 1   ; and the place after it
+; in_len: how many bytes INLIN has in INBUF. A dialect switch hands
+; INBUF on with its count (dialect.s, init.s): zero page is not loaded
+; again, so in_len is at the same place in both dialects (the layout
+; is the same up to here), and it is not in zp_clr.
+in_len:        .res 1
 
 ; Error trapping (ON ERROR GOTO, RESUME, ERR, ERL), as GW-BASIC keeps it.
 SAVTXT:        .res 2   ; TXTPTR at the start of the statement running now
@@ -229,11 +248,49 @@ ovf_mode:      .res 1   ; overflow messages: 0 print every one; 1 print
                         ; one, then 2: print no more (GW-BASIC's FLGOVC)
 .endif
 .if DIALECT = 4
-; Dialect 4's own 2: two of LOWBSS's busiest by use count (below,
-; where dialect 5 has them).
+; Dialect 4's own: one of LOWBSS's busiest by use count (below, where
+; dialect 5 has it).
 auto_run:      .res 1   ; the cold-boot auto-load and RUN
-input_fin_sp:  .res 1   ; INPUT's SP while FIN parses a reply
 .endif
+input_fin_sp:  .res 1   ; INPUT's SP while FIN parses a reply, so OVERFLOW
+                        ; can unwind to ?REDO FROM START; 0 = not armed
+                        ; (CLEARC clears it)
+
+; Plain RAM's busiest by use count, moved in (from LOWBSS, and operands
+; of print.s, string.s and gc.s). Each is set before it is read.
+sp_len:        .res 1   ; GETSPA's string: its size with its header, 255
+                        ; at most (string.s, gc.s)
+sf_f:          .res 1   ; sp_free's page: its F (gc.s)
+FNSTK:         .res 1   ; every FN entry on the stack, linked, newest
+                        ; first, 0 = none: dsc_walk's roots
+fn_n:          .res 1   ; FN calls (misc2.s): the arguments counted
+tty_width:     .res 1   ; the terminal's width and height (init.s),
+tty_height:    .res 1   ; in this order
+tty_row:       .res 1   ; the terminal's cursor row, from 0, for CSRLIN
+                        ; (print.s row_dn): the loader's Y at start-up
+                        ; (init.s), before zp_clr is cleared
+
+; The tick's own (the interrupt's: tick.s, and the sound code it calls,
+; snd.s). Nothing on the main line names en_u but with interrupts off,
+; or before the tick calls the sound; sn_bd it writes with interrupts
+; off (sn_bdw) and reads at any time: the tick only reads it.
+; en_u: the sound engine's work, a union, 4 bytes. en_d: the music left
+; (sn_left), 4, from sn_left to the compare after it. en_f: a note's
+; length's fraction, 3, in en_kop alone. en_t: en_past's X, en_ins's
+; number and en_tlw's TL to add; dead before en_kop. en_p: the chip
+; channel, 0-8; 9 the drums: set for each channel played (SND_TICK,
+; sn_sfx), and last read in en_pit, before en_kop: nothing reads it
+; after en_kop, which writes en_f over it. en_h: en_tp's, en_ins's and
+; en_cut's byte, dr_strike's drum; never with en_d, and above en_f.
+; en_d must stay in zero page: sn_left's index wraps (sta z:en_d+4,x).
+en_u:          .res 4
+en_d         = en_u
+en_f         = en_u
+en_t         = en_u
+en_p         = en_u+1
+en_h         = en_u+3
+sn_bd:         .res 1   ; $BD as the "OPL" settings have it, with no drum
+                        ; keyed (snd.s)
 
 ; ----------------------------------------------------------------------------
 ; Busy scratch moved in from plain RAM. Each is used by one routine or
@@ -299,6 +356,28 @@ nam_at:         .res 2  ; the name's token (var.s nam_where; below, NAMBUF)
 ; .res in CODE): COLD_START (init.s) clears zp_clr..zp_clr_end, so each
 ; still starts at 0 whenever a dialect starts.
 zp_clr:
+; The tick's (tick.s). irq_flags: what it saw for BASIC (IRQ_SIGINT and
+; an event's IRQ_ bit, defines.s); it only sets bits, and BASIC clears
+; one only once it has seen it set, one instruction each. vs_left: the
+; frames left till ON VSYNC's event, 0 while idle: the tick counts it
+; down. Low byte first (ev_init clears it too). snd_on (sound.s): 1
+; while the sound's code and instruments are read, and the tick calls
+; it; else 0.
+irq_flags:      .res    1
+vs_left:        .res    2
+snd_on:         .res    1
+; print.s's. col_esc: the column counter's place in an escape sequence
+; (col_adv). tty_wrap: $FF when a row filled to the width has the next
+; character go on the next row (out_col).
+col_esc:        .res    1
+tty_wrap:       .res    1
+; The screen's (gfx.s). g_mode: 0 on the console, else the mode, 1 to
+; 12, whose drawing code is in its frames from GS_BASE; the rest is in
+; its variables (defines.s).
+g_mode:         .res    1
+; lsav_chain (chain.s): not 0 while a CHAIN reads its file; bit 7:
+; CHAIN MERGE.
+lsav_chain:     .res    1
 ; file.s's
 f_cur:          .res    1       ; the file being read or measured
 f_pos:          .res    4       ; a file position, low byte first
@@ -340,7 +419,7 @@ cr_name:        .res    1       ; bit 7: the cruncher is in a name (dialect
 ;   file closes (END, RUN, NEW, CLEAR, LOAD, a typed program line), and
 ;   rg_step where the program's text changes size (a line entered, CHAIN's
 ;   end, CLEARC), none inside the statements above.
-st_u:           .res    10
+st_u:           .res    6
 ren_cur         = st_u              ; RENUM: ren_find's new number so far
 ren_val         = st_u+2            ; RENUM: a line number in the text
 ren_new         = st_u+4            ; RENUM: what ren_val becomes
@@ -383,10 +462,6 @@ LINE_MAX        = 254
 ; LINE_MAX characters and the 0 after them.
 INBUF1          = $0200
 INBUF           = $0201
-; in_len: how many bytes INLIN has in INBUF. It lies at $0200, INPUT's
-; "," till the reply is in, so a dialect switch hands INBUF on with its
-; count (dialect.s, init.s).
-in_len          = INBUF1
 .assert INBUF + LINE_MAX + 1 = $0300, error, "INBUF: LINE_MAX and the 0"
 
 ; INBUF holds a line only while it is read and parsed. Its users:
@@ -561,10 +636,10 @@ MEMSIZ          = FAKE_END
 ; zp_clr (these were 0 in zero page's zp_clr, or in the image).
 ; LOWBSS is kept full, each byte there one less in the image: these
 ; up to buf_clr, and from the code file.s's LFTAB and f_reclen_t,
-; var.s's DEFTBL and opt_seen and (dialect 5) gc.s's ps_old: each is
-; set before it is read. So is GAPBSS, FR2PG's entries for pages 4 to
-; 8 (ss_len and tm_n): those pages are the tables and SPFREE, never
-; frames. GAPBSS is zeroed with FR2PG's bottom half at start-up
+; var.s's DEFTBL and opt_seen and gc.s's ps_old and ps_new: each is
+; set before it is read (so is dialect 5's sc_v, which fills it). So
+; is GAPBSS, FR2PG's entries for pages 4 to 8 (ss_len and tm_n): those
+; pages are the tables and SPFREE, never frames. GAPBSS is zeroed with FR2PG's bottom half at start-up
 ; (init.s), before anything there is used.
 ; ----------------------------------------------------------------------------
 .import __LOWBSS_SIZE__, __GAPBSS_SIZE__
@@ -581,22 +656,15 @@ MEMSIZ          = FAKE_END
 TRAPPTR:        .res 2  ; ON ERROR GOTO line's address less 1 (a TXTPTR);
                         ; high byte 0 = no trap (program text is at $0900 up)
 ; IN THIS ORDER, ARYTAB to RBTAB: rg_mv adds to the page bytes as
-; ARYTAB+1, +3, +5, +7, +9 (rg_what, FNSTK and fn_n fill the gaps;
-; rg_room's pages, rg_step's page to go to and rg_mv's first page are
-; operands, region.s).
+; ARYTAB+1, +3, +5 (rg_what fills the gap; ARYPG and ARYEND are in
+; zero page's block; rg_room's pages, rg_step's page to go to and
+; rg_mv's first page are operands, region.s).
 ARYTAB:         .res 2  ; the first array (ARYPG's start, or past a gap)
 ARYLAST:        .res 2  ; the last array (when ARYTAB is not STREND)
 rg_what:        .res 1  ; what moves with the arrays (rg_mv)
-ARYPG:          .res 1  ; the arrays' first page
-FNSTK:          .res 1  ; every FN entry on the stack, linked, newest
-                        ; first, 0 = none: dsc_walk's roots
-ARYEND:         .res 1  ; the page after the arrays' last: strings and
-                        ; new pages start there or above
-fn_n:           .res 1  ; FN calls (misc2.s): the arguments counted
 RBTAB:          .res 1  ; the record buffers' first page
-.assert ARYLAST = ARYTAB+2 && ARYPG = ARYTAB+5 && ARYEND = ARYTAB+7 && RBTAB = ARYTAB+9, error, "rg_mv: ARYTAB to RBTAB out of order"
-tty_width:      .res 1  ; the terminal's width and height (init.s),
-tty_height:     .res 1  ; in this order
+.assert ARYLAST = ARYTAB+2 && RBTAB = ARYTAB+5, error, "rg_mv: ARYTAB to RBTAB out of order"
+; (tty_width, tty_height, FNSTK and fn_n: zero page)
 list_cnt:       .res 2  ; list_len's count (program.s)
 ap_s:           .res 2  ; MAKE_NEW_ARRAY: the new array, and its end
 ap_e:           .res 2
@@ -636,13 +704,14 @@ pgt_bits:       .res 4  ; pgt_spchk's: where it found a fault
 .segment "LOWBSS"
 .endif
 .if DIALECT = 5
-input_fin_sp:   .res 1  ; INPUT's SP while FIN parses a reply, so OVERFLOW
-                        ; can unwind to ?REDO FROM START; 0 = not armed
 auto_run:       .res 1  ; cold-boot auto-load + RUN state machine
                         ;   0   = idle (normal LOAD)
                         ;   not 0 = a RUN follows at the file's end
                         ;          (INLIN): 1, or ,R's 'R' (with RUN, | 1)
-                        ; (dialect 4's two: zero page)
+                        ; (dialect 4's: zero page)
+; SCREEN's arguments as read: mode, console, apage, vpage; $FF for one
+; left out. (Dialect 4's: BUFFERS.)
+sc_v:           .res 4
 .endif
 ERRNUM:         .res 1  ; ERR
 ERRLIN:         .res 2  ; ERL; $FFFF for a direct statement
@@ -682,28 +751,22 @@ pl_arm:         .res 1  ; ON PLAY armed: not 0 from an MB PLAY that queued
                         ; (the sound code, snd.s en_trap and sn_arm)
 pl_n:           .res 2  ; ON PLAY's n, 0 before one is given; just under
                         ; vs_n (tick.s ON_PLAY). Low byte first
-vs_n:           .res 2  ; ON VSYNC's n, 0 before one is given; and the
-vs_left:        .res 2  ; frames left till the event, 0 while idle: the
-                        ; tick counts it down (tick.s). Low byte first
+vs_n:           .res 2  ; ON VSYNC's n, 0 before one is given (the
+                        ; frames left, vs_left: zero page). Low byte first
 ev_end:
 tm_left:        .res 4  ; the ms left till the event, less 1 (negative:
                         ; due). Low byte first (events.s; tm_base, the
                         ; ms clock when last read, is tm_tick's operands)
 def_seg:        .res 1  ; DEF SEG: bit 7 set XRAM, 0 the 6502's memory
                         ; (misc2.s, poke.s)
-tty_wrap:       .res 1  ; $FF when a row filled to the width has the
-                        ; next character go on the next row (print.s
-                        ; out_col)
                         ; (in_semi_nl, 1 while INPUT; or LINE INPUT;
                         ; reads its reply, so Enter leaves the cursor
-                        ; on the line, is con_read's operand)
-; The tick's (tick.s). irq_flags: what it saw for BASIC (IRQ_SIGINT and
-; an event's IRQ_ bit, defines.s); it only sets bits, and BASIC clears
-; one only once it has seen it set. dv_prime: a device's IRQ_ bit while
-; the next tick only copies it (its ON, tick.s ev_start). (dv_up, the
-; buttons that went down in the device the tick reads, is an operand:
-; tick.s dv_end.)
-irq_flags:      .res 1
+                        ; on the line, is con_read's operand; tty_wrap:
+                        ; zero page)
+; The tick's (tick.s; irq_flags: zero page). dv_prime: a device's IRQ_
+; bit while the next tick only copies it (its ON, tick.s ev_start).
+; (dv_up, the buttons that went down in the device the tick reads, is
+; an operand: tick.s dv_end.)
 dv_prime:       .res 1
 ; The tablet's (tick.s): tb_v, the program's cursor and status
 ; (TABLET(-1) and TABLET(-2)), then the wheel's and the pan's counters
@@ -718,18 +781,13 @@ scr_cs:         .res 1
 scr_tv:         .res 1
 scr_ts:         .res 1
 tb_rec:         .res 4
-; The screen's (gfx.s). g_mode: 0 on the console, else the mode, 1 to
-; 12, whose drawing code is in its frames from GS_BASE; the rest is in
-; its variables (defines.s).
+; The screen's (gfx.s; g_mode: zero page).
 ; g_hide: not 0 while the prompt shows the console in place of the
 ; graphics (CONT shows them again). g_flip: not 0 while a page to show
 ; waits for the tick, which writes g_fv, its XRAM address, into the
 ; bitmap's configuration between frames (SCREEN, gset.s gs_show); both
 ; are the tick's operands (tick.s).
-g_mode:         .res 1
 g_hide:         .res 1
-; The sound's (sound.s): snd_on 1 while its code and instruments are
-; read, and the tick calls it; else 0. The tick's operand (tick.s).
 ; The text window (VIEW PRINT, gfx.s), from 1: its left column, top
 ; line, right column and bottom line, in this order. vp_on: 0 none;
 ; else the terminal has it, and BASIC counts in it (tty_width and
@@ -753,9 +811,11 @@ lk_pg:          .res SP_LOCKS
 lk_f:           .res SP_LOCKS
 .assert lk_f = lk_pg + SP_LOCKS, error, "pgt_sp: lk_pg, then lk_f"
 buf_clr_end:
+.if DIALECT = 4
 ; SCREEN's arguments as read: mode, console, apage, vpage; $FF for one
-; left out.
+; left out. (Dialect 5's: LOWBSS.)
 sc_v:           .res 4
+.endif
 ; The tick's own: each device as it last read it (tick.s, dv_copy's
 ; DV_ offsets): the key map (byte 0's four low bits, which are no keys,
 ; set), the gamepads' button bytes, the tablet's wheel and pan and its

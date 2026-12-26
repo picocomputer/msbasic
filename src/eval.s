@@ -942,7 +942,8 @@ var_str:
 
 ; var_none — a name that is not there, in an expression (var.s
 ; NAMENOTFOUND, at FRM_VARIABLE's level): 0 of its type, or "", a
-; descriptor in zero page whose length is 0 (LASTPT+1, always 0).
+; descriptor in zero page whose length is 0 (SCN's low byte, always 0:
+; ram.s; no temporary's, so FRETMS passes it by).
 var_none:
         lda     VALTYP
         bne     :+
@@ -950,7 +951,7 @@ var_none:
         ldy     #>C_ZERO
         sta     FAC_LAST-1
         bra     var_ny
-:       lda     #<(LASTPT+1)
+:       lda     #<SCN
         ldy     #0
         bra     var_str
 

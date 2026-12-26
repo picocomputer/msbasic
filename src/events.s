@@ -54,6 +54,8 @@ ev_init:
 :       stz     ev_state,x
         dex
         bpl     :-
+        stz     vs_left+1       ; (zero page: ON VSYNC's count, idle;
+        stz     vs_left         ; the high byte first, as the loop did)
         lda     #IRQ_PLAY       ; (after pl_arm: the tick sets it no more)
         trb     irq_flags
                                 ; on into ev_patch

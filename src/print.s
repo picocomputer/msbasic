@@ -228,9 +228,8 @@ print_fit:
         beq @done                 ; no limit: a file
         ldx POSX
         beq @done                 ; at column 0 already
-        lda #0                    ; self-modified: col_esc (col_adv; it
-@col_esc = * - 1                  ; is measured, not printed, and comes
-        pha                       ; back)
+        lda col_esc               ; (col_adv; it is measured, not
+        pha                       ; printed, and comes back)
         ldy #0
 @byte:  cpy #$00                  ; self-modified: the length
 @pflen = * - 1
@@ -248,7 +247,6 @@ print_fit:
         jsr CRDO                  ; past the width: a new line
 @done:  lda @pflen
         rts
-col_esc = @col_esc
 
 ; ----------------------------------------------------------
 ; STROUT(Y:A) — print the text at Y:A, up to a 0 or a quote (STRLIT's
@@ -426,9 +424,7 @@ more_height = * - 1               ; pager's rows on a page, less the
 ; the screen scrolls there. No wrap is pending then, and the LIST pager
 ; has a row fewer left on its page (pager.s pager_chk). A changed.
 row_dn: dec more_rows_left
-        lda #0                    ; self-modified: tty_row, the terminal's
-tty_row = * - 1                   ; cursor row, from 0, for CSRLIN: the
-                                  ; loader's Y at start-up (init.s)
+        lda tty_row
         inc a
         cmp tty_height
         bcs :+

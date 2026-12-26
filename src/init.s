@@ -76,7 +76,6 @@ COLD_START:
         sta VARNAM+1
 .endif
 
-        stz LASTPT+1
         lda #$FF              ; no PRINT # under way (file.s)
         sta CURDVC
         stz POSX
@@ -335,8 +334,8 @@ COLD_START:
         sta lsav_fd
         ; The dialect line has been read (lsav_first is 0). INBUF is as
         ; the last dialect left it, the file's next bytes from its start
-        ; and in_len ($0200) their count: INLIN goes on from there. The
-        ; loader and this start-up, till here, touch neither.
+        ; and in_len (zero page, ram.s) their count: INLIN goes on from
+        ; there. The loader and this start-up, till here, touch neither.
         stz in_nx
         lda #$80                  ; LOAD is reading (dialect.s)
         sta lsav_mode

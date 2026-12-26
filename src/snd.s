@@ -1428,7 +1428,7 @@ sn_left:
         sec
 :       lda     sn_mend-$FC,x
         sbc     sn_clk-$FC,x
-        sta     en_d-$FC,x
+        sta     z:en_d+4,x      ; (zero page: X wraps)
         inx
         bne     :-
         tax                     ; N: past
@@ -1956,39 +1956,43 @@ en_trap:
 @cmp:   jsr     sn_left         ; none left: due
         bcc     @due
         lda     en_d
-        cmp     en_pp
+        cmp     #$FF            ; self-modified: @pp, n x 16 x T, low
+@pp = * - 1                     ; byte first, these four operands
         lda     en_d+1
-        sbc     en_pp+1
+        sbc     #$FF
+@pp1 = * - 1
         lda     en_d+2
-        sbc     en_pp+2
+        sbc     #$FF
+@pp2 = * - 1
         lda     en_d+3
-        sbc     en_pp+3
+        sbc     #$FF
+@pp3 = * - 1
         bcs     @rts          ; n frames or more left
 @due:   stz     pl_arm
         lda     #IRQ_PLAY
         tsb     irq_flags
 @rts:   rts
 @mul:   sta     @pn             ; n x 16 x T: n in the low half, shifted
-        sta     en_pp           ; out as the product comes in at the top
+        sta     @pp             ; out as the product comes in at the top
         sty     @pnh
-        sty     en_pp+1
-        stz     en_pp+2
-        stz     en_pp+3
+        sty     @pp1
+        stz     @pp2
+        stz     @pp3
         ldy     #16
-@ml:    lda     en_pp
+@ml:    lda     @pp
         lsr     a
         bcc     @sh
         clc
-        lda     en_pp+2
+        lda     @pp2
         adc     sn_t16
-        sta     en_pp+2
-        lda     en_pp+3
+        sta     @pp2
+        lda     @pp3
         adc     sn_t16+1
-        sta     en_pp+3
-@sh:    ror     en_pp+3
-        ror     en_pp+2
-        ror     en_pp+1
-        ror     en_pp
+        sta     @pp3
+@sh:    ror     @pp3
+        ror     @pp2
+        ror     @pp1
+        ror     @pp
         dey
         bne     @ml
         sec
@@ -2015,8 +2019,7 @@ en_ckx := * + 1
         lda     ck_rec+2,x
         sbc     ch_e2,y
         lda     ck_rec+3,x
-en_t := * + 1
-        ldx     #$FF            ; self-modified: en_t
+        ldx     en_t
         sbc     ch_e3,y
         rts
 en_adv: ldy     irq_t
@@ -2134,7 +2137,8 @@ en_pit: lda     en_p            ; the pitch: A0, then B0 with the key
         lda     en_e
         sta     ch_b0,x
         jsr     en_w
-en_kop: ldy     #2              ; its key-off point
+en_kop: ldy     #2              ; its key-off point (en_f: over en_t and
+                                ; en_p, read no more: ram.s en_u)
 :       lda     en_e+2,y
         sta     en_f,y
         dey
@@ -2633,13 +2637,13 @@ SN_OPL          = $80           ; "OPL" (bit 7)
 
 ; sn_ld: what each channel (0-8) has loaded, then each drum ("B" to
 ; "H", 9-13: 128 to 132 when loaded); $FF none. The engine loads an
-; instrument or a drum at a strike when it isn't the one loaded. sn_bd: $BD as the "OPL" settings
-; have it, with no drum keyed.
+; instrument or a drum at a strike when it isn't the one loaded. (sn_bd,
+; $BD as the "OPL" settings have it, with no drum keyed, is in zero
+; page: ram.s.)
 .pushseg
 .segment "SVZ"
 SN_LDN          = 14
 sn_ld:          .res    SN_LDN
-sn_bd:          .res    1
 sn_h:           .res    2       ; a setting's name
 sn_v:           .res    1       ; its number
 sn_m:           .res    1       ; its largest, then its mask
@@ -2668,7 +2672,7 @@ ch_b0:          .res    SN_ST
 ps_fx:          .res    1
 fx_dry:         .res    1       ; bit 7: SFX's first reading (sn_qput)
 en_use:         .res    3       ; the channels in use (en_ub)
-en_pv:          .res    1       ; bit 7: en_pp is n x 16 x T (en_trap)
+en_pv:          .res    1       ; bit 7: en_trap's @pp is n x 16 x T
 sn_pc:          .res    1       ; the part whose block is pt_blk; $FF none
 fx_gv:          .res    SN_CH
 fx_g            = fx_gv - FX_0
@@ -2738,16 +2742,12 @@ pq1:            .res    SN_CH
 pq2:            .res    SN_CH
 pq3:            .res    SN_CH
 .assert ch_o0 - ch_e0 = 4 * SN_ST .and ch_e1 - ch_e0 = SN_ST .and ch_o1 - ch_e1 = 4 * SN_ST, error, "en_past: the planes"
-; The engine's own: the entry being started, its instrument's bytes,
-; its length's fraction; the music left (sn_left); any channel busy.
+; The engine's own: the entry being started, its instrument's bytes.
+; (Its length's fraction, en_f, the music left, en_d, and en_h, en_t
+; and en_p, its chip channel, are the tick's union in zero page: ram.s
+; en_u. ON PLAY's n x 16 x T is en_trap's operands, @pp.)
 en_e:           .res    16
 en_ib:          .res    GM_INS
-en_f:           .res    3
-en_d:           .res    4
-en_h:           .res    1
-en_p:           .res    1       ; its chip channel, 0-8; 9 the drums
-; ON PLAY's (en_trap): n x 16 x T, low byte first.
-en_pp:          .res    4
 ; PLAY(n)'s (the main line's): the remainder.
 en_r:           .res    2
 ; PLAY's strings: how many (ps_n), each one's descriptor (ps_dl, ps_dh),

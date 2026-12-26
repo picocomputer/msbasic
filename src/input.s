@@ -93,7 +93,7 @@ INPUT:
         jsr     OUTSP
 :       jsr     inlin_nl            ; (file.s; Ctrl-C is a Break)
         lda     #','
-        sta     INBUF1              ; (INLIN's in_len till now)
+        sta     INBUF1
         jsr     inp_check
         ldx     #<INBUF1                ; the reply: INBUF-1's 64 KB place
         ldy     #PG_INBUF

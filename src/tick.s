@@ -199,8 +199,7 @@ g_fvh = * - 1
         sta     RIA_STEP1
         lda     #IRQ_TABLET
         jsr     dv_end
-@snd:   lda     #0              ; self-modified: snd_on. The sound
-snd_on = * - 1                  ; code's frame (snd.s)
+@snd:   lda     snd_on          ; the sound code's frame (snd.s)
         beq     @back
         jsr     SND_TICK
 @back:  pla                     ; portal 1 back

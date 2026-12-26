@@ -44,15 +44,14 @@
 
 .segment "CODE"
 
-; Kept from CHAIN to the file's end (in the image: 0 at a start).
+; Kept from CHAIN to the file's end (in the image: 0 at a start;
+; lsav_chain in zero page's zp_clr, ram.s: 0 at a start too).
 ; lsav_chain is read by close_all_files (file.s: the files stay open),
 ; CLEARC and prog_empty (program.s: the variables stay),
 ; dialect_load_line (dialect.s: another dialect is Bad file mode),
 ; INLIN at the file's end (inline.s: on to chn_ret) and
 ; lsav_panic (loadsave.s: an error drops the kept variables and
 ; strings); each load of the dialect clears it.
-lsav_chain:     .byte   0       ; not 0 while a CHAIN reads its file;
-                                ; bit 7: CHAIN MERGE
 chn_line:       .word   0       ; the line to start at; 0: the first
 chn_low:        .word   0       ; DEF FN text from here on is gone
 chn_drp:        .byte   0       ; bit 7: chn_lift1 frees (chn_dropent)
