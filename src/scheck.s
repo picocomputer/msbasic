@@ -29,6 +29,12 @@
 ; in the same time: for telling a case that fails by the junk from one
 ; that fails because this build is slower.
 ;
+; The tick is checked too (irq_ck): the run is copied as it starts and
+; compared as it ends, and a byte that differs is a stop at the next
+; scr_all (NEWSTT, the prompt, an error),
+;       ?Scratch FF/hh at aa
+; FF the tick, hh who held the byte then, aa its address.
+;
 ; Everything here keeps A, X, Y and the flags, and uses no zero page.
 ; The tick calls none of it.
 ; ----------------------------------------------------------------------------
@@ -49,6 +55,10 @@ sck_n:          .byte   0               ; a row's bytes left
 sck_k:          .byte   0               ; bit 7: the row keeps its values
 sck_any:        .byte   0               ; not 0: a byte is held, or a count
                                         ; is not 0 (scr_al has work)
+sck_ic:         .res    SCR_LEN         ; irq_ck's: the run as the tick began
+sck_ia:         .byte   0               ; its A
+sck_ix:         .byte   0               ; not 0: the tick changed the run's
+                                        ; byte sck_ix - 1
 .if SCRATCH_JUNK = 0
 sck_no:         .res    SCR_LEN
 sck_fill        = sck_no
@@ -261,6 +271,15 @@ scr_al: php
         pha
         phx
         cld
+        ldx     sck_ix                  ; the tick wrote a byte of the run
+        beq     :+
+        stz     sck_ix
+        dex
+        lda     #$FF
+        sta     sck_arg
+        lda     scr_own,x
+        jmp     sck_stop
+:
         jsr     sck_junk                ; (one byte for all: it runs at
         ldx     #SCR_LEN-1              ; every statement)
 :       sta     sck_fill,x
@@ -282,6 +301,42 @@ scr_al: php
         pla
         plp
         rts
+
+; irq_ck — the interrupt's vector in this build (init.s): the tick
+; (tick.s irq, and the sound's SND_TICK and SND_CUT under it) must leave
+; the run as it found it. The run is copied, irq runs with a return of
+; its own on the stack, so its RTI comes back here with interrupts
+; still off, and the run is compared: the first byte that differs, from
+; the top, is kept in sck_ix for scr_al. A, X, Y and P as irq left them.
+irq_ck: sta     sck_ia
+        phx
+        ldx     #SCR_LEN-1
+:       lda     scr_run,x
+        sta     sck_ic,x
+        dex
+        bpl     :-
+        plx
+        lda     #>@back
+        pha
+        lda     #<@back
+        pha
+        php                             ; (I is set, D clear: an interrupt)
+        lda     sck_ia
+        jmp     irq
+@back:  pha
+        phx
+        ldx     #SCR_LEN-1
+:       lda     scr_run,x
+        cmp     sck_ic,x
+        bne     @bad
+        dex
+        bpl     :-
+        bra     @ok
+@bad:   inx
+        stx     sck_ix
+@ok:    plx
+        pla
+        rti
 
 ; scr_kl — scr_kill's: the rows' holders let go of them, their counts 0.
 ; No junk: the code that goes on may read what it has there.

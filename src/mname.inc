@@ -1,6 +1,7 @@
 ; mname.inc — a name in a macro string (mread.inc, which it reads with):
 ; DRAW's (gset.s) and PLAY's, SFX's and INSTRUMENT's (snd.s). The
-; includer gives, in dialect 5, two bytes: mr_ng and mr_nb. It ends
+; includer gives, in dialect 5, two bytes: mr_ng and mr_nb (with MR_ZP,
+; mread.inc, they are in zero page's scratch run: ram.s). It ends
 ; with mr_om (Out of memory) and mr_nfc (Illegal function call), which
 ; the includer's code near it may branch to.
 
@@ -20,6 +21,11 @@
 ; is Out of memory already). Nothing else it reads makes a string.
 mr_name:
         scr_mrin
+.ifdef MR_ZP
+.if ::DIALECT = 5
+        scr_take SC_MRN, mr_ng, 2
+.endif
+.endif
         jsr     mr_fetchz
         jsr     ISLETC          ; (var.s)
         bcc     mr_nfc
@@ -64,7 +70,13 @@ mr_name:
         bcs     mr_nfc
         jsr     mr_fetchz       ; (X kept)
         bra     @cp
-@end:   stz     INBUF,x
+@end:
+.ifdef MR_ZP
+.if ::DIALECT = 5
+        scr_drop SC_MRN, mr_ng, 2
+.endif
+.endif
+        stz     INBUF,x
         lda     TXTPTR
         pha
         lda     TXTPG

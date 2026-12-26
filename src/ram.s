@@ -351,7 +351,8 @@ f_cur:          .res    1       ; the file being read or measured
 ;
 ; X, the expression's (TEMP3, f_pos, fs_num; 11 bytes). Written by
 ; what an expression can call: FN (TEMP3), LOC and LOF (f_pos, fs_num),
-; TIMER and PLAY(n) (fs_num); and by the tokenizer and LIST's list_line
+; TIMER (fs_num) and PLAY(n) (fs_num, and f_pos's first two); and by
+; the tokenizer and LIST's list_line
 ; (TEMP3), GET and PUT, OPEN, FILES, KILL and NAME (f_pos; fs_pat is
 ; its first two bytes), GET and PUT, FILES and ON TIMER (fs_num). Held
 ; by: a function's body that calls no FRMEVL; a statement after its
@@ -376,7 +377,8 @@ f_cur:          .res    1       ; the file being read or measured
 ; TEMP2, on its own (1 byte). Its owners are the tokenizer and
 ; list_line. Held as S is, but never across a full FRMEVL: only across
 ; mr_name's, floats, the pager and waits. (It is kept for a cell that
-; functions write.)
+; functions write.) PLAY's entry runs through it so, from st_u into
+; fp_u (pt_e, below).
 ;
 ; M, the conversions' and the maths functions' union (fp_u; 17 bytes).
 ; Held by a window that crosses no FRMEVL of any kind and calls none of
@@ -464,6 +466,8 @@ rnd_rec:        .res    4       ; the record number (REC_BYTES, file.s)
 ;   writes those); INPUT has read lin_semi before it calls INLIN, and
 ;   sets INPTR after. The line editor's tab completion, inside INLIN,
 ;   lists a line: LIST's code, which uses none of st_u.
+; - PLAY, SFX and INSTRUMENT (snd.s): ps_n 0, sn_m 1, and PLAY's and
+;   SFX's pt_e from 2 on, through TEMP2 into fp_u (below, the sound's).
 ; - OPEN (file.s): f_new_mode 0, f_new_len 1-2.
 ; - BLOAD and BSAVE (loadsave.s): bl_len 0-1, bl_op 2,
 ;   bl_n 3-4.
@@ -506,7 +510,7 @@ rl_ep           = st_u+3            ;  rl_e, those in page rl_ep are
 rl_e            = st_u+4            ;  emptied
 ; TEMP2: a union. TOKBASE_TOKEN: the tokenizer's list, $00 or $FF;
 ; LSTATE: LIST's state, tokens, DATA, string or remark (both program.s,
-; never at once).
+; never at once). PLAY's and SFX's pt_e+4 (snd.s) is here as well.
 TEMP2:         .res 1
 TOKBASE_TOKEN = TEMP2
 LSTATE       = TEMP2
@@ -772,6 +776,75 @@ mv_k            = fp_xb
 var_end         = fp_stk
 var_key         = fp_eh
 var_kind        = fp_cn
+
+; The sound's statements (snd.s: PLAY, SFX and INSTRUMENT; not its
+; engine, which the tick calls and which names no byte of the run).
+; None runs inside another statement, so S is theirs but for its
+; owners, which they are not: GET and PUT, st_u's list, the tokenizer
+; and list_line; they close no file and change no program (rl_*).
+;
+; PLAY and SFX. ps_n is held across the strings' expressions: S. The
+; rest is set once every string is evaluated (ps_strs), and from there
+; to the statement's end the only expression is mr_name's (=name; and
+; X name;), which runs no function, no FN and no file statement: so X
+; is free for the part's place and pt_bad, and rnd_rec for the note's
+; and the drums' cells, across it, the pager, a new array (rg_room: no
+; rl_*) and the wait for room in a queue (sn_qput's sn_brk: tm_wait
+; and sig_get, which name no byte of the run). A part's place is
+; swapped with its copy when another part is read (pt_swap): what the
+; run holds between statements goes into the copies, which ps_strs sets
+; again for every part it reads.
+; The entry being made, pt_e, 16 bytes, runs from st_u+2 through TEMP2
+; into fp_u+0 to +10. Its first five (the pitch, the length) are live
+; across mr_name's FRMEVL (the cents' number): S and TEMP2 survive it.
+; The other eleven are written only after the command's last number
+; (sn_tail's @ent, dr_ent, sn_T, sn_pad) and are dead once sn_qput has
+; copied them: across sn_pitch and the wait only, where no FIN, FOUT or
+; maths runs and nothing is evaluated. (A drums' entry is copied with
+; its last eight as they are, set or not: snd.s sn_qput says why that
+; is harmless.) sn_m is live across one number
+; (mr_name): S. sn_t, pt_cn and sn_v are live where nothing is called
+; but the string's reader (the pager) and o4_x10: the cents are stored
+; again after their number.
+pt_ptr          = TEMP3         ; 2: the string read, a 64 KB address,
+pt_len          = f_pos         ; and its bytes left (mr_fetch, mread.inc)
+pt_xd           = f_pos+1       ; the X commands it is inside, 2 at most
+pt_xpl          = f_pos+2       ; 2: the strings they are in, the low
+pt_xph          = fs_num        ; 2: bytes, the high bytes,
+pt_xln          = fs_num+2      ; 2: and their bytes left
+pt_bad          = fs_num+4      ; $80: C-, B#, E# or F- (sn_lt); $40 R, P
+.assert pt_len = pt_ptr+2 && pt_xln = pt_ptr+8 && pt_bad = pt_ptr+10, error, "pt_swap: the part's place, 10 bytes in a row"
+dr_accp         = rnd_rec       ; the drum part's step: the drums accented
+pt_nt           = rnd_rec+1     ; a note's number (N's), 0 a rest
+pt_acc          = rnd_rec+2     ; sharp 1, flat $FF
+dr_pend         = rnd_rec+3     ; the step's drums written ($BD's bits)
+ps_n            = st_u          ; PLAY's and SFX's strings, counted
+sn_m            = st_u+1        ; a number's limit (sn_nmax); INSTRUMENT:
+                                ; a setting's largest, then its mask
+pt_e            = st_u+2        ; 16: the entry being made
+.assert pt_e+4 = TEMP2 && pt_e+5 = fp_u, error, "pt_e: st_u+2, through TEMP2, into fp_u"
+sn_t            = fp_u+11       ; sn_tail's divisor, sn_pitch's step;
+                                ; INSTRUMENT: a setting's byte, its bits
+pt_cn           = fp_u+12       ; cents sharp, 0 to 99
+sn_v            = fp_u+13       ; a number's value (sn_dnum)
+
+; INSTRUMENT. Its target is held across the settings' expression: S,
+; over PLAY's cells there. The settings' string is read as PLAY's are
+; (pt_ptr, pt_len, set after that expression), a setting at a time
+; (sn_one), which calls only the string's reader, ISLETC and o4_x10:
+; its name is in M, with sn_t and sn_v, and sn_m is PLAY's.
+sn_tg           = rnd_rec+1     ; the target's kind (SN_TWO, SN_ONE, SN_OPL)
+sn_off          = rnd_rec+2     ; 2: its place in a copy
+sn_h            = fp_u+14       ; 2: a setting's name, packed
+
+; PLAY(n) (snd.s SND_PLAYN): its divide's remainder, with nothing
+; called while it is live, beside its fs_num. It is a function, as LOC
+; and LOF, f_pos's owners; nobody holds X where a function can run.
+en_r            = f_pos         ; 2
+
+; (mr_name's mr_ng and mr_nb, in the sound's statements: snd.s gives
+; them fp_eh and fp_cn, for the copy of a name, before its FRMEVL. The
+; names are each includer's own, so they are not here: gset.s.)
 
 ; ----------------------------------------------------------------------------
 ; $0200-$08FF: the line buffers and the paging tables, at fixed places

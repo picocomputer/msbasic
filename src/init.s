@@ -293,10 +293,17 @@ COLD_START:
         ; The tick, on VSYNC and on Ctrl-C (the write to RIA_IRQ clears
         ; what was pending). The interrupts were off till here: from a
         ; reset, or the dialect's g_shut.
+.if SCRATCH_CHECK
+        lda #<irq_ck          ; (scheck.s: the tick, checked)
+        sta $FFFE
+        lda #>irq_ck
+        sta $FFFF
+.else
         lda #<irq
         sta $FFFE
         lda #>irq
         sta $FFFF
+.endif
         lda #$C0              ; VSYNC and SIGINT
         sta RIA_IRQ
         cli

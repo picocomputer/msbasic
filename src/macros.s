@@ -116,6 +116,16 @@ SC_INPTR        = 52            ; INPUT's and READ's INPTR
 SC_VAR          = 53            ; PTRGET's var_end, var_key, var_kind
 SC_MV           = 54            ; the block moves' mv_cnt, mv_k
 SC_CRS          = 55            ; dialect 5's cruncher's cells in S
+SC_PTP          = 56            ; PLAY's and SFX's place, pt_bad, and the
+                                ; note's and drums' cells in rnd_rec;
+                                ; INSTRUMENT's pt_ptr, pt_len
+SC_PTE          = 57            ; PLAY's and SFX's pt_e, sn_t, pt_cn
+SC_PSN          = 58            ; their ps_n
+SC_SNM          = 59            ; sn_nmax's sn_m
+SC_SNV          = 60            ; sn_dnum's sn_v
+SC_SNI          = 61            ; INSTRUMENT's sn_tg, sn_off
+SC_SN1          = 62            ; its sn_one's sn_h, sn_t, sn_m
+SC_MRN          = 63            ; the sound's mr_name's mr_ng, mr_nb
 SC_IDS          = 64            ; (room for the tenants')
 scr_nr .set 0                   ; (a call's rows; made here, as its
                                 ; first .set would end the @ labels
