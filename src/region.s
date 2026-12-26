@@ -37,7 +37,7 @@
 ;
 ; A RAM address from a lookup (MAPR, MAPW) is good only until the next
 ; lookup, unless its frame is pinned: a variable's address (PTRGET's
-; VARPNT, FORPNT and the like) is kept as a 64 KB address and looked up
+; result, FORPNT and the like) is kept as a 64 KB address and looked up
 ; where it is read or written. A value's or a string descriptor's
 ; address may be in zero page or the stack (a temporary, an FN
 ; parameter): pg_vr and pg_vw (paging.s) leave those as they are.
@@ -66,7 +66,8 @@ rg_test:
         lda     sp_lo
         sec
         sbc     ARYEND
-        cmp     rg_need
+        cmp     #$00            ; self-modified: rg_need
+rg_need = * - 1
 rg_rts: rts
 
 ; ----------------------------------------------------------------------------
@@ -97,7 +98,8 @@ rg_grow:
 ; A, X, Y, INDEX, DEST and the entry walk's (ent_first) changed.
 ; ----------------------------------------------------------------------------
 rg_mv:
-        lda     rg_from
+        lda     #$00            ; self-modified: rg_from
+rg_from = * - 1
         ldx     ARYEND
         jsr     pg_shift
         bit     rg_k
@@ -213,7 +215,8 @@ rg_step:
         sta     LOWTR+1
         rts
 rg_stp:
-        lda     rg_dst
+        lda     #$00            ; self-modified: rg_dst
+rg_dst = * - 1
         sec
         sbc     RBTAB
         bne     :+
@@ -270,7 +273,8 @@ rb_each:
 ; ----------------------------------------------------------------------------
 ; THE ENTRIES, ONE BY ONE: ent_first and ent_next walk DEST over every
 ; simple variable and FN entry (from VARPG to VAREND
-; as it was at ent_first: ds_end), then every array (ARYTAB to STREND).
+; as it was at ent_first: ds_end, ds_endpg), then every array (ARYTAB to
+; STREND).
 ; DEST is a RAM pointer to the entry, its page in ds_pg; bit 7 of
 ; ent_ary is set among the arrays. The simple entries leave a gap at a
 ; page's end when the next does not fit there (var.s vs_place): its
@@ -285,7 +289,7 @@ ent_first:
         lda     VAREND          ; (var_pack moves VAREND as it goes)
         sta     ds_end
         lda     VAREND+1
-        sta     ds_end+1
+        sta     ds_endpg
         lda     VARPG
         sta     ds_pg
         stz     DEST
@@ -304,10 +308,12 @@ ent_at:
         bit     ent_ary
         bmi     @ary
         lda     DEST            ; the simple variables' end?
-        cmp     ds_end
+        cmp     #$00            ; self-modified: ds_end
+@end = * - 1
         bne     @s
         lda     ds_pg
-        cmp     ds_end+1
+        cmp     #$00            ; self-modified: ds_endpg
+        .assert * - 1 = @end + 6, error, "ent_at: ds_endpg"
         beq     @toary
 @s:     lda     DEST            ; a gap to the page's end?
         cmp     #$FE
@@ -333,6 +339,8 @@ ent_at:
         sbc     STREND+1
         bcc     @map
         rts
+ds_end = @end                   ; (ent_at's operands)
+ds_endpg = ds_end + 6
 ent_map:
         lda     ds_pg
         jsr     pg_w
@@ -357,11 +365,12 @@ ent_size:
         bit     ent_ary
         bmi     @ary
         jsr     ent_ve          ; var_end (3 + its length) + its value's
-        sta     ap_t
+        sta     @t
         lda     (DEST),y
         jsr     val_size
         clc
-        adc     ap_t
+        adc     #$00            ; self-modified: var_end
+@t = * - 1
         ldx     #0
         rts
 @ary:   jsr     ent_ve          ; the size at var_end
@@ -393,14 +402,17 @@ ary_place:
         ldx     STREND+1
         lda     STREND
         clc
-        adc     ap_h            ; its header's last byte, on this page?
+        adc     #$00            ; (ap_h) its header's last byte, on
+ap_h = * - 1                    ; this page?
         bcs     @next
-        sta     ap_t
+        sta     @t
         eor     #$FF            ; the gap to the next multiple: that
-        and     ap_m            ; byte + 1 + the gap is one
+        and     #$00            ; (ap_m) byte + 1 + the gap is one
+@m = * - 1
         pha
         clc
-        adc     ap_t
+        adc     #$00            ; self-modified: that last byte
+@t = * - 1
         pla
         bcs     @next           ; (the header then crosses)
         adc     STREND          ; (C=0) no carry: on this page
@@ -410,6 +422,7 @@ ary_place:
         eor     #$FF
         and     ap_m
         rts
+ap_m = @m                       ; (ary_place's operand)
 
 ; ary_tail — the array at ARYLAST reaches to A (low), X (page): its size
 ; field takes the gap before the next (or, at the end, is its own
@@ -742,12 +755,13 @@ var_relink:
         jsr     ent_first
 @e:     bcs     @rts
         jsr     ent_ve          ; var_end: 3 + its length (Y = 2)
-        sta     ap_t
+        sta     @end
         iny
         lda     (DEST),y
         and     #$5F            ; the first letter, no var_kind
 @sum:   iny
-        cpy     ap_t
+        cpy     #$00            ; self-modified: var_end
+@end = * - 1
         bcs     @head
         clc
         adc     (DEST),y

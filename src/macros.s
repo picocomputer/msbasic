@@ -10,6 +10,25 @@
     .byte    .strat(str,.strlen(str)-1) | $80
 .endmacro
 
+; tty_fd — the fd of the RP6502 tty: device, as an operand: "tty_fd lda"
+; is lda #fd (cmp and cpy the same). Self-modified: each use adds its
+; store to tty_set, in INITFD, which COLD_START calls with the fd in A
+; once tty: is open (init.s, which ends it). Resident code only.
+tf_n .set 0
+.macro tty_fd op
+        op      #0
+        .ident(.sprintf("@tf%d", tf_n)) = * - 1
+        .pushseg
+        .segment "INITFD"
+        sta     .ident(.sprintf("@tf%d", tf_n))
+        .popseg
+        tf_n .set tf_n + 1
+.endmacro
+.pushseg
+.segment "INITFD"
+tty_set:
+.popseg
+
 ; PAGER_ARM — the --More-- pager armed, at LIST's and FILES's start
 ; (pager.s), inline: each is an overlay (overlay.s), and each group holds
 ; its own copy. It checks the gates; when they pass it takes the height

@@ -37,8 +37,9 @@
 ; more places are printed as 0.
 ; ----------------------------------------------------------------------------
 
-; pu_desc, pu_len, pu_crlf, pu_any, pu_plus and pu_ch are in INBUF
-; (in_u, ram.s).
+; pu_desc, pu_len, pu_crlf and pu_any are operands, each of the
+; instruction that reads it most (self-modified), as is pu_scan's @ch;
+; pu_plus is in INBUF (in_u, ram.s).
 ; pu_cnt, pu_end, pu_flags, pu_e, pu_c and pu_w are in ram.s (st_u,
 ; a union with other statements' scratch).
 ; The number's, used by pu_number alone and as a scratch byte or two
@@ -76,7 +77,7 @@ prinus:
         lda     FAC_LAST-1
         sta     pu_desc
         ldy     FAC_LAST
-        sty     pu_desc+1
+        sty     pu_desc+2
         jsr     dsc_get         ; (string.s) A: its length
         tax
         jeq     IQERR           ; a null f$
@@ -84,7 +85,8 @@ prinus:
         stz     pu_end
 pu_reuse:
         stz     pu_any
-        lda     pu_len
+        lda     #$00            ; self-modified: pu_len, LEN(f$)
+pu_len = * - 1
         sta     pu_cnt
 pu_scan:
         lda     pu_cnt
@@ -107,9 +109,10 @@ pu_scan:
         beq     @under
         cmp     #'\'
         jeq     @bslash
-        sta     pu_ch           ; $$ or ** (**$)?
+        sta     @ch             ; $$ or ** (**$)?
         jsr     o2_peek         ; (there is one: pu_cnt not 0)
-        cmp     pu_ch
+        cmp     #$00            ; self-modified: the character
+@ch = * - 1
         bne     @litch
         cmp     #'$'
         beq     @dollar
@@ -144,7 +147,7 @@ pu_scan:
         bra     @strf
 @litbs: lda     #'\'
         bra     @litp
-@litch: lda     pu_ch
+@litch: lda     @ch
 @litp:  jsr     pu_lit
         jmp     pu_scan
 @last:  jsr     pu_lit          ; f$'s last character
@@ -213,7 +216,8 @@ pu_scan:
         bra     pu_after
 @eos:   bit     pu_end          ; f$ ended: again while values are left
         bmi     pu_done
-        lda     pu_any
+        lda     #$00            ; self-modified: pu_any, a value printed
+pu_any = * - 1                  ; in this pass
         jeq     IQERR
         jmp     pu_reuse
 
@@ -238,11 +242,12 @@ pu_after:
 :       jmp     pu_scan
 
 pu_done:
-        bit     pu_crlf
+        lda     #$00            ; self-modified: pu_crlf, bit 7 a new
+pu_crlf = * - 1                 ; line when done
         bpl     :+
         jsr     CRDO
 :       lda     pu_desc         ; f$'s temporary, if it is one
-        ldy     pu_desc+1
+        ldy     pu_desc+2
         jmp     FRETMP
 
 ; A numeric field's places: # and , before a point, # after it, then
@@ -335,8 +340,9 @@ pu_endn:
 ; Y kept.
 pu_ptr:
         phy
-        lda     pu_desc
-        ldy     pu_desc+1
+        lda     #$00            ; self-modified: pu_desc, f$'s
+pu_desc = * - 1                 ; descriptor, the high byte at pu_desc+2
+        ldy     #$00
         jsr     dsc_get         ; (string.s) A: its length, Y,X: its text
         stx     INDEX
         sec

@@ -158,7 +158,8 @@ L2FDE:
         ; OPTION BASE 1: a subscript of 0 is Subscript out of range, and
         ; the others count from 1 (GW-BASIC's PTRGET, BIPTRG.ASM 376-385);
         ; DIM's too, so DIM A(10) holds 10. (Base 0 costs only the test.)
-        lda     opt_base
+        lda     #$00            ; self-modified: opt_base
+opt_base = * - 1
         beq     @base0
         lda     FAC_LAST
         bne     :+
@@ -445,12 +446,11 @@ L3124:
         rol     STRNG2+1
 @add:   lda     STRNG2
         adc     HIGHDS          ; (C=0, above)
-        sta     VARPNT
+        tax
         lda     STRNG2+1
         adc     HIGHDS+1
-        sta     VARPNT+1
         tay
-        lda     VARPNT
+        txa
 RTS9:
         rts
 

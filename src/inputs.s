@@ -69,7 +69,7 @@ INPUTS_FN:
         bra     @more
 @key:   jsr     tm_wait         ; (events.s)
         jsr     wr_wait         ; Ctrl-C: a Break (A, X, Y kept if not)
-        lda     tty_fd
+        tty_fd  lda
         jsr     o6_read1        ; Z=1: a key
         bne     @key
         lda     RIA_XSTACK

@@ -8,18 +8,14 @@
 
 .segment "CODE"
 
-; 1 while LOAD has read no line of its file yet: only the first line may
-; be the dialect line.
-lsav_first:
-        .byte   0
-; Not 0 while INLIN (inline.s) reads lines from a file, lsav_fd: $80 LOAD
-; (RUN "file", and CHAIN), 1 MERGE (and CHAIN MERGE).
-lsav_mode:
-        .byte   0
-; Not 0 ('R') from LOAD ,R or RUN ,R until the RUN that follows the load: that
-; RUN's CLEARC keeps the files open (close_all_files).
-lsav_keep:
-        .byte   0
+; LOAD's three, each the operand of its reader, 0 in the image.
+; lsav_first (dialect_load_line): 1 while LOAD has read no line of its
+; file yet: only the first line may be the dialect line.
+; lsav_mode (inline.s INLIN): not 0 while INLIN reads lines from a file,
+; lsav_fd: $80 LOAD (RUN "file", and CHAIN), 1 MERGE (and CHAIN MERGE).
+; lsav_keep (file.s close_all_files): not 0 ('R') from LOAD ,R or RUN ,R
+; until the RUN that follows the load: that RUN's CLEARC keeps the files
+; open.
 
 ; ------------------------------------------------------------
 ; dialect_new — the main loop calls this with a typed line that has no
@@ -52,7 +48,8 @@ dialect_new:
 ; number is "Direct statement in file", as GW-BASIC's DIRDO.
 ; ------------------------------------------------------------
 dialect_load_line:
-        lda     lsav_first
+        lda     #$00                    ; self-modified: lsav_first
+lsav_first = * - 1
         beq     @bad
         stz     lsav_first
         jsr     dialect_shebang
@@ -209,9 +206,9 @@ dialect_shebang:
 :       ply
         lda     #0
         sta     (INDEX),y               ; end the label
-        ldy     @last
+        ldy     #$FF                    ; self-modified: the label's start
+@last = * - 1
         jmp     o6_matched              ; INDEX and dialect_label, C=0
-@last:  .byte   0
 
 ; o6_word — Z=1 if the pattern at dialect_pats+X is at (INDEX),Y, letters
 ; in either case; Y then points past it. A space in the pattern matches
@@ -293,7 +290,7 @@ dialect_switch:
         ; again for itself. (Every switch comes with the program empty:
         ; NEW DIALECT's NEW, or LOAD's first line; MERGE, CHAIN and ,R
         ; refuse to switch.)
-        lda     tty_fd
+        tty_fd  lda
         jsr     ria_close
         lda     con_fd
         jsr     ria_close

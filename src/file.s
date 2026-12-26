@@ -43,12 +43,14 @@ FM_RANDOM       = 3
 FM_APPEND       = 4                     ; OPEN only: becomes FM_OUTPUT
 FM_DEVICE       = $80                   ; bit 7: a device, not a file
 
-LFTAB:          .res F_MAX              ; the OS file descriptor
-f_fd            = LFTAB-1
-f_mode_t:       .res F_MAX              ; 0 closed, else FM_* | FM_DEVICE
-f_mode          = f_mode_t-1
+.segment "LOWBSS"                       ; (ram.s: OPEN sets these two
+LFTAB:          .res F_MAX              ; before they are read) the OS
+f_fd            = LFTAB-1               ; file descriptor
 f_reclen_t:     .res F_MAX              ; record length, 1-255
 f_reclen        = f_reclen_t-1
+.segment "CODE"
+f_mode_t:       .res F_MAX              ; 0 closed, else FM_* | FM_DEVICE
+f_mode          = f_mode_t-1
 f_bufhi_t:      .res F_MAX              ; random: the record buffer's page
                                         ; in the 64 KB (rb_take; it starts
                                         ; at the page's start)
@@ -91,20 +93,21 @@ f_la            = f_la_t-1              ;  a byte, $FF end of file seen.
 o5_fzero_n      = (f_la - f_reclo) / F_MAX + 1
 
 ; f_cur, f_pos, f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok,
-; rnd_cnt, rl_lo, rl_hi, rl_d, rl_ep, rl_e, rnd_rec, lset_len,
-; fs_num, fs_c and fs_dlen are in ram.s: in zero page but rnd_cnt
-; (LOWBSS). f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok, the rl_,
+; rl_lo, rl_hi, rl_d, rl_ep, rl_e, rnd_rec, lset_len,
+; fs_num, fs_c and fs_dlen are in ram.s, in zero page. f_cnt,
+; f_new_mode, f_new_len, lin_semi, mw_tok, the rl_,
 ; lset_len, fs_c and fs_dlen share st_u, the statements' union.
-f_in:           .byte 0                 ; the file INPUT # reads: a subscript
-                                        ; may call EOF, which moves f_cur
-f_err:          .byte 0                 ; a close failed, not yet raised:
-                                        ;  its BASIC error (close_raise)
-clr_keep:       .byte 0                 ; CLEARC keeps a close error (edit)
+; Operands, each of the instruction that reads it:
+; f_in — the file INPUT # reads (INPUT_FILE): a subscript may call EOF,
+; which moves f_cur.
+; f_err — a close failed, not yet raised: its BASIC error (close_raise).
+; clr_keep — CLEARC keeps a close error (edit; program.s).
+; rnd_cnt — GET/PUT: bytes moved so far (rnd_dev).
 ; Random files
 REC_BYTES       = 4                     ; a record number's bytes
 ; f_rnd, f_new_num, mw_want, rnd_put, fld_used, lset_flag and
 ; lset_pad are statements' own, in INBUF (in_u, ram.s).
-cv_num:         .res BYTES_VAL          ; MKS$, CVS, MKD$, CVD: a packed number
+; (cv_num, MKS$'s, CVS's, MKD$'s and CVD's packed number: ram.s)
 
 ; ============================================================
 ; OPEN
@@ -443,13 +446,16 @@ close_file:
 ; Altair 4.0 manual says MERGE acts as if the lines were typed (2811-
 ; 2812). The file MERGE reads is not one of the numbered files.
 ; ------------------------------------------------------------
+lsav_keep = close_all_files + 12        ; (its operand, below)
 close_all_files:
         clc                             ; C=0 for the early returns (LDA
         lda     lsav_chain              ; and STZ keep it): LOAD reads C.
         bne     @done                   ; CHAIN leaves them open (chain.s)
         lda     lsav_mode
         bmi     @done
-        lda     lsav_keep               ; the RUN after LOAD ,R or RUN ,R:
+        lda     #$00                    ; self-modified: lsav_keep
+        .assert * - 1 = lsav_keep, error, "lsav_keep: not this operand"
+                                        ; the RUN after LOAD ,R or RUN ,R:
         beq     :+                      ; the files stay open (Altair 4.0
         stz     lsav_keep               ; manual 2-5c; GW-BASIC's RUNFLG)
         rts
@@ -473,7 +479,8 @@ close_all_files:
 ; close_raise — raise the close error close_all_files kept; return when
 ; there is none.
 close_raise:
-        ldx     f_err
+        ldx     #0                      ; self-modified: f_err
+f_err = * - 1
         beq     :+
         stz     f_err
         jmp     ERROR
@@ -515,7 +522,7 @@ io_restore:
         bmi     :+
         lda     #$FF
         sta     CURDVC
-        lda     tty_fd
+        tty_fd  lda
         sta     out_fd
 ; col_swap — POSX and file X's column (f_col) change places: the file's
 ; column is POSX while PRINT # runs, the terminal's kept in f_col. So do
@@ -613,7 +620,8 @@ hop_CRDO:
 INPUT_FILE:
         jsr     file_in_open
 @var:   jsr     PTRFOR
-        lda     f_in
+        lda     #0                      ; self-modified: f_in
+@f_in = * - 1
         sta     f_cur
         jsr     in_item
         jsr     in_assign
@@ -622,6 +630,7 @@ INPUT_FILE:
         jsr     CHKCOM
         bra     @var
 @done:  rts
+f_in = @f_in
 
 ; file_in_open — #n, at TXTPTR: the file must be open for input.
 ; Random: the record buffer is read (fget).
@@ -965,8 +974,9 @@ rb_get:
         phx
         jsr     pg_r
         plx
-        sta     rb_ptr+1
-        lda     (rb_ptr),y
+        sta     rb_gpg
+        lda     $FF00,y                 ; self-modified: the buffer's page
+rb_gpg = * - 1
         clc
         rts
 
@@ -977,21 +987,20 @@ rb_put:
         ldx     CURDVC
         jsr     rb_next
         jsr     pg_w
-        sta     rb_ptr+1
+        sta     rb_ppg
         pla
-        sta     (rb_ptr),y
+        sta     $FF00,y                 ; self-modified: the buffer's page
+rb_ppg = * - 1
         rts
 
-; rb_next — Y = the place of the next byte of file X's record, rb_ptr's
-; low byte 0 and A its page (to be looked up); the position moves past
-; it.
+; rb_next — Y = the place of the next byte of file X's record and A its
+; page (to be looked up); the position moves past it.
 rb_next:
         lda     f_bpos,x
         cmp     f_reclen,x
         beq     rb_over
         tay
         inc     f_bpos,x
-        stz     rb_ptr
         lda     f_bufhi,x
         rts
 rb_over:
@@ -1651,7 +1660,8 @@ rnd_dev:
         pha                             ; (the byte is off the XSTACK)
         jsr     rb_mapw
         pla
-        ldy     rnd_cnt
+        ldy     #0                      ; self-modified: rnd_cnt, the
+rnd_cnt = * - 1                         ; bytes moved so far
         sta     (DEST),y
         iny
         sty     rnd_cnt
@@ -1677,7 +1687,7 @@ rnd_write:
         tay
         jsr     wr_to
         jsr     str_unpin
-        lda     tty_fd
+        tty_fd  lda
         sta     out_fd
         rts
 
@@ -1788,7 +1798,8 @@ mk_copy:
         tya
         jsr     STRSPA
         ldy     #0
-:       ldx     cv_k
+:       ldx     #0                      ; self-modified: cv_k, the place
+cv_k = * - 1                            ; in cv_num
         lda     cv_num,x
         ldx     #FAC+1
         jsr     wr64
@@ -1861,7 +1872,7 @@ cv_copy:
 FA_HIDSYS       = $06                   ; fattrib: Hidden, System
 FA_DIR          = $10                   ; fattrib: Directory
 
-dir_fd:         .byte $FF               ; the open directory, $FF none
+; dir_fd — the open directory, $FF none: dir_close's operand.
 fs_pat          = f_pos                 ; the pattern (fs_copy): f_pos is
                                         ; idle in FILES and KILL, and
                                         ; pu_number leaves it alone
@@ -2349,7 +2360,8 @@ fs_shift:       .byte   10, 20, 30      ; div = 2^shift
 ; dir_close — close the directory FILES or KILL has open, if any. Also
 ; called after an error or a break (io_restore).
 dir_close:
-        ldy     dir_fd
+        ldy     #$FF                    ; self-modified: dir_fd
+dir_fd = * - 1
         bmi     :+
         lda     #RIA_OP_CLOSEDIR
         jsr     o5_opy

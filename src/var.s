@@ -18,7 +18,7 @@ DIM:
 ; SCANS VARIABLE NAME AT TXTPTR, AND SEARCHES THE
 ; VARIABLES FOR THE NAME.
 ; IF NOT FOUND, CREATE VARIABLE OF APPROPRIATE TYPE.
-; RETURN WITH ADDRESS IN VARPNT AND Y,A
+; RETURN WITH ADDRESS IN Y,A
 ;
 ; ACTUAL ACTIVITY CONTROLLED SOMEWHAT BY TWO FLAGS:
 ;    DIMFLG -- NONZERO IF CALLED FROM "DIM"
@@ -224,7 +224,8 @@ PTRGET2:
 PTRGET3:
         jsr     CHRGOT
         jsr     name_scan       ; A: the byte after it, as CHRGOT
-        ldy     SUBFLG          ; FOR and FN names have no arrays
+        ldy     #$00            ; FOR and FN names have no arrays
+SUBFLG = * - 1                  ; (self-modified: SUBFLG)
         bne     o3_sub
         cmp     #'('
         bne     L2F05
@@ -247,9 +248,11 @@ L2F05P:
         ; at $0101,X, its name's token (nam_where: where the name is in
         ; the DEF line, dialect 5; its two characters, dialect 4) at
         ; $0102,X, its key, then its value at $0105,X.
-        ldy     fn_cur
+        ldy     #$00            ; self-modified: fn_cur
+fn_cur = * - 1
         beq     L2F05V
-        ldx     fn_blk
+        ldx     #$00            ; self-modified: fn_blk
+fn_blk = * - 1
 @parm:  lda     $0104,x
         cmp     var_key
         bne     @pnext
@@ -354,13 +357,14 @@ MAKENEWVARIABLE:
         lda     #$00            ; its value 0
 :       sta     (DEST),y
         iny
-        cpy     var_new
+        cpy     #$00            ; self-modified: var_new
+var_new = * - 1
         bne     :-
         jsr     nam_link        ; first in its bucket's chain (DEST is
                                 ; still its frame: no lookup since)
 
 ; ----------------------------------------------------------------------------
-; PUT ADDRESS OF VALUE OF VARIABLE IN VARPNT AND Y,A: a 64 KB address,
+; PUT ADDRESS OF VALUE OF VARIABLE IN Y,A: a 64 KB address,
 ; the entry's (LOWTR's low byte, lowtr_pg) and its value's offset in
 ; it. An entry never crosses a page: no carry.
 ; ----------------------------------------------------------------------------
@@ -369,16 +373,13 @@ SET_VARPNT_AND_YA:
         clc
         adc     var_end
         ldy     lowtr_pg
-L2F9E:
-        sta     VARPNT
-        sty     VARPNT+1
         rts
 fn_param:
         txa                     ; the value, at $0105,X
         clc
         adc     #FN_ENTRY-BYTES_VAL+1
         ldy     #>STACK
-        bra     L2F9E
+        rts
 
 ; ----------------------------------------------------------------------------
 ; "DEFINT", "DEFSNG", "DEFSTR", "DEFDBL" (THE D BUILDS) STATEMENTS:
@@ -479,7 +480,7 @@ SWAP:
         jsr     PTRGET
         sta     INDEX
         sta     sw_b            ; (its 64 KB address, for the headers)
-        sty     sw_b+1
+        sty     sw_bh
         tsx
         lda     VALTYP+1
         cmp     STACK+1,x
@@ -488,7 +489,8 @@ SWAP:
         cmp     STACK+2,x
         bne     @tm
         lda     STACK+3,x       ; the first's page: an array's?
-        cmp     sw_ary
+        cmp     #$00            ; self-modified: sw_ary
+@ary = * - 1
         bcc     :+
         sbc     sw_ary          ; (C=1)
         clc
@@ -524,7 +526,7 @@ SWAP:
         ldy     STACK+3,x
         jsr     bp_set
         lda     sw_b
-        ldy     sw_b+1
+        ldy     sw_bh
         jsr     bp_set
 :       pla                     ; the first's address and VALTYP
         pla
@@ -532,6 +534,7 @@ SWAP:
         pla
         rts
 @tm:    jmp     L2C43           ; Type mismatch
+sw_ary = @ary                   ; (SWAP's operand)
 
 ; ----------------------------------------------------------------------------
 ; "ERASE" STATEMENT: ERASE a[,b...] removes whole arrays, which may then
@@ -566,11 +569,11 @@ ERASE:
 ; 664-667, and NEWSTT, GWMAIN.ASM 1658-1669). NEW turns it off.
 ; ----------------------------------------------------------------------------
 TROFF:
-        clc
-        .byte   $24             ; BIT zp: skips the SEC
+        lda     #$2C            ; a bit: nothing is done
+        .byte   $2C             ; BIT abs: skips the LDA
 TRON:
-        sec
-        ror     trcflg          ; bit 7 (flow1.s NEWSTT reads only it)
+        lda     #$20            ; a jsr
+        sta     trcflg          ; NEWSTT's opcode (flow1.s nst_trace)
         rts
 trace_line:
         lda     #'['
@@ -583,14 +586,16 @@ trace_line:
 
 ; The default type of each letter, as name_scan has it: 0 single, 1
 ; double, 2 integer, 3 string.
+.segment "LOWBSS"               ; (ram.s: CLEARC sets them at every start)
 DEFTBL: .res    26
-; OPTION BASE (flow1.s): opt_base 0 or 1, opt_seen not 0 once one has
-; run. FLAG: they follow DEFTBL, so CLEARC's loop that clears DEFTBL
-; clears them too (to DEFTBL_END), as GW-BASIC's CLEARC clears OPTVAL and
-; OPTFLG beside DEFTBL.
-opt_base:       .res    1
+; OPTION BASE (flow1.s): opt_base 0 or 1 (ARRAY's operand, array.s),
+; opt_seen not 0 once one has run. FLAG: opt_seen follows DEFTBL, so
+; CLEARC's loop that clears DEFTBL clears it too (to DEFTBL_END), and
+; opt_base after it, as GW-BASIC's CLEARC clears OPTVAL and OPTFLG
+; beside DEFTBL.
 opt_seen:       .res    1
 DEFTBL_END:
+.segment "CODE"
 
 ; ----------------------------------------------------------------------------
 ; vs_place — where a new simple entry of var_new bytes goes: at VAREND,
@@ -797,7 +802,7 @@ nam_where:
 ; has moved on) and namecross.s's (a name across a page end). nam_key
 ; cleared: NAMBUF no longer holds namecross.s's name. A and X changed.
 nam_copy:
-        stz     nam_key+1
+        stz     nk_pg
         jsr     nam_buf
         lda     nam_at+1
         jsr     scn_at

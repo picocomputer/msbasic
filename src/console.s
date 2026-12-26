@@ -57,7 +57,7 @@ wr_call:
 ; ------------------------------------------------------------
 o6_isterm:
         lda out_fd
-        cmp tty_fd
+        tty_fd cmp
         rts
 
 ; ------------------------------------------------------------
@@ -99,10 +99,11 @@ ink_key:
         pha
         stz col_esc
         ldy #0
-        lda ink_esc
+        lda #0                    ; self-modified: ink_esc (header.s)
+ink_esc = * - 1
         stz ink_esc               ; (flags kept)
         bne @got                  ; the ESC kept: col_esc is 0
-@next:  lda tty_fd
+@next:  tty_fd lda
         jsr o6_read1              ; Z=1: one byte (Y kept)
         bne @end
         lda RIA_XSTACK
@@ -149,7 +150,13 @@ ink_key:
 ;        keys typed while a program ran, the Ctrl-C's own $03 with
 ;        them (a CONT'd GET never sees it), as every way back to the
 ;        prompt from a program does.
+; nst_cc — NEWSTT's check while no event is on (ev_jsr, flow1.s): the
+;   same, and NEWSTT calls it no more till the tick sees a Ctrl-C (or
+;   ev_patch, events.s, patches again). The opcode goes before the
+;   look, so a Ctrl-C between them is not lost. A changed.
 ; ------------------------------------------------------------
+nst_cc: lda     #$2C              ; BIT abs: no call
+        sta     ev_jsr
 ISCNTC:
         jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.s)
         bvs break_to_stop
@@ -248,6 +255,7 @@ rd_xs:  ldx #RIA_OP_READ_XSTACK
 ;   read: the user's Enter waits until the next read() (term.rst), so a
 ;   TAB typed with its Enter is completed before the read ends the line.
 ; ------------------------------------------------------------
+offer_len = con_read + 9          ; (its operand, below)
 con_read:
         jsr tm_wait               ; (events.s) ON TIMER keeps counting
         ; SIGINT before anything else — once Ctrl-C has latched, no line
@@ -255,8 +263,10 @@ con_read:
         jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.s)
         bvs @sigint
 
-        lda offer_len             ; an offer starts the line (typed.s)
-        beq :+
+        lda #$00                  ; self-modified: offer_len, the text
+        .assert * - 1 = offer_len, error, "offer_len: not this operand"
+        beq :+                    ; at INBUF to offer: it starts the line
+                                  ; (typed.s)
         jsr offer_poke
 :
         lda #RIA_OP_RLN_LASTKEY
@@ -271,7 +281,8 @@ con_read:
         jsr ria_tab_completion
 @drain:
         ria_zxstack               ; idempotent: stz RIA_OP
-@read:  lda con_fd
+@read:  lda #0                    ; self-modified: con_fd, the fd of the
+@con_fd = * - 1                   ; RP6502 con: device (init.s)
         jsr in_read
         beq con_read
 
@@ -317,8 +328,11 @@ con_read:
         bra @sdrain
 @sdone:                           ; the editor ended its line with CR LF,
         ria_zxstack               ; but not for INPUT; and LINE INPUT;
-        lda in_semi_nl            ; (in_semi_nl): there BASIC's own new
-        bne :+                    ; line comes before Break
+con_fd = @con_fd                  ; (its name, for the rest)
+        lda #0                    ; (in_semi_nl): there BASIC's own new
+in_semi_nl = * - 1                ; line comes before Break. Self-
+        bne :+                    ; modified: in_semi_nl, 1 while INPUT;
+                                  ; or LINE INPUT; reads its reply
         stz POSX
         jsr row_dn
 :       sec

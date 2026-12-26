@@ -114,7 +114,7 @@ fp_words:
         pha
         lda     out_fd
         pha
-        lda     tty_fd          ; in PRINT #, the terminal's output and
+        tty_fd  lda             ; in PRINT #, the terminal's output and
         sta     out_fd          ; column for now
         phx
         jsr     fp_swap
@@ -463,11 +463,13 @@ FIN:
 FIN0:
 .endif
         ; (A and C kept for fin_skip)
-        ldx     #SERLEN-INDX    ; INDX: the power of ten the digits give;
-:       stz     INDX,x          ; LOWTR: bit 7 a point (bit 6 a second
+        ldx     #FAC+BYTES_DBL-LOWTR
+:       stz     LOWTR,x         ; LOWTR: bit 7 a point (bit 6 a second
         dex                     ; one), bit 1 a D, bit 0 an exponent;
-        bpl     :-              ; EXPSGN; FAC to FACSIGN: N; SERLEN: $FF
-        stz     fin_type        ; a minus (ram.s: in a row)
+        bpl     :-              ; EXPSGN; FAC to FACSIGN: N (ram.s: in a
+        stz     INDX            ; row). INDX: the power of ten the digits
+        stz     SERLEN          ; give; SERLEN: $FF a minus (fin_cvt's)
+        stz     fin_type
         stz     fin_dbl
         stz     fin_e
         stz     fin_nd
@@ -589,8 +591,9 @@ FIN7:
 @eat:   jsr     NUMGET
 fin_done:                       ; (fin_amp comes here)
         ldx     #0              ; fin_dbl: VT_DBL to make a double; for
-        lda     #FM_INT         ; an integer variable a single whatever
-        bit     fin_mode        ; was typed
+        lda     #$00            ; self-modified: fin_mode. An integer
+fin_mode = * - 1
+        and     #FM_INT         ; variable: a single whatever was typed
         bne     @prec
         ldx     #VT_DBL
         lda     fin_type
@@ -610,7 +613,7 @@ fin_done:                       ; (fin_amp comes here)
         bne     @prec
 @sng:   ldx     #0
 @prec:  stx     fin_dbl
-        bra     fin_cvt
+        jmp     fin_cvt         ; (too far for a bra)
 fin_zero:  jmp     ZERO_FAC
 
 ; ----------------------------------------------------------------------------
@@ -701,7 +704,8 @@ GETEXP:
 ; with over a hundred zeros could pass it.
 ; ----------------------------------------------------------------------------
 fin_cvt:
-        lda     SERLEN
+        lda     #$00            ; self-modified: SERLEN, the sign
+SERLEN = * - 1
         sta     FACSIGN
         lda     fin_dbl
         sta     VALTYP
@@ -711,7 +715,8 @@ fin_cvt:
         eor     #$FF
         inc     a
 :       clc
-        adc     INDX
+        adc     #$00            ; self-modified: INDX
+INDX = * - 1
 ; ten_num — FAC = N*10^A, N the whole number in all 8 bytes of FAC's
 ; mantissa, FACSIGN its sign: the nearest number of VALTYP's type. The one
 ; way from digits to a number: FIN's, and LIST's check of its own digits

@@ -14,13 +14,13 @@
 ; ----------------------------------------------------------------------------
 NEXT:
 .if DIALECT = 5
-        lda     #$80
+        lda     #next_step-for_first-1
         sta     for_first
 next_at:                        ; TXTPTR at the NEXT's place (64 KB)
         lda     TXTPTR
         sta     next_txt
         lda     TXTPG
-        sta     next_txt+1
+        sta     next_txth
         jsr     CHRGOT
 .endif
         bne     NEXT1
@@ -70,10 +70,12 @@ o3_setint:
 NEXT3:
 .if DIALECT = 5
         lda     STACK+FR_NEXT,x ; this loop's own NEXT? If not, the
-        cmp     next_txt        ; frames stay, as GW-BASIC's (NEXT86.ASM
-        bne     NEXT_NOFOR      ; 70-73: SAVSTK is not moved)
-        lda     STACK+FR_NEXT+1,x
-        cmp     next_txt+1
+        cmp     #$00            ; frames stay, as GW-BASIC's (NEXT86.ASM
+next_txt = * - 1                ; 70-73: SAVSTK is not moved). Self-
+        bne     NEXT_NOFOR      ; modified: next_txt and next_txth, this
+        lda     STACK+FR_NEXT+1,x ; NEXT's place
+        cmp     #$00
+next_txth = * - 1
         bne     NEXT_NOFOR
 .endif
         txs
@@ -88,13 +90,13 @@ NEXT3:
         FP_MAPW                 ; (macros.s: pg_vw inline)
         sta     FORPNT+1
 .if DIALECT = 5
-        bit     for_first
-        bmi     @step
+        bra     next_step       ; self-modified: for_first, the offset;
+for_first = * - 1               ; 0 while NEXT runs as FOR's first pass
         lda     #<for_val       ; the first pass: the start value (an
         ldy     #>for_val       ; integer already for an integer
         jsr     LOAD_FAC_FROM_YA ; variable: for_int)
         bit     for_typ
-        bpl     @set
+        bpl     next_set
         jsr     FRCINT
         lda     FAC_LAST-1      ; (LETINT's store, at the RAM address)
         sta     (FORPNT)
@@ -102,9 +104,10 @@ NEXT3:
         lda     FAC_LAST
         sta     (FORPNT),y
         jmp     o3_icmp
-@step:
+next_step:
 .endif
-        bit     for_typ
+        lda     #$00            ; self-modified: for_typ
+for_typ = * - 1
         bmi     next_int
         tsx
         txa
@@ -126,7 +129,8 @@ NEXT3:
         jsr     FADD
 .endif
         jsr     next_moved
-@set:   jsr     SETFOR
+next_set:
+        jsr     SETFOR
         tsx
         txa
         clc
@@ -238,8 +242,6 @@ nm_rts: rts
 o3_iovf:                        ; Overflow (also array.s, float.s, string.s)
         ldx     #ERR_OVERFLOW
         jmp     ERROR
-
-; next_txt, this NEXT's place, is in ram.s.
 
 ; int_both — C=0 when both operands are integers (VT_INT). Each type is
 ; 0, VT_INT or VT_DBL here (both are numbers), so the AND is VT_INT only
@@ -510,7 +512,8 @@ L2CA3:
 L2CA4:
         jsr     FRM_RECURSE
         pla
-        ldy     LASTOP
+        ldy     #$00            ; self-modified: LASTOP
+LASTOP = * - 1
         bpl     PREFNC
         tax
         beq     GOEX
@@ -1594,14 +1597,14 @@ STRCMP:
         jsr     FREFAK          ; the strings' places straight to
         sta     FAC             ; str_cmp's sc_b and sc_a (string.s: both
         stx     sc_b            ; are in the 64 KB, and either may cross
-        sty     sc_b+1          ; a page)
+        sty     sc_bh           ; a page)
         lda     ARG_LAST-1
         ldy     ARG_LAST
         sta     in_x
-        sty     in_x+1
+        sty     in_xh
         jsr     dsc_get
         stx     sc_a
-        sty     sc_a+1
+        sty     sc_ah
         tax
         sec
         sbc     FAC
@@ -1616,8 +1619,10 @@ L2E74:
         jsr     str_cmp
         php
         jsr     fr_late
-        lda     in_x
-        ldy     in_x+1
+        lda     #$00            ; self-modified: in_x, in_xh (string.s)
+in_x = * - 1
+        ldy     #$00
+in_xh = * - 1
         jsr     FRETMP
         plp
         bne     L2E84

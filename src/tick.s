@@ -6,7 +6,9 @@
 ; ON TIMER) and keeps the Ctrl-C that reading RIA_IRQ clears.
 ;
 ; The tick keeps SIGINT in irq_flags (ram.s) and BASIC's Ctrl-C check
-; reads it there (sig_get). SIGINT is enabled too, so a Ctrl-C reaches irq_flags
+; reads it there (sig_get); NEWSTT's call of that check is patched in
+; only then (ev_jsr, flow1.s). SIGINT is enabled too, so a Ctrl-C
+; reaches irq_flags
 ; at once, and still does with no VGA, when VSYNC never comes.
 ;
 ; Frames are counted from the RIA's frame counter (RIA_VSYNC), not from
@@ -61,7 +63,10 @@ irq:
         tay
         and     #IRQ_SIGINT
         beq     :+
-        tsb     irq_flags       ; a Ctrl-C, kept for sig_get
+        tsb     irq_flags       ; a Ctrl-C, kept for sig_get: NEWSTT
+        lsr     a               ; calls its check again ($20, JSR:
+        sta     ev_jsr          ; flow1.s; a one-byte store)
+.assert IRQ_SIGINT >> 1 = $20, error, "the tick: IRQ_SIGINT halved is JSR's opcode"
         lda     snd_on          ; and the sound cut at once (snd.s)
         beq     :+
         jsr     SND_CUT
@@ -70,7 +75,8 @@ irq:
         lda     RIA_VSYNC       ; the frames since the last tick, by the
         tax                     ; counter
         sec
-        sbc     vs_last
+        sbc     #0              ; self-modified: vs_last, the counter at
+vs_last = * - 1                 ; the last tick
         beq     irq_out         ; none: no new frame
         stx     vs_last
         sta     irq_t
@@ -79,7 +85,8 @@ irq:
         beq     @dev            ; ON starts the count again (vs_start);
         lda     vs_left         ; 0 is idle: no ON VSYNC
         sec
-        sbc     irq_t
+        sbc     #0              ; self-modified: irq_t, those frames
+@irq_t = * - 1
         sta     vs_left
         lda     vs_left+1
         sbc     #0
@@ -100,6 +107,7 @@ irq:
         ora     g_flip
         ora     snd_on
         beq     irq_out
+irq_t = @irq_t                  ; (its name, for snd.s en_adv)
         lda     RIA_ADDR1       ; portal 1, kept
         pha
         lda     RIA_ADDR1+1
@@ -110,16 +118,19 @@ irq:
         sta     RIA_STEP1
         lda     #>XR_CFG        ; (the devices' page too)
         sta     RIA_ADDR1+1
-        lda     g_flip          ; the page SCREEN shows (gfx.s): its
-        beq     @keys           ; address into the bitmap's configuration
-        lda     #<(XR_CFG + 10) ; (xram_data_ptr), between frames
+        lda     #0              ; self-modified: g_flip. The page SCREEN
+g_flip = * - 1                  ; shows (gfx.s): its address into the
+        beq     :+              ; bitmap's configuration (xram_data_ptr),
+        lda     #<(XR_CFG + 10) ; between frames
         sta     RIA_ADDR1
-        lda     g_fv
+        lda     #0              ; self-modified: g_fv, that address, low
+g_fv = * - 1
         sta     RIA_RW1
-        lda     g_fv+1
+        lda     #0              ; and high (g_fvh)
+g_fvh = * - 1
         sta     RIA_RW1
         stz     g_flip
-@keys:  lda     ev_state+EV_KEYBOARD
+:       lda     ev_state+EV_KEYBOARD
         lsr     a               ; C: KEYBOARD on (or stopped)
         bcc     @pads
         lda     #<XR_KEYBOARD
@@ -188,7 +199,8 @@ irq:
         sta     RIA_STEP1
         lda     #IRQ_TABLET
         jsr     dv_end
-@snd:   lda     snd_on          ; the sound code's frame (snd.s)
+@snd:   lda     #0              ; self-modified: snd_on. The sound
+snd_on = * - 1                  ; code's frame (snd.s)
         beq     @back
         jsr     SND_TICK
 @back:  pla                     ; portal 1 back
@@ -219,7 +231,8 @@ dv_chg: pha
 ; (dv_prime: the device just went on). dv_up is cleared. X kept.
 dv_end: trb     dv_prime        ; Z=0: primed, only the copy
         bne     :+
-        ldy     dv_up
+        ldy     #0              ; self-modified: dv_up
+dv_up = * - 1
         beq     :+
         tsb     irq_flags
 :       stz     dv_up

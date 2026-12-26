@@ -67,7 +67,7 @@ tty_flush:
         stz ink_esc               ; an ESC INKEY$ kept goes too
 tty_fl1:
         ldx #$7F                  ; up to 127 bytes a read
-        lda tty_fd
+        tty_fd lda
         jsr o6_readx              ; flags: CMP #1 of the count
         stz RIA_OP                ; drop them: ria_zxstack (extra.s,
                                   ; not yet defined here); STZ keeps
@@ -77,6 +77,4 @@ tty_fl1:
 flush_rts:                        ; a failed read: stop, never hang
         rts
 ; ink_esc — $1B: the next INKEY$ starts with ESC, the second of an
-; ESC ESC its last read (INKEY_FN, console.s); else 0
-ink_esc:
-        .byte 0
+; ESC ESC its last read; else 0. It is INKEY_FN's operand (console.s).

@@ -31,7 +31,7 @@ linget_con:
         lda     (TXTPTR)
         sta     lc_tok
         ldy     TXTPG
-        sty     lc_at+1
+        sty     lc_ath
         ldy     TXTPTR          ; its 2 bytes: on this page when
         sty     lc_at
         cpy     #$FE            ; the code is at $FD or lower (C=0)
@@ -126,9 +126,11 @@ lc_put:
 ; byte's page, Y at its place. A, X and ln_h+1 (A) changed.
 lc_wr:
         sta     ln_h+1                  ; hdr_wr's loop from ln_h+1
-        lda     lc_at+1
+        lda     #$FF                    ; self-modified: lc_ath and
+lc_ath = * - 1                          ; lc_at, the code's 64 KB place
         jsr     scn_atw                 ; (Y kept)
-        ldy     lc_at
+        ldy     #$FF
+lc_at = * - 1
         ldx     #1
         jmp     hdr_wb                  ; (text.s)
 

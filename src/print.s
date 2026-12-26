@@ -201,7 +201,7 @@ o6_xsdone:  jmp print_advance
 out_width:
         lda #255
         ldy out_fd
-        cpy tty_fd
+        tty_fd cpy
         bne :+
         lda tty_width
 :       sta pr_width
@@ -228,8 +228,9 @@ print_fit:
         beq @done                 ; no limit: a file
         ldx POSX
         beq @done                 ; at column 0 already
-        lda col_esc               ; (measured, not printed: col_esc
-        pha                       ; comes back)
+        lda #0                    ; self-modified: col_esc (col_adv; it
+@col_esc = * - 1                  ; is measured, not printed, and comes
+        pha                       ; back)
         ldy #0
 @byte:  cpy #$00                  ; self-modified: the length
 @pflen = * - 1
@@ -247,6 +248,7 @@ print_fit:
         jsr CRDO                  ; past the width: a new line
 @done:  lda @pflen
         rts
+col_esc = @col_esc
 
 ; ----------------------------------------------------------
 ; STROUT(Y:A) — print the text at Y:A, up to a 0 or a quote (STRLIT's
@@ -343,8 +345,10 @@ wr_to:
         clc
         adc wr_n
         sta wr_n
-        ldy wr_end
+        ldy #0                    ; self-modified: wr_end, where to stop
+@wr_end = * - 1
         bra @more
+wr_end = @wr_end
 strprt_one:
         jsr str_byte
         jsr OUTDO
@@ -369,9 +373,13 @@ OUTQUES:
 
 ; ----------------------------------------------------------
 ; OUTDO — write A through CHROUT. A, X and Y kept.
+; chrout_vec — CHROUT's target, the jump's operand: chrout_fd; while a
+; line is listed (program.s list_to) chrout_buf or list_count; and
+; chrout_buf for PRINT USING's number.
 ; ----------------------------------------------------------
 OUTDO:
-        jmp (chrout_vec)          ; tail call
+        jmp chrout_fd             ; self-modified: chrout_vec (tail call)
+chrout_vec = * - 2
 
 ; out_col — A is about to go to out_fd: POSX moves past it, for PRINT's
 ; commas, TAB and SPC, and on the terminal tty_row with it, for CSRLIN.
@@ -408,8 +416,9 @@ out_col:
         stz tty_wrap
 @keep:  pla
         stx POSX
-        ldx more_height           ; not 0: the pager is on
-        jne pager_chk
+        ldx #$00                  ; self-modified: more_height, the LIST
+more_height = * - 1               ; pager's rows on a page, less the
+        jne pager_chk             ; prompt's. Not 0: the pager is on
         clc
         rts
 
@@ -417,7 +426,9 @@ out_col:
 ; the screen scrolls there. No wrap is pending then, and the LIST pager
 ; has a row fewer left on its page (pager.s pager_chk). A changed.
 row_dn: dec more_rows_left
-        lda tty_row
+        lda #0                    ; self-modified: tty_row, the terminal's
+tty_row = * - 1                   ; cursor row, from 0, for CSRLIN: the
+                                  ; loader's Y at start-up (init.s)
         inc a
         cmp tty_height
         bcs :+
@@ -436,8 +447,8 @@ row_dn: dec more_rows_left
 ; BEL or ST
 ; (ESC \); 4 after an intermediate (0x20-0x2F: ESC ( 0, ESC # 6), to its
 ; final byte; 6 and 5 VT52's ESC Y, its row and column bytes. C0 codes
-; act inside a sequence; ESC starts one again, CAN and SUB end it.
-col_esc:        .byte   0
+; act inside a sequence; ESC starts one again, CAN and SUB end it. It
+; is print_fit's operand.
 col_adv:
         cmp     #$20
         bcc     @ctl

@@ -143,7 +143,7 @@ ov_chain:
 @kept:  jsr     sp_merge        ; (gc.s; the COMMON marks are off)
         bit     chn_mode        ; the DEF table's letters single
         bmi     :+              ; precision again, but with MERGE
-        ldx     #25             ; (OPTION BASE stays: it follows them)
+        ldx     #25             ; (the loop clears only the 26 letters)
 @dt:    stz     DEFTBL,x
         dex
         bpl     @dt
@@ -229,7 +229,7 @@ ov_chnret:
         stz     lsav_chain
         jsr     RESTORE_ALL
         jsr     stk_clean       ; program.s
-        stz     OLDTEXT+1       ; no CONT
+        stz     OLDTEXTH        ; no CONT
         jsr     STXTPT          ; from the start (the 0 before it)
         lda     chn_line
         ldy     chn_line+1

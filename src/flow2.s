@@ -82,8 +82,10 @@ resume_ok:                      ; (named: the JMP above can then take a
         jmp     DATA            ; to the end of the statement
 @again:
         stz     ONEFLG
-        lda     ERRTXT
-        ldy     ERRTXT+1
+        lda     #$00            ; self-modified: ERRTXT and ERRTXTH
+ERRTXT = * - 1
+        ldy     #$00
+ERRTXTH = * - 1
         jsr     txt_set
 ; erl_cur — CURLIN = ERL (RESUME, as GW-BASIC; ERROR's message). A
 ; changed.
@@ -191,7 +193,8 @@ GOSUB:
 ; becomes that pointer in place (lc_put). GOTO_LINNUM: the line
 ; linget_con or LINGET read (lc_tok): GOSUB's and RESUME's.
 GOTO_LINNUM:
-        lda     lc_tok
+        lda     #$00            ; self-modified: lc_tok
+lc_tok = * - 1
         cmp     #PTRCON
         bne     goto_num
         lda     LINNUM

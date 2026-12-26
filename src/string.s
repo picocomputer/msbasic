@@ -80,7 +80,8 @@ STRLT2:
         ldy     #$FF
 L3298:
         iny
-        cpy     sl_n
+        cpy     #$00            ; self-modified: sl_n
+sl_n = * - 1
         bne     sl_ld
         tya
         beq     sl_ld
@@ -203,13 +204,15 @@ GETSPA:
         bcs     gs_far          ; 254 or 255
         sta     sp_len
         ldy     sp_hint
-        cpy     sp_avoid
+        cpy     #$00            ; self-modified: sp_avoid (0: none)
+sp_avoid = * - 1
         beq     gs_alt
         lda     SPFREE,y
         cmp     sp_len
         bcs     gs_take
-gs_alt: ldy     sp_alt          ; the page before: when it is still a
-        cpy     sp_avoid        ; string page, not avoided, with room
+gs_alt: ldy     #$00            ; self-modified: sp_alt, the page
+sp_alt = * - 1                  ; before: when it is still a string
+        cpy     sp_avoid        ; page, not avoided, with room
         beq     gs_far
         cpy     sp_lo
         bcc     gs_far
@@ -226,8 +229,9 @@ gs_alt: ldy     sp_alt          ; the page before: when it is still a
 :       lda     SPFREE,y
 gs_take:                        ; A: F (255: empty, 256)
         cmp     #255            ; F less the size: C=1 for 255 makes it
-        sbc     sp_len          ; 255 less it, else one less; then one
-        inc     a               ; more
+        sbc     #$00            ; 255 less it, else one less; then one
+sp_len = * - 1                  ; more (self-modified: sp_len)
+        inc     a
         sta     SPFREE,y
 ; gs_put — the header at A in page Y: FAC its owner, (FAC, 0).
 gs_put: sta     FRESPC
@@ -243,7 +247,8 @@ gs_h1:  stz     $FF01,x
         inx
         inx
         stx     FRESPC
-        lda     sp_l
+        lda     #$00            ; self-modified: sp_l
+sp_l = * - 1
         rts
 
 ; ----------------------------------------------------------------------------
@@ -368,8 +373,9 @@ L3346:
         iny
         lda     (DEST),y        ; the dimensions: the header's size less
         asl     a               ; 1 is Y (var_end+2) + 2n
-        sty     ap_t
-        adc     ap_t            ; (C=0: the header is 256 bytes at most)
+        sty     @y
+        adc     #$00            ; self-modified: Y (C=0: the header is
+@y = * - 1                      ; 256 bytes at most)
         sec                     ; INDEX at the first element
         adc     DEST
         ldx     ds_pg
@@ -388,18 +394,18 @@ L3346:
 
 ; ----------------------------------------------------------------------------
 ; A DESCRIPTOR AT (INDEX),Y: not empty, to dsc_fn, with A its text's
-; page, X its low byte, Y at the page byte and gc_len its length.
+; page, X its low byte and Y at the page byte.
 ; ----------------------------------------------------------------------------
 CHECK_VARIABLE:
         lda     (INDEX),y
         beq     CHECK_BUMP
-        sta     gc_len
         iny
         lda     (INDEX),y
         tax
         iny
         lda     (INDEX),y
-        jmp     (dsc_fn)
+        jmp     $FFFF           ; self-modified: dsc_fn
+dsc_fn = * - 2
 
 ; ----------------------------------------------------------------------------
 ; ADD (DSCLEN) TO PNTR IN INDEX, onto the next page as need be
@@ -408,7 +414,8 @@ CHECK_VARIABLE:
 ; ----------------------------------------------------------------------------
 CHECK_BUMP:
         ldy     #$00
-        lda     DSCLEN
+        lda     #$03            ; self-modified: DSCLEN
+DSCLEN = * - 1
         clc
         adc     INDEX
         ldx     gc_pg
@@ -571,7 +578,8 @@ str_copy:
         dex
         stx     cp_d1+1
         stx     cp_d2+1
-        bit     cp_ram
+        lda     #$00            ; self-modified: cp_ram (bit 7)
+cp_ram = * - 1
         bmi     cp_first        ; plain RAM: one part
         lda     INDEX           ; does the source cross a page?
         clc
@@ -611,8 +619,9 @@ cp_d1:  sta     $FFFF,y         ; (patched: the destination, less 1)
         dey
         bne     cp_s1
         stz     PIN2
-        lda     cp_n            ; FRESPC on past the copy
-        clc
+        lda     #$00            ; self-modified: cp_n, the count
+cp_n = * - 1
+        clc                     ; FRESPC on past the copy
         adc     FRESPC
         sta     FRESPC
         bcc     :+
@@ -760,7 +769,8 @@ str_ram:
 ; str_byte — A = byte Y of the string str_map or str_ram set up. X and Y
 ; kept; N and Z from A.
 str_byte:
-        cpy     sb_n
+        cpy     #$FF            ; self-modified: sb_n
+sb_n = * - 1
         bcs     sb_2
 sb_1:   lda     $FFFF,y         ; (patched: the first page)
         rts
@@ -768,13 +778,16 @@ sb_2:   lda     $FFFF,y         ; (patched: the second, its frame less 1)
         rts
 
 ; str_cmp — compare the sc_n bytes (0 to 255) at the 64 KB addresses sc_a
-; and sc_b, a part at a time: each part in one page of each, both looked
-; up, pinned (PIN1, PIN2) while the other is. Out: Z=1 when they are the
-; same; else C=1 when sc_a's byte is the larger. sc_a, sc_b, sc_n and the
-; pins changed; A, X and Y changed.
+; and sc_b (their pages in sc_ah and sc_bh), a part at a time: each part
+; in one page of each, both looked up, pinned (PIN1, PIN2) while the
+; other is. Out: Z=1 when they are the same; else C=1 when sc_a's byte
+; is the larger. sc_a, sc_b, sc_n and the pins changed; A, X and Y
+; changed. sc_k: the part's size less 1. All of them are operands here.
 str_cmp:
-@part:  lda     sc_n
-        beq     @same
+sc_part:
+        lda     #$00            ; self-modified: sc_n
+sc_n = * - 1
+        beq     sc_same
         dec     a               ; sc_k: the part less 1, the least of the
         sta     sc_k            ; bytes left and each to its page's end
         lda     sc_a
@@ -787,45 +800,47 @@ str_cmp:
         cmp     sc_k
         bcs     :+
         sta     sc_k
-:       lda     sc_a
-        sta     @la+1
-        lda     sc_a+1
+:       lda     #$00            ; self-modified: sc_ah
+sc_ah = * - 1
         jsr     pg_r
-        sta     @la+2
+        sta     sc_la+2
         sta     PIN1
-        lda     sc_b
-        sta     @lb+1
-        lda     sc_b+1
+        lda     #$00            ; self-modified: sc_bh
+sc_bh = * - 1
         jsr     pg_r
-        sta     @lb+2
+        sta     sc_lb+2
         sta     PIN2
         ldy     #0
-@la:    lda     $FFFF,y         ; (patched: sc_a's place)
-@lb:    cmp     $FFFF,y         ; (patched: sc_b's place)
-        bne     @diff
-        cpy     sc_k
+sc_la:  lda     $FFFF,y         ; (patched: its frame; the low byte is
+sc_a = * - 2                    ; sc_a)
+sc_lb:  cmp     $FFFF,y         ; (patched: its frame; the low byte is
+sc_b = * - 2                    ; sc_b)
+        bne     sc_diff
+        cpy     #$00            ; self-modified: sc_k
+sc_k = * - 1
         iny
-        bcc     @la
+        bcc     sc_la
         tya                     ; on by the part (Y: its size)
         clc
         adc     sc_a
         sta     sc_a
         bcc     :+
-        inc     sc_a+1
+        inc     sc_ah
 :       tya
         clc
         adc     sc_b
         sta     sc_b
         bcc     :+
-        inc     sc_b+1
+        inc     sc_bh
 :       sty     sc_k
         lda     sc_n
         sec
         sbc     sc_k
         sta     sc_n
-        bra     @part
-@same:  lda     #0              ; Z=1
-@diff:                          ; (str_unpin's STZs keep the flags)
+        bra     sc_part
+sc_same:
+        lda     #0              ; Z=1
+sc_diff:                        ; (str_unpin's STZs keep the flags)
 ; str_unpin — str_map's pins go. A, X, Y and the flags kept.
 str_unpin:
         stz     PIN1
@@ -872,7 +887,7 @@ FREFAK:
         lda     FAC_LAST-1
         ldy     FAC_LAST
         sta     fr_dsc
-        sty     fr_dsc+1
+        sty     fr_dsch
 ; fr_get — dsc_get, and INDEX = the text: A = the length.
 fr_get: jsr     dsc_get         ; A: the length, Y,X: the text
 fr_idx: stx     INDEX
@@ -903,8 +918,10 @@ fr_late:
         pha
         phx
         phy
-        lda     fr_dsc
-        ldy     fr_dsc+1
+        lda     #$00            ; self-modified: fr_dsc, fr_dsch
+fr_dsc = * - 1
+        ldy     #$00
+fr_dsch = * - 1
         jsr     FRETMS
         bne     :+
         jsr     tmp_free
@@ -1021,7 +1038,8 @@ SUBSTRING_SETUP:
         sta     DSCPTR
         pla
         sta     DSCPTR+1
-        lda     Z52
+        lda     #$00            ; self-modified: Z52
+Z52 = * - 1
         pha
         phy
         phx
@@ -1119,13 +1137,15 @@ val_back:
         lda     val_end+1
         beq     @rts
         phx
-        lda     val_byte
+        lda     #$00            ; self-modified: val_byte
+@byte = * - 1
         ldx     #val_end
         ldy     #0
         jsr     wr64
         stz     val_end+1
         plx
 @rts:   rts
+val_byte = @byte
 
 ; ----------------------------------------------------------------------------
 ; COPY STRNG2 INTO TXTPTR: after STRLIT or STRLT2 (STRTXT, INPUT's and
@@ -1300,7 +1320,7 @@ INSTR_FN:
         pla
         ply
         sta     in_x
-        sty     in_x+1
+        sty     in_xh
         jsr     fr_get          ; X$; INDEX: its text
         sta     DEST            ; DEST: LEN(X$), DEST+1: LEN(Y$)
         plx                     ; I
@@ -1319,34 +1339,35 @@ INSTR_FN:
         cmp     DEST
         beq     :+
         bcs     @zero
-:       sty     in_p            ; X$ from Y, and Y$: the same? (both
+:       sty     @in_p           ; X$ from Y, and Y$: the same? (both
         tya                     ; 64 KB addresses, str_cmp)
         clc
         adc     INDEX
         sta     sc_a
         lda     INDEX+1
         adc     #0
-        sta     sc_a+1
+        sta     sc_ah
         lda     STRNG2
         sta     sc_b
         lda     STRNG2+1
-        sta     sc_b+1
+        sta     sc_bh
         lda     DEST+1
         sta     sc_n
         jsr     str_cmp
         bne     @next
-        ldx     in_p
+        ldx     @in_p
         inx                     ; found: the position from 1
 @retx:  txa
         bra     @ret
-@next:  ldy     in_p
+@next:  ldy     #$00            ; self-modified: @in_p
+@in_p = * - 1
         iny
         bra     @try
 @zero:  lda     #0
 @ret:   pha                     ; Y$ freed, then X$
         jsr     fr_late
         lda     in_x
-        ldy     in_x+1
+        ldy     in_xh
         jsr     FRETMP
         ply
         jmp     SNGFLT

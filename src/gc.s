@@ -268,12 +268,14 @@ gs_seek_rts:
 sp_scan:
         stz     sp_seen
 sp_scan_loop:
-        cpx     sp_stop
+        cpx     #$00            ; self-modified: sp_stop
+sp_stop = * - 1
         bcc     sp_scan_none
         lda     SPFREE,x
         cmp     sp_len
         bcs     sp_scan_found
-        cmp     sp_seen
+        cmp     #$00            ; self-modified: sp_seen
+sp_seen = * - 1
         bcc     :+
         sta     sp_seen
 :       dex
@@ -401,7 +403,8 @@ sp_getf_lk:
 ; kept.
 ; ----------------------------------------------------------------------------
 sp_free:
-        cpy     sp_lo
+        cpy     #$00            ; self-modified: sp_lo
+sp_lo = * - 1
         bcc     sf_rts0
         ora     #0
         beq     sf_rts0
@@ -414,27 +417,33 @@ sp_free:
         jsr     sp_getf
         sta     sf_f
         stx     sf_k
-        lda     sf_t            ; its header
-        sec
+        lda     #$00            ; self-modified: sf_t
+sf_t = * - 1
+        sec                     ; its header
         sbc     #2
         sta     sf_o
         cmp     sf_f
         beq     :+              ; the page's newest: nothing moves
         bcc     sf_bad          ; below F: free already (never)
         jsr     sf_slide
-:       lda     sf_f            ; F + L + 2: 0 when it reaches 256
-        sec
-        adc     sf_l
+:       lda     #$00            ; self-modified: sf_f
+sf_f = * - 1
+        sec                     ; F + L + 2: 0 when it reaches 256
+        adc     #$00            ; self-modified: sf_l
+sf_l = * - 1
         inc     a
-        ldx     sf_k
+        ldx     #$00            ; self-modified: sf_k
+sf_k = * - 1
         bmi     sf_set          ; not locked
-        ldy     sf_o
+        ldy     #$00            ; self-modified: sf_o
+sf_o = * - 1
         cpy     sf_f
         beq     :+
         sta     lk_f,x          ; another string: the lock stays
         bra     sf_done
 :       stz     lk_pg,x         ; the lock's own: it goes
-sf_set: ldy     sf_p
+sf_set: ldy     #$00            ; self-modified: sf_p
+sf_p = * - 1
         cmp     #0
         beq     sf_empty        ; (page $FF's top is $FC: never 0)
         jsr     sp_freed
@@ -543,8 +552,10 @@ sf_moved:
 ; frame). A walk that does not land on fx_e stops (the test build stops
 ; BASIC: pgt_fixbad). A, X and Y changed.
 sp_fix:
-        lda     fx_p
-        ldy     fx_x
+        lda     #$00            ; self-modified: fx_p
+fx_p = * - 1
+        ldy     #$00            ; self-modified: fx_x
+fx_x = * - 1
         jsr     hd_get
         jsr     pg_vw
         sta     sp_fix_d0+2
@@ -560,10 +571,12 @@ sp_fix:
 sp_fix_d1:
         lda     $FFFF,y
         clc
-        adc     fx_d
+        adc     #$00            ; self-modified: fx_d
+fx_d = * - 1
 sp_fix_d2:
         sta     $FFFF,y
-        lda     fx_n
+        lda     #$00            ; self-modified: fx_n
+fx_n = * - 1
         beq     :+
         iny
 sp_fix_d3:
@@ -581,8 +594,9 @@ sp_fix_d0:
         bne     sp_fix_bad
 sp_fix_rts:
         rts
-:       lda     fx_e            ; under 256: on to the end, not past it
-        beq     sp_fix
+:       lda     #$00            ; self-modified: fx_e
+fx_e = * - 1
+        beq     sp_fix          ; under 256: on to the end, not past it
         cmp     fx_x
         beq     sp_fix_rts
         bcs     sp_fix
@@ -702,7 +716,8 @@ bp_set:
         beq     bp_set_rts
         cpy     sp_lo
         bcc     bp_set_rts
-        lda     bp_dp
+        lda     #$00            ; self-modified: bp_dp
+bp_dp = * - 1
         jsr     bp_code
         sta     bp_h
         bra     sp_whd
@@ -723,7 +738,8 @@ sp_whd:
         lda     bp_dl
 sp_whd0:
         sta     $FF00,x
-        lda     bp_h
+        lda     #$00            ; self-modified: bp_h
+bp_h = * - 1
 sp_whd1:
         sta     $FF01,x
         rts
@@ -743,7 +759,8 @@ tmp_bp_n:
         ldy     2,x
         cpy     sp_lo
         bcc     tmp_bp_x
-        lda     tb_p
+        lda     #$00            ; self-modified: tb_p
+tb_p = * - 1
         beq     :+
         cpy     tb_p
         bne     tmp_bp_x
@@ -771,7 +788,8 @@ tmp_drop:
         stx     td_to
 tmp_drop_n:
         lda     TEMPPT
-        cmp     td_to
+        cmp     #$00            ; self-modified: td_to
+td_to = * - 1
         beq     tmp_drop_d
         bcc     tmp_drop_d
         sbc     #3              ; (C=1)
@@ -873,8 +891,10 @@ mg_src: ldx     mg_s
         jmp     mg_next         ; empty
 @past_mg_next:
         sta     mg_x            ; its strings from the newest up
-mg_str: lda     mg_s            ; the string at mg_x: its descriptor
-        ldy     mg_x            ; through its header, then its length
+mg_str: lda     #$00            ; self-modified: mg_s, mg_x
+mg_s = * - 1
+        ldy     #$00            ; the string at mg_x: its descriptor
+mg_x = * - 1                    ; through its header, then its length
         jsr     hd_get
         sta     mg_dp
         jsr     pg_vr
@@ -910,13 +930,15 @@ mg_l0:  lda     $FFFF
         jsr     pg_r
         sta     PIN1
         sta     mg_cs+2
-        lda     mg_d
+        lda     #$00            ; self-modified: mg_d
+mg_d = * - 1
         jsr     pg_w
         sta     PIN2
         sta     mg_cd+2
         lda     mg_x
         sta     mg_cs+1
-        lda     mg_h
+        lda     #$00            ; self-modified: mg_h
+mg_h = * - 1
         sta     mg_cd+1
         ldy     sp_l
         iny
@@ -927,8 +949,9 @@ mg_cd:  sta     $FFFF,y
         bne     mg_cs
         stz     PIN1
         stz     PIN2
-        lda     mg_dp           ; the descriptor: its new place
-        jsr     pg_vw
+        lda     #$00            ; self-modified: mg_dp
+mg_dp = * - 1
+        jsr     pg_vw           ; the descriptor: its new place
         sta     mg_w1+2
         sta     mg_w2+2
         lda     bp_dl
@@ -1024,7 +1047,8 @@ gc_swap_t:
         sta     gc_swap_s1+2
         sta     gc_swap_s2+2
         phx
-        ldx     mg_p
+        ldx     #$00            ; self-modified: mg_p
+mg_p = * - 1
 gc_swap_l1:
         lda     $FF00,x
         pha
@@ -1041,7 +1065,8 @@ gc_swap_s2:
         ldx     mg_p            ; PGSLOT's: X's, then Y's
         jsr     pg_sl
         pha
-        ldx     mg_q
+        ldx     #$00            ; self-modified: mg_q
+mg_q = * - 1
         jsr     pg_sl
         ldx     mg_p
         jsr     pg_sw
@@ -1061,70 +1086,40 @@ gc_tabs:
         .byte   >PG2FR, >PGUSED, >PGSTATE, >SPFREE
 
 ; ----------------------------------------------------------------------------
-; String space's RAM, here in the code beside it (as file.s's tables
-; are): placed low, it moves none of the busy code (msbasic.s). Each is
-; set before it is read, but the locks and sp_avoid (sp_reset).
-; ----------------------------------------------------------------------------
-dsc_fn:         .res 2  ; dsc_walk: what each descriptor goes to (string.s
-                        ; CHECK_VARIABLE), with its length in gc_len
-gc_len:         .res 1
+; String space's RAM. Most of it is operands of the code that reads it
+; (here, and string.s's): each is set before it is read, but sp_avoid,
+; assembled 0 (sp_reset). The rest is here: each is set before it is
+; read (the locks, lk_pg and lk_f, are in ram.s, where they start at 0).
 ; sp_lo: the lowest string page (they are sp_lo up to $FF). sp_l: the
 ; length GETSPA places; sp_len: its size with its header (255 at most).
-sp_lo:          .res 1
-sp_l:           .res 1
-sp_len:         .res 1
-; The locks: each one's page (0: free) and F.
-lk_pg:          .res SP_LOCKS
-lk_f:           .res SP_LOCKS
-.segment "LOWBSS"
-; sp_stop, sp_seen: sp_scan's lowest page and the most it passed.
-sp_stop:        .res 1
-sp_seen:        .res 1
-; sp_free's: the length, the text's low byte and page, F, the lock, the
-; header.
-sf_l:           .res 1
-sf_t:           .res 1
-sf_p:           .res 1
-sf_f:           .res 1
-sf_k:           .res 1
-sf_o:           .res 1
-; sp_fix's: the page, from, to, what the low byte gains, the new page.
-fx_p:           .res 1
-fx_x:           .res 1
-fx_e:           .res 1
-fx_d:           .res 1
-fx_n:           .res 1
-; A code (bp_dl low, bp_h high), a descriptor's page; tmp_bp's and
-; tmp_drop's. bp_t, sp_unlock's header, is bp_dp: never while bp_set
-; runs.
-bp_h:           .res 1
-bp_dp:          .res 1
-bp_t            = bp_dp
-tb_p:           .res 1
-td_to:          .res 1
-; sp_merge's: the page that gives and the one that takes, the header's
-; place in each, the descriptor's page; gc_swap's two pages.
-mg_s:           .res 1
-mg_d:           .res 1
-mg_x:           .res 1
-mg_h:           .res 1
-mg_dp:          .res 1
-mg_p:           .res 1
-mg_q:           .res 1
-.segment "CODE"
-; Callers' own: string.s FRESTK's temporary (fr_late frees it), INSTR's
-; and STRCMP's first string's descriptor, PUTSTR's and FIELD's old value
-; (misc1.s, file.s) and PUTSTR's new one, SWAP's second (var.s).
-fr_dsc:         .res 2
-.segment "LOWBSS"
-in_x:           .res 2
-sw_b            = in_x          ; SWAP's (var.s): it compares no strings
-.segment "GAPBSS"               ; (FR2PG's unused entries: ram.s)
-ps_old:         .res 3
 ; sp_alt: the hint page before the last change (GETSPA tries it next).
 ; sp_avoid: a page GETSPA passes by (0: none; only CAT sets it, and
 ; clears it once STRINI has its room).
-sp_alt:         .res 1
-sp_avoid:       .res 1
+; sp_stop, sp_seen: sp_scan's lowest page and the most it passed.
+; sp_free's: sf_l the length, sf_t and sf_p the text's low byte and
+; page, sf_f F, sf_k the lock, sf_o the header.
+; sp_fix's: fx_p the page, fx_x from, fx_e to, fx_d what the low byte
+; gains, fx_n the new page.
+; A code (bp_dl low, bp_h high), bp_dp a descriptor's page; tb_p and
+; td_to, tmp_bp's and tmp_drop's. bp_t, sp_unlock's header, is bp_dp:
+; never while bp_set runs.
+; sp_merge's: mg_s the page that gives and mg_d the one that takes, mg_x
+; and mg_h the header's place in each, mg_dp the descriptor's page; mg_p
+; and mg_q, gc_swap's two pages.
+; dsc_fn: dsc_walk's, what each descriptor goes to (string.s
+; CHECK_VARIABLE).
+; Callers' own: fr_dsc and fr_dsch, string.s FRESTK's temporary (fr_late
+; frees it); in_x and in_xh, INSTR's and STRCMP's first string's
+; descriptor (eval.s), and SWAP's second (var.s: it compares no
+; strings); ps_old and ps_new, PUTSTR's and FIELD's old value (misc1.s,
+; file.s) and PUTSTR's new one.
+; ----------------------------------------------------------------------------
+bp_t            = bp_dp
+sw_b            = in_x
+sw_bh           = in_xh
+.if DIALECT = 5
+.segment "LOWBSS"               ; (dialect 5's has the room)
+.endif
+ps_old:         .res 3
 .segment "CODE"
 ps_new:         .res 3

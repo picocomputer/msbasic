@@ -154,7 +154,8 @@ hist_key:
         lda #RIA_OP_RLN_PEEK
         jsr o6_call
         lda RIA_XSTACK            ; (the cursor's place)
-        lda hist_at
+        lda #$00                  ; self-modified: hist_at
+hist_at = * - 1
         jsr hist_ptr
 :       lda RIA_XSTACK
         sta RIA_RW0
@@ -179,7 +180,8 @@ hist_key:
         bne :--
         bra tab_poke
 hist_add:
-        lda hist_n
+        lda #$00                  ; self-modified: hist_n
+hist_n = * - 1
         jsr hist_ptr
 :       inx
         lda INBUF,x
@@ -201,5 +203,3 @@ hist_ptr:
         stx RIA_STEP0
         rts
 .assert HIST_END = $FF, error, "hist_add: hist_ptr's X"
-hist_n:  .byte 0
-hist_at: .byte 0

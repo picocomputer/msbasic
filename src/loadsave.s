@@ -133,7 +133,7 @@ lsav_panic:
 ; lsav_close reads N.
 ; ============================================================
 lsav_abort:
-        lda     tty_fd
+        tty_fd  lda
         sta     out_fd
         lda     lsav_fd
         beq     @done

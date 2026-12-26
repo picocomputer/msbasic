@@ -182,7 +182,6 @@ apage   .byte           ; 2; the page drawn on, and the page shown
 vpage   .byte
 fg      .byte           ; the drawing colour
 c       .byte           ; the colour of the statement running
-abase   .word           ; the drawn page's XRAM address
 fill    .byte           ; VIEW's fill colour, and its border's
 bord    .byte
 bg      .byte           ; the background
@@ -222,7 +221,7 @@ ry2     .word
 nw      .res 16         ; WINDOW's corners as read
 .endstruct
 GS_BASE             := $0900
-GS_OWN              := 36
+GS_OWN              := 34
 GS_VARS             := .sizeof(GV) + GS_OWN
 GS_JT               := GS_BASE + GS_VARS
 ; The jump table: four JMPs for the resident code's calls, the number of
@@ -261,7 +260,6 @@ gv_vpage            := GV_BASE+GV::vpage
 gv_fg               := GV_BASE+GV::fg
 gv_bg               := GV_BASE+GV::bg
 gv_c                := GV_BASE+GV::c
-gv_abase            := GV_BASE+GV::abase
 gv_cx1              := GV_BASE+GV::cx1
 gv_cy1              := GV_BASE+GV::cy1
 gv_cx2              := GV_BASE+GV::cx2

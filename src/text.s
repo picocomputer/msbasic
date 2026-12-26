@@ -278,14 +278,16 @@ ln_ram:
 ln_rams:
         sty     bnc_w
         sta     bnc_at
-        stx     bnc_at+1
+        stx     bnc_ath
         stz     PIN2
         jsr     hdr_rd                  ; ln_h: the link, for the length
         lda     ln_h
         sec
-        sbc     bnc_at
+        sbc     #$FF                    ; self-modified: bnc_at and
+bnc_at = * - 1                          ; bnc_ath, the line's address
         sta     bnc_len
-        lda     bnc_at+1
+        lda     #$FF
+bnc_ath = * - 1
         jsr     @map                    ; its first page
         sta     PIN1
         sta     LOWTRX+1
@@ -295,7 +297,7 @@ ln_rams:
         adc     bnc_len
         bcc     @done                   ; all in one page (the byte after
         beq     @done                   ; it may be past the page)
-        lda     bnc_at+1                ; its second page: in place when
+        lda     bnc_ath                 ; its second page: in place when
         inc     a                       ; its frame follows the first
         jsr     @map
         sta     PIN2
@@ -321,7 +323,8 @@ ln_rams:
 @get:   lda     $FF00,x                 ; (the line's frame, set above)
 @put:   sta     $FF00,y                 ; (the bounce frame, set above)
         iny
-        cpy     bnc_len
+        cpy     #$00                    ; self-modified: bnc_len
+@len = * - 1
         beq     @copied
         inx
         bne     @b
@@ -344,6 +347,7 @@ ln_rams:
         bmi     :+                      ; written
         jmp     pg_r
 :       jmp     pg_w
+bnc_len = @len                          ; (ln_ram's operand)
 
 ; ln_put — a new line into the program at LOWTR (a 64 KB address): its
 ; header from ln_h, then its text from KBUF, EOLPNTR bytes in all
@@ -457,7 +461,8 @@ ln_free:
 ; ln_give — the frame borrowed for a copy (bnc_fr), if any, goes back to
 ; the cache. A and X changed.
 ln_give:
-        lda     bnc_fr
+        lda     #$00                    ; self-modified: bnc_fr, the frame
+bnc_fr = * - 1                          ; ln_ram borrowed; 0: none
         beq     @rts
         stz     bnc_fr
         jmp     pg_give

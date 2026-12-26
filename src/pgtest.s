@@ -263,9 +263,8 @@ pgt_sp_bad:
 ; covers every F above the hint, the hint is a string page, and sp_lo is not
 ; empty (6). The temporaries' headers are written first (tmp_bp), as
 ; any move does. Out: A = the first wrong, or 0; Z from A. pgt_bits to
-; +3: where. The walks' bytes (INDEX, HIGHDS, DSCLEN, gc_pg, ap_t,
-; dsc_fn, gc_len; DEST, ds_pg, ent_ary, ds_end) are kept. X and Y
-; changed.
+; +3: where. The walks' bytes (INDEX, HIGHDS, DSCLEN, gc_pg, dsc_fn;
+; DEST, ds_pg, ent_ary, ds_end, ds_endpg) are kept. X and Y changed.
 pgt_spchk:
         ldx     #1
 :       lda     INDEX,x
@@ -280,14 +279,14 @@ pgt_spchk:
         sta     ck_sv+6
         lda     gc_pg
         sta     ck_sv+7
-        lda     ap_t
-        sta     ck_sv+8
-        lda     gc_len
-        sta     ck_sv+9
-        .assert ds_end = ds_pg + 2 && ent_ary = ds_pg + 1, error, "pgt_spchk: ds_pg, ent_ary, ds_end"
-        ldx     #3
-:       lda     DEST,x          ; (DEST, then ds_pg, ent_ary, ds_end:
-        pha                     ; the entry walk's, region.s)
+        .assert ent_ary = ds_pg + 1, error, "pgt_spchk: ds_pg, ent_ary"
+        lda     ds_end          ; (ds_end, ds_endpg, DEST, ds_pg and
+        pha                     ; ent_ary: the entry walk's, region.s)
+        lda     ds_endpg
+        pha
+        ldx     #1
+:       lda     DEST,x
+        pha
         lda     ds_pg,x
         pha
         dex
@@ -300,8 +299,12 @@ pgt_spchk:
         pla
         sta     DEST,x
         inx
-        cpx     #4
+        cpx     #2
         bne     :-
+        pla
+        sta     ds_endpg
+        pla
+        sta     ds_end
         tya
         pha
         ldx     #1
@@ -317,10 +320,6 @@ pgt_spchk:
         sta     DSCLEN
         lda     ck_sv+7
         sta     gc_pg
-        lda     ck_sv+8
-        sta     ap_t
-        lda     ck_sv+9
-        sta     gc_len
         lda     gc_pg           ; the walk's page, looked up again
         jsr     pg_vr
         sta     INDEX+1
@@ -539,7 +538,7 @@ pgt_gc_pin:
 @msg:   .byte   "Internal error: gc pins", 0
 
 ; The check's own (the test build's).
-ck_sv:          .res 10
+ck_sv:          .res 8
 ck_p:           .res 1
 ck_x:           .res 1
 ck_l:           .res 1

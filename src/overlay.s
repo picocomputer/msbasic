@@ -188,7 +188,8 @@ ov_run:
 ; lent (ov_on); else nothing. Touches no page, so it may run while
 ; overlay code is still on its way out. A, X and C changed.
 ov_give:
-        lda     ov_on
+        lda     #$00                    ; self-modified: ov_on, not 0: the
+ov_on = * - 1                           ; window's frames are lent
         beq     @rts
         stz     ov_on
         ldx     #OV_LO

@@ -76,9 +76,6 @@ COLD_START:
         sta VARNAM+1
 .endif
 
-        lda #$03
-        sta DSCLEN
-
         stz LASTPT+1
         lda #$FF              ; no PRINT # under way (file.s)
         sta CURDVC
@@ -102,7 +99,7 @@ COLD_START:
         jsr o6_push4
         lda #O_RDWR
         jsr ria_open
-        sta tty_fd
+        jsr tty_set               ; into its operands (macros.s tty_fd)
         sta out_fd
         ldx #7                    ; "con:"
         jsr o6_push4
@@ -112,7 +109,6 @@ COLD_START:
         ; CHROUT goes to chrout_fd; a line listed into INBUF or measured
         ; swaps it while it runs (program.s).
         jsr chrout_reset
-        stz more_height           ; the LIST pager is off
 
         ; BASIC's tables in XRAM: the messages, the error words and the
         ; maths' series and constants, and the overlays' code (overlay.s),
@@ -224,7 +220,6 @@ COLD_START:
         stz PIN0
         stz PIN1
         stz PIN2
-        stz swap_pos              ; not known
 .if PAGER_TEST
         ldx #pgt_nofit - pgt_lo
 :       stz pgt_lo,x
@@ -560,6 +555,10 @@ init_mode:                    ; A and X from the loader
         .byte   0
 init_fd:
         .byte   0
+
+.segment "INITFD"
+        rts                   ; tty_set's end: every tty_fd is above
+.segment "INIT"
 
 .include "version.inc"        ; BASIC_VERSION, made by the build
 

@@ -73,6 +73,7 @@ more_prompt_str: .byte "--MORE--", 0
 ;
 ; A and Y kept, X changed.
 ; ------------------------------------------------------------
+more_rows_left = pager_chk + 13           ; (its operand, below)
 pager_chk:
         ldx     #$FF                      ; LF: the row it leaves
         cmp     #$0A
@@ -80,8 +81,9 @@ pager_chk:
         ldx     #0                        ; a character: the row it is on
         cmp     #$20
         bcc     @rts                      ; other control: C=0
-:       cpx     more_rows_left
-        clc
+:       cpx     #$FF                      ; self-modified: more_rows_left,
+        .assert * - 1 = more_rows_left, error, "more_rows_left: not this operand"
+        clc                               ; the rows left on the page
         bne     @rts
         pha                               ; the last row: a new page, its
         txa                               ; rows less the prompt's, less
