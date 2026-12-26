@@ -1344,9 +1344,9 @@ dr_ent: ldy     ps_fx
 ; end (sn_mend) with it when it is the latest; and the engine woken
 ; (en_run). SFX's first reading (fx_dry) writes nothing: it counts the
 ; string's entries (sx_n), and a 33rd is Illegal function call.
-; (The drums' entry is copied whole, 16 bytes, but only a step that
-; strikes has set its last eight, the pitches: dr_ent. A rest's, a T's
-; and sn_pad's carry what pt_e+8 up held, and every one's last two,
+; (The drums' entry is copied whole, 16 bytes, but only a strike and
+; a drum part's rest have set its last eight, the pitches: dr_ent. A
+; T's and sn_pad's rest carry what pt_e+8 up held, and every one's last two,
 ; into the queue, where the engine reads the pitches only for a strike:
 ; dr_strike. So the scratch check leaves those eight as they are.)
 sn_qput:

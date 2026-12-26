@@ -398,7 +398,8 @@ scr_sh: php
 ; scr_ev — scr_evl's, at FRMEVL's start and end (eval.s FRMTYP): what an
 ; expression may write is dead there, so nobody may hold it, and junk
 ; goes in. A full one: X, TEMP2, M and L. Inside mr_name's (sck_mr): what
-; a name, its subscripts and numbers write, M+0 to +8, +10, +11 and L.
+; a name, its subscripts and numbers write: M+0 to +8, +10, +11, +15,
+; +16 (FIN's fin_mode and INDX) and L.
 scr_ev: php
         pha
         lda     sck_mr
@@ -409,7 +410,8 @@ scr_ev: php
         rts
 @mr:    pla
         plp
-        scr_sweep SC_MR, fp_u, 9, fp_u+10, 2, fp_stk, 6
+        scr_sweep SC_MR, fp_u, 9, fp_u+10, 2, fp_fl, 8
         rts
+.assert fp_fl+2 = fp_stk, error, "scr_ev: fp_fl, fp_sg and L in a row"
 .assert TEMP2+24 = scr_end, error, "scr_ev: TEMP2, M and L in a row"
 .endif

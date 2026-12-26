@@ -52,7 +52,8 @@ tty_set:
 ;   scr_all                     every window ends, junk in the whole run
 ;                               (NEWSTT, the prompt, an error, a start).
 ;   scr_evl                     at FRMEVL's start and end (scheck.s).
-;   scr_mrin, scr_mrout         round mr_name's FRMEVL (mname.inc).
+;   scr_mrin, scr_mrout         round mr_name's FRMEVL (mname.inc);
+;                               these two change N and Z.
 ;   scr_kill first, count       whoever holds these lets go: an unwind.
 ;   scr_hide, scr_show first, count   the holders of these put by and
 ;                               back, round a save and restore of the

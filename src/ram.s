@@ -461,8 +461,9 @@ rnd_rec:        .res    4       ; the record number (REC_BYTES, file.s)
 ;   the DATA, set once the reply is in (lin_semi is dead by then) and
 ;   held across the variables' subscripts, FIN and the assignments.
 ; - INLIN (inline.s): in_at 5, its line's place in INBUF, till the
-;   main loop has read it (program.s L2351). Byte 5 is RENUM's and
-;   PRINT USING's only, and no rl_ byte (CHAIN's end, inside INLIN,
+;   main loop has read it (program.s L2351). Byte 5 is RENUM's,
+;   PRINT USING's and PLAY's and SFX's entry's (pt_e+3), none of which
+;   reads a line, and no rl_ byte (CHAIN's end, inside INLIN,
 ;   writes those); INPUT has read lin_semi before it calls INLIN, and
 ;   sets INPTR after. The line editor's tab completion, inside INLIN,
 ;   lists a line: LIST's code, which uses none of st_u.
