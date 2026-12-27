@@ -100,6 +100,7 @@ nam_long_j:
 ; while TXTPTR is still on that page, whose frame PIN0 holds; ARRAY
 ; copies the name (nam_copy) before its subscripts move TXTPTR on.
 name_scan:
+        scr_hold SC_VAR, var_end, 1, var_key, 2
         cmp     #NAMPFX         ; a raw letter is no name (as in "AS K":
         bne     SYNERR3         ; file.s match_word)
         lda     TXTPTR          ; (C=1 from the CMP)
@@ -135,6 +136,7 @@ nam_end:                        ; (namecross.s nam_again comes here, the
 ; by stepping TXTPTR (CHRGET's way, onto the next page as need be), so
 ; a name across a page end costs what one inside a page does.
 name_scan:
+        scr_hold SC_VAR, var_end, 1, var_key, 2
         jsr     ISLETC
         bcc     SYNERR3
         sta     NAMBUF+3        ; the first letter
@@ -553,6 +555,7 @@ sw_ary = @ary                   ; (SWAP's operand)
 ERASE:
         jsr     PTRNAM          ; the name only
         jsr     find_array      ; LOWTR, lowtr_pg: its entry
+        scr_drop SC_VAR, var_end, 1, var_key, 2
         bcc     @fc
         scr_take SC_PK, pk_src, 12
         lda     LOWTR

@@ -480,14 +480,13 @@ sn_back:
         tay
         beq     mr_rts
 ; The string read is the part's place, in zero page (ram.s): mread.inc
-; reads through it there (MR_ZP). mr_name's two bytes (mname.inc) are
+; reads through it there. mr_name's two bytes (mname.inc) are
 ; the arithmetic's, idle while a name is copied: before its FRMEVL,
 ; across the string's reader, ISLETC and is_namech only, with no float
 ; and no PTRGET under way; pt_e, pt_nt, pt_acc, pt_bad and sn_m, live
 ; there, are elsewhere.
 mr_ptr          = pt_ptr
 mr_len          = pt_len
-MR_ZP           = 1
 .if DIALECT = 5
 mr_ng           = fp_eh
 mr_nb           = fp_cn

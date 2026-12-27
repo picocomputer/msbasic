@@ -124,6 +124,7 @@ inp_check:
         sta     INPTR+1
 @var:   jsr     CHRGOT                  ; the variable: its kind, then
         jsr     name_scan               ; past it (PTRGET's own reader,
+        scr_drop SC_VAR, var_end, 1, var_key, 2
         pha                             ; var.s): X its type, 0 to 3
         lda     inp_fm,x
         tax

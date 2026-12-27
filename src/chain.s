@@ -309,12 +309,14 @@ chn_name:
         bpl     :+
         stz     var_kind        ; found (made in the first pass), unless
         jsr     var_find        ; marked already
+        scr_drop SC_VAR, var_end, 1, var_key, 2
         bcs     @one
         bra     @done
 :       jsr     L2F05           ; var.s: found or made, LOWTR at it
 @one:   jsr     chn_one
 @done:  jmp     CHRGOT
 @arr:   jsr     find_array      ; array.s: C=1, LOWTR at it
+        scr_drop SC_VAR, var_end, 1, var_key, 2
         bcc     :+
         dec     ent_ary
         jsr     chn_one

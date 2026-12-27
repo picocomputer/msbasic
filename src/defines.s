@@ -216,8 +216,6 @@ ws      .res 8          ; relative = (wo - value) * ws
 wr      .res 16         ; the window as given: x1, y1, x2, y2, sorted
 lx      .res 8          ; the last point, logical (with a window): x, y
 tl      .res 8          ; the point read, logical
-arg     .byte           ; VIEW and WINDOW: bit 7 none (alone), bit 6
-                        ; SCREEN; VIEW: bit 5 a fill, bit 4 a border
 x1      .word           ; VIEW's corners, absolute; and a box to fill
 y1      .word
 x2      .word
@@ -229,7 +227,7 @@ ry2     .word
 nw      .res 16         ; WINDOW's corners as read
 .endstruct
 GS_BASE             := $0900
-GS_OWN              := 34
+GS_OWN              := 32
 GS_VARS             := .sizeof(GV) + GS_OWN
 GS_JT               := GS_BASE + GS_VARS
 ; The jump table: four JMPs for the resident code's calls, the number of
@@ -291,7 +289,6 @@ gv_ws               := GV_BASE+GV::ws
 gv_wr               := GV_BASE+GV::wr
 gv_lx               := GV_BASE+GV::lx
 gv_tl               := GV_BASE+GV::tl
-gv_arg              := GV_BASE+GV::arg
 gv_x1               := GV_BASE+GV::x1
 gv_y1               := GV_BASE+GV::y1
 gv_x2               := GV_BASE+GV::x2

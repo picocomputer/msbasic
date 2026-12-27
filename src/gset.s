@@ -88,22 +88,149 @@ SH      = 1
 .endif
 LAST    = (1 << BPP) - 1        ; the last palette slot
 
-; The mode's own variables, after GV's (defines.s GS_OWN): t, a word;
-; DRAW's singles (gs_draw): the angle's cosine twice, then its sine and
-; less its sine, the pen's exact place, x then y, and a move, x then y.
+; The mode's own variables, after GV's (defines.s GS_OWN): DRAW's
+; singles (gs_draw): the angle's cosine twice, then its sine and less
+; its sine, the pen's exact place, x then y, and a move, x then y.
 ; In the first page, as GV's are (ldfac).
 ; Others are operands of the code that reads them most: pat, the colour
-; in every pixel of a byte (dline); fo, the axis of the float code (0 x,
-; 4 y: each; fadr); a fill's row (rrow): u, its XRAM address, lm and rm,
-; its masks at its left and right ends, nb, its bytes past the first.
-t       = GV_BASE + .sizeof(GV)
-dcs     = t + 2
+; in every pixel of a byte (dline); a fill's row (rrow): lm and rm, its
+; masks at its left and right ends, nb, its bytes past the first.
+dcs     = GV_BASE + .sizeof(GV)
 dsn     = dcs + 8
 dfx     = dsn + 8
 dd      = dfx + 8
 .assert dd + 8 = GS_JT, error, "the mode's own variables: GS_OWN (defines.s)"
 .assert GS_JT_END <= GS_BASE + $100, error, "the mode's variables leave its first page"
 ft      = gv_nw
+
+; What a statement works with and nothing keeps after it is in zero
+; page's scratch run, on bytes dead while it is live (ram.s, THE RUN'S
+; TENANTS, the graphics': the rules, and why each holds).
+;
+; On TEMP2, which no float, no pager and no wait writes: fo, the axis
+; of the float code (0 x, 4 y: each; fadr), set and read with no
+; expression between: POINT and PMAP, inside any expression, set it.
+fo      = TEMP2
+;
+; In the arithmetic's six (L): live where no float call, no expression
+; and no PTRGET runs.
+; t, a word: rowof's product, a row's offset in the page (pixad, prb);
+; rect's @cut's way; gphdr's words; ppx's mask. u, uh: a fill row's
+; XRAM address, from pixad to rect's last row (rrow); gphdr's count.
+; ld, 4: dline's steps, x then y, set after clip and pixy and dead
+; before rect: over t and u. oc, oc2: clip's codes, dead before its
+; floats; sum, sumh: dline's sum, set after clip: over them.
+t       = fp_stk
+u       = fp_t
+uh      = u + 1
+ld      = fp_stk
+oc      = fp_eh
+oc2     = fp_cn
+sum     = fp_eh
+sumh    = sum + 1
+.assert uh = fp_xb .and ld + 4 = oc .and oc2 = oc + 1, error, "t, u, ld, oc: the arithmetic's six, in a row"
+;
+; In the expression's (X), from after the statement's last full
+; expression, across floats. lsty, a word: the line's style, turning,
+; from lsolc or LINE's style to the statement's last line (in DRAW, to
+; each line's end). clip's: ccnt, the tries left; ca1, ca2, cb1, ce,
+; the coordinates' offsets.
+lsty    = TEMP3
+ccnt    = f_pos
+ca1     = f_pos + 1
+ca2     = f_pos + 2
+cb1     = f_pos + 3
+ce      = fs_num
+.assert ce = ccnt + 4, error, "clip's five: in a row"
+;
+; In the statement's (S), across its expressions. lbox: LINE's B (bit
+; 7) and F (bit 6). (gv_arg, VIEW's and WINDOW's, is on the same byte:
+; ram.s.)
+lbox    = st_u + 5
+;
+; CIRCLE's. In S, across its later arguments: crad, the radius; cst and
+; cen, the start's count and the end's, IN THIS ORDER (cst,x); cplotf,
+; not 0: the points not between are drawn; clinef, bit 0 a line at the
+; start, bit 7 at the end; cdone, the same bits: that line drawn; cbit,
+; the whole circle's flag (plot8), in cangle the angle's bit, then its
+; eighth. In X and in the conversions' +6 to +9 (M), from after the
+; last argument, across its lines' floats (singles' + - * /, GIVAYF and
+; fp_whole write neither): csum, the sum; cpc, a place's count; cbx and
+; cby, X and Y doubled, IN THIS ORDER (cbx,x). In L: ct, cangle's
+; count, with no call in its window.
+crad    = rnd_rec
+cst     = rnd_rec + 2
+cen     = st_u
+cplotf  = st_u + 2
+clinef  = st_u + 3
+cdone   = st_u + 4
+cbit    = st_u + 5
+csum    = fs_num + 1
+cpc     = fs_num + 3
+cbx     = fp_u + 6
+cby     = fp_u + 8
+ct      = fp_stk
+.assert cen = cst + 2, error, "CIRCLE: cst, then cen"
+;
+; PAINT's. In S, across its later arguments, and under DRAW's P beside
+; DRAW's own: psol, bit 7 a tile, bit 6 DRAW's P (no strings merged);
+; ptlen, the tile's length; pbord, the border's colour (its pattern:
+; pbpat); pbg, the background's byte. In X, from after rg_room to the
+; fill's end, across the pager: the queue, qn its runs, qh and qt its
+; head and tail, IN THIS ORDER (stz qn,x; qh,x), and pcap, its room. In
+; M, the same while: sneed0 and sneed (scan, find).
+psol    = st_u + 1
+ptlen   = st_u + 2
+pbord   = st_u + 3
+pbg     = st_u + 4
+qn      = TEMP3
+qh      = f_pos
+qt      = f_pos + 2
+pcap    = fs_num
+sneed0  = fp_u
+sneed   = fp_u + 1
+.assert qh = qn + 2 .and qt = qh + 2, error, "PAINT's queue: qn, qh, qt"
+;
+; DRAW's. In S, through every command, across mr_name's expression, the
+; floats, the lines and P's fill: the macro reader's string, mc_ptr its
+; place (64 KB: mread.inc reads through it) and mc_len the bytes left;
+; dflg, bit 7 B, bit 6 N, for the next move; dmr, M's kind ($FF to a
+; place, 0 by a move), or a direction's signs. In X, which mr_name's
+; expression can't write (no function, no FN): mc_got, a command's
+; letter till its number, then bit 7 set when one was given; mc_val,
+; the number. mr_name's two bytes (mname.inc, dialect 5), live only
+; while it copies a name, are these two: the letter is dead by then.
+mc_ptr  = rnd_rec
+mc_len  = rnd_rec + 2
+dflg    = rnd_rec + 3
+dmr     = st_u
+mc_got  = fs_num + 2
+mc_val  = fs_num + 3
+mr_ptr  = mc_ptr                ; (mread.inc)
+mr_len  = mc_len
+mr_ng   = mc_got                ; (mname.inc)
+mr_nb   = mc_val
+;
+; GET's and PUT's (the graphics form). In M, all of it, from the end of
+; garr, after which nothing is evaluated and no float or conversion
+; runs: only the array's reader and writer (the pager) and the pixels'
+; code. gwb and ghb, the header: the width in bits and the height, IN
+; THIS ORDER; alen, the array's bytes; gwm and ghm, the width and
+; height less 1, IN THIS ORDER after gwb's (gphdr); gcx and gcy, the
+; pixels and rows left, IN THIS ORDER (gdec); acc, the byte being
+; shifted; gop, PUT's action; abits, acc's bits so far (GET) or left
+; (PUT).
+gwb     = fp_u
+ghb     = fp_u + 2
+alen    = fp_u + 4
+gwm     = fp_u + 6
+ghm     = fp_u + 8
+gcx     = fp_u + 10
+gcy     = fp_u + 12
+acc     = fp_u + 14
+gop     = fp_u + 15
+abits   = fp_u + 16
+.assert abits = fp_sg, error, "GET's and PUT's: the conversions' 17"
 
 gs_start:
         jmp     gs_init
@@ -205,10 +332,13 @@ gs_norm:
         stz     gv_won
         lda     #4              ; DRAW: S4, TA0
         sta     dscl
+        scr_take SC_MRN, mc_val, 2
         stz     mc_val
         stz     mc_val+1
         jsr     dangs
+        scr_drop SC_MRN, mc_val, 2
         lda     #$80            ; VIEW alone
+        scr_hold SC_GVA, gv_arg, 1
         sta     gv_arg
         jmp     gs_view
 ; xfill — A written through portal 0, Y bytes (256 for 0), then X less 1
@@ -739,9 +869,11 @@ gs_last:
 @l:     sbc     #2
         asl     a
         asl     a
+        scr_take SC_GFO, fo, 1
         sta     fo
         lda     #<gv_lx
         jsr     ldfac
+        scr_drop SC_GFO, fo, 1
         stz     VALTYP
         rts
 gp_fc:  jmp     IQERR
@@ -778,7 +910,8 @@ gs_pmapf:
         plx
         plx
         plx
-        jmp     gs_pmap
+        scr_take SC_GFO, fo, 1
+        scr_tail gs_pmap, SC_GFO, fo, 1
 
 ; toabs — gv_ax, gv_ay: the last point, absolute. lastp — the same into
 ; the words at GV_BASE+Y (x, y). absxy — the relative point at GV_BASE+X
@@ -854,7 +987,9 @@ rowof:  sta     t
         rts
 
 pixad:  ldy     #GV::ax
-pixy:   lda     GV_BASE+2,y
+pixy:   scr_wrap SC_GT, t, 2
+        scr_wrap SC_GU, u, 2 | SCR_KEEP
+        lda     GV_BASE+2,y
         ldx     GV_BASE+3,y
         jsr     rowof           ; (Y kept)
         tya
@@ -1011,7 +1146,8 @@ sp_rts: rts
 ; filled with pat, clipped to the view: a row at a time, the bytes at its
 ; ends through their masks and the whole bytes between written.
 ; ----------------------------------------------------------------------------
-rect:   ldy     #GV::rx1        ; the box cut to the view: its first
+rect:   scr_wrap SC_GU, u, 2
+        ldy     #GV::rx1        ; the box cut to the view: its first
         ldx     #GV::cx1        ; corner, where before the view's, the
         lda     #0              ; view's
         jsr     @cut
@@ -1052,7 +1188,8 @@ rect:   ldy     #GV::rx1        ; the box cut to the view: its first
         bra     @row
 ; @cut — for x, then y: the word at GV_BASE+X into the one at Y when
 ; the one at Y is less (A 0), or not less (A $80).
-@cut:   sta     t
+@cut:   scr_wrap SC_GT, t, 1
+        sta     t
         jsr     :+
         iny
         iny
@@ -1104,11 +1241,9 @@ spanb:  phy
 
 ; rrow — span's bytes (from u) filled with pat, the first and the last
 ; through their masks; rrow1: from where portal 0 is, a step of 0.
-u := * + 1
-rrow:   lda     #$FF            ; self-modified: u, then uh
+rrow:   lda     u
         sta     RIA_ADDR0
-uh := * + 1
-        lda     #$FF
+        lda     uh
         sta     RIA_ADDR0+1
         stz     RIA_STEP0
 rrow1:
@@ -1175,7 +1310,8 @@ g_vw:   sta     @rd+1
         bne     :+
         jsr     CHRGET
         ldx     #$40
-:       stx     gv_arg
+:       scr_hold SC_GVA, gv_arg, 1
+        stx     gv_arg
         ldx     #0              ; (X kept by CHKOPN and the rest)
 @pt:    jsr     CHKOPN          ; (x, y), then -(x, y)
         jsr     @v
@@ -1189,7 +1325,8 @@ g_vw:   sta     @rd+1
         bra     @pt
 :       clc
         rts
-@arg:   stx     gv_arg
+@arg:   scr_hold SC_GVA, gv_arg, 1
+        stx     gv_arg
         rts
 @v:     phx
         jsr     FRMNUM
@@ -1305,6 +1442,7 @@ gs_view:
         bpl     @out
         lda     gv_bord
         jsr     lsol
+        scr_hold SC_GLS, lsty, 2
         jsr     dbox
         ldx     #0
 :       pla
@@ -1471,10 +1609,16 @@ each:   pla
         bne     :+
         inc     @go+2
 :       jsr     fp_sng
+        scr_take SC_GFO, fo, 1
         stz     fo
         jsr     @go
         lda     #4
         sta     fo
+.if ::SCRATCH_CHECK
+        jsr     @go             ; (the check's: fo's window ends)
+        scr_drop SC_GFO, fo, 1
+        rts
+.endif
 @go:    jmp     $FFFF           ; (the code after the JSR, set above)
 
 ldfac:  jsr     fadr
@@ -1485,8 +1629,7 @@ stfac:  jsr     fadr
         tax
         jmp     STORE_FAC_AT_YX
 fadr:   clc
-fo := * + 1
-        adc     #$FF            ; self-modified: fo
+        adc     fo
         ldy     #>GS_BASE
         rts
 ; fox — X = fo / 2: the axis's word's offset.
@@ -1623,6 +1766,7 @@ gs_line:
         jsr     lastp
         jsr     g_colfg
         jsr     lsolc           ; solid, unless a style is given
+        scr_hold SC_GLB, lbox, 1
         stz     lbox            ; bit 7: B; bit 6: F
         jsr     arg
         bcs     @lsty
@@ -1644,7 +1788,8 @@ gs_line:
         sta     lsty
         lda     LINNUM+1
         sta     lsty+1
-:       bit     lbox
+:       scr_hold SC_GLS, lsty, 2
+        bit     lbox
         bpl     dline
         bvs     lbf             ; BF
 
@@ -1702,7 +1847,8 @@ ls_rts: rts
 
 ; lbf — the box gv_x1, gv_y1 to gv_x2, gv_y2 filled (LINE's BF, and
 ; dline's level lines when solid).
-lbf:    jsr     sortbox
+lbf:    scr_drop SC_GLD, ld, 4  ; (dline's, done with)
+        jsr     sortbox
         jsr     x1rx
         jmp     rect
 
@@ -1715,8 +1861,8 @@ lbf:    jsr     sortbox
 ; steps, from half the longer, reaches the longer. The pixel is walked,
 ; not worked out: portal 0 stays at its byte (a step of 0) and lmk holds
 ; its bits, a step right or left moving them and the byte, a step down
-; the byte; the two steps are called at lsa and lsb, and those, the sum,
-; its constants, lmk and pat are the loop's own operands. A solid level line is a fill
+; the byte; the two steps are called at lsa and lsb, and those, the sum's
+; constants, lmk and pat are the loop's own operands. A solid level line is a fill
 ; (rect), and a solid line turns no style.
 ; ----------------------------------------------------------------------------
 dline:  jsr     clip
@@ -1730,6 +1876,7 @@ dline:  jsr     clip
         jsr     pixy            ; the first pixel: ADDR0 at its byte
         lda     pmask,x
         sta     lmk
+        scr_take SC_GLD, ld, 4
         ldx     #2              ; the steps: y's, then x's
 :       sec
         lda     gv_x2,x
@@ -1780,10 +1927,12 @@ dline:  jsr     clip
         sta     dl_mn1+1
         lda     ld+1,x          ; the longer's; X, Y the pixels left
         sta     dl_mj1+1        ; after this one; sum, the longer's
+        scr_take SC_GSUM, sum, 2
         sta     sumh            ; steps less 1, halved: the shorter's
         tay                     ; step when the sum less the shorter's
         lda     ld,x            ; borrows
         sta     dl_mj0+1
+        scr_drop SC_GLD, ld, 4
         bne     :+
         dec     sumh
 :       tax
@@ -1807,18 +1956,17 @@ lmk := * + 1
         bne     :+
         tya
         bne     @hi
+        scr_drop SC_GSUM, sum, 2
         rts
 @hi:    dey
 :       dex
 lsa := * + 1
         jsr     lxinc           ; self-modified: lsa, the longer's step
         sec
-sum := * + 1
-        lda     #$FF            ; self-modified: sum, then sumh
+        lda     sum
 dl_mn0: sbc     #$FF            ; (the shorter's steps, set above)
         sta     sum
-sumh := * + 1
-        lda     #$FF
+        lda     sumh
 dl_mn1: sbc     #$FF
         sta     sumh
         bcs     dl_pix
@@ -1854,15 +2002,20 @@ swap12: ldx     #3
 ; point moved onto the edge it is past, the points changing places
 ; first when the first is in; the other coordinate of the point moved
 ; is rounded, a half away from 0. C=1: nothing is in the view.
-cl_in:  clc
+cl_in:  scr_drop SC_GOC, oc, 2
+        clc
         rts
-cl_out: sec
+cl_out: scr_drop SC_GOC, oc, 2
+        sec
         rts
-clip:   jsr     fp_sng
+clip:   scr_wrap SC_GCL, ccnt, 5
+        scr_wrap SC_GFO, fo, 1
+        jsr     fp_sng
         stz     fo
         lda     #8
         sta     ccnt
-@lp:    ldy     #GV::x2
+@lp:    scr_take SC_GOC, oc, 2
+        ldy     #GV::x2
         jsr     outc
         sta     oc2
         ldy     #GV::x1
@@ -1879,7 +2032,8 @@ clip:   jsr     fp_sng
         bne     :+
         jsr     swap12
         lda     oc2
-:       ldx     #0              ; the axis, x
+:       scr_drop SC_GOC, oc, 2
+        ldx     #0              ; the axis, x
         lsr     a
         bcs     @lo             ; left: cx1
         lsr     a
@@ -1973,14 +2127,17 @@ gs_circle:
         jsr     g_numsp         ; the radius
         bit     gv_won
         bpl     :+
+        scr_take SC_GFO, fo, 1
         stz     fo              ; with a window: times x's scale, which
         lda     #<gv_ws         ; is less than 0
         jsr     ldarg
+        scr_drop SC_GFO, fo, 1
         jsr     FMULTT
         jsr     fp_neg          ; (fp.s)
 :       jsr     AYINT
         lda     FAC_LAST-1
         jmi     IQERR
+        scr_hold SC_GCS, crad, 10
         sta     crad+1
         ldy     FAC_LAST
         sty     crad
@@ -2065,8 +2222,11 @@ gs_circle:
         stz     cbit            ; fast way)
 :
         jsr     lsolc
+        scr_hold SC_GLS, lsty, 2
         ldy     #GV::tl + 4     ; the centre, absolute (ccen)
         jsr     lastp
+        scr_hold SC_GCM, cbx, 4
+        scr_hold SC_GCX, csum, 4
         lda     crad            ; X = 2 r, Y = 0, the sum 0
         asl     a
         sta     cbx
@@ -2178,6 +2338,7 @@ cangle: sta     cbit
         jsr     fp_cmp
         dec     a
         jeq     IQERR
+        scr_take SC_GFO, fo, 1
         stz     fo
         lda     #<T0
         jsr     stfac
@@ -2210,8 +2371,10 @@ cangle: sta     cbit
         jsr     GIVAYF
         lda     #<T0
         jsr     ldarg
+        scr_drop SC_GFO, fo, 1
         jsr     FMULTT
         jsr     RNDINT          ; m
+        scr_take SC_GCT, ct, 2
         stz     ct              ; n N: n / 2 times 2 N (n is even)
         stz     ct+1
         lda     ck
@@ -2240,6 +2403,7 @@ cangle: sta     cbit
         tax
         pla
         adc     ct+1
+        scr_drop SC_GCT, ct, 2
         tay
         clc
 @rts:   rts
@@ -2261,8 +2425,7 @@ plot8:  ldy     #0              ; csx, csy
         jsr     cscale
         ldy     #2
         jsr     cscale
-cbit := * + 1
-        lda     #$FF            ; self-modified: cbit
+        lda     cbit
         bmi     p8_all
         lda     chy             ; the counts: chy + 2 N k, then 2 N - chy
         sta     cpc             ; + 2 N k
@@ -2504,6 +2667,7 @@ gs_paint:
         jsr     g_coordg
         lda     gv_fg
         sta     gv_c
+        scr_hold SC_GPS, psol, 4
         stz     psol            ; bit 7: a tile; bit 6: DRAW's P
         jsr     arg
         bcs     @bord
@@ -2590,7 +2754,8 @@ pgo:    bit     psol            ; (DRAW's P comes in here)
 @nm:    sta     rg_need         ; DRAW's P: no merging, which would move
         jsr     rg_test         ; the string DRAW reads (region.s)
         jcc     MEMERR
-@q:     lda     sp_lo
+@q:     scr_hold SC_GPQ, qn, 8, sneed0, 2
+        lda     sp_lo
         sec
         sbc     ARYEND
         sta     pnpg
@@ -2627,7 +2792,8 @@ pgo:    bit     psol            ; (DRAW's P comes in here)
         bra     ppop
 ; prel — the queue's pages given back (paging.s), at the end and at Out
 ; of memory.
-prel:   lda     ARYEND
+prel:   scr_drop SC_GPQ, qn, 8, sneed0, 2
+        lda     ARYEND
         ldx     sp_lo
         jmp     pg_rel
 ppop:   jsr     ISCNTC
@@ -2962,7 +3128,8 @@ prow:   jsr     prb
 ; prb — rb only, for row gv_ay (prb2: for row A, low, and X).
 prb:    lda     gv_ay
         ldx     gv_ay+1
-prb2:   jsr     rowof
+prb2:   scr_wrap SC_GT, t, 2
+        jsr     rowof
         clc
         lda     t
         adc     gv_abase
@@ -3092,6 +3259,7 @@ pnpg := * + 1
 ; last point.
 ; ----------------------------------------------------------------------------
 gs_draw:
+        scr_hold SC_GD, mc_ptr, 5
         stz     dflg
         lda     dok
         bne     :+
@@ -3148,6 +3316,7 @@ mc_cmd: jsr     mr_fetch
         jmp     fr_late         ; (string.s)
 @find:  cmp     #'X'
         beq     mc_x
+        scr_take SC_MRN, mc_got, 3
         sta     mc_got          ; (the letter, till its number)
         ldy     #$FF
 @lk:    iny
@@ -3175,6 +3344,7 @@ mc_cmd: jsr     mr_fetch
 @got:   ror     mc_got
 @call:  plx
         jsr     ddisp
+        scr_drop SC_MRN, mc_got, 3
         bra     mc_cmd
 mc_x:   lda     #2              ; X name;
         jsr     CHKMEM          ; (memory.s) the stack's room
@@ -3299,8 +3469,9 @@ dM:     jsr     mr_fetchz
 :       jsr     mcfac
         lda     #<gv_tl
 @st:    plx
+        scr_take SC_GFO, fo, 1
         stx     fo
-        jmp     stfac
+        scr_tail stfac, SC_GFO, fo, 1
 
 ; drel — the pen moved by dd, turned; d_to — then to gv_tl, rounded, the
 ; line drawn unless B (from the new point to the old, as GW-BASIC draws
@@ -3330,8 +3501,9 @@ d_to:   jsr     d_int           ; gv_x1, gv_y1
 @ln:    bit     dflg
         stz     dflg
         bmi     @rts            ; B: no line
+        scr_take SC_GLS, lsty, 2
         jsr     lsolc
-        jmp     dline
+        scr_tail dline, SC_GLS, lsty, 2
 @rts:   rts
 
 ; Each for x, then y (each): d_pen — dfx: the last point, on the screen;
@@ -3412,7 +3584,8 @@ d_int:  jsr     each
 
 ; dscf — FAC, and T2: mc_val times the scale over 4, its whole part
 ; (toward 0), as GW-BASIC's DSCLDE.
-dscf:   jsr     mcfac
+dscf:   scr_wrap SC_GFO, fo, 1
+        jsr     mcfac
         jsr     fp_a2b          ; (fp.s) ARG = FAC
         lda     #0
         ldy     dscl
@@ -3441,6 +3614,7 @@ dP:     jsr     mc_vscn
         bne     dfc2
         jsr     mc_vscn
         jsr     dlow
+        scr_hold SC_GPS, psol, 4
         stx     pbord
         plx
         stx     gv_c
@@ -3502,7 +3676,8 @@ dT:     jsr     mr_fetchz       ; TA n, -360 to 360
         sbc     #>721
         bcs     dfc2
 ; dangs — the angle mc_val, in degrees: dcs, dsn.
-dangs:  jsr     mcfac
+dangs:  scr_wrap SC_GFO, fo, 1
+        jsr     mcfac
         lda     #<c_d2r
         ldy     #>c_d2r
         jsr     LOAD_ARG_FROM_YA
@@ -3548,7 +3723,6 @@ gs_getput:
         jsr     g_coordg
         ldy     #GV::x1
         jsr     lastp
-        stz     abits
         bit     rnd_put
         bmi     @put
         stz     gppx+1          ; each pixel got (gpx)
@@ -3613,11 +3787,12 @@ gs_getput:
         jsr     gphdr
         bra     gprows
 @acts:  .byte   TOKEN_PSET, TOKEN_PRESET, TOKEN_AND, TOKEN_OR, TOKEN_XOR
-@ops:   .byte   $2D, $0D, $4D   ; AND, ORA, EOR absolute
+@ops:   .byte   $25, $05, $45   ; AND, ORA, EOR zero page (t)
 
 ; gprows — the box's rows, from gv_x1, gv_y1, gwm + 1 pixels by ghm + 1:
 ; each pixel got (gpx) or put (ppx); a row ends on a whole byte.
-gprows: ldx     #GV::y1
+gprows: stz     abits
+        ldx     #GV::y1
         ldy     #GV::ay
         jsr     cpw
         lda     ghm
@@ -3681,8 +3856,7 @@ gpx:    jsr     rdb
         dey
         bne     :-
 .endif
-acc := * + 1
-        ora     #$FF            ; self-modified: acc
+        ora     acc
         sta     acc
         lda     abits
         clc
@@ -3698,8 +3872,7 @@ acc := * + 1
 ; ppx — PUT's pixel: BPP bits from acc (a byte read when abits, its bits
 ; left, is 0), PRESET's turned over, then put by the action gop: 0 PSET,
 ; 1 PRESET, 2 AND, 3 OR, 4 XOR.
-abits := * + 1
-ppx:    lda     #$FF            ; self-modified: abits
+ppx:    lda     abits
         bne     :+
         jsr     ard
         sta     acc
@@ -3720,8 +3893,7 @@ ppx:    lda     #$FF            ; self-modified: abits
         dey
         bne     :-
 .endif
-gop := * + 1
-        ldy     #$FF            ; self-modified: gop
+        ldy     gop
         cpy     #1
         bne     :+
         eor     #LAST
@@ -3737,9 +3909,12 @@ gop := * + 1
         bne     :+
         eor     pmask,x         ; AND: those, 1s else
         eor     #$FF
-:       sta     t
+:       scr_take SC_GT, t, 1
+        sta     t
         pla
-ppx_op: eor     t               ; (AND, ORA or EOR abs: gs_getput)
+ppx_op: eor     t               ; (AND, ORA or EOR zp: gs_getput)
+.assert * - ppx_op = 2, error, "ppx_op: a zero page instruction (@ops)"
+        scr_drop SC_GT, t, 1
         sta     RIA_RW0
         rts
 ppx_set:
@@ -3752,7 +3927,9 @@ ppx_set:
 ; gphdr — from the header (gwb, ghb): gwm and ghm, the pixels and rows
 ; less 1; the box gv_x1, gv_y1 on in the view; and the array's bytes
 ; (alen) enough: else Illegal function call.
-gphdr:  ldx     #3
+gphdr:  scr_wrap SC_GT, t, 2
+        scr_wrap SC_GU, u, 2
+        ldx     #3
 :       lda     gwb,x
         sta     gwm,x
         dex
@@ -3909,6 +4086,7 @@ garr:   jsr     CHKCOM
         lda     HIGHDS+1
         sta     aph
         lda     var_key         ; its bytes: an element's times each
+        scr_drop SC_VAR, var_end, 1, var_key, 2
         jsr     el_size         ; dimension
         sta     STRNG2
         stz     STRNG2+1
@@ -3920,6 +4098,7 @@ garr:   jsr     CHKCOM
         sta     STRNG2+1
         dec     EOLPNTR
         bne     :-
+        scr_hold SC_GGP, fp_u, 17
         stx     alen
         sta     alen+1
         rts
@@ -3960,135 +4139,39 @@ gs_end:
 vset    .byte           ; bit 7: a VIEW is set (CLS)
 dok     .byte           ; DRAW: not 0 while dfx is the pen's exact place
 dscl    .byte           ; S: the scale, 1 to 255
-; One of these at a time: LINE's and CIRCLE's (CIRCLE draws lines),
-; PAINT's (PAINT draws no line), GET's and PUT's, or DRAW's (whose lines
-; use LINE's first 14 bytes, and whose P uses PAINT's but for the
+; One of these at a time: CIRCLE's, or PAINT's (DRAW's P's too: the
 ; tile's first byte).
 .union
 .struct
-lsty    .word           ; LINE: the style, turning
-lbox    .byte           ; bit 7 B, bit 6 F
-ld      .res  4         ; dline: x's steps, then y's
-ccnt    .byte           ; clip: the tries left; the codes; the coordinates' offsets
-oc      .byte
-oc2     .byte
-ca1     .byte
-ca2     .byte
-cb1     .byte
-ce      .byte
-crad    .word           ; CIRCLE: the radius
-cst     .word           ; IN THIS ORDER: the start's count and the end's
-cen     .word
-cplotf  .byte           ; not 0: the points not between are drawn
-clinef  .byte           ; bit 0: a line at the start; bit 7: at the end
-cdone   .byte           ; the same bits: that line drawn
-cbx     .word           ; X and Y (doubled), the sum
-cby     .word
-csum    .word
-chx     .word           ; IN THIS ORDER: the point, and its scaled values
-chy     .word
+chx     .word           ; CIRCLE: IN THIS ORDER: the eighth's point, and
+chy     .word           ; its scaled values
 csx     .word
 csy     .word
-cpc     .word           ; the place's count
 cxo     .byte           ; IN THIS ORDER: plot8's offsets of x and of y
         .byte           ; in chx up: 0 chx, 4 csx (the aspect over 1: x
 cyo     .byte           ; scaled); cyo's bit 1 set (cxy)
-ct      .word
 cfb     .res  4         ; plot8's whole circle: each x's byte in its row
 cfm     .res  4         ; ($FF off the view), and its mask
 .endstruct
 .struct
 tbuf    .res  64        ; PAINT: the tile, copied (TILE_MAX)
-psol    .byte           ; bit 7 a tile; bit 6 DRAW's P (no strings merged)
-ptlen   .byte           ; the tile's length, the border, the background
-pbord   .byte           ; (the border's pattern: pbpat)
-pbg     .byte
-.endstruct
-.struct
-alen    .res  2         ; GET and PUT: the array's bytes
-gwb     .res  2         ; IN THIS ORDER: the header, the width in bits
-ghb     .res  2         ; and the height
-gwm     .res  2         ; IN THIS ORDER: the width and height less 1;
-ghm     .res  2         ; the pixels and rows left
-gcx     .res  2
-gcy     .res  2
-.endstruct
-.struct
-        .res  14        ; (LINE's, which DRAW's lines use: lsty to ce)
-mc_ptr  .word           ; DRAW's macro reader: the string read, its place
-mc_len  .byte           ; (64 KB) and the bytes left; the number read, and
-mc_val  .word           ; bit 7 of mc_got set when one was given (mc_go).
-mc_got  .byte
-dflg    .byte           ; bit 7 B, bit 6 N, for the next move
-dmr     .byte           ; M: $FF to a place, 0 by a move; a direction's
 .endstruct
 .endunion
 .endstruct
-.assert GB::mc_ptr = GB::crad, error, "DRAW's reader: past what dline and clip use"
-.assert GB::mc_ptr > GB::tbuf .and GB::dmr < GB::psol, error, "DRAW's: between DRAW's P's one-byte tile and PAINT's own"
-.assert .sizeof(GB) = 3 + 68, error, "GB: PAINT's the largest"
-lsty                := gs_end + GB::lsty
-lbox                := gs_end + GB::lbox
-ld                  := gs_end + GB::ld
-ccnt                := gs_end + GB::ccnt
-oc                  := gs_end + GB::oc
-oc2                 := gs_end + GB::oc2
-ca1                 := gs_end + GB::ca1
-ca2                 := gs_end + GB::ca2
-cb1                 := gs_end + GB::cb1
-ce                  := gs_end + GB::ce
-crad                := gs_end + GB::crad
-cst                 := gs_end + GB::cst
-cen                 := gs_end + GB::cen
-cplotf              := gs_end + GB::cplotf
-clinef              := gs_end + GB::clinef
-cdone               := gs_end + GB::cdone
-cbx                 := gs_end + GB::cbx
-cby                 := gs_end + GB::cby
-csum                := gs_end + GB::csum
+.assert .sizeof(GB) = 3 + 64, error, "GB: PAINT's tile the largest"
 chx                 := gs_end + GB::chx
 chy                 := gs_end + GB::chy
 csx                 := gs_end + GB::csx
 csy                 := gs_end + GB::csy
-cpc                 := gs_end + GB::cpc
 cxo                 := gs_end + GB::cxo
 cyo                 := gs_end + GB::cyo
 .assert GB::cyo = GB::cxo + 2, error, "cxy: cxo and cyo"
-ct                  := gs_end + GB::ct
 cfb                 := gs_end + GB::cfb
 cfm                 := gs_end + GB::cfm
-psol                := gs_end + GB::psol
-ptlen               := gs_end + GB::ptlen
-pbord               := gs_end + GB::pbord
-pbg                 := gs_end + GB::pbg
-qn                  := gv_iv            ; IN THIS ORDER: qn, qh, qt
-qh                  := gv_iv + 2
-qt                  := gv_iv + 4
-pcap                := gv_iv + 6
 tpat                := pat            ; (rrow paints with it)
 pyl                 := gv_tl + 3
 ccen                := gv_tl + 4      ; CIRCLE: the centre, absolute
-sneed0              := gv_tx
-sneed               := gv_tx + 1
-.assert gv_iy = gv_iv + 4, error, "PAINT's queue: gv_iv, gv_iy"
 tbuf                := gs_end + GB::tbuf
 vset                := gs_end + GB::vset
 dok                 := gs_end + GB::dok
-dflg                := gs_end + GB::dflg
 dscl                := gs_end + GB::dscl
-dmr                 := gs_end + GB::dmr
-alen                := gs_end + GB::alen
-gwb                 := gs_end + GB::gwb
-ghb                 := gs_end + GB::ghb
-gwm                 := gs_end + GB::gwm
-ghm                 := gs_end + GB::ghm
-gcx                 := gs_end + GB::gcx
-gcy                 := gs_end + GB::gcy
-mc_ptr              := gs_end + GB::mc_ptr
-mc_len              := gs_end + GB::mc_len
-mc_val              := gs_end + GB::mc_val
-mc_got              := gs_end + GB::mc_got
-mr_ptr              := mc_ptr                ; (mread.inc)
-mr_len              := mc_len
-mr_ng               := mc_got
-mr_nb               := mc_val

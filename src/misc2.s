@@ -241,6 +241,7 @@ L31F3:
         pha
         lda     var_key
         pha
+        scr_drop SC_VAR, var_end, 1, var_key, 2
         lda     VALTYP          ; its kind: $FF string, $80 integer,
         ora     VALTYP+1        ; VN_DBL double, 0 single
         pha

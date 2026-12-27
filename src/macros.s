@@ -47,6 +47,9 @@ tty_set:
 ;                               count, held till scr_drop or NEWSTT.
 ;   scr_wrap id, first, count   at a routine's start: take, the routine
 ;                               as a subroutine, drop, RTS.
+;   scr_tail to, id, first, count   a window that ends with a jump to a
+;                               routine: JMP to; with the check, JSR to,
+;                               drop, RTS.
 ;   scr_sweep id, first, count  the bytes are dead here: stop if any is
 ;                               held, and junk in them.
 ;   scr_all                     every window ends, junk in the whole run
@@ -126,8 +129,29 @@ SC_SNM          = 59            ; sn_nmax's sn_m
 SC_SNV          = 60            ; sn_dnum's sn_v
 SC_SNI          = 61            ; INSTRUMENT's sn_tg, sn_off
 SC_SN1          = 62            ; its sn_one's sn_h, sn_t, sn_m
-SC_MRN          = 63            ; the sound's mr_name's mr_ng, mr_nb
-SC_IDS          = 64            ; (room for the tenants')
+SC_MRN          = 63            ; mr_name's mr_ng, mr_nb: the sound's; and
+                                ; DRAW's, which are its mc_got and mc_val
+; The graphics' (gset.s, a mode's drawing code; gfx.s SCREEN).
+SC_GFO          = 64            ; fo
+SC_GT           = 65            ; t
+SC_GU           = 66            ; u, uh
+SC_GLD          = 67            ; dline's ld
+SC_GOC          = 68            ; clip's oc, oc2
+SC_GSUM         = 69            ; dline's sum, sumh
+SC_GLS          = 70            ; lsty
+SC_GCL          = 71            ; clip's ccnt, ca1, ca2, cb1, ce
+SC_GLB          = 72            ; LINE's lbox
+SC_GVA          = 73            ; VIEW's and WINDOW's gv_arg
+SC_SCV          = 74            ; SCREEN's sc_v
+SC_GCS          = 75            ; CIRCLE's crad to cbit
+SC_GCX          = 76            ; its csum, cpc
+SC_GCM          = 77            ; its cbx, cby
+SC_GCT          = 78            ; cangle's ct
+SC_GD           = 79            ; DRAW's mc_ptr, mc_len, dflg, dmr
+SC_GPS          = 80            ; PAINT's psol, ptlen, pbord, pbg
+SC_GPQ          = 81            ; its queue, and sneed0, sneed
+SC_GGP          = 82            ; GET's and PUT's, the graphics form
+SC_IDS          = 96            ; (room for more)
 scr_nr .set 0                   ; (a call's rows; made here, as its
                                 ; first .set would end the @ labels
                                 ; of the code it is in)
@@ -173,6 +197,11 @@ scr_nr .set 0                   ; (a call's rows; made here, as its
         scr_drop id, a1, n1, a2, n2, a3, n3     ; the caller's @ labels'
         rts                                     ; scope)
 .endmacro
+.macro scr_tail to, id, a1, n1, a2, n2, a3, n3
+        jsr     to
+        scr_drop id, a1, n1, a2, n2, a3, n3
+        rts
+.endmacro
 .macro scr_all
         jsr     ::scr_al
 .endmacro
@@ -207,6 +236,9 @@ scr_nr .set 0                   ; (a call's rows; made here, as its
 .macro scr_sweep id, a1, n1, a2, n2, a3, n3
 .endmacro
 .macro scr_wrap id, a1, n1, a2, n2, a3, n3
+.endmacro
+.macro scr_tail to, id, a1, n1, a2, n2, a3, n3
+        jmp     to
 .endmacro
 .macro scr_all
 .endmacro

@@ -376,9 +376,9 @@ f_cur:          .res    1       ; the file being read or measured
 ;
 ; TEMP2, on its own (1 byte). Its owners are the tokenizer and
 ; list_line. Held as S is, but never across a full FRMEVL: only across
-; mr_name's, floats, the pager and waits. (It is kept for a cell that
-; functions write.) PLAY's entry runs through it so, from st_u into
-; fp_u (pt_e, below).
+; mr_name's, floats, the pager and waits. A graphics mode's fo is
+; there, which POINT and PMAP write inside any expression. PLAY's
+; entry runs through it so, from st_u into fp_u (pt_e, below).
 ;
 ; M, the conversions' and the maths functions' union (fp_u; 17 bytes).
 ; Held by a window that crosses no FRMEVL of any kind and calls none of
@@ -466,9 +466,14 @@ rnd_rec:        .res    4       ; the record number (REC_BYTES, file.s)
 ;   reads a line, and no rl_ byte (CHAIN's end, inside INLIN,
 ;   writes those); INPUT has read lin_semi before it calls INLIN, and
 ;   sets INPTR after. The line editor's tab completion, inside INLIN,
-;   lists a line: LIST's code, which uses none of st_u.
+;   lists a line: LIST's code, which uses none of st_u. (Byte 5 is
+;   also the graphics' lbox, gv_arg and cbit, below: RUN sets gv_arg,
+;   in gs_norm, after the main loop has read in_at.)
 ; - PLAY, SFX and INSTRUMENT (snd.s): ps_n 0, sn_m 1, and PLAY's and
 ;   SFX's pt_e from 2 on, through TEMP2 into fp_u (below, the sound's).
+; - The graphics' (gset.s; below, the graphics'): CIRCLE's cen 0-1,
+;   cplotf 2, clinef 3, cdone 4, cbit 5; PAINT's psol 1, ptlen 2, pbord
+;   3, pbg 4; DRAW's dmr 0; LINE's lbox 5; VIEW's and WINDOW's gv_arg 5.
 ; - OPEN (file.s): f_new_mode 0, f_new_len 1-2.
 ; - BLOAD and BSAVE (loadsave.s): bl_len 0-1, bl_op 2,
 ;   bl_n 3-4.
@@ -773,7 +778,10 @@ mv_k            = fp_xb
 ; var_relink and mv_fill (a new variable, a new array), which is why
 ; those use only the three bytes between (mv_cnt, mv_k and pm_ above):
 ; a tenant of these three must not run between name_scan and PTRGET's
-; last reader.
+; last reader. (The check's lease starts in name_scan; PTRGET's ends
+; end it, and for the name alone its caller does, after its last read:
+; ERASE, COMMON, an FN call's parameter, the graphics' GET and PUT, and
+; INPUT's first pass, which reads none.)
 var_end         = fp_stk
 var_key         = fp_eh
 var_kind        = fp_cn
@@ -843,9 +851,78 @@ sn_h            = fp_u+14       ; 2: a setting's name, packed
 ; and LOF, f_pos's owners; nobody holds X where a function can run.
 en_r            = f_pos         ; 2
 
+; The graphics' statements (gfx.s SCREEN; gset.s, a mode's drawing
+; code, which names its cells itself, at its start: a mode's scope has
+; them, and they are listed here by their bytes). None runs inside
+; another statement, none is GET's or PUT's file form or an owner of
+; st_u, and none closes a file or changes the program (rl_*): so S is
+; theirs across their arguments. What a mode keeps from one statement
+; to the next (its colours, the view, the window, the last point,
+; DRAW's scale, angle and pen: defines.s GV, gset.s) is in its own
+; frames, not here. The tick calls none of the drawing code.
+;
+; S. SCREEN: sc_v, rnd_rec's 4, from its arguments to gs_show, across
+; their expressions, the frames' emptying, the loader and a new mode's
+; start (gs_norm, which writes gv_arg, mc_val and fo, not these). VIEW
+; and WINDOW: gv_arg, st_u+5, across the corners' and the colours'
+; expressions. LINE: lbox, st_u+5, across its style's. CIRCLE: crad,
+; cst, cen, cplotf, clinef, cdone and cbit, rnd_rec and st_u, 10 in a
+; row, across its colour, angles and aspect. PAINT: psol, ptlen, pbord
+; and pbg, st_u+1 to +4, across its border and background. DRAW:
+; mc_ptr, mc_len and dflg in rnd_rec and dmr in st_u+0, across its
+; string's expression and every command: mr_name's expression, the
+; floats, the lines, and P's fill, whose own four are beside them.
+;
+; TEMP2: fo, the float code's axis, set and read with no expression
+; between, across + - * /, the conversions, SIN and COS. POINT and PMAP
+; set it inside any expression: so no statement holds it across one.
+;
+; X, from after a statement's last full expression. lsty, TEMP3, the
+; style as it turns, from lsolc to the statement's last line; in LINE
+; its default is set before the style's expression, which then gives
+; another. clip's ccnt, ca1, ca2, cb1 and ce, f_pos and fs_num+0,
+; across its floats. CIRCLE's csum and cpc, fs_num+1 to +4, through its
+; loop, beside clip's and lsty when an arc's line is drawn. PAINT's
+; queue, qn, qh, qt and pcap, TEMP3 to fs_num+1, from after rg_room
+; (and its merge) to the fill's end, across the pager and ISCNTC: it
+; draws no line, and under DRAW's P the line before it is done. DRAW's
+; mc_got and mc_val, fs_num+2 to +4, a command's letter and number,
+; across mr_name's expression (no function, no FN: nothing there
+; writes X) and the command's floats; mr_name's own two bytes (dialect
+; 5) are these, the letter being dead while a name is copied.
+;
+; M, with no expression, FIN, FOUT, LINPRT or series in the window.
+; CIRCLE's cbx and cby, +6 to +9, through its loop: its lines' floats
+; are singles' + - * /, GIVAYF and fp_whole (+10, +11), and the
+; start's and the end's SIN is done before; dialect 5's Overflow
+; message puts +6 to +14 back. PAINT's sneed0 and sneed, +0 and +1,
+; with its queue: the fill runs the pager and ISCNTC only. GET's and
+; PUT's, all 17 (gwb, ghb, alen, gwm, ghm, gcx, gcy, acc, gop, abits),
+; from the end of garr: after it nothing is evaluated, and only the
+; pager and the pixels' code run.
+;
+; L, with no float call, no expression and no PTRGET in the window:
+; straight code in gset.s, with cmpw, cpw, xb, o3_neg and dline's
+; steps inside at most. t (+0, +1): a row's offset, from rowof to
+; pixad's or prb's read; rect's cut's way; gphdr's words; ppx's mask.
+; u (+2, +3): a fill row's address, from pixad to rect's last row;
+; gphdr's count. ld (+0 to +3): dline's steps, after clip and pixy,
+; dead before rect. oc and oc2 (+4, +5): clip's codes, dead before its
+; floats. sum (+4, +5): dline's sum, through its pixels. ct (+0, +1):
+; cangle's count. PTRGET's name is on +0, +4 and +5: garr reads it
+; before any of these is set, and an expression's subscripts keep it
+; on the stack.
+sc_v            = rnd_rec       ; 4: SCREEN's arguments as read: mode,
+                                ; console, apage, vpage; $FF for one left
+                                ; out
+gv_arg          = st_u+5        ; VIEW and WINDOW: bit 7 none (alone), bit
+                                ; 6 SCREEN; VIEW: bit 5 a fill, bit 4 a
+                                ; border
+
 ; (mr_name's mr_ng and mr_nb, in the sound's statements: snd.s gives
 ; them fp_eh and fp_cn, for the copy of a name, before its FRMEVL. The
-; names are each includer's own, so they are not here: gset.s.)
+; names are each includer's own, so they are not here; DRAW's are its
+; mc_got and mc_val, above.)
 
 ; ----------------------------------------------------------------------------
 ; $0200-$08FF: the line buffers and the paging tables, at fixed places
@@ -1010,7 +1087,8 @@ MEMSIZ          = FAKE_END
 ; LOWBSS is kept full, each byte there one less in the image: these
 ; up to buf_clr, and from the code file.s's LFTAB, f_reclen_t and
 ; f_bufhi_t, var.s's DEFTBL and opt_seen and chain.s's chn_line: each
-; is set before it is read (so is dialect 5's sc_v, which fills it). So
+; is set before it is read (so are dialect 5's vp_l to vp_b, which fill
+; it). So
 ; is GAPBSS, FR2PG's entries for pages 4 to 8 (ERRNUM and tm_n): those
 ; pages are the tables and SPFREE, never frames. GAPBSS is zeroed with FR2PG's bottom half at start-up
 ; (init.s), before anything there is used.
@@ -1079,9 +1157,13 @@ auto_run:       .res 1  ; cold-boot auto-load + RUN state machine
                         ;   not 0 = a RUN follows at the file's end
                         ;          (INLIN): 1, or ,R's 'R' (with RUN, | 1)
                         ; (dialect 4's: zero page)
-; SCREEN's arguments as read: mode, console, apage, vpage; $FF for one
-; left out. (Dialect 4's: BUFFERS.)
-sc_v:           .res 4
+; The text window (VIEW PRINT, gfx.s), from 1: its left column, top
+; line, right column and bottom line, in this order; read only once
+; VIEW PRINT has set them (vp_on, below). (Dialect 4's: BUFFERS.)
+vp_l:           .res 1
+vp_t:           .res 1
+vp_r:           .res 1
+vp_b:           .res 1
 .endif
 ERRLIN:         .res 2  ; ERL; $FFFF for a direct statement (ERR,
                         ; ERRNUM: GAPBSS, above)
@@ -1157,17 +1239,20 @@ tb_rec:         .res 4
 ; are the tick's operands (tick.s).
 g_hide:         .res 1
 ; The text window (VIEW PRINT, gfx.s), from 1: its left column, top
-; line, right column and bottom line, in this order. vp_on: 0 none;
+; line, right column and bottom line, in this order (dialect 5's:
+; LOWBSS). vp_on: 0 none;
 ; else the terminal has it, and BASIC counts in it (tty_width and
 ; tty_height are its size): 1, or $FF when the prompt gives it up
 ; (g_prompt). vp_sus: not 0 while the window waits for CONT; never while
 ; one is set (vp_set's callers clear it first, vp_drop clears vp_on). vp_ix:
-; VIEW PRINT's next argument in sc_v. scr_w and scr_h: the whole text
-; area's width and height, in this order (tty_size).
+; VIEW PRINT's next argument's place in vp_l. scr_w and scr_h: the whole
+; text area's width and height, in this order (tty_size).
+.if DIALECT = 4
 vp_l:           .res 1
 vp_t:           .res 1
 vp_r:           .res 1
 vp_b:           .res 1
+.endif
 vp_on:          .res 1
 vp_sus:         .res 1
 vp_ix:          .res 1
@@ -1179,11 +1264,6 @@ lk_pg:          .res SP_LOCKS
 lk_f:           .res SP_LOCKS
 .assert lk_f = lk_pg + SP_LOCKS, error, "pgt_sp: lk_pg, then lk_f"
 buf_clr_end:
-.if DIALECT = 4
-; SCREEN's arguments as read: mode, console, apage, vpage; $FF for one
-; left out. (Dialect 5's: LOWBSS.)
-sc_v:           .res 4
-.endif
 ; The tick's own: each device as it last read it (tick.s, dv_copy's
 ; DV_ offsets): the key map (byte 0's four low bits, which are no keys,
 ; set), the gamepads' button bytes, the tablet's wheel and pan and its

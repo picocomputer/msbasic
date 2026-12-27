@@ -382,6 +382,7 @@ sc_text:                        ; alone, or mode 0 (GW-BASIC's): the
                                 ; (screen.s), and the whole text area;
                                 ; cleared when a mode was on
 sc_args:
+        scr_hold SC_SCV, sc_v, 4
         ldy     #0
         phy
         jsr     scr_arg         ; (screen.s) X, or C=1 left out
