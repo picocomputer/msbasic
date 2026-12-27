@@ -53,7 +53,7 @@ runner, not typed:
   #! mode                the case puts BASIC in a graphics mode (SCREEN
                          1 to 12), whose code takes 28 of the page
                          cache's frames and leaves it 8 at least: a build
-                         with the cache capped below those 36 (Frames7)
+                         with the cache capped below those 36 (TestLowCache)
                          leaves it out, under ctest and with --no-modes
   #! file <name> [crlf|cr] [noend] [escapes]
                          the lines that follow, up to "#! endfile", are
@@ -140,8 +140,8 @@ Two ways to run it:
       Runs one case. This is the form rp6502_test() runs under ctest.
 
 The pager's own cases, tests/pager, use PGT, a statement only the test
-build has (cmake --preset cc65/PagerTest; src/pgtest.s). Run them with
---rom build/cc65/pagertest/basic/basic.rp6502 tests/pager; that build's
+build has (cmake --preset cc65/TestPager; src/pgtest.s). Run them with
+--rom build/cc65/testpager/basic/basic.rp6502 tests/pager; that build's
 ctest runs them and nothing else.
 
 Each run of many cases works in a folder of its own, run-*, under
@@ -165,15 +165,15 @@ once.
 
 Slow builds: --slow N, or the environment variable BASIC_SLOW, multiplies
 every case's time limit by N, for a build that runs slower on purpose,
-such as one with BASIC_CACHE_FRAMES=7 (preset cc65/Frames7), which
+such as one with BASIC_CACHE_FRAMES=7 (preset cc65/TestLowCache), which
 pages all the time. That build has too few frames for a graphics mode:
 run it with --no-modes too, which leaves out the cases marked #! mode.
-The scratch check's build (preset cc65/ScratchCheck; src/scheck.s) is
+The zero page test's build (preset cc65/TestZeroPage; src/scheck.s) is
 slower too: its ctest runs each case with --slow 8 and --skip
-tests/scratchcheck.skip, the cases whose answers depend on BASIC's speed.
+tests/testzeropage.skip, the cases whose answers depend on BASIC's speed.
 
-CI (.github/workflows/ci.yml) runs this for 4 and 5, as
-parallel jobs, besides ctest.
+CI (.github/workflows/ci.yml) runs ctest in the release build and in
+each of the three test builds, as parallel jobs.
 
 Rules for tests:
 
@@ -806,7 +806,7 @@ def main():
                              "given more than once); default $BASIC_SKIP")
     parser.add_argument("--no-modes", action="store_true",
                         help="leave out the cases marked #! mode, for a build "
-                             "with too few frames for a graphics mode (Frames7)")
+                             "with too few frames for a graphics mode (TestLowCache)")
     parser.add_argument("--slow", type=float, default=float(os.environ.get("BASIC_SLOW") or 1),
                         help="multiply every case's time limit by this; "
                              "default $BASIC_SLOW, else 1")

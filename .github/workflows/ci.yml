@@ -87,10 +87,52 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  # A tag publishes only when its tests have passed: the
-  # branch check and ctest, which runs every case in both dialects (basic).
+  # The three test builds (CMakePresets.json), each with its whole suite,
+  # beside the release build's job. TestPager is BASIC with PGT and runs
+  # the pager's own cases. TestZeroPage checks the sharing of zero page's
+  # scratch bytes and runs every case, slower. TestLowCache holds the page
+  # cache to 7 frames and runs every case but those of the graphics modes.
+  # Each build's ctest knows which cases it runs and how.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: cc65/TestPager
+            dir: build/cc65/testpager
+          - preset: cc65/TestZeroPage
+            dir: build/cc65/testzeropage
+          - preset: cc65/TestLowCache
+            dir: build/cc65/testlowcache
+    name: ${{ matrix.preset }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install cc65
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/picocomputer/.github/main/install/cc65.sh | sh
+          echo "$HOME/.rp6502/cc65/bin" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          cmake --preset ${{ matrix.preset }}
+          cmake --build --preset ${{ matrix.preset }}
+
+      - name: Test
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libegl1 libgles2 libx11-6 libxi6 libxcursor1 libpulse0 >/dev/null
+          ctest --test-dir ${{ matrix.dir }} -j "$(nproc)" --output-on-failure
+
+  # A tag publishes only when its tests have passed: the branch check and
+  # ctest, which runs every case in both dialects (basic), and the three
+  # test builds (test).
   release:
-    needs: [basic]
+    needs: [basic, test]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:

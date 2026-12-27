@@ -1,6 +1,6 @@
 ; ----------------------------------------------------------------------------
 ; scheck.s — the scratch run's check (ram.s, THE SCRATCH RUN), in the
-; test build made with BASIC_SCRATCH_CHECK (preset cc65/ScratchCheck)
+; test build made with BASIC_SCRATCH_CHECK (preset cc65/TestZeroPage)
 ; only. The windows are marked in the source with scr_take, scr_drop
 ; and the rest (macros.s), which call in here.
 ;
