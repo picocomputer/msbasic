@@ -214,11 +214,13 @@ if(BASIC_SCRATCH_CHECK)
     list(FILTER basic_scripts EXCLUDE REGEX "/gscripts/break-events\\.txt$")
 endif()
 # A case marked "#! mode" puts BASIC in a graphics mode, whose code
-# (30 frames) SCREEN takes from the page cache, leaving it 8 at least
-# (src/gfx.s SCREEN). A build whose cache is capped below that
+# SCREEN takes from the page cache (src/gfx.s): 28 frames, every mode's
+# in both dialects, as the link prints them (tools/link_dialect.py;
+# src/msbasic.s GS_RUN_A), and the link keeps the cache 8 at least past
+# them. A build whose cache is capped below those 36
 # (BASIC_CACHE_FRAMES, as Frames7) leaves those cases out.
 set(basic_no_modes OFF)
-if(BASIC_CACHE_FRAMES GREATER 0 AND BASIC_CACHE_FRAMES LESS 38)
+if(BASIC_CACHE_FRAMES GREATER 0 AND BASIC_CACHE_FRAMES LESS 36)
     set(basic_no_modes ON)
 endif()
 # basic.<name> runs in dialect 4, basic5.<name> in dialect 5; a case that

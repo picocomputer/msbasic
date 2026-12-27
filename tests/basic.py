@@ -51,9 +51,9 @@ runner, not typed:
   #! default             start in the boot ROM's default dialect: the
                          runner adds no -d<label>
   #! mode                the case puts BASIC in a graphics mode (SCREEN
-                         1 to 12), whose code takes 30 of the page
+                         1 to 12), whose code takes 28 of the page
                          cache's frames and leaves it 8 at least: a build
-                         with the cache capped below that (Frames7)
+                         with the cache capped below those 36 (Frames7)
                          leaves it out, under ctest and with --no-modes
   #! file <name> [crlf|cr] [noend] [escapes]
                          the lines that follow, up to "#! endfile", are

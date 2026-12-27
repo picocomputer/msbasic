@@ -956,6 +956,13 @@ inax:   lda     gv_ax,x
 @out:   sec
 ia_rts: rts
 
+; fox — X = fo / 2: the axis's word's offset. (Here: its 5 bytes put
+; rowof's loop in one page in every mode.)
+fox:    lda     fo
+        lsr     a
+        tax
+        rts
+
 ; ----------------------------------------------------------------------------
 ; The pixels. rowof — t = row A (low), X (high) times bpr (Y kept).
 ; pixad — portal 0 at the byte of gv_ax, gv_ay on the drawn page, a step
@@ -1141,6 +1148,46 @@ setpat:
         sta     pat
 sp_rts: rts
 
+; span and spanb are here, before rect: its rows' loop and rrow are
+; then each in one page in every mode.
+; span — the bytes of row gv_ay from the x at GV_BASE+X to the one at
+; GV_BASE+Y (not before it): portal 0 at the first, a step of 0 (pixad),
+; u its XRAM address; lm and rm the masks of
+; the first and the last, lm both when they are one byte; nb the bytes
+; past the first. A = nb, Z from it.
+span:   phy
+        ldy     #GV::ax
+        jsr     cpw
+        jsr     pixad
+spn2:   lda     lmask,x
+        sta     lm
+        ldx     #GV::ax
+        jsr     xb
+        sta     nb
+        plx
+        jsr     xb
+        sec
+        sbc     nb
+        sta     nb
+        lda     GV_BASE,x
+        and     #PPB - 1
+        tax
+        lda     rmask,x
+        sta     rm
+        ldy     nb
+        bne     :+
+        and     lm
+        sta     lm
+:       lda     nb
+        rts
+
+; spanb — span's, in row rb (rdb: u not set; rrow1 then).
+spanb:  phy
+        ldy     #GV::ax
+        jsr     cpw
+        jsr     rdb
+        bra     spn2
+
 ; ----------------------------------------------------------------------------
 ; rect — the box gv_rx1, gv_ry1 to gv_rx2, gv_ry2 (absolute, in order)
 ; filled with pat, clipped to the view: a row at a time, the bytes at its
@@ -1186,6 +1233,9 @@ rect:   scr_wrap SC_GU, u, 2
         bcc     @row
         inc     uh
         bra     @row
+.if ::SCRATCH_CHECK = 0
+.assert >@row = >(* - 1), lderror, "rect's rows: the loop in one page (move code across it)"
+.endif
 ; @cut — for x, then y: the word at GV_BASE+X into the one at Y when
 ; the one at Y is less (A 0), or not less (A $80).
 @cut:   scr_wrap SC_GT, t, 1
@@ -1200,44 +1250,6 @@ rect:   scr_wrap SC_GU, u, 2
         bpl     @rts
         jmp     cpw
 @rts:   rts
-
-; span — the bytes of row gv_ay from the x at GV_BASE+X to the one at
-; GV_BASE+Y (not before it): portal 0 at the first, a step of 0 (pixad),
-; u its XRAM address; lm and rm the masks of
-; the first and the last, lm both when they are one byte; nb the bytes
-; past the first. A = nb, Z from it.
-span:   phy
-        ldy     #GV::ax
-        jsr     cpw
-        jsr     pixad
-spn2:   lda     lmask,x
-        sta     lm
-        ldx     #GV::ax
-        jsr     xb
-        sta     nb
-        plx
-        jsr     xb
-        sec
-        sbc     nb
-        sta     nb
-        lda     GV_BASE,x
-        and     #PPB - 1
-        tax
-        lda     rmask,x
-        sta     rm
-        ldy     nb
-        bne     :+
-        and     lm
-        sta     lm
-:       lda     nb
-        rts
-
-; spanb — span's, in row rb (rdb: u not set; rrow1 then).
-spanb:  phy
-        ldy     #GV::ax
-        jsr     cpw
-        jsr     rdb
-        bra     spn2
 
 ; rrow — span's bytes (from u) filled with pat, the first and the last
 ; through their masks; rrow1: from where portal 0 is, a step of 0.
@@ -1272,22 +1284,6 @@ rm := * + 1
         eor     RIA_RW0
         sta     RIA_RW0
 rr_rts: rts
-
-; cmpw — N=1 when the word at GV_BASE+Y is less than the one at
-; GV_BASE+X, signed. cpw — the word at GV_BASE+X into GV_BASE+Y. X and
-; Y kept.
-cmpw:   lda     GV_BASE,y
-        cmp     GV_BASE,x
-        lda     GV_BASE+1,y
-        sbc     GV_BASE+1,x
-        bvc     :+
-        eor     #$80
-:       rts
-cpw:    lda     GV_BASE,x
-        sta     GV_BASE,y
-        lda     GV_BASE+1,x
-        sta     GV_BASE+1,y
-        rts
 
 ; ----------------------------------------------------------------------------
 ; VIEW [[SCREEN] (x1, y1)-(x2, y2)[, [fill][, border]]]: the view, on the
@@ -1505,6 +1501,22 @@ wsl:    jsr     w_scale
         jmp     w_logical
 :       rts
 
+; cmpw — N=1 when the word at GV_BASE+Y is less than the one at
+; GV_BASE+X, signed. cpw — the word at GV_BASE+X into GV_BASE+Y. X and
+; Y kept.
+cmpw:   lda     GV_BASE,y
+        cmp     GV_BASE,x
+        lda     GV_BASE+1,y
+        sbc     GV_BASE+1,x
+        bvc     :+
+        eor     #$80
+:       rts
+cpw:    lda     GV_BASE,x
+        sta     GV_BASE,y
+        lda     GV_BASE+1,x
+        sta     GV_BASE+1,y
+        rts
+
 ; sortbox — the box gv_x1, gv_y1 to gv_x2, gv_y2 put in order: each axis's
 ; first the smaller.
 sortbox:
@@ -1632,11 +1644,6 @@ fadr:   clc
         adc     fo
         ldy     #>GS_BASE
         rts
-; fox — X = fo / 2: the axis's word's offset.
-fox:    lda     fo
-        lsr     a
-        tax
-        rts
 
 ; ----------------------------------------------------------------------------
 ; gs_pmap — PMAP(FAC, A): 0 and 1 a window's x and y on the
@@ -1743,6 +1750,47 @@ larg:   jsr     CHRGOT
         clc
 :       rts
 
+; clip's fsub and fw, swap12, and incay, incax and decax are here,
+; before dline: its pixels' loop is then in one page in every mode, and
+; so is CIRCLE's.
+; fsub — FAC = the word at GV_BASE+X less the one at GV_BASE+Y, a single.
+; fw — FAC = the word at GV_BASE+X.
+fsub:   phy
+        jsr     fw
+        jsr     fp_a2b          ; (fp.s) ARG = FAC, an integer exactly
+        plx
+        jsr     fw
+        jmp     FSUBT
+fw:     ldy     GV_BASE,x
+        lda     GV_BASE+1,x
+        jmp     GIVAYF
+
+; swap12 — the line's two points change places.
+swap12: ldx     #3
+:       lda     gv_x1,x
+        ldy     gv_x2,x
+        sta     gv_x2,x
+        tya
+        sta     gv_x1,x
+        dex
+        bpl     :-
+        rts
+
+; incay — gv_ay one down. incax, decax — gv_ax one right, one left.
+incay:  inc     gv_ay
+        bne     :+
+        inc     gv_ay+1
+:       rts
+incax:  inc     gv_ax
+        bne     :+
+        inc     gv_ax+1
+:       rts
+decax:  lda     gv_ax
+        bne     :+
+        dec     gv_ax+1
+:       dec     gv_ax
+        rts
+
 ; ----------------------------------------------------------------------------
 ; gs_line — LINE [[STEP](x1, y1)]-[STEP](x2, y2)[, [colour][, [B[F]][,
 ; style]]]. Without the first point it is the last point; the second
@@ -1765,6 +1813,7 @@ gs_line:
         ldy     #GV::x2
         jsr     lastp
         jsr     g_colfg
+        scr_hold SC_GLS, lsty, 2
         jsr     lsolc           ; solid, unless a style is given
         scr_hold SC_GLB, lbox, 1
         stz     lbox            ; bit 7: B; bit 6: F
@@ -1783,6 +1832,7 @@ gs_line:
         jsr     CHRGET
 @lsty:  jsr     larg
         bcs     :+
+        scr_drop SC_GLS, lsty, 2 | SCR_KEEP ; (the style's expression)
         jsr     FRMADR          ; (poke.s) -32768 to 65535
         lda     LINNUM
         sta     lsty
@@ -1979,23 +2029,9 @@ dl_mj1: adc     #$FF
 lsb := * + 1
         jsr     lystep          ; self-modified: lsb, the shorter's
         bra     dl_pix
-
-; incay — gv_ay one down.
-incay:  inc     gv_ay
-        bne     :+
-        inc     gv_ay+1
-:       rts
-
-; swap12 — the line's two points change places.
-swap12: ldx     #3
-:       lda     gv_x1,x
-        ldy     gv_x2,x
-        sta     gv_x2,x
-        tya
-        sta     gv_x1,x
-        dex
-        bpl     :-
-        rts
+.if ::SCRATCH_CHECK = 0
+.assert >dl_pix = >(* - 1), lderror, "dline's pixels: the loop in one page (move code across it)"
+.endif
 
 ; clip — the line gv_x1, gv_y1 to gv_x2, gv_y2 cut to the view, as GW-
 ; BASIC 3.23 cuts it (measured): Cohen and Sutherland's way, the first
@@ -2097,18 +2133,6 @@ clip:   scr_wrap SC_GCL, ccnt, 5
         ldy     ca1
         jsr     cpw
         jmp     @lp
-
-; fsub — FAC = the word at GV_BASE+X less the one at GV_BASE+Y, a single.
-; fw — FAC = the word at GV_BASE+X.
-fsub:   phy
-        jsr     fw
-        jsr     fp_a2b          ; (fp.s) ARG = FAC, an integer exactly
-        plx
-        jsr     fw
-        jmp     FSUBT
-fw:     ldy     GV_BASE,x
-        lda     GV_BASE+1,x
-        jmp     GIVAYF
 
 ; ----------------------------------------------------------------------------
 ; gs_circle — CIRCLE [STEP](x, y), radius[, [colour][, [start][, [end][,
@@ -2629,6 +2653,52 @@ cs_st:  sta     csx,y
 
 ; SQR(2)/2, a single: GW-BASIC's CIRCLE's.
 c_r2:   .byte   $80, $35, $04, $F3
+
+; PAINT's push and pop are here, before it: find's loop is then in one
+; page in every mode.
+; push — the run at gv_nw (PNS, PNE, PNY, PND and its count: 8 bytes)
+; onto the queue's tail; Out of memory when it is full. pop — the run at
+; its head, into gv_x1 (PCS, PCE, PCY, PCD and the count). A place in the
+; queue is a page, from ARYEND, and a byte in it (qh, qt).
+push:   lda     qn
+        cmp     pcap
+        lda     qn+1
+        sbc     pcap+1
+        bcc     :+
+        jsr     prel
+        jmp     MEMERR
+:       inc     qn
+        bne     :+
+        inc     qn+1
+:       ldx     #qt - qh
+        jsr     qpage
+        jsr     pg_w            ; (paging.s) A = its frame
+        sta     @st+2
+        ldx     #0
+:       lda     gv_nw,x
+@st:    sta     $FF00,y         ; (the frame, set above)
+        iny
+        inx
+        cpx     #8
+        bne     :-
+        rts
+
+pop:    lda     qn
+        bne     :+
+        dec     qn+1
+:       dec     qn
+        ldx     #0
+        jsr     qpage
+        jsr     pg_r
+        sta     @ld+2
+        ldx     #0
+@ld:    lda     $FF00,y         ; (the frame, set above)
+        sta     gv_x1,x
+        iny
+        inx
+        cpx     #8
+        bne     @ld
+        rts
 
 ; ----------------------------------------------------------------------------
 ; gs_paint — PAINT [STEP](x, y)[, [colour or tile][, [border][, background]]]:
@@ -3161,60 +3231,6 @@ isbord: jsr     rdb
 pbpat := * + 1
         eor     #$FF            ; self-modified: pbpat
         and     pmask,x
-        rts
-
-incax:  inc     gv_ax
-        bne     :+
-        inc     gv_ax+1
-:       rts
-decax:  lda     gv_ax
-        bne     :+
-        dec     gv_ax+1
-:       dec     gv_ax
-        rts
-
-; push — the run at gv_nw (PNS, PNE, PNY, PND and its count: 8 bytes)
-; onto the queue's tail; Out of memory when it is full. pop — the run at
-; its head, into gv_x1 (PCS, PCE, PCY, PCD and the count). A place in the
-; queue is a page, from ARYEND, and a byte in it (qh, qt).
-push:   lda     qn
-        cmp     pcap
-        lda     qn+1
-        sbc     pcap+1
-        bcc     :+
-        jsr     prel
-        jmp     MEMERR
-:       inc     qn
-        bne     :+
-        inc     qn+1
-:       ldx     #qt - qh
-        jsr     qpage
-        jsr     pg_w            ; (paging.s) A = its frame
-        sta     @st+2
-        ldx     #0
-:       lda     gv_nw,x
-@st:    sta     $FF00,y         ; (the frame, set above)
-        iny
-        inx
-        cpx     #8
-        bne     :-
-        rts
-
-pop:    lda     qn
-        bne     :+
-        dec     qn+1
-:       dec     qn
-        ldx     #0
-        jsr     qpage
-        jsr     pg_r
-        sta     @ld+2
-        ldx     #0
-@ld:    lda     $FF00,y         ; (the frame, set above)
-        sta     gv_x1,x
-        iny
-        inx
-        cpx     #8
-        bne     @ld
         rts
 
 ; qpage — the queue's head (X = 0) or tail (X = qt - qh): A = its page, Y
