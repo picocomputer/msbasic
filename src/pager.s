@@ -4,7 +4,10 @@
 ; more_prompt — "--More--" on the terminal, then a key, whole as INKEY$
 ; reads it (console.s ink_key), so an arrow leaves nothing behind it. q,
 ; Q and Ctrl-C are a Break; a LF is passed by, for a CR LF; any other
-; goes on, and the prompt is erased with BS×8 SP×8 BS×8.
+; goes on. The prompt is erased either way, with BS×8 SP×8 BS×8.
+; A Ctrl-C is its latch (sig_get, tick.s), never its $03: a Break on
+; the byte would leave the latch for the Ok prompt's read, which ends
+; its line with ^C shown (console.s).
 ;
 ; Overlay bytes (--More--, BS/SP/BS erase) go through chrout_raw: no
 ; column and no pager.
@@ -25,19 +28,30 @@ more_prompt:
 
 @wait_first:
         jsr     tm_tick                   ; ON TIMER keeps counting
-        jsr     ISCNTC                    ; SIGINT latched while scrolling:
-                                          ; a Break
+        jsr     sig_get                   ; V: SIGINT latched while
+        bvs     @break                    ; scrolling: a Break (tick.s)
         jsr     ink_key
         lda     FOUTBUF                   ; its first byte: 0, none yet
         beq     @wait_first
         cmp     #$0A
         beq     @wait_first
-        cmp     #$03                      ; Ctrl-C byte from tty:
-        beq     @break
+        cmp     #$03                      ; a Ctrl-C's byte, read before the
+        beq     @wait_first               ; tick latched it: the latch is
+                                          ; the Break, and is not left set
         cmp     #'q'
         beq     @break
         cmp     #'Q'
         beq     @break
+        jsr     @erase
+        ply
+        pla                               ; restore caller's byte
+        rts
+
+@break: jsr     @erase                    ; the prompt goes, then the Break,
+        stz     POSX                      ; on the prompt's row: out_col
+                                          ; counted a byte that never went
+        jsr     tty_flush                 ; a Ctrl-C's $03, when its latch
+        jmp     break_to_stop             ; was seen first
 
 @erase: ldx     #24                       ; BS x8, SP x8, BS x8: X 24 to
 :       lda     #' '                      ; 17 BS, 16 to 9 SP, 8 to 1 BS
@@ -49,12 +63,7 @@ more_prompt:
 @out:   jsr     chrout_raw
         dex
         bne     :--
-        ply
-        pla                               ; restore caller's byte
         rts
-
-@break:
-        jmp     break_to_stop
 
 more_prompt_str: .byte "--MORE--", 0
 

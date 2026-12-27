@@ -1,4 +1,4 @@
-# FILES pages at --MORE--, as LIST does, and a key goes on.
+# FILES pages at --MORE--, as LIST does: a key goes on, Q stops it.
 wait "Ok\r\n"
 type "CHDIR \"SAVE:/\":MKDIR \"many\":CHDIR \"many\"\r"
 type "FOR I=1 TO 60:OPEN \"file\"+MID$(STR$(I),2) FOR OUTPUT AS 1:CLOSE:NEXT:PRINT \"MADE\"\r"
@@ -11,3 +11,8 @@ wait "MORE--"
 type " "
 wait "     0 file60\r\n"
 expect "Ok\r\n"
+# Q stops it: the prompt is erased and Break takes its row.
+type "FILES\r"
+wait "MORE--"
+type "q"
+wait "\x08Break\r\nOk\r\n"
