@@ -81,7 +81,7 @@ def capture(emu, rom, label, lines, dump, profile):
                 doing = "profile stop"
                 machine.command("profile stop")
                 doing = "profile dump"
-                machine.command("profile dump pagefit.dump")
+                machine.command('profile dump "pagefit.dump"')
             machine.wait_line(prompt)
         except basic.Stopped as e:
             text = machine.close().decode("latin-1")

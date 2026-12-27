@@ -26,37 +26,36 @@
 ; added here moves none of the busy code above it (header.s).
 ; Where code sits is chosen for speed: a taken branch that crosses a
 ; 256-byte page costs a cycle, so any code moved or resized moves the
-; busy loops above it. The layout was last chosen in batch M by counting,
-; from profiles of the speed tests, the taken branches that cross a page
-; in each build, and checked with the speed tests; when code changes,
-; measure again.
-.include "clock.s"
+; busy loops above it. The order from here to the cold code is
+; tools/pagefit.py's, fitted to the taken branches counted in
+; tools/pagefit.weights: when code changes size, run it again.
 .include "overlay.s"
 .include "chain.s"
-.include "timer.s"
+.include "rnd.s"
+.include "numout.s"
 .include "memory.s"
 .include "program.s"
-.include "flow1.s"
 .include "typed.s"
 .include "loadsave.s"
-.include "dialect.s"
-.include "file.s"
 .include "flow2.s"
 .include "misc1.s"
+.include "dialect.s"
+.include "timer.s"
+.include "fp.s"
+.include "flow1.s"
+.include "poke.s"
+.include "file.s"
+.include "region.s"
 .include "print.s"
 .include "screen.s"
 .include "input.s"
 .include "eval.s"
-.include "var.s"
-.include "array.s"
-.include "region.s"
-.include "misc2.s"
 .include "string.s"
-.include "poke.s"
 .include "float.s"
-.include "fp.s"
-.include "numout.s"
-.include "rnd.s"
+.include "misc2.s"
+.include "array.s"
+.include "var.s"
+.include "clock.s"
 .include "events.s"
 .include "tick.s"
 .include "gfx.s"
