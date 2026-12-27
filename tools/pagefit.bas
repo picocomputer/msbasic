@@ -1,0 +1,70 @@
+10 REM tools/pagefit.bas: what BASIC programs spend their time in, for
+20 REM the branch profile that tools/pagefit.py fits the code's order to.
+30 REM tools/pagefit_capture.py types it in, in each dialect. A few
+40 REM seconds of the machine's time; its last line prints PAGEFIT DONE.
+50 DEFINT I-N:DIM A%(50),B!(50),C#(20),W$(12),G%(8,8)
+60 DEF FNA(X)=X*X+1:DEF FNH#(X#)=X#/2#+.5#:DEF FNS$(X$)=LEFT$(X$,2)+"*"
+100 REM integers: loops, the four operators, MOD, logic, IF, arrays
+110 T%=0:FOR R=1 TO 6
+120 FOR I=1 TO 50:A%(I)=I*3-R:NEXT I
+130 FOR I=1 TO 50:J=A%(I)\2+I MOD 7:K=(J AND 15) OR 1
+140 IF J>40 THEN T%=T%-K ELSE T%=T%+K
+150 IF K=3 OR K=9 THEN T%=T%+1
+160 NEXT I:NEXT R
+170 FOR I=0 TO 8:FOR J=0 TO 8:G%(I,J)=I*J-I:NEXT J,I
+180 N=0:FOR I=0 TO 8:FOR J=0 TO 8:N=N+G%(J,I):NEXT:NEXT
+190 PRINT "INT";T%;N
+200 REM singles: the four operators, the functions, arrays
+210 S!=0:FOR I=1 TO 50:B!(I)=I*1.5-I/7:NEXT
+220 FOR R=1 TO 3:FOR I=1 TO 50
+230 X!=B!(I)*.25+3.5:Y!=X!/1.7-B!(I):S!=S!+X!*Y!-X!/(Y!*Y!+1)
+240 NEXT:NEXT
+250 FOR I=1 TO 12:X!=I/3
+260 S!=S!+SQR(X!)+SIN(X!)*COS(X!)+ATN(X!)+LOG(X!+1)+EXP(X!/4)+TAN(X!/9)
+270 S!=S!+ABS(X!-2)+SGN(X!-2)+INT(X!*10)+FIX(-X!)+X!^2+X!^.5
+280 NEXT:PRINT "SNG";S!;CINT(S!/100);RND(1)<1
+300 REM doubles: the four operators, the functions, arrays
+310 D#=0:FOR I=0 TO 20:C#(I)=I*1.25#+1#/3#:NEXT
+320 FOR R=1 TO 3:FOR I=0 TO 20
+330 X#=C#(I)*C#(I)-C#(I)/7#:D#=D#+X#/(C#(I)+2#)-X#*.001#
+340 NEXT:NEXT
+350 FOR I=1 TO 4:X#=I/3#
+360 D#=D#+SQR(X#)+SIN(X#)+COS(X#)+ATN(X#)+LOG(X#+1#)+EXP(X#)+FNH#(X#)
+370 NEXT:PRINT "DBL";D#;CDBL(S!)+CSNG(D#);FNA(3)
+400 REM strings: joining, comparing, cutting, searching, VAL and STR$
+410 RESTORE 900:FOR I=1 TO 12:READ W$(I):NEXT:M=0
+420 FOR R=1 TO 3:Z$="":FOR I=1 TO 12
+430 Z$=Z$+W$(I)+" ":IF W$(I)>"M" THEN M=M+1
+440 IF W$(I)=W$(13-I) OR W$(I)<W$(1) THEN M=M+2
+450 NEXT I
+460 FOR I=1 TO 12:Q$=MID$(Z$,I*3,5):M=M+LEN(LEFT$(Q$,3))+ASC(RIGHT$(Q$,1))
+470 M=M+INSTR(Z$,W$(I))+INSTR(I,Z$,"E"):MID$(Z$,I,1)=CHR$(64+I)
+480 NEXT I:NEXT R
+490 FOR I=1 TO 20:Q$=STR$(I*37.5):M=M+VAL(Q$)+VAL(MID$(Q$,2,2)):NEXT
+500 Q$="":FOR I=1 TO 30:Q$=Q$+MID$(STR$(I),2):NEXT
+510 PRINT "STR";M;LEN(Q$);" ";FNS$(Z$);" ";STRING$(3,"-");SPACE$(2);HEX$(M)
+600 REM flow: GOSUB, GOTO, ON GOSUB, ON GOTO, WHILE, READ and DATA
+610 N=0:FOR I=1 TO 60:GOSUB 800:NEXT
+620 I=0
+630 I=I+1:IF I<60 THEN GOTO 630
+640 FOR I=1 TO 40:ON I MOD 3+1 GOSUB 810,820,830:NEXT
+650 FOR I=1 TO 20:ON I MOD 2+1 GOTO 660,670
+660 N=N+1
+670 NEXT
+680 I=0:WHILE I<60:I=I+2:WHILE I MOD 4=1:I=I+1:WEND:N=N+I:WEND
+690 FOR R=1 TO 3:RESTORE 910:FOR I=1 TO 16:READ V:N=N+V:NEXT:NEXT
+700 RESTORE 920:FOR I=1 TO 6:READ X!,X#:S!=S!+X!:D#=D#+X#:NEXT
+710 PRINT "FLOW";N;S!;D#
+720 REM printing: numbers and strings, zones, TAB, USING
+730 FOR I=1 TO 12:PRINT I;I*1.5;W$(I);-I*100;I/3#:NEXT
+740 FOR I=1 TO 6:PRINT I,W$(I),I*I;TAB(50);I^3:NEXT
+750 FOR I=1 TO 6:PRINT USING "###.## \   \ +#####";I*3.14159;W$(I);I*999:NEXT
+760 PRINT "PAGEFIT DONE"
+770 END
+800 N=N+I:RETURN
+810 N=N+1:RETURN
+820 N=N+2:GOSUB 800:RETURN
+830 N=N-1:RETURN
+900 DATA APPLE,MANGO,PEAR,ZEBRA,KIWI,OLIVE,QUINCE,FIG,TOMATO,BEAN,LIME,YAM
+910 DATA 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,-16
+920 DATA 1.5,2.25,3,4.125,-5.5,6.0625,7E2,8D-2,.5,.25,-9,10
