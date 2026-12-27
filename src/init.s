@@ -22,6 +22,12 @@ COLD_START:
         ldx #STACK_TOP
         txs
         stx SAVSTK                ; an error goes back to this stack
+        lda #>XR_HIST+HIST_N-1    ; the prompt's history is empty
+:       jsr hist_ptr              ; (tabcomp.s: A its page)
+        stx RIA_RW0               ; HIST_END
+        dec a
+        cmp #>XR_HIST
+        bcs :-
         cld
 
         ; CHRGET runs in zero page; the image carries a copy.
@@ -50,6 +56,7 @@ COLD_START:
 :       stz zp_clr-1,x
         dex
         bne :-
+        scr_all                   ; (the scratch run starts dead: ram.s)
         ldx #buf_clr_end-buf_clr  ; and their colder fellows, moved out
 :       stz buf_clr-1,x           ; to BUFFERS
         dex
@@ -70,10 +77,6 @@ COLD_START:
         sta VARNAM+1
 .endif
 
-        lda #$03
-        sta DSCLEN
-
-        stz LASTPT+1
         lda #$FF              ; no PRINT # under way (file.s)
         sta CURDVC
         stz POSX
@@ -89,14 +92,14 @@ COLD_START:
 
         ; The console: tty:, read and written (the LIST pager reads its
         ; keys from it: an O_WRONLY tty: reads nothing), and con:, read.
-        ; Output and GETIN's input (the pager's keys) are tty:; INLIN
+        ; Output and INKEY$'s keys (the pager's too) are tty:; INLIN
         ; reads con: (con_read). Output works from here (POSX), so a
         ; fatal error below can be printed.
         ldx #3                    ; "tty:"
         jsr o6_push4
         lda #O_RDWR
         jsr ria_open
-        sta tty_fd
+        jsr tty_set               ; into its operands (macros.s tty_fd)
         sta out_fd
         ldx #7                    ; "con:"
         jsr o6_push4
@@ -106,7 +109,6 @@ COLD_START:
         ; CHROUT goes to chrout_fd; a line listed into INBUF or measured
         ; swaps it while it runs (program.s).
         jsr chrout_reset
-        stz more_height           ; the LIST pager is off
 
         ; BASIC's tables in XRAM: the messages, the error words and the
         ; maths' series and constants, and the overlays' code (overlay.s),
@@ -144,8 +146,7 @@ COLD_START:
         jsr ria_attr_set
 
         ; The terminal's width and height, into tty_width and
-        ; tty_height (the screen mode sets them); 255, no limit, when it
-        ; has none. Read here, and again after every change of the
+        ; tty_height (the screen mode sets them). Read here, and again after every change of the
         ; screen (gfx.s tty_size).
         ; PRINT, the column count, CSRLIN, FILES and the LIST pager use
         ; them.
@@ -219,7 +220,6 @@ COLD_START:
         stz PIN0
         stz PIN1
         stz PIN2
-        stz swap_pos              ; not known
 .if PAGER_TEST
         ldx #pgt_nofit - pgt_lo
 :       stz pgt_lo,x
@@ -293,10 +293,17 @@ COLD_START:
         ; The tick, on VSYNC and on Ctrl-C (the write to RIA_IRQ clears
         ; what was pending). The interrupts were off till here: from a
         ; reset, or the dialect's g_shut.
+.if SCRATCH_CHECK
+        lda #<irq_ck          ; (scheck.s: the tick, checked)
+        sta $FFFE
+        lda #>irq_ck
+        sta $FFFF
+.else
         lda #<irq
         sta $FFFE
         lda #>irq
         sta $FFFF
+.endif
         lda #$C0              ; VSYNC and SIGINT
         sta RIA_IRQ
         cli
@@ -335,8 +342,8 @@ COLD_START:
         sta lsav_fd
         ; The dialect line has been read (lsav_first is 0). INBUF is as
         ; the last dialect left it, the file's next bytes from its start
-        ; and in_len ($0200) their count: INLIN goes on from there. The
-        ; loader and this start-up, till here, touch neither.
+        ; and in_len (zero page, ram.s) their count: INLIN goes on from
+        ; there. The loader and this start-up, till here, touch neither.
         stz in_nx
         lda #$80                  ; LOAD is reading (dialect.s)
         sta lsav_mode
@@ -556,17 +563,21 @@ init_mode:                    ; A and X from the loader
 init_fd:
         .byte   0
 
+.segment "INITFD"
+        rts                   ; tty_set's end: every tty_fd is above
+.segment "INIT"
+
 .include "version.inc"        ; BASIC_VERSION, made by the build
 
 .if DIALECT = 4
 QT_BANNER:
-        .byte   "PICOCOMPUTER 6502 BASIC ", BASIC_VERSION_UPPER, CR, LF
+        .byte   "PICOCOMPUTER BASIC ", BASIC_VERSION_UPPER, CR, LF
         .byte   "MICROSOFT BASIC DIALECT 4", CR, LF, 0
 QT_BYTES_FREE:
         .byte   " BYTES FREE", CR, LF, 0
 .else
 QT_BANNER:
-        .byte   "Picocomputer 6502 BASIC ", BASIC_VERSION, CR, LF
+        .byte   "Picocomputer BASIC ", BASIC_VERSION, CR, LF
         .byte   "Microsoft BASIC dialect 5", CR, LF, 0
 QT_BYTES_FREE:
         .byte   " Bytes free", CR, LF, 0

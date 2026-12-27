@@ -3,13 +3,13 @@ E 10  30
 SAME BASE
 E 9  50 
 Ok
-Ok
+[0;37;40m]104Ok
 P3 7 -1 
 Ok
  0 
 Ok
 RETURN without GOSUB
 Ok
-Ok
+[0;37;40m]104Ok
 NO TRAP
 Ok

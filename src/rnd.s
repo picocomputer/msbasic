@@ -87,6 +87,7 @@ RND_FN:
 RANDOMIZE:
         beq     @ask
         jsr     FRMTYP
+        scr_evl
         bit     VALTYP
         jmi     IQERR
         lda     VALTYP
@@ -116,6 +117,7 @@ RANDOMIZE:
         jsr     msg_out
 @ask:   lda     #QT_RND_SEED-msgs
         jsr     msg_out
+        scr_hold SC_INP, lin_semi, 1
         stz     lin_semi
         jsr     inlin_nl                ; (file.s; Ctrl-C is a Break)
         jsr     txt_inbuf               ; read the reply as a number

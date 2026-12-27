@@ -88,6 +88,7 @@ fs_setup:
 ; last "/", "\" or ":"); fs_pat = the pattern after it, or fs_all when
 ; there is none.
 fs_copy:
+        scr_hold SC_FILES, st_u, 4, fs_pat, 2
         jsr     fs_path
         ldy     #0
         sty     fs_dlen
@@ -162,6 +163,7 @@ fs_readdir:
         beq     fs_readdir
         jmp     os_error
 fs_rd_got:
+        scr_hold SC_FSNUM, fs_num, 5
         ldx     #<-4                    ; fsize, to fs_num (fs_entry)
 :       lda     RIA_XSTACK
         sta     z:fs_num+4,x            ; (zero page: it wraps)

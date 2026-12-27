@@ -22,6 +22,7 @@ list_scan:
         beq     list_all
         jmp     SYNERR
 @range: jsr     LINSPC
+        scr_drop SC_LC, lc_tok, 3       ; (no jump: LINGET's lc_ are dead)
         jsr     FNDLIN
         jsr     CHRGOT
         cmp     #TOKEN_MINUS
@@ -31,6 +32,7 @@ list_scan:
         cmp     #','
         beq     list_tail
         jsr     LINSPC
+        scr_drop SC_LC, lc_tok, 3
 @end:   jsr     CHRGOT
         beq     @rts
         cmp     #','

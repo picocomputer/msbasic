@@ -7,7 +7,7 @@ BREAK IN 20
 OK
 CTRL-C 0  0 
 OK
-OK
+[0;37;40m]104OK
 OK
 OK
 OK
@@ -53,11 +53,11 @@ OK
 EDIT 0 -1 
 OK
 OK
-OK
+[0;37;40m]104OK
 NEW 0 -1 
 OK
 OK
-OK
+[0;37;40m]104OK
 LOAD 0 -1 
 OK
 OK

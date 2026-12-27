@@ -14,7 +14,7 @@ Ok
 10 PRINT "RAN"
 20 REM
 Ok
-Bad file number
+[0;37;40m]104Bad file number
 Ok
 Ok
 OPEN AGAIN

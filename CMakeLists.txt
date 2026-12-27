@@ -30,10 +30,12 @@ set_source_files_properties(src/msbasic.s PROPERTIES OBJECT_DEPENDS ${version_in
 # so that it ends at the system page.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-# Test builds. BASIC_CACHE_FRAMES caps the RAM frames the pager uses (0:
-# all the free RAM; else at least 4), to test paging under pressure.
+# Test builds, each with a preset (CMakePresets.json): cc65/TestPager,
+# cc65/TestZeroPage and cc65/TestLowCache. BASIC_CACHE_FRAMES caps the RAM frames the pager uses (0:
+# all the free RAM; else at least 4), to test paging under pressure
+# (cc65/TestLowCache).
 # BASIC_PAGER_TEST adds the statement PGT, which drives the pager
-# (src/pgtest.s); such a build runs the cases in tests/pager, not the
+# (src/pgtest.s; cc65/TestPager); such a build runs the cases in tests/pager, not the
 # others (PGT's token moves the tokens after it).
 set(BASIC_CACHE_FRAMES 0 CACHE STRING "Pager frames: 0 = all free RAM, else at least 4")
 option(BASIC_PAGER_TEST "Add PGT and run tests/pager" OFF)
@@ -41,6 +43,25 @@ if(BASIC_PAGER_TEST)
     set(basic_pager_test 1)
 else()
     set(basic_pager_test 0)
+endif()
+# BASIC_SCRATCH_CHECK adds the check of zero page's scratch run
+# (src/ram.s, src/scheck.s; cc65/TestZeroPage): who holds each byte, a stop ("?Scratch",
+# then an error) when two meet, and junk wherever the bytes are dead,
+# seeded by BASIC_SCRATCH_JUNK (1 to 255; 0 puts none in, at the same
+# speed). Such a build runs the cases slower: their time limits are
+# multiplied (tests/basic.py --slow), and the few whose answers depend on
+# BASIC's speed are left out (tests/testzeropage.skip, and the script
+# gscripts/break-events, whose Ctrl-C then lands in the handler), as are
+# the float tests, which call routines with no BASIC around them.
+option(BASIC_SCRATCH_CHECK "Check the scratch run's sharing" OFF)
+set(BASIC_SCRATCH_JUNK 165 CACHE STRING "The scratch check's junk seed, 1 to 255")
+if(BASIC_SCRATCH_CHECK)
+    set(basic_scratch_check 1)
+    set(basic_slow --slow 8
+        --skip ${CMAKE_CURRENT_SOURCE_DIR}/tests/testzeropage.skip)
+else()
+    set(basic_scratch_check 0)
+    set(basic_slow)
 endif()
 # Graphics are in both dialects: the VSYNC interrupt and the devices in
 # XRAM (src/tick.s), and the screen (src/gfx.s). Each mode's drawing
@@ -86,6 +107,8 @@ function(basic_rom target)
             "SHELL:--asm-define DIALECT=${label}"
             "SHELL:--asm-define CACHE_FRAMES=${BASIC_CACHE_FRAMES}"
             "SHELL:--asm-define PAGER_TEST=${basic_pager_test}"
+            "SHELL:--asm-define SCRATCH_CHECK=${basic_scratch_check}"
+            "SHELL:--asm-define SCRATCH_JUNK=${BASIC_SCRATCH_JUNK}"
             "SHELL:--asm-include-dir ${CMAKE_CURRENT_BINARY_DIR}"
         )
         add_dependencies(${lib} basic_version)
@@ -189,12 +212,17 @@ else()
     file(GLOB_RECURSE basic_cases CONFIGURE_DEPENDS tests/cases/*.bas tests/g/*.bas)
     file(GLOB_RECURSE basic_scripts CONFIGURE_DEPENDS tests/scripts/*.txt tests/gscripts/*.txt)
 endif()
+if(BASIC_SCRATCH_CHECK)
+    list(FILTER basic_scripts EXCLUDE REGEX "/gscripts/break-events\\.txt$")
+endif()
 # A case marked "#! mode" puts BASIC in a graphics mode, whose code
-# (30 frames) SCREEN takes from the page cache, leaving it 8 at least
-# (src/gfx.s SCREEN). A build whose cache is capped below that
-# (BASIC_CACHE_FRAMES, as Frames7) leaves those cases out.
+# SCREEN takes from the page cache (src/gfx.s): 28 frames, every mode's
+# in both dialects, as the link prints them (tools/link_dialect.py;
+# src/msbasic.s GS_RUN_A), and the link keeps the cache 8 at least past
+# them. A build whose cache is capped below those 36
+# (BASIC_CACHE_FRAMES, as cc65/TestLowCache) leaves those cases out.
 set(basic_no_modes OFF)
-if(BASIC_CACHE_FRAMES GREATER 0 AND BASIC_CACHE_FRAMES LESS 38)
+if(BASIC_CACHE_FRAMES GREATER 0 AND BASIC_CACHE_FRAMES LESS 36)
     set(basic_no_modes ON)
 endif()
 # basic.<name> runs in dialect 4, basic5.<name> in dialect 5; a case that
@@ -215,11 +243,11 @@ foreach(case IN LISTS basic_cases)
     endif()
     string(REGEX REPLACE "\\.bas$" "" name ${name})
     string(REPLACE "/" "." name ${name})
-    rp6502_test(NAME basic.${name} COMMAND tests/basic.py --case ${case}
+    rp6502_test(NAME basic.${name} COMMAND tests/basic.py ${basic_slow} --case ${case}
         $<TARGET_PROPERTY:basic,RP6502_ROM>)
     file(STRINGS ${case} own REGEX "^#! (args .*-[dD]|default)")
     if(NOT own)
-        rp6502_test(NAME basic5.${name} COMMAND tests/basic.py --dialect 5 --case ${case}
+        rp6502_test(NAME basic5.${name} COMMAND tests/basic.py ${basic_slow} --dialect 5 --case ${case}
             $<TARGET_PROPERTY:basic,RP6502_ROM>)
     endif()
 endforeach()
@@ -240,7 +268,7 @@ endforeach()
 # (tests/float/ftest.cc). It is a program for this computer: without a g++
 # that has libquadmath these tests are left out.
 find_program(BASIC_HOST_CXX NAMES g++)
-if(BASIC_HOST_CXX AND NOT BASIC_PAGER_TEST)
+if(BASIC_HOST_CXX AND NOT BASIC_PAGER_TEST AND NOT BASIC_SCRATCH_CHECK)
     set(ftest_src ${CMAKE_CURRENT_SOURCE_DIR}/tests/float/ftest.cc)
     execute_process(COMMAND ${BASIC_HOST_CXX} -std=gnu++17 -x c++ - -lquadmath
         -o ${CMAKE_CURRENT_BINARY_DIR}/ftest_try
@@ -271,9 +299,3 @@ if(BASIC_HOST_CXX AND NOT BASIC_PAGER_TEST)
         message(STATUS "No libquadmath: the float tests are left out")
     endif()
 endif()
-
-rp6502_web(basic CONFIG [[
-    title: 'Microsoft BASIC',
-    db: 'msbasic',
-    footer: true,
-]])

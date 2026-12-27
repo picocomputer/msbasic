@@ -24,7 +24,7 @@ ren_mm:         .word   0       ; lines from this one are renumbered
 ; increment, which starts at 10 (AUTO 100, with no AUTO
 ; before it counts by 10; GW-BASIC's AUTINC is not set before, GWDATA.ASM
 ; 1224-1226).
-; auto_on is in ram.s (BUFFERS, cleared at a cold start).
+; auto_on is auto_prompt's operand, below (assembled 0).
 auto_line:      .word   0
 auto_inc:       .word   10
 ren_inc:        .word   0       ; RENUM's increment (set by each RENUM)
@@ -43,13 +43,17 @@ ren_inc:        .word   0       ; RENUM's increment (set by each RENUM)
 ; ------------------------------------------------------------
 CONT:
         ldx     #ERR_CANTCONT
-        ldy     OLDTEXT+1
+        ldy     #$00                    ; self-modified: OLDTEXTH
+OLDTEXTH = * - 1
         bne     :+
         jmp     ERROR
-:       lda     OLDTEXT                 ; (Y = OLDTEXT+1: a 64 KB place,
-        jsr     txt_set                 ; program text, never page 0)
-        lda     OLDLIN
-        ldy     OLDLIN+1
+:       lda     #$00                    ; (Y = OLDTEXTH: a 64 KB place,
+OLDTEXT = * - 1                         ; program text, never page 0)
+        jsr     txt_set
+        lda     #$00                    ; self-modified: OLDLIN, OLDLINH
+OLDLIN = * - 1
+        ldy     #$00
+OLDLINH = * - 1
         sta     CURLIN
         sty     CURLIN+1
         jmp     g_cont                  ; the graphics the prompt hid (gfx.s)
@@ -68,6 +72,7 @@ o4_fndx:
 ; (1-5). X and Y changed.
 ; ------------------------------------------------------------
 num_txt:
+        scr_wrap SC_NTXT, ts_c, 3, dfo_y, 1
         sta     ts_t
         stx     ts_h
         stz     dfo_y
@@ -125,7 +130,8 @@ ov_auto:
 ; exists.) A refused line waiting there already holds its number.
 ; ------------------------------------------------------------
 auto_prompt:
-        lda     auto_on
+        lda     #$00                    ; self-modified: auto_on, not 0
+auto_on = * - 1                         ; while AUTO is on
         beq     ofs_rts
         lda     offer_len               ; a refused line is offered
         bne     ofs_rts
@@ -343,7 +349,7 @@ dl_do:
         lda     LOWTR+1
         sbc     HIGHTR+1
         sta     ln_dhi
-        stz     ln_hint+1               ; lines move: no hint (ln_find)
+        stz     ln_hinth                ; lines move: no hint (ln_find)
         lda     HIGHTR                  ; move the rest down over them
         sta     INDEX
         lda     HIGHTR+1
@@ -518,6 +524,7 @@ ov_merge:
         jsr     ren_next_lc
         bcs     @cs
 @cend:  lda     list_cnt+1
+        scr_drop SC_LLEN, list_cnt, 2
         beq     :+
         ldx     #ERR_LBO
         jmp     ERROR
@@ -570,9 +577,8 @@ ov_merge:
 @done:  jsr     ln_free                 ; (text.s)
         jsr     ev_typed                ; list_stop and prog_stop
         beq     :+                      ; (program.s, OVB's), copied: from
-        stz     OLDTEXT+1               ; a program it ends (events.s),
-        jsr     g_drop                  ; the screen goes (gfx.s) and
-        jsr     tty_flush               ; its keys go
+        stz     OLDTEXTH                ; a program it ends (events.s),
+        jsr     tty_flush               ; and its keys go
 :       ldx     SAVSTK                  ; the stack as the statement found
         txs                             ; it
         clc
@@ -726,7 +732,7 @@ ln_done:
         bne     @to_ln_unpin
         lda     bnc_fr
         sta     @get+2
-        lda     bnc_at+1
+        lda     bnc_ath
         jsr     scn_atw
         ldx     #0
         ldy     bnc_at
@@ -851,6 +857,7 @@ o4_ren_top:
         lda     #>(TXTTAB+1)
         sta     LOWTR+1
 ren_cur0:
+        scr_hold SC_RENUM, st_u, 6
         lda     ren_nn
         sta     ren_cur
         lda     ren_nn+1

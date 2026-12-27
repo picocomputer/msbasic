@@ -22,13 +22,13 @@ Ok
 Ok
 Can't continue
 Ok
-Ok
+[0;37;40m]104Ok
 B
 Ok
 10 PRINT "B":DELETE 20:PRINT "NOT RUN"
 30 PRINT "STAYS"
 Ok
-Ok
+[0;37;40m]104Ok
 C
 File not found in 10
 Ok

@@ -25,6 +25,7 @@ o4_incarg:
         ora     LINNUM+1
         jeq     IQERR
 o4_put: plx
+        scr_drop SC_LC, lc_tok, 3       ; (no jump: LINGET's lc_ are dead)
         lda     LINNUM
         sta     o4_words,x
         lda     LINNUM+1

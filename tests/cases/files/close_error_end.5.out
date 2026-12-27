@@ -4,15 +4,15 @@ Ok
 10 PRINT "RAN"
 15 REM KEPT
 Ok
-Ok
+[0;37;40m]104Ok
 Bad file number in 10
 Ok
 TRAPPED 52  20 
 RESUMED
 Ok
+[0;37;40m]104Ok
 Ok
-Ok
-Bad file number
+[0;37;40m]104Bad file number
 Ok
 Ok
 OPEN AGAIN

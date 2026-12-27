@@ -1,5 +1,5 @@
 ; Dialect switching: NEW DIALECT <label> typed at the prompt, the
-; "REM Picocomputer 6502 BASIC dialect <label>" line that SAVE writes
+; "REM Picocomputer BASIC dialect <label>" line that SAVE writes
 ; first and LOAD reads (any first line "REM ... DIALECT <label>"), and
 ; the call into the loader. See system.inc.
 ;
@@ -8,18 +8,14 @@
 
 .segment "CODE"
 
-; 1 while LOAD has read no line of its file yet: only the first line may
-; be the dialect line.
-lsav_first:
-        .byte   0
-; Not 0 while INLIN (inline.s) reads lines from a file, lsav_fd: $80 LOAD
-; (RUN "file", and CHAIN), 1 MERGE (and CHAIN MERGE).
-lsav_mode:
-        .byte   0
-; Not 0 ('R') from LOAD ,R or RUN ,R until the RUN that follows the load: that
-; RUN's CLEARC keeps the files open (close_all_files).
-lsav_keep:
-        .byte   0
+; LOAD's three, each the operand of its reader, 0 in the image.
+; lsav_first (dialect_load_line): 1 while LOAD has read no line of its
+; file yet: only the first line may be the dialect line.
+; lsav_mode (inline.s INLIN): not 0 while INLIN reads lines from a file,
+; lsav_fd: $80 LOAD (RUN "file", and CHAIN), 1 MERGE (and CHAIN MERGE).
+; lsav_keep (file.s close_all_files): not 0 ('R') from LOAD ,R or RUN ,R
+; until the RUN that follows the load: that RUN's CLEARC keeps the files
+; open.
 
 ; ------------------------------------------------------------
 ; dialect_new — the main loop calls this with a typed line that has no
@@ -52,7 +48,8 @@ dialect_new:
 ; number is "Direct statement in file", as GW-BASIC's DIRDO.
 ; ------------------------------------------------------------
 dialect_load_line:
-        lda     lsav_first
+        lda     #$00                    ; self-modified: lsav_first
+lsav_first = * - 1
         beq     @bad
         stz     lsav_first
         jsr     dialect_shebang
@@ -118,6 +115,7 @@ o6_matched:
         sta     (INDEX),y
         bra     @trim
 @done:
+        scr_hold SC_DL, dialect_label, 2
         lda     INDEX                   ; keep it where printing can't
         sta     dialect_label
         lda     INDEX+1
@@ -209,9 +207,9 @@ dialect_shebang:
 :       ply
         lda     #0
         sta     (INDEX),y               ; end the label
-        ldy     @last
+        ldy     #$FF                    ; self-modified: the label's start
+@last = * - 1
         jmp     o6_matched              ; INDEX and dialect_label, C=0
-@last:  .byte   0
 
 ; o6_word — Z=1 if the pattern at dialect_pats+X is at (INDEX),Y, letters
 ; in either case; Y then points past it. A space in the pattern matches
@@ -255,11 +253,11 @@ dialect_upper:
 ; ------------------------------------------------------------
 dialect_is_running:
         ldy     #0              ; '0' + DIALECT alone (message.s
-        jsr     dialect_getc    ; dialect_self, which is in XRAM)
+        lda     (dialect_label),y ; dialect_self, which is in XRAM)
         eor     #'0' + DIALECT
         bne     :+
         iny
-        jsr     dialect_getc    ; Z=1: its end
+        lda     (dialect_label),y ; Z=1: its end
 :       rts
 
 ; ------------------------------------------------------------
@@ -284,7 +282,8 @@ dialect_switch:
         ldy     dialect_label+1
         jsr     STROUT
         jmp     CRDO
-@go:    stz     lsav_mode               ; close_all_files keeps the files
+@go:    jsr     g_scr                   ; back to the console (gfx.s)
+        stz     lsav_mode               ; close_all_files keeps the files
         jsr     close_all_files         ; while LOAD is reading; here they
         jsr     close_raise             ; must go, or the fds are lost. A
                                         ; close failed: no switch
@@ -292,7 +291,7 @@ dialect_switch:
         ; again for itself. (Every switch comes with the program empty:
         ; NEW DIALECT's NEW, or LOAD's first line; MERGE, CHAIN and ,R
         ; refuse to switch.)
-        lda     tty_fd
+        tty_fd  lda
         jsr     ria_close
         lda     con_fd
         jsr     ria_close
@@ -313,21 +312,16 @@ dialect_switch:
 dialect_push:
         ldy     #$FF
 :       iny                             ; its end
-        jsr     dialect_getc
+        lda     (dialect_label),y
         bne     :-
 :       tya
         beq     :+
         dey
-        jsr     dialect_getc
+        lda     (dialect_label),y
         sta     RIA_XSTACK
         bra     :-
 :       rts
-
-; dialect_getc — A = the label's character Y; Z=1 at its end.
-dialect_getc:
-        lda     $FFFF,y
-        rts
-dialect_label = dialect_getc+1          ; the label's pointer (o6_matched)
+; (dialect_label, the label's pointer, o6_matched's: ram.s, over TEMP3.)
 
 ; ------------------------------------------------------------
 ; dialect_save_line — SAVE writes this line before the program. With

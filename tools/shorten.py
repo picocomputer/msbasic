@@ -300,7 +300,8 @@ REPEAT = re.compile(r"^\s*\.(?:include|repeat|endrep\w*)\b", re.IGNORECASE)
 IFLINE = re.compile(r"^\s*\.(if|ifdef|ifndef|elseif|else|endif)\b\s*(.*)$",
                     re.IGNORECASE)
 # The release builds: the test builds' switches (CMakeLists.txt) are off.
-BUILDS = [{"DIALECT": d, "CACHE_FRAMES": 0, "PAGER_TEST": 0}
+BUILDS = [{"DIALECT": d, "CACHE_FRAMES": 0, "PAGER_TEST": 0,
+           "SCRATCH_CHECK": 0, "SCRATCH_JUNK": 165}
           for d in (4, 5)]
 MACRO_ON = re.compile(r"^\s*\.macro\s+(\w+)", re.IGNORECASE)
 MACRO_OFF = re.compile(r"^\s*\.endmacro\b", re.IGNORECASE)

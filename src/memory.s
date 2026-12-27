@@ -34,9 +34,8 @@
 ; wh_find sets FORPNT+1 to $FF, as RETURN does, so no FOR frame matches
 ; there.
 ; At the stack's top (X = STACK_TOP) the walk ends, not found, with A =
-; $FF, no frame's token: the byte there, $0200, is in_len or the like
-; (defines.s), and a typed line of a FOR, WHILE or GOSUB token's length
-; would read as that frame.
+; $FF, no frame's token: the byte there, $0200, may be anything
+; (defines.s).
 ; ----------------------------------------------------------------------------
 GTFORPNT:
         tsx

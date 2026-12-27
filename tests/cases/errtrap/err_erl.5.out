@@ -7,10 +7,10 @@ AFTER RESUME ERR IS 0 AND ERL 1000
 Ok
  0  1000 
 Ok
-Ok
+[0;37;40m]104Ok
  200  50010 -1 
 Ok
-Ok
+[0;37;40m]104Ok
 Type mismatch
 Ok
  13  65535 

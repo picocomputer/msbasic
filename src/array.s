@@ -32,6 +32,7 @@ NEG32768:                       ; (FITINT's only)
 MAKINT:
         jsr     CHRGET
         jsr     FRMTYP
+        scr_evl
 
 ; ----------------------------------------------------------------------------
 ; Conversion of FAC to a 16-bit integer, in FAC_LAST-1 (high) and FAC_LAST.
@@ -118,6 +119,7 @@ CINT_FN:
 ; (nam_copy) to look again, and to make it. A subscript may make an
 ; array, which goes at the end: none moves.
 ARRAY:
+        scr_hold SC_VAR, var_end, 1, var_key, 2
         lda     DIMFLG          ; VALTYP+1: the type, and DIMFLG's bits
         tsb     VALTYP+1        ; (kept over each subscript, below)
         jsr     find_array      ; C=1: LOWTR at it
@@ -146,7 +148,9 @@ L2FDE:
         pha
         lda     VALTYP
         pha
+        scr_drop SC_VAR, var_end, 1, var_key, 2
         jsr     MAKINT
+        scr_hold SC_VAR, var_end, 1, var_key, 2
         pla
         sta     VALTYP
         pla
@@ -158,7 +162,8 @@ L2FDE:
         ; OPTION BASE 1: a subscript of 0 is Subscript out of range, and
         ; the others count from 1 (GW-BASIC's PTRGET, BIPTRG.ASM 376-385);
         ; DIM's too, so DIM A(10) holds 10. (Base 0 costs only the test.)
-        lda     opt_base
+        lda     #$00            ; self-modified: opt_base
+opt_base = * - 1
         beq     @base0
         lda     FAC_LAST
         bne     :+
@@ -294,6 +299,7 @@ MAKE_NEW_ARRAY:
 @big:   bra     SUBERR
 :       sta     ap_h
         jsr     ary_place       ; region.s: where it goes
+        scr_take SC_AP, ap_s, 4
         sta     ap_s
         stx     ap_s+1
         txa                     ; room for its header's page
@@ -367,6 +373,7 @@ L309A:
         sta     STREND+1
         jsr     ary_fin         ; (region.s) its own size: to STREND
         jsr     ap_map          ; (looked up again: the lookups above)
+        scr_drop SC_AP, ap_s, 4
         jsr     nam_link        ; (var.s) first in its bucket's chain
         lda     DIMFLG
         bne     RTS9
@@ -445,13 +452,13 @@ L3124:
         rol     STRNG2+1
 @add:   lda     STRNG2
         adc     HIGHDS          ; (C=0, above)
-        sta     VARPNT
+        tax
         lda     STRNG2+1
         adc     HIGHDS+1
-        sta     VARPNT+1
         tay
-        lda     VARPNT
+        txa
 RTS9:
+        scr_drop SC_VAR, var_end, 1 | SCR_KEEP, var_key, 2 | SCR_KEEP
         rts
 
 ; ----------------------------------------------------------------------------

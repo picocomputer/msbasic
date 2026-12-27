@@ -6,7 +6,9 @@
 ; ON TIMER) and keeps the Ctrl-C that reading RIA_IRQ clears.
 ;
 ; The tick keeps SIGINT in irq_flags (ram.s) and BASIC's Ctrl-C check
-; reads it there (sig_get). SIGINT is enabled too, so a Ctrl-C reaches irq_flags
+; reads it there (sig_get); NEWSTT's call of that check is patched in
+; only then (ev_jsr, flow1.s). SIGINT is enabled too, so a Ctrl-C
+; reaches irq_flags
 ; at once, and still does with no VGA, when VSYNC never comes.
 ;
 ; Frames are counted from the RIA's frame counter (RIA_VSYNC), not from
@@ -61,7 +63,10 @@ irq:
         tay
         and     #IRQ_SIGINT
         beq     :+
-        tsb     irq_flags       ; a Ctrl-C, kept for sig_get
+        tsb     irq_flags       ; a Ctrl-C, kept for sig_get: NEWSTT
+        lsr     a               ; calls its check again ($20, JSR:
+        sta     ev_jsr          ; flow1.s; a one-byte store)
+.assert IRQ_SIGINT >> 1 = $20, error, "the tick: IRQ_SIGINT halved is JSR's opcode"
         lda     snd_on          ; and the sound cut at once (snd.s)
         beq     :+
         jsr     SND_CUT
@@ -70,7 +75,8 @@ irq:
         lda     RIA_VSYNC       ; the frames since the last tick, by the
         tax                     ; counter
         sec
-        sbc     vs_last
+        sbc     #0              ; self-modified: vs_last, the counter at
+vs_last = * - 1                 ; the last tick
         beq     irq_out         ; none: no new frame
         stx     vs_last
         sta     irq_t
@@ -79,7 +85,8 @@ irq:
         beq     @dev            ; ON starts the count again (vs_start);
         lda     vs_left         ; 0 is idle: no ON VSYNC
         sec
-        sbc     irq_t
+        sbc     #0              ; self-modified: irq_t, those frames
+@irq_t = * - 1
         sta     vs_left
         lda     vs_left+1
         sbc     #0
@@ -100,6 +107,7 @@ irq:
         ora     g_flip
         ora     snd_on
         beq     irq_out
+irq_t = @irq_t                  ; (its name, for snd.s en_adv)
         lda     RIA_ADDR1       ; portal 1, kept
         pha
         lda     RIA_ADDR1+1
@@ -110,16 +118,19 @@ irq:
         sta     RIA_STEP1
         lda     #>XR_CFG        ; (the devices' page too)
         sta     RIA_ADDR1+1
-        lda     g_flip          ; the page SCREEN shows (gfx.s): its
-        beq     @keys           ; address into the bitmap's configuration
-        lda     #<(XR_CFG + 10) ; (xram_data_ptr), between frames
+        lda     #0              ; self-modified: g_flip. The page SCREEN
+g_flip = * - 1                  ; shows (gfx.s): its address into the
+        beq     :+              ; bitmap's configuration (xram_data_ptr),
+        lda     #<(XR_CFG + 10) ; between frames
         sta     RIA_ADDR1
-        lda     g_fv
+        lda     #0              ; self-modified: g_fv, that address, low
+g_fv = * - 1
         sta     RIA_RW1
-        lda     g_fv+1
+        lda     #0              ; and high (g_fvh)
+g_fvh = * - 1
         sta     RIA_RW1
         stz     g_flip
-@keys:  lda     ev_state+EV_KEYBOARD
+:       lda     ev_state+EV_KEYBOARD
         lsr     a               ; C: KEYBOARD on (or stopped)
         bcc     @pads
         lda     #<XR_KEYBOARD
@@ -219,7 +230,8 @@ dv_chg: pha
 ; (dv_prime: the device just went on). dv_up is cleared. X kept.
 dv_end: trb     dv_prime        ; Z=0: primed, only the copy
         bne     :+
-        ldy     dv_up
+        ldy     #0              ; self-modified: dv_up
+dv_up = * - 1
         beq     :+
         tsb     irq_flags
 :       stz     dv_up
@@ -673,7 +685,7 @@ tb_init:
 ; $0:0:0Y, ria.rst; api.rst XREG: the device, the channel and the
 ; register, then the value, high byte first). A refusal is ignored. Y
 ; kept. xr_ch0 — the same past the device, which is pushed already:
-; register 0 of channel 0 = A (high), X (low) (gfx.s g_con0's).
+; register 0 of channel 0 = A (high), X (low) (gfx.s g_off's).
 ; g_shut — before a dialect switch (dialect.s): no tick, and no device
 ; mapped, so the next dialect finds the RIA as a program starts with it.
 ; ----------------------------------------------------------------------------

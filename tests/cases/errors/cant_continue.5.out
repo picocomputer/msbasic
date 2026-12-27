@@ -48,20 +48,20 @@ Ok
 ONE
 Break in 20
 Ok
-Ok
+[0;37;40m]104Ok
 AFTER NEW
 Ok
 Can't continue
 Ok
-Ok
-Ok
+[0;37;40m]104Ok
+[0;37;40m]104Ok
 FRESH NEW
 Ok
 Can't continue
 Ok
 Break in 10
 Ok
-Ok
+[0;37;40m]104Ok
 NEW AFTER STOP
 Ok
 Can't continue
@@ -69,12 +69,12 @@ Ok
 Ok
 Break in 10
 Ok
-Ok
+[0;37;40m]104Ok
 LOAD AFTER STOP
 Ok
 Can't continue
 Ok
-Ok
+[0;37;40m]104Ok
 SUB 1 
 SUB 2 
 Break in 110

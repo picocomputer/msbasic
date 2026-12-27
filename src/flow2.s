@@ -82,8 +82,10 @@ resume_ok:                      ; (named: the JMP above can then take a
         jmp     DATA            ; to the end of the statement
 @again:
         stz     ONEFLG
-        lda     ERRTXT
-        ldy     ERRTXT+1
+        lda     #$00            ; self-modified: ERRTXT and ERRTXTH
+ERRTXT = * - 1
+        ldy     #$00
+ERRTXTH = * - 1
         jsr     txt_set
 ; erl_cur — CURLIN = ERL (RESUME, as GW-BASIC; ERROR's message). A
 ; changed.
@@ -402,6 +404,7 @@ L2866:
 ; ----------------------------------------------------------------------------
 IF:
         jsr     FRMTYP
+        scr_evl
         jsr     CHRGOT
         cmp     #','
         bne     :+
@@ -557,6 +560,7 @@ L28A4:
 L28AC:
         jsr     CHRGET
         jsr     LINGET
+        scr_drop SC_LC, lc_tok, 3       ; (passed over: its lc_ are dead)
         cmp     #$2C
         beq     L28A4
         pla

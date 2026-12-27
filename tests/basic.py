@@ -29,7 +29,9 @@ runner waited for and what BASIC printed. Everything BASIC printed is compared
 at the end: output after the first OK (the banner is dropped).
 
 Line endings are compared as \\n. In a banner, the version line reads as
-VERSION and the number that starts a "<n> BYTES FREE" line as N. In a case
+VERSION (after the reset of the text's colors that BASIC's start, NEW and
+LOAD send, ESC [0;37;40m ESC ]104 BEL, which stays as printed) and the
+number that starts a "<n> BYTES FREE" line as N. In a case
 that starts in dialect 5, a line that is just "Ok" (dialect 5's prompt)
 reads as "OK" (dialect 4's), in what BASIC printed and in the .out, so
 that one .out serves both when nothing else differs; a case marked
@@ -49,9 +51,9 @@ runner, not typed:
   #! default             start in the boot ROM's default dialect: the
                          runner adds no -d<label>
   #! mode                the case puts BASIC in a graphics mode (SCREEN
-                         1 to 12), whose code takes 30 of the page
+                         1 to 12), whose code takes 28 of the page
                          cache's frames and leaves it 8 at least: a build
-                         with the cache capped below that (Frames7)
+                         with the cache capped below those 36 (TestLowCache)
                          leaves it out, under ctest and with --no-modes
   #! file <name> [crlf|cr] [noend] [escapes]
                          the lines that follow, up to "#! endfile", are
@@ -138,8 +140,8 @@ Two ways to run it:
       Runs one case. This is the form rp6502_test() runs under ctest.
 
 The pager's own cases, tests/pager, use PGT, a statement only the test
-build has (cmake --preset cc65/PagerTest; src/pgtest.s). Run them with
---rom build/cc65/pagertest/basic/basic.rp6502 tests/pager; that build's
+build has (cmake --preset cc65/TestPager; src/pgtest.s). Run them with
+--rom build/cc65/testpager/basic/basic.rp6502 tests/pager; that build's
 ctest runs them and nothing else.
 
 Each run of many cases works in a folder of its own, run-*, under
@@ -163,12 +165,15 @@ once.
 
 Slow builds: --slow N, or the environment variable BASIC_SLOW, multiplies
 every case's time limit by N, for a build that runs slower on purpose,
-such as one with BASIC_CACHE_FRAMES=7 (preset cc65/Frames7), which
+such as one with BASIC_CACHE_FRAMES=7 (preset cc65/TestLowCache), which
 pages all the time. That build has too few frames for a graphics mode:
 run it with --no-modes too, which leaves out the cases marked #! mode.
+The zero page test's build (preset cc65/TestZeroPage; src/scheck.s) is
+slower too: its ctest runs each case with --slow 8 and --skip
+tests/testzeropage.skip, the cases whose answers depend on BASIC's speed.
 
-CI (.github/workflows/ci.yml) runs this for 4 and 5, as
-parallel jobs, besides ctest.
+CI (.github/workflows/ci.yml) runs ctest in the release build and in
+each of the three test builds, as parallel jobs.
 
 Rules for tests:
 
@@ -216,7 +221,8 @@ DEFAULT_ROM = os.path.join(ROOT, "build", "cc65", "release", "basic", "basic.rp6
 DEFAULT_TIMEOUT = 10.0
 # --slow: every case's time limit is multiplied by this.
 SLOW = [1.0]
-# Seconds of real time after which an emulator that does not answer is killed.
+# Seconds of real time after which an emulator that does not answer is killed
+# (times --slow).
 WALL_LIMIT = 120
 # What the line editor writes when it starts to read a line, and when it ends
 # one (term.rst, Modes: 4 and ?2004).
@@ -467,7 +473,7 @@ class Machine:
         self.err_thread.start()
         # Only for an emulator that stops answering: BASIC's own time is
         # counted in frames.
-        self.guard = threading.Timer(WALL_LIMIT, self.proc.kill)
+        self.guard = threading.Timer(WALL_LIMIT * SLOW[0], self.proc.kill)
         self.guard.start()
         self.command("reply on")
 
@@ -638,7 +644,10 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     # first, and its count of free bytes on the drive is compared.
     text = re.sub(rb"(?im)^\d+( BYTES FREE)", rb"N\1", text)
     # and the version, which is the build time on a developer's machine.
-    text = re.sub(rb"(?im)^(picocomputer 6502 basic ).*\n", rb"\1VERSION\n", text)
+    # The reset of the text's colors (ESC [0;37;40m ESC ]104 BEL) that NEW,
+    # LOAD and BASIC's start send may stand before it on the line.
+    text = re.sub(rb"(?im)^((?:\x1b\[[0-9;]*m|\x1b\]104\x07)*picocomputer basic ).*\n",
+                  rb"\1VERSION\n", text)
     if case.startup:
         m = re.search(rb"(?i)BYTES FREE\n", text)
         if m:
@@ -672,7 +681,8 @@ def prompts(case, text):
     printed: the banner cases pin each dialect's prompt."""
     if case.banner or start_label(case)[0] != "5":
         return text
-    return re.sub(rb"(?m)^Ok$", b"OK", text)
+    # (SCREEN's sequences can come right before it.)
+    return re.sub(rb"(?m)(^|\x07|\x1b\[H|\x1b\[48;5;0m)Ok$", rb"\1OK", text)
 
 
 def check(case, emu, rom, workdir, label=None, update=False, save_file=None,
@@ -796,7 +806,7 @@ def main():
                              "given more than once); default $BASIC_SKIP")
     parser.add_argument("--no-modes", action="store_true",
                         help="leave out the cases marked #! mode, for a build "
-                             "with too few frames for a graphics mode (Frames7)")
+                             "with too few frames for a graphics mode (TestLowCache)")
     parser.add_argument("--slow", type=float, default=float(os.environ.get("BASIC_SLOW") or 1),
                         help="multiply every case's time limit by this; "
                              "default $BASIC_SLOW, else 1")

@@ -3,15 +3,16 @@
 ; INSTRUMENT's (snd.s) are read; mname.inc reads a name in them. One
 ; source, assembled in each mode's drawing code and in the sound code,
 ; which are read without each other, so neither can call the other's.
-; The includer gives the string read: mr_ptr (a 64 KB address, 2 bytes)
-; and mr_len (the bytes left).
+; The includer gives the string read: mr_ptr (a 64 KB address, 2 bytes,
+; in zero page: the byte is read through it) and mr_len (the bytes
+; left).
 
 ; mr_back — the character read goes back: one, not the end (snd.s
 ; sn_back takes either). C kept. mr_fetch — A = the next character,
 ; spaces passed over, a byte of 96 up 32 less (a lower case letter its
 ; capital); Z=1 (A = 0) at the string's end. mr_fetchz — the same,
 ; Illegal function call at the end (mr_fc, which the includer's code may
-; branch to). Y and INDEX changed; X kept.
+; branch to). Y changed; X kept.
 mr_back:
         inc     mr_len
         lda     mr_ptr
@@ -27,15 +28,15 @@ mr_fetch:
         lda     mr_len
         beq     mr_rts
         dec     mr_len
-        lda     mr_ptr
-        sta     INDEX
-        lda     mr_ptr+1
-        sta     INDEX+1
+        phx
+        ldx     #mr_ptr
+        ldy     #0
+        jsr     rd64            ; (string.s)
+        plx
         inc     mr_ptr
         bne     :+
         inc     mr_ptr+1
-:       ldy     #0
-        jsr     idx_rd          ; (string.s)
+:
         cmp     #' '
         beq     mr_fetch
         cmp     #96             ; (Z=0)

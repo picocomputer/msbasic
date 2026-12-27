@@ -37,6 +37,7 @@ TIMER_FN:
 ; Then tm_sec + 60*tm_min + 3600*tm_hour. A call that fails is an OS
 ; error, as a file's (tm_get).
 timer_now:
+        scr_wrap SC_TIMER, fs_num, 5
         jsr     tm_get
         lda     RIA_XSTACK      ; tm_sec
         sta     fs_num
@@ -112,7 +113,8 @@ timer_arg:
         dey
         bpl     @unit
         jmp     IQERR
-@clock: jsr     clk_get         ; now less the value at RUN
+@clock: scr_wrap SC_TIMER, fs_num, 5
+        jsr     clk_get         ; now less the value at RUN
         sec
         sbc     timer_base,y
         sta     fs_num          ; fs_num as LOF has it (file.s float_fs;

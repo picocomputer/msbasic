@@ -1,16 +1,6 @@
 # Microsoft BASIC for the Picocomputer 6502
 
-<!-- rp6502
-preset: cc65/Release
-publish: basic.zip
--->
-[![Microsoft BASIC](https://picocomputer.github.io/msbasic/basic/screenshot.png)](https://picocomputer.github.io/msbasic/basic/)
-
-[Run it in your browser](https://picocomputer.github.io/msbasic/basic/).
-
-## Documentation
-
-BASIC is documented in the
+Run it in your browser, try the samples, and read the manual, all in the
 [Picocomputer documentation](https://picocomputer.github.io/basic.html).
 
 ## Launch arguments

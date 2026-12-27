@@ -1,4 +1,4 @@
-Picocomputer 6502 BASIC VERSION
+[0;37;40m]104[0;37;40m]104[0;37;40m]104Picocomputer BASIC VERSION
 Microsoft BASIC dialect 5
 N Bytes free
 Ok
@@ -6,9 +6,9 @@ Ok
 now as typed
 Ok
 Ok
-REM Picocomputer 6502 BASIC dialect 5
+REM Picocomputer BASIC dialect 5
 Ok
-PICOCOMPUTER 6502 BASIC VERSION
+[0;37;40m]104[0;37;40m]104[0;37;40m]104PICOCOMPUTER BASIC VERSION
 MICROSOFT BASIC DIALECT 4
 N BYTES FREE
 OK

@@ -52,6 +52,10 @@ print_dispatch:
         beq print_advance
         cmp #TOKEN_USING          ; PRINT USING (using.s) ends the PRINT
         jeq prinus
+        cmp #TOKEN_COLOR          ; COLOR( and PALETTE(: the text's colors
+        jeq pr_color              ; (screen.s), items that print nothing
+        cmp #TOKEN_PALETTE
+        jeq pr_pal
         jsr FRMEVL                ; evaluate expression
         bit VALTYP
         bpl @num                  ; type bit 7 set → string
@@ -197,7 +201,7 @@ o6_xsdone:  jmp print_advance
 out_width:
         lda #255
         ldy out_fd
-        cpy tty_fd
+        tty_fd cpy
         bne :+
         lda tty_width
 :       sta pr_width
@@ -224,8 +228,8 @@ print_fit:
         beq @done                 ; no limit: a file
         ldx POSX
         beq @done                 ; at column 0 already
-        lda col_esc               ; (measured, not printed: col_esc
-        pha                       ; comes back)
+        lda col_esc               ; (col_adv; it is measured, not
+        pha                       ; printed, and comes back)
         ldy #0
 @byte:  cpy #$00                  ; self-modified: the length
 @pflen = * - 1
@@ -339,8 +343,10 @@ wr_to:
         clc
         adc wr_n
         sta wr_n
-        ldy wr_end
+        ldy #0                    ; self-modified: wr_end, where to stop
+@wr_end = * - 1
         bra @more
+wr_end = @wr_end
 strprt_one:
         jsr str_byte
         jsr OUTDO
@@ -365,9 +371,13 @@ OUTQUES:
 
 ; ----------------------------------------------------------
 ; OUTDO — write A through CHROUT. A, X and Y kept.
+; chrout_vec — CHROUT's target, the jump's operand: chrout_fd; while a
+; line is listed (program.s list_to) chrout_buf or list_count; and
+; chrout_buf for PRINT USING's number.
 ; ----------------------------------------------------------
 OUTDO:
-        jmp (chrout_vec)          ; tail call
+        jmp chrout_fd             ; self-modified: chrout_vec (tail call)
+chrout_vec = * - 2
 
 ; out_col — A is about to go to out_fd: POSX moves past it, for PRINT's
 ; commas, TAB and SPC, and on the terminal tty_row with it, for CSRLIN.
@@ -388,11 +398,11 @@ out_col:
 @dn:    jsr row_dn
 :       cpx tty_width             ; a line of the terminal filled to its
         bne @keep                 ; width: the terminal goes on to the
-        cpx #255                  ; next line at the next character, so
-        beq @keep                 ; the column is 0 (POS 1 in GW-BASIC)
-        dex                       ; and the row waits for it (tty_wrap).
-        cmp #$09                  ; Not with no width (255), nor after a
-        beq @keep                 ; TAB: it stops at the last column.
+        dex                       ; next line at the next character, so
+        cmp #$09                  ; the column is 0 (POS 1 in GW-BASIC)
+        beq @keep                 ; and the row waits for it (tty_wrap).
+                                  ; Not after a TAB: it stops at the last
+                                  ; column.
         ldx #0
         dec tty_wrap
 @still: eor #$08                  ; one that didn't: $08-$0F end the wait;
@@ -404,8 +414,9 @@ out_col:
         stz tty_wrap
 @keep:  pla
         stx POSX
-        ldx more_height           ; not 0: the pager is on
-        jne pager_chk
+        ldx #$00                  ; self-modified: more_height, the LIST
+more_height = * - 1               ; pager's rows on a page, less the
+        jne pager_chk             ; prompt's. Not 0: the pager is on
         clc
         rts
 
@@ -432,8 +443,8 @@ row_dn: dec more_rows_left
 ; BEL or ST
 ; (ESC \); 4 after an intermediate (0x20-0x2F: ESC ( 0, ESC # 6), to its
 ; final byte; 6 and 5 VT52's ESC Y, its row and column bytes. C0 codes
-; act inside a sequence; ESC starts one again, CAN and SUB end it.
-col_esc:        .byte   0
+; act inside a sequence; ESC starts one again, CAN and SUB end it. It
+; is print_fit's operand.
 col_adv:
         cmp     #$20
         bcc     @ctl

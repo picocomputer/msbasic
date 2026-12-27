@@ -1,7 +1,7 @@
 Ok
 Ok
-IN A, LOC 12  3 
-IN B, LOC 19  4 
+[0;37;40m]104IN A, LOC 12  3 
+[0;37;40m]104IN B, LOC 19  4 
 RECORD 3
 RECORD 4
 FROM DIRECT
@@ -16,25 +16,25 @@ Ok
 Ok
 Ok
 Ok
-IN B, LOC 12  0 
+[0;37;40m]104IN B, LOC 12  0 
 RECORD 3
 RECORD 4
 FROM DIRECT
 FROM B
 Ok
 Ok
-IN C
+[0;37;40m]104IN C
 Bad file number in 10
 Ok
 Ok
-Ok
+[0;37;40m]104Ok
 Bad file number
 Ok
 Ok
 Ok
-IN C
+[0;37;40m]104IN C
 Ok
-IN B, LOC 22  0 
+[0;37;40m]104IN B, LOC 22  0 
 RECORD 3
 RECORD 4
 KEPT BY RUN ,R

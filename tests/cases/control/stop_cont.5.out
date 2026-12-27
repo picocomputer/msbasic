@@ -15,7 +15,7 @@ Ok
 SUB RESUMED
 END
 Ok
-Ok
+[0;37;40m]104Ok
 MAIN
 SUB PART 1
 Ok
@@ -27,7 +27,7 @@ BACK IN MAIN
 Ok
 SUB PART 1
 Ok
-Ok
+[0;37;40m]104Ok
 30 N=N+1:PRINT "TWO";N:IF N<3 THEN CONT
 Ok
 ONE
@@ -66,23 +66,23 @@ TWO 2
 TWO 3 
 THREE
 Ok
-Ok
+[0;37;40m]104Ok
 Can't continue
 Ok
 RAN
 Ok
 Ok
-Ok
+[0;37;40m]104Ok
 Break in 10
 Ok
 Can't continue
 Ok
-Ok
+[0;37;40m]104Ok
 Missing operand in 10
 Ok
 Missing operand in 10
 Ok
-Ok
+[0;37;40m]104Ok
 Break in 10
 Ok
 Missing operand

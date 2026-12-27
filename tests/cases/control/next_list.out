@@ -4,7 +4,7 @@ J= 1
  1  1 / 1  2 /
 ?SYNTAX ERROR IN 40
 OK
-OK
+[0;37;40m]104OK
  1  1 / 2  1 /
 ?NEXT WITHOUT FOR ERROR IN 10
 OK

@@ -20,18 +20,14 @@
 ; nam_key, as does a copy into NAMBUF (var.s nam_copy). A name in a
 ; typed line (pages 0 and 1) is never kept.
 ; It is cold code, so it sits low in CODE (msbasic.s), where its size
-; moves none of the busy code; its bytes sit here too, not in BUFFERS
-; (ram.s), for the same reason (a dialect's start loads them as 0).
+; moves none of the busy code; its bytes are operands here, not in
+; BUFFERS (ram.s), for the same reason (a dialect's start loads them as
+; 0).
 ; ----------------------------------------------------------------------------
-; The name across a page end that NAMBUF keeps: its place (as nam_at;
-; the page 0, none), and nk_new, bit 7 while one is being copied; its
-; var_end, the place of its end (past any suffix) and its suffix's type
-; ($FF: none).
-nam_key:        .word   0
-nk_new:         .byte   0
-nk_end:         .byte   0
-nk_y:           .byte   0
-nk_x:           .byte   0
+; The name across a page end that NAMBUF keeps: its place (nam_key and
+; its page, nk_pg, as nam_at; the page 0, none), and nk_new, bit 7 while
+; one is being copied; nk_end, its var_end, nk_y, the place of its end
+; (past any suffix) and nk_x, its suffix's type ($FF: none).
 nam_syn:
         jmp     SYNERR
 ; nam_long — the fast reader stopped past NAMLEN or wrapped (the first
@@ -59,13 +55,14 @@ nam_slow:
 ; the end's place (Y, less 1) and its suffix's type, X (none when the
 ; end is at var_end).
 nam_next:
-        bit     nk_new
+        lda     #$00            ; self-modified: nk_new
+nk_new = * - 1
         bpl     @go
         stz     nk_new
         lda     nam_at+1
         cmp     #2
         bcc     @go             ; a typed line's: not kept
-        sta     nam_key+1
+        sta     nk_pg
         lda     nam_at
         sta     nam_key
         lda     var_end
@@ -88,27 +85,33 @@ nam_next:
 ; there, reading on into the next page, and it is typed again.
 nam_first:
         lda     TXTPG
-        cmp     nam_key+1
-        bne     @copy
+        cmp     #$00            ; self-modified: nk_pg
+nk_pg = * - 1
+        bne     nam_new
         cmp     #2              ; (pages 0 and 1: nam_key holds none)
-        bcc     @copy
+        bcc     nam_new
         lda     VARNAM
-        cmp     nam_key
-        bne     @copy
+        cmp     #$00            ; self-modified: nam_key
+nam_key = * - 1
+        bne     nam_new
         sta     nam_at          ; NAMBUF holds it: typed again from the
         lda     TXTPG           ; nk_ bytes, its end on the next page
         sta     nam_at+1
         jsr     nam_buf
-        lda     nk_end
+        lda     #$00            ; self-modified: nk_end
+nk_end = * - 1
         sta     var_end
-        ldx     nk_x            ; its suffix's type, or the first
+        ldx     #$00            ; (nk_x) its suffix's type, or the first
+nk_x = * - 1
         bpl     :+              ; letter's in the DEF table now
         ldx     NAMBUF+3
         lda     DEFTBL-'A',x
         tax
-:       ldy     nk_y
+:       ldy     #$00            ; self-modified: nk_y
+nk_y = * - 1
         jmp     nam_typed
-@copy:  lda     #$80            ; a copy: nam_next keeps it
+nam_new:
+        lda     #$80            ; a copy: nam_next keeps it
         sta     nk_new
         lda     VARNAM          ; its 64 KB place (TXTPTR is past its
         sta     nam_at          ; page's first byte, so VARNAM is in

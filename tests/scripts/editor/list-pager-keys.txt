@@ -1,0 +1,15 @@
+# The LIST pager's prompt goes on at any key, taken whole: Escape alone, and
+# an arrow, which leaves nothing behind it for the line typed after.
+wait "Ok\r\n"
+type "10 REM\r20 REM\r30 REM\r40 REM\r50 REM\r60 REM\r70 REM\r80 REM\r90 REM\r100 REM\r110 REM\r120 REM\r130 REM\r140 REM\r150 REM\r160 REM\r170 REM\r180 REM\r190 REM\r200 REM\r210 REM\r220 REM\r230 REM\r240 REM\r250 REM\r260 REM\r270 REM\r280 REM\r290 REM\r300 REM\r310 REM\r320 REM\r330 REM\r340 REM\r350 REM\r360 REM\r370 REM\r380 REM\r390 REM\r400 REM\r410 REM\r420 REM\r430 REM\r440 REM\r450 REM\r460 REM\r470 REM\r480 REM\r490 REM\r500 REM\r510 REM\r520 REM\r530 REM\r540 REM\r550 REM\r560 REM\r570 REM\r580 REM\r590 REM\r600 REM\r610 REM\r620 REM\r630 REM\r640 REM\r650 REM\r660 REM\r670 REM\r680 REM\r690 REM\r700 REM\r"
+type "LIST\r"
+wait "MORE--"
+key escape
+wait "300 REM"
+wait "MORE--"
+key up
+wait "700 REM"
+wait "Ok\r\n"
+type "PRINT 42\r"
+wait " 42 \r\nOk\r\n"
+expect-not "Syntax"

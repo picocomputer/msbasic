@@ -10,10 +10,10 @@ Missing operand
 Ok
 Syntax error
 Ok
-Ok
+[0;37;40m]104Ok
 Type mismatch in 10
 Ok
-Ok
+[0;37;40m]104Ok
 FOR Without NEXT
 Ok
 Ok
