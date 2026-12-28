@@ -263,6 +263,9 @@ foreach(script IN LISTS basic_scripts)
         $<TARGET_PROPERTY:basic,RP6502_ROM>)
 endforeach()
 
+# rp6asm: the assembler, tools/rp6asm.py.
+rp6502_test(NAME rp6asm COMMAND tests/rp6asm/test_rp6asm.py)
+
 # float.<routine>.<size>: fp.s's routines, called in the built dialect 4 by a
 # 65C02 emulator of the test's own and checked against quad precision
 # (tests/float/ftest.cc). It is a program for this computer: without a g++
