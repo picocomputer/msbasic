@@ -492,9 +492,9 @@ ren_cur         = st_u              ; RENUM: ren_find's new number so far
 ren_val         = st_u+2            ; RENUM: a line number in the text
 ren_new         = st_u+4            ; RENUM: what ren_val becomes
 pu_cnt          = st_u              ; characters of f$ still to scan
-pu_flags        = st_u+1            ; as PUFOUT's: $40 commas, $20
-                                    ; asterisks, $10 $, $08 sign + or -,
-                                    ; $04 sign after, $01 E form
+pu_flags        = st_u+1            ; as PUFOUT's: bit 6 commas, 5
+                                    ; asterisks, 4 $, 3 sign + or -,
+                                    ; 2 sign after, 0 E form
 pu_e            = st_u+2            ; places before the point (a + included)
 pu_c            = st_u+3            ; places after it, the point included
 pu_end          = st_u+4            ; PRINT USING: bit 7, the list has ended
