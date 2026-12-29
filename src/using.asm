@@ -452,8 +452,8 @@ pu_number:
         sty     pu_l
         bbr0    pu_flags,@digits
         lda     no_pd           ; E form: no_pd-pu_sh digits (one that
-        sec                     ; rounding made more is dropped, a 0:
-        sbc     pu_sh           ; dfo_k has counted it, $PUFE); the
+        sec                     ; rounding made more is dropped: dfo_k
+        sbc     pu_sh           ; has counted it, $PUFE); the
         sta     pu_l            ; exponent, for pu_ni of them before the
         lda     dfo_k           ; point (C=1: pu_sh is no_pd at most)
         sbc     pu_ni
