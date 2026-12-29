@@ -33,24 +33,24 @@
 ; Numbers show at most PRINT's digits, 7 for a single and 16 for a
 ; double (D in place of E), as GW-BASIC has them,
 ; rounded once from the
-; digits numout.s makes;
+; digits numout.asm makes;
 ; more places are printed as 0.
 ; ----------------------------------------------------------------------------
 
 ; pu_desc, pu_len, pu_crlf and pu_any are operands, each of the
 ; instruction that reads it most (self-modified), as is pu_scan's @ch;
-; pu_cnt, pu_end, pu_flags, pu_e, pu_c and pu_w are in ram.s (st_u,
+; pu_cnt, pu_end, pu_flags, pu_e, pu_c and pu_w are in ram.asm (st_u,
 ; a union with other statements' scratch), and so is pu_plus (rnd_rec's
 ; first byte).
 ; The number's, used by pu_number alone and as a scratch byte or two
 ; (pu_k) between values, never across FRMEVL (which may run FIN, or a
 ; maths function). The busiest are in zero page, over FIN's bytes and
-; fp_fl/fp_sg (ram.s fp_u: FIN's, and ATN's, EXP's and ^'s), which
+; fp_fl/fp_sg (ram.asm fp_u: FIN's, and ATN's, EXP's and ^'s), which
 ; nothing uses while PRINT USING lays out a number (it runs no FIN and no
 ; maths function). pu_sign, pu_al, pu_lz, pu_np and pu_neg are
-; over fs_num (ram.s). pu_buf lies in num_u, the number union (float.s),
+; over fs_num (ram.asm). pu_buf lies in num_u, the number union (float.asm),
 ; over the maths functions' numbers and above the conversions' bytes that
-; its FOUT and no_digits use (TS_END, float.s).
+; its FOUT and no_digits use (TS_END, float.asm).
 pu_k    = fin_type              ; 2: fin_type, fin_dbl
 pu_l    = fin_nd                ; the digits rounded (num_round)
 pu_ni   = fin_e                 ; digits before the point
@@ -76,7 +76,7 @@ prinus:
         sta     pu_desc
         ldy     FAC_LAST
         sty     pu_desch
-        jsr     dsc_get         ; (string.s) A: its length
+        jsr     dsc_get         ; (string.asm) A: its length
         tax
         jeq     IQERR           ; a null f$
         sta     pu_len
@@ -188,7 +188,7 @@ pu_scan:
         bit     pu_end
         bmi     pu_done
         jsr     FRMSTK          ; A: its length, INDEX: its text (freed
-                                ; once printed: fr_late, string.s)
+                                ; once printed: fr_late, string.asm)
         ldy     pu_w
         beq     :+              ; & : all of it
         cmp     pu_w
@@ -203,7 +203,7 @@ pu_scan:
         lda     #0
 :       sta     pu_w
         txa
-        jsr     strprt_x        ; (print.s: in the 64 KB, pinned while
+        jsr     strprt_x        ; (print.asm: in the 64 KB, pinned while
         ldx     pu_w            ; it prints; then freed)
         beq     pu_after
 :       jsr     OUTSP
@@ -321,12 +321,12 @@ pu_endn:
         lda     #>chrout_buf
         sta     chrout_vec+1
         jsr     pu_number
-        jsr     chrout_reset    ; (program.s)
+        jsr     chrout_reset    ; (program.asm)
         ldx     #<in_u_end
         lda     inbuf_off
         sec
         sbc     #<in_u_end-<INBUF
-        jsr     buf_prt         ; (print.s)
+        jsr     buf_prt         ; (print.asm)
         jmp     pu_after
 .assert in_u_end-INBUF+PU_BUF+31 <= LINE_MAX, "PRINT USING: its number past INBUF"
 .assert >in_u_end == >INBUF, "PRINT USING: buf_prt prints from INBUF's page"
@@ -339,7 +339,7 @@ pu_ptr:
         lda     pu_desc: #$00   ; self-modified: pu_desc, f$'s
                                 ; descriptor, the high byte at pu_desch
         ldy     pu_desch: #$00
-        jsr     dsc_get         ; (string.s) A: its length, Y,X: its text
+        jsr     dsc_get         ; (string.asm) A: its length, Y,X: its text
         stx     INDEX
         sec
         sbc     pu_cnt
@@ -392,7 +392,7 @@ pu_lit:
 
 ; ----------------------------------------------------------------------------
 ; pu_number — print FAC in the field pu_flags, pu_e, pu_c, as GW-BASIC's
-; PUFOUT does. The digits are numout.s's (no_digits), at
+; PUFOUT does. The digits are numout.asm's (no_digits), at
 ; most 7 (a double's 16), rounded once where the field ends or at the
 ; 7th (16th), half up; places past
 ; them are 0. The part before
@@ -402,7 +402,7 @@ pu_lit:
 ; ----------------------------------------------------------------------------
 pu_number:
         scr_wrap SC_NUM, fp_u, 17, pu_sign, 5
-        jsr     no_prec         ; no_pd (numout.s)
+        jsr     no_prec         ; no_pd (numout.asm)
         ldx     #' '
         lda     pu_flags
         and     #$08
@@ -483,7 +483,7 @@ pu_number:
         sbc     pu_sh
         bcc     @dz             ; all divided off: 0
         tay                     ; the digits kept, rounded by the next
-        jsr     num_round       ; (numout.s: one more when all 9s)
+        jsr     num_round       ; (numout.asm: one more when all 9s)
         sty     pu_l
         bra     @got
 @dz:    stz     pu_l
@@ -729,7 +729,7 @@ pu_number:
         stz     dfo_y
         lda     pu_x
         jsr     o2_enn
-        jsr     no_end          ; (numout.s) its 0, and Y,A at FOUTBUF+1
+        jsr     no_end          ; (numout.asm) its 0, and Y,A at FOUTBUF+1
         jsr     STROUT
 @tr:    lda     pu_flags        ; a sign after
         and     #$04

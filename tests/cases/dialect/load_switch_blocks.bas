@@ -23,7 +23,7 @@ REM Picocomputer 6502 BASIC dialect 5
 #! endfile
 REM LOAD's first block holds lines after the one that names the dialect:
 REM the switch moves them to INBUF's start, and the new dialect's LOAD
-REM goes on from them (dialect.s, inline.s), here and when RUN loads.
+REM goes on from them (dialect.asm, inline.asm), here and when RUN loads.
 LOAD "P.BAS"
 #! dialect 5
 LIST

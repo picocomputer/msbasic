@@ -1,21 +1,21 @@
 .segment CODE
 
 ; ----------------------------------------------------------------------------
-; THE REGIONS OF THE 64 KB (the paged working memory, paging.s).
+; THE REGIONS OF THE 64 KB (the paged working memory, paging.asm).
 ;
 ; From the bottom up:
-;   TXTTAB .. TXTEND    the program's text (text.s), the end marker's
+;   TXTTAB .. TXTEND    the program's text (text.asm), the end marker's
 ;                       link last; TXTEND is the byte after it
 ;   RBTAB ..            the record buffers, a page each for every open
-;                       random file (file.s); its first page is the one
+;                       random file (file.asm); its first page is the one
 ;                       after TXTEND's, rounded up (a CHAIN, or LOAD ,R,
 ;                       may leave a gap while its file is read)
-;   VARPG .. VAREND     the simple variables and FN entries (var.s)
-;   ARYPG .. ARYEND     the arrays (array.s): ARYTAB the first, STREND
+;   VARPG .. VAREND     the simple variables and FN entries (var.asm)
+;   ARYPG .. ARYEND     the arrays (array.asm): ARYTAB the first, STREND
 ;                       the end of the last, ARYLAST the last
 ;   ... free pages ...
 ;   sp_lo .. MEMSIZ     the strings, growing down a page at a time
-;                       (gc.s)
+;                       (gc.asm)
 ; RBTAB, VARPG, ARYPG and ARYEND are page starts. Only the text and
 ; the strings cross pages: a simple variable or an array's header is
 ; placed so that it does not, and an array's elements are on multiples
@@ -24,7 +24,7 @@
 ; A region grows by whole pages, and everything above it moves up to
 ; make room (rg_mv): a simple variable that does not fit moves the
 ; arrays (rg_grow); a random file opened moves the simple variables and
-; the arrays (file.s rb_take), and one closed moves them back down; a
+; the arrays (file.asm rb_take), and one closed moves them back down; a
 ; program line that needs a page moves all three (rg_step). The pages are
 ; moved whole (pg_shift), so nothing in them changes place in its page.
 ; What points at them is put right: the region pointers, the chains
@@ -32,7 +32,7 @@
 ; buffers' pages (f_bufhi) and the strings FIELD put in them (rb_walk).
 ; Nothing else that points into them is kept across a move: a simple
 ; variable is made only at a statement's level (in an expression a
-; name not there reads as 0, var.s NAMENOTFOUND), with no array's
+; name not there reads as 0, var.asm NAMENOTFOUND), with no array's
 ; address held but SWAP's first, which it puts right, and OPEN and CLOSE are statements.
 ;
 ; A RAM address from a lookup (MAPR, MAPW) is good only until the next
@@ -40,12 +40,12 @@
 ; result, FORPNT and the like) is kept as a 64 KB address and looked up
 ; where it is read or written. A value's or a string descriptor's
 ; address may be in zero page or the stack (a temporary, an FN
-; parameter): pg_vr and pg_vw (paging.s) leave those as they are.
+; parameter): pg_vr and pg_vw (paging.asm) leave those as they are.
 ; ----------------------------------------------------------------------------
 
 ; ----------------------------------------------------------------------------
 ; rg_room — room for A pages more above the arrays (ARYEND), below the
-; strings (sp_lo); too few, the string pages are merged (gc.s sp_merge),
+; strings (sp_lo); too few, the string pages are merged (gc.asm sp_merge),
 ; which gives up the pages it empties, then too few is Out of memory.
 ; Not while CHAIN reads its file (lsav_chain), as GW-BASIC's REASON:
 ; CHAIN has just merged. A, X and Y changed.
@@ -70,7 +70,7 @@ rg_test:
 rg_rts: rts
 
 ; ----------------------------------------------------------------------------
-; rg_grow — the simple variables need a page more (var.s vs_place): the
+; rg_grow — the simple variables need a page more (var.asm vs_place): the
 ; arrays move up one page into a free one. Out of memory when there is
 ; none. A, X and Y changed.
 ; ----------------------------------------------------------------------------
@@ -93,7 +93,7 @@ rg_grow:
 ; variables' (VARPG, VAREND) too, and with bit 6 RBTAB; the chains,
 ; linked again (var_relink); with bit 5, the FOR frames'
 ; variables (rg_for: only at a statement's level, where SAVSTK is the
-; statement's). The record buffers are the caller's (rg_step, file.s).
+; statement's). The record buffers are the caller's (rg_step, file.asm).
 ; A, X, Y, INDEX, DEST and the entry walk's (ent_first) changed.
 ; ----------------------------------------------------------------------------
 rg_mv:
@@ -109,7 +109,7 @@ rg_mv:
         jsr     pg_rel
 @ptr:   ldx     #5              ; ARYTAB's and ARYLAST's (and RBTAB's,
         bit     rg_what         ; bit 6) page bytes: ARYTAB+5 down to +1
-        bvs     @ary            ; (ram.s)
+        bvs     @ary            ; (ram.asm)
         ldx     #3
 @ary:   lda     ARYTAB,x
         clc
@@ -120,7 +120,7 @@ rg_mv:
         bpl     @ary
         ldx     #VARPG-STREND   ; with bit 7 VARPG and VAREND's; ARYEND,
         bit     rg_what         ; ARYPG and STREND's: STREND+9 down to
-        bmi     @var            ; +1 (ram.s)
+        bmi     @var            ; +1 (ram.asm)
         ldx     #ARYEND-STREND
 @var:   lda     STREND,x
         clc
@@ -140,14 +140,14 @@ rg_mv:
 ; address in the simple variables) gains rg_k pages. The frames are
 ; from SAVSTK up (the running statement's): FOR, WHILE, GOSUB and an
 ; event's GOSUB frames; anything else ends them. A GOSUB frame (5
-; bytes) has the return to NEWSTT under it (2 bytes: flow2.s RETURN,
-; events.s), and the frames of the code that called it are under that.
+; bytes) has the return to NEWSTT under it (2 bytes: flow2.asm RETURN,
+; events.asm), and the frames of the code that called it are under that.
 ; A and X changed.
 ; ----------------------------------------------------------------------------
 rg_for:
         ldx     SAVSTK
 @f:     cpx     #STACK_TOP      ; the stack's top: $0200's byte is no
-        beq     @rts            ; frame (defines.s)
+        beq     @rts            ; frame (defines.asm)
         lda     STACK+1,x
         cmp     #TOKEN_FOR
         bne     @w
@@ -168,7 +168,7 @@ rg_for:
 @g:     cmp     #TOKEN_GOSUB
         beq     @sub
         dec     a               ; an event's: EV_FRAME (1) to EV_N
-        cmp     #EV_N           ; (events.s)
+        cmp     #EV_N           ; (events.asm)
         bcs     @rts
 @sub:   txa                     ; the frame and the return under it
         clc
@@ -182,7 +182,7 @@ rg_for:
 ; variables and the arrays move there, by whole pages, with their
 ; fix-ups (rg_mv; the record buffers' pages in f_bufhi, and the strings
 ; FIELD put in them, rb_walk). A move up needs the room (rg_room: Out of
-; memory). rg_step is for a line entered (program.s). rg_fit: rg_dst is
+; memory). rg_step is for a line entered (program.asm). rg_fit: rg_dst is
 ; the page after the program's text, rounded up (var_clear; CHAIN's
 ; end). rg_k is signed, so a move of more than 128
 ; pages (a long program gone) is made in steps of 128. LOWTR and HIGHDS
@@ -235,7 +235,7 @@ rg_stp:
         beq     @move
         scr_take SC_RL, rl_lo, 5
         sta     rl_hi           ; the strings FIELD put in them: by the
-        lda     RBTAB           ; same pages (file.s rb_desc)
+        lda     RBTAB           ; same pages (file.asm rb_desc)
         sta     rl_lo
         lda     rg_k
         sta     rl_d
@@ -277,7 +277,7 @@ rb_each:
 ; STREND).
 ; DEST is a RAM pointer to the entry, its page in ds_pg; bit 7 of
 ; ent_ary is set among the arrays. The simple entries leave a gap at a
-; page's end when the next does not fit there (var.s vs_place): its
+; page's end when the next does not fit there (var.asm vs_place): its
 ; key, at +2, is 0, or the gap is under 3 bytes; the walk goes on at the
 ; next page. A caller may look other pages up
 ; between steps: ent_next and ent_map look DEST up again (to be
@@ -379,7 +379,7 @@ ent_size:
         rts
 
 ; ----------------------------------------------------------------------------
-; THE ARRAYS' PLACES (array.s MAKE_NEW_ARRAY, ary_pack below).
+; THE ARRAYS' PLACES (array.asm MAKE_NEW_ARRAY, ary_pack below).
 ;
 ; An array's header (its name or entry, size, dimensions) must not
 ; cross a page, and ends where its elements start, on a multiple of
@@ -446,9 +446,9 @@ ary_tail:
 
 ; ary_gap — the gap from STREND up to ap_s, where the next array goes
 ; (ary_place), zeroed: the walks over a string array's elements go on
-; to the next array (string.s dsc_walk, chain.s chn_liftent), and read
+; to the next array (string.asm dsc_walk, chain.asm chn_liftent), and read
 ; the gap as empty strings. ary_zero — the new array's elements zeroed,
-; from HIGHDS up to ap_e (MAKE_NEW_ARRAY). Both by text.s mv_fill. A,
+; from HIGHDS up to ap_e (MAKE_NEW_ARRAY). Both by text.asm mv_fill. A,
 ; X, Y, DEST, mv_cnt and mv_k changed.
 ary_gap:
         lda     ap_s
@@ -474,16 +474,16 @@ ary_zr: sec                     ; the bytes: A,Y less the start at 0,X
 
 ; ----------------------------------------------------------------------------
 ; ary_pack — the arrays laid out again: each one kept goes, copied down
-; (text.s mv_down), to the lowest place after the one before
+; (text.asm mv_down), to the lowest place after the one before
 ; (ary_place), from ARYPG's start; those dropped go. ERASE: pk_mode 0,
 ; the one at pk_drop is dropped. CHAIN's COMMON: pk_mode bit 7, the
-; ones marked are kept (bit 7 of their number of dimensions, chain.s),
+; ones marked are kept (bit 7 of their number of dimensions, chain.asm),
 ; and the mark comes off. Every array was placed so, so one that need
 ; not move stays. ARYTAB, STREND, ARYLAST and ARYEND are set again, and
 ; the pages past the arrays given up. The chains must then be
 ; linked again (var_relink): links to the arrays that moved, or went,
 ; are wrong. A, X, Y, INDEX, DEST, LOWTR, STRNG2, EOLPNTR and the pk_
-; bytes (ram.s: the scratch run) changed.
+; bytes (ram.asm: the scratch run) changed.
 ; ----------------------------------------------------------------------------
 ary_pack:
         lda     ARYTAB          ; from the first array to the end, as
@@ -610,7 +610,7 @@ pk_read:
         jsr     key_ve
         sta     pk_ve
         pla
-        jsr     el_size         ; var.s
+        jsr     el_size         ; var.asm
         dec     a
         sta     ap_m
         lda     pk_ve           ; LOWTR + var_end - 2 (ary_at)
@@ -667,7 +667,7 @@ pk_own_len:
         lda     (LOWTR),y
         sta     EOLPNTR
         ldy     #6              ; the first dimension's low byte
-:       jsr     MULTIPLY_SUBSCRIPT ; array.s: STRNG2 times it, X,A
+:       jsr     MULTIPLY_SUBSCRIPT ; array.asm: STRNG2 times it, X,A
         stx     STRNG2
         sta     STRNG2+1
         iny
@@ -684,14 +684,14 @@ pk_own_len:
         rts
 
 ; ----------------------------------------------------------------------------
-; var_pack — CHAIN's COMMON: the simple variables marked kept (chain.s
+; var_pack — CHAIN's COMMON: the simple variables marked kept (chain.asm
 ; chn_one: bit 6 of the first letter clear) copied down in order, each
-; where a new one would go (vs_place, var.s); the rest go. VAREND is set
+; where a new one would go (vs_place, var.asm); the rest go. VAREND is set
 ; again, and ARYPG to the page after it, rounded up (ary_pack then lays
 ; the arrays out again). The chains must be linked again after
 ; (var_relink). Each kept entry goes at or below where it was, so
 ; vs_place never moves the arrays here. A, X, Y, DEST, LOWTR and INDEX
-; changed. OVA's (CHAIN: chain.s).
+; changed. OVA's (CHAIN: chain.asm).
 ; ----------------------------------------------------------------------------
 .segment OVA
 var_pack:
@@ -705,7 +705,7 @@ var_pack:
         jsr     ent_size
         sta     var_new
         ldy     #3              ; marked: bit 6 of its first letter
-        lda     (DEST),y        ; clear (chain.s chn_one)
+        lda     (DEST),y        ; clear (chain.asm chn_one)
         asl     a
         bmi     @skip
         jsr     vs_place        ; LOWTR: where it goes (DEST and ds_pg
@@ -739,13 +739,13 @@ var_pack:
 ; var_relink — the 32 chains made again from the entries,
 ; each put first in its bucket's chain: the bucket is the sum of its
 ; name's characters (its first letter less var_kind's bits, which a
-; letter never has) AND $1F, as name_scan has it (var.s; dialect 5's
-; cruncher keeps it in the text, program.s).
+; letter never has) AND $1F, as name_scan has it (var.asm; dialect 5's
+; cruncher keeps it in the text, program.asm).
 ; After ERASE and CHAIN have moved entries (ary_pack, var_pack). A, X,
 ; Y and DEST changed.
 ; ----------------------------------------------------------------------------
 var_relink:
-        jsr     var_heads       ; the heads empty (var.s)
+        jsr     var_heads       ; the heads empty (var.asm)
         jsr     ent_first
 @e:     bcs     @rts
         jsr     ent_ve          ; var_end: 3 + its length (Y = 2)
@@ -760,7 +760,7 @@ var_relink:
         adc     (DEST),y
         bra     @sum
 @head:  ldy     ds_pg
-        jsr     ent_link        ; var.s
+        jsr     ent_link        ; var.asm
         jsr     ent_next
         bra     @e
 @rts:   rts

@@ -1,13 +1,12 @@
 ; ============================================================
 ; fsdir.inc — the directory statements' shared helpers: FILES's group
 ; (OVE) and the other directory statements' (OVD) each assemble their
-; own copy of this file, inside their own .scope (file.s), so each
+; own copy of this file, inside their own .namespace (file.asm), so each
 ; overlay holds what it needs and no group calls another
 ; (OVERLAY-PLAN). A fix here reaches both copies; resident code can't
-; name these labels (they are scoped), and tools/link_dialect.py checks
-; that nothing outside a group refers to its labels. Branches stay
-; inside the copy: a target outside (resident code) is reached with a
-; JMP or JSR.
+; name these labels: they are in a namespace, and private to their
+; group (msbasic.asm). Branches stay inside the copy: a target outside
+; (resident code) is reached with a JMP or JSR.
 ; ============================================================
 
 o5_fs_end:                              ; FILES and KILL: none is "File
@@ -61,14 +60,14 @@ fs_page:
         rts
 
 ; ria_push_ram — push A bytes at INDEX in plain RAM (a borrowed frame)
-; onto RIA_XSTACK in reverse order, as extra.s's ria_push_name does for
+; onto RIA_XSTACK in reverse order, as extra.asm's ria_push_name does for
 ; a string: no lookup, no pin. A, X and Y changed. None pushes nothing
 ; (o5_fs_rts, above: in reach in each copy).
 ria_push_ram:
         tay
         beq     o5_fs_rts
-        jsr     str_ram                 ; (string.s)
-        jmp     rp_loop                 ; (extra.s)
+        jsr     str_ram                 ; (string.asm)
+        jmp     rp_loop                 ; (extra.asm)
 
 ; ------------------------------------------------------------
 ; fs_setup — for FILES and a KILL with a pattern: frame A borrowed, the
@@ -94,12 +93,12 @@ fs_copy:
         sty     fs_dlen
 @copy:  cpy     fs_len
         beq     @end
-        jsr     idx_rd                  ; (string.s: the spec may cross a
+        jsr     idx_rd                  ; (string.asm: the spec may cross a
         sta     (STRNG1),y              ; page)
         iny
         cmp     #'/'
         beq     @dir
-        cmp     #'\'
+        cmp     #'\\'
         beq     @dir
         cmp     #':'
         bne     @copy
@@ -154,7 +153,7 @@ fs_readdir:
         jsr     ISCNTC
         lda     dir_fd
         ldx     #RIA_OP_READDIR
-        jsr     o6_callx                ; (extra.s)
+        jsr     o6_callx                ; (extra.asm)
         bpl     fs_rd_got
         lda     RIA_ERRNO
         cmp     #1                      ; ENOENT

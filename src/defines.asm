@@ -1,21 +1,24 @@
-; --- dialect build switches (tools/build_basic.py passes them) ---
+; --- the build switches, which CMakeLists.txt sets ---
+import time
 .weak
+; What the banner says: a release has its number here, any other build its time.
+BASIC_VERSION = time.strftime("%b %d %Y %H:%M:%S %Z")
 ; DIALECT 4: Altair Disk BASIC 4.x behaviour. DIALECT 5: BASIC-80 5.0
 ; behaviour with GW-BASIC features. Both have singles and doubles.
 DIALECT = 4
-; CACHE_FRAMES: the most RAM frames the pager may use (paging.s); 0 is
+; CACHE_FRAMES: the most RAM frames the pager may use (paging.asm); 0 is
 ; all the free RAM. A small number is for testing the paging under
-; pressure (preset cc65/TestLowCache). At least 4: three may be pinned,
+; pressure (preset rp6asm/TestLowCache). At least 4: three may be pinned,
 ; and one must be free.
 CACHE_FRAMES = 0
 ; PAGER_TEST 1 adds the statement PGT, which drives the pager for the
-; cases in tests/pager (src/pgtest.s). A test build only (preset
-; cc65/TestPager).
+; cases in tests/pager (src/pgtest.asm). A test build only (preset
+; rp6asm/TestPager).
 PAGER_TEST = 0
-; SCRATCH_CHECK 1 adds the scratch run's check (ram.s; src/scheck.s):
+; SCRATCH_CHECK 1 adds the scratch run's check (ram.asm; src/scheck.asm):
 ; who holds each of its bytes, a stop when two meet, and junk wherever
 ; the bytes are dead. SCRATCH_JUNK seeds the junk. A test build only
-; (preset cc65/TestZeroPage).
+; (preset rp6asm/TestZeroPage).
 SCRATCH_CHECK = 0
 SCRATCH_JUNK = $A5
 .end
@@ -29,12 +32,12 @@ STACK                = $0100
 STACK_TOP            = $FF
 ; Headroom CHKMEM keeps above each operation's 2*N reservation so
 ; the deepest non-re-gated sub-tree fits before the next gate fires.
-; The maths goes 12 bytes deep at most, in X^Y (measured over fp.s's
+; The maths goes 12 bytes deep at most, in X^Y (measured over fp.asm's
 ; routines); this leaves room for FRMEVL's own above it, and a handful for
 ; when we forget to check this with a future change.
 SPACE_FOR_GOSUB      = $20
 
-; A FOR frame on the stack (flow1.s), as STACK+FR_x,X with X the stack
+; A FOR frame on the stack (flow1.asm), as STACK+FR_x,X with X the stack
 ; pointer below it; the FOR token is at STACK+1,X. Dialect 5 keeps where
 ; the NEXT that matches the FOR is (GW-BASIC's FOR entry: the text
 ; pointer of the NEXT, NEXT86.ASM 16-30), so only that NEXT runs it.
@@ -51,30 +54,30 @@ BYTES_PER_FRAME      = 10 + 2*BYTES_FP
 .else
 BYTES_PER_FRAME      = 8 + 2*BYTES_FP
 .end
-; A WHILE frame (flow1.s), both dialects: GW-BASIC's (FIVEO.ASM 47-55), the
+; A WHILE frame (flow1.asm), both dialects: GW-BASIC's (FIVEO.ASM 47-55), the
 ; condition's place on top (WHILE pushes it as it puts TXTPTR back), as
 ; STACK+WH_x,X with the WHILE token at STACK+1,X. A place is TXTPTR as
 ; the CHRGET after the token leaves it. Every stack walker passes WHILE
 ; frames and stops at a GOSUB one, as GW-BASIC's FNDFOR (GTFORPNT,
-; memory.s; FOR's own-frame search and wh_find, flow1.s).
+; memory.asm; FOR's own-frame search and wh_find, flow1.asm).
 WH_COND              = 2                ; the condition's place, low first
 WH_WEND              = 4                ; the WEND's place, low first
 WH_LINE              = 6                ; the WHILE's line, low first
 WH_FRAME             = 7
 
-; Event trapping (events.s): an event's state bits, GW-BASIC's (T_ON,
+; Event trapping (events.asm): an event's state bits, GW-BASIC's (T_ON,
 ; T_STOP, T_REQ, BIMISC.ASM 344-350); the events, each an index into
 ; the table (EV_N of them); and the token of a GOSUB frame an event's
 ; trap made, EV_FRAME plus the index. It is no FOR, WHILE or GOSUB token
 ; (each $80 up), so every stack walker stops at it as at a GOSUB frame.
-; A walk past the stack's top reads the byte at $0200 (INBUF1, ram.s),
+; A walk past the stack's top reads the byte at $0200 (INBUF1, ram.asm),
 ; which may be anything: INPUT's ",", or argv's first offset. So no
 ; walker reads
 ; a frame there, whatever it holds: each knows the top by its place
-; (memory.s GTFORPNT, region.s rg_for). The events are PLAY (the sound), TIMER,
-; VSYNC, KEYBOARD, GAMEPAD and TABLET (tick.s): ev_hook makes the highest
+; (memory.asm GTFORPNT, region.asm rg_for). The events are PLAY (the sound), TIMER,
+; VSYNC, KEYBOARD, GAMEPAD and TABLET (tick.asm): ev_hook makes the highest
 ; index's GOSUB first, so PLAY's is made last and its subroutine runs
-; first. VSYNC to TABLET are in their tokens' order (token.s), so the
+; first. VSYNC to TABLET are in their tokens' order (token.asm), so the
 ; event is the token less TOKEN_VSYNC, plus EV_VSYNC.
 EV_ON                = $01
 EV_STOP              = $02
@@ -89,7 +92,7 @@ EV_N                 = 6
 EV_FRAME             = $01
 .assert EV_FRAME + EV_N - 1 < $80, "an event's frame token is under the statements' tokens"
 
-; The tick's latches (irq_flags, tick.s): bit 6 SIGINT, as RIA_IRQ has
+; The tick's latches (irq_flags, tick.asm): bit 6 SIGINT, as RIA_IRQ has
 ; it; an event's bit, 1 shifted left by its index, says the tick saw it
 ; happen (VSYNC's count ran out, a key, a button or a contact went down,
 ; the wheel moved; the sound's ON PLAY came due). TIMER's bit is never
@@ -101,37 +104,37 @@ IRQ_KEYBOARD         = 1 << EV_KEYBOARD
 IRQ_GAMEPAD          = 1 << EV_GAMEPAD
 IRQ_TABLET           = 1 << EV_TABLET
 .assert IRQ_TABLET < IRQ_SIGINT, "irq_flags: the events' bits under SIGINT's"
-; The tick's copy of each device (ram.s dv_copy): the key map's 32
+; The tick's copy of each device (ram.asm dv_copy): the key map's 32
 ; bytes, the gamepads' 4 button bytes each (dpad, sticks, BTN0, BTN1,
-; masked: tick.s gp_mask), the tablet's wheel and pan, then its 8
+; masked: tick.asm gp_mask), the tablet's wheel and pan, then its 8
 ; contacts' buttons.
 DV_GP                = 32
 DV_TB                = DV_GP + 16
 DV_END               = DV_TB + 10
 
-; The prompt's history (tabcomp.s): HIST_N lines, a page each, the first
+; The prompt's history (tabcomp.asm): HIST_N lines, a page each, the first
 ; character at the page's end and the rest down from it, to a 0.
 HIST_N              = 32
-; The instruments (gm.s, snd.s): 128 of GM_INS bytes, the modulator's 20,
+; The instruments (gm.asm, snd.asm): 128 of GM_INS bytes, the modulator's 20,
 ; 40, 60, 80 and E0 registers, the carrier's, then C0; then the drums, B as
 ; an instrument and S, M, C and H of GM_OP bytes, one operator's five.
 GM_INS               = 11
 GM_OP                = 5
 GM_SIZE              = 128 * GM_INS + GM_INS + 4 * GM_OP
 
-; A mode's drawing code (gset.s) runs at GS_BASE, the first of the page
-; cache's frames (ram.s FRAMES): its variables first (GV, then the mode's
-; own, GS_OWN bytes: gset.s), at the same place in every mode, then its
+; A mode's drawing code (gset.asm) runs at GS_BASE, the first of the page
+; cache's frames (ram.asm FRAMES): its variables first (GV, then the mode's
+; own, GS_OWN bytes: gset.asm), at the same place in every mode, then its
 ; code, from GS_JT, with a jump table first: the same entry points for
-; every mode. The variables are not in the code's file (msbasic.s GVARS):
+; every mode. The variables are not in the code's file (msbasic.asm GVARS):
 ; only good while a mode is on (g_mode not 0), and SCREEN with a mode
-; starts them again (gset.s gs_init).
+; starts them again (gset.asm gs_init).
 ; The variables. Coordinates are 16 bits, signed, low byte first;
 ; floats are packed singles. A point "relative" is in the view's own
 ; coordinates (VIEW without SCREEN starts them at its corner); absolute
 ; is the screen's.
 .struct GV
-mode:   .res 1          ; IN THIS ORDER, as SCREEN's arguments (ram.s
+mode:   .res 1          ; IN THIS ORDER, as SCREEN's arguments (ram.asm
 con:    .res 1          ; sc_v): the mode, 1 to 12; the console, 0 to
 apage:  .res 1          ; 2; the page drawn on, and the page shown
 vpage:  .res 1
@@ -150,7 +153,7 @@ mw:     .res 2          ; the view's width and height less 1 (the full
 mh:     .res 2          ; screen's for VIEW SCREEN): WINDOW maps onto it
 gx:     .res 2          ; the last point, relative
 gy:     .res 2
-tx:     .res 2          ; the point read, relative (gset.s gs_map)
+tx:     .res 2          ; the point read, relative (gset.asm gs_map)
 ty:     .res 2
 ax:     .res 2          ; a point, absolute, to plot or read
 ay:     .res 2
@@ -180,9 +183,9 @@ GS_JT                = GS_BASE + GS_VARS
 ; The jump table: four JMPs for the resident code's calls, the number of
 ; slots in the palette, a byte, then the statements' entries, a word each,
 ; which the resident stubs jump through with X their offset from GS_WT
-; (gfx.s g_go: JMP (GS_WT,X)). Each statement reads its own arguments,
+; (gfx.asm g_go: JMP (GS_WT,X)). Each statement reads its own arguments,
 ; from the dispatch's TXTPTR.
-GS_INIT              = GS_JT+0        ; a new mode, sc_v's (ram.s), shown
+GS_INIT              = GS_JT+0        ; a new mode, sc_v's (ram.asm), shown
 GS_SHOW              = GS_JT+3        ; sc_v's mode, console and pages
                                         ; shown (C=1: a new mode)
 GS_REDO              = GS_JT+6        ; the mode shown again (CONT)
@@ -253,10 +256,10 @@ gv_nw                = GV_BASE.nw
 .assert GV_BASE + GV.size <= GS_BASE + $100, "the mode's variables leave its first page"
 
 ; out_fd while PRINT # or WRITE # writes into a random file's record
-; buffer (file.s), not an OS file descriptor.
+; buffer (file.asm), not an OS file descriptor.
 RB_FD                = $FF
 
-; FIN's modes (X on entry, kept in fin_mode, float.s): where the number
+; FIN's modes (X on entry, kept in fin_mode, float.asm): where the number
 ; is read decides the few things that differ.
 FM_VAL               = $80  ; VAL: a tab or line feed before the number
                             ; is a blank too, and a number ended by byte
@@ -281,14 +284,14 @@ LF                   = 10
 ; and its 4 bytes, packed as a variable holds it), or &H or &O (HEXCON
 ; or OCTCON and 2 bytes). The bytes after a code can be anything, 0, ":"
 ; and '"' too, so whatever walks the text steps over them (cn_skip,
-; program.s). The cruncher turns every other byte below 32 into a space,
+; program.asm). The cruncher turns every other byte below 32 into a space,
 ; as GW-BASIC's does (NOTRS5), so a code byte
 ; is found nowhere else in a program, outside strings and remarks.
 ; A LINCON that a jump has used becomes PTRCON and 2 bytes in place
-; (GW-BASIC's PTRCON, GWMAIN.ASM 1732; misc1.s lc_put): the 64 KB
+; (GW-BASIC's PTRCON, GWMAIN.ASM 1732; misc1.asm lc_put): the 64 KB
 ; address of the byte before its line, so the next jump needs no search.
 ; Before the text moves or its numbers change, every PTRCON goes back to
-; LINCON (program.s ptr_off). LIST shows the line's number.
+; LINCON (program.asm ptr_off). LIST shows the line's number.
 OCTCON               = $0B
 HEXCON               = $0C
 PTRCON               = $0D
@@ -303,12 +306,12 @@ DBLCON               = $1F      ; a double, its 8 bytes
 ; NAMPFX, then its bucket byte, then its characters as typed, upper case:
 ; `10 A=1` holds $10, 1, "A", the = token, $12.
 ; The bucket byte's bits 0-4 are the name's bucket in the variable table
-; (var.s): the sum of its characters, suffix left out, AND $1F; bits 5-7
+; (var.asm): the sum of its characters, suffix left out, AND $1F; bits 5-7
 ; are spare, written 0, and every reader masks them off. Only the
-; cruncher (program.s) works a bucket out; nothing does while a program
+; cruncher (program.asm) works a bucket out; nothing does while a program
 ; runs. The byte may be anything from 0 to $1F, so whatever walks the
 ; text steps over it: NAMPFX lies between OCTCON and CON_LAST, and its
-; cn_size is 1 (program.s cn_skip). NAMPFX is above LINCON (flow2.s's
+; cn_size is 1 (program.asm cn_skip). NAMPFX is above LINCON (flow2.asm's
 ; IF clause counts on it) and is no line end, colon or quote.
 NAMPFX               = $10
 NAMLEN               = 40       ; a name's most characters (GW-BASIC's)
@@ -322,36 +325,36 @@ CON_LAST             = DBLCON   ; the last code
 ; mantissa (GW-BASIC's double, 16 digits), laid out the same way, so a
 ; double's first 4 bytes are the single it starts with. Unpacked in FAC
 ; and ARG they are a sign, the exponent, the mantissa and a guard byte
-; (ram.s, fp.s).
+; (ram.asm, fp.asm).
 BYTES_FP             = 4
 BYTES_DBL            = 8
 BYTES_VAL            = BYTES_DBL    ; the most a value takes
-FN_ENTRY             = BYTES_VAL + 4 ; an FN parameter on the stack (misc2.s):
+FN_ENTRY             = BYTES_VAL + 4 ; an FN parameter on the stack (misc2.asm):
                                     ; a link, the name's token, its key
-VAR_HEADS            = 32           ; the variables' buckets (var.s)
+VAR_HEADS            = 32           ; the variables' buckets (var.asm)
 
 ; The types. VALTYP holds an expression's: $FF a string, 0 a single,
 ; VT_DBL a double, VT_INT an integer:
 ; its 16 bits in FAC_LAST-1 (high) and
 ; FAC_LAST, as AYINT leaves them. Only the formula evaluator's inside,
 ; FRMTYP and the places that take an integer see VT_INT: FRMEVL makes it
-; a single (FRCFLT) before it returns (eval.s). PTRGET leaves a
+; a single (FRCFLT) before it returns (eval.asm). PTRGET leaves a
 ; variable's type in VALTYP ($FF a string) and VALTYP+1: $80 an integer,
-; VN_DBL a double, 0 a single. An entry's key holds it (var.s).
+; VN_DBL a double, 0 a single. An entry's key holds it (var.asm).
 VT_DBL               = $40
 VT_INT               = $20
 VN_DBL               = $20
 
 ; String temporaries: the descriptors a formula holds while it runs.
 ; A function that ignores its string argument, such as POS("A"), never
-; frees its temporary, in the 6502 source (POS, misc2.s) and in GW-BASIC
+; frees its temporary, in the 6502 source (POS, misc2.asm) and in GW-BASIC
 ; (POS, GIOSCN.ASM 276-280; only STKINI and END reset TEMPPT, BIMISC.ASM
 ; 292 and 585), so a loop of them ends in String formula too complex
 ; once they are all used. 10, as GW-BASIC (NUMTMP=10, OEM.H 307); the
 ; Microsoft 6502 source has 3 (TEMPST .res 9).
 NUMTMP               = 10
 
-; SP_LOCKS: how many string pages temporaries may lock at once (gc.s). A
+; SP_LOCKS: how many string pages temporaries may lock at once (gc.asm). A
 ; locked page takes no new string after its temporary, so the temporary
 ; dies with no slide; one made when every lock is taken is not locked,
 ; and its death may slide. Any number from 1 will do.

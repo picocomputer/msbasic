@@ -32,7 +32,7 @@ CRDONZ:
 ; ----------------------------------------------------------
 PRINT:
         beq CRDO                  ; bare PRINT → newline
-        cmp #'#'                  ; PRINT # n, ... (file.s)
+        cmp #'#'                  ; PRINT # n, ... (file.asm)
         bne print_dispatch        ; (Z=0: not the end)
         jsr file_out_open
         jsr print_go
@@ -50,10 +50,10 @@ print_dispatch:
         beq print_comma
         cmp #';'
         beq print_advance
-        cmp #TOKEN_USING          ; PRINT USING (using.s) ends the PRINT
+        cmp #TOKEN_USING          ; PRINT USING (using.asm) ends the PRINT
         jeq prinus
         cmp #TOKEN_COLOR          ; COLOR( and PALETTE(: the text's colors
-        jeq pr_color              ; (screen.s), items that print nothing
+        jeq pr_color              ; (screen.asm), items that print nothing
         cmp #TOKEN_PALETTE
         jeq pr_pal
         jsr FRMEVL                ; evaluate expression
@@ -61,7 +61,7 @@ print_dispatch:
         bpl @num                  ; type bit 7 set → string
         jsr FREFAK                ; A = length, INDEX = the bytes (the
         jsr str_map               ; temporary freed once printed:
-        jsr print_fit             ; fr_late; string.s: in the 64 KB,
+        jsr print_fit             ; fr_late; string.asm: in the 64 KB,
                                   ; pinned)
         jsr strprt_u
         bra @next
@@ -72,7 +72,7 @@ print_dispatch:
         ; follows (GW-BASIC 3.23: "ABCDEFGHI";123,"X" puts X at column
         ; 29, not 15), and the space counts in the fit check.
         lda #' '
-        jsr dfo_put               ; (numout.s: over the text's 0)
+        jsr dfo_put               ; (numout.asm: over the text's 0)
         tya                       ; its length
         jsr str_ram               ; (not strprt_u: its fr_late would
         jsr print_fit             ; free a temporary a function left,
@@ -207,11 +207,11 @@ out_width:
 :       sta pr_width
         rts
 
-; tty_width and pr_width are in ram.s.
+; tty_width and pr_width are in ram.asm.
 
 ; ----------------------------------------------------------
 ; print_fit — before PRINT outputs an item, the A bytes at INDEX (read
-; with str_byte: string.s str_map or str_ram has set them up), start a
+; with str_byte: string.asm str_map or str_ram has set them up), start a
 ; new line if the item will not fit on
 ; the rest of this one (GW-BASIC's check in PRINT, GIO86.ASM). Only
 ; whole items move: nothing is split, and an item longer than the line
@@ -284,14 +284,14 @@ str_len:
 
 ; ----------------------------------------------------------
 ; STRPRT — print BASIC string (descriptor in FAC). Its text is in the
-; 64 KB, its pages pinned while it prints (string.s str_map): OUTDO may
+; 64 KB, its pages pinned while it prints (string.asm str_map): OUTDO may
 ; look a page up (a random file's record buffer). An error on the way
 ; (Break, a file's) unpins them in ERROR.
 ; ----------------------------------------------------------
 STRPRT:
         jsr FREFAK                ; A = length, INDEX = pointer (freed
 ; strprt_x — STRPRT for the A bytes at INDEX (FRESTK's temporary).
-strprt_x:                         ; once printed: string.s fr_late)
+strprt_x:                         ; once printed: string.asm fr_late)
         jsr str_map
 ; strprt_u — strprt_m, then the pins go and the temporary is freed.
 strprt_u:
@@ -301,7 +301,7 @@ strprt_u:
 ; strprt_m — print the A bytes str_map or str_ram set up (str_byte):
 ; one write (wr_to), once POSX has gone past them. A byte that needs the
 ; LIST pager's key first splits it. Into a random file's record, or
-; while CHROUT is a buffer or a count (list_to, program.s), a byte at a
+; while CHROUT is a buffer or a count (list_to, program.asm), a byte at a
 ; time. Returns Y = A.
 strprt_m:
         tay
@@ -369,7 +369,7 @@ OUTQUES:
 ; ----------------------------------------------------------
 ; OUTDO — write A through CHROUT. A, X and Y kept.
 ; chrout_vec — CHROUT's target, the jump's operand: chrout_fd; while a
-; line is listed (program.s list_to) chrout_buf or list_count; and
+; line is listed (program.asm list_to) chrout_buf or list_count; and
 ; chrout_buf for PRINT USING's number.
 ; ----------------------------------------------------------
 OUTDO:
@@ -377,7 +377,7 @@ OUTDO:
 
 ; out_col — A is about to go to out_fd: POSX moves past it, for PRINT's
 ; commas, TAB and SPC, and on the terminal tty_row with it, for CSRLIN.
-; C=1 when the LIST pager wants a key first (pager.s). A and Y kept, X
+; C=1 when the LIST pager wants a key first (pager.asm). A and Y kept, X
 ; changed.
 out_col:
         ldx POSX
@@ -418,7 +418,7 @@ out_col:
 
 ; row_dn — tty_row a row down, but not past the last row (tty_height):
 ; the screen scrolls there. No wrap is pending then, and the LIST pager
-; has a row fewer left on its page (pager.s pager_chk). A changed.
+; has a row fewer left on its page (pager.asm pager_chk). A changed.
 row_dn: dec more_rows_left
         lda tty_row
         inc a

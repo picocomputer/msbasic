@@ -4,10 +4,10 @@
 ; THE PAGER: BASIC's paged 64 KB working memory.
 ;
 ; The working memory is 64 KB, kept in SAVE:basic.tmp (swap_fd, opened by
-; init.s COLD_START). It is in 256-byte pages; a page is brought into a
+; init.asm COLD_START). It is in 256-byte pages; a page is brought into a
 ; RAM frame when it is used, and goes back to the file when the frame is
 ; wanted for another. Five tables say where each page is, four at
-; $0400-$07FF (ram.s) and PGSLOT in XRAM (defines.s XR_SLOT, read by
+; $0400-$07FF (ram.asm) and PGSLOT in XRAM (defines.asm XR_SLOT, read by
 ; pg_sl only on a miss, beside an OS call):
 ;   PG2FR    page -> its frame (a RAM page's high byte); 0: not in RAM.
 ;   FR2PG    frame -> its page. For a frame of the clock's, 0 is empty
@@ -19,10 +19,10 @@
 ;            or the page was never written at all and reads as zeros (a
 ;            fresh page, PG_FRESH). A stale page in RAM is written out
 ;            when it leaves; a fresh one not in RAM is read as zeros.
-;            PG_JUNK: an empty string page (gc.s), neither written nor
+;            PG_JUNK: an empty string page (gc.asm), neither written nor
 ;            read nor zeroed, till MAPW makes it stale.
 ; Used and stale are kept by page, not by frame, so the lookups (MAPR and
-; MAPW, macros.s) mark them with plain stores and keep X and Y.
+; MAPW, macros.asm) mark them with plain stores and keep X and Y.
 ;
 ; Pages 0 and 1 are INBUF and KBUF, in frames $02 and $03 for good: the
 ; clock never takes those frames, so they are never written out or read.
@@ -32,7 +32,7 @@
 ;
 ; The clock (pg_victim) takes frames pg_lo up to pg_hi: from FRAMES to
 ; the image while INIT runs, then up to HEADER (init_done), or
-; CACHE_FRAMES of them (defines.s). It passes by the pinned frames (PIN0
+; CACHE_FRAMES of them (defines.asm). It passes by the pinned frames (PIN0
 ; to PIN2) and the lent ones and gives a used page a second chance. A
 ; miss that finds no frame at all stops BASIC (pg_stuck), which is a
 ; bug: with at least 4 frames and 3 pins, one is always there unless
@@ -62,7 +62,7 @@ pg_w:   MAPW
 pg_miss:
 .if PAGER_TEST
         lda     SCN                     ; (the test build: SCN's low byte
-        beq     :+                      ; must be 0, ram.s)
+        beq     :+                      ; must be 0, ram.asm)
         jmp     pg_scn_bad
 :
 .end
@@ -76,9 +76,9 @@ pg_miss:
         rts
 
 ; pg_stuck — the clock found no frame: every one is pinned or lent. A
-; bug, so BASIC says so and ends, as fatal_os does (header.s).
+; bug, so BASIC says so and ends, as fatal_os does (header.asm).
 pg_stuck:
-        lda     #pg_stuck_msg-msgs      ; (message.s)
+        lda     #pg_stuck_msg-msgs      ; (message.asm)
         jsr     msg_nl
         jmp     fatal_end
 .if PAGER_TEST
@@ -91,8 +91,8 @@ pg_scn_bad:                             ; (the test build: pg_miss)
 @msg:   .byte   "Internal error: SCN", 0
 .end
 
-; pg_borrow — lend a frame out of the cache (file.s FILES, KILL and
-; NAME; text.s ln_ram): the clock empties one, as for a page, and then
+; pg_borrow — lend a frame out of the cache (file.asm FILES, KILL and
+; NAME; text.asm ln_ram): the clock empties one, as for a page, and then
 ; passes it by till pg_give. Out: A = the frame. X and Y changed.
 pg_borrow:
         jsr     pg_victim
@@ -121,7 +121,7 @@ pg_load:
         lda     PGSTATE,x
         beq     pg_in
         cmp     #PG_JUNK          ; a string page's: its old bytes are
-        beq     @junk             ; not read (gc.s)
+        beq     @junk             ; not read (gc.asm)
         sty     @zero+2
         lda     #0
         tay
@@ -295,7 +295,7 @@ pg_fail:
 pg_call:
         pha
         lda     swap_fd: #$FF     ; self-modified: swap_fd, basic.tmp's
-                                  ; OS fd (init.s COLD_START opens it)
+                                  ; OS fd (init.asm COLD_START opens it)
         sta     RIA_A
         pla
         jmp     o6_call
@@ -347,10 +347,10 @@ pg_victim:
 @rts:   rts
 
 ; fr_empty — the frames X up to A (not A itself; none when X = A) are
-; emptied for code to be read into them (gfx.s SCREEN, sound.s snd_need):
+; emptied for code to be read into them (gfx.asm SCREEN, sound.asm snd_need):
 ; each page in one leaves it (pg_drop). An empty or lent frame (FR2PG 0
 ; or 1) is left as it is. The caller takes them from the clock (pg_lo,
-; pg_hi), then brings CHRGET's page back (text.s txt_pg), which may have
+; pg_hi), then brings CHRGET's page back (text.asm txt_pg), which may have
 ; been in one. Out: X = A. A and Y changed.
 fr_empty:
         sta     @lim+1
@@ -370,7 +370,7 @@ fr_empty:
         rts
 
 ; pg_drop — page X leaves frame A: written to its slot first when the
-; slot is stale, but not an empty string page's junk (PG_JUNK, gc.s
+; slot is stale, but not an empty string page's junk (PG_JUNK, gc.asm
 ; sp_junk). The frame is then empty. A and Y changed; X kept.
 pg_drop:
         ldy     PGSTATE,x
@@ -398,7 +398,7 @@ pg_free:
         rts
 
 ; pg_shift — the pages A up to X (not included) move rg_k pages (signed,
-; not 0): up into free pages, or down over pages given up (region.s
+; not 0): up into free pages, or down over pages given up (region.asm
 ; rg_mv). Nothing is copied: the run they move in turns (pm_rot), and a
 ; pinned frame keeps its page. A, X and Y changed.
 pg_shift:
@@ -421,7 +421,7 @@ pg_shift:
         sta     pm_p
 ; pm_rot — the pages pm_p up to pm_q and pm_q up to pm_r (neither
 ; included) change places, by three reversals. Nothing is copied: the
-; page tables' rows swap (gc.s gc_swap), and FR2PG follows. A frame
+; page tables' rows swap (gc.asm gc_swap), and FR2PG follows. A frame
 ; keeps its RAM, so a pinned pointer stays good. Pages 2 and up (pages
 ; 0 and 1 never move). A, X and Y changed.
 pm_rot: lda     pm_p

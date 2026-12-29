@@ -1,4 +1,4 @@
-# Cases the zero page test's build (cmake --preset cc65/TestZeroPage) does
+# Cases the zero page test's build (cmake --preset rp6asm/TestZeroPage) does
 # not run: what they print depends on how fast BASIC runs, and that build
 # is slower. Each fails the same way with the junk off
 # (-DBASIC_SCRATCH_JUNK=0), so not by the scratch run; but misc/on_timer,

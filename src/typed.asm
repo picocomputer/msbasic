@@ -12,7 +12,7 @@
 ; be designated by a period"): the last line typed, listed, or where an
 ; error stopped a program (GW-BASIC's DOT: GWMAIN.ASM 476-480 and 683,
 ; GWLIST.ASM 331).
-; dot is in ram.s.
+; dot is in ram.asm.
 
 ; o4_words: o4_linx's and o4_incarg's words, from here: RENUM's ren_nn,
 ; ren_mm and ren_inc, and AUTO's auto_line and auto_inc, which last from
@@ -32,7 +32,7 @@ ren_inc:        .word   0       ; RENUM's increment (set by each RENUM)
 ; prompt (offer_poke): a typed line refused with Line buffer overflow,
 ; or AUTO's number or line. Not 0 while the offer waits for
 ; con_read.
-; offer_len is in console.s.
+; offer_len is in console.asm.
 
 ; ------------------------------------------------------------
 ; CONT — go on where STOP, END, Ctrl-C or the program's end left off.
@@ -53,7 +53,7 @@ CONT:
         ldy     OLDLINH: #$00
         sta     CURLIN
         sty     CURLIN+1
-        jmp     g_cont                  ; the graphics the prompt hid (gfx.s)
+        jmp     g_cont                  ; the graphics the prompt hid (gfx.asm)
 
 ; o4_fndx — FNDLIN for the line number in the word at o4_words+X.
 o4_fndx:
@@ -65,7 +65,7 @@ o4_fndx:
 
 ; ------------------------------------------------------------
 ; num_txt — the decimal digits of A (low) and X (high), no leading zeros
-; (0 is "0"), at FOUTBUF+1 on (numout.s no_dec16); A = their count
+; (0 is "0"), at FOUTBUF+1 on (numout.asm no_dec16); A = their count
 ; (1-5). X and Y changed.
 ; ------------------------------------------------------------
 num_txt:
@@ -84,7 +84,7 @@ num_txt:
 ; A missing line before the comma is 10 too (GW-BASIC's
 ; LINSPC gives 0). An increment of 0 is an Illegal function call. The
 ; main loop does the rest (auto_prompt, auto_typed, auto_next).
-; AUTO is an overlay (overlay.s, group OVB), with OVB's copies of
+; AUTO is an overlay (overlay.asm, group OVB), with OVB's copies of
 ; LINSPC and o4_linx to o4_put (linspc.inc, o4arg.inc).
 ; ------------------------------------------------------------
 .segment OVB
@@ -111,12 +111,12 @@ ov_auto:
 @on:    lda     #1
         sta     auto_on
         jsr     prog_stop               ; from a program it ends
-        jsr     g_prompt                ; a line of 254 (gfx.s)
-        jsr     ov_give                 ; the window back (overlay.s):
+        jsr     g_prompt                ; a line of 254 (gfx.asm)
+        jsr     ov_give                 ; the window back (overlay.asm):
         jmp     L2351                   ; as GW-BASIC: no Ok
 
-        .include "inc/linspc.inc"
-        .include "inc/o4arg.inc"
+        .include "linspc.inc"
+        .include "o4arg.inc"
 .segment CODE
 
 ; ------------------------------------------------------------
@@ -139,7 +139,7 @@ auto_prompt:
         bcc     @new
         lda     LOWTR
         ldx     LOWTR+1
-        jsr     list_buf                ; (program.s)
+        jsr     list_buf                ; (program.asm)
         bra     @set
 @new:   lda     #<(cn_nul-4) ; list_line with text that
         sta     LOWTRX                  ; is a 0 alone: the number and
@@ -147,7 +147,7 @@ auto_prompt:
         sta     LOWTRX+1
         ldx     LINNUM
         lda     LINNUM+1
-        jsr     list_bufn               ; (program.s)
+        jsr     list_bufn               ; (program.asm)
 @set:   jsr     ln_free
         ldx     inbuf_off               ; its length: on into offer_set
 
@@ -187,8 +187,8 @@ line_lbo:
 offer_poke:
         ldy     offer_len
         stz     offer_len
-        jsr     push_inbuf              ; (tabcomp.s)
-        jmp     o4_rlnpoke              ; (tabcomp.s)
+        jsr     push_inbuf              ; (tabcomp.asm)
+        jmp     o4_rlnpoke              ; (tabcomp.asm)
 
 ; ------------------------------------------------------------
 ; auto_typed — the main loop calls this after INLIN, A = its signal (3
@@ -279,11 +279,11 @@ auto_next:
 ; Illegal function call, and so is a range given backwards. DELETE alone is
 ; Illegal function call, as the GW-BASIC manual says;
 ; DELETE - deletes every line. The range is read as LIST
-; reads it (program.s list_scan). What follows must be the end, else
+; reads it (program.asm list_scan). What follows must be the end, else
 ; Syntax error (a "," checked after the lines, as GW-BASIC's EOSCHK is).
 ; Variables are cleared, as any change to the program does, and BASIC
 ; goes back to OK, from a program too (GW-BASIC 3.23).
-; DELETE is an overlay (overlay.s, group OVA, CHAIN's), with dl_range,
+; DELETE is an overlay (overlay.asm, group OVA, CHAIN's), with dl_range,
 ; dl_do and OVA's copies of list_scan and LINSPC (lscan.inc,
 ; linspc.inc, in .namespace ova).
 ; ------------------------------------------------------------
@@ -291,15 +291,15 @@ auto_next:
 ov_delete:
         jsr     dl_range                ; (A and Z: the dispatch's CHRGET)
         jsr     dl_do                   ; variables cleared, as an edit
-        jsr     close_raise             ; does (program.s)
+        jsr     close_raise             ; does (program.asm)
         jsr     prog_flush              ; from a program it ends: its
         jsr     ov_give                 ; keys go; the window back
-        jmp     RESTART                 ; (overlay.s)
+        jmp     RESTART                 ; (overlay.asm)
 
 ; dl_range — DELETE's range, entered as DELETE is (A and Z from CHRGET):
 ; LOWTR the first line in it, HIGHTR the line after its last; then the
 ; statement must end. Illegal function call for a wrong range (above).
-; CHAIN's DELETE too (chain.s).
+; CHAIN's DELETE too (chain.asm).
 dl_range:
         beq     @fc                     ; DELETE alone: an error (manual)
         cmp     #','
@@ -338,7 +338,7 @@ dl_range:
 ; cleared, as an edit clears them (ln_tail, a tail call: its STKINI
 ; resets the stack below the return to dl_do's caller).
 dl_do:
-        jsr     ptr_off                 ; the lines move (program.s)
+        jsr     ptr_off                 ; the lines move (program.asm)
         lda     LOWTR                   ; the links after them change by
         sec                             ; LOWTR - HIGHTR (ln_shift)
         sbc     HIGHTR
@@ -356,8 +356,8 @@ dl_do:
         jmp     ln_tail                 ; and the variables cleared
 
 .namespace ova
-        .include "inc/lscan.inc"
-        .include "inc/linspc.inc"
+        .include "lscan.inc"
+        .include "linspc.inc"
 .end
 .segment CODE
 
@@ -365,9 +365,9 @@ dl_do:
 ; (LOWTR); TXTEND = the end of the copy. LOWTR is kept (DEST and INDEX
 ; move). A and Y changed. The copy goes up through memory, so it may
 ; overlap as long as DEST <= INDEX. All are 64 KB addresses: the copy is
-; text.s's mv_down, a page's part at a time (line replace, DELETE, and
+; text.asm's mv_down, a page's part at a time (line replace, DELETE, and
 ; so MERGE and LOAD). The end must not be below INDEX. Returns X = 0 and
-; Z = 1 (FLAG: program.s's ln_size passes that Z on to NUMBERED_LINE).
+; Z = 1 (FLAG: program.asm's ln_size passes that Z on to NUMBERED_LINE).
 mem_down:
         lda     LOWTR
         sta     DEST
@@ -400,11 +400,11 @@ mem_down:
 ; dialect is Bad file mode (a mismatch during MERGE is an
 ; error); any other line with no number is Direct statement in file.
 ; From a program, the program ends (prog_stop) and the file is read.
-; MERGE is an overlay (overlay.s, group OVB).
+; MERGE is an overlay (overlay.asm, group OVB).
 ; ------------------------------------------------------------
 .segment OVB
 ov_merge:
-        jsr     lsav_ropen              ; loadsave.s: lsav_fd
+        jsr     lsav_ropen              ; loadsave.asm: lsav_fd
         jsr     CHRGOT
         jne     SYNERR                  ; (the error closes the file)
         lda     #$01
@@ -437,14 +437,14 @@ ov_merge:
 ; the break", Altair 4.0 manual, CONT). From a program the program
 ; ends, and CONT can't continue, as GW-BASIC 3.23.
 ; ------------------------------------------------------------
-; ren_cur, ren_val and ren_new are in ram.s (st_u, a union with
+; ren_cur, ren_val and ren_new are in ram.asm (st_u, a union with
 ; other statements' scratch); ren_lnum and ren_p1 to ren_p3 in INBUF
-; (in_u, ram.s); ren_nn, ren_mm and ren_inc at o4_words, which stay
+; (in_u, ram.asm); ren_nn, ren_mm and ren_inc at o4_words, which stay
 ; resident.
-; RENUM is an overlay (overlay.s): from here to ren_undef, but for
+; RENUM is an overlay (overlay.asm): from here to ren_undef, but for
 ; lowtr_hdr, its code is the group OVC, in XRAM, which RENUM's stub
 ; copies to the window and calls (ov_run). Nothing resident may jump,
-; branch or fall into it: its labels are private (msbasic.s).
+; branch or fall into it: its labels are private (msbasic.asm).
 
 .segment OVC
 ; The group's entry, at the window's start: A, Z and C as CHRGET left
@@ -473,7 +473,7 @@ ov_merge:
         ldx     #ren_inc-o4_words
         jsr     ovc.o4_incarg           ; (C from CHKCOM's CHRGET)
 
-@check: jsr     ptr_off                 ; the numbers change (program.s)
+@check: jsr     ptr_off                 ; the numbers change (program.asm)
         ldx     #ren_nn-o4_words        ; no line below old may be at or
         jsr     o4_fndx                 ; above new
         lda     LOWTR
@@ -501,7 +501,7 @@ ov_merge:
         bne     @count
 @fc:    jmp     IQERR
 
-; Each line is read whole through a RAM pointer, HIGHTR (text.s ln_ram:
+; Each line is read whole through a RAM pointer, HIGHTR (text.asm ln_ram:
 ; its frames pinned, or a copy), while ren_find walks the headers; ren_at
 ; is the line's 64 KB address.
 @chk:   jsr     ren_first               ; no line may list past 254
@@ -571,10 +571,10 @@ ov_merge:
         jsr     ren_step
 @nexth: jsr     ren_next
         bra     @hdr
-@done:  jsr     ln_free                 ; (text.s)
+@done:  jsr     ln_free                 ; (text.asm)
         jsr     ev_typed                ; list_stop and prog_stop
-        beq     :+                      ; (program.s, OVB's), copied: from
-        stz     OLDTEXTH                ; a program it ends (events.s),
+        beq     :+                      ; (program.asm, OVB's), copied: from
+        stz     OLDTEXTH                ; a program it ends (events.asm),
         jsr     tty_flush               ; and its keys go
 :       ldx     SAVSTK                  ; the stack as the statement found
         txs                             ; it
@@ -589,10 +589,10 @@ ren_first:
         sta     ren_at+1
         rts
 
-; ren_line — the line at ren_at, whole, in RAM (text.s ln_ram): LOWTRX
+; ren_line — the line at ren_at, whole, in RAM (text.asm ln_ram): LOWTRX
 ; and HIGHTR point at it. Z=1 at the end of the program, where there is
 ; no line. ren_linew: the same, A = $80, for a line to be changed
-; (text.s ln_rams). A, X and Y changed.
+; (text.asm ln_rams). A, X and Y changed.
 ren_line:
         lda     #0
 ren_linew:
@@ -647,7 +647,7 @@ ren_next_lc:
         cmp     #TOKEN_PLAY             ; ON PLAY too
         beq     @on
         cmp     #TOKEN_VSYNC            ; and ON VSYNC, ON KEYBOARD, ON
-        bcc     @fn                     ; GAMEPAD and ON TABLET (tick.s)
+        bcc     @fn                     ; GAMEPAD and ON TABLET (tick.asm)
         cmp     #TOKEN_TABLET+1
         bcs     @fn
 @on:    ldx     ren_p1
@@ -720,7 +720,7 @@ ren_nextl:
         ldy     #1
         lda     (HIGHTR),y
         sta     ren_at+1
-; ln_done — the line from ln_ram (text.s) is done with: a copy to be
+; ln_done — the line from ln_ram (text.asm) is done with: a copy to be
 ; changed (ln_rams, Y = $80) is written back to the 64 KB, and the pins
 ; go. A, X and Y changed. RENUM's alone, so in its overlay.
 ln_done:
@@ -782,8 +782,8 @@ ren_ge_mm:
         sbc     ren_mm+1
         rts
 
-; lowtr_hdr — ln_h = the header of the line at LOWTR (text.s hdr_rd); Z=1
-; at the end of the program. A, X and Y changed. Resident: program.s
+; lowtr_hdr — ln_h = the header of the line at LOWTR (text.asm hdr_rd); Z=1
+; at the end of the program. A, X and Y changed. Resident: program.asm
 ; calls it too.
 .segment CODE
 lowtr_hdr:
@@ -875,9 +875,9 @@ ren_undef:
 
 ; OVC's copies of LINSPC and o4_linx to o4_put (RENUM's numbers).
 .namespace ovc
-        .include "inc/linspc.inc"
-        .include "inc/o4arg.inc"
+        .include "linspc.inc"
+        .include "o4arg.inc"
 .end
 
-; ren_msg is in message.s.
+; ren_msg is in message.asm.
 .segment CODE

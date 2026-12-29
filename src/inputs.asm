@@ -2,7 +2,7 @@
 
 ; ------------------------------------------------------------
 ; INPUT$(n[,[#]f]), both dialects, as GW-BASIC's FIXINP (DSKCOM.ASM
-; 768-865): n characters, 1 to 254 (the longest string, gc.s), from file f (its end is "Input past
+; 768-865): n characters, 1 to 254 (the longest string, gc.asm), from file f (its end is "Input past
 ; end"), or from the keyboard as typed: no echo, no line editing, each
 ; one waited for (A$=INPUT$(1) is the "press any key"). GW-BASIC reads
 ; INPUT$ as the INPUT token and a "$" (GWEVAL.ASM 741-744), and so do
@@ -42,7 +42,7 @@ INPUTS_FN:
 @past_IQERR:
         jsr     STRSPA          ; FAC: the new string, A long, made a
         jsr     PUTNEW          ; temporary at once: a Break or an error
-        ldy     #0              ; on the way frees it (gc.s tmp_drop)
+        ldy     #0              ; on the way frees it (gc.asm tmp_drop)
 @next:  phy
         lda     f_cur
         beq     @key
@@ -65,9 +65,9 @@ INPUTS_FN:
         eor     #$FF
         sec
         adc     FAC
-        jsr     rd_mem          ; (console.s)
+        jsr     rd_mem          ; (console.asm)
         bra     @more
-@key:   jsr     tm_wait         ; (events.s)
+@key:   jsr     tm_wait         ; (events.asm)
         jsr     wr_wait         ; Ctrl-C: a Break (A, X, Y kept if not)
         tty_fd  lda
         jsr     o6_read1        ; Z=1: a key
@@ -84,7 +84,7 @@ INPUTS_FN:
         sta     f_cur
         rts
 @byte:  ldx     LASTPT          ; A to its place: the slot's address
-        inx                     ; (string.s: a 64 KB address, after the
+        inx                     ; (string.asm: a 64 KB address, after the
         jsr     wr64            ; byte is off the XSTACK)
         iny
         rts

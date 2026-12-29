@@ -1,7 +1,7 @@
 # A line typed at the prompt can always be 254 characters long, so Tab
 # brings a line that lists to 254 back whole, and Enter keeps it whole: a
 # text window (VIEW PRINT) of 3 lines of 80 holds 240 from column 1, so
-# the prompt gives it up (gfx.s g_prompt) until CONT. So does AUTO, from
+# the prompt gives it up (gfx.asm g_prompt) until CONT. So does AUTO, from
 # a program too.
 # (Long lines are checked in halves: a script line has a length limit.)
 wait "Ok\r\n"

@@ -10,105 +10,76 @@
             "name": "base",
             "hidden": true,
             "cacheVariables": {
-                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+                "RP6ASM": "ON"
             }
         },
         {
-            "name": "cc65/Debug",
-            "displayName": "cc65/Debug",
-            "description": "cc65, with debug information",
+            "name": "rp6asm/Release",
+            "displayName": "rp6asm/Release",
+            "description": "The ROM of BASIC",
             "inherits": "base",
-            "binaryDir": "${sourceDir}/build/cc65/debug",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug",
-                "CC65_TARGET_SYSTEM": "rp6502"
-            }
+            "binaryDir": "${sourceDir}/build/rp6asm/release"
         },
         {
-            "name": "cc65/Release",
-            "displayName": "cc65/Release",
-            "description": "cc65, optimized",
+            "name": "rp6asm/TestPager",
+            "displayName": "rp6asm/TestPager",
+            "description": "A test, not a build to use: BASIC with the statement PGT (BASIC_PAGER_TEST), which drives the pager for its own cases, tests/pager; run them with ctest --test-dir build/rp6asm/testpager",
             "inherits": "base",
-            "binaryDir": "${sourceDir}/build/cc65/release",
+            "binaryDir": "${sourceDir}/build/rp6asm/testpager",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "CC65_TARGET_SYSTEM": "rp6502"
-            }
-        },
-        {
-            "name": "cc65/TestPager",
-            "displayName": "cc65/TestPager",
-            "description": "A test, not a build to use: BASIC with the statement PGT (BASIC_PAGER_TEST), which drives the pager for its own cases, tests/pager; run them with ctest --test-dir build/cc65/testpager",
-            "inherits": "base",
-            "binaryDir": "${sourceDir}/build/cc65/testpager",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "CC65_TARGET_SYSTEM": "rp6502",
                 "BASIC_PAGER_TEST": "ON"
             }
         },
         {
-            "name": "cc65/TestZeroPage",
-            "displayName": "cc65/TestZeroPage",
-            "description": "A test, not a build to use: BASIC with the check of zero page's shared scratch bytes (BASIC_SCRATCH_CHECK; src/scheck.s), where a case fails with ?Scratch when two users of a byte meet, or by a wrong answer when one reads a byte that was dead; run every case, slower, with ctest --test-dir build/cc65/testzeropage",
+            "name": "rp6asm/TestZeroPage",
+            "displayName": "rp6asm/TestZeroPage",
+            "description": "A test, not a build to use: BASIC with the check of zero page's shared scratch bytes (BASIC_SCRATCH_CHECK; src/scheck.asm), where a case fails with ?Scratch when two users of a byte meet, or by a wrong answer when one reads a byte that was dead; run every case, slower, with ctest --test-dir build/rp6asm/testzeropage",
             "inherits": "base",
-            "binaryDir": "${sourceDir}/build/cc65/testzeropage",
+            "binaryDir": "${sourceDir}/build/rp6asm/testzeropage",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "CC65_TARGET_SYSTEM": "rp6502",
                 "BASIC_SCRATCH_CHECK": "ON"
             }
         },
         {
-            "name": "cc65/TestLowCache",
-            "displayName": "cc65/TestLowCache",
-            "description": "A test, not a build to use: BASIC with the page cache held to 7 frames (BASIC_CACHE_FRAMES), the fewest the cases pass with, so every case pages hard and no graphics mode fits; run every case but those marked #! mode with ctest --test-dir build/cc65/testlowcache",
+            "name": "rp6asm/TestLowCache",
+            "displayName": "rp6asm/TestLowCache",
+            "description": "A test, not a build to use: BASIC with the page cache held to 7 frames (BASIC_CACHE_FRAMES), the fewest the cases pass with, so every case pages hard and no graphics mode fits; run every case but those marked #! mode with ctest --test-dir build/rp6asm/testlowcache",
             "inherits": "base",
-            "binaryDir": "${sourceDir}/build/cc65/testlowcache",
+            "binaryDir": "${sourceDir}/build/rp6asm/testlowcache",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "CC65_TARGET_SYSTEM": "rp6502",
                 "BASIC_CACHE_FRAMES": "7"
             }
         }
     ],
     "buildPresets": [
         {
-            "name": "cc65/Debug",
-            "displayName": "cc65/Debug",
-            "configurePreset": "cc65/Debug",
+            "name": "rp6asm/Release",
+            "displayName": "rp6asm/Release",
+            "configurePreset": "rp6asm/Release",
             "targets": [
                 "all"
             ]
         },
         {
-            "name": "cc65/Release",
-            "displayName": "cc65/Release",
-            "configurePreset": "cc65/Release",
+            "name": "rp6asm/TestPager",
+            "displayName": "rp6asm/TestPager",
+            "configurePreset": "rp6asm/TestPager",
             "targets": [
                 "all"
             ]
         },
         {
-            "name": "cc65/TestPager",
-            "displayName": "cc65/TestPager",
-            "configurePreset": "cc65/TestPager",
+            "name": "rp6asm/TestZeroPage",
+            "displayName": "rp6asm/TestZeroPage",
+            "configurePreset": "rp6asm/TestZeroPage",
             "targets": [
                 "all"
             ]
         },
         {
-            "name": "cc65/TestZeroPage",
-            "displayName": "cc65/TestZeroPage",
-            "configurePreset": "cc65/TestZeroPage",
-            "targets": [
-                "all"
-            ]
-        },
-        {
-            "name": "cc65/TestLowCache",
-            "displayName": "cc65/TestLowCache",
-            "configurePreset": "cc65/TestLowCache",
+            "name": "rp6asm/TestLowCache",
+            "displayName": "rp6asm/TestLowCache",
+            "configurePreset": "rp6asm/TestLowCache",
             "targets": [
                 "all"
             ]

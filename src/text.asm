@@ -1,7 +1,7 @@
 .segment CODE
 
 ; ----------------------------------------------------------------------------
-; PROGRAM TEXT IN THE 64 KB (the paged working memory, paging.s).
+; PROGRAM TEXT IN THE 64 KB (the paged working memory, paging.asm).
 ;
 ; The program's text lives in the 64 KB, which is in RAM only a page at a
 ; time, each page in some frame. A text address is a 64 KB address. The
@@ -15,7 +15,7 @@
 ;   (txt_pg, and the TXT_SET macro) and scn_go change TXTPTR+1 or
 ;   TXTPG.
 ; - That frame is pinned (PIN0), so no lookup takes it. The same four
-;   write PIN0, always with TXTPTR+1 (init.s COLD_START clears it at the
+;   write PIN0, always with TXTPTR+1 (init.asm COLD_START clears it at the
 ;   start; the test build's PGT 4 and 10 set it on purpose).
 ; Every text place that is kept (SAVTXT, a GOSUB's, a FOR's and the
 ; like) is a 64 KB address: TXTPTR's low byte and TXTPG. txt_set puts
@@ -60,7 +60,7 @@ txt_prev:
 ; txt_set — TXTPTR = the 64 KB text address A (low), Y (page). Quick when
 ; it is on TXTPG's page already. A changed; X and Y kept (the flags
 ; differ by the way taken: no caller reads them). The TXT_SET macro
-; (macros.s) is the same inline, for the busiest places.
+; (macros.asm) is the same inline, for the busiest places.
 ; txt_pg — the same when page Y is not TXTPG's (TXTPTR's low byte set):
 ; TXTPG = Y, TXTPTR+1 = its frame, pinned (MAPR's lookup, by Y).
 ; txt_inbuf — txt_from INBUF-1 (page 0 of the 64 KB: a reply read
@@ -140,7 +140,7 @@ txt_pk:
         rts
 
 ; fn_pk — A = the text byte at fn_p, an FN definition's 64 KB place
-; (misc2.s). N and Z from A; X and Y changed.
+; (misc2.asm). N and Z from A; X and Y changed.
 fn_pk:
         lda     fn_p+1
         jsr     scn_at
@@ -202,7 +202,7 @@ scn_pop:
 ; scn_go — the cursor to the scan's place Y (DATA, REM, IF's ELSE).
 ; SCN is SCNPG's frame (looked up by scn_next or taken from TXTPTR+1),
 ; so it needs no lookup: no caller looks a page up between the scan's
-; last SCN and here (the test build checks it: pgtest.s pgt_scnchk).
+; last SCN and here (the test build checks it: pgtest.asm pgt_scnchk).
 ; A changed; X and Y kept.
 scn_go:
         sty     TXTPTR
@@ -247,7 +247,7 @@ hdr_rts:
 
 ; hdr_wr — the 4 header bytes in ln_h to the line at A (low), X (page).
 ; A, X and Y changed. SCN is left at the last byte's page, Y at its
-; place. hdr_wb: ln_h from X on, to (SCN),Y on (misc1.s lc_wr).
+; place. hdr_wb: ln_h from X on, to (SCN),Y on (misc1.asm lc_wr).
 hdr_wr:
         pha
         txa
@@ -421,7 +421,7 @@ mv_us:  sta     $FFFF,y                 ; (patched: the destination)
 
 ; mv_down — the block of mv_cnt bytes at INDEX copied down to DEST, from
 ; its bottom up, a byte at a time; the two may overlap, DEST at or below
-; INDEX. (With DEST above INDEX the first bytes repeat: MID$=, string.s.)
+; INDEX. (With DEST above INDEX the first bytes repeat: MID$=, string.asm.)
 ; INDEX and DEST end past the block and the copy. A, X and Y changed.
 mv_down:
         scr_wrap SC_MV, mv_cnt, 3
@@ -449,7 +449,7 @@ mv_ds:  sta     $FFFF,y                 ; (patched: the destination)
         ldx     #DEST
         jsr     mv_adv
         bra     mv_dnpt
-; ln_done, which writes a changed copy back, is RENUM's (typed.s).
+; ln_done, which writes a changed copy back, is RENUM's (typed.asm).
 
 ; ln_free — ln_ram's pins go, and the bounce frame, if one is borrowed,
 ; goes back to the cache. At the end of LIST and RENUM, and on every way
@@ -468,7 +468,7 @@ ln_give:
 @rts:   rts
 
 ; ln_unpin — ln_ram's pins go, and bnc_w. mv_end: the pins only (the
-; block moves' end; string.s str_unpin). A, X and Y kept.
+; block moves' end; string.asm str_unpin). A, X and Y kept.
 ln_unpin:
         stz     bnc_w
 mv_end: jmp     str_unpin

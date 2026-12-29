@@ -18,12 +18,12 @@
 ;    .EQ. IF FOUND
 ;    (X) = STACK PNTR OF FRAME FOUND
 ; FLAG: found (Z=1) always comes with C=1, from the CMP that matched;
-; flow1.s's dialect 4 FOR adds that 1 in its ADC #(BYTES_PER_FRAME-3).
+; flow1.asm's dialect 4 FOR adds that 1 in its ADC #(BYTES_PER_FRAME-3).
 ; Not found: Z=0 and A = the token of the frame it stopped at (RETURN
-; tests it for GOSUB, flow2.s POP). It passes WHILE frames, as
+; tests it for GOSUB, flow2.asm POP). It passes WHILE frames, as
 ; GW-BASIC's FNDFOR (GWMAIN.ASM 306-321): NEXT and RETURN drop them.
 ; It also finds a WHILE frame whose WEND's place is TXTPTR, for WHILE
-; and WEND (wh_find, flow1.s; GW-BASIC's FNDWND), with Z=1, C=1 as
+; and WEND (wh_find, flow1.asm; GW-BASIC's FNDWND), with Z=1, C=1 as
 ; above. FLAG: NEXT, RETURN and FOR never find one so:
 ; their TXTPTR is past a NEXT, a name or a RETURN, or (FOR) at the end
 ; of the start value's expression, never where the CHRGET after a WEND
@@ -35,7 +35,7 @@
 ; there.
 ; At the stack's top (X = STACK_TOP) the walk ends, not found, with A =
 ; $FF, no frame's token: the byte there, $0200, may be anything
-; (defines.s).
+; (defines.asm).
 ; ----------------------------------------------------------------------------
 GTFORPNT:
         tsx

@@ -3,14 +3,14 @@
 ; ------------------------------------------------------------
 ; chrout_fd — default CHROUT target, one character: A to out_fd, the
 ;   terminal, a file or device (PRINT #, WRITE #) or SAVE's file; RB_FD
-;   is a random file's record buffer (rb_put, file.s). POSX follows it,
+;   is a random file's record buffer (rb_put, file.asm). POSX follows it,
 ;   and the LIST pager may wait for a key before it. Text goes out a
-;   block at a time instead (strprt_m, print.s). chrout_raw: no POSX
+;   block at a time instead (strprt_m, print.asm). chrout_raw: no POSX
 ;   and no pager (the pager's own prompt). A, X and Y kept.
 ; ------------------------------------------------------------
 chrout_fd:
         phx
-        jsr out_col               ; (print.s)
+        jsr out_col               ; (print.asm)
         bcc :+
         jsr more_prompt
 :       plx
@@ -44,7 +44,7 @@ chrout_raw:
 wr_call:
         lda out_fd
         ldx #RIA_OP_WRITE_XSTACK
-        jsr os_do                 ; (file.s) -1: its OS error
+        jsr os_do                 ; (file.asm) -1: its OS error
         tax
         bne :+
         jsr wr_wait
@@ -65,7 +65,7 @@ o6_isterm:
 ;   reads up to X bytes (X one count byte: the high byte short-stacks
 ;   to 0). Out: A = the bytes read (RIA_SPIN's A, low byte), Z=1 and
 ;   C=1 when exactly one (CMP #1). X changed, Y kept. Flags: tty_flush
-;   (header.s) reads this CMP's C (one or more) and N (-1, $FF:
+;   (header.asm) reads this CMP's C (one or more) and N (-1, $FF:
 ;   failed).
 ; ------------------------------------------------------------
 o6_read1:
@@ -81,25 +81,25 @@ o6_readx:
 ; INKEY_FN — INKEY$ (UNARY: no argument): the key waiting on tty:, or
 ;   "" when none; it never waits. A key that sends an escape sequence
 ;   (the arrow keys, F1, ...) comes whole: after ESC, the bytes waiting
-;   are read to the sequence's end, as col_adv follows one (print.s),
+;   are read to the sequence's end, as col_adv follows one (print.asm),
 ;   and ESC O takes one byte more (SS3: F1-F4); an ESC with nothing
 ;   waiting after it is the Escape key. So is an ESC with another ESC
 ;   right after it, as when Escape is pressed twice, or held, while the
-;   program is busy: the second is kept in ink_esc (header.s), and the next INKEY$
+;   program is busy: the second is kept in ink_esc (header.asm), and the next INKEY$
 ;   starts with it. At most 24 bytes (FOUTBUF); the rest come next time.
 ;   Printing's place in a sequence is kept.
 ; ink_key — the key alone, in FOUTBUF with a 0 after it; Y = its length,
-;   0 for none. A and X changed. The LIST pager's too (pager.s).
+;   0 for none. A and X changed. The LIST pager's too (pager.asm).
 ; ------------------------------------------------------------
 INKEY_FN:
         jsr ink_key
-        jmp LD353                 ; a new string, as DATE$'s (clock.s)
+        jmp LD353                 ; a new string, as DATE$'s (clock.asm)
 ink_key:
         lda col_esc
         pha
         stz col_esc
         ldy #0
-        lda ink_esc: #0           ; self-modified: ink_esc (header.s)
+        lda ink_esc: #0           ; self-modified: ink_esc (header.asm)
         stz ink_esc               ; (flags kept)
         bne @got                  ; the ESC kept: col_esc is 0
 @next:  tty_fd lda
@@ -134,7 +134,7 @@ ink_key:
 
 ; ------------------------------------------------------------
 ; ISCNTC — break detection via OS sidechannel.
-;   sig_get (tick.s) loads the latched Ctrl-C flag into V and
+;   sig_get (tick.asm) loads the latched Ctrl-C flag into V and
 ;   clears the latch: the tick's copy, since the tick's read of
 ;   RIA_IRQ clears it there. So the SIGINT poll itself
 ;   doesn't compete with GET for tty: bytes.
@@ -143,21 +143,21 @@ ink_key:
 ;        iteration; otherwise the BREAK message would land in the
 ;        save file (out_fd) instead of the terminal.
 ;     2. Turn the LIST pager off.
-;     3. Go in at brk_end (flow1.s) with C=1 for "Break in n". END4
+;     3. Go in at brk_end (flow1.asm) with C=1 for "Break in n". END4
 ;        puts SP back to where the statement started, so any call of
 ;        ISCNTC will do. On the way, L2701's prog_flush drops the
 ;        keys typed while a program ran, the Ctrl-C's own $03 with
 ;        them (a CONT'd GET never sees it), as every way back to the
 ;        prompt from a program does.
-; nst_cc — NEWSTT's check while no event is on (ev_jsr, flow1.s): the
+; nst_cc — NEWSTT's check while no event is on (ev_jsr, flow1.asm): the
 ;   same, and NEWSTT calls it no more till the tick sees a Ctrl-C (or
-;   ev_patch, events.s, patches again). The opcode goes before the
+;   ev_patch, events.asm, patches again). The opcode goes before the
 ;   look, so a Ctrl-C between them is not lost. A changed.
 ; ------------------------------------------------------------
 nst_cc: lda     #$2C              ; BIT abs: no call
         sta     ev_jsr
 ISCNTC:
-        jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.s)
+        jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.asm)
         bvs break_to_stop
         rts
 
@@ -171,8 +171,8 @@ ISCNTC:
 ;   Keeps A, X, Y when there was no Ctrl-C.
 ; ------------------------------------------------------------
 wr_wait:
-        jsr tm_wait               ; ON TIMER keeps counting (events.s)
-        jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.s)
+        jsr tm_wait               ; ON TIMER keeps counting (events.asm)
+        jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.asm)
         bvs :+
 wr_rts: rts
 :       jsr break_io
@@ -193,7 +193,7 @@ break_io:
         rts
 
 ; ------------------------------------------------------------
-; The raising reads; o6_read1 above does not raise (tty_flush, header.s,
+; The raising reads; o6_read1 above does not raise (tty_flush, header.asm,
 ; runs on the Break and END path).
 ; rd_mem — rd_file, then the bytes read go to (DEST),y on: Y moves past
 ;   them. X = 0 after.
@@ -230,7 +230,7 @@ in_read:
 rd_fd:
         stx RIA_XSTACK
 rd_xs:  ldx #RIA_OP_READ_XSTACK
-        jsr os_do                 ; (file.s)
+        jsr os_do                 ; (file.asm)
         tax
         rts
 
@@ -240,13 +240,13 @@ rd_xs:  ldx #RIA_OP_READ_XSTACK
 ;   Out: C=0, X = its bytes, on the XSTACK; C=1 for Ctrl-C, with
 ;   nothing on it. POSX and tty_row follow the editor's echo (@line).
 ;
-;   An offer (typed.s) is poked before the first read: the poke starts
+;   An offer (typed.asm) is poked before the first read: the poke starts
 ;   the line with it, and what the user typed ahead goes after it
 ;   (term.rst, "poke the text before the first read()").
 ;
 ;   While the user types, it polls the Ctrl-C latch and
 ;   RIA_OP_RLN_LASTKEY, to catch a TAB, which brings back a program line,
-;   and Up and Down, which bring back a command (tabcomp.s).
+;   and Up and Down, which bring back a command (tabcomp.asm).
 ;   LASTKEY pushes a "consumed" flag on top of the key bytes — true when
 ;   the line editor already acted on the key (typing, arrows,
 ;   backspace, etc.); we drop those so only keys the editor passed
@@ -255,15 +255,15 @@ rd_xs:  ldx #RIA_OP_READ_XSTACK
 ;   TAB typed with its Enter is completed before the read ends the line.
 ; ------------------------------------------------------------
 con_read:
-        jsr tm_wait               ; (events.s) ON TIMER keeps counting
+        jsr tm_wait               ; (events.asm) ON TIMER keeps counting
         ; SIGINT before anything else — once Ctrl-C has latched, no line
         ; goes to the caller.
-        jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.s)
+        jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.asm)
         bvs @sigint
 
         lda offer_len: #$00       ; self-modified: offer_len, the text
         beq :+                    ; at INBUF to offer: it starts the line
-                                  ; (typed.s)
+                                  ; (typed.asm)
         jsr offer_poke
 :
         lda #RIA_OP_RLN_LASTKEY
@@ -279,13 +279,13 @@ con_read:
 @drain:
         ria_zxstack               ; idempotent: stz RIA_OP
 @read:  lda con_fd: #0            ; self-modified: con_fd, the fd of the
-                                  ; RP6502 con: device (init.s)
+                                  ; RP6502 con: device (init.asm)
         jsr in_read
         beq con_read
 
         ; The line's characters, less its LF, as the editor echoed them
         ; from the prompt's column: on the terminal POSX and tty_row go
-        ; past them (print.s out_col; the pager is off). A row they fill
+        ; past them (print.asm out_col; the pager is off). A row they fill
         ; the editor ends with CR LF itself; else Enter's newline comes
         ; after them, but not for INPUT; and LINE INPUT; (in_semi_nl).
 @line:  phx
@@ -321,7 +321,7 @@ con_read:
         iny
         lda #$03                  ; Ctrl-C ends the line editor's line
         sta RIA_XSTACK
-        jsr o4_rlnpoke            ; (tabcomp.s)
+        jsr o4_rlnpoke            ; (tabcomp.asm)
         bra @sdrain
 @sdone:                           ; the editor ended its line with CR LF,
         ria_zxstack               ; but not for INPUT; and LINE INPUT;

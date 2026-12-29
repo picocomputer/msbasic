@@ -5,7 +5,7 @@
 ; GW-BASIC's functions (GWSTS.ASM 1864-2195, the MS-DOS version):
 ; DATE$ is "mm-dd-yyyy" and TIME$ "hh:mm:ss" (DATEF, TIMEF), from
 ; TIME_GET and LOCALTIME. They are not statements: DATE$= and TIME$=
-; are Syntax errors, as any function token that starts one (events.s
+; are Syntax errors, as any function token that starts one (events.asm
 ; TIMER_STMT).
 ; ----------------------------------------------------------------------------
 ; TIME_FN, DATE_FN — UNARY jumps here (no argument, as TIMER alone).
@@ -36,7 +36,7 @@ DATE_FN:
         dex
         bne     :-
 :       txa                     ; its 0 after it; then a new string, as
-        sta     FOUTBUF,y       ; STR$'s (string.s)
+        sta     FOUTBUF,y       ; STR$'s (string.asm)
         jmp     LD353
 clk_fmts:       .byte   0, "%T"
 clk_ft:         .byte   0, "%m-%d-%Y"

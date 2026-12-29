@@ -1,17 +1,17 @@
 ; The standard instruments, the asset dialect-gm: read by the sound into
 ; XRAM at XR_GM with the loader's SYS_MODE_XRAM (system.inc). One asset
-; for both dialects, built by tools/build_basic.py.
+; for both dialects.
 ;
 ; The Fat Man's 2-operator bank, by way of playmidi's src/gm_bank.h
 ; (gm_melodic, gm_drums), with each carrier's TL set so the sounds are
 ; level with each other (measured: ISO 226 weighted RMS). Each
 ; instrument in the bank's order: the modulator's 20, 40, 60, 80 and E0
-; registers, the carrier's, then C0 (defines.s). The bank's note offsets
+; registers, the carrier's, then C0 (defines.asm). The bank's note offsets
 ; are all 0 and are left out. The drums follow the 128: B, the bank's
 ; melodic drum 35 whole; S, M, C and H, one operator each, picked by ear
 ; in rhythm mode (drumkit v2). M is drum 45's carrier at ML 1;
 ; C a ride-like ping on waveform 1; H an open hi-hat. Their pitches are the drum
-; part's @BD, @SH and @MC (snd.s SND_INIT).
+; part's @BD, @SH and @MC (snd.asm SND_INIT).
 ;
 ;   SPDX-License-Identifier: MIT
 ;
@@ -194,5 +194,5 @@ gm_drum:
         .byte   $03, $00, $F6, $35, $01 ; C: drumkit's C5
         .byte   $12, $00, $F8, $35, $02 ; H: drumkit's kit C open hat
 gm_end:
-.assert gm_drum - gm_ins == 128 * GM_INS, "gm.s: 128 instruments"
-.assert gm_end - gm_ins == GM_SIZE, "gm.s: GM_SIZE bytes"
+.assert gm_drum - gm_ins == 128 * GM_INS, "gm.asm: 128 instruments"
+.assert gm_end - gm_ins == GM_SIZE, "gm.asm: GM_SIZE bytes"

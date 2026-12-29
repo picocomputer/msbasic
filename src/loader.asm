@@ -15,7 +15,7 @@
 
 .segment LOADER
 
-; The ROM puts this segment at LOADER_FILE (boot.s), so it starts with
+; The ROM puts this segment at LOADER_FILE (boot.asm), so it starts with
 ; the room from there up to SYS_LOADER.
 LOADER_FILE = $FC80
         .res    SYS_LOADER - LOADER_FILE

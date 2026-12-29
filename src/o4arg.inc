@@ -1,9 +1,9 @@
 ; o4arg.inc — o4_linx, o4_incarg and o4_put: AUTO's and RENUM's line
-; numbers, put in the words at o4_words (resident data, typed.s; so is
+; numbers, put in the words at o4_words (resident data, typed.asm; so is
 ; o4_fndx, which auto_prompt uses). Assembled once in each overlay group
-; that uses it (overlay.s): OVB (AUTO: at global scope, typed.s) and OVC
-; (RENUM: .scope ovc, typed.s). Each copy needs LINSPC (linspc.inc) in
-; the same scope.
+; that uses it (overlay.asm): OVB (AUTO: at global scope, typed.asm) and OVC
+; (RENUM: .namespace ovc, typed.asm). Each copy needs LINSPC (linspc.inc)
+; in the same scope.
 
 ; o4_linx — LINSPC, with LINNUM also put in the word at o4_words+X
 ; (RENUM's line numbers, and AUTO's). Returns A and the flags from CHRGOT.

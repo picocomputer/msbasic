@@ -24,10 +24,10 @@ ERROR:
         jne     crunch_unwind           ; crunch_num, 0: not. The number
                                         ; stays as typed, no error
         stx     ERRNUM
-        stz     PIN1                    ; no primitive runs on (paging.s)
+        stz     PIN1                    ; no primitive runs on (paging.asm)
         stz     PIN2
         lda     FNSTK                   ; FN calls the error cut short:
-        beq     :+                      ; their strings die (misc2.s
+        beq     :+                      ; their strings die (misc2.asm
         ria_zxstack                     ; fn_err: the stack is whole, and
         jsr     fn_err                  ; the XSTACK emptied for the
 :       stz     FNSTK                   ; lookups); their entries go with
@@ -72,13 +72,13 @@ ERRESM:
         ldx     #STACK_TOP
 :       txs
         jsr     err_clean
-        jsr     val_back                ; (string.s) VAL's FIN failed: the
+        jsr     val_back                ; (string.asm) VAL's FIN failed: the
                                         ; byte after its string put back,
                                         ; once the stack is safe to use and
                                         ; the XSTACK empty (err_clean), as
                                         ; it may be looked up
         jsr     stk_clean               ; the string temporaries the failed
-                                        ; statement left go (gc.s), once
+                                        ; statement left go (gc.asm), once
                                         ; VAL's byte is back
         scr_all                         ; (and the scratch run's windows)
         lda     TRAPPTR+1
@@ -106,17 +106,17 @@ ERRESM:
 ; prog_empty — no program and no variables: the program's end at its
 ; start, and READ from the start. NEW's first step, and a LOAD that
 ; fails part-way (lsav_panic). While CHAIN reads its file (lsav_chain)
-; the variables stay (chain.s).
+; the variables stay (chain.asm).
 ; ----------------------------------------------------------------------------
 prog_empty:
         stz     ln_hinth                ; no line: no hint (ln_find)
 .if DIALECT == 5
-        stz     nk_pg                   ; nor a name kept (namecross.s)
+        stz     nk_pg                   ; nor a name kept (namecross.asm)
 .end
         stz     ptr_flg                 ; nor a line pointer (ptr_off)
         lda     #>TXTTAB                ; the 0 before line 1, and a zero
         jsr     scn_atw                 ; link: TXTTAB to TXTTAB+2, in
-        ldy     #<TXTTAB                ; one page (ram.s)
+        ldy     #<TXTTAB                ; one page (ram.asm)
         lda     #0
         sta     (SCN),y
         iny
@@ -145,7 +145,7 @@ ERRFATAL:
         ; 494-497). After an error in a program line, ERRESM has set
         ; CONT to run the failed statement again, in both dialects.
         jsr     erl_cur                 ; " in" the line ERL names
-        bra     PRINT_LINNUM            ; (flow2.s)
+        bra     PRINT_LINNUM            ; (flow2.asm)
 
 ; lsav_line — the last line that LOAD, MERGE or CHAIN put in; $FFFF: none.
 lsav_line:
@@ -166,7 +166,7 @@ PRINT_ERROR_LINNUM:                     ; A: a message (msg_nl)
         jsr     msg_nl
 PRINT_LINNUM:
         jsr     INPRT
-        jsr     ev_typed                ; (events.s)
+        jsr     ev_typed                ; (events.asm)
         bne     RESTART
         lda     lsav_line
         and     lsav_line+1
@@ -181,9 +181,9 @@ PRINT_LINNUM:
 ; WARM RESTART ENTRY
 ; ----------------------------------------------------------------------------
 RESTART:
-        jsr     tm_wait                 ; ON TIMER keeps counting (events.s)
-        jsr     g_prompt                ; the console, for console 2 (gfx.s)
-        jsr     scr_edit                ; the cursor shows (screen.s)
+        jsr     tm_wait                 ; ON TIMER keeps counting (events.asm)
+        jsr     g_prompt                ; the console, for console 2 (gfx.asm)
+        jsr     scr_edit                ; the cursor shows (screen.asm)
         jsr     lsav_none
         lda     auto_run                ; cold-boot auto-load suppresses
         bne     L2351                   ; the first "OK" so the program
@@ -197,15 +197,15 @@ L2351:
         tsx                             ; an error before a statement
         stx     SAVSTK                  ; runs (a line typed, a command)
                                         ; keeps the stack as it is here
-        scr_all                         ; (the scratch run is dead: ram.s)
+        scr_all                         ; (the scratch run is dead: ram.asm)
         jsr     close_raise             ; a close an edit's CLEARC kept
-        jsr     ln_free                 ; no line held (text.s: a Break
+        jsr     ln_free                 ; no line held (text.asm: a Break
                                         ; in LIST leaves its pins)
-        jsr     auto_prompt             ; AUTO's next number (typed.s)
+        jsr     auto_prompt             ; AUTO's next number (typed.asm)
         jsr     tb_edit                 ; the mouse edits: the arrow and
-                                        ; SHARED (tick.s)
+                                        ; SHARED (tick.asm)
         lda     hist_n                  ; the arrows start from the newest
-        sta     hist_at                 ; (tabcomp.s)
+        sta     hist_at                 ; (tabcomp.asm)
         scr_take SC_INAT, in_at, 1
         jsr     INLIN
         jsr     auto_typed              ; Ctrl-C ends AUTO
@@ -232,21 +232,21 @@ L2351:
         ; non-numbered line would execute mid-LOAD as if typed.
         lda     lsav_fd
         jne     dialect_load_line
-        jsr     hist_add                ; (tabcomp.s)
+        jsr     hist_add                ; (tabcomp.asm)
         jsr     dialect_new             ; NEW DIALECT is typed-only
         jsr     crunch_line             ; the line runs from KBUF, so an
                                         ; INPUT or LINE INPUT reply, read
                                         ; into INBUF, leaves it alone
                                         ; (GW-BASIC's KBUF and BUF)
         lda     #':'                    ; KBUF-1 is $0300, the page's
-        sta     KBUF-1                  ; first byte (ram.s): page 1 of
+        sta     KBUF-1                  ; first byte (ram.asm): page 1 of
         lda     #<(KBUF-1)              ; the 64 KB. The first statement
         sta     SAVTXT                  ; of a typed line skips NEWSTT,
         ldy     #PG_KBUF                ; so note its start here (see
         sty     SAVTXT+1                ; NEWSTT)
         jsr     txt_set
         jsr     tb_prog                 ; the program's cursor and status
-        jsr     scr_prog                ; and LOCATE's cursor (screen.s)
+        jsr     scr_prog                ; and LOCATE's cursor (screen.asm)
         jmp     NEWSTT2                 ; (SAVSTK: L2351's)
 
 ; crunch_line — PARSE_INPUT_LINE; then, when the line has a number too big,
@@ -285,7 +285,7 @@ crunch_line:
 @rts:   rts
 
 ; A fake end of program (GW-BASIC's ENDPRG) is at FAKE_END in the 64 KB
-; (ram.s, init.s COLD_START): ":", then a line end and a zero link. RESUME
+; (ram.asm, init.asm COLD_START): ":", then a line end and a zero link. RESUME
 ; and RESUME NEXT after a trapped error in a typed line that never ran
 ; come there, and the program ends.
 
@@ -299,7 +299,7 @@ crunch_line:
 NUMBERED_LINE:
         stz     lsav_first              ; a file's dialect line comes first
         jsr     linget_digits
-        jsr     num_space               ; (typed.s)
+        jsr     num_space               ; (typed.asm)
         jsr     crunch_line
         sty     EOLPNTR
         ldx     #$FF                    ; nothing but spaces: a bare
@@ -327,7 +327,7 @@ NUMBERED_LINE:
         bne     @edit                   ; does not exist: GW-BASIC's
         lda     auto_on                 ; USERR, except in AUTO (GWMAIN.ASM
         bne     @keep                   ; 700-712)
-        jmp     UNDERR                  ; flow2.s: Undefined line number
+        jmp     UNDERR                  ; flow2.asm: Undefined line number
 @keep:  jsr     setptrs_edit            ; AUTO's bare number: no line
         jmp     L2351                   ; changes; the variables go
 ; The edit: the old line (OLD bytes at LOWTR, none for a new line) gives
@@ -341,7 +341,7 @@ NUMBERED_LINE:
 @edit:  stx     ln_old                  ; (a patched operand: kept over
         jsr     chn_lowtr               ; setptrs_edit's stack reset);
                                         ; CHAIN MERGE's first change
-                                        ; (chain.s)
+                                        ; (chain.asm)
         stz     ln_hinth                ; no hint while lines move (an Out
                                         ; of memory leaves none)
         jsr     setptrs_edit            ; (keeps LOWTR, LINNUM, EOLPNTR)
@@ -357,7 +357,7 @@ NUMBERED_LINE:
         lda     HIGHDS                  ; its page, rounded up, past the
         cmp     #1                      ; record buffers' first: they and
         lda     HIGHDS+1                ; the regions above move up that
-        adc     #0                      ; many pages (region.s rg_step), if
+        adc     #0                      ; many pages (region.asm rg_step), if
         bcs     @full                   ; (page $100: past the end)
         sta     rg_dst                  ; (rg_step's)
         sec                             ; there is room (tested here, so
@@ -378,7 +378,7 @@ NUMBERED_LINE:
         sta     TXTEND
         lda     HIGHDS+1
         sta     TXTEND+1
-        jsr     mv_up                   ; text.s
+        jsr     mv_up                   ; text.asm
         bra     @copy
 @full:  ldx     ln_old                  ; no room: a new line changes
         beq     @oom                    ; nothing; a line replaced is
@@ -407,7 +407,7 @@ NUMBERED_LINE:
         sta     ln_h+2
         lda     LINNUM+1
         sta     ln_h+3
-        jsr     ln_put                  ; text.s
+        jsr     ln_put                  ; text.asm
 @tail:  jsr     ln_tail
         lda     LOWTR                   ; the next line entered searches
         sta     ln_hint                 ; from here (ln_find)
@@ -469,7 +469,7 @@ ln_tail:
 ; much, so each link, shifted, is where the next line now is. Nothing to
 ; do when the change is 0. The end is a link whose high byte is 0 (no
 ; line is in page 0 of the 64 KB). A header may cross a page: hdr_rd and
-; hdr_wr (text.s). A, X and Y changed.
+; hdr_wr (text.asm). A, X and Y changed.
 ln_shift:
         lda     ln_dlo
         ora     ln_dhi
@@ -498,21 +498,21 @@ ln_sh_line:
 ln_sh_rts:
         rts
 
-; ptr_off — every line pointer in the program (PTRCON, defines.s) back
+; ptr_off — every line pointer in the program (PTRCON, defines.asm) back
 ; to LINCON and its line's number, in place (GW-BASIC's DEPTR, GWMAIN.ASM
 ; 3315-3320), before lines move or their numbers change: a line entered
 ; (NUMBERED_LINE), DELETE (dl_do) and RENUM (LIST reads them:
 ; list_num). Nothing when ptr_flg says there is none (NEW and LOAD clear
 ; it: prog_empty). Each line is scanned as REMN scans (a number's bytes
 ; stepped over: cn_skip); the target's number is in its header, at the
-; pointer + 1 (ptr_num); the 3 bytes are written by lc_wr (misc1.s), and
+; pointer + 1 (ptr_num); the 3 bytes are written by lc_wr (misc1.asm), and
 ; may cross a page's end. Dialect 5's name kept across a page end goes
-; too (namecross.s): its place may hold another. A, X, Y, SCN, SCNPG,
+; too (namecross.asm): its place may hold another. A, X, Y, SCN, SCNPG,
 ; ln_h and lc_at changed.
 ptr_off:
 .if DIALECT == 5
         stz     nk_pg                   ; the text changes: no name kept
-.end                                    ; at its place (namecross.s)
+.end                                    ; at its place (namecross.asm)
         lda     ptr_flg: #$00           ; self-modified: ptr_flg
         bpl     @rts
         stz     ptr_flg
@@ -612,8 +612,8 @@ inbuf_set:
 ; TOKENIZE THE INPUT LINE
 ;
 ; Crunches the typed line in INBUF, from TXTPTR, into KBUF (GW-BASIC's
-; KRUNCH, BUF to KBUF): keywords become tokens (macros.s), "?" becomes
-; PRINT, numbers become binary (defines.s), and the rest is kept as
+; KRUNCH, BUF to KBUF): keywords become tokens (macros.asm), "?" becomes
+; PRINT, numbers become binary (defines.asm), and the rest is kept as
 ; typed, letters in upper case (but not DATA's items in dialect 5, as
 ; GW-BASIC 3.23 keeps them). Dialect 4: keywords are found wherever they
 ; start, as the Altair and 6502 releases do. Dialect 5: as GW-BASIC's,
@@ -633,7 +633,7 @@ inbuf_set:
 ; one below 32 there a space (GW-BASIC's NOTRS5), so a number's code
 ; byte is found nowhere else. No control character reaches here: the
 ; line editor takes none, and LOAD refuses a line with one (but a tab,
-; which it makes a space; loadsave.s), so this is only a guard.
+; which it makes a space; loadsave.asm), so this is only a guard.
 ;
 ; Returns Y = the crunched length + 5: 4 for a line's link and number,
 ; and its ending 0. Two more 0s follow it, so a typed line's end looks
@@ -1035,7 +1035,7 @@ PARSE_INPUT_LINE:
         jeq     @go
 :       lda     INBUF+1,x       ; what follows it
         jsr     dialect_upper
-        jsr     is_namech       ; (var.s)
+        jsr     is_namech       ; (var.asm)
         bcc     @take
         ldx     TXTPTR          ; a name, from the run's start
         ldy     STRNG2
@@ -1082,9 +1082,9 @@ PARSE_INPUT_LINE:
 @put2:  jmp     @put
 
 .if DIALECT == 5
-; ---A NAME: NAMPFX, ITS BUCKET, ITS CHARACTERS (defines.s)------------
+; ---A NAME: NAMPFX, ITS BUCKET, ITS CHARACTERS (defines.asm)------------
 ; From INBUF+X, its letters, digits and "." in upper case, any number
-; of them (one over 40 is the Syntax error when it runs: var.s); the
+; of them (one over 40 is the Syntax error when it runs: var.asm); the
 ; bucket is their sum AND $1F, written in the place kept for it once
 ; they are in. A name ends a list of line numbers, as a word does. The
 ; bucket's place is kept with cn_room first: the bucket may be 0, which
@@ -1173,7 +1173,7 @@ PARSE_INPUT_LINE:
 .end
 
 ; cr_name — bit 7: the cruncher is in a name (PARSE_INPUT_LINE); in zero
-; page (ram.s).
+; page (ram.asm).
 
 .if DIALECT == 5
 ; ---LIST'S SPACES, AND THE ONES THAT GO
@@ -1285,7 +1285,7 @@ cr_rem:
 ; AS, which there is the Syntax error it is either way), and the name at
 ; INBUF+X starts with that word and a letter follows it, cr_cut = X past
 ; the word, where @name5 ends the name: the word is a name of its own,
-; which match_word reads (file.s), and the rest another. Else cr_cut = 0.
+; which match_word reads (file.asm), and the rest another. Else cr_cut = 0.
 ; As GW-BASIC's SYNCHR reads the letters of the word and its PTRGET the
 ; rest: FIELD #1,10 ASA$ is AS and A$; OUTPUTASF is OUTPUT, AS and F.
 ; After AS an expression starts, so the rest, or the next name, is never
@@ -1310,7 +1310,7 @@ cl_word:
         jsr     lst_cls
         cmp     #LS_VAR
         bne     @out
-@try:   lda     o5_mw_offs-1,y          ; the word's letters (file.s: AS
+@try:   lda     o5_mw_offs-1,y          ; the word's letters (file.asm: AS
         phy                             ; first, then the modes)
         tay
 @cmp:   lda     INBUF,x
@@ -1501,7 +1501,7 @@ crunch_typed:
         bne     @digits
         jsr     @cp
 @hex:   lda     INBUF,x
-        jsr     is_hexdig       ; (float.s)
+        jsr     is_hexdig       ; (float.asm)
         bcs     @rts
         jsr     @cp
         bra     @hex
@@ -1550,10 +1550,10 @@ o4_cpup:
         inx
         jmp     crunch_put
 
-; crunch_sp is in ram.s, and so are cn_end, cn_code and cn_tmp and
+; crunch_sp is in ram.asm, and so are cn_end, cn_code and cn_tmp and
 ; (dialect 5) the cruncher's own, cr_prev to cr_cut: in zero page's
 ; scratch run. cn_val, a number's bytes, BYTES_VAL, lies over numout's
-; digits, dfo_d (numout.s; float.s num_u): the cruncher runs no FOUT,
+; digits, dfo_d (numout.asm; float.asm num_u): the cruncher runs no FOUT,
 ; and it is dead once the number is in KBUF.
 cn_val          = dfo_d
 .assert cn_val >= num_u+TS_END and cn_val+BYTES_VAL <= num_u+NUM_U_LEN, "cn_val: in num_u, past FIN's numbers"
@@ -1562,7 +1562,7 @@ cn_val          = dfo_d
 ; cn_skip — Y past the bytes of the number whose code is A, the byte
 ; before (Y): a program walker reads a byte, steps Y over it, and calls
 ; this, which leaves any other byte alone. A and X are kept; C=1 when Y
-; went past $FF (a scan's next page: text.s scn_next), else C=0.
+; went past $FF (a scan's next page: text.asm scn_next), else C=0.
 ; ----------------------------------------------------------------------------
 cn_skip:
         cmp     #OCTCON
@@ -1601,7 +1601,7 @@ cn_nul: .byte   0                               ; DIGCON: 0 to 9 (cn_nul:
 NUMGET:
         inc     TXTPTR
         bne     NUMGOT
-        jsr     chr_page                ; on to the next page (text.s)
+        jsr     chr_page                ; on to the next page (text.asm)
 NUMGOT:
         lda     (TXTPTR)
         cmp     #':'
@@ -1625,7 +1625,7 @@ NUMGOT:
 ; same page): GOTO's, from its scan to the line's end.
 ; LOWTR is a 64 KB address. Each line's header is read through SCN, its
 ; page's frame, looked up only when the walk reaches a new page; a header
-; that crosses a page is read by hdr_rd (text.s). LOWTR+1 is the page SCN
+; that crosses a page is read by hdr_rd (text.asm). LOWTR+1 is the page SCN
 ; holds while the walk is on it (and SCNPG the same). A, X and Y
 ; changed.
 ; ----------------------------------------------------------------------------
@@ -1693,7 +1693,7 @@ fl_far: jsr     lowtr_hdr               ; a header that crosses a page
         bra     L2502
 
 ; The words a line number follows (GW-BASIC's LINRES; EDIT and LLIST are
-; not here). After FNDLIN, not before it, for speed: see msbasic.s on
+; not here). After FNDLIN, not before it, for speed: see msbasic.asm on
 ; where code sits.
 crunch_lintoks:
         .byte   TOKEN_GOTO, TOKEN_GOSUB, TOKEN_THEN, TOKEN_ELSE
@@ -1711,7 +1711,7 @@ SCRTCH:
         jsr     TROFF                   ; NEW turns the trace off (Altair
                                         ; 4.0 manual, TRON)
         stz     auto_on                 ; and AUTO (GW-BASIC's SCRTCH)
-        jsr     g_new                   ; back to the console (gfx.s), but
+        jsr     g_new                   ; back to the console (gfx.asm), but
                                         ; CHAIN keeps the screen
         jsr     prog_empty
 ; ----------------------------------------------------------------------------
@@ -1740,32 +1740,32 @@ CLEAR:
                                 ; stack size here), so it is a Syntax error
                                 ; in both dialects
 CLEARC:
-        jsr     seg_xram                ; DEF SEG: XRAM (misc2.s)
-        jsr     ev_init                 ; every event trap off (events.s;
+        jsr     seg_xram                ; DEF SEG: XRAM (misc2.asm)
+        jsr     ev_init                 ; every event trap off (events.asm;
                                         ; GW-BASIC's CLEARC calls INITRP)
         stz     TRAPPTR+1               ; as GW-BASIC's CLEARC: no trap,
         stz     ONEFLG                  ; no handler, ERL = 0; ERR stays
         stz     ERRLIN
         stz     ERRLIN+1
-        ldx     #TEMPST                 ; the temporaries die (gc.s; then
+        ldx     #TEMPST                 ; the temporaries die (gc.asm; then
         jsr     tmp_drop                ; sp_clear, but for CHAIN's)
         lda     lsav_chain              ; CHAIN reads its file: its
         bne     @kept                   ; variables, strings and DEF table
-                                        ; stay (chain.s), as do the files
-        jsr     snd_drop                ; no sound (sound.s)
-        jsr     sp_clear                ; no strings, no variables (var.s:
+                                        ; stay (chain.asm), as do the files
+        jsr     snd_drop                ; no sound (sound.asm)
+        jsr     sp_clear                ; no strings, no variables (var.asm:
         jsr     var_clear               ; the regions after the program's
                                         ; text), so closing a random file
         jsr     close_all_files         ; moves only the buffers above it
         ldx     #DEFTBL_END-DEFTBL-1 ; every letter single precision
 :       stz     DEFTBL,x        ; again, and OPTION BASE 0
-                                ; (opt_seen, var.s; GW-BASIC's CLEARC)
+                                ; (opt_seen, var.asm; GW-BASIC's CLEARC)
         dex
         bpl     :-
         stz     opt_base
 @kept:  jsr     RESTORE_ALL             ; (RND is never set back here:
-                                        ; seeded once, at start-up, init.s)
-        lda     clr_keep: #0            ; self-modified: clr_keep (file.s).
+                                        ; seeded once, at start-up, init.asm)
+        lda     clr_keep: #0            ; self-modified: clr_keep (file.asm).
                                         ; A close that failed: raised now,
         stz     clr_keep                ; or for an edit at L2351
         bne     STKINI
@@ -1781,7 +1781,7 @@ STKINI:
         stz     OLDTEXTH
 ; The rest of STKINI, without the stack and CONT (ERROR).
 stk_clean:
-        ldx     #TEMPST                 ; (gc.s: their strings die)
+        ldx     #TEMPST                 ; (gc.asm: their strings die)
         jsr     tmp_drop
         stz     FNSTK
         stz     fn_cur
@@ -1817,7 +1817,7 @@ STXTPT:
 ; 279-294): the listing goes to the file, as SAVE writes it, and then
 ; to Ok; a "," with nothing after it is Missing operand, and what
 ; follows the name is not read, as GW-BASIC 3.23 has it.
-; LIST is an overlay (overlay.s, group OVB): its code here and its loop
+; LIST is an overlay (overlay.asm, group OVB): its code here and its loop
 ; (list_whole to L25E5) are in XRAM, copied to the window to run.
 .segment OVB
 ov_list:
@@ -1825,7 +1825,7 @@ ov_list:
         beq     @list                   ; no file
         jsr     CHRGET                  ; past the ","
         bne     :+
-        jmp     MOERR                   ; eval.s: Missing operand
+        jmp     MOERR                   ; eval.asm: Missing operand
 :       lda     LOWTR                   ; the first line and the last
         pha                             ; number outlive the name
         lda     LOWTR+1
@@ -1834,7 +1834,7 @@ ov_list:
         pha
         lda     LINNUM+1
         pha
-        jsr     fs_eval                 ; the name (file.s)
+        jsr     fs_eval                 ; the name (file.asm)
         jsr     lsav_open               ; (which frees it)
         pla
         sta     LINNUM+1
@@ -1854,16 +1854,16 @@ ov_list:
 ; the prompt (AUTO, MERGE). From a program CONT can't continue; a typed
 ; line leaves it as it was (GW-BASIC 3.23). The stack goes back to where
 ; the statement started, so its caller goes; FOR and GOSUB stay.
-; list_stop is OVB's (RENUM, in OVC, has its own copy: typed.s); L2701
-; gives the window back (overlay.s ov_give).
+; list_stop is OVB's (RENUM, in OVC, has its own copy: typed.asm); L2701
+; gives the window back (overlay.asm ov_give).
 list_stop:
         jsr     prog_stop
         clc
         jmp     L2701
 ; prog_stop is OVB's (list_stop, MERGE, AUTO); RENUM (OVC) has it
-; inline (typed.s).
+; inline (typed.asm).
 prog_stop:
-        jsr     ev_typed                ; (events.s)
+        jsr     ev_typed                ; (events.asm)
         beq     :+
         stz     OLDTEXTH
         jsr     tty_flush               ; a program's keys go
@@ -1875,13 +1875,13 @@ prog_stop:
         phy
         rts
 
-        .include "inc/lscan.inc"        ; list_scan (OVB's copy)
+        .include "lscan.inc"        ; list_scan (OVB's copy)
 
 ; list_whole — list every line (SAVE). With LIST's loop, OVB's.
 list_whole:
         jsr     list_all
 L25A6:
-        PAGER_ARM                       ; arms --More-- (macros.s: gates on
+        PAGER_ARM                       ; arms --More-- (macros.asm: gates on
                                         ; direct mode, out_fd == tty,
                                         ; terminal dims). Placed
                                         ; AFTER LIST's arg-dispatch
@@ -1937,7 +1937,7 @@ L25C3:
                                         ; in the L25A6 entry prologue.
 L25E5:
         jmp     ln_free                 ; the line's pins and any borrowed
-                                        ; frame go (text.s)
+                                        ; frame go (text.asm)
 .segment CODE
 
 ; ----------------------------------------------------------------------------
@@ -2086,7 +2086,7 @@ L25E8:
 ; in that base (&HFF, &O17); a single or a double with the fewest digits
 ; that read back the same, and the "!" or "#" it needs to read back as its
 ; type (num_list: 100!, 3.141593, 1.5#, 1D+17). A line
-; pointer (PTRCON, defines.s) is listed as its line's number (@ptr).
+; pointer (PTRCON, defines.asm) is listed as its line's number (@ptr).
 list_num:
         sta     num_nx                  ; the code (@pct)
         cmp     #PTRCON
@@ -2400,7 +2400,7 @@ lst_cls:
 
 ; ----------------------------------------------------------------------------
 ; list_buf — the line at the 64 KB address A (low), X (page), as LIST
-; shows it, into INBUF (chrout_buf, tabcomp.s): inbuf_off its length, at
+; shows it, into INBUF (chrout_buf, tabcomp.asm): inbuf_off its length, at
 ; most LINE_MAX; LOWTRX the line in RAM (ln_ram: the caller's ln_free).
 ; LIST, SAVE and tab completion.
 ; list_bufn: the same for line number X (low) and A (high), its text at
@@ -2469,14 +2469,14 @@ kbuf_fits:
 ; ----------------------------------------------------------------------------
 ; token_name — INDEX = the name of the token whose last byte is A: a
 ; function's (the byte after $FF) when C=1, else a one-byte token's.
-; X kept, Y lost; N and Z are X's (the PLX). FLAG: file.s's match_word
+; X kept, Y lost; N and Z are X's (the PLX). FLAG: file.asm's match_word
 ; passes that C from its CMP #$FF, through an LDA and INC that keep it;
 ; the BCC below and dialect 5's BCS read it (AND, TAX, LDY keep C).
 ; LIST walks hundreds of table bytes per keyword (about a third of
 ; LIST's time), so the walk counts in Y from INDEX = the list less 1,
 ; 13 cycles a byte, and adds Y to INDEX once at the end. A syntax
 ; word's walk (THEN, TO, = ...) starts at the first of them
-; (SYNTAX_NAME_TABLE, token.s), past the statements.
+; (SYNTAX_NAME_TABLE, token.asm), past the statements.
 ; ----------------------------------------------------------------------------
 token_name:
         phx
@@ -2521,7 +2521,7 @@ token_name:
 ; column is not 0, then in dialect 4 "?", then err_words. A, X and Y
 ; changed.
 ; err_words — print the words of error X as the table has them (built
-; per dialect by define_error, macros.s; in XRAM); dialect 4 then prints
+; per dialect by define_error, macros.asm; in XRAM); dialect 4 then prints
 ; " ERROR", for every error. A number with no words (0, or one the table
 ; lacks: in a gap, or past its end) prints as "Unprintable error".
 ; Nothing on the output path uses INDEX. It may run in the middle of an
@@ -2575,8 +2575,8 @@ o4_incidx:
 ; ----------------------------------------------------------------------------
 ; msg_nl — msg_out on a line of its own (CRDONZ first). Falls into
 ; msg_out.
-; msg_out — print one of message.s's messages: A = its offset from msgs
-; (lda #name-msgs). They are in XRAM, in msgs's page (message.s).
+; msg_out — print one of message.asm's messages: A = its offset from msgs
+; (lda #name-msgs). They are in XRAM, in msgs's page (message.asm).
 ; xr_out — print the text in XRAM at INDEX, up to its 0, a byte at a
 ; time through OUTDO; INDEX past the 0. A changed; X and Y kept.
 ; xr_get — A = the byte in XRAM at INDEX, INDEX + 1; N and Z from A. X and
@@ -2613,10 +2613,10 @@ xr_rts: rts
 ; output. Files stay open.
 ; ----------------------------------------------------------------------------
 err_clean:
-        jsr     ov_give                 ; an overlay's frames (overlay.s)
+        jsr     ov_give                 ; an overlay's frames (overlay.asm)
         ria_zxstack                     ; bytes pushed for an OS call the
                                         ; error cut short (OPEN's name)
-        jsr     ln_free                 ; a line LIST or RENUM held (text.s)
+        jsr     ln_free                 ; a line LIST or RENUM held (text.asm)
         jsr     lsav_panic
         jmp     io_restore
 

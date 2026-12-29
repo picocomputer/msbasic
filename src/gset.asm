@@ -1,11 +1,11 @@
 ; ----------------------------------------------------------------------------
 ; A MODE'S DRAWING CODE, both dialects: the code that draws, for one
 ; graphics mode, its size and depth fixed. It is assembled once for each
-; mode, 1 to 12, in each dialect (msbasic.s), each in its own namespace
+; mode, 1 to 12, in each dialect (msbasic.asm), each in its own namespace
 ; and segment, with MODE set. Each is an asset of the ROM,
-; dialect-<label><letter> (msbasic.s, the overlays MODEA to MODEL), and
-; SCREEN reads it with the loader to run at GS_JT (gfx.s SCREEN). The
-; variables come first (defines.s GV), then the jump table, so gfx.s
+; dialect-<label><letter> (msbasic.asm, the overlays MODEA to MODEL), and
+; SCREEN reads it with the loader to run at GS_JT (gfx.asm SCREEN). The
+; variables come first (defines.asm GV), then the jump table, so gfx.asm
 ; finds both at the same place whatever the mode.
 ;
 ; A colour past the last slot is an Illegal function call (GW-BASIC
@@ -74,8 +74,8 @@ C2ROWS  = (C2HGT - C2PIC) // C2PX
 C2TOP   = (C2HGT - C2PIC - C2ROWS * C2PX) // 2
 C2BEG   = C2TOP + C2PIC
 C2END   = C2BEG + C2ROWS * C2PX
-.assert (CON2 == 0) or (C2ROWS * 80 >= LINE_MAX), "console 2: the text holds a whole line, so the prompt can use it (gfx.s g_prompt)"
-; For SCREEN's table (msbasic.s g_mtab): the pages, and bit 7 no console 2.
+.assert (CON2 == 0) or (C2ROWS * 80 >= LINE_MAX), "console 2: the text holds a whole line, so the prompt can use it (gfx.asm g_prompt)"
+; For SCREEN's table (msbasic.asm g_mtab): the pages, and bit 7 no console 2.
 MFLAGS  = NPG | ((1 - CON2) << 7)
 
 PPB     = 8 // BPP              ; pixels a byte
@@ -88,7 +88,7 @@ SH      = 1
 .end
 LAST    = (1 << BPP) - 1        ; the last palette slot
 
-; The mode's own variables, after GV's (defines.s GS_OWN): DRAW's
+; The mode's own variables, after GV's (defines.asm GS_OWN): DRAW's
 ; singles (gs_draw): the angle's cosine twice, then its sine and less
 ; its sine, the pen's exact place, x then y, and a move, x then y.
 ; In the first page, as GV's are (ldfac).
@@ -99,12 +99,12 @@ dcs     = GV_BASE + GV.size
 dsn     = dcs + 8
 dfx     = dsn + 8
 dd      = dfx + 8
-.assert dd + 8 == GS_JT, "the mode's own variables: GS_OWN (defines.s)"
+.assert dd + 8 == GS_JT, "the mode's own variables: GS_OWN (defines.asm)"
 .assert GS_JT_END <= GS_BASE + $100, "the mode's variables leave its first page"
 ft      = gv_nw
 
 ; What a statement works with and nothing keeps after it is in zero
-; page's scratch run, on bytes dead while it is live (ram.s, THE RUN'S
+; page's scratch run, on bytes dead while it is live (ram.asm, THE RUN'S
 ; TENANTS, the graphics': the rules, and why each holds).
 ;
 ; On TEMP2, which no float, no pager and no wait writes: fo, the axis
@@ -145,7 +145,7 @@ ce      = fs_num
 ;
 ; In the statement's (S), across its expressions. lbox: LINE's B (bit
 ; 7) and F (bit 6). (gv_arg, VIEW's and WINDOW's, is on the same byte:
-; ram.s.)
+; ram.asm.)
 lbox    = st_u + 5
 ;
 ; CIRCLE's. In S, across its later arguments: crad, the radius; cst and
@@ -240,7 +240,7 @@ gs_start:
         .assert * == GS_COLS, "the palette's slots: GS_COLS"
         .byte   LAST + 1
         .assert * == GS_WT, "the statements' entries: GS_WT"
-        .word   gs_palette      ; IN THIS ORDER: defines.s GW_PALETTE up
+        .word   gs_palette      ; IN THIS ORDER: defines.asm GW_PALETTE up
         .word   gs_pcopy
         .word   gs_psetst
         .word   gs_preset
@@ -278,7 +278,7 @@ rmask:
 
 ; The palette's defaults: the RIA's ANSI colours (core/term/color.c), as
 ; the terminal's text colours are. 1 bit: ANSI 0 and 7; 2 bits: 0 to 3;
-; 4 bits: 0 to 15. Colour 0 has no alpha bit, as the RIA's (macros.s
+; 4 bits: 0 to 15. Colour 0 has no alpha bit, as the RIA's (macros.asm
 ; ansi).
 paltab:
         ansi    0, 0, 0, 0
@@ -324,9 +324,9 @@ gs_init:
         jsr     xfill
         sec                     ; (a new mode)
         jsr     gs_show
-        jsr     col_mode        ; (screen.s) its colours, and the text
+        jsr     col_mode        ; (screen.asm) its colours, and the text
         jmp     gs_ctxt         ; cleared, as GW-BASIC does
-; gs_norm — RUN's too (gfx.s g_run): no window, DRAW's scale and angle,
+; gs_norm — RUN's too (gfx.asm g_run): no window, DRAW's scale and angle,
 ; and the whole screen as the view, the last point at its centre.
 gs_norm:
         stz     gv_won
@@ -415,14 +415,14 @@ lystep: clc
 .assert >lxinc == >lystep, "dline's steps: in one page (lsa, lsb)"
 
 ; ----------------------------------------------------------------------------
-; gs_show — SCREEN's (gfx.s): sc_v's mode, console and pages become
+; gs_show — SCREEN's (gfx.asm): sc_v's mode, console and pages become
 ; gv_mode to gv_vpage, and are shown; C=1 for a new mode (after gs_init).
-; gs_redo — CONT's (gfx.s g_cont): the mode shown again as it was, after
+; gs_redo — CONT's (gfx.asm g_cont): the mode shown again as it was, after
 ; the prompt showed the console in its place (g_hide).
 ; The drawn page's address first. Without a new mode, with the same
 ; console and the graphics shown, only the shown page changes: its
 ; address goes to the tick, which writes it into the bitmap's
-; configuration between frames (tick.s), so the picture does not tear;
+; configuration between frames (tick.asm), so the picture does not tear;
 ; SCREEN waits for that, or a Ctrl-C. Else all of it: the bitmap's
 ; configuration (XR_CFG) on the shown page with BASIC's palette; the
 ; canvas, the mode's own for console 0 and 1, 640 by 480 for console 2;
@@ -553,7 +553,7 @@ XT2     = * - xtab              ; (the configuration as console 0's)
 ; RIA colour (0 to 65535: vga.rst, Colors and Palettes; less than 0
 ; counts back from 65536, as POKE's address). PALETTE alone: the
 ; depth's defaults (gs_pal, also a new mode's). The picture's alone: the
-; text's palette is PRINT's PALETTE( (screen.s).
+; text's palette is PRINT's PALETTE( (screen.asm).
 ; ----------------------------------------------------------------------------
 gs_palette:
         jsr     CHRGOT
@@ -563,7 +563,7 @@ gs_palette:
         jcs     a:pfc0          ; (a: long only to keep the old ROM's bytes)
         phx
         jsr     CHKCOM
-        jsr     FRMADR          ; (poke.s) LINNUM
+        jsr     FRMADR          ; (poke.asm) LINNUM
         plx
         jsr     pal_at
         lda     LINNUM
@@ -1084,7 +1084,7 @@ w_scale:
         lda     gv_mw+1,x
         ldy     gv_mw,x
         jsr     GIVAYF
-        jsr     fp_a2b          ; (fp.s) ARG = FAC, an integer exactly
+        jsr     fp_a2b          ; (fp.asm) ARG = FAC, an integer exactly
         lda     #<ft
         jsr     ldfac
         jsr     FDIVT           ; the scale
@@ -1095,7 +1095,7 @@ w_scale:
         bvs     @neg
         ldx     #<(gv_wr + 8)   ; y going up: y2
         bra     :+
-@neg:   jsr     fp_neg          ; (fp.s)
+@neg:   jsr     fp_neg          ; (fp.asm)
 :       phx
         lda     #<gv_ws
         jsr     stfac
@@ -1357,7 +1357,7 @@ gs_viewst:
         phy
         jsr     CHKCOM
         jeq     MOERR
-        jsr     scr_arg         ; (screen.s)
+        jsr     scr_arg         ; (screen.asm)
         ply
         bcs     :+
         cpx     #LAST + 1       ; past the last slot: Illegal function call
@@ -1750,7 +1750,7 @@ larg:   jsr     CHRGOT
 ; fw — FAC = the word at GV_BASE+X.
 fsub:   phy
         jsr     fw
-        jsr     fp_a2b          ; (fp.s) ARG = FAC, an integer exactly
+        jsr     fp_a2b          ; (fp.asm) ARG = FAC, an integer exactly
         plx
         jsr     fw
         jmp     FSUBT
@@ -1813,7 +1813,7 @@ gs_line:
         jsr     arg
         bcs     @lsty
 .if DIALECT == 5
-        jsr     name_step       ; (var.s) B is a name in dialect 5
+        jsr     name_step       ; (var.asm) B is a name in dialect 5
 .end
         cmp     #'B'
         jne     SYNERR
@@ -1826,7 +1826,7 @@ gs_line:
 @lsty:  jsr     larg
         bcs     :+
         scr_drop SC_GLS, lsty, 2 | SCR_KEEP ; (the style's expression)
-        jsr     FRMADR          ; (poke.s) -32768 to 65535
+        jsr     FRMADR          ; (poke.asm) -32768 to 65535
         lda     LINNUM
         sta     lsty
         lda     LINNUM+1
@@ -1934,7 +1934,7 @@ dline:  jsr     clip
         ldx     #<lxinc         ; X: x's step, right (as lsa's)
         bcs     :+
         ldy     ld              ; or left (A: x's steps' high byte)
-        jsr     o3_neg          ; (eval.s) A (high), Y
+        jsr     o3_neg          ; (eval.asm) A (high), Y
         sta     ld+1
         sty     ld
         ldx     #<lxdec
@@ -2108,7 +2108,7 @@ clip:   scr_wrap SC_GCL, ccnt, 5
         ldy     fp_w
         ldx     FACSIGN
         bpl     :+
-        jsr     o3_neg          ; (eval.s) A (high), Y
+        jsr     o3_neg          ; (eval.asm) A (high), Y
 :       ldx     cb1
         pha
         tya
@@ -2146,7 +2146,7 @@ gs_circle:
         jsr     ldarg
         scr_drop SC_GFO, fo, 1
         jsr     FMULTT
-        jsr     fp_neg          ; (fp.s)
+        jsr     fp_neg          ; (fp.asm)
 :       jsr     AYINT
         lda     FAC_LAST-1
         jmi     IQERR
@@ -2339,7 +2339,7 @@ cangle: sta     cbit
         stz     FACSIGN
         lda     cbit
         tsb     clinef
-:       ldx     #k_2pi          ; (fpconst.s) 2 / pi
+:       ldx     #k_2pi          ; (fpconst.asm) 2 / pi
         jsr     fp_ldk
         inc     ARG             ; 4 / pi
         jsr     FMULTT          ; t
@@ -2408,7 +2408,7 @@ cangle: sta     cbit
         lda     FAC_LAST-1
         ldy     FAC_LAST
         bcc     :+
-        jsr     o3_neg          ; (eval.s) A (high), Y
+        jsr     o3_neg          ; (eval.asm) A (high), Y
 :       pha
         tya
         clc
@@ -2614,7 +2614,7 @@ cscale: ldx     casp: #$FF      ; self-modified: casp, then casph
         lda     chx,y
         ldx     chx+1,y
         bra     cs_st
-cs_mul: stx     RESULT          ; (eval.s umul_x: 8 bits, times the
+cs_mul: stx     RESULT          ; (eval.asm umul_x: 8 bits, times the
         stz     RESULT+1        ; word at INDEX)
         lda     chx,y
         sta     INDEX
@@ -2655,7 +2655,7 @@ push:   lda     qn
         inc     qn+1
 :       ldx     #qt - qh
         jsr     qpage
-        jsr     pg_w            ; (paging.s) A = its frame
+        jsr     pg_w            ; (paging.asm) A = its frame
         sta     @st+2
         ldx     #0
 :       lda     gv_nw,x
@@ -2710,7 +2710,7 @@ pop:    lda     qn
 ; over, and a run is painted a whole byte at a time (rrow). The stretch
 ; to the left, mostly no pixel, is a pixel at a time.
 ; The queue is a ring in all of BASIC's free pages (from ARYEND, at least
-; 1: region.s rg_room merges the strings when there is none), 8 bytes a
+; 1: region.asm rg_room merges the strings when there is none), 8 bytes a
 ; run; Out of memory when it is full. The pages are given back (fresh,
 ; their frames free: prel) at the end and at Out of memory. Ctrl-C
 ; breaks in; the pages it leaves written are still free pages, written
@@ -2727,12 +2727,12 @@ gs_paint:
         jsr     FRMEVL
         bit     VALTYP
         bmi     @tile
-        jsr     CONINT          ; (string.s) X
+        jsr     CONINT          ; (string.asm) X
         jsr     pchk
         stx     gv_c
         bra     @bord
 @fc:    jmp     IQERR
-@tile:  jsr     FRESTK          ; (string.s) A: its length, INDEX: its text
+@tile:  jsr     FRESTK          ; (string.asm) A: its length, INDEX: its text
         tay
         beq     @fc
         cmp     #TILE_MAX + 1
@@ -2741,7 +2741,7 @@ gs_paint:
         sec
         ror     psol
 :       dey                     ; copied, as merging strings moves them
-        jsr     idx_rd          ; (string.s)
+        jsr     idx_rd          ; (string.asm)
         sta     tbuf,y
         tya
         bne     :-
@@ -2805,7 +2805,7 @@ pgo:    bit     psol            ; (DRAW's P comes in here)
         jsr     rg_room
         bra     @q
 @nm:    sta     rg_need         ; DRAW's P: no merging, which would move
-        jsr     rg_test         ; the string DRAW reads (region.s)
+        jsr     rg_test         ; the string DRAW reads (region.asm)
         jcc     MEMERR
 @q:     scr_hold SC_GPQ, qn, 8, sneed0, 2
         lda     sp_lo
@@ -2843,7 +2843,7 @@ pgo:    bit     psol            ; (DRAW's P comes in here)
         stz     gv_nw + PND - GV.nw + 1
         jsr     push
         bra     ppop
-; prel — the queue's pages given back (paging.s), at the end and at Out
+; prel — the queue's pages given back (paging.asm), at the end and at Out
 ; of memory.
 prel:   scr_drop SC_GPQ, qn, 8, sneed0, 2
         lda     ARYEND
@@ -3279,7 +3279,7 @@ gs_draw:
 ; The string's temporary is freed at the end (fr_late): nothing may move
 ; strings while it runs (DRAW's P).
 ; ----------------------------------------------------------------------------
-mc_go:  jsr     FRMSTK          ; (string.s) A: its length, INDEX: its text
+mc_go:  jsr     FRMSTK          ; (string.asm) A: its length, INDEX: its text
         ldx     fr_dsch         ; the temporary, freed at the end
         phx
         ldx     fr_dsc
@@ -3306,7 +3306,7 @@ mc_cmd: jsr     mr_fetch
         sta     fr_dsc
         pla
         sta     fr_dsch
-        jmp     fr_late         ; (string.s)
+        jmp     fr_late         ; (string.asm)
 @find:  cmp     #'X'
         beq     mc_x
         scr_take SC_MRN, mc_got, 3
@@ -3324,7 +3324,7 @@ mc_cmd: jsr     mr_fetch
         bcc     @call
         jsr     mr_fetch        ; its number
         beq     @one
-        jsr     ISLETC          ; (var.s) C=1: a letter, the next command
+        jsr     ISLETC          ; (var.asm) C=1: a letter, the next command
         bcs     @back
         jsr     mc_vsc3
         sec
@@ -3340,7 +3340,7 @@ mc_cmd: jsr     mr_fetch
         scr_drop SC_MRN, mc_got, 3
         bra     mc_cmd
 mc_x:   lda     #2              ; X name;
-        jsr     CHKMEM          ; (memory.s) the stack's room
+        jsr     CHKMEM          ; (memory.asm) the stack's room
         jsr     mr_name
         jsr     FRESTK          ; A: its length, INDEX: its text
         tax
@@ -3355,7 +3355,7 @@ mc_x:   lda     #2              ; X name;
 
 ; The characters: mr_fetch, mr_fetchz, mr_back (mread.inc, the sound
 ; code's too).
-.include "inc/mread.inc"
+.include "mread.inc"
 
 ; mc_vscn — a number into mc_val (VALSCN): "=", signs, digits up to the
 ; first other character, which goes back unless it is a ";"; past 65535
@@ -3386,7 +3386,7 @@ mc_vsc3:
         cmp     #10
         bcs     @bk             ; (a "," too)
         ldx     #LINNUM         ; times 10, plus the digit; C=1: past
-        jsr     o4_x10          ; 65535 (misc1.s)
+        jsr     o4_x10          ; 65535 (misc1.asm)
         bcs     mr_fc
         jsr     mr_fetch
         bne     @dig
@@ -3409,7 +3409,7 @@ mc_var: jsr     mr_name
         rts
 
 ; mr_name — name; (mname.inc, the sound code's too).
-.include "inc/mname.inc"
+.include "mname.inc"
 
 ; The commands' letters (bit 7: it takes a number), for mc_go; each
 ; direction's x and y (bits 0-1, 2-3: 0 none, 1 plus, 2 minus); the
@@ -3527,7 +3527,7 @@ d_dir:  jsr     each
         beq     @z
         lsr     a
         bcs     @st
-        jsr     fp_neg          ; (fp.s)
+        jsr     fp_neg          ; (fp.asm)
         bra     @st
 @z:     stz     FAC
 @st:    lda     #<dd
@@ -3566,7 +3566,7 @@ d_int:  jsr     each
         sta     ARG+2           ; cosine (TA120R1 is a half)
         jsr     FADDT
         jsr     INT
-        jsr     FITRND          ; (array.s) C=1: too big
+        jsr     FITRND          ; (array.asm) C=1: too big
         bcs     dfc2
         jsr     fox
         lda     FAC_LAST
@@ -3579,7 +3579,7 @@ d_int:  jsr     each
 ; (toward 0), as GW-BASIC's DSCLDE.
 dscf:   scr_wrap SC_GFO, fo, 1
         jsr     mcfac
-        jsr     fp_a2b          ; (fp.s) ARG = FAC
+        jsr     fp_a2b          ; (fp.asm) ARG = FAC
         lda     #0
         ldy     dscl
         jsr     GIVAYF
@@ -3589,7 +3589,7 @@ dscf:   scr_wrap SC_GFO, fo, 1
         beq     :+
         dec     FAC
         dec     FAC
-:       jsr     FIX_FN          ; (float.s)
+:       jsr     FIX_FN          ; (float.asm)
         lda     #<T2
         jmp     stfac
 ; mcfac — FAC = mc_val, with singles' arithmetic (fp_sng).
@@ -3699,7 +3699,7 @@ c_d2r:  .byte   $7B, $0E, $FA, $35
 
 ; ----------------------------------------------------------------------------
 ; gs_getput — GET (x1, y1)-(x2, y2), array and PUT (x, y), array[,
-; PSET | PRESET | AND | OR | XOR] (gfx.s g_gp; rnd_put bit 7 for PUT), in
+; PSET | PRESET | AND | OR | XOR] (gfx.asm g_gp; rnd_put bit 7 for PUT), in
 ; GW-BASIC's layout: the width in bits (pixels times BPP) and the height,
 ; then the rows from the top, each from the left at BPP bits a pixel from
 ; its bytes' top bits, a row ending on a whole byte. The array is a
@@ -4000,10 +4000,10 @@ gphdr:  scr_wrap SC_GT, t, 2
 gpfc:   jmp     IQERR
 
 ; ----------------------------------------------------------------------------
-; gs_clsst — CLS [n] in a graphics mode (screen.s CLS): n 0 to 2, else
+; gs_clsst — CLS [n] in a graphics mode (screen.asm CLS): n 0 to 2, else
 ; Illegal function call; then gs_cls.
 ; gs_cls — CLS A: 0 the text and the whole page drawn on; 1 the
-; view; 2 the text alone (screen.s scr_cls); left out ($FF), the view, and
+; view; 2 the text alone (screen.asm scr_cls); left out ($FF), the view, and
 ; the text too when no VIEW is set. As GW-BASIC's (measured): the last
 ; point goes to the view's centre, and the colour of the statement
 ; running back to the drawing colour; but the picture is cleared to the
@@ -4051,19 +4051,19 @@ gs_cls: cmp     #2
         bmi     cls_r
 @txt:
 gs_ctxt:
-        jmp     scr_cls         ; (screen.s) in the text's background
+        jmp     scr_cls         ; (screen.asm) in the text's background
 cls_r:  rts
 
 ; garr — , array: a numeric array's elements, from ap, alen bytes. One
 ; not there is Illegal function call, a string array Type mismatch.
 garr:   jsr     CHKCOM
         jsr     PTRNAM
-        jsr     find_array      ; (array.s) C=1: LOWTR at its entry
+        jsr     find_array      ; (array.asm) C=1: LOWTR at its entry
         bcc     gpfc
         lda     var_key
         cmp     #$C0
         bcc     :+
-        jmp     cat_mismatch    ; (string.s) Type mismatch
+        jmp     cat_mismatch    ; (string.asm) Type mismatch
 :       clc                     ; its header part, as ARRAY has it
         lda     LOWTR
         adc     var_end
@@ -4073,7 +4073,7 @@ garr:   jsr     CHKCOM
         ldy     #4
         lda     (LOWTR),y
         sta     EOLPNTR
-        jsr     GETARY          ; (array.s) HIGHDS: its elements
+        jsr     GETARY          ; (array.asm) HIGHDS: its elements
         lda     HIGHDS
         sta     ap
         lda     HIGHDS+1
@@ -4100,7 +4100,7 @@ garr:   jsr     CHKCOM
 ; bytes of each pair change places (ap's bit 0), as above. X kept.
 ard:    phx
         jsr     apg
-        jsr     pg_r            ; (paging.s)
+        jsr     pg_r            ; (paging.asm)
         sta     @l+2
 @l:     lda     $FF00,y         ; (its frame, set above)
         bra     apinc
@@ -4123,7 +4123,7 @@ apg:    lda     ap: #$FF        ; self-modified: ap, then aph
         rts
 
 ; The mode's other variables: past its end, in its frames but not its
-; file (msbasic.s gb, in GWA to GWL).
+; file (msbasic.asm gb, in GWA to GWL).
 .struct GB
 vset:   .res 1          ; bit 7: a VIEW is set (CLS)
 dok:    .res 1          ; DRAW: not 0 while dfx is the pen's exact place

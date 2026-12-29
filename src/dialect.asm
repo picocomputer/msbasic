@@ -11,9 +11,9 @@
 ; LOAD's three, each the operand of its reader, 0 in the image.
 ; lsav_first (dialect_load_line): 1 while LOAD has read no line of its
 ; file yet: only the first line may be the dialect line.
-; lsav_mode (inline.s INLIN): not 0 while INLIN reads lines from a file,
+; lsav_mode (inline.asm INLIN): not 0 while INLIN reads lines from a file,
 ; lsav_fd: $80 LOAD (RUN "file", and CHAIN), 1 MERGE (and CHAIN MERGE).
-; lsav_keep (file.s close_all_files): not 0 ('R') from LOAD ,R or RUN ,R
+; lsav_keep (file.asm close_all_files): not 0 ('R') from LOAD ,R or RUN ,R
 ; until the RUN that follows the load: that RUN's CLEARC keeps the files
 ; open.
 
@@ -124,7 +124,7 @@ o6_matched:
 
 ; o6_index — INDEX = TXTPTR, Y = 0: the line, for dialect_match and
 ; dialect_shebang. A RAM pointer: the line is in INBUF or KBUF, which
-; are always in RAM (text.s).
+; are always in RAM (text.asm).
 o6_index:
         lda     TXTPTR
         sta     INDEX
@@ -235,8 +235,8 @@ o6_word:
         bra     o6_word
 @wrts:  rts
 
-; dialect_upper — A in upper case, if a letter. Also used by file.s (FILES
-; patterns), program.s and float.s.
+; dialect_upper — A in upper case, if a letter. Also used by file.asm (FILES
+; patterns), program.asm and float.asm.
 dialect_upper:
         cmp     #'a'
         bcc     :+
@@ -250,7 +250,7 @@ dialect_upper:
 ; (dialect_label) names the running dialect. Both are upper case.
 ; ------------------------------------------------------------
 dialect_is_running:
-        ldy     #0              ; '0' + DIALECT alone (message.s
+        ldy     #0              ; '0' + DIALECT alone (message.asm
         lda     (dialect_label),y ; dialect_self, which is in XRAM)
         eor     #'0' + DIALECT
         bne     :+
@@ -280,7 +280,7 @@ dialect_switch:
         ldy     dialect_label+1
         jsr     STROUT
         jmp     CRDO
-@go:    jsr     g_scr                   ; back to the console (gfx.s)
+@go:    jsr     g_scr                   ; back to the console (gfx.asm)
         stz     lsav_mode               ; close_all_files keeps the files
         jsr     close_all_files         ; while LOAD is reading; here they
         jsr     close_raise             ; must go, or the fds are lost. A
@@ -295,12 +295,12 @@ dialect_switch:
         jsr     ria_close
         lda     swap_fd
         jsr     ria_close
-        jsr     g_shut                  ; no tick, no device mapped (tick.s)
+        jsr     g_shut                  ; no tick, no device mapped (tick.asm)
         ; What INBUF still holds of LOAD's file goes to its start, for
-        ; the next dialect's LOAD to go on from (init.s): once the label,
+        ; the next dialect's LOAD to go on from (init.asm): once the label,
         ; which lies in INBUF too, is on the XSTACK.
         jsr     dialect_push
-        jsr     in_shift                ; (inline.s)
+        jsr     in_shift                ; (inline.asm)
         pla                             ; the mode: no return
         ldx     lsav_fd
         ldy     tty_row                 ; CSRLIN's row goes on
@@ -319,11 +319,11 @@ dialect_push:
         sta     RIA_XSTACK
         bra     :-
 :       rts
-; (dialect_label, the label's pointer, o6_matched's: ram.s, over TEMP3.)
+; (dialect_label, the label's pointer, o6_matched's: ram.asm, over TEMP3.)
 
 ; ------------------------------------------------------------
 ; dialect_save_line — SAVE writes this line before the program. With
-; SAVE, an overlay (overlay.s, group OVB).
+; SAVE, an overlay (overlay.asm, group OVB).
 ; ------------------------------------------------------------
 .segment OVB
 dialect_save_line:
@@ -334,7 +334,7 @@ dialect_save_line:
         jmp     CRDO
 .segment CODE
 
-; dialect_self, this dialect's label, is in message.s.
+; dialect_self, this dialect's label, is in message.asm.
 
 dialect_pats:
 dialect_pat_new:
@@ -344,4 +344,4 @@ dialect_kw_rem:
 dialect_kw_dialect:
         .byte   "DIALECT", 0
 
-; dialect_rem and dialect_unable are in message.s.
+; dialect_rem and dialect_unable are in message.asm.

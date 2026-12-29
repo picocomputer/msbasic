@@ -72,7 +72,7 @@ RNDINT:
         jsr     FITRND
 fit_err:                        ; FITINT's or FITRND's C: 1 out of range
         bcc     fit_rts
-        jmp     o3_iovf         ; eval.s: Overflow
+        jmp     o3_iovf         ; eval.asm: Overflow
 .if DIALECT == 4
 FITINT:
         clc                     ; downwards
@@ -83,13 +83,13 @@ FITRND:
         lda     #VT_INT         ; (BIT keeps C; a number's VALTYP is 0,
         bit     VALTYP          ; VT_INT or VT_DBL: A = VT_INT out, as
         bne     @int            ; it was)
-        jsr     fp_whole        ; (fp.s) fp_w: its size
+        jsr     fp_whole        ; (fp.asm) fp_w: its size
         bcs     fit_rts
         stz     VALTYP
         lda     fp_w+1
         ldy     fp_w
         ldx     FACSIGN
-        jsr     int_sgn         ; (eval.s)
+        jsr     int_sgn         ; (eval.asm)
         bcs     fit_rts
         sta     FAC_LAST-1
         sty     FAC_LAST
@@ -115,7 +115,7 @@ CINT_FN:
 ; subscript 2 bytes are kept on the stack: its entry's 64 KB place
 ; (LOWTR's low byte, lowtr_pg) when it is found (bit 7 of var_end set,
 ; which is never past 43 otherwise), looked up again after, else the
-; name's token (var.s nam_where), from which the name is had again
+; name's token (var.asm nam_where), from which the name is had again
 ; (nam_copy) to look again, and to make it. A subscript may make an
 ; array, which goes at the end: none moves.
 ARRAY:
@@ -214,7 +214,7 @@ L2FDE:
         bra     USE_OLD_ARRAY
 
 ; ----------------------------------------------------------------------------
-; find_array — the array of the name PTRGET read (var.s): C=1
+; find_array — the array of the name PTRGET read (var.asm): C=1
 ; found, LOWTR at its entry (lowtr_pg its page); C=0 none. Its header
 ; part (ary_at, as ARRAY and MAKE_NEW_ARRAY have it) is at the entry +
 ; var_end - 2: where the 6502 source's array header would start, so
@@ -270,7 +270,7 @@ ap_map: lda     ap_s+1
 ; ----------------------------------------------------------------------------
 ; CREATE A NEW ARRAY, UNLESS CALLED FROM GETARYPT
 ; ----------------------------------------------------------------------------
-; It goes at STREND or past it (region.s ary_place): its header, at most
+; It goes at STREND or past it (region.asm ary_place): its header, at most
 ; 256 bytes (more is Subscript out of range), on one page, and its
 ; elements on multiples of their size (an integer 2, a single and a
 ; string 4, a double 8), so none crosses a page. The gap before it is
@@ -297,7 +297,7 @@ MAKE_NEW_ARRAY:
         bcc     :+
 @big:   bra     SUBERR
 :       sta     ap_h
-        jsr     ary_place       ; region.s: where it goes
+        jsr     ary_place       ; region.asm: where it goes
         scr_take SC_AP, ap_s, 4
         sta     ap_s
         stx     ap_s+1
@@ -306,8 +306,8 @@ MAKE_NEW_ARRAY:
         sbc     ARYEND
         bcc     :+
         inc     a
-        jsr     rg_room         ; (region.s)
-:       jsr     ary_gap         ; the gap before it: zeros (region.s)
+        jsr     rg_room         ; (region.asm)
+:       jsr     ary_gap         ; the gap before it: zeros (region.asm)
         jsr     ap_map          ; its header, written: LOWTR
         clc                     ; LOWTR = its entry + var_end - 2 (ary_at)
         adc     var_end
@@ -363,17 +363,17 @@ L309A:
         beq     :+
         jsr     rg_room         ; (Out of memory when there are too few)
 :       jsr     ary_zero
-        lda     ap_s            ; the last array: this one (region.s)
+        lda     ap_s            ; the last array: this one (region.asm)
         ldx     ap_s+1
         jsr     ary_put
         lda     ap_e
         sta     STREND
         lda     ap_e+1
         sta     STREND+1
-        jsr     ary_fin         ; (region.s) its own size: to STREND
+        jsr     ary_fin         ; (region.asm) its own size: to STREND
         jsr     ap_map          ; (looked up again: the lookups above)
         scr_drop SC_AP, ap_s, 4
-        jsr     nam_link        ; (var.s) first in its bucket's chain
+        jsr     nam_link        ; (var.asm) first in its bucket's chain
         lda     DIMFLG
         bne     RTS9
         ldy     #$04
@@ -462,17 +462,17 @@ RTS9:
 
 ; ----------------------------------------------------------------------------
 ; FLOAT THE SIGNED INTEGER IN A,Y
-; o3_uflt (float.s): the same for 0 to 65535 (FRE, ERL, a line number,
+; o3_uflt (float.asm): the same for 0 to 65535 (FRE, ERL, a line number,
 ; 32768).
 ; Both make VALTYP a single (0); X is lost. (GIVAYF is here, not in
-; misc2.s with the rest, for speed: where it sits moves the code around
-; it, and so which busy branches cross a page; see msbasic.s.)
+; misc2.asm with the rest, for speed: where it sits moves the code around
+; it, and so which busy branches cross a page; see msbasic.asm.)
 ; ----------------------------------------------------------------------------
 GIVAYF:
         sta     FACSIGN
         tax                     ; (N)
-        jsr     iabs            ; (eval.s)
-        jmp     o3_flt2         ; (float.s)
+        jsr     iabs            ; (eval.asm)
+        jmp     o3_flt2         ; (float.asm)
 
 ; ----------------------------------------------------------------------------
 ; MULTIPLY (STRNG2) BY ((LOWTR),Y-1), (LOWTR),Y its low byte: the product
@@ -491,7 +491,7 @@ MULTIPLY_SUBSCRIPT:
         sta     INDEX
         lda     STRNG2+1
         sta     INDEX+1
-        jsr     umul            ; (eval.s)
+        jsr     umul            ; (eval.asm)
         lda     RESULT+2
         ora     RESULT+3
         bne     GME

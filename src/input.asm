@@ -1,15 +1,15 @@
 ; Upstream collapsed Ctrl-C and blank Enter into a single silent
 ; `clc; jmp CONTROL_C_TYPED` because most variants can't distinguish
 ; the two at the I/O layer. The RIA's SIGINT sidechannel can: INLIN
-; returns A=$03 for Ctrl-C (console.s con_read), which inlin_nl
-; (file.s) sends to CONTROL_C_TYPED: "?BREAK IN <line>", then RESTART.
+; returns A=$03 for Ctrl-C (console.asm con_read), which inlin_nl
+; (file.asm) sends to CONTROL_C_TYPED: "?BREAK IN <line>", then RESTART.
 ;
 ; Keyboard INPUT is GW-BASIC's in both dialects: two
 ; passes, as GWMAIN.ASM 2759-2866. The first (inp_check) checks the whole
 ; reply against the variable list and assigns nothing; the second
 ; (PROCESS_INPUT_LIST, shared with READ) assigns. Only the messages
 ; differ (dialect 4: ?REDO FROM START, OVERFLOW), and the integer
-; conversion, which is FITINT's (array.s): dialect 4 floors, dialect 5
+; conversion, which is FITINT's (array.asm): dialect 4 floors, dialect 5
 ; rounds.
 ;
 ; An empty reply is one empty item, 0 or "" for the first variable, as
@@ -34,7 +34,7 @@
 ; for A% is Overflow), but not after one (1E2% asks again). An
 ; unquoted string item runs to a "," or the end: a ":" is part of it, as
 ; GW-BASIC's FLGINP has it. READ keeps the errors and its ":" rule.
-; Ctrl-C is a Break. INPUT # reads files with its own reader (file.s).
+; Ctrl-C is a Break. INPUT # reads files with its own reader (file.asm).
 
 .segment CODE
 
@@ -74,7 +74,7 @@ SYNERR4:
         jmp     SYNERR
 
 ; ----------------------------------------------------------------------------
-; "INPUT" STATEMENT. INPUT # is the file form (file.s).
+; "INPUT" STATEMENT. INPUT # is the file form (file.asm).
 ; ----------------------------------------------------------------------------
 INPUT:
         cmp     #'#'
@@ -85,11 +85,11 @@ INPUT:
         ; a prompt and ";" are followed by "? ", a prompt and "," by
         ; nothing. ?Redo from start runs the statement again, so the
         ; prompt comes again in the same form.
-        jsr     in_prompt               ; (file.s)
+        jsr     in_prompt               ; (file.asm)
         beq     :+                      ; "? " unless prompt and ","
         jsr     OUTQUES             ; '?'
         jsr     OUTSP
-:       jsr     inlin_nl            ; (file.s; Ctrl-C is a Break)
+:       jsr     inlin_nl            ; (file.asm; Ctrl-C is a Break)
         lda     #','
         sta     INBUF1
         jsr     inp_check
@@ -123,7 +123,7 @@ inp_check:
 @var:   jsr     CHRGOT                  ; the variable: its kind, then
         jsr     name_scan               ; past it (PTRGET's own reader,
         scr_drop SC_VAR, var_end, 1, var_key, 2
-        pha                             ; var.s): X its type, 0 to 3
+        pha                             ; var.asm): X its type, 0 to 3
         lda     inp_fm,x
         tax
         pla
@@ -194,7 +194,7 @@ inp_check:
         bvs     @intv                   ; exactly: the same, before
         .assert FM_INT == $40, "inp_check: bit tests FM_INT as V"
         beq     @ok                     ; anything is assigned (a double)
-        jsr     sng_chk                 ; (misc1.s)
+        jsr     sng_chk                 ; (misc1.asm)
         bra     @fit
 @intv:  jsr     FITINT
 @fit:   bcc     @ok
@@ -254,7 +254,7 @@ PROCESS_INPUT_LIST:
         stx     INPTR
         sty     INPTR+1
 PROCESS_INPUT_ITEM:
-        jsr     PTRFOR              ; file.s
+        jsr     PTRFOR              ; file.asm
         jsr     o6_to_reply         ; the end of this DATA: READ goes
         beq     FINDATA             ; on to the next (INPUT never ends
                                     ; early: inp_check saw to that)
@@ -294,7 +294,7 @@ L2B34:
         ; needs. For INPUT, inp_check has read this item already, with
         ; a too-big number and an integer out of range asking again, so
         ; neither happens here. READ keeps the errors. The number is read
-        ; as the variable takes it (var_fin, float.s, which keeps A and
+        ; as the variable takes it (var_fin, float.asm, which keeps A and
         ; the flags for FIN).
         jsr     var_fin
         lda     VALTYP+1
@@ -314,14 +314,14 @@ L2B48:
         bra     PROCESS_INPUT_ITEM
 
 ; ----------------------------------------------------------------------------
-; DATAN is a scan (text.s): it goes on in SCN, across pages.
+; DATAN is a scan (text.asm): it goes on in SCN, across pages.
 FINDATA:
         jsr     DATAN               ; the cursor to the ":" or the 0 it
         jsr     scn_go              ; stopped at
         lda     (TXTPTR)
         bne     @stmt
         ldx     #ERR_NODATA
-        jsr     ln_next             ; (flow1.s) the next line, if any
+        jsr     ln_next             ; (flow1.asm) the next line, if any
         beq     GERR
         sta     Z8C
         stx     Z8CH
@@ -342,4 +342,4 @@ L2B94:                              ; INPUT: inp_check has seen that
         rts                         ; nothing is left over
 
 ; ----------------------------------------------------------------------------
-; ERRREENTRY is in message.s.
+; ERRREENTRY is in message.asm.

@@ -14,7 +14,7 @@ XR_HIST:        .bss HIST_N * 256       ; $A000  the lines typed before, a page 
         * = $C400
 XR_TAB:         .bss TABLES.size        ; $C400  from a file: messages, numbers, overlays
 
-; ---- the devices, all in one page for the tick (tick.s)
+; ---- the devices, all in one page for the tick (tick.asm)
         * = $DB00
 XR_GAMEPAD:     .bss 4 * 10             ; $DB00  four gamepads
         .align 32                       ; KEYBOARD(n) ORs a key's byte into the address
@@ -28,7 +28,7 @@ XR_CFG:         .bss 14                 ; $DBCC  the picture's mode 3 configurat
         .align 256
 XR_SLOT:        .bss 256                ; $DC00  the slot of each page in basic.tmp
 
-; ---- the sound, each at the start of a page (snd.s)
+; ---- the sound, each at the start of a page (snd.asm)
 XR_GM:          .bss 6 * 256            ; $DD00  the standard instruments, from a file
 XR_INS:         .bss 6 * 256            ; $E300  the instruments as INSTRUMENT changes them
 XR_MQ:          .bss 22 * 256           ; $E900  PLAY's queues: 9 channels, then 2 pages of

@@ -4,8 +4,8 @@
 ; The dialect reads the rest of the arguments itself.
 
 .include "rp6asm.inc"
-.include "inc/fcntl.inc"
-.include "inc/system.inc"
+.include "fcntl.inc"
+.include "system.inc"
 
 .segment BOOT, at=$0200, size=$0100
 .segment LOADER, at=LOADER_FILE, max=$FF00

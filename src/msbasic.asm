@@ -1,29 +1,29 @@
-; Picocomputer BASIC, one dialect of it: 4 or 5 (DIALECT, defines.s). First
+; Picocomputer BASIC, one dialect of it: 4 or 5 (DIALECT, defines.asm). First
 ; where everything goes in memory, then the source, file by file. The boot
-; ROM (boot.s) is a program of its own; tools/build_basic.py makes the ROM
-; of it and both dialects.
+; ROM (boot.asm) is a program of its own; CMakeLists.txt makes the ROM of it
+; and both dialects.
 
 ; ----------------------------------------------------------------------------
 ; THE MEMORY, from $0000 up. At $0100 is the stack. The paging table FR2PG
 ; is the page at $0500, in four parts here: GAPBSS and LOWBSS are entries
-; that no frame uses. From FRAMES ($0900, ram.s) up to the image are the
+; that no frame uses. From FRAMES ($0900, ram.asm) up to the image are the
 ; pager's frames. A graphics mode, the overlays' window, the sound code and
 ; the start-up code lie there too, each only while it is needed.
 ; ----------------------------------------------------------------------------
-.segment ZEROPAGE, at=$0000, max=$E7, bss       ; the variables (ram.s)
-.region  zpcode, at=$E7, max=$0100              ; CHRGET (chrget.s)
-.segment LINEBUFS, at=$0200, size=$0200, bss    ; the line buffers (ram.s)
+.segment ZEROPAGE, at=$0000, max=$E7, bss       ; the variables (ram.asm)
+.region  zpcode, at=$E7, max=$0100              ; CHRGET (chrget.asm)
+.segment LINEBUFS, at=$0200, size=$0200, bss    ; the line buffers (ram.asm)
 .segment PAGETAB1, at=$0400, size=$0104, bss    ; PG2FR; FR2PG's first 4 bytes
 .segment GAPBSS, at=$0504, size=$0005, bss      ; variables
 .segment PAGETAB2, at=$0509, size=$0077, bss    ; FR2PG's entries for the frames
 .segment LOWBSS, at=$0580, size=$0080, bss      ; variables
 .segment PAGETAB3, at=$0600, size=$0300, bss    ; PGUSED, PGSTATE and SPFREE
-.segment GVARS, at=GS_BASE, size=GS_VARS, bss   ; any mode's variables (defines.s)
-.region  modes, after=GVARS                     ; a mode's code (gset.s)
+.segment GVARS, at=GS_BASE, size=GS_VARS, bss   ; any mode's variables (defines.asm)
+.region  modes, after=GVARS                     ; a mode's code (gset.asm)
 .region  ovwin, end=SND.start                   ; the overlays' window
 .region  below, end=IMAGE.start, min=FRAMES     ; the start-up code or the sound's
 .region  main, end=SYS_LOADER                   ; BASIC
-.segment LOADER, at=SYS_LOADER, max=$FF00, bss  ; the loader (loader.s)
+.segment LOADER, at=SYS_LOADER, max=$FF00, bss  ; the loader (loader.asm)
         .bss    $FF00 - SYS_LOADER
 
 ; All of BASIC is overlays, because the loader reads all of it from assets
@@ -32,7 +32,7 @@
 ; own: the start-up code and the sound code each end right under the image.
 
 ; BASIC itself. STARTUP is used once: the loader jumps to its first byte,
-; and when it is done, the pager's frames take its pages (init.s). BUFFERS
+; and when it is done, the pager's frames take its pages (init.asm). BUFFERS
 ; comes last: it holds no data, so it is not in the file. The first two
 ; bytes of the asset are the address that the loader reads the rest to.
 .overlay IMAGE, in=main, holds=(HEADER, VECTORS, CODE, EXTRA, KEYWORDS, BUFFERS)
@@ -41,21 +41,21 @@
 .segment BUFFERS, bss
 .asset f"dialect-{DIALECT}", word(STARTUP.start), STARTUP, IMAGE
 
-; The sound code (snd.s), then its variables, which end exactly at HEADER,
-; under the image. The first PLAY, SFX or INSTRUMENT reads it (sound.s).
+; The sound code (snd.asm), then its variables, which end exactly at HEADER,
+; under the image. The first PLAY, SFX or INSTRUMENT reads it (sound.asm).
 .overlay SND, in=below, end=below.end, holds=(SSZ, SVZ)
 .segment SVZ, bss
 .asset f"dialect-{DIALECT}z", word(SND.start), SND
 
-; The overlays (overlay.s): the cold statements' groups, each kept in XRAM,
+; The overlays (overlay.asm): the cold statements' groups, each kept in XRAM,
 ; after BASIC's tables. The window is as big as the largest group.
 .for c in "ABCDE"
 .overlay GROUP{c}, in=ovwin, holds=OV{c}, public=()
 .end
 
-; The drawing code (gset.s), one for each graphics mode, 1 to 12: the
-; assets dialect-<label>a to l. SCREEN reads a mode's (gfx.s). After the
-; code come its other variables (GWA to GWL: gset.s GB).
+; The drawing code (gset.asm), one for each graphics mode, 1 to 12: the
+; assets dialect-<label>a to l. SCREEN reads a mode's (gfx.asm). After the
+; code come its other variables (GWA to GWL: gset.asm GB).
 .for m in "ABCDEFGHIJKL"
 .overlay MODE{m}, in=modes, holds=(DRAW{m}, GW{m})
 .segment GW{m}, bss
@@ -67,22 +67,25 @@ MODE_FRAMES     = (modes.end - GS_BASE + 255) // 256
 CACHE_LEFT      = >ovwin.start - >FRAMES - MODE_FRAMES
 .assert CACHE_FRAMES or CACHE_LEFT >= 8, "8 frames at least between the largest mode and the overlays' window"
 
-; BASIC's tables: the messages (message.s), the error words (error.s), the
-; maths' series and constants (fpconst.s) and the overlays' bytes
-; (overlay.s). INIT reads them from their asset into extended RAM.
+; BASIC's tables: the messages (message.asm), the error words (error.asm), the
+; maths' series and constants (fpconst.asm) and the overlays' bytes
+; (overlay.asm). INIT reads them from their asset into extended RAM.
 .overlay TABLES, in=XR_TAB, holds=(XMSG, XERR, FPX, XOV)
 .asset f"dialect-{DIALECT}y", word(XR_TAB), TABLES
 
-; The standard instruments (gm.s), which the sound reads when it starts.
+; The standard instruments (gm.asm), which the sound reads when it starts. One
+; asset for both dialects, so only 5 makes it.
+.if DIALECT == 5
 .overlay INSTRUMENTS, in=XR_GM, holds=GM
 .asset "dialect-gm", word(XR_GM), INSTRUMENTS
+.end
 
 ; ----------------------------------------------------------------------------
 ; THE SOURCE
 ; ----------------------------------------------------------------------------
 .include "rp6asm.inc"
-.include "inc/fcntl.inc"
-.include "inc/system.inc"
+.include "fcntl.inc"
+.include "system.inc"
 
 .segment CODE
 .include "defines.asm"
@@ -102,7 +105,7 @@ CACHE_LEFT      = >ovwin.start - >FRAMES - MODE_FRAMES
 .include "gc.asm"
 .include "namecross.asm"
 ; New code goes low in CODE: the image is placed by its top, so code
-; added here moves none of the busy code above it (header.s).
+; added here moves none of the busy code above it (header.asm).
 ; Where code sits is chosen for speed: a taken branch that crosses a
 ; 256-byte page costs a cycle, so any code moved or resized moves the
 ; busy loops above it. The order from here to the cold code is
@@ -152,10 +155,10 @@ CACHE_LEFT      = >ovwin.start - >FRAMES - MODE_FRAMES
 .end
 .include "init.asm"
 
-; Each mode's drawing code (gset.s): one source, assembled for each mode,
+; Each mode's drawing code (gset.asm): one source, assembled for each mode,
 ; 1 to 12, into a segment of its own, for the ROM's asset
 ; dialect-<label><letter>, which runs at GS_JT, between its variables
-; (GV before it, and after it gset.s GB), which are in no file.
+; (GV before it, and after it gset.asm GB), which are in no file.
 ; GS_FR_A to GS_FR_L: the frames it runs in, its variables too.
 .for MODE, m in enumerate("ABCDEFGHIJKL", 1)
 .segment DRAW{m}
@@ -168,7 +171,7 @@ gb:     .bss    GB
 GS_FR_{m} = (MODE{m}.end - GS_BASE + 255) // 256
 .end
 
-; SCREEN's table (gfx.s), resident: each mode's pages and flags (gset.s
+; SCREEN's table (gfx.asm), resident: each mode's pages and flags (gset.asm
 ; MFLAGS, bits 0-2, 6, 7), and in bits 3-5 its frames past GS_FR0, the
 ; fewest of any mode's.
 GS_FR0 = min(GS_FR_A, GS_FR_B, GS_FR_C, GS_FR_D, GS_FR_E, GS_FR_F,
@@ -181,11 +184,13 @@ g_mtab:
         .byte   gs{m}.MFLAGS | ((GS_FR_{m} - GS_FR0) << 3)
 .end
 
-; The sound code (snd.s): a segment of its own, SSZ, for the ROM's asset
-; dialect-<label>z. snd.s puts its variables in SVZ itself.
+; The sound code (snd.asm): a segment of its own, SSZ, for the ROM's asset
+; dialect-<label>z. snd.asm puts its variables in SVZ itself.
 .segment SSZ
 sn_start:
 .include "snd.asm"
 
 ; The instruments.
+.if DIALECT == 5
 .include "gm.asm"
+.end

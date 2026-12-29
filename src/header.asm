@@ -2,19 +2,19 @@
 
 ; Below this, back to the start of the image, is start-up code that is
 ; not needed once BASIC runs: the pager's frames take its pages then
-; (init.s init_done). The frames run from FRAMES (ram.s) up to the
+; (init.asm init_done). The frames run from FRAMES (ram.asm) up to the
 ; last whole page below here; MEMTOP is the byte just below here.
 MEMTOP   = * - 1
-; Every frame is below $80, so FR2PG's top half is free: LOWBSS (ram.s).
-.assert MEMTOP < $8000, "a frame at $80 or above: FR2PG's top half is LOWBSS (ram.s)"
+; Every frame is below $80, so FR2PG's top half is free: LOWBSS (ram.asm).
+.assert MEMTOP < $8000, "a frame at $80 or above: FR2PG's top half is LOWBSS (ram.asm)"
 
 ; ------------------------------------------------------------
 ; fatal_os — the OS call that just failed ends BASIC; fatal_errno — the
 ; same for the errno in A (low) and Y (high). Used only where BASIC
-; can't go on: no working memory (opening it at start-up, init.s, or a
-; read, write or seek of it that fails: paging.s).
+; can't go on: no working memory (opening it at start-up, init.asm, or a
+; read, write or seek of it that fails: paging.asm).
 ; The error is printed as an error is, its words from the one errno
-; table (file.s errno_num), straight from the code, then
+; table (file.asm errno_num), straight from the code, then
 ; BASIC exits to the OS with exit code 1 (RIA_OP_EXIT), which does not
 ; return.
 ; ------------------------------------------------------------
@@ -23,11 +23,11 @@ fatal_os:
         ldy RIA_ERRNO+1
 fatal_errno:
         jsr errno_num             ; X = the error
-        jsr chrout_reset          ; (program.s) a line was being listed
+        jsr chrout_reset          ; (program.asm) a line was being listed
         jsr err_line              ; (A only)
-fatal_end:                        ; (paging.s pg_stuck too)
+fatal_end:                        ; (paging.asm pg_stuck too)
         jsr CRDO
-reset_exit:                       ; a reset comes here (init.s): with no
+reset_exit:                       ; a reset comes here (init.asm): with no
                                   ; SAVE: after it, BASIC can't go on
         stz RIA_X                 ; (X is the code's high byte)
         lda #1
@@ -37,7 +37,7 @@ reset_exit:                       ; a reset comes here (init.s): with no
 ; ------------------------------------------------------------
 ; prog_flush — when a program ends, the keys typed while
 ;   it ran are dropped before the editor reads its next line, in both
-;   dialects. The callers are the ends: L2701 (flow1.s: END, STOP,
+;   dialects. The callers are the ends: L2701 (flow1.asm: END, STOP,
 ;   running off the end, and every Break: Ctrl-C, INPUT's Ctrl-C, the
 ;   LIST pager's Q), an error (ERRFATAL), and the statements that end a
 ;   program and go back to the editor (prog_stop: LIST, RENUM, SAVE ,A,
@@ -55,7 +55,7 @@ reset_exit:                       ; a reset comes here (init.s): with no
 ;   call). Flags: the loop reads o6_readx's CMP #1.
 ; ------------------------------------------------------------
 prog_flush:
-        jsr ev_typed              ; (events.s)
+        jsr ev_typed              ; (events.asm)
         beq flush_rts             ; a typed line
 tty_flush:
         stz ink_esc               ; an ESC INKEY$ kept goes too
@@ -63,7 +63,7 @@ tty_fl1:
         ldx #$7F                  ; up to 127 bytes a read
         tty_fd lda
         jsr o6_readx              ; flags: CMP #1 of the count
-        stz RIA_OP                ; drop them: ria_zxstack (extra.s,
+        stz RIA_OP                ; drop them: ria_zxstack (extra.asm,
                                   ; not yet defined here); STZ keeps
                                   ; the flags
         bcc flush_rts             ; C=0: nothing read, done
@@ -71,4 +71,4 @@ tty_fl1:
 flush_rts:                        ; a failed read: stop, never hang
         rts
 ; ink_esc — $1B: the next INKEY$ starts with ESC, the second of an
-; ESC ESC its last read; else 0. It is INKEY_FN's operand (console.s).
+; ESC ESC its last read; else 0. It is INKEY_FN's operand (console.asm).

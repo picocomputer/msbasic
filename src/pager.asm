@@ -2,12 +2,12 @@
 
 ; ------------------------------------------------------------
 ; more_prompt — "--More--" on the terminal, then a key, whole as INKEY$
-; reads it (console.s ink_key), so an arrow leaves nothing behind it. q,
+; reads it (console.asm ink_key), so an arrow leaves nothing behind it. q,
 ; Q and Ctrl-C are a Break; a LF is passed by, for a CR LF; any other
 ; goes on. The prompt is erased either way, with BS×8 SP×8 BS×8.
-; A Ctrl-C is its latch (sig_get, tick.s), never its $03: a Break on
+; A Ctrl-C is its latch (sig_get, tick.asm), never its $03: a Break on
 ; the byte would leave the latch for the Ok prompt's read, which ends
-; its line with ^C shown (console.s).
+; its line with ^C shown (console.asm).
 ;
 ; Overlay bytes (--More--, BS/SP/BS erase) go through chrout_raw: no
 ; column and no pager.
@@ -29,7 +29,7 @@ more_prompt:
 @wait_first:
         jsr     tm_tick                   ; ON TIMER keeps counting
         jsr     sig_get                   ; V: SIGINT latched while
-        bvs     @break                    ; scrolling: a Break (tick.s)
+        bvs     @break                    ; scrolling: a Break (tick.asm)
         jsr     ink_key
         lda     FOUTBUF                   ; its first byte: 0, none yet
         beq     @wait_first
@@ -68,11 +68,11 @@ more_prompt:
 more_prompt_str: .byte "--MORE--", 0
 
 ; ------------------------------------------------------------
-; pager_chk — out_col's (print.s), while the LIST pager is on
+; pager_chk — out_col's (print.asm), while the LIST pager is on
 ; (more_height not 0): C=1 when the byte A would land on an overflow
 ; row: the caller prints what comes before it, then more_prompt.
 ; more_rows_left counts the rows left on the page down, as the cursor
-; goes down them (print.s row_dn), and is full again for the new page.
+; goes down them (print.asm row_dn), and is full again for the new page.
 ;
 ;   $0A (LF)        — the row it leaves is checked: row_dn has counted
 ;                     it, so the last row is rows_left $FF.
@@ -101,5 +101,5 @@ pager_chk:
 @rts:   rts
 
 ; pager_arm, which arms the pager at LIST's and FILES's start, is the
-; macro PAGER_ARM (macros.s): those statements are overlays
-; (overlay.s), and each group holds its own copy.
+; macro PAGER_ARM (macros.asm): those statements are overlays
+; (overlay.asm), and each group holds its own copy.

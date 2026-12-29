@@ -1,8 +1,8 @@
 .segment CODE
 
 ; ----------------------------------------------------------------------------
-; OVERFLOW: a result is too big. In dialect 5 it returns (fp.s jumps here).
-; Armed by keyboard INPUT's first pass around FIN (input.s inp_check):
+; OVERFLOW: a result is too big. In dialect 5 it returns (fp.asm jumps here).
+; Armed by keyboard INPUT's first pass around FIN (input.asm inp_check):
 ; unless ON ERROR is set, print "Overflow" (dialect 4:
 ; OVERFLOW) on a line of its own, drop FIN's frames and go to RESPERR,
 ; which asks again with ?Redo from start, as GW-BASIC's CKOVER
@@ -10,12 +10,12 @@
 ; trapped. Not armed: dialect 4, an error, as Altair BASIC had it.
 ; Dialect 5, as GW-BASIC's OVFLS: an error if ON ERROR is set, else
 ; print "Overflow" and go on with the largest number of the right sign.
-; INDEX is kept (LET2's FRCSNG, misc1.s).
+; INDEX is kept (LET2's FRCSNG, misc1.asm).
 ; ----------------------------------------------------------------------------
 OVERFLOW:
         lda     crunch_sp       ; the cruncher's FIN: the largest number,
         beq     :+              ; and the line says so once it is in
-        sta     cr_ovf          ; (program.s)
+        sta     cr_ovf          ; (program.asm)
         bra     fp_saturate
 :
 .if DIALECT == 5
@@ -147,7 +147,7 @@ fp_words:
 fp_done:
         rts
 fp_swap:
-        ldx     CURDVC          ; (file.s)
+        ldx     CURDVC          ; (file.asm)
         bmi     fp_done
         jmp     col_swap
 
@@ -156,8 +156,8 @@ fp_keep         = FOUTBUF+8     ; past a space, 5 digits and the 0
 .end
 
 ; ----------------------------------------------------------------------------
-; PLAY_FN — PLAY(n) (token.s; UNARY, with n in FAC): the sound code's
-; (snd.s SND_PLAYN), or 0 while it is not read (sound.s snd_on). Here
+; PLAY_FN — PLAY(n) (token.asm; UNARY, with n in FAC): the sound code's
+; (snd.asm SND_PLAYN), or 0 while it is not read (sound.asm snd_on). Here
 ; beside ZERO_FAC, which it branches to.
 ; ----------------------------------------------------------------------------
 PLAY_FN:
@@ -262,7 +262,7 @@ fin_skip:
 
 ; ----------------------------------------------------------------------------
 ; STORE FAC, A SINGLE, WHERE FORPNT POINTS: a RAM address here (NEXT has
-; looked it up, eval.s; LET looks it up itself, misc1.s fp_map)
+; looked it up, eval.asm; LET looks it up itself, misc1.asm fp_map)
 ; ----------------------------------------------------------------------------
 SETFOR:
         ldx     FORPNT
@@ -271,7 +271,7 @@ SETFOR:
 ; ----------------------------------------------------------------------------
 ; STORE FAC, A SINGLE, AT (Y,X). A 0 is four 0 bytes, whatever is in FAC's
 ; mantissa (so MKS$ of any 0 is four zeros).
-; o1_sto — the same at INDEX (misc1.s LET2). dstore — FAC, a double, at
+; o1_sto — the same at INDEX (misc1.asm LET2). dstore — FAC, a double, at
 ; (Y,X). o1_pack — FAC packed at INDEX, Y = its last byte: 3, or a double's
 ; 7.
 ; ----------------------------------------------------------------------------
@@ -331,8 +331,8 @@ con_one:
 
 ; o3_uflt — FAC = the whole number of A (high) and Y (low), 0 to 65535, a
 ; single (FRE, ERL, a line number, 32768). o3_flt2: FACSIGN set already
-; (GIVAYF, array.s). VALTYP 0.
-; ERL_FN — ERL, the last error's line (65535: a typed line; eval.s).
+; (GIVAYF, array.asm). VALTYP 0.
+; ERL_FN — ERL, the last error's line (65535: a typed line; eval.asm).
 ERL_FN:
         lda     ERRLIN+1
         ldy     ERRLIN
@@ -423,7 +423,7 @@ L3B10:
 ; FIRST CHAR ALREADY SCANNED BY CHRGET
 ; (A) = FIRST CHAR, C=0 IF DIGIT.
 ; ----------------------------------------------------------------------------
-; (X) = THE MODE, FM_* (defines.s): 0 for program text (the cruncher,
+; (X) = THE MODE, FM_* (defines.asm): 0 for program text (the cruncher,
 ; and a number kept there as typed), FM_VAL for VAL, FM_INT for an
 ; integer variable, FM_DBL for a double variable and
 ; VAL, FM_SNG for a single variable. E and e are exponents everywhere; D
@@ -470,7 +470,7 @@ FIN0:
         ldx     #FAC+BYTES_DBL-LOWTR
 :       stz     LOWTR,x         ; LOWTR: bit 7 a point (bit 6 a second
         dex                     ; one), bit 1 a D, bit 0 an exponent;
-        bpl     :-              ; EXPSGN; FAC to FACSIGN: N (ram.s: in a
+        bpl     :-              ; EXPSGN; FAC to FACSIGN: N (ram.asm: in a
         stz     INDX            ; row). INDX: the power of ten the digits
         stz     SERLEN          ; give; SERLEN: $FF a minus (fin_cvt's)
         stz     fin_type
@@ -501,7 +501,7 @@ FIN3:
         beq     @e              ; Else the number ends before the letter:
         cmp     #'d'            ; 5ELSE is 5 and ELSE, 5E+X is 5 and E+X.
         bne     FIN7            ; Nothing is taken until that is known
-@e:     tax                     ; (crunch_typed, program.s, does the same)
+@e:     tax                     ; (crunch_typed, program.asm, does the same)
         ldy     #1
         jsr     txt_pk
         cmp     #'+'
@@ -603,7 +603,7 @@ fin_done:                       ; (fin_amp comes here)
         cmp     #VT_DBL
         bne     @nod
         lda     #FM_SNG         ; a double for a single variable: a whole
-        bit     fin_mode        ; one stays a double, which LET2 (misc1.s
+        bit     fin_mode        ; one stays a double, which LET2 (misc1.asm
         beq     @prec           ; sng_fit) takes only when it fits
         lda     INDX
         beq     @prec
@@ -721,7 +721,7 @@ fin_cvt:
 ; ten_num — FAC = N*10^A, N the whole number in all 8 bytes of FAC's
 ; mantissa, FACSIGN its sign: the nearest number of VALTYP's type. The one
 ; way from digits to a number: FIN's, and LIST's check of its own digits
-; (numout.s). When N and the power of ten are exact in the size it is worked
+; (numout.asm). When N and the power of ten are exact in the size it is worked
 ; out in, one multiply or divide gives the nearest, always; a single that
 ; they are not is worked out as a double. Only a double with a power of ten
 ; past 27 takes two, and can then be the next number to the nearest.
@@ -750,14 +750,14 @@ ten_num:
         bit     VALTYP
         bvs     :+
         bit     fp_mode
-        jmi     frc_low         ; (fp.s) a single, worked out as a double
+        jmi     frc_low         ; (fp.asm) a single, worked out as a double
 :       jmp     fp_rnd
 
 ; ----------------------------------------------------------------------------
 ; var_fin — FIN for a variable of type VALTYP+1, in its mode (X):
 ; FM_INT for an integer, FM_DBL for a double, else FM_SNG. Entered with A
 ; and C as CHRGET left them (C=0: a digit), which reach FIN unchanged.
-; INPUT and READ (input.s), INPUT # (file.s).
+; INPUT and READ (input.asm), INPUT # (file.asm).
 ; ----------------------------------------------------------------------------
 var_fin:
         php                     ; FLAG: the caller's CHRGET flags, for FIN
@@ -849,22 +849,22 @@ ten_scale:
 ; num_u, the number union, plain RAM here in the code. From its start:
 ; - ten_scale's number, fp_t0, to TS_END: while FIN reads a number and
 ;   while no_digits works out a number's digits.
-; - the maths functions' numbers, fp_t0 to fp_t3 (fp.s, MATH_LEN), while
+; - the maths functions' numbers, fp_t0 to fp_t3 (fp.asm, MATH_LEN), while
 ;   SQR, LOG, EXP, ^, SIN, COS, TAN or ATN runs.
-; - PRINT USING's number, pu_buf (using.s), TS_END to
+; - PRINT USING's number, pu_buf (using.asm), TS_END to
 ;   PU_END, while pu_number lays out one value (its other bytes are in
-;   zero page, over FIN's and fs_num: ram.s).
-; - a number's digits, dfo_d (numout.s), PU_END to NO_END; while FOUT,
+;   zero page, over FIN's and fs_num: ram.asm).
+; - a number's digits, dfo_d (numout.asm), PU_END to NO_END; while FOUT,
 ;   num_list or pu_number makes its text.
 ; Why they never meet: a maths function reads and prints no number, and
 ; FIN and FOUT run no maths function. PRINT USING's number runs FOUT and
 ; no_digits but no FIN and no maths function. The places are asserted
-; (here, using.s, numout.s).
+; (here, using.asm, numout.asm).
 ; An error part-way (Overflow in dialect 5 prints its words and its line
 ; and goes on: fp_words touches none of this) abandons whatever was using
 ; the union.
 ;
-; From dfo_d on it is also the cruncher's number (program.s crunch_num:
+; From dfo_d on it is also the cruncher's number (program.asm crunch_num:
 ; cn_val), from FIN's return until the number's
 ; bytes are in KBUF. The cruncher runs no FOUT; LIST's numbers
 ; (kbuf_fits's list_len) come after the line is crunched.
@@ -872,7 +872,7 @@ ten_scale:
 ; NUM_U_LEN is the most any of them reaches.
 NUM_U_LEN       = max(TS_END, MATH_LEN, PU_END, NO_END)
 num_u:          .res    NUM_U_LEN
-fp_t0           = num_u         ; the maths functions' numbers (fp.s: the
+fp_t0           = num_u         ; the maths functions' numbers (fp.asm: the
 fp_t1           = fp_t0+10      ; sign, the exponent, the mantissa);
 fp_t2           = fp_t1+10      ; fp_t0 is ten_scale's too
 fp_t3           = fp_t2+10
@@ -896,7 +896,7 @@ TS_END          = 10
 ; ----------------------------------------------------------------------------
 ; is_hexdig — A, a character: C=0 and A = its value (0 to 15) for a hex
 ; digit, either case; else C=1 and A = (the character, upper case) less
-; 'A', mod 256. X and Y kept. (The cruncher's &H too, program.s.)
+; 'A', mod 256. X and Y kept. (The cruncher's &H too, program.asm.)
 is_hexdig:
         jsr     dialect_upper
         sec
@@ -980,13 +980,13 @@ fin_amp:
 fin_ovf:
         lda     input_fin_sp    ; INPUT: Overflow, ?Redo from start,
         jne     inp_overflow    ; never trapped (GW-BASIC 3.23)
-        jmp     o3_iovf         ; eval.s: Overflow
+        jmp     o3_iovf         ; eval.asm: Overflow
 
 ; ----------------------------------------------------------------------------
 ; PRINT "IN <LINE #>", nothing in a typed line
 ; ----------------------------------------------------------------------------
 INPRT:
-        jsr     ev_typed        ; (events.s)
+        jsr     ev_typed        ; (events.asm)
         beq     inp_rts
         lda     CURLIN+1
         ldx     CURLIN
@@ -1004,7 +1004,7 @@ msg_num:
         pla
 
 ; ----------------------------------------------------------------------------
-; PRINT A,X AS DECIMAL INTEGER: A the high byte, unsigned (numout.s
+; PRINT A,X AS DECIMAL INTEGER: A the high byte, unsigned (numout.asm
 ; no_dec16 makes the digits; no float arithmetic).
 ; ----------------------------------------------------------------------------
 ; LINPRTNS is the same without the sign's space in front (FOUT1 with
@@ -1026,7 +1026,7 @@ LINPRTNS:
         jmp     STROUT
 
 ; ----------------------------------------------------------------------------
-; C_ZERO — a zero for a variable not found (eval.s var_none): only its first
+; C_ZERO — a zero for a variable not found (eval.asm var_none): only its first
 ; two bytes, the exponent 0 and the sign 0, are read as a number; the
 ; mantissa that LOAD_FAC_FROM_YA picks up after them (NEGOP's first
 ; bytes) is never looked at in a 0. (It was the tail of CON_HALF, 0.5,
@@ -1044,7 +1044,7 @@ NEGOP:
         bne     @flt
         lda     FAC_LAST-1
         ldy     FAC_LAST
-        jsr     o3_neg          ; (eval.s: V set only for -32768)
+        jsr     o3_neg          ; (eval.asm: V set only for -32768)
         jvc     GIVINT          ; (no hop: the usual way)
         jsr     FRCFLT          ; -32768: as a single, then negated
 @flt:   lda     FAC

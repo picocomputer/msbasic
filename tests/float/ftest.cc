@@ -1,8 +1,8 @@
-// ftest IMAGE ROUTINE single|double : one of fp.s's routines at one size, pass or fail.
-// IMAGE is a built dialect, dialect-4 without its .bin: the routines are called where they lie
+// ftest IMAGE ROUTINE single|double : one of fp.asm's routines at one size, pass or fail.
+// IMAGE is a built dialect, msbasic-DIALECT-4 without its .rp6502: the routines are called where they lie
 // in BASIC, in a 65C02 emulator, each call from junk in the memory and registers they own. An
 // error is seen where it would reach ERROR (dialect 4 goes straight there on Overflow too).
-#include "../../tools/fpconst/fp.h"
+#include "fp.h"
 #include "emu.h"
 #include <functional>
 #include <random>
@@ -81,7 +81,7 @@ int main(int c, char **v) {
   else if (t == "pack") { int k = D ? 8 : 4; for (int i = 0; i < 40000; i++) { Q x = R()%9 ? any() : 0; int p = 0x0a00 + R()%600; for (int q = -2; q < 12; q++) u.m[p+q] = 0xA5; junk(); put(FAC, inp(x)); u.x = p; u.y = p >> 8; bool ok = call(D ? "dstore" : "STORE_FAC_AT_YX"); for (int q = -2; q < 12; q++) if ((q < 0 || q >= k) && u.m[p+q] != 0xA5) ok = false; if (x == 0) for (int q = 0; q < k; q++) if (u.m[p+q]) ok = false;
       junk(); for (int q = -1; q < 9; q++) u.m[FAC+q] = R(); u.a = p; u.y = p >> 8; ok = call(D ? "dload_fac" : "LOAD_FAC_FROM_YA") && ok; check(ok && val() == x && (x == 0 || !u.m[FAC+k]), "stored, loaded", x, 0, val(), x, 0); } }
   else if (t == "convert") { for (int i = 0; i < 60000; i++) { size(true); F a = nasty((int)(R()%255) - 127); if (R()%9 == 0) a.e = 127; if (R() & 1) { a.m &= ~0xffffffffffull; a.m |= (u64[]){0x8000000000, 0x8000000000 | 256ull << (R()%31), 0x7fffffff00, 0}[R()%4]; } Q x = toq(a); if (R()%200 == 0) x = 0; junk(); put(FAC, inp(x)); bool ok = call("FRCSNG"); int e = err; size(false); int want; Q w = fit(x, want); check(ok && e == want && (want || val() == w), "FRCSNG", x, 0, val(), w, e); if (want) continue; ok = call("CDBLF"); size(true); check(ok && val() == w, "CDBLF", w, 0, val(), w, 0); } }
-  // numbers from text and to text (float.s ten_num, numout.s)
+  // numbers from text and to text (float.asm ten_num, numout.asm)
   else if (t == "read") { const int T = 150000, most = D ? 19 : 19; long off = 0, far = 0; for (int i = 0; i < T; i++) { int nd = 1 + R()%most; u64 n = R(); u64 m = 1; for (int k = 0; k < nd; k++) m *= 10; n %= m; if (!n) n = 1; int e = i%3 ? (int)(R()%27) - 13 - nd/2 : (int)(R()%76) - 38 - nd + 1;
       Q x = (Q)n*powq(10, e); if (fabsq(x) > mxv*.999Q || x < mnv*1.01Q) continue; bool one = e >= -27 && e <= 27; junk(); fill("fin_type", 15); u.m[u.at("VALTYP")] = D ? 0x40 : 0; u.m[FAC-1] = 0; for (int k = 0; k < 8; k++) u.m[FAC+1+k] = n >> (56 - 8*k); u.m[u.at("crunch_sp")] = 0; u.a = e;
       bool ok = call("ten_num"); Q w = e < 0 ? toq(inp((Q)n/powq(10, -e))) : toq(inp(x)), g = val(); tried++; bool near = ok && g == w; if (!near && ok && D && !one) { far++; if (fabsq(g - w) < fabsq(w)*ldexpq(1, -55)*1.01Q) { off++; near = true; } } if (!near && wrong++ < 5) printf("read: %lluE%d got %.20g want %.20g\n", (unsigned long long)n, e, (double)g, (double)w); }
@@ -93,7 +93,7 @@ int main(int c, char **v) {
       Q y = strtoflt128(b, 0); tried++;
       // the fewest digits: with one less, the nearest such number must be another; or it is the exact value
       char t[64]; int sig = 1; for (; sig < 20; sig++) { char f[16]; sprintf(f, "%%.%dQe", sig - 1); quadmath_snprintf(t, 64, f, y); if (fabsq(strtoflt128(t, 0) - y) < y*1e-28Q) break; }
-      // a double's digits times a power of ten past 27: ten_num's number may be the one next to the nearest (float.s),
+      // a double's digits times a power of ten past 27: ten_num's number may be the one next to the nearest (float.asm),
       // so the digits LIST checked with it may read as that one here, and may be one more than the fewest
       const char *te = strchr(t, 'e'); int p10 = (te ? atoi(te + 1) : 0) - (sig - 1); bool one = !D || (p10 >= -27 && p10 <= 27), same = toq(inp(y)) == x;
       if (sig > 1 && y != x && one) { char f[16]; sprintf(f, "%%.%dQe", sig - 2); quadmath_snprintf(t, 64, f, x); if (toq(inp(strtoflt128(t, 0))) == x) ok = false; }

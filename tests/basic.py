@@ -117,8 +117,7 @@ so a run repeats exactly; --memseed gives another.
 
 In a typed line, {{<name>}}, {{<name>+<n>}} or {{<name>-<n>}} is the
 address of the symbol <name> in the dialect the case starts in, in
-decimal, from that dialect's dialect-<label>.dbg beside the ROM or in the
-folder above it (or --symbols). It is for a case that must reach one of
+decimal, from asm/msbasic-DIALECT-<label>.sym beside the ROM. It is for a case that must reach one of
 BASIC's own bytes, such as DEF SEG=0:POKE {{LFTAB}},99 (file 1's OS
 fd), which moves with every build.
 
@@ -140,12 +139,12 @@ Two ways to run it:
       Runs one case. This is the form rp6502_test() runs under ctest.
 
 The pager's own cases, tests/pager, use PGT, a statement only the test
-build has (cmake --preset cc65/TestPager; src/pgtest.s). Run them with
---rom build/cc65/testpager/basic/basic.rp6502 tests/pager; that build's
+build has (cmake --preset rp6asm/TestPager; src/pgtest.asm). Run them with
+--rom build/rp6asm/testpager/basic/basic.rp6502 tests/pager; that build's
 ctest runs them and nothing else.
 
 Each run of many cases works in a folder of its own, run-*, under
-test-basic beside the ROM (build/cc65/release/basic/test-basic). A run
+test-basic beside the ROM (build/rp6asm/release/basic/test-basic). A run
 that passes removes its folder. A run that fails keeps it for a look,
 prints its path, and marks it with a file named FAILED. Every run then
 prunes test-basic: it keeps the newest KEEP_FAILED (3) failed runs and
@@ -165,10 +164,10 @@ once.
 
 Slow builds: --slow N, or the environment variable BASIC_SLOW, multiplies
 every case's time limit by N, for a build that runs slower on purpose,
-such as one with BASIC_CACHE_FRAMES=7 (preset cc65/TestLowCache), which
+such as one with BASIC_CACHE_FRAMES=7 (preset rp6asm/TestLowCache), which
 pages all the time. That build has too few frames for a graphics mode:
 run it with --no-modes too, which leaves out the cases marked #! mode.
-The zero page test's build (preset cc65/TestZeroPage; src/scheck.s) is
+The zero page test's build (preset rp6asm/TestZeroPage; src/scheck.asm) is
 slower too: its ctest runs each case with --slow 8 and --skip
 tests/testzeropage.skip, the cases whose answers depend on BASIC's speed.
 
@@ -202,6 +201,7 @@ Rules for tests:
 import argparse
 import concurrent.futures
 import difflib
+import functools
 import hashlib
 import os
 import re
@@ -216,7 +216,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 CASES = os.path.join(HERE, "cases")
 G_CASES = os.path.join(HERE, "g")
-DEFAULT_ROM = os.path.join(ROOT, "build", "cc65", "release", "basic", "basic.rp6502")
+DEFAULT_ROM = os.path.join(ROOT, "build", "rp6asm", "release", "basic", "basic.rp6502")
 # How long one wait may last, in the machine's own seconds (60 frames).
 DEFAULT_TIMEOUT = 10.0
 # --slow: every case's time limit is multiplied by this.
@@ -390,33 +390,15 @@ class Case:
                 if step[2] is None or label.startswith(step[2])]
 
 
-# Where the dialects' .dbg files are: set by main from the ROM it was given.
-SYMBOL_DIRS = []
-_symbols = {}
-_symbols_lock = threading.Lock()
+# The folder of the dialects' .sym files: set by main from the ROM it was given.
+SYMBOL_DIR = [None]
 
 
+@functools.lru_cache(None)
 def dialect_symbols(label):
-    """{name: value} for the dialect <label>, from dialect-<label>.dbg."""
-    with _symbols_lock:
-        if label in _symbols:
-            return _symbols[label]
-        table = {}
-        for folder in SYMBOL_DIRS:
-            path = os.path.join(folder, f"dialect-{label}.dbg")
-            if os.path.exists(path):
-                with open(path) as f:
-                    for line in f:
-                        if not line.startswith("sym\t"):
-                            continue
-                        fields = dict(kv.split("=", 1) for kv in line[4:].strip().split(","))
-                        if fields.get("scope") == "0" and "val" in fields:
-                            table[fields["name"].strip('"')] = int(fields["val"], 0)
-                break
-        else:
-            raise ValueError(f"no dialect-{label}.dbg in {', '.join(SYMBOL_DIRS) or 'no folder'}")
-        _symbols[label] = table
-        return table
+    """{name: value} for the dialect <label>, from msbasic-DIALECT-<label>.sym."""
+    with open(os.path.join(SYMBOL_DIR[0], f"msbasic-DIALECT-{label}.sym")) as f:
+        return {name: int(value, 0) for name, _, value, *_ in map(str.split, f)}
 
 
 def start_label(case):
@@ -798,9 +780,6 @@ def main():
     parser.add_argument("--update", action="store_true", help="write .out files from the output")
     parser.add_argument("--memseed", type=int,
                         help="fill memory from this seed; default a seed from the case's name")
-    parser.add_argument("--symbols", metavar="DIR",
-                        help="the folder of the dialects' .dbg files, for {{name}}; "
-                             "default beside the ROM or the folder above it")
     parser.add_argument("--skip", metavar="FILE", action="append",
                         help="do not run the cases this file lists (may be "
                              "given more than once); default $BASIC_SKIP")
@@ -818,8 +797,7 @@ def main():
     paths = [p for p in args.paths if not p.endswith(".rp6502")]
     rom = os.path.abspath(args.rom or (roms[0] if roms else DEFAULT_ROM))
     emu = args.emu or find_emu(rom)
-    SYMBOL_DIRS[:] = [args.symbols] if args.symbols else \
-        [os.path.dirname(rom), os.path.dirname(os.path.dirname(rom))]
+    SYMBOL_DIR[0] = os.path.join(os.path.dirname(rom), "asm")
 
     skips = {}
     for path in args.skip or [os.environ.get("BASIC_SKIP")]:

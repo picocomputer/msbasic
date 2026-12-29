@@ -1,5 +1,5 @@
 ; TIMER, both dialects: a whole number in the smallest type that holds
-; it (file.s float_pos).
+; it (file.asm float_pos).
 ;
 ;   TIMER       seconds since midnight, local time, as GW-BASIC's. The
 ;               OS gives whole seconds only (RIA_OP_TIME_GET), so there
@@ -11,7 +11,7 @@
 ;               OS clocks wrap at 31 bits. Any other x is Illegal function
 ;               call.
 ;
-; timer_base (ram.s, in BUFFERS) holds the four clocks' values at
+; timer_base (ram.asm, in BUFFERS) holds the four clocks' values at
 ; RUN: byte k of clock c at timer_base+4*k+c. COLD_START clears it (a
 ; reset starts the OS run clocks again, and loads the dialect again),
 ; so before any RUN a clock counts from the 6502's start. No OS call runs
@@ -117,7 +117,7 @@ timer_arg:
         jsr     clk_get         ; now less the value at RUN
         sec
         sbc     timer_base,y
-        sta     fs_num          ; fs_num as LOF has it (file.s float_fs;
+        sta     fs_num          ; fs_num as LOF has it (file.asm float_fs;
         txa                     ; FILES's, idle in an expression)
         sbc     timer_base+4,y
         sta     fs_num+1
@@ -146,9 +146,9 @@ clk_get:
         ora     #RIA_ATTR_CLK_RUN_MS
         jmp     ria_attr_get
 
-; timer_run — RUN (flow2.s): each clock's value now, so TIMER(x) counts
+; timer_run — RUN (flow2.asm): each clock's value now, so TIMER(x) counts
 ; from 0; then CLEARC, which RUN goes on into as before. Back to the
-; console and the whole text area first (gfx.s g_run).
+; console and the whole text area first (gfx.asm g_run).
 timer_run:
         jsr     g_run
         ldy     #3

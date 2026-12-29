@@ -1,4 +1,4 @@
-REM Output goes out a string at a time (print.s wr_to): long strings to a
+REM Output goes out a string at a time (print.asm wr_to): long strings to a
 REM file, the screen and a random file's record, and the columns after
 REM them. Strings with line ends and tabs inside keep the column right.
 10 DEFINT A-Z:A$=STRING$(254,"A"):B$="BC"+CHR$(13)+"D"+CHR$(9)+"E"

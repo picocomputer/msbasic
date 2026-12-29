@@ -3,7 +3,7 @@
 ; listing the program (list_whole).
 ;
 ; LOAD, MERGE and CHAIN set lsav_mode, so that the main loop's INLIN
-; (inline.s) reads each line from the file as if the user were typing
+; (inline.asm) reads each line from the file as if the user were typing
 ; it. NUMBERED_LINE inserts the line and tail-jumps back to L2351, which
 ; reads the next line, until INLIN finds the file's end, closes it and
 ; goes back to Ok (RESTART), or runs the program.
@@ -29,10 +29,10 @@
 ; so the rest of the line and the program do not run; a plain SAVE goes
 ; on (GW-BASIC's binary SAVE does), though both write text here.
 ; SAVE, LOAD, RUN "file" (with lsav_opt, lsav_open and lsav_ropen), MERGE
-; (typed.s), LIST (program.s) and the end of CHAIN's file (chain.s
-; chn_ret) are the overlay group OVB (overlay.s): their code is in XRAM,
+; (typed.asm), LIST (program.asm) and the end of CHAIN's file (chain.asm
+; chn_ret) are the overlay group OVB (overlay.asm): their code is in XRAM,
 ; copied to the window to run. Nothing resident may jump, branch or fall
-; into it: its labels are private (msbasic.s).
+; into it: its labels are private (msbasic.asm).
 .segment OVB
 ov_save:
         jsr     fs_eval                ; the name (freed in lsav_open)
@@ -60,7 +60,7 @@ lsav_opt:
         jsr     CHRGET
 .if DIALECT == 5
         jsr     name_step               ; the letter is a name in dialect 5
-.end                                    ; (var.s)
+.end                                    ; (var.asm)
         stx     LINNUM
         cmp     LINNUM
         bne     @syn
@@ -72,7 +72,7 @@ lsav_opt:
 
 ; lsav_open — make the file named by fs_desc (fs_eval), empty, and send
 ; CHROUT to it: SAVE and LIST to a file. The name's temporary is freed
-; once the file is open (file.s f_open); an error frees it with the rest.
+; once the file is open (file.asm f_open); an error frees it with the rest.
 lsav_open:
         lda     #O_WRONLY | O_CREAT | O_TRUNC
         jsr     lsav_fopen
@@ -83,7 +83,7 @@ lsav_open:
 ; lsav_abort (lsav_fd is not 0 here: lsav_open made it). lsav_fd is
 ; cleared before a CLOSE failure (failed flush ⇒ truncated file) routes
 ; through ERROR, so the LOAD-active flag is already down — otherwise
-; program.s's guard would mistake the next direct command for a stray
+; program.asm's guard would mistake the next direct command for a stray
 ; non-numbered line. OVB's (SAVE, LIST to a file); BLOAD and BSAVE
 ; (OVD) have it inline.
 lsav_close:
@@ -109,9 +109,9 @@ lsav_close:
 ; ============================================================
 lsav_panic:
         lda     lsav_chain             ; a CHAIN: what it kept is lost
-        beq     :+                     ; (chain.s): no variables and no
+        beq     :+                     ; (chain.asm): no variables and no
         stz     lsav_chain             ; strings
-        jsr     sp_clear               ; (gc.s)
+        jsr     sp_clear               ; (gc.asm)
         jsr     var_clear
 :       bit     lsav_mode              ; LOAD (not MERGE) reading a file?
         bpl     :+
@@ -146,7 +146,7 @@ lsav_abort:
 ; LOAD "filename"[,R] and RUN "filename"[,R]
 ; Open file, clear current program, set lsav_mode, and
 ; jmp into the interpreter's input loop, which then reads the file's
-; lines (INLIN, inline.s) to its end.
+; lines (INLIN, inline.asm) to its end.
 ; RUN "filename" is a LOAD that arms auto_run, so the EOF runs it
 ; as it does for the launch argument. Both close every file once
 ; the program's file is open, as GW-BASIC does. ,R runs the program and
@@ -181,11 +181,11 @@ lsav_load:
         jsr     SCRTCH                 ; clear current program
         jmp     lsav_go
 .segment CODE
-; lsav_go — the end of LOAD, MERGE (typed.s) and CHAIN (chain.s), which
+; lsav_go — the end of LOAD, MERGE (typed.asm) and CHAIN (chain.asm), which
 ; have set lsav_fd and lsav_mode: the file's lines go in through INLIN,
 ; from the interpreter's input loop. AUTO goes off.
 lsav_go:
-        jsr     ov_give                ; an overlay's frames (overlay.s)
+        jsr     ov_give                ; an overlay's frames (overlay.asm)
         lda     #$01
         sta     lsav_first             ; a dialect line may come first
         stz     in_nx                  ; INBUF holds nothing yet
@@ -201,13 +201,13 @@ lsav_go:
 ; file named by fs_desc with the flags in A, as lsav_fd (A = it). From
 ; here an error or a Break closes it (lsav_panic, lsav_abort). An OS
 ; error is raised. Both are OVB's (CHAIN, in OVA, and BLOAD and BSAVE,
-; in OVD, have them inline: chain.s, below).
+; in OVD, have them inline: chain.asm, below).
 .segment OVB
 lsav_ropen:
-        jsr     fs_eval                ; (file.s)
+        jsr     fs_eval                ; (file.asm)
         lda     #O_RDONLY
 lsav_fopen:
-        jsr     f_open                 ; (file.s)
+        jsr     f_open                 ; (file.asm)
         sta     lsav_fd
         rts
 .segment CODE
@@ -216,7 +216,7 @@ lsav_fopen:
 ; BSAVE "name",address,length and BLOAD "name",address,length (both
 ; dialects): length bytes of the memory DEF SEG selects
 ; (XRAM, or RAM with DEF SEG=0, each byte as PEEK and POKE reach it:
-; poke.s seg_rd, seg_wr), from address on. BSAVE makes the file new and
+; poke.asm seg_rd, seg_wr), from address on. BSAVE makes the file new and
 ; writes them, a raw copy with no header; BLOAD reads them from the
 ; file's start. Both numbers are needed (a missing one is the error a
 ; missing argument gives), each as PEEK's address (GETADR: 0 to 65535,
@@ -232,7 +232,7 @@ lsav_fopen:
 ; on from there. A write that moves none waits (wr_wait); a read that
 ; moves none is the file's end. A failed OS call is its error through the
 ; one table (os_error).
-; BLOAD and BSAVE are OVD's (overlay.s; its entry and table there), with
+; BLOAD and BSAVE are OVD's (overlay.asm; its entry and table there), with
 ; lsav_fopen and lsav_close (OVB's) inline.
 ; ============================================================
 bl_len          = st_u                  ; the bytes left (2)
@@ -279,7 +279,7 @@ ov_bload:
         bit     bl_op                   ; freed once the OS has read it
         bpl     :+
         lda     #O_WRONLY | O_CREAT | O_TRUNC
-:       jsr     f_open                  ; (lsav_fopen's: file.s)
+:       jsr     f_open                  ; (lsav_fopen's: file.asm)
         sta     lsav_fd
 @next:  lda     bl_len
         ora     bl_len+1
@@ -321,7 +321,7 @@ ov_bload:
         bpl     @call
         ldx     #RIA_OP_WRITE_XRAM
 @call:  lda     lsav_fd
-        jsr     os_do                   ; (file.s)
+        jsr     os_do                   ; (file.asm)
         sta     bl_n
         stx     bl_n+1
         tax                             ; (RAM: all of the count)
@@ -334,7 +334,7 @@ ov_bload:
         ora     def_seg
         bmi     @on
         ldy     #0
-        jsr     rd_cp1                  ; (console.s)
+        jsr     rd_cp1                  ; (console.asm)
 @on:    clc
         lda     DEST
         adc     bl_n

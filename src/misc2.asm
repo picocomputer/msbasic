@@ -2,9 +2,9 @@
 
 ; ----------------------------------------------------------------------------
 ; "FRE" FUNCTION: the bytes free, 0 to 65535, as GW-BASIC's FRE
-; (BISTRS.ASM). The bytes are those strings can take (gc.s fre_sum): a
+; (BISTRS.ASM). The bytes are those strings can take (gc.asm fre_sum): a
 ; string's are free the moment it dies. A string argument merges the
-; string pages first (gc.s sp_merge): the partly filled ones go together
+; string pages first (gc.asm sp_merge): the partly filled ones go together
 ; at the top, and the pages that empty are given back to the arrays and
 ; variables; a number does not.
 ; ----------------------------------------------------------------------------
@@ -15,9 +15,9 @@ FRE:
         jsr     sp_merge
 L3188:
         jsr     fre_sum         ; float it unsigned
-        jmp     o3_uflt         ; (float.s)
+        jmp     o3_uflt         ; (float.asm)
 ; CSRLIN (UNARY: no argument): the terminal's cursor row, from 1, in
-; both dialects (tty_row, print.s out_col), counted on the whole text
+; both dialects (tty_row, print.asm out_col), counted on the whole text
 ; area in a text window too, as GW-BASIC's. After a row filled to the
 ; width it is the next row, as POS's column is that row's: where the next
 ; character goes (but not past the last row: the screen scrolls there).
@@ -65,7 +65,7 @@ SNGFLT:
 ; GIVING ERROR IF DIRECT MODE
 ; ----------------------------------------------------------------------------
 ERRDIR:
-        jsr     ev_typed        ; (events.s)
+        jsr     ev_typed        ; (events.asm)
         bne     ed_rts
         ldx     #ERR_ILLDIR
         .byte   $2C ; BIT past 2 bytes
@@ -83,7 +83,7 @@ L31AF:
 ; As GW-BASIC's DEF and FNDOER (GWEVAL.ASM 1209-1440): DEF keeps where
 ; the text after the name is and makes the parameters; nothing after
 ; the list is read until the function is called. The function's
-; variable entry (var.s: FN names) holds that text pointer, 0 until DEF
+; variable entry (var.asm: FN names) holds that text pointer, 0 until DEF
 ; has run.
 ; ----------------------------------------------------------------------------
 DEF:
@@ -93,7 +93,7 @@ DEF:
         jsr     ERRDIR
         ldx     #FNCNAM         ; the function's entry (in the variable
         ldy     #0              ; table), written: the text after the
-        lda     TXTPTR          ; name, a 64 KB place (string.s wr64)
+        lda     TXTPTR          ; name, a 64 KB place (string.asm wr64)
         jsr     wr64
         iny
         lda     TXTPG
@@ -116,17 +116,17 @@ DEF:
 @end:   jmp     DATA
 
 ; ----------------------------------------------------------------------------
-; DEF SEG [=n]: which memory PEEK, POKE and WAIT reach (poke.s). DEF SEG
+; DEF SEG [=n]: which memory PEEK, POKE and WAIT reach (poke.asm). DEF SEG
 ; selects XRAM, in both dialects; DEF SEG=0 selects the 6502's memory.
 ; Any other number, 1 included, is Illegal function call: numbers are
 ; kept for real segments on a future machine. A string is a Type
-; mismatch (FRMNUM). CLEARC selects XRAM again (program.s), so RUN,
+; mismatch (FRMNUM). CLEARC selects XRAM again (program.asm), so RUN,
 ; CLEAR, NEW, LOAD, CHAIN, a program edit and a dialect switch all do.
 ; As GW-BASIC's DEF (GWEVAL.ASM 1208-1226): SEG is the letters S, E, G
 ; after DEF, not a keyword; it may be typed; n is read as an address is
 ; (FRMADR: FRMQNT, GWMAIN.ASM 3076-3082).
 ; ----------------------------------------------------------------------------
-; Dialect 5: SEG is a name (var.s name_step), and so is each letter of
+; Dialect 5: SEG is a name (var.asm name_step), and so is each letter of
 ; DEF S E G, which GW-BASIC also takes (its SYNCHR skips spaces).
 DEFSEG:
 .if DIALECT == 5
@@ -175,16 +175,16 @@ FNC:
 ; ----------------------------------------------------------------------------
 ; A CALL OF A USER FUNCTION (FRM_ELEMENT). The arguments are worked out
 ; first, each in the caller's place and made its parameter's type, and
-; put on the stack, FN_ENTRY bytes each (12): a link, the token of the parameter's name (var.s nam_where:
+; put on the stack, FN_ENTRY bytes each (12): a link, the token of the parameter's name (var.asm nam_where:
 ; dialect 5's is its place in the DEF line, which stays put, as DEF runs
 ; only in a program; dialect 4's its two characters), its key (typed by
 ; the DEF table now, as GW-BASIC's call does), and its value, laid out
 ; as a variable's. Then the formula runs with those entries as the
-; parameters: PTRGET looks there first (var.s), as GW-BASIC's looks in
+; parameters: PTRGET looks there first (var.asm), as GW-BASIC's looks in
 ; PARM1 (BIPTRG.ASM 188-196). So no variable is made or changed by a
 ; call, and a call inside the formula hides this one's parameters, as
 ; in GW-BASIC. Every entry, from its push to its drop, is linked from
-; FNSTK, so dsc_walk (string.s) sees its string; each string argument is
+; FNSTK, so dsc_walk (string.asm) sees its string; each string argument is
 ; the entry's own (a variable's is copied, a temporary taken over, as
 ; LET does: PUTSTR), so no other descriptor shares it. An error drops
 ; the entries with the stack (ERROR).
@@ -225,16 +225,16 @@ L31F3:
         lda     fn_p            ; the parameter (fn_p, a 64 KB place);
         ldy     fn_p+1          ; the caller's place kept in STRNG2,
         jsr     txt_from        ; which CHRGET, PTRNAM and nam_where
-                                ; leave alone (text.s)
+                                ; leave alone (text.asm)
         jsr     CHRGET          ; past the "(" or ","
-        jsr     PTRNAM          ; its name and type only (var.s)
+        jsr     PTRNAM          ; its name and type only (var.asm)
         ldx     fn_n
         phx
         ldx     TXTPG
         phx
         ldx     TXTPTR
         phx
-        jsr     nam_where       ; the name's token (var.s; Y changed, X
+        jsr     nam_where       ; the name's token (var.asm; Y changed, X
         lda     nam_at          ; kept)
         pha
         lda     nam_at+1
@@ -375,7 +375,7 @@ L31F3:
         dey
         bne     :-
 @temps: lda     $0101,x         ; the temporaries the arguments made
-        tax                     ; are dropped, and their strings (gc.s)
+        tax                     ; are dropped, and their strings (gc.asm)
         jsr     tmp_drop
         lda     fn_p            ; the formula, after the "=" (GW-BASIC's
         ldy     fn_p+1          ; FRMEQL)
@@ -394,7 +394,7 @@ L31F3:
         beq     @unbind         ; it (GW-BASIC's NOCPRS and STRCPY)
         tay
         lda     FAC_LAST-1
-        jsr     dsc_get         ; (string.s) A: its length
+        jsr     dsc_get         ; (string.asm) A: its length
         jsr     o3_strcpy
         jsr     PUTNEW
 @unbind:
@@ -431,7 +431,7 @@ L31F3:
         bmi     @ires
         cpx     #VN_DBL
         jeq     CDBLF           ; a double function
-        jmp     sng_fit         ; a single one (misc1.s)
+        jmp     sng_fit         ; a single one (misc1.asm)
 @ires:  jsr     FRCINT          ; an integer function: an integer, as
         jmp     o3_setint       ; GW-BASIC's
 @sres:  pla
@@ -439,9 +439,9 @@ L31F3:
 
 FN_VAL = 5                      ; an FN entry's value at $0105,X
 ; fn_bp — the FN entry at $0101,X (FNSTK's newest), if it is a string's:
-; its string's header names the entry (gc.s bp_set). A and Y changed; X
+; its string's header names the entry (gc.asm bp_set). A and Y changed; X
 ; kept.
-; fn_free — the same entry's string dies (gc.s sp_free). A changed; X and
+; fn_free — the same entry's string dies (gc.asm sp_free). A changed; X and
 ; Y kept.
 fn_bp:  jsr     fn_kind
         bcc     fn_rts
@@ -468,7 +468,7 @@ fn_free:
         plx
         rts
 ; fn_kind — C=1 when the FN entry at $0101,X holds a string (as dsc_walk
-; tells, string.s). A changed.
+; tells, string.asm). A changed.
 fn_kind:
         lda     $0104,x         ; the key: $C0 up, a string
         cmp     #$C0

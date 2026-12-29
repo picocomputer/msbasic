@@ -2,7 +2,7 @@
 
 .if DIALECT == 5
 ; ----------------------------------------------------------------------------
-; A NAME ACROSS A PAGE END (dialect 5): name_scan's slow path (var.s).
+; A NAME ACROSS A PAGE END (dialect 5): name_scan's slow path (var.asm).
 ; The fast reader reads a name in place, in TXTPTR's frame; when the
 ; name, its suffix or the byte after them is on the next page, its
 ; end's add carries, and nam_slow is called (or nam_long, if the reader
@@ -16,12 +16,12 @@
 ; nam_at; a page under 2, none) and the nk_ bytes: what nam_typed needs
 ; to type it again. A hot loop's name across a page end is so read from
 ; NAMBUF each time, and not copied again. The place stands for the name
-; till the text changes: ptr_off and prog_empty (program.s) clear
-; nam_key, as does a copy into NAMBUF (var.s nam_copy). A name in a
+; till the text changes: ptr_off and prog_empty (program.asm) clear
+; nam_key, as does a copy into NAMBUF (var.asm nam_copy). A name in a
 ; typed line (pages 0 and 1) is never kept.
-; It is cold code, so it sits low in CODE (msbasic.s), where its size
+; It is cold code, so it sits low in CODE (msbasic.asm), where its size
 ; moves none of the busy code; its bytes are operands here, not in
-; BUFFERS (ram.s), for the same reason (a dialect's start loads them as
+; BUFFERS (ram.asm), for the same reason (a dialect's start loads them as
 ; 0).
 ; ----------------------------------------------------------------------------
 ; The name across a page end that NAMBUF keeps: its place (nam_key and
@@ -45,7 +45,7 @@ nam_long:
 nam_slow:
         pha
         lda     VARNAM+1        ; (NAMBUF's page is above every frame's:
-        cmp     #>NAMBUF        ; ram.s)
+        cmp     #>NAMBUF        ; ram.asm)
         beq     nam_next
         pla
         bra     nam_first
@@ -80,7 +80,7 @@ nam_next:
         jmp     CHRGOT
 
 ; nam_first — the name in the text at VARNAM, across its page's end: as
-; NAMBUF holds it, if nam_key says so; else nam_copy (var.s) copies it
+; NAMBUF holds it, if nam_key says so; else nam_copy (var.asm) copies it
 ; there, reading on into the next page, and it is typed again.
 nam_first:
         lda     TXTPG
@@ -111,7 +111,7 @@ nam_new:
         sta     nam_at          ; page's first byte, so VARNAM is in
         lda     TXTPG           ; TXTPG's frame)
         sta     nam_at+1
-        jsr     nam_copy        ; (var.s) Y at the byte after the letters
+        jsr     nam_copy        ; (var.asm) Y at the byte after the letters
 ; nam_again — the name typed again from NAMBUF, VARNAM there (nam_end),
 ; Y at the byte after its letters.
 nam_again:

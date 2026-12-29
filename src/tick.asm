@@ -2,12 +2,12 @@
 ; THE TICK, both dialects: the RIA's VSYNC interrupt, 60 a
 ; second (api.rst, IRQ; ria.rst, Registers: RIA_IRQ, bit 7 VSYNC, bit 6
 ; SIGINT). No VIA timer and no OS call in it. It serves ON VSYNC, ON
-; KEYBOARD, ON GAMEPAD and ON TABLET (events.s has their GOSUBs, as for
+; KEYBOARD, ON GAMEPAD and ON TABLET (events.asm has their GOSUBs, as for
 ; ON TIMER) and keeps the Ctrl-C that reading RIA_IRQ clears.
 ;
-; The tick keeps SIGINT in irq_flags (ram.s) and BASIC's Ctrl-C check
+; The tick keeps SIGINT in irq_flags (ram.asm) and BASIC's Ctrl-C check
 ; reads it there (sig_get); NEWSTT's call of that check is patched in
-; only then (ev_jsr, flow1.s). SIGINT is enabled too, so a Ctrl-C
+; only then (ev_jsr, flow1.asm). SIGINT is enabled too, so a Ctrl-C
 ; reaches irq_flags
 ; at once, and still does with no VGA, when VSYNC never comes.
 ;
@@ -18,7 +18,7 @@
 ; one that finds it unmoved does nothing more. It counts ON VSYNC's
 ; frames down by those (vs_left) and sets IRQ_VSYNC when they run out,
 ; then starts again from n. While KEYBOARD, GAMEPAD or TABLET is on (or
-; stopped), it reads that device (defines.s XR_KEYBOARD, XR_GAMEPAD,
+; stopped), it reads that device (defines.asm XR_KEYBOARD, XR_GAMEPAD,
 ; XR_TABLET) and compares it with its copy (dv_copy): a key, a button or
 ; a contact that went down, even while another is held, sets the
 ; device's IRQ_ bit, and so does the tablet's wheel or pan moving. A
@@ -27,7 +27,7 @@
 ; statement, and a key held down only while a long statement runs
 ; (INPUT, a sort) is still seen. ev_latch (between statements) makes
 ; those bits the events' EV_REQ. While the sound is read (snd_on,
-; sound.s), it calls the sound code's SND_TICK (snd.s) each frame, with
+; sound.asm), it calls the sound code's SND_TICK (snd.asm) each frame, with
 ; portal 1 kept. A Ctrl-C is kept for BASIC (IRQ_SIGINT), and
 ; cuts the sound at once (SND_CUT).
 ;
@@ -38,12 +38,12 @@
 ; sound's statements), are undisturbed. They, and A, X and Y, are kept
 ; on the stack: at most 12 bytes under SP with the CPU's own 3 and a
 ; device's dv_chg, wherever SP is, and 16 with the call of SND_TICK and
-; its own (snd.s: two JSR levels and en_tlw's one push; measured, sound
+; its own (snd.asm: two JSR levels and en_tlw's one push; measured, sound
 ; batch 3, stage 9). No BASIC code reads below SP (checked over every
 ; TXS when this was written), and CHKMEM keeps SPACE_FOR_GOSUB (32)
 ; bytes free, so those bytes harm nothing.
 ;
-; It lives in HEADER, below the interpreter, as events.s does.
+; It lives in HEADER, below the interpreter, as events.asm does.
 ; ----------------------------------------------------------------------------
 
 .segment HEADER
@@ -65,9 +65,9 @@ irq:
         beq     :+
         tsb     irq_flags       ; a Ctrl-C, kept for sig_get: NEWSTT
         lsr     a               ; calls its check again ($20, JSR:
-        sta     ev_jsr          ; flow1.s; a one-byte store)
+        sta     ev_jsr          ; flow1.asm; a one-byte store)
 .assert IRQ_SIGINT >> 1 == $20, "the tick: IRQ_SIGINT halved is JSR's opcode"
-        lda     snd_on          ; and the sound cut at once (snd.s)
+        lda     snd_on          ; and the sound cut at once (snd.asm)
         beq     :+
         jsr     SND_CUT
 :       tya
@@ -117,7 +117,7 @@ irq:
         lda     #>XR_CFG        ; (the devices' page too)
         sta     RIA_ADDR1+1
         lda     g_flip: #0      ; self-modified: g_flip. The page SCREEN
-                                ; shows (gfx.s): its address into the
+                                ; shows (gfx.asm): its address into the
         beq     :+              ; bitmap's configuration (xram_data_ptr),
         lda     #<(XR_CFG + 10) ; between frames
         sta     RIA_ADDR1
@@ -195,7 +195,7 @@ irq:
         sta     RIA_STEP1
         lda     #IRQ_TABLET
         jsr     dv_end
-@snd:   lda     snd_on          ; the sound code's frame (snd.s)
+@snd:   lda     snd_on          ; the sound code's frame (snd.asm)
         beq     @back
         jsr     SND_TICK
 @back:  pla                     ; portal 1 back
@@ -250,13 +250,13 @@ sig_get:
         pla
 :       rts
 
-; ev_latch — ev_hook's (events.s): what the tick saw becomes the event's
+; ev_latch — ev_hook's (events.asm): what the tick saw becomes the event's
 ; EV_REQ, while the event is on and a program line runs, as tm_tick's
 ; TIMER; in a typed line, or with the event off, it is forgotten. But
 ; PLAY's is always kept: in a typed line, its GOSUB runs after CONT
 ; (ev_hook holds every EV_REQ while a typed line runs); with PLAY off,
 ; PLAY ON runs it (basic-g.rst, ON PLAY). The sound's tick sets it only
-; while PLAY is on or stopped (snd.s en_trap), and ev_init forgets it.
+; while PLAY is on or stopped (snd.asm en_trap), and ev_init forgets it.
 ; TIMER's bit is never set. A, X changed.
 ev_latch:
         ldx     #EV_N-1         ; TABLET down to PLAY
@@ -281,7 +281,7 @@ ev_latch:
         rts
 .assert EV_PLAY == 0, "ev_latch: PLAY is index 0"
 
-; ev_start — event Y goes on (events.s, its ON): TIMER's count starts
+; ev_start — event Y goes on (events.asm, its ON): TIMER's count starts
 ; again (tm_start), and VSYNC's; a device's next tick only copies it, if
 ; it was off, so a key or a button held then is not one that went down.
 ; PLAY's has nothing to start: an IRQ_PLAY the tick set stays, so a
@@ -308,7 +308,7 @@ dv_bit: .byte   IRQ_KEYBOARD, IRQ_GAMEPAD, IRQ_TABLET
 .assert EV_GAMEPAD == EV_KEYBOARD + 1 and EV_TABLET == EV_KEYBOARD + 2 and EV_N == EV_TABLET + 1, "dv_bit: the devices' events in order, last"
 
 ; ----------------------------------------------------------------------------
-; ON VSYNC[(n)] GOSUB line (ON, flow2.s, with TXTPTR at the $FF): the
+; ON VSYNC[(n)] GOSUB line (ON, flow2.asm, with TXTPTR at the $FF): the
 ; subroutine every n frames, n 1 to 32767, 1 when none is given; 0 or
 ; negative is Illegal function call. A line of
 ; 0 is no subroutine, and a missing line is Undefined line number, with
@@ -317,7 +317,7 @@ dv_bit: .byte   IRQ_KEYBOARD, IRQ_GAMEPAD, IRQ_TABLET
 ; ON PLAY(n) GOSUB line the same, but n must be given (none is a Syntax
 ; error), and anything outside 1 to 32767 is Illegal function call
 ; (basic-g.rst, ON PLAY). n goes to pl_n, which is just under vs_n
-; (ram.s), so both are pl_n,x with X the event. Nothing is counted
+; (ram.asm), so both are pl_n,x with X the event. Nothing is counted
 ; here: the sound's tick compares the music left with n.
 ; ON KEYBOARD GOSUB line, ON GAMEPAD and ON TABLET: one trap for the
 ; whole device, no n (no per-key traps). On, off or stopped stays as it
@@ -326,7 +326,7 @@ dv_bit: .byte   IRQ_KEYBOARD, IRQ_GAMEPAD, IRQ_TABLET
 ; ----------------------------------------------------------------------------
 ; ON_VSYNC is entered with A the function token after ON: any other but
 ; VSYNC, PLAY, KEYBOARD, GAMEPAD and TABLET starts an expression
-; (flow2.s ON_EXPR).
+; (flow2.asm ON_EXPR).
 ON_VSYNC:
         ldx     #EV_PLAY
         cmp     #TOKEN_PLAY
@@ -362,7 +362,7 @@ ON_VSYNC:
         bne     @n
 @par:   jsr     PARCHK
         jsr     CHKNUM
-        jsr     FITINT          ; (array.s) C=1: out of range
+        jsr     FITINT          ; (array.asm) C=1: out of range
         bcs     @big
         ldx     FAC_LAST
         ldy     FAC_LAST-1
@@ -393,7 +393,7 @@ ON_VSYNC:
         sta     ev_hi,x
         pla
         sei                     ; (the sound's tick reads PLAY's n:
-        sta     pl_n+1,x        ; never half written, snd.s en_trap)
+        sta     pl_n+1,x        ; never half written, snd.asm en_trap)
         pla
         sta     pl_n,x
         cli
@@ -426,7 +426,7 @@ ev_gosub:
         cmp     #2              ; digit)
         jcs     SYNERR
         jsr     linget_con
-        jmp     lc_line0        ; (misc1.s; GOSUB 0: no subroutine)
+        jmp     lc_line0        ; (misc1.asm; GOSUB 0: no subroutine)
 
 ; ----------------------------------------------------------------------------
 ; VSYNC: the RIA's frame counter, 0 to 255 (ria.rst, Registers).
@@ -446,7 +446,7 @@ KEYBOARD_FN:
         lsr     a
         lsr     a
         ora     #<XR_KEYBOARD   ; (its byte: on a multiple of 32)
-        sta     RIA_ADDR0       ; portal 0, as PEEK's (poke.s)
+        sta     RIA_ADDR0       ; portal 0, as PEEK's (poke.asm)
         lda     #>XR_KEYBOARD
         sta     RIA_ADDR0+1
         txa
@@ -606,7 +606,7 @@ tb_snap:
 
 ; ----------------------------------------------------------------------------
 ; TABLET(-1)=v, TABLET(-2)=v: the program's cursor and status, 0 to
-; 255, set now (MIDSTMT, events.s TIMER_STMT, with TXTPTR at the "(").
+; 255, set now (MIDSTMT, events.asm TIMER_STMT, with TXTPTR at the "(").
 ; Any other n is Illegal function call: the rest can't be set.
 ; ----------------------------------------------------------------------------
 tb_set:
@@ -629,9 +629,9 @@ tb_set:
         sta     tb_v,y
                                 ; on into tb_prog
 ; tb_prog — the program's cursor and status into the tablet: before a
-; line typed at the prompt runs (program.s), and when the program sets
+; line typed at the prompt runs (program.asm), and when the program sets
 ; them. tb_edit — the arrow and SHARED, for the prompt's line editor
-; (program.s L2351), whatever the program set. tb_put — cursor A and
+; (program.asm L2351), whatever the program set. tb_put — cursor A and
 ; status X into the tablet.
 tb_prog:
         lda     tb_v
@@ -659,7 +659,7 @@ tb_at:  pha
         pla
         rts
 
-; tb_init — CLEARC's (events.s ev_init): the program's cursor and status
+; tb_init — CLEARC's (events.asm ev_init): the program's cursor and status
 ; are the arrow and SHARED again, and the wheel's and the pan's counters
 ; now are where TABLET(-3) and TABLET(-4) count from.
 tb_init:
@@ -680,8 +680,8 @@ tb_init:
 ; $0:0:0Y, ria.rst; api.rst XREG: the device, the channel and the
 ; register, then the value, high byte first). A refusal is ignored. Y
 ; kept. xr_ch0 — the same past the device, which is pushed already:
-; register 0 of channel 0 = A (high), X (low) (gfx.s g_off's).
-; g_shut — before a dialect switch (dialect.s): no tick, and no device
+; register 0 of channel 0 = A (high), X (low) (gfx.asm g_off's).
+; g_shut — before a dialect switch (dialect.asm): no tick, and no device
 ; mapped, so the next dialect finds the RIA as a program starts with it.
 ; ----------------------------------------------------------------------------
 g_shut:

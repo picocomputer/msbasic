@@ -1,7 +1,7 @@
 .segment CODE
 
 ; ----------------------------------------------------------------------------
-; PEEK, POKE and WAIT reach the memory DEF SEG selects (misc2.s): the
+; PEEK, POKE and WAIT reach the memory DEF SEG selects (misc2.asm): the
 ; 6502's (def_seg 0), where the RIA's registers are, or XRAM (bit 7), any
 ; byte of its 64 KB, through the RIA's portal 0 (ADDR0 and RW0: no OS
 ; call). Its address is set again for each byte, so STEP0 and what a
@@ -75,7 +75,7 @@ WAIT:
 L3628:
         stx     FORPNT+1
 L362C:
-        jsr     tm_tick         ; ON TIMER keeps counting (events.s)
+        jsr     tm_tick         ; ON TIMER keeps counting (events.asm)
         jsr     ISCNTC          ; Ctrl-C breaks (GW-BASIC's POLKEY)
         jsr     seg_rd          ; each time round, as PEEK reads it
         eor     FORPNT+1
@@ -136,7 +136,7 @@ GETADR:
         ldy     FAC_LAST
         sty     LINNUM
         sta     LINNUM+1
-RTS3:                           ; float.s's FADD2 branches here
+RTS3:                           ; float.asm's FADD2 branches here
         rts
 
 NEG65536:

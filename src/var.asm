@@ -7,7 +7,7 @@ NXDIM:
         jsr     CHKCOM
 DIM:
         ldx     #$40            ; DIMFLG: bit 6, the subscripts are the
-        jsr     PTRGET2         ; sizes (array.s)
+        jsr     PTRGET2         ; sizes (array.asm)
         jsr     CHRGOT
         bne     NXDIM
         rts
@@ -31,14 +31,14 @@ DIM:
 ; ----------------------------------------------------------------------------
 ; Both dialects keep their variables the same way.
 ; The 32 bucket heads are in plain
-; RAM (vh_lo and vh_hi, ram.s), so a lookup starts with no page to look
-; up; the entries lie in the 64 KB (region.s):
+; RAM (vh_lo and vh_hi, ram.asm), so a lookup starts with no page to look
+; up; the entries lie in the 64 KB (region.asm):
 ;
 ;   VARPG .. VAREND    simple variables and FN entries, each one on a
 ;                      page: one that does not fit at a page's end
 ;                      starts the next (vs_place); they never move but
-;                      by whole pages (region.s)
-;   ARYPG .. STREND    arrays (array.s; ERASE lays them out again)
+;                      by whole pages (region.asm)
+;   ARYPG .. STREND    arrays (array.asm; ERASE lays them out again)
 ;
 ; Each bucket is a chain, newest first: a head, or an entry's first 2
 ; bytes, holds the next entry's 64 KB address; a high byte of 0 ends it
@@ -56,7 +56,7 @@ DIM:
 ; DEF's text pointer in its first 2 bytes (0 until DEF runs); an array's
 ; is its size (2 bytes, from the entry's start to the next entry), its
 ; number of dimensions, the dimensions (2 bytes each, high first) and
-; the elements (array.s).
+; the elements (array.asm).
 ;
 ; The name PTRGET reads is at (VARNAM),3, laid out as an entry's: its
 ; bucket at (VARNAM),2 (the sum of its characters; the chain is the low
@@ -75,12 +75,12 @@ DIM:
 ; letter (DEFINT, DEFSNG, DEFSTR, DEFDBL; the Altair 4.0 manual and
 ; GW-BASIC). The suffix is not part of the name: TOTAL and TOTAL% are
 ; two variables, one after DEFINT T. PTRGET and INPUT's first pass
-; (input.s inp_check) use it.
+; (input.asm inp_check) use it.
 ; ----------------------------------------------------------------------------
 SYNERR3:
         jmp     SYNERR
 .if DIALECT == 5
-nam_slow_j:                     ; (namecross.s is low in CODE, out of
+nam_slow_j:                     ; (namecross.asm is low in CODE, out of
         jmp     nam_slow        ; reach of the fast reader's branches)
 nam_long_j:
         jmp     nam_long
@@ -89,7 +89,7 @@ nam_long_j:
 ; read where it is: VARNAM 1 byte before its NAMPFX, a RAM address in
 ; CHRGET's frame (PIN0). The name, its suffix and the byte after them
 ; must all be on TXTPTR's page: the end's add carries when they are not
-; (or the name is too long), and nam_slow (namecross.s) takes over. The
+; (or the name is too long), and nam_slow (namecross.asm) takes over. The
 ; fast reader may have read past the frame's end by then (the next RAM
 ; page: plain reads, thrown away; if they are all name characters Y
 ; wraps, and an end below 4 goes to nam_long too); a garbage first
@@ -102,7 +102,7 @@ nam_long_j:
 name_scan:
         scr_hold SC_VAR, var_end, 1, var_key, 2
         cmp     #NAMPFX         ; a raw letter is no name (as in "AS K":
-        bne     SYNERR3         ; file.s match_word)
+        bne     SYNERR3         ; file.asm match_word)
         lda     TXTPTR          ; (C=1 from the CMP)
         sbc     #1
         sta     VARNAM
@@ -122,7 +122,7 @@ name_scan:
         bcc     @ch             ; "." or a digit
         cmp     #'A'
         bcs     @ch
-nam_end:                        ; (namecross.s nam_again comes here, the
+nam_end:                        ; (namecross.asm nam_again comes here, the
         cpy     #3+NAMLEN+1     ; name in NAMBUF, Y at the byte after it)
         bcs     nam_long_j      ; too long, or read past the page
         cpy     #4              ; Y wrapped past 255: read on through a
@@ -145,7 +145,7 @@ name_scan:
         ldy     #4              ; var_end: 3 + the length
 @ch:    inc     TXTPTR          ; the next: a letter or a digit?
         bne     :+
-        jsr     chr_page        ; (text.s)
+        jsr     chr_page        ; (text.asm)
 :       lda     (TXTPTR)
         cmp     #'0'
         bcc     @end
@@ -247,7 +247,7 @@ L2F05:  scr_hold SC_VAR, var_end, 1, var_key, 2
 L2F05P:
         ; The running FN call's parameters come first, and only its own:
         ; GW-BASIC's PTRGET searches PARM1 (BIPTRG.ASM 188-196). They
-        ; are entries on the stack (misc2.s), never in the table, so a
+        ; are entries on the stack (misc2.asm), never in the table, so a
         ; call creates no variable and moves no array. An entry: its link
         ; at $0101,X, its name's token (nam_where: where the name is in
         ; the DEF line, dialect 5; its two characters, dialect 4) at
@@ -287,7 +287,7 @@ fn_phit: ply
 .if DIALECT == 5
 ; is_namech — C=1 when A is a name's character: an upper-case letter, a
 ; digit or "." (GW-BASIC's names, BIPTRG.ASM 88-127). A, X, Y kept. The
-; cruncher's (program.s) and nam_copy's (below); name_scan tests
+; cruncher's (program.asm) and nam_copy's (below); name_scan tests
 ; the same inline.
 is_namech:
         cmp     #'.'
@@ -321,7 +321,7 @@ L2F3C:
 ; In an expression (PTRGET called from FRM_VARIABLE) a name that is not
 ; there is not made: it reads as 0, or "" (var_none). So an expression
 ; never makes a simple variable, and no array moves while it runs
-; (region.s).
+; (region.asm).
 NAMENOTFOUND:
         pla
         pha
@@ -335,7 +335,7 @@ LD015:
         pla                     ; not back into FRM_VARIABLE: its value
         pla                     ; is given here, to its caller
         scr_drop SC_VAR, var_end, 1 | SCR_KEEP, var_key, 2 | SCR_KEEP
-        jmp     var_none        ; eval.s
+        jmp     var_none        ; eval.asm
 
 ; ----------------------------------------------------------------------------
 ; MAKE A NEW SIMPLE VARIABLE
@@ -441,7 +441,7 @@ DEFSNG:
         cpx     EOLPNTR
         inx
         bcc     :-
-        jsr     CHKMORE         ; eval.s
+        jsr     CHKMORE         ; eval.asm
         bcs     @range
         rts
 @syn:   jmp     SYNERR
@@ -524,7 +524,7 @@ SWAP:
         bpl     @swap
         stz     PIN1
         bit     VALTYP          ; strings: each one's header names its
-        bpl     :+              ; new descriptor (gc.s)
+        bpl     :+              ; new descriptor (gc.asm)
         tsx
         lda     STACK+4,x
         ldy     STACK+3,x
@@ -545,7 +545,7 @@ SWAP:
 ; be DIMmed again; a name with no array: Illegal function call (Altair
 ; 4.0 manual, ERASE; GW-BASIC's ERASE, BIMISC.ASM 725-790). The arrays
 ; after it are laid out again, each moved down as far as it can go
-; (region.s ary_pack).
+; (region.asm ary_pack).
 ; ----------------------------------------------------------------------------
 ERASE:
         jsr     PTRNAM          ; the name only
@@ -557,14 +557,14 @@ ERASE:
         sta     pk_drop
         lda     lowtr_pg
         sta     pk_drop+1
-        jsr     chn_drop1       ; its strings die (chain.s)
+        jsr     chn_drop1       ; its strings die (chain.asm)
         stz     pk_mode
         jsr     ary_pack
         scr_drop SC_PK, pk_src, 12
-        jsr     var_relink      ; (region.s)
+        jsr     var_relink      ; (region.asm)
         jsr     sp_rebp         ; the arrays after it moved: their
-                                ; strings' headers (gc.s)
-        jsr     CHKMORE         ; eval.s
+                                ; strings' headers (gc.asm)
+        jsr     CHKMORE         ; eval.asm
         bcs     ERASE
         rts
 @fc:    jmp     IQERR
@@ -580,7 +580,7 @@ TROFF:
         .byte   $2C             ; BIT abs: skips the LDA
 TRON:
         lda     #$20            ; a jsr
-        sta     trcflg          ; NEWSTT's opcode (flow1.s nst_trace)
+        sta     trcflg          ; NEWSTT's opcode (flow1.asm nst_trace)
         rts
 trace_line:
         lda     #'['
@@ -593,9 +593,9 @@ trace_line:
 
 ; The default type of each letter, as name_scan has it: 0 single, 1
 ; double, 2 integer, 3 string.
-.segment LOWBSS                 ; (ram.s: CLEARC sets them at every start)
+.segment LOWBSS                 ; (ram.asm: CLEARC sets them at every start)
 DEFTBL: .bss    26
-; OPTION BASE (flow1.s): opt_base 0 or 1 (ARRAY's operand, array.s),
+; OPTION BASE (flow1.asm): opt_base 0 or 1 (ARRAY's operand, array.asm),
 ; opt_seen not 0 once one has run. FLAG: opt_seen follows DEFTBL, so
 ; CLEARC's loop that clears DEFTBL clears it too (to DEFTBL_END), and
 ; opt_base after it, as GW-BASIC's CLEARC clears OPTVAL and OPTFLG
@@ -608,11 +608,11 @@ DEFTBL_END:
 ; vs_place — where a new simple entry of var_new bytes goes: at VAREND,
 ; or past a gap: an entry that would cross a page starts the next; the gap
 ; left (3 bytes or more) has a key of 0 at +2, which the walks over the
-; entries pass by (region.s ent_at, string.s dsc_walk). When the simple
+; entries pass by (region.asm ent_at, string.asm dsc_walk). When the simple
 ; variables have no room left (VAREND at ARYPG), the arrays move up a
 ; page (rg_grow: Out of memory if none is free). Out: LOWTR at the
 ; place, a RAM address (written), lowtr_pg its page; VAREND past it.
-; DEST is kept (region.s var_pack). A, X and Y changed.
+; DEST is kept (region.asm var_pack). A, X and Y changed.
 ; ----------------------------------------------------------------------------
 vs_place:
         lda     VAREND
@@ -641,7 +641,7 @@ vs_place:
         bne     @at
         pha
         phx
-        jsr     rg_grow         ; (region.s)
+        jsr     rg_grow         ; (region.asm)
         plx
         pla
 @at:    sta     LOWTR
@@ -724,11 +724,11 @@ ent_link:
 ; ----------------------------------------------------------------------------
 ; var_find — the walk: the entry of the name at VARNAM, of kind var_kind,
 ; in its chain. C=1 found, LOWTR at it (a RAM address, its page in
-; lowtr_pg; FLAG: array.s's ARRAY adds with that C, through
+; lowtr_pg; FLAG: array.asm's ARRAY adds with that C, through
 ; find_array); C=0 none. An entry on the page looked up last is read in
 ; the same frame (no lookup runs in the walk but its own); one on
 ; another page is looked up (MAPR). Out (lowtr_pg, LOWTR+1) are a page
-; and its frame (eval.s FRM_VARIABLE reads the value by them).
+; and its frame (eval.asm FRM_VARIABLE reads the value by them).
 ; ----------------------------------------------------------------------------
 var_find:
         ldy     #2              ; (Y: 2 at @key)
@@ -775,7 +775,7 @@ var_find:
 ; THE NAME'S TOKEN: two bytes, nam_at, from which the name PTRGET last
 ; read can be had again (nam_copy) or compared (fn_cmp) after other
 ; names have been read. ARRAY keeps it over its subscripts; an FN call
-; keeps one for each parameter (misc2.s), in its entry on the stack.
+; keeps one for each parameter (misc2.asm), in its entry on the stack.
 ; Dialect 5: where the name is in the text, a 64 KB place laid out as
 ; VARNAM (1 byte before its NAMPFX). Dialect 4: its two characters.
 ; nam_where — nam_at for the name PTRGET last read, while TXTPTR is
@@ -786,11 +786,11 @@ var_find:
 ; fn_cmp — Z=1 when the token at LOWTR is the name at VARNAM (whose key
 ; has matched the parameter's); else Z=0. A, X and Y changed.
 .if DIALECT == 5
-; nam_where: from VARNAM in the text, or as namecross.s or nam_copy
+; nam_where: from VARNAM in the text, or as namecross.asm or nam_copy
 ; left it when VARNAM is at NAMBUF.
 nam_where:
         lda     VARNAM+1        ; (NAMBUF's page is above every frame's:
-        cmp     #>NAMBUF        ; ram.s)
+        cmp     #>NAMBUF        ; ram.asm)
         beq     @rts            ; a copy: nam_at is set
         lda     VARNAM
         sta     nam_at
@@ -806,8 +806,8 @@ nam_where:
 ; the first letter as they are, then letters, digits and "." to the byte
 ; after them; a letter past the 40th is a Syntax error. Y = that byte's
 ; place. ARRAY's (a subscript may have read another name, and TXTPTR
-; has moved on) and namecross.s's (a name across a page end). nam_key
-; cleared: NAMBUF no longer holds namecross.s's name. A and X changed.
+; has moved on) and namecross.asm's (a name across a page end). nam_key
+; cleared: NAMBUF no longer holds namecross.asm's name. A and X changed.
 nam_copy:
         stz     nk_pg
         jsr     nam_buf
@@ -854,7 +854,7 @@ fn_cmp:
 @rts:   rts
 
 .else
-; Dialect 4: VARNAM is always NAMBUF (init.s).
+; Dialect 4: VARNAM is always NAMBUF (init.asm).
 nam_where:
         lda     NAMBUF+3
         sta     nam_at
@@ -908,8 +908,8 @@ var_clear:
         sta     STREND+1
         stz     ARYTAB
         stz     STREND
-        jsr     ary_end         ; (region.s)
-        jsr     rg_fit          ; (region.s; LOWTR kept)
+        jsr     ary_end         ; (region.asm)
+        jsr     rg_fit          ; (region.asm; LOWTR kept)
 ; var_heads — every chain empty: each head's high byte 0, which ends a
 ; chain; the low byte then means nothing. X changed.
 var_heads:

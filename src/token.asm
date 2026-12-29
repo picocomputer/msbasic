@@ -1,9 +1,9 @@
-; The keywords and their tokens (macros.s has the layout and the
+; The keywords and their tokens (macros.asm has the layout and the
 ; rules). Token numbers live only in memory: SAVE writes text, so each
 ; build numbers its own. The tokenizer takes the first name that
 ; matches, so a keyword comes before any shorter keyword that begins it
 ; (kw_order checks).
-; Size: compressing the keyword names (and error.s's texts) is a
+; Size: compressing the keyword names (and error.asm's texts) is a
 ; candidate for a few hundred bytes in a future pass; not done:
 ; it makes the code much harder to keep.
 
@@ -41,7 +41,7 @@
         keyword_rts "NEW", NEW
         keyword_rts "ERROR", ERRSTMT, TOKEN_ERROR
         keyword_rts "RESUME", RESUME, TOKEN_RESUME
-        ; Files (see file.s).
+        ; Files (see file.asm).
         keyword_rts "LINE", LINE
         keyword_rts "RESET", RESET
         keyword_rts "WRITE", WRITE
@@ -65,14 +65,14 @@
         keyword_rts "TROFF", TROFF
         keyword_rts "SWAP", SWAP
         keyword_rts "ERASE", ERASE
-        ; Program commands (typed.s): statements, in a program too, as
+        ; Program commands (typed.asm): statements, in a program too, as
         ; GW-BASIC 3.23 has them.
         keyword_rts "RENUM", RENUM, TOKEN_RENUM
         keyword_rts "DELETE", DELETE, TOKEN_DELETE
         keyword_rts "CONT", CONT
         keyword_rts "MERGE", MERGE, TOKEN_MERGE
         ; RANDOMIZE, WHILE/WEND and OPTION BASE came with BASIC-80 5.0
-        ; (rnd.s, flow1.s); both dialects have them (batch M).
+        ; (rnd.asm, flow1.asm); both dialects have them (batch M).
         ; WEND must follow WHILE: blk_scan takes the closing token as
         ; the opening one + 1 (as NEXT follows FOR).
         keyword_rts "RANDOMIZE", RANDOMIZE
@@ -83,21 +83,21 @@
         ; Last: the statements above keep the tokens they had before
         ; these came back, and the cruncher, which tries
         ; the names in order, reaches those older words before these.
-        keyword_rts "AUTO", AUTO, TOKEN_AUTO    ; typed.s
-        keyword_rts "WAIT", WAIT                ; poke.s
-        keyword_rts "POKE", POKE                ; poke.s
-        ; BLOAD and BSAVE (loadsave.s): both dialects.
+        keyword_rts "AUTO", AUTO, TOKEN_AUTO    ; typed.asm
+        keyword_rts "WAIT", WAIT                ; poke.asm
+        keyword_rts "POKE", POKE                ; poke.asm
+        ; BLOAD and BSAVE (loadsave.asm): both dialects.
         keyword_rts "BLOAD", BLOAD
         keyword_rts "BSAVE", BSAVE
-        ; CHAIN and COMMON (chain.s): batch M, both dialects.
+        ; CHAIN and COMMON (chain.asm): batch M, both dialects.
         keyword_rts "CHAIN", CHAIN
         keyword_rts "COMMON", DATA, TOKEN_COMMON ; CHAIN reads it; run,
                                                 ; it is passed over
-        ; GW-BASIC's screen statements (screen.s).
+        ; GW-BASIC's screen statements (screen.asm).
         keyword_rts "CLS", CLS
         keyword_rts "COLOR", COLOR, TOKEN_COLOR ; PRINT's COLOR( too
         keyword_rts "LOCATE", LOCATE
-        ; And the screen's (gfx.s). SCREEN is a word of VIEW and WINDOW
+        ; And the screen's (gfx.asm). SCREEN is a word of VIEW and WINDOW
         ; too.
         keyword_rts "SCREEN", SCREEN, TOKEN_SCREEN
         keyword_rts "PALETTE", PALETTE, TOKEN_PALETTE ; and PALETTE(
@@ -109,14 +109,14 @@
         keyword_rts "CIRCLE", CIRCLE
         keyword_rts "PAINT", PAINT
         keyword_rts "DRAW", DRAW
-        ; The sound's (basic-g.rst, Sound; sound.s). INSTRUMENT is a
+        ; The sound's (basic-g.rst, Sound; sound.asm). INSTRUMENT is a
         ; statement, so the cruncher finds it before the function
         ; INSTR. PLAY is a function (PLAY(n)), and its statements come
-        ; through MIDSTMT (events.s TIMER_STMT).
+        ; through MIDSTMT (events.asm TIMER_STMT).
         keyword_rts "SFX", SFX_STMT
         keyword_rts "INSTRUMENT", INSTR_STMT
 .if PAGER_TEST
-        keyword_rts "PGT", PGT                  ; the test build's (pgtest.s)
+        keyword_rts "PGT", PGT                  ; the test build's (pgtest.asm)
 .end
         .assert TOKEN_NEXT == TOKEN_FOR + 1, "for_scan: NEXT follows FOR"
 
@@ -147,7 +147,7 @@
         keyword "<", TOKEN_LESS
         keyword "USING", TOKEN_USING
         keyword "GO", TOKEN_GO                  ; GO TO and GO SUB
-        keyword "OFF", TOKEN_OFF                ; TIMER OFF (events.s)
+        keyword "OFF", TOKEN_OFF                ; TIMER OFF (events.asm)
         .assert TOKEN_GREATER == TOKEN_BACKSLASH + 1, "FRMEVL: > follows the backslash"
         .assert TOKEN_BACKSLASH - TOKEN_PLUS == 11, "FRMEVL: + - * / ^ AND OR XOR EQV IMP MOD backslash"
 
@@ -156,7 +156,7 @@
 ; UNARY gives a double argument as it is to all but CSNG and MKS$, which
 ; get the nearest single: keep the groups together. An
 ; integer argument is made a single for CDBL up to MKS$, and given as it
-; is to INT, ABS, FIX and the rest (eval.s, L2DF4). A string argument goes
+; is to INT, ABS, FIX and the rest (eval.asm, L2DF4). A string argument goes
 ; only to FRE through CVD (FRE, POS, LEN to ASC, CVI to CVD), else Type
 ; mismatch before the function runs (L2DF4): keep that group together.
         keyword_fn "INT", INT_FN, TOKEN_FN1
@@ -177,8 +177,8 @@
         ; PLAY(n), the music left (basic-g.rst, PLAY(n)): n a number, a
         ; dummy, made a single as CSNG's; 0 while no sound is read. Its
         ; statements, PLAY, PLAY ON / OFF / STOP, come through MIDSTMT
-        ; (events.s TIMER_STMT), ON PLAY through ON (tick.s).
-        keyword_fn "PLAY", PLAY_FN, TOKEN_PLAY ; (float.s)
+        ; (events.asm TIMER_STMT), ON PLAY through ON (tick.asm).
+        keyword_fn "PLAY", PLAY_FN, TOKEN_PLAY ; (float.asm)
         keyword_fn "SGN", SGN, TOKEN_SGN
         keyword_fn "FRE", FRE, TOKEN_FRE
         keyword_fn "POS", POS, TOKEN_POS
@@ -197,7 +197,7 @@
         keyword_fn "HEX$", HEX_FN
         keyword_fn "OCT$", OCT_FN
         keyword_fn "SPACE$", SPACE_FN
-        keyword_fn "PEEK", PEEK                 ; poke.s
+        keyword_fn "PEEK", PEEK                 ; poke.asm
         keyword_fn "LEFT$", LEFTSTR, TOKEN_LEFTSTR
         keyword_fn "RIGHT$", RIGHTSTR
         keyword_fn "MID$", MIDSTR, TOKEN_MIDSTR
@@ -208,23 +208,23 @@
         keyword_fn "INSTR", INSTR_FN, TOKEN_INSTR
         keyword_fn "STRING$", STRING_FN
         keyword_fn "RND", RND_FN
-        keyword_fn "TIMER", TIMER_FN, TOKEN_TIMER ; or alone (timer.s);
-                                                ; ON TIMER, TIMER ON (events.s)
-        keyword_fn "DATE$", DATE_FN ; clock.s
+        keyword_fn "TIMER", TIMER_FN, TOKEN_TIMER ; or alone (timer.asm);
+                                                ; ON TIMER, TIMER ON (events.asm)
+        keyword_fn "DATE$", DATE_FN ; clock.asm
         keyword_fn "TIME$", TIME_FN
-        keyword_fn "INKEY$", INKEY_FN           ; console.s
+        keyword_fn "INKEY$", INKEY_FN           ; console.asm
         keyword_fn "VSYNC", VSYNC_FN, TOKEN_VSYNC ; or alone; ON VSYNC,
-                                                ; VSYNC ON (tick.s)
-        ; The input devices (tick.s): each a function, its ON event GOSUB
+                                                ; VSYNC ON (tick.asm)
+        ; The input devices (tick.asm): each a function, its ON event GOSUB
         ; through ON and its ON / OFF / STOP through MIDSTMT, as VSYNC's.
-        ; VSYNC to TABLET in their events' order (defines.s).
+        ; VSYNC to TABLET in their events' order (defines.asm).
         keyword_fn "KEYBOARD", KEYBOARD_FN, TOKEN_KEYBOARD
         keyword_fn "GAMEPAD", GAMEPAD_FN, TOKEN_GAMEPAD
         keyword_fn "TABLET", TABLET_FN, TOKEN_TABLET
-        keyword_fn "POINT", POINT_FN            ; gfx.s
+        keyword_fn "POINT", POINT_FN            ; gfx.asm
         keyword_fn "PMAP", PMAP_FN
-        keyword_fn "CSRLIN", CSRLIN_FN          ; misc2.s
-        keyword_fn "ERR", ERR_FN, TOKEN_ERR     ; eval.s
+        keyword_fn "CSRLIN", CSRLIN_FN          ; misc2.asm
+        keyword_fn "ERR", ERR_FN, TOKEN_ERR     ; eval.asm
         keyword_fn "ERL", ERL_FN, TOKEN_ERL
 
 .in VECTORS
@@ -263,7 +263,7 @@ MATHTBL:
         ; \ 123, MOD 122, + - 121, relations 100, NOT 90, AND 80, OR 70,
         ; XOR 60, EQV 50, IMP 40.
         ; + - * / ^ see first whether both sides are integers, or a side
-        ; a double (eval.s).
+        ; a double (eval.asm).
         .byte $79
         .word op_add-1
         .byte $79

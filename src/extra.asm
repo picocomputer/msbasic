@@ -42,7 +42,7 @@ o6_call:
 ; ria_push_name — push A bytes at INDEX (a 64 KB address, a string's
 ; text) onto RIA_XSTACK in reverse order. The trailing 0 comes from
 ; short-stacking past the bottom. None pushes nothing: the OS judges the
-; name. Both its pages are looked up before the first push (string.s
+; name. Both its pages are looked up before the first push (string.asm
 ; str_map): a lookup between the pushes and the OS call could miss, and
 ; the pager's own calls use the XSTACK.
 ; A, X and Y changed. rp_loop — push Y bytes (not 0) that str_map or

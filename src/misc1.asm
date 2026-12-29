@@ -1,6 +1,6 @@
 .segment CODE
 
-hop_SYNERR2:                    ; (in reach of ON, flow2.s)
+hop_SYNERR2:                    ; (in reach of ON, flow2.asm)
         jmp     SYNERR
 
 ; ----------------------------------------------------------------------------
@@ -8,14 +8,14 @@ hop_SYNERR2:                    ; (in reach of ON, flow2.s)
 ; ----------------------------------------------------------------------------
 ; LINGET — a line number in a statement (crunched text), entered as after
 ; CHRGET: LINCON's number (the cruncher's), or PTRCON's pointer (a jump
-; has used it: defines.s), then A and the flags from CHRGET after it.
+; has used it: defines.asm), then A and the flags from CHRGET after it.
 ; Digits there are a number the cruncher could not take as a line
 ; number (past 65534, or 10.5), kept as typed: Syntax error.
 ; Anything else is no number: LINNUM = 0,
 ; A kept, C=1. X and Y are changed. linget_con: the same when TXTPTR is
 ; known to be at a LINCON or PTRCON (GOTO, GOSUB, ON TIMER). lc_tok keeps
 ; the code (0: no number) and lc_at its 64 KB place, for lc_put and
-; lc_line (below): in zero page's scratch run (ram.s).
+; lc_line (below): in zero page's scratch run (ram.asm).
 LINGET:
         bcc     hop_SYNERR2     ; typed digits: Syntax error
         cmp     #LINCON
@@ -48,7 +48,7 @@ linget_con:
         adc     #2              ; page (C=0 from the CPY); CHRGET's inc
         sta     TXTPTR          ; may step to the next
         jmp     CHRGET
-@far:   ldy     #1              ; else the next page's (text.s)
+@far:   ldy     #1              ; else the next page's (text.asm)
         jsr     txt_pk
         sta     LINNUM
         iny
@@ -105,7 +105,7 @@ lc_line:
 
 ; lc_put — the LINCON that linget_con read (lc_tok, at lc_at) becomes
 ; PTRCON and A (low), Y (page), the byte before its line, in place, and
-; ptr_flg says pointers are in the program (program.s ptr_off). A typed
+; ptr_flg says pointers are in the program (program.asm ptr_off). A typed
 ; line's too (KBUF, as GW-BASIC's): no statement that changes the program
 ; lets a typed line run on after it. A and Y kept; X, ln_h, SCN and SCNPG
 ; changed.
@@ -134,7 +134,7 @@ lc_wr:
         jsr     scn_atw                 ; 64 KB place (Y kept)
         ldy     lc_at
         ldx     #1
-        jmp     hdr_wb                  ; (text.s)
+        jmp     hdr_wb                  ; (text.asm)
 
 ; ----------------------------------------------------------------------------
 ; "LET" STATEMENT
@@ -198,9 +198,9 @@ L2923:
         cmp     #VN_DBL
         beq     @dbl
         jsr     sng_fit
-        jmp     o1_sto          ; (float.s)
+        jmp     o1_sto          ; (float.asm)
 @dbl:   jsr     CDBLF
-        ldy     #BYTES_DBL-1    ; (float.s dstore, at INDEX)
+        ldy     #BYTES_DBL-1    ; (float.asm dstore, at INDEX)
         jmp     o1_pack
 ; sng_fit — FRCSNG for a single variable (LET, a single FN's parameter and
 ; its answer, FOR): a whole double from 2^24 to 2^56 that a single can't
@@ -213,7 +213,7 @@ sng_fit:
 sng_chk:
         bit     VALTYP          ; a double?
         bvc     @fit
-        jsr     dbl_big         ; (eval.s)
+        jsr     dbl_big         ; (eval.asm)
         bne     @fit
         lda     FACM+3
         ora     FACM+4
@@ -227,7 +227,7 @@ sng_chk:
 ; its share).
 ps_copy:
         pla                             ; A: the length
-        jsr     o3_strcpy               ; string.s: STRINI, then MOVINS
+        jsr     o3_strcpy               ; string.asm: STRINI, then MOVINS
         lda     #FAC
         ldy     #$00
         bra     L2963
@@ -238,18 +238,18 @@ LETSTRING:
 ; INSTALL STRING, DESCRIPTOR ADDRESS IS AT FAC_LAST-1,FAC_LAST
 ; ----------------------------------------------------------------------------
 ; Empty, or its text in the program (below TXTEND): shared. Below the
-; strings (sp_lo, gc.s), in a record buffer (FIELD): copied. In the
+; strings (sp_lo, gc.asm), in a record buffer (FIELD): copied. In the
 ; strings, and its descriptor the newest temporary (LASTPT, which
-; FRETMS pops): taken over, its page's lock gone (gc.s sp_unlock). Else
+; FRETMS pops): taken over, its page's lock gone (gc.asm sp_unlock). Else
 ; copied: a string in string space has one owner, so a variable's, an
 ; FN parameter's (a nested call's argument) or an older temporary's is
-; never shared. The variable's old value then dies (gc.s sp_free), after
+; never shared. The variable's old value then dies (gc.asm sp_free), after
 ; the new one's header names the variable (bp_set), so a slide puts the
 ; variable right.
 PUTSTR:
         lda     FAC_LAST-1
         ldy     FAC_LAST
-        jsr     dsc_get                 ; (string.s) A: the length, Y,X:
+        jsr     dsc_get                 ; (string.asm) A: the length, Y,X:
         cmp     #0                      ; the text
         beq     L2946                   ; empty
         pha
@@ -293,7 +293,7 @@ L2963:
         cpy     #3
         bne     :-
         lda     ps_new                  ; the new string's header names
-        beq     :+                      ; the variable (gc.s), when it is
+        beq     :+                      ; the variable (gc.asm), when it is
         ldy     ps_new+2                ; in string space
         cpy     sp_lo
         bcc     :+
@@ -322,8 +322,8 @@ fp_map:
 
 ; o4_x10 — the word in zero page at X (0,X and 1,X) times 10, plus the
 ; digit A (0 to 9), with C=0; but C=1 and the word left as it was when
-; that would pass 65535. Y kept. DRAW's and PLAY's numbers (gset.s,
-; snd.s) and the line numbers' readers share it.
+; that would pass 65535. Y kept. DRAW's and PLAY's numbers (gset.asm,
+; snd.asm) and the line numbers' readers share it.
 ; o4_xln — the same, for a line number: C=1 at 65535 too, which no line
 ; may have (CURLIN's mark of a typed line): linget_digits, the
 ; cruncher's line numbers, tab completion.

@@ -6,7 +6,7 @@
 ; up), laid out as GW-BASIC lays them out: plain while it fits, else
 ; d.ddd with E (a double's D), the sign and two digits. LIST shows as
 ; many as the number needs (num_list). The number is multiplied or
-; divided by a power of ten (float.s ten_scale) to a whole number of 9
+; divided by a power of ten (float.asm ten_scale) to a whole number of 9
 ; digits, a double's 18, and those are taken. A whole number from 1 to
 ; 65535 is taken from its 16 bits (as LINPRT).
 ; ----------------------------------------------------------------------------
@@ -61,7 +61,7 @@ nl_x            = fp_t1+1       ; the number: the exponent, the mantissa
 nl_k            = fp_t1         ; its dfo_k
 nl_d            = fp_t2         ; its digits, as no_digits made them
 ; num_nx: bit 7: the next thing would read on; bit 6: it is a number
-; (lst_on, program.s). An operand in num_list.
+; (lst_on, program.asm). An operand in num_list.
 num_list:
         scr_wrap SC_NLIST, fin_l, 9, no_form, 1 | SCR_KEEP, dfo_y, 1
         stz     no_form
@@ -233,7 +233,7 @@ no_digits:
         lda     #77             ; V*77/65536, and .53 more, is LOG10 + 39
         sta     RESULT
         ldx     #8
-        jsr     umul_x          ; (eval.s)
+        jsr     umul_x          ; (eval.asm)
         lda     RESULT+2        ; (V*77)/256
         clc
         adc     #$87
@@ -597,7 +597,7 @@ dfo_put:
         sty     dfo_y
         rts
 
-; dfo_d lies in num_u, the number union (float.s), from PU_END on: above
+; dfo_d lies in num_u, the number union (float.asm), from PU_END on: above
 ; PRINT USING's number, which is live with it.
 dfo_d           = num_u+PU_END  ; the digits, NO_WANT, and a byte after
 NO_END          = PU_END+NO_WANT+1 ; num_u's bytes numout reaches

@@ -14,24 +14,24 @@
 ; its header are one page); page $FF's top is $FC (FAKE_END is above),
 ; so its strings are 250 at most.
 ;
-; SPFREE (ram.s, RAM, read with no lookup) holds each page's free bytes,
+; SPFREE (ram.asm, RAM, read with no lookup) holds each page's free bytes,
 ; F. Every page is packed at all times: its strings fill [F, top) with
 ; no hole, so F is also where its newest string's header is, and where
 ; the next string goes, at F less its size. Two values are not counts:
 ;   255  the page is empty (256 free, which a byte cannot hold; a page
 ;        with a string in it has 3 bytes or more in use, so 254 and 255
-;        never happen). Its bytes are junk (PG_JUNK, paging.s): never
+;        never happen). Its bytes are junk (PG_JUNK, paging.asm): never
 ;        written out, not read or zeroed when it is next used.
 ;   0    the page is full, or locked: a temporary string (TEMPST) holds
 ;        it, the page's newest, and no string goes in after it, so that
 ;        it dies with no slide. Its F is then in the lock (lk_pg, lk_f).
-;        At most SP_LOCKS pages are locked (defines.s); a temporary made
+;        At most SP_LOCKS pages are locked (defines.asm); a temporary made
 ;        when every lock is taken is not locked. A lock goes when its
 ;        temporary dies or a variable takes it over (sp_unlock), and
 ;        every lock goes when a new string finds no other page with
 ;        room and no free page, and before a merge (sp_unlock_all).
 ;
-; A new string (GETSPA, string.s) goes in the hint page, sp_hint, while
+; A new string (GETSPA, string.asm) goes in the hint page, sp_hint, while
 ; it has room, else in the hint page before it, sp_alt, with no search.
 ; The two take turns in the common loops: a temporary's lock closes the
 ; hint page, so the string made from the temporary goes in the other
@@ -81,7 +81,7 @@ sp_reset:
 ; and each string page's free bytes (an empty page's 256, a locked one's
 ; in its lock). Out: A = the high byte, Y = the low. X changed.
 fre_sum:
-        jsr     rg_test         ; (region.s) the free pages
+        jsr     rg_test         ; (region.asm) the free pages
         sta     sp_seen
         ldy     #0
         ldx     sp_lo
@@ -123,9 +123,9 @@ sp_freed:
 :       rts
 
 ; ----------------------------------------------------------------------------
-; gs_slow — GETSPA's other cases (string.s), sp_l not 0: the highest page
+; gs_slow — GETSPA's other cases (string.asm), sp_l not 0: the highest page
 ; with room, or a new page, or a merge and then again; else Out of string
-; space. 255 is String too long. Then on to gs_put (string.s): the header.
+; space. 255 is String too long. Then on to gs_put (string.asm): the header.
 ; ----------------------------------------------------------------------------
 gs_slow:
         lda     sp_l
@@ -184,7 +184,7 @@ gs_place_new:
         tax
         jsr     gs_hint         ; (Y = X: the page)
         lda     #PG_JUNK        ; its old bytes are not read: strings
-                                ; will cover what is used (paging.s)
+                                ; will cover what is used (paging.asm)
         sta     PGSTATE,x
         lda     #0              ; empty: 256 less the size
         jsr     gs_less
@@ -295,7 +295,7 @@ sp_spg:
 ; LOCKS
 ; ----------------------------------------------------------------------------
 
-; sp_lock — PUTNEW (string.s) has made a string a temporary, in the
+; sp_lock — PUTNEW (string.asm) has made a string a temporary, in the
 ; slot LASTPT (FAC's bytes are its no more: FAC_LAST-1 may be FAC+2):
 ; when it is in string space and its page's newest, and a lock is free,
 ; its page is locked (SPFREE 0, F kept in the lock). A, X and Y kept.
@@ -335,7 +335,7 @@ sp_lock_out:
         rts
 
 ; sp_unlock — the string whose text is at Y (page), X (low) is taken
-; over by a variable (misc1.s PUTSTR): if it holds its page's lock, the
+; over by a variable (misc1.asm PUTSTR): if it holds its page's lock, the
 ; lock goes. A changed; X and Y kept.
 sp_unlock:
         lda     SPFREE,y
@@ -595,7 +595,7 @@ sp_fix_bad:
 
 ; sp_junk — page X, empty: its bytes are junk (PG_JUNK). It keeps its
 ; frame, if it has one, till it is used again or the clock takes the
-; frame, which writes nothing (paging.s pg_drop); brought in again, it
+; frame, which writes nothing (paging.asm pg_drop); brought in again, it
 ; is not read or zeroed. A and Y changed; X kept.
 sp_junk:
         stz     PGUSED,x
@@ -634,7 +634,7 @@ sp_rise_h:
 ;                 FN entry), the page itself
 ;   2 up          a simple variable: VARPG + (code - 2)
 ;   down from $FE an array's element: ARYPG + ($FE - code)
-; A region move (region.s rg_mv) moves whole pages and moves VARPG or
+; A region move (region.asm rg_mv) moves whole pages and moves VARPG or
 ; ARYPG with them, so it changes no code. The two ranges never meet: the
 ; variables and arrays are under 252 pages together.
 ; ----------------------------------------------------------------------------
@@ -697,7 +697,7 @@ bp_desc_rts:
 bp_set:
         sta     bp_dl
         sty     bp_dp
-        jsr     dsc_get         ; (string.s) A: the length, Y,X: the text
+        jsr     dsc_get         ; (string.asm) A: the length, Y,X: the text
         cmp     #0
         beq     bp_set_rts
         cpy     sp_lo
@@ -776,7 +776,7 @@ tmp_drop_n:
         bcc     tmp_drop_d
         sbc     #3              ; (C=1)
         sta     TEMPPT
-        jsr     tmp_free        ; (string.s)
+        jsr     tmp_free        ; (string.asm)
         bra     tmp_drop_n
 tmp_drop_d:
         lda     TEMPPT
@@ -785,9 +785,9 @@ tmp_drop_d:
         sta     LASTPT
         rts
 
-; sp_rebp — every descriptor (string.s dsc_walk) whose string is in
+; sp_rebp — every descriptor (string.asm dsc_walk) whose string is in
 ; string space writes its code in its header: after ERASE and CHAIN have
-; moved descriptors by bytes (region.s ary_pack, var_pack). A, X and Y
+; moved descriptors by bytes (region.asm ary_pack, var_pack). A, X and Y
 ; changed, and dsc_walk's.
 sp_rebp:
         lda     #<sp_rebp1
@@ -1011,7 +1011,7 @@ sp_turn_rts:
         rts
 
 ; gc_swap — pages X and Y's rows swap in PG2FR, PGUSED, PGSTATE and
-; SPFREE (gc_tabs) and in PGSLOT (XRAM: paging.s pg_sl), and FR2PG
+; SPFREE (gc_tabs) and in PGSLOT (XRAM: paging.asm pg_sl), and FR2PG
 ; follows. X kept; A and Y changed.
 gc_swap:
         stx     mg_p
@@ -1062,9 +1062,9 @@ gc_tabs:
 
 ; ----------------------------------------------------------------------------
 ; String space's RAM. Most of it is operands of the code that reads it
-; (here, and string.s's): each is set before it is read, but sp_avoid,
+; (here, and string.asm's): each is set before it is read, but sp_avoid,
 ; assembled 0 (sp_reset). The rest is here: each is set before it is
-; read (the locks, lk_pg and lk_f, are in ram.s, where they start at 0;
+; read (the locks, lk_pg and lk_f, are in ram.asm, where they start at 0;
 ; sp_lo, sp_len and sf_f are in zero page).
 ; sp_lo: the lowest string page (they are sp_lo up to $FF). sp_l: the
 ; length GETSPA places; sp_len: its size with its header (255 at most).
@@ -1082,13 +1082,13 @@ gc_tabs:
 ; sp_merge's: mg_s the page that gives and mg_d the one that takes, mg_x
 ; and mg_h the header's place in each, mg_dp the descriptor's page; mg_p
 ; and mg_q, gc_swap's two pages.
-; dsc_fn: dsc_walk's, what each descriptor goes to (string.s
+; dsc_fn: dsc_walk's, what each descriptor goes to (string.asm
 ; CHECK_VARIABLE).
-; Callers' own: fr_dsc and fr_dsch, string.s FRESTK's temporary (fr_late
+; Callers' own: fr_dsc and fr_dsch, string.asm FRESTK's temporary (fr_late
 ; frees it); in_x and in_xh, INSTR's and STRCMP's first string's
-; descriptor (eval.s), and SWAP's second, sw_b and sw_bh (var.s: it
+; descriptor (eval.asm), and SWAP's second, sw_b and sw_bh (var.asm: it
 ; compares no strings); ps_old and ps_new, PUTSTR's and FIELD's old
-; value (misc1.s, file.s) and PUTSTR's new one. in_x, in_xh, ps_old and
-; ps_new are in zero page's scratch run (ram.s).
+; value (misc1.asm, file.asm) and PUTSTR's new one. in_x, in_xh, ps_old and
+; ps_new are in zero page's scratch run (ram.asm).
 ; ----------------------------------------------------------------------------
 bp_t            = bp_dp

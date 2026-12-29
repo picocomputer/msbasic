@@ -22,7 +22,7 @@
 ; (Ctrl-C breaks the wait).
 ;
 ; Files are read a byte at a time with one byte of look-ahead kept per
-; file (INPUT$ takes what it needs in blocks: inputs.s): EOF fills it to
+; file (INPUT$ takes what it needs in blocks: inputs.asm): EOF fills it to
 ; see whether more is coming, and a CR keeps the
 ; byte after it there unless it is the LF of a CR LF.
 
@@ -43,7 +43,7 @@ FM_RANDOM       = 3
 FM_APPEND       = 4                     ; OPEN only: becomes FM_OUTPUT
 FM_DEVICE       = $80                   ; bit 7: a device, not a file
 
-.segment LOWBSS                         ; (ram.s: OPEN sets these three
+.segment LOWBSS                         ; (ram.asm: OPEN sets these three
 LFTAB:          .bss F_MAX              ; before they are read) the OS
 f_fd            = LFTAB-1               ; file descriptor
 f_reclen_t:     .bss F_MAX              ; record length, 1-255
@@ -84,7 +84,7 @@ f_lab           = f_bpos
 f_col_t:        .res F_MAX              ; PRINT # column; while PRINT #
                                         ;  runs, the terminal's (col_swap)
 f_col           = f_col_t-1
-f_esc_t:        .res F_MAX              ; its escape sequence (print.s
+f_esc_t:        .res F_MAX              ; its escape sequence (print.asm
 f_esc           = f_esc_t-1             ;  col_esc), as f_col its column
 f_la_t:         .res F_MAX              ; look-ahead: 0 none, 1 f_lab holds
 f_la            = f_la_t-1              ;  a byte, $FF end of file seen.
@@ -95,19 +95,19 @@ o5_fzero_n      = (f_la - f_reclo) // F_MAX + 1
 
 ; f_cur, f_pos, f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok,
 ; rl_lo, rl_hi, rl_d, rl_ep, rl_e, rnd_rec, lset_len,
-; fs_num, fs_c and fs_dlen are in ram.s, in zero page. f_cnt,
+; fs_num, fs_c and fs_dlen are in ram.asm, in zero page. f_cnt,
 ; f_new_mode, f_new_len, lin_semi, mw_tok, the rl_,
 ; lset_len, fs_c and fs_dlen share st_u, the statements' union.
 ; Operands, each of the instruction that reads it:
 ; f_in — the file INPUT # reads (INPUT_FILE): a subscript may call EOF,
 ; which moves f_cur.
 ; f_err — a close failed, not yet raised: its BASIC error (close_raise).
-; clr_keep — CLEARC keeps a close error (edit; program.s).
+; clr_keep — CLEARC keeps a close error (edit; program.asm).
 ; Random files
 REC_BYTES       = 4                     ; a record number's bytes
 ; f_rnd, f_new_num, mw_want, rnd_put, rnd_cnt, fld_used, lset_flag and
-; lset_pad are statements' own, in zero page's scratch run (ram.s).
-; (cv_num, MKS$'s, CVS's, MKD$'s and CVD's packed number: ram.s, the
+; lset_pad are statements' own, in zero page's scratch run (ram.asm).
+; (cv_num, MKS$'s, CVS's, MKD$'s and CVD's packed number: ram.asm, the
 ; scratch run)
 
 ; ============================================================
@@ -310,7 +310,7 @@ o5x_as:
         jsr     match_word
         jcs     SYNERR
         rts
-; mw_tok is st_u+3 (ram.s), clear of st_u to st_u+2: OPEN's
+; mw_tok is st_u+3 (ram.asm), clear of st_u to st_u+2: OPEN's
 ; f_new_mode and f_new_len live there across its calls.
 match_word:
         scr_wrap SC_MW, mw_tok, 1, mw_want, 1
@@ -326,9 +326,9 @@ match_word:
         lda     mw_tok
         bne     @intok
 @rd:    lda     (TXTPTR)
-        jsr     txt_inc         ; text.s
+        jsr     txt_inc         ; text.asm
 .if DIALECT == 5
-        ; A name (dialect 5: NAMPFX, its bucket, its letters, var.s): its
+        ; A name (dialect 5: NAMPFX, its bucket, its letters, var.asm): its
         ; letters are compared as typed, as GW-BASIC's SYNCHR compares
         ; raw letters; the word may end inside it, the rest then read as
         ; plain characters (AS2: AS, then 2; OUTPUTAS 2). The rest is no
@@ -343,14 +343,14 @@ match_word:
         bcc     @cmp
         cmp     #$FF                    ; C=1: a function, its token
         bcc     :+                      ; follows. C goes on to token_name
-                                        ; (program.s: C=1 picks the
+                                        ; (program.asm: C=1 picks the
                                         ; function names): LDA and INC
                                         ; keep it
         lda     (TXTPTR)
         jsr     txt_inc
 :       jsr     token_name              ; INDEX = its name
 @intok: lda     (INDEX)
-        jsr     o4_incidx               ; program.s; keeps A
+        jsr     o4_incidx               ; program.asm; keeps A
         sta     mw_tok                  ; bit 7: the name's last letter
         and     #$7F
         bit     mw_tok
@@ -377,13 +377,13 @@ match_word:
 
 mw_words:
 mw_as:          .byte   "AS", 0         ; FLAG: first (o5_mw_offs-1)
-mw_base:        .byte   "BASE", 0       ; OPTION BASE (flow1.s)
-mw_all:         .byte   "ALL", 0        ; CHAIN ...,ALL (chain.s)
+mw_base:        .byte   "BASE", 0       ; OPTION BASE (flow1.asm)
+mw_all:         .byte   "ALL", 0        ; CHAIN ...,ALL (chain.asm)
 mw_output:      .byte   "OUTPUT", 0
 mw_append:      .byte   "APPEND", 0
 mw_random:      .byte   "RANDOM", 0     ; FLAG: this 0 is also AS's
                                         ; place (mw_as - mw_words) in the
-                                        ; list program.s's cl_word reads
+                                        ; list program.asm's cl_word reads
                                         ; from o5_mw_offs-1 (dialect 5)
 o5_mw_offs:     .byte   mw_output - mw_words, mw_append - mw_words
                 .byte   mw_random - mw_words
@@ -402,7 +402,7 @@ CLOSE:
 @list:  jsr     fnum_get                ; [#]n
         jsr     close_file
         bcs     @err
-        jsr     CHKMORE                 ; eval.s
+        jsr     CHKMORE                 ; eval.asm
         bcs     @list
         rts
 @err:   jmp     os_error
@@ -454,7 +454,7 @@ close_file:
 close_all_files:
         clc                             ; C=0 for the early returns (LDA
         lda     lsav_chain              ; and STZ keep it): LOAD reads C.
-        bne     @done                   ; CHAIN leaves them open (chain.s)
+        bne     @done                   ; CHAIN leaves them open (chain.asm)
         lda     lsav_mode
         bmi     @done
         lda     lsav_keep: #$00         ; self-modified: lsav_keep
@@ -535,7 +535,7 @@ col_swap:
         ldy     f_col,x
         sta     f_col,x
         sty     POSX
-        lda     col_esc                 ; (print.s)
+        lda     col_esc                 ; (print.asm)
         ldy     f_esc,x
         sta     f_esc,x
         sty     col_esc
@@ -565,7 +565,7 @@ write_item:
         lda     (INDEX)
         cmp     #' '
         bne     :+
-        jsr     o4_incidx               ; program.s
+        jsr     o4_incidx               ; program.asm
 :       lda     INDEX
         ldy     INDEX+1
         jsr     STROUT
@@ -646,7 +646,7 @@ file_in_open:
 ; LINE INPUT [;]["prompt"{;|,}]v$ and LINE INPUT #n,v$
 ; ------------------------------------------------------------
 LINE:
-        cmp     #TOKEN_INPUT    ; anything else: the graphics form (gfx.s)
+        cmp     #TOKEN_INPUT    ; anything else: the graphics form (gfx.asm)
         jne     g_line
         lda     #TOKEN_INPUT
         jsr     SYNCHR
@@ -668,7 +668,7 @@ LINE:
 
 ; inbuf_str — the text in INBUF, to its 0, made a new string (STRLT2
 ; copies a buffer's text into string space; an error when it does not
-; fit, even after a merge: Out of string space, gc.s):
+; fit, even after a merge: Out of string space, gc.asm):
 ; a temporary, its descriptor's address in FAC_LAST-1.
 ; LINE INPUT's line, and INPUT #'s and LINE INPUT #'s string items.
 inbuf_str:
@@ -693,7 +693,7 @@ in_prompt:
 :       ldx     #$FF
         cmp     #'"'
         bne     @done
-        jsr     STRTXT                  ; FLAG: C=1 from the cmp (eval.s's
+        jsr     STRTXT                  ; FLAG: C=1 from the cmp (eval.asm's
                                         ; STRTXT skips the quote with it)
         jsr     CHRGOT
         ldx     #0
@@ -708,10 +708,10 @@ in_prompt:
 @done:  txa
         rts
 
-; inlin_nl — INLIN for a statement: LINE INPUT, and input.s's INPUT.
+; inlin_nl — INLIN for a statement: LINE INPUT, and input.asm's INPUT.
 ; Ctrl-C is a Break, and CONT asks again. When lin_semi says so (INPUT;
 ; and LINE INPUT;) the line editor's newline is suppressed, then turned
-; back on, and in_semi_nl tells con_read (console.s), so POSX and
+; back on, and in_semi_nl tells con_read (console.asm), so POSX and
 ; tty_row go on from where they were over the reply, as if BASIC had
 ; printed it.
 inlin_nl:
@@ -726,7 +726,7 @@ inlin_nl:
         jsr     @sup
         pla
         cmp     #$03
-        jeq     CONTROL_C_TYPED         ; (flow1.s)
+        jeq     CONTROL_C_TYPED         ; (flow1.asm)
         rts
 @sup:   and     #$01
         sta     in_semi_nl
@@ -852,10 +852,10 @@ fget_txt:
 ; The item is read into INBUF: room for up
 ; to LINE_MAX bytes and the 0 after them. INBUF holds no line now: INPUT #
 ; and LINE INPUT # are statements, and no statement runs while a line
-; read into INBUF is still wanted (ram.s, INBUF's users). A
+; read into INBUF is still wanted (ram.asm, INBUF's users). A
 ; number's text then takes no string space at all, and a string only
 ; its own length, when in_assign makes it: a string that does not fit
-; is an error there (Out of string space, after a merge: gc.s),
+; is an error there (Out of string space, after a merge: gc.asm),
 ; never a line cut short.
 ;
 ; put — add A to the item (a 0 byte is dropped, as GW-BASIC does).
@@ -881,7 +881,7 @@ put:
 in_assign:
         bit     VALTYP
         bmi     @str
-        jsr     txt_inbuf               ; FIN reads at TXTPTR (text.s):
+        jsr     txt_inbuf               ; FIN reads at TXTPTR (text.asm):
                                         ; read as the variable takes it
         jsr     var_fin                 ; (3d2 is 300);
                                         ; FLAG: A and C as CHRGET left them
@@ -908,7 +908,7 @@ fget:
         lda     f_mode,x
         bpl     fg_eof                  ; a file: the end
         jsr     dev_break               ; a device: nothing yet
-        jsr     tm_wait                 ; ON TIMER keeps counting (events.s)
+        jsr     tm_wait                 ; ON TIMER keeps counting (events.asm)
         bra     @peek
 @take:  stz     f_la,x                  ; the look-ahead taken
         rts
@@ -946,7 +946,7 @@ in_peek:
         bmi     @none
         bne     @have
         lda     #1                      ; one byte, not waiting
-        jsr     rd_file                 ; (console.s)
+        jsr     rd_file                 ; (console.asm)
         beq     @no
         lda     RIA_XSTACK
         ldx     f_cur
@@ -1045,12 +1045,12 @@ dev_break_byte:
         jsr     unget
 dev_brk:
         lda     #RIA_OP_RLN_PEEK
-        jsr     o6_call                 ; (extra.s) N: no line being read
+        jsr     o6_call                 ; (extra.asm) N: no line being read
         ria_zxstack                     ; the line's text (flags kept)
         bmi     :+
         lda     #$03
         sta     RIA_XSTACK
-        jsr     o4_rlnpoke              ; tabcomp.s
+        jsr     o4_rlnpoke              ; tabcomp.asm
 :       jmp     CONTROL_C_TYPED
 
 ; ============================================================
@@ -1170,7 +1170,7 @@ float_pos:
         stz     FACSIGN
         lda     #$80+32
         sta     FAC
-        jmp     wide_nrm        ; (eval.s)
+        jmp     wide_nrm        ; (eval.asm)
 
 ; rec_rd — file X's record number (f_reclo, f_rechi, f_recbk, f_rec4) to
 ; the 4 bytes at f_pos+Y, low first. A changed; X and Y kept.
@@ -1248,17 +1248,17 @@ name_op:
         pha
         phx
         jsr     fs_take
-        jsr     ria_push_name           ; (extra.s)
+        jsr     ria_push_name           ; (extra.asm)
         pla
         plx
-; os_do — OS call X with RIA_A = A (extra.s o6_callx): A and X as it
+; os_do — OS call X with RIA_A = A (extra.asm o6_callx): A and X as it
 ; returns them; a failure, -1, is its OS error. Y kept.
 os_do:  jsr     o6_callx
         bpl     o5_seek_rts
 
 ; ============================================================
 ; os_error — raise the BASIC error for the OS call that just failed:
-; RIA_ERRNO, in cc65's numbering (set at start-up, init.s), through
+; RIA_ERRNO, in cc65's numbering (set at start-up, init.asm), through
 ; one table, as GW-BASIC words them. Anything else is "Device I/O Error".
 ; ============================================================
 os_error:
@@ -1267,7 +1267,7 @@ os_error:
 
 ; errno_os — errno_num for the OS call that just failed. errno_num — X =
 ; the BASIC error for the errno in A (low) and Y (high), through the one
-; table (and header.s fatal_errno). A and Y changed.
+; table (and header.asm fatal_errno). A and Y changed.
 errno_os:
         lda     RIA_ERRNO
         ldy     RIA_ERRNO+1
@@ -1310,11 +1310,11 @@ o5_fdop:
 o5_fdopx:
         ldy     f_fd,x
 o5_opy: sty     RIA_A
-        jmp     o6_call                 ; extra.s; N, Z = RIA_SPIN's X
+        jmp     o6_call                 ; extra.asm; N, Z = RIA_SPIN's X
 ; ============================================================
 ; Random files, as GW-BASIC has them. Each open random file has a
 ; record buffer: a page of its own, in the record buffers' region of
-; the 64 KB (region.s), from RBTAB up to VARPG; f_bufhi holds its page
+; the 64 KB (region.asm), from RBTAB up to VARPG; f_bufhi holds its page
 ; (the buffer starts at the page's start). An OPEN takes the page at
 ; VARPG, the variables and the arrays moving up a page to make room; a
 ; CLOSE gives its page up, what lies above it moving down a page. Every page number that points
@@ -1328,7 +1328,7 @@ o5_opy: sty     RIA_A
 
 ; ------------------------------------------------------------
 ; rb_room — before a random file opens: a page free for its record
-; buffer; else "Out of memory" (region.s rg_room).
+; buffer; else "Out of memory" (region.asm rg_room).
 ; ------------------------------------------------------------
 rb_room:
         lda     #1
@@ -1337,8 +1337,8 @@ rb_room:
 ; ------------------------------------------------------------
 ; rb_take — file f_cur has just opened: its record buffer is the page
 ; at VARPG, the simple variables and the arrays moving up a page
-; (region.s rg_mv, with their fix-ups); the page is zeros (fresh,
-; paging.s pg_free). rb_room has made sure there is one.
+; (region.asm rg_mv, with their fix-ups); the page is zeros (fresh,
+; paging.asm pg_free). rb_room has made sure there is one.
 ; ------------------------------------------------------------
 rb_take:
         ldx     f_cur
@@ -1381,7 +1381,7 @@ rb_free:
         sta     rg_k
         sta     rl_e
         jsr     rb_walk
-        jsr     rb_each                 ; (region.s) the buffers above it
+        jsr     rb_each                 ; (region.asm) the buffers above it
         lda     #$A0                    ; the variables and the arrays
         sta     rg_what                 ; down, and the FOR frames'
         lda     VAREND                  ; (when there are simple variables:
@@ -1400,7 +1400,7 @@ rb_free:
         rts
 
 ; rb_walk — the walk over every string descriptor (temporaries,
-; variables, arrays: string.s dsc_walk), with rb_desc fixing each one up.
+; variables, arrays: string.asm dsc_walk), with rb_desc fixing each one up.
 rb_walk:
         lda     #<rb_desc
         ldx     #>rb_desc
@@ -1459,7 +1459,7 @@ FIELD:
         beq     :+
         bcs     @over                   ; called EOF of another file)
 :       pha
-        jsr     fp_map                  ; misc1.s: INDEX, the descriptor
+        jsr     fp_map                  ; misc1.asm: INDEX, the descriptor
         scr_take SC_PS, ps_old, 3
         ldy     #2                      ; (written); its old value kept
 :       lda     (INDEX),y
@@ -1475,7 +1475,7 @@ FIELD:
         sta     (INDEX),y
         lda     lset_len
         sta     (INDEX)
-        lda     ps_old                  ; the old value dies (gc.s)
+        lda     ps_old                  ; the old value dies (gc.asm)
         ldx     ps_old+1
         ldy     ps_old+2
         scr_drop SC_PS, ps_old, 3
@@ -1513,12 +1513,12 @@ RSET:   clc
         scr_hold SC_LSET, lset_len, 1, lset_flag, 2
         ror     lset_flag
         jsr     line_var                ; FORPNT = the variable
-        jsr     str_own                 ; (string.s) A,Y: its descriptor
+        jsr     str_own                 ; (string.asm) A,Y: its descriptor
 @eval:  jsr     CHKEQ
         jsr     FRMSTK                  ; A = its length, INDEX = its text
         scr_take SC_MV, mv_cnt, 3       ; (mv_cnt+1 is kept from one move
         jsr     @put                    ; to the next)
-        scr_drop SC_MV, mv_cnt, 3       ; (string.s: its temporary freed
+        scr_drop SC_MV, mv_cnt, 3       ; (string.asm: its temporary freed
         jmp     fr_late                 ; once it is put)
 @put:   pha
         jsr     lset_dsc
@@ -1537,7 +1537,7 @@ RSET:   clc
         cpx     lset_len                ; X = the bytes of x$ that go in
         bcc     :+
         ldx     lset_len
-:       stx     mv_cnt                  ; (text.s mv_down and mv_fill: v$
+:       stx     mv_cnt                  ; (text.asm mv_down and mv_fill: v$
         stz     mv_cnt+1                ; and x$ may each cross a page)
         lda     lset_len                ; the spaces: the rest
         sec
@@ -1584,7 +1584,7 @@ GET:    clc
 PUT:    sec
         scr_hold SC_GETPUT, rnd_put, 1
         ror     rnd_put
-        jsr     g_gp                    ; (gfx.s) the graphics form
+        jsr     g_gp                    ; (gfx.asm) the graphics form
         jsr     o5_fnum_nz              ; as GW-BASIC 3.23: 0 is "Bad file
                                         ; number"; any other number that
                                         ; is not an open random file, up to
@@ -1646,7 +1646,7 @@ PUT:    sec
         jsr     o5_set                  ; to the record; Y = 0 after it
         ldx     f_cur
         lda     f_reclen,x
-        jsr     rd_mem                  ; (console.s)
+        jsr     rd_mem                  ; (console.asm)
 @fill:  ldx     f_cur                   ; Y bytes were read: EOF (bit 7)
         tya                             ; unless the record was read whole
         eor     f_reclen,x              ; (GW-BASIC 3.23: record * length
@@ -1689,7 +1689,7 @@ rnd_dev:
         rts
 
 ; rnd_write — write file f_cur's record buffer, as any output is written
-; (wr_to, print.s), file or device alike. out_fd is the terminal's again
+; (wr_to, print.asm), file or device alike. out_fd is the terminal's again
 ; after it, as after an error or a Break (lsav_panic, lsav_abort).
 rnd_write:
         ldx     f_cur
@@ -1699,7 +1699,7 @@ rnd_write:
         lda     f_bufhi,x
         sta     INDEX+1
         lda     f_reclen,x
-        jsr     str_map                 ; (string.s: pinned)
+        jsr     str_map                 ; (string.asm: pinned)
         stz     wr_n
         tay
         jsr     wr_to
@@ -1809,7 +1809,7 @@ MKS_FN:
         jsr     STORE_FAC_AT_YX
         ldy     #3
 ; mk_copy — a new string of cv_num's first Y+1 bytes, reversed (FAC+1,
-; a 64 KB address: string.s wr64), which is then the result. fp.s's
+; a 64 KB address: string.asm wr64), which is then the result. fp.asm's
 ; MKD$ too.
 mk_copy:
         sty     cv_k
@@ -1842,7 +1842,7 @@ CVS_FN:
         jmp     LOAD_FAC_FROM_YA
 ; cv_copy — the string argument's (GETSTK) first Y+1 bytes, reversed,
 ; into cv_num; a shorter string is "Illegal function call". (Y,A) =
-; cv_num. CVI, CVS and fp.s's CVD.
+; cv_num. CVI, CVS and fp.asm's CVD.
 cv_copy:
         phy
         jsr     GETSTK                  ; Y = the length, INDEX = the text
@@ -1851,12 +1851,12 @@ cv_copy:
         cpy     cv_k
         jcs     IQERR
         ldx     #0
-:       jsr     idx_rd                  ; (string.s: it may cross a page)
+:       jsr     idx_rd                  ; (string.asm: it may cross a page)
         sta     cv_num,x
         inx
         dey
         bpl     :-
-        jsr     fr_late                 ; (string.s: the string read)
+        jsr     fr_late                 ; (string.asm: the string read)
         lda     #<cv_num
         ldy     #>cv_num
         rts
@@ -1874,7 +1874,7 @@ cv_copy:
 ; entry, so BASIC matches them. Hidden and system entries are left out.
 ;
 ; FILES, a KILL with a pattern, and NAME work in frames borrowed from
-; the cache (paging.s pg_borrow): plain RAM that no lookup takes, so
+; the cache (paging.asm pg_borrow): plain RAM that no lookup takes, so
 ; their OS calls push and pull with no lookup in between (a lookup that
 ; misses uses the XSTACK itself). fs_fr holds them (0: none); they go
 ; back at the statement's end, and io_restore gives back any left after
@@ -1898,7 +1898,7 @@ fs_pat          = f_pos                 ; the pattern (fs_copy): f_pos is
                                         ; idle in FILES and KILL, and
                                         ; pu_number leaves it alone
 ; fs_desc to fs_nm, and fs_star, fs_starn and fs_ch, are the directory
-; statements' and OPEN's own, in INBUF (in_u, ram.s).
+; statements' and OPEN's own, in INBUF (in_u, ram.asm).
 
 ; fs_eval — a string expression at TXTPTR: its descriptor in fs_desc,
 ; still a temporary.
@@ -1926,17 +1926,17 @@ fs_give:
 
 ; fs_take — fs_len, A and INDEX: fs_desc's string (its length and
 ; text), which stays a temporary till fs_drop, once the OS call that
-; reads it is done (a free may slide strings over it: gc.s sp_free; and
+; reads it is done (a free may slide strings over it: gc.asm sp_free; and
 ; no lookup may come between the pushes and the call). An error frees it
-; with the rest (gc.s tmp_drop). An empty name is the OS's to judge, as
+; with the rest (gc.asm tmp_drop). An empty name is the OS's to judge, as
 ; any other.
 fs_take:
         lda     fs_desc
         ldy     fs_desc+1
-        jsr     fr_get                  ; (string.s)
+        jsr     fr_get                  ; (string.asm)
         sta     fs_len
         rts
-; fs_drop — fs_desc's temporary freed (string.s FRETMP). A kept; X and
+; fs_drop — fs_desc's temporary freed (string.asm FRETMP). A kept; X and
 ; Y changed.
 fs_drop:
         pha
@@ -1947,7 +1947,7 @@ fs_drop:
         rts
 
 ; fs_op — OS call A: C=1 when it failed.
-fs_op:  jsr     o6_call                 ; extra.s
+fs_op:  jsr     o6_call                 ; extra.asm
         cpx     #$80                    ; C = the sign of the result
         rts
 
@@ -1964,7 +1964,7 @@ f_open: tax
 
 ; fs_shr — fs_num = fs_num >> X (1 or more places), rounded: plus the
 ; last bit shifted out: ON TIMER's milliseconds
-; (events.s). X changed; Y kept.
+; (events.asm). X changed; Y kept.
 fs_shr:
 :       lsr     fs_num+4
         ror     fs_num+3
@@ -1981,15 +1981,15 @@ fs_shr:
 @rts:   rts
 
 ; ------------------------------------------------------------
-; The directory statements are overlays (overlay.s): FILES is the group
+; The directory statements are overlays (overlay.asm): FILES is the group
 ; OVE, the others OVD, each in XRAM, copied to the window and called by
 ; its stub (ov_run); each has its copy of fsdir.inc. What stays
 ; resident above (fs_eval, fs_give, fs_take, fs_drop, fs_op, name_drop,
 ; f_open) and below (fs_shr, dir_close) has resident callers too: OPEN,
-; LOAD, SAVE, ON TIMER, init.s, io_restore. Nothing resident may jump,
-; branch or fall into a group: its labels are private (msbasic.s).
+; LOAD, SAVE, ON TIMER, init.asm, io_restore. Nothing resident may jump,
+; branch or fall into a group: its labels are private (msbasic.asm).
 ; ------------------------------------------------------------
-; OVD's entry and table are in overlay.s (BLOAD and BSAVE, loadsave.s,
+; OVD's entry and table are in overlay.asm (BLOAD and BSAVE, loadsave.asm,
 ; are OVD's too, and come first in the source).
 .segment OVD
 .namespace ovd
@@ -2072,7 +2072,7 @@ ov_kill:
         tay
         beq     @one
 :       dey                             ; a pattern?
-        jsr     idx_rd                  ; (string.s)
+        jsr     idx_rd                  ; (string.asm)
         cmp     #'*'
         beq     kill_pat
         cmp     #'?'
@@ -2116,7 +2116,7 @@ kill_next:
         jsr     os_do
         bra     kill_again
 
-        .include "inc/fsdir.inc"
+        .include "fsdir.inc"
 
 ; fs_stat — stat the name fs_desc: A = its attributes; a failure is
 ; an OS error.
@@ -2154,7 +2154,7 @@ ov_files:
         jsr     fs_eval_end
 :       jsr     fs_setup                ; A: the spec
         jsr     fs_opendir              ; a bad path fails before the header
-        PAGER_ARM                       ; --More--, as LIST has it (macros.s)
+        PAGER_ARM                       ; --More--, as LIST has it (macros.asm)
         ldx     #1                      ; B and C
         jsr     fs_borrow
         ldx     #2
@@ -2173,7 +2173,7 @@ ov_files:
         jsr     fs_entry
         bra     @next
 
-        .include "inc/fsdir.inc"
+        .include "fsdir.inc"
 
 ; fs_chdir1 — CHDIR to the first A bytes of the spec (frame A).
 fs_chdir1:
@@ -2285,8 +2285,8 @@ fs_header:
         adc     fs_tmp
         sta     fs_tmp
         txa
-        jsr     str_ram                 ; (string.s)
-        jsr     strprt_m                ; (print.s)
+        jsr     str_ram                 ; (string.asm)
+        jsr     strprt_m                ; (print.asm)
         jsr     CRDO
         bra     @line
 @rts:   rts
@@ -2300,11 +2300,11 @@ fs_entry:
         beq     @file
         lda     #<fs_dirpre
         ldy     #>fs_dirpre
-        jsr     STROUT                  ; (print.s)
+        jsr     STROUT                  ; (print.asm)
         bra     @name
 @file:  jsr     float_fs                ; FAC = the size, made a double
-        jsr     FRCFLT                  ; (eval.s) so every digit is
-        jsr     CDBLF                   ; exact (fp.s)
+        jsr     FRCFLT                  ; (eval.asm) so every digit is
+        jsr     CDBLF                   ; exact (fp.asm)
         ldx     #0                      ; X = the limits it reaches
 :       jsr     fs_cmpsize
         bcc     :+
@@ -2322,7 +2322,7 @@ fs_entry:
         sta     FAC
         lda     #3                      ; "###.#"
         ldy     #2
-@put:   sta     pu_e                    ; the field (using.s), as
+@put:   sta     pu_e                    ; the field (using.asm), as
         sty     pu_c                    ; PRINT USING sets it
         stz     pu_flags                ; (fs_dlen's byte: dead here)
         phx
@@ -2342,8 +2342,8 @@ fs_entry:
 @all:   lda     fs_nlen
         clc
 @cut:   php
-        jsr     str_ram                 ; (string.s)
-        jsr     strprt_m                ; (print.s)
+        jsr     str_ram                 ; (string.asm)
+        jsr     strprt_m                ; (print.asm)
         plp
         bcc     @nl
         ldx     #3

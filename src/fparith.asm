@@ -1,13 +1,13 @@
 ; ----------------------------------------------------------------------------
 ; THE ARITHMETIC: + * /, SQR, normalizing, a series' sum, at N mantissa
-; bytes. fp.s includes this twice, in namespace S (N = 4, singles) and D
+; bytes. fp.asm includes this twice, in namespace S (N = 4, singles) and D
 ; (N = 8, doubles). The last byte is a guard byte: 0 in a finished number, 8 bits
 ; more while one is worked out. fp_stk is not 0 when anything nonzero was cut
 ; off below it, so fp_rnd rounds to the nearest, a tie to the even one.
 ; A double multiplies by columns, each bit of every byte of FAC at once, so the
 ; total is shifted 8 times and not 64. It pays for 8 bytes, not for 4.
 ; The busiest steps are written out; the seldom run ones are loops.
-; FAC = ARG op FAC. FAC and ARG lie as ram.s has them: the sign, the
+; FAC = ARG op FAC. FAC and ARG lie as ram.asm has them: the sign, the
 ; exponent, the mantissa (FACM, ARGM) from its top byte.
 ; ----------------------------------------------------------------------------
 mul:    jsr     fp_mulex
@@ -350,7 +350,7 @@ div_cm: ldx     #0              ; C: ARG's mantissa at or above FAC's
 
 ldb:    lda     RIA_RW1         ; ARG = the next constant through portal 1
         sta     ARG             ; (XRAM, step 1: fp_ldk and fp_polyk set
-        lda     RIA_RW1         ; it, fpconst.s)
+        lda     RIA_RW1         ; it, fpconst.asm)
         sta     ARGSIGN
         ora     #$80
         sta     ARGM

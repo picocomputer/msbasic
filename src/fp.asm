@@ -20,7 +20,7 @@
 ; value. SIN, COS and TAN lose accuracy as X grows past about 1000, and
 ; near a multiple of PI the error is small but the result is smaller.
 ;
-; The arithmetic is there twice, once for each size (fparith.s), for speed.
+; The arithmetic is there twice, once for each size (fparith.asm), for speed.
 ; The rest is there once and works at the size in use: fp_mode, bit 7 set
 ; for doubles, and fp_len, the mantissa's bytes with the guard byte, 4 or 8.
 ; fp_sng, fp_dbl or fp_val sets them before anything here is called.
@@ -215,7 +215,7 @@ fp_neg: lda     FACSIGN
 
 ; ----------------------------------------------------------------------------
 ; MOVING NUMBERS ABOUT, with their guard byte. fp_t0 to fp_t3 are in num_u
-; (float.s); X says which, as an offset from fp_t0.
+; (float.asm); X says which, as an offset from fp_t0.
 ; ----------------------------------------------------------------------------
 .macro fp_to n
         ldx     #n-fp_t0
@@ -299,7 +299,7 @@ fp_b2a: ldx     #9
         dex
         bpl     :-
         rts
-; fp_ldk — ARG = constant X (fpconst.s, k_).
+; fp_ldk — ARG = constant X (fpconst.asm, k_).
 fp_one: ldx     #k_one          ; ARG = 1
 fp_ldk: scr_wrap SC_AR, fp_stk, 6
         txa                     ; 5 or 9 bytes each
@@ -900,7 +900,7 @@ CDBLF:
         beq     frc_rts
         lda     #VT_DBL
         sta     VALTYP
-fp_wide:                        ; (numout.s: a single's bytes as a double's)
+fp_wide:                        ; (numout.asm: a single's bytes as a double's)
         stz     FACM+3
         stz     FACM+4
         stz     FACM+5
@@ -910,7 +910,7 @@ frc_rts:
         rts
 
 ; ----------------------------------------------------------------------------
-; MKD$ AND CVD (file.s has MKS$ and CVS).
+; MKD$ AND CVD (file.asm has MKS$ and CVS).
 ; ----------------------------------------------------------------------------
 MKD_FN:
         scr_wrap SC_CV, cv_num, BYTES_VAL
@@ -920,12 +920,12 @@ MKD_FN:
         ldy     #>cv_num
         jsr     dstore
         ldy     #BYTES_DBL-1
-        jmp     mk_copy         ; file.s
+        jmp     mk_copy         ; file.asm
 
 CVD_FN:
         scr_wrap SC_CV, cv_num, BYTES_VAL
         ldy     #BYTES_DBL-1
-        jsr     cv_copy         ; file.s
+        jsr     cv_copy         ; file.asm
         jmp     dload_fac
 
 .include "fpconst.asm"

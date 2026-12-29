@@ -85,9 +85,9 @@ NEXT3:
         lda     STACK+FR_STEP+1,x ; the variable's type (for_typ): bit 7
         eor     #$80            ; clear there for an integer (FLAG:
         scr_hold SC_FOR, for_typ, 1
-        sta     for_typ         ; flow1.s's for_lim)
+        sta     for_typ         ; flow1.asm's for_lim)
         lda     FORPNT+1
-        FP_MAPW                 ; (macros.s: pg_vw inline)
+        FP_MAPW                 ; (macros.asm: pg_vw inline)
         sta     FORPNT+1
 .if DIALECT == 5
         bra     for_first: next_step ; self-modified: for_first, the offset;
@@ -238,7 +238,7 @@ next_moved:
         lda     STACK+FR_STEP+2,x ; (the return address is on top)
         bne     o3_iovf
 nm_rts: rts
-o3_iovf:                        ; Overflow (also array.s, float.s, string.s)
+o3_iovf:                        ; Overflow (also array.asm, float.asm, string.asm)
         ldx     #ERR_OVERFLOW
         jmp     ERROR
 
@@ -253,7 +253,7 @@ int_both:
         rts
 
 ; op_flt — the operands as floats: an integer side made a single (exactly);
-; when either side is a double, both made doubles. fp.s's size is set for
+; when either side is a double, both made doubles. fp.asm's size is set for
 ; them.
 op_flt:
         lda     ARGTYP
@@ -452,7 +452,7 @@ FRMTYP:
         scr_evl                 ; (what an expression may write is dead)
         ldx     TXTPTR
         bne     L2C4E
-        jsr     txt_prev        ; back onto the page before (text.s)
+        jsr     txt_prev        ; back onto the page before (text.asm)
 L2C4E:
         dec     TXTPTR
         ldx     #$00
@@ -690,7 +690,7 @@ L2D39:
 ; SET Y,A = (TXTPTR)+CARRY
 ; ----------------------------------------------------------------------------
 ; FLAG: entered with C=1, from every caller's cmp #'"' that matched (here,
-; input.s's LINPUT/INPUT prompt, file.s): the string starts after it.
+; input.asm's LINPUT/INPUT prompt, file.asm): the string starts after it.
 STRTXT:
         lda     TXTPTR          ; its 64 KB address (STRLT2)
         ldy     TXTPG
@@ -728,7 +728,7 @@ L2D7B:
 ; el_tok — an element that is no number's code (L2D7C, past CONST_EL, so
 ; a constant pays nothing for it): a formula in parentheses, its "(" read
 ; here (faster than CHKOPN), else INPUT$ (the INPUT token, then "$", as
-; GW-BASIC's EVAL reads it: inputs.s), else a Syntax error, as PARCHK's
+; GW-BASIC's EVAL reads it: inputs.asm), else a Syntax error, as PARCHK's
 ; CHKOPN would give.
 el_inp: cmp     #TOKEN_INPUT
         bne     SYNERR
@@ -799,12 +799,12 @@ CHKMORE:
 ; ERR AND ERL: THE LAST ERROR'S NUMBER AND LINE (65535: A TYPED LINE)
 ; ----------------------------------------------------------------------------
 ; From INSTR on, as functions with no argument (UNARY has read past
-; the name). ERL_FN is in float.s, where it falls into o3_uflt.
+; the name). ERL_FN is in float.asm, where it falls into o3_uflt.
 ERR_FN:
         ldy     ERRNUM
         jmp     SNGFLT
 L2D7C:
-        cmp     #OCTCON         ; a number in binary (defines.s), or a
+        cmp     #OCTCON         ; a number in binary (defines.asm), or a
         bcc     PARCHK          ; line number (IF ERL=100)
         cmp     #CON_LAST+1
         bcs     el_tok
@@ -823,7 +823,7 @@ CONST_EL:
         cmp     #INT1CON
         beq     @one
 ; Its bytes follow the code; when they cross onto the next page, txt_pk
-; reads them there (@far, text.s).
+; reads them there (@far, text.asm).
 @two:   pha                     ; OCTCON, HEXCON, LINCON, INTCON
         ldy     TXTPTR
         cpy     #$FE
@@ -896,13 +896,13 @@ uint_el:                        ; A,Y (high, low) as a number; CHRGET
 
 ; ----------------------------------------------------------------------------
 ; A variable's value. A string's: its descriptor's 64 KB address in
-; FAC_LAST-1 (string.s reads it). A number's: read in the frame PTRGET
+; FAC_LAST-1 (string.asm reads it). A number's: read in the frame PTRGET
 ; looked up last when it is on that page (lowtr_pg; LOWTR+1 its frame),
 ; else looked up (an array's element on a later page); an FN parameter
 ; (page 1, the stack) is read as it is. FLAG: so every way PTRGET
 ; returns here leaves (lowtr_pg, LOWTR+1) a page and its frame, with no
 ; lookup since: var_find (find_array's too), and ARRAY
-; (array.s), which looks the array's page up again after the subscripts
+; (array.asm), which looks the array's page up again after the subscripts
 ; or after MAKE_NEW_ARRAY. lowtr_pg is never 0 or 1.
 FRM_VARIABLE:
         jsr     PTRGET
@@ -913,7 +913,7 @@ FRM_VARIABLE_CALL    = *-1
         cpy     lowtr_pg
         bne     var_look
 .if PAGER_TEST
-        jsr     pgt_vchk        ; (pgtest.s: stops if it is not so)
+        jsr     pgt_vchk        ; (pgtest.asm: stops if it is not so)
 .end
         ldy     LOWTR+1         ; its frame
 var_ny: sty     FAC_LAST        ; (Y,A a RAM address)
@@ -942,10 +942,10 @@ var_str:
         stz     STRNG1+1        ; (FRMEVL1 and CAT, the callers, read no
         rts                     ; flags and no X from here)
 
-; var_none — a name that is not there, in an expression (var.s
+; var_none — a name that is not there, in an expression (var.asm
 ; NAMENOTFOUND, at FRM_VARIABLE's level): 0 of its type, or "", a
 ; descriptor in zero page whose length is 0 (SCN's low byte, always 0:
-; ram.s; no temporary's, so FRETMS passes it by).
+; ram.asm; no temporary's, so FRETMS passes it by).
 var_none:
         lda     VALTYP
         bne     :+
@@ -990,7 +990,7 @@ L2DF4:
         ; string goes only to FRE and POS (any argument, as GW-BASIC
         ; 3.23), LEN to ASC and CVI to CVD (which check it themselves),
         ; else Type mismatch (SQR("X")): FRE to CVD is one range
-        ; (token.s).
+        ; (token.asm).
         bit     VALTYP
         bpl     @argok
         cpy     #<(TOKEN_FRE*2)
@@ -1017,7 +1017,7 @@ L2DF4:
         phy
         jsr     FRCSNG
         ply
-@keep:  jsr     fp_val          ; (fp.s's size, for SQR to ATN and INT)
+@keep:  jsr     fp_val          ; (fp.asm's size, for SQR to ATN and INT)
 .if DIALECT == 5
         lda     #$01            ; a function prints one overflow message
         sta     ovf_mode        ; at most, as GW-BASIC's dispatch has it;
@@ -1191,7 +1191,7 @@ wide_num:                       ; FACM's 64 bits back to a number
         jsr     fp_negm
 :       lda     #WIDE_EXP
         sta     FAC
-wide_nrm:                       ; (file.s float_pos: FAC set, FACSIGN 0; from
+wide_nrm:                       ; (file.asm float_pos: FAC set, FACSIGN 0; from
         jsr     D.norm          ; $A0 up the exponent never reaches fp_low)
         ; on into whole_int
 
@@ -1206,7 +1206,7 @@ whole_int:
         pha
         jsr     fp_val
         jsr     fp_stt0
-        jsr     FITINT          ; (array.s; FAC is lost when it does not
+        jsr     FITINT          ; (array.asm; FAC is lost when it does not
         pla                     ; fit)
         bcs     @big
         jmp     o3_setint
@@ -1242,7 +1242,7 @@ whole_int:
 :       lda     VALTYP
 @rts:   rts
 
-; both_dbl — the operands as doubles, fp.s's size set for them.
+; both_dbl — the operands as doubles, fp.asm's size set for them.
 both_dbl:
         jsr     FRCFLT
         jsr     CDBLF
@@ -1318,7 +1318,7 @@ MOD_OP:
         stz     VALTYP          ; a single
         jsr     fp_sng
 .end
-        jmp     div0            ; (fp.s)
+        jmp     div0            ; (fp.asm)
 @wide:  jsr     both_dbl
         plp
         bcs     @mod
@@ -1412,7 +1412,7 @@ o3_neg: pha
 neg_rts:
         rts
 ; ----------------------------------------------------------------------------
-; + - * / ^: the operators' entries in MATHTBL (token.s). The left operand
+; + - * / ^: the operators' entries in MATHTBL (token.asm). The left operand
 ; is ARG (its VALTYP in ARGTYP), the right FAC. Two integers are added,
 ; subtracted and multiplied as integers, and the result is an integer
 ; when it fits in -32768 to 32767; when it does not, the two are made
@@ -1594,13 +1594,13 @@ RELOPS:
 ; STRING COMPARISON
 ; ----------------------------------------------------------------------------
 ; Both strings are freed once they are compared (a free may slide its
-; page's newer strings: gc.s sp_free): the second first, the later
-; temporary (fr_dsc and in_x, string.s).
+; page's newer strings: gc.asm sp_free): the second first, the later
+; temporary (fr_dsc and in_x, string.asm).
 STRCMP:
         stz     VALTYP
         dec     CPRTYP
         jsr     FREFAK          ; the strings' places straight to
-        sta     FAC             ; str_cmp's sc_b and sc_a (string.s: both
+        sta     FAC             ; str_cmp's sc_b and sc_a (string.asm: both
         stx     sc_b            ; are in the 64 KB, and either may cross
         sty     sc_bh           ; a page)
         lda     ARG_LAST-1

@@ -12,7 +12,7 @@ STR:
 LD353:
         lda     #<FOUTBUF
         ldy     #>FOUTBUF
-        jsr     str_len         ; (print.s) INDEX: FOUTBUF; A: its length
+        jsr     str_len         ; (print.asm) INDEX: FOUTBUF; A: its length
         jsr     STRSPA          ; FAC: the new string (INDEX kept)
         ldx     #$80            ; from plain RAM
         jsr     str_copy
@@ -149,7 +149,7 @@ PUTNEW:
         cpx     #TEMPST+3*NUMTMP
         bne     PUTEMP
         lda     FAC             ; no slot: the new string dies first
-        ldx     FAC+1           ; (gc.s; nothing if it is not in string
+        ldx     FAC+1           ; (gc.asm; nothing if it is not in string
         ldy     FAC+2           ; space)
         jsr     sp_free
         ldx     #ERR_FRMCPX
@@ -171,10 +171,10 @@ PUTEMP:
         inx
         inx
         stx     TEMPPT
-        jmp     sp_lock         ; (gc.s) its page locked, when it can be
+        jmp     sp_lock         ; (gc.asm) its page locked, when it can be
 
 ; ----------------------------------------------------------------------------
-; GETSPA — room for a new string of A bytes in string space (gc.s), with
+; GETSPA — room for a new string of A bytes in string space (gc.asm), with
 ; its header before it, in one page, so a string never crosses a page.
 ; The header names FAC as its owner (STRSPA puts the string there):
 ; every header in a page is always well formed. Out: Y,X = the text's
@@ -185,7 +185,7 @@ PUTEMP:
 ; page sends the string made from it there), with no search; but never
 ; the page sp_avoid, when another one will do (CAT: its first string's
 ; page, whose string the join usually replaces). The rest is gs_slow's
-; (gc.s): the highest page with room, a new page, or a merge. 255 is
+; (gc.asm): the highest page with room, a new page, or a merge. 255 is
 ; String too long (gs_slow).
 ; ----------------------------------------------------------------------------
 gs_zero:
@@ -261,13 +261,13 @@ HEX_FN:
 OCT_FN:
         ldy     #3
         phy                     ; (UNARY has checked it is a number)
-        jsr     whole_int       ; (eval.s)
+        jsr     whole_int       ; (eval.asm)
         cmp     #VT_INT
         bne     @wide
         ply
         jsr     fout_16
         bra     @str
-@wide:  jsr     wide_dbl        ; (eval.s)
+@wide:  jsr     wide_dbl        ; (eval.asm)
         lda     FACM+4          ; -2^31 or more: the upper 32 bits go
         bpl     :+
         lda     FACM
@@ -287,14 +287,14 @@ OCT_FN:
 ; ----------------------------------------------------------------------------
 ; dsc_walk — every string descriptor in turn: each one whose length is
 ; not 0 goes to dsc_fn, which may fix it up and goes on with CHECK_BUMP:
-; file.s's rb_desc (rb_walk), gc.s's sp_rebp and the test build's
-; check (pgtest.s pgt_spchk). It follows the
-; regions' rules (region.s): the temporaries, the FN entries on the
+; file.asm's rb_desc (rb_walk), gc.asm's sp_rebp and the test build's
+; check (pgtest.asm pgt_spchk). It follows the
+; regions' rules (region.asm): the temporaries, the FN entries on the
 ; stack, the simple variables to VAREND, past the gaps; each
 ; array by its size; a string array's elements 4 apart. INDEX is a
 ; RAM pointer to the descriptors walked, gc_pg its page (0: TEMPST in
 ; zero page; 1: FN entries on the stack: those are read as they are,
-; paging.s pg_vr); a step onto a new page looks it up. dsc_each: with
+; paging.asm pg_vr); a step onto a new page looks it up. dsc_each: with
 ; dsc_fn = A (low), X (high) first.
 ; ----------------------------------------------------------------------------
 dsc_each:
@@ -314,7 +314,7 @@ L333D:
         bra     L333D
 L3346:
         ldx     FNSTK           ; FN calls' string arguments and
-        beq     @fndone         ; parameters, on the stack (misc2.s)
+        beq     @fndone         ; parameters, on the stack (misc2.asm)
 @fn:    lda     $0104,x         ; the key: $C0 up, a string
         cmp     #$C0
         bcc     @next
@@ -330,11 +330,11 @@ L3346:
         tax
         bne     @fn
 @fndone:
-        ; Then every entry (region.s ent_first, ent_next): a simple
+        ; Then every entry (region.asm ent_first, ent_next): a simple
         ; string variable's descriptor at var_end (INDEX at the entry, Y
         ; at it); an FN entry's value is no string; a string array's
         ; elements, 4 apart, from its header's end to the next array
-        ; (HIGHDS): the gap before that one (region.s) is zeros, read as
+        ; (HIGHDS): the gap before that one (region.asm) is zeros, read as
         ; empty strings, and the last step may go past it.
         lda     #$04
         sta     DSCLEN
@@ -462,7 +462,7 @@ CAT:
         scr_drop SC_SS, ss_len, 1
         ldx     #ERR_STRLONG
         bcs     o3_caterr
-        cmp     #255            ; 254 at most (gc.s)
+        cmp     #255            ; 254 at most (gc.asm)
         beq     o3_caterr
 L3454:
         sty     sp_avoid        ; the join goes in another page than the
@@ -472,7 +472,7 @@ L3454:
         lda     DSCPTR          ; and only then are they freed (the
         ldy     DSCPTR+1        ; second first: the later temporary): a
         jsr     fr_get          ; free may slide its page's newer
-                                ; strings over it (gc.s sp_free)
+                                ; strings over it (gc.asm sp_free)
         jsr     MOVSTR1
         lda     DSCPTR
         ldy     DSCPTR+1
@@ -490,7 +490,7 @@ o3_caterr:
 ; str_own — the string variable whose descriptor is at the 64 KB address
 ; Y (page), A (low): when its text lies in the program (below TXTEND: a
 ; constant, or READ's DATA) it gets its own copy in string space, whose
-; header names the descriptor (gc.s). A FIELD string's text is in a
+; header names the descriptor (gc.asm). A FIELD string's text is in a
 ; record buffer, past TXTEND, and stays; so does an empty string. CHAIN,
 ; LSET and RSET, MID$=. A, X, Y and FAC changed; DEST kept.
 str_own:
@@ -524,7 +524,7 @@ str_own:
 ; o3_strcpy — a copy of the string whose descriptor is at FAC_LAST-1 and
 ; whose length is A, in new string space; its descriptor in FAC (STRINI),
 ; DSCPTR = STRNG1 = the old descriptor's address. str_own, FN results
-; and PUTSTR (misc1.s).
+; and PUTSTR (misc1.asm).
 o3_strcpy:
         jsr     STRINI
         lda     DSCPTR
@@ -625,7 +625,7 @@ cp_d1:  sta     $FFFF,y         ; (patched: the destination, less 1)
 ; ----------------------------------------------------------------------------
 ; STRING TEXT IN THE 64 KB
 ;
-; A string's text is in the 64 KB (paging.s): the program's text, a
+; A string's text is in the 64 KB (paging.asm): the program's text, a
 ; record buffer, or string space. One in string space never crosses a
 ; page; one in the program or a record buffer may. A descriptor
 ; is in the 64 KB too (a variable's, an array element's), or in RAM: a
@@ -864,7 +864,7 @@ FRETMP:
 ; evaluated first; GETSTK: with VALTYP numeric, Y the length), but the
 ; temporary
 ; stays till fr_late frees it, once its text has been read: a free may
-; slide strings over it (gc.s sp_free). fr_dsc: its descriptor's
+; slide strings over it (gc.asm sp_free). fr_dsc: its descriptor's
 ; address. Nothing between may use fr_dsc: each caller reads its string
 ; and frees it before it works out anything else. FREFAK: FRESTK for a
 ; string in FAC already (no CHKSTR).
@@ -884,7 +884,7 @@ fr_idx: stx     INDEX
         rts
 
 ; tmp_free — the temporary FRETMS has just popped (its slot is TEMPPT's)
-; dies: its string is freed (gc.s sp_free: its page's newer strings
+; dies: its string is freed (gc.asm sp_free: its page's newer strings
 ; slide up over it). Out: A = its length, Y,X = its text, as dsc_get.
 tmp_free:
         ldx     TEMPPT
@@ -1110,7 +1110,7 @@ L35C4:
         jsr     wr64
         lda     INDEX           ; TXTPTR at the string (a 64 KB
         ldy     INDEX+1         ; address)
-        jsr     txt_from        ; (text.s: TXTPTR kept in STRNG2)
+        jsr     txt_from        ; (text.asm: TXTPTR kept in STRNG2)
         jsr     CHRGOT
         ldx     #FM_VAL|FM_DBL  ; a double, unless it has
         jsr     FIN             ; a "!" (GW-BASIC 3.23's VAL)
@@ -1136,7 +1136,7 @@ val_back:
 ; ----------------------------------------------------------------------------
 ; COPY STRNG2 INTO TXTPTR: after STRLIT or STRLT2 (STRTXT, INPUT's and
 ; READ's INSTART) read a string in the text from TXTPTR, STRNG2 is the
-; 64 KB address of its end (text.s txt_set). X and Y kept.
+; 64 KB address of its end (text.asm txt_set). X and Y kept.
 ; ----------------------------------------------------------------------------
 POINT:
         phy
@@ -1158,7 +1158,7 @@ CHRSTR:
 ; ----------------------------------------------------------------------------
 SPACE_FN:
         jsr     CONINT
-        cpx     #255            ; 254 at most (gc.s)
+        cpx     #255            ; 254 at most (gc.asm)
         beq     str_iq
         txa
         ldx     #' '
@@ -1174,7 +1174,7 @@ SPACE_FN:
 STRING_FN:
         jsr     CHKOPN
         jsr     GETBYT
-        cpx     #255            ; 254 at most (gc.s)
+        cpx     #255            ; 254 at most (gc.asm)
         bne     :+
 str_iq: jmp     IQERR
 :       phx
@@ -1374,7 +1374,7 @@ MIDSTMT:
         ldy     #$01
         jsr     txt_pk          ; (the next page's when it crosses)
         cmp     #TOKEN_MIDSTR
-        jne     TIMER_STMT      ; TIMER ON/OFF/STOP (events.s), else
+        jne     TIMER_STMT      ; TIMER ON/OFF/STOP (events.asm), else
                                 ; Syntax error
         jsr     CHRGET
         jsr     CHRGET
@@ -1430,7 +1430,7 @@ MIDSTMT:
         beq     @done
         sta     mv_cnt          ; forward from Y$'s start (INDEX), a
         stz     mv_cnt+1        ; byte at a time, as GW-BASIC (MID$(A$,2)
-        tya                     ; =A$ repeats A$'s first): text.s mv_down
+        tya                     ; =A$ repeats A$'s first): text.asm mv_down
         clc                     ; copies a part's bytes forward, its parts
         ldy     #$01            ; in order. DEST: where they go
         adc     (STRNG1),y

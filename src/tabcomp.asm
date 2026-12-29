@@ -1,7 +1,7 @@
 .segment EXTRA
 
 ; ------------------------------------------------------------
-; chrout_buf — list_buf's CHROUT (program.s): A goes into INBUF at
+; chrout_buf — list_buf's CHROUT (program.asm): A goes into INBUF at
 ; inbuf_off. A listed line is LINE_MAX characters at most (kbuf_fits),
 ; so it fits. Preserves A, X, Y.
 ; ------------------------------------------------------------
@@ -17,7 +17,7 @@ chrout_buf:
 ; ria_tab_completion
 ;   Called from con_read's wait loop with a key the line editor did not
 ;   take, Y its last byte: TAB, or an arrow (hist_key).
-;   Only the main loop's own read recalls a line: L2351 (program.s) sets
+;   Only the main loop's own read recalls a line: L2351 (program.asm) sets
 ;   SAVSTK and calls INLIN, which calls con_read, so SP is 6 below it
 ;   here; a statement's read (INPUT, LINE INPUT, RANDOMIZE) is deeper.
 ;   Peeks the current readline buffer; if it parses as a single
@@ -39,7 +39,7 @@ ria_tab_completion:
         bne hist_key
         ; --- Phase A: peek current readline buffer onto xstack. ---
         lda #RIA_OP_RLN_PEEK
-        jsr o6_call               ; extra.s
+        jsr o6_call               ; extra.asm
         lda RIA_XSTACK            ; discard cursor pos byte at top
 
         ; --- Phase B: parse digits off xstack into LINNUM. ---
@@ -86,7 +86,7 @@ ria_tab_completion:
         ; --- Phase C: list the line into INBUF. ---
         lda LOWTR
         ldx LOWTR+1
-        jsr list_buf              ; (program.s)
+        jsr list_buf              ; (program.asm)
         jsr ln_free
         ldy inbuf_off             ; the listing's length
 
@@ -105,17 +105,17 @@ tab_poke:
         bpl @esc
 ; ------------------------------------------------------------
 ; o4_rlnpoke — RLN_POKE what is on xstack. Returns as RIA_SPIN does.
-; Tab completion, offer_poke (typed.s), con_read's Ctrl-C (console.s)
-; and file.s's dev_brk.
+; Tab completion, offer_poke (typed.asm), con_read's Ctrl-C (console.asm)
+; and file.asm's dev_brk.
 ; ------------------------------------------------------------
 o4_rlnpoke:
         lda #RIA_OP_RLN_POKE
-        jmp o6_call               ; extra.s
+        jmp o6_call               ; extra.asm
 
 ; ------------------------------------------------------------
 ; push_inbuf — INBUF's first Y bytes (Y not 0) pushed to xstack, last
 ; first. A and Y changed (Y = 0). Tab completion and offer_poke
-; (typed.s).
+; (typed.asm).
 ; ------------------------------------------------------------
 push_inbuf:
         dey
@@ -130,14 +130,14 @@ esc_clear_line_end:
 
 ; ------------------------------------------------------------
 ; The prompt's history: the commands typed there, a line with no number,
-; in XRAM (defines.s XR_HIST), round and round. hist_n is the line being
+; in XRAM (defines.asm XR_HIST), round and round. hist_n is the line being
 ; typed and hist_at the one that shows. The line after hist_n is always
-; HIST_END, as is every one not used yet (init.s), so the arrows stop at
+; HIST_END, as is every one not used yet (init.asm), so the arrows stop at
 ; both ends.
 ; hist_key — ria_tab_completion's, Y the last byte of the key's sequence:
 ; Up (A) and Down (B). The line that shows is kept as it is, edited or
 ; not, and the one before or after it takes its place.
-; hist_add — INBUF's line becomes the newest (program.s).
+; hist_add — INBUF's line becomes the newest (program.asm).
 ; hist_ptr — portal 0 at line A's first character, going down. X = $FF.
 ; Y kept.
 ; ------------------------------------------------------------

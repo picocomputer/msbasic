@@ -18,7 +18,7 @@ ON_ERROR:
         bne     JSYNERR
         jsr     CHRGET
         jsr     LINGET
-        jsr     lc_line0        ; (misc1.s; none: Undefined line)
+        jsr     lc_line0        ; (misc1.asm; none: Undefined line)
         sta     TRAPPTR
         sty     TRAPPTR+1       ; Z=1: line 0, trapping off
         bne     @rts
@@ -120,7 +120,7 @@ ERRSTMT:
 ; ----------------------------------------------------------------------------
 ; "RUN" COMMAND
 ; ----------------------------------------------------------------------------
-; RUN and RUN n record TIMER(x)'s clocks (timer_run, timer.s, then
+; RUN and RUN n record TIMER(x)'s clocks (timer_run, timer.asm, then
 ; CLEARC); RUN "file" does when the RUN it types after the load runs.
 ; FLAGS: Z and C from CHRGET (EXECUTE_STATEMENT's): Z the statement's
 ; end, C=0 a digit.
@@ -185,7 +185,7 @@ GOSUB:
 ; "GOTO" STATEMENT
 ; ALSO USED BY "RUN" AND "GOSUB"
 ; ----------------------------------------------------------------------------
-; A line number a jump has used is a pointer (PTRCON, defines.s): the
+; A line number a jump has used is a pointer (PTRCON, defines.asm): the
 ; byte before its line, so GOTO puts TXTPTR there with no search
 ; (go_ptr). A LINCON's line is searched for, and once found the number
 ; becomes that pointer in place (lc_put). GOTO_LINNUM: the line
@@ -242,8 +242,8 @@ go_at:  TXT_SET
 ; RETURN, then GOTO line, in the RETURN's line. They are gone for good:
 ; after a trapped error in the GOTO (no such line), a RETURN is RETURN
 ; without GOSUB, as GW-BASIC 3.23 has it. The frame search is wh_find's
-; (flow1.s: GTFORPNT, FORPNT+1 = $FF, at the same depth); it finds no
-; WHILE frame here (memory.s, its FLAG).
+; (flow1.asm: GTFORPNT, FORPNT+1 = $FF, at the same depth); it finds no
+; WHILE frame here (memory.asm, its FLAG).
 ret_line:
         jsr     wh_find
         cmp     #TOKEN_GOSUB
@@ -282,7 +282,7 @@ UNDERR:
         ldx     #ERR_UNDEFSTAT
         jmp     ERROR
 
-; A frame an event trap's GOSUB made (EV_FRAME, events.s) is ended as
+; A frame an event trap's GOSUB made (EV_FRAME, events.asm) is ended as
 ; a GOSUB's is, after ev_ret ends the event's stop; any other is RETURN
 ; without GOSUB (ev_ret raises it).
 POP:
@@ -327,7 +327,7 @@ DATA:
 REM:
         ldx     #0
         jsr     dn_txt          ; (DATAN's, with X set)
-        jmp     scn_go          ; TXTPTR at its end (text.s)
+        jmp     scn_go          ; TXTPTR at its end (text.asm)
 
 ; ----------------------------------------------------------------------------
 ; ADD (Y) TO TXTPTR, ONTO THE NEXT PAGE WHEN IT CROSSES ONE (Y up to 255)
@@ -339,13 +339,13 @@ ADDON:
         adc     TXTPTR
         sta     TXTPTR
         bcc     L2852
-        jmp     chr_page        ; text.s
+        jmp     chr_page        ; text.asm
 L2852:
         rts
 
 ; ----------------------------------------------------------------------------
 ; SCAN AHEAD TO NEXT ":" OR EOL, OUTSIDE QUOTES; A LINE NUMBER'S 2
-; BYTES (LINCON) ARE STEPPED OVER. A scan (text.s): it ends with Y THE
+; BYTES (LINCON) ARE STEPPED OVER. A scan (text.asm): it ends with Y THE
 ; PLACE OF THE ":" OR THE 0 IN PAGE SCNPG (SCN at its frame), and A that
 ; byte; TXTPTR stays. X changed.
 ; dn_scan: the same from the scan's place Y in page SCNPG (SCN at its
@@ -449,13 +449,13 @@ L2884:
 ; DATA's items, which hold bytes as typed.
 ; ----------------------------------------------------------------------------
         ldx     #$01            ; the ELSEs to pass, the last one ours
-        jsr     scn_txt         ; a scan (text.s), from TXTPTR
+        jsr     scn_txt         ; a scan (text.asm), from TXTPTR
 @scan:  lda     (SCN),y
         beq     @eol
         iny                     ; (SCN_INY, its page step out of line)
         beq     @spg
 @sin:   cmp     #' '            ; a number's bytes follow only a code
-        bcs     @tok            ; under " " (defines.s), as REMN has it
+        bcs     @tok            ; under " " (defines.asm), as REMN has it
         jsr     cn_skip
         bcc     @tok
         jsr     scn_next        ; (C: they ran onto the next page)
@@ -516,7 +516,7 @@ L2890:
                                         ; EXECUTE_STATEMENT needs for a
                                         ; token; a character is $3A up,
                                         ; dialect 5's NAMPFX $10, above
-                                        ; LINCON: defines.s). LINCON,
+                                        ; LINCON: defines.asm). LINCON,
                                         ; PTRCON, or a code below them
 L2894:  jmp     GOTO                    ; (a Syntax error there, as LET's)
 L2895:
@@ -530,7 +530,7 @@ L2896:
 ; ON <EXP> GOTO <LIST>
 ; ON <EXP> GOSUB <LIST>
 ; ----------------------------------------------------------------------------
-; ON ERROR GOTO, and ON TIMER(n) GOSUB (events.s). Both tokens are at
+; ON ERROR GOTO, and ON TIMER(n) GOSUB (events.asm). Both tokens are at
 ; least TOKEN_ERROR, so an expression that starts lower (a name, a
 ; number, a bracket) tests nothing more.
 ON:
@@ -573,6 +573,6 @@ on_word:
         cmp     #TOKEN_TIMER
         jeq     ON_TIMER
         jmp     ON_VSYNC                ; ON VSYNC, ON PLAY, ON KEYBOARD,
-                                        ; ON GAMEPAD, ON TABLET (tick.s), or
+                                        ; ON GAMEPAD, ON TABLET (tick.asm), or
                                         ; back to ON_EXPR
 

@@ -7,7 +7,7 @@ def htasc(text):
 ; tty_fd — the fd of the RP6502 tty: device, as an operand: "tty_fd lda"
 ; is lda #fd (cmp and cpy the same). Self-modified: each use adds its
 ; store to tty_set, in INITFD, which COLD_START calls with the fd in A
-; once tty: is open (init.s, which ends it). Resident code only.
+; once tty: is open (init.asm, which ends it). Resident code only.
 .macro tty_fd op
         {op}    fd: #0
 .in INITFD
@@ -19,9 +19,9 @@ tty_set:
 .end
 
 ; ----------------------------------------------------------------------------
-; The scratch run's windows (ram.s, THE SCRATCH RUN). Each marks where
+; The scratch run's windows (ram.asm, THE SCRATCH RUN). Each marks where
 ; a variable in the run is live. They assemble to nothing unless the
-; test build asks for the check (SCRATCH_CHECK, src/scheck.s), so the
+; test build asks for the check (SCRATCH_CHECK, src/scheck.asm), so the
 ; release image has no byte of them. Every one keeps A, X, Y and the
 ; flags. id is who (SC_, below); first, count name a row of the run's
 ; bytes; a window may have up to three rows.
@@ -43,17 +43,17 @@ tty_set:
 ;                               held, and junk in them.
 ;   scr_all                     every window ends, junk in the whole run
 ;                               (NEWSTT, the prompt, an error, a start).
-;   scr_evl                     at FRMEVL's start and end (scheck.s).
+;   scr_evl                     at FRMEVL's start and end (scheck.asm).
 ;   scr_mrin, scr_mrout         round mr_name's FRMEVL (mname.inc);
 ;                               these two change N and Z.
 ;   scr_kill first, count       whoever holds these lets go: an unwind.
 ;   scr_hide, scr_show first, count   the holders of these put by and
 ;                               back, round a save and restore of the
-;                               bytes themselves (float.s fp_words).
+;                               bytes themselves (float.asm fp_words).
 ; ----------------------------------------------------------------------------
 .if SCRATCH_CHECK
 SCR_KEEP        = $80
-; Who: the run's owners (ram.s).
+; Who: the run's owners (ram.asm).
 SC_EV           = 1             ; a full FRMEVL's sweep
 SC_MR           = 2             ; mr_name's FRMEVL's
 SC_FN           = 3             ; FN's FNCNAM
@@ -120,7 +120,7 @@ SC_SNI          = 61            ; INSTRUMENT's sn_tg, sn_off
 SC_SN1          = 62            ; its sn_one's sn_h, sn_t, sn_m
 SC_MRN          = 63            ; mr_name's mr_ng, mr_nb: the sound's; and
                                 ; DRAW's, which are its mc_got and mc_val
-; The graphics' (gset.s, a mode's drawing code; gfx.s SCREEN).
+; The graphics' (gset.asm, a mode's drawing code; gfx.asm SCREEN).
 SC_GFO          = 64            ; fo
 SC_GT           = 65            ; t
 SC_GU           = 66            ; u, uh
@@ -235,11 +235,11 @@ routine:
 .end
 
 ; PAGER_ARM — the --More-- pager armed, at LIST's and FILES's start
-; (pager.s), inline: each is an overlay (overlay.s), and each group holds
+; (pager.asm), inline: each is an overlay (overlay.asm), and each group holds
 ; its own copy. It checks the gates; when they pass it takes the height
 ; read at start-up (tty_height), less a row for the prompt, as
 ; more_height and the row budget; a more_height that is not 0 turns the
-; pager on (out_col, print.s). The gates:
+; pager on (out_col, print.asm). The gates:
 ;   - direct mode only (CURLIN is 65535). LIST from inside a
 ;     running program keeps upstream's straight-through behavior.
 ;   - out_fd == tty_fd (not SAVE or LIST to a file: no --More--
@@ -247,9 +247,9 @@ routine:
 ; A, X and Y changed.
 .macro PAGER_ARM
         stz     more_height             ; default = disarmed
-        jsr     ev_typed                ; (events.s)
+        jsr     ev_typed                ; (events.asm)
         bne     done
-        jsr     o6_isterm               ; (console.s)
+        jsr     o6_isterm               ; (console.asm)
         bne     done
         lda     tty_height
         dec     a                       ; one row for the prompt
@@ -259,7 +259,7 @@ done:
 .end
 
 ; ansi — a RIA colour (vga.rst, Colors and Palettes: RGB555 and an alpha
-; bit) from red, green and blue 0 to 255, opaque when op is 1 (gset.s's
+; bit) from red, green and blue 0 to 255, opaque when op is 1 (gset.asm's
 ; palettes).
 .macro ansi cr, cg, cb, op
         .word   ((cb >> 3) << 11) | ((cg >> 3) << 6) | (op << 5) | (cr >> 3)
@@ -340,7 +340,7 @@ def kw_order(key):
 ; define_error takes the words in two parts: the first, and the " error"
 ; that ends some of them (blank when there is none, e.g. "NEXT without
 ; FOR"). Each dialect's table holds its words exactly as err_words
-; (program.s) prints them, so nothing is converted at run time:
+; (program.asm) prints them, so nothing is converted at run time:
 ; dialect 5 gets both parts joined ("Syntax error"); dialect 4 gets the
 ; first part in upper case ("SYNTAX"), and the error printer
 ; (err_line and err_words) prints "?" before it and " ERROR" after it,
@@ -370,7 +370,7 @@ def error_table():
     return table + [0]
 
 ; ----------------------------------------------------------------------------
-; The lookups of the paged working memory (paging.s). In: A = a 64 KB page.
+; The lookups of the paged working memory (paging.asm). In: A = a 64 KB page.
 ; Out: A = the RAM frame that holds it (a page's high byte), X = the page;
 ; Y kept; the flags mean nothing. A hit is 14 cycles (MAPR) or 19 (MAPW).
 ; A RAM pointer from a lookup is good only till the next lookup, unless its
@@ -399,7 +399,7 @@ hit:    sta     PGUSED,x
 .end
 
 ; FP_MAPW — MAPW for the 64 KB address of a value or a string descriptor
-; whose page is A (paging.s pg_vw, inline): a page below 2 is zero page
+; whose page is A (paging.asm pg_vw, inline): a page below 2 is zero page
 ; or the stack, left as it is. A = the frame (or the page); X changed;
 ; Y kept.
 .macro FP_MAPW
@@ -409,7 +409,7 @@ hit:    sta     PGUSED,x
 done:
 .end
 
-; TXT_SET — txt_set inline (text.s): TXTPTR = the 64 KB text address A
+; TXT_SET — txt_set inline (text.asm): TXTPTR = the 64 KB text address A
 ; (low), Y (page), txt_pg's lookup only when Y is not TXTPG. A changed;
 ; X and Y kept; the flags as either way leaves them.
 .macro TXT_SET
@@ -420,7 +420,7 @@ done:
 done:
 .end
 
-; SCN_INY — the next byte of a scan in SCN (text.s): iny, and on a page's
+; SCN_INY — the next byte of a scan in SCN (text.asm): iny, and on a page's
 ; end SCN goes to the next page (scn_next), Y 0. SCN_INYW: the same in a
 ; scan that writes (scn_nextw). A, X and Y as iny leaves them; Z=0 only
 ; when Y is not 0 (do not branch on the flags after it).

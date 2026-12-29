@@ -10,7 +10,7 @@
 ; each call takes the next line from it, from in_nx on, where it lies;
 ; when no whole line is left, what is left moves down to INBUF's start
 ; (in_shift) and the rest is filled again. INBUF holds nothing else till
-; the file ends (ram.s). A typed line comes whole, with nothing after it.
+; the file ends (ram.asm). A typed line comes whole, with nothing after it.
 ;
 ; A line ends at LF or CR (the other of a CR LF is then an empty line,
 ; which the main loop passes by). A Ctrl-Z ends the file (GW-BASIC's
@@ -24,7 +24,7 @@
 ; LINE_MAX characters, which INBUF can't hold, is GW-BASIC's LBOERR.
 ; ------------------------------------------------------------
 INLIN:
-        lda lsav_mode: #$00       ; self-modified: lsav_mode (dialect.s)
+        lda lsav_mode: #$00       ; self-modified: lsav_mode (dialect.asm)
         bne @line
         stz in_nx                 ; typed: INBUF starts empty
         stz in_len
@@ -68,7 +68,7 @@ INLIN:
         lda lsav_mode
         beq @typed
         lda lsav_fd
-        jsr in_read               ; (console.s)
+        jsr in_read               ; (console.asm)
         beq @eof
 @take:  ldy in_len
 :       lda RIA_XSTACK
@@ -78,7 +78,7 @@ INLIN:
         bne :-
         sty in_len
         bra @line                 ; (in_nx is 0)
-@typed: jsr con_read              ; (console.s)
+@typed: jsr con_read              ; (console.asm)
         bcc @take
         stz INBUF                 ; Ctrl-C
         lda #$03
@@ -95,13 +95,13 @@ INLIN:
         cpx in_at
         bne @term
         ; The file's end: LOAD and MERGE go back to Ok, or the program
-        ; runs (auto_run), as RUN runs it; CHAIN runs it (chain.s).
+        ; runs (auto_run), as RUN runs it; CHAIN runs it (chain.asm).
         jsr lsav_abort            ; closed: lsav_fd 0 before anything
                                   ; can fail
         jsr lsav_none             ; (a later error is not the file's)
         stz lsav_mode
         lda lsav_chain
-        jne chn_ret               ; (its stub: overlay.s)
+        jne chn_ret               ; (its stub: overlay.asm)
         lda auto_run
         bne :+
         pla                       ; (the main loop called: L2351)
@@ -118,7 +118,7 @@ INLIN:
 ; in_shift — what INBUF still holds, from in_nx up to in_len, moves down
 ; to its start. X = in_len = how many bytes that is; in_nx = 0. A and Y
 ; changed. A dialect switch does this last, so that the new dialect's
-; LOAD goes on from there (dialect.s).
+; LOAD goes on from there (dialect.asm).
 in_shift:
         ldx #0
         ldy in_nx

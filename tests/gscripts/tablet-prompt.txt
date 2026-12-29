@@ -1,4 +1,4 @@
-# The tablet's cursor and status (XRAM $DB60 and $DB61, defines.s
+# The tablet's cursor and status (XRAM $DB60 and $DB61, defines.asm
 # XR_TABLET): the program's
 # while a line runs, typed or in the program, and during its INPUT; the
 # arrow and SHARED (1 and 1) while the prompt reads a line, so the mouse

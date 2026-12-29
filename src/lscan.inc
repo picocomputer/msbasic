@@ -1,9 +1,9 @@
 ; lscan.inc — list_scan, LIST's range, and the rest of LIST's
 ; argument helpers (list_all, list_tail, hop_CHRGOT). Assembled once in
-; each overlay group that uses it (overlay.s): OVB (LIST, SAVE: at
-; global scope, program.s) and OVA (DELETE's dl_range, CHAIN's DELETE:
-; inside .scope ova, typed.s). Each copy needs LINSPC (linspc.inc) in
-; the same scope.
+; each overlay group that uses it (overlay.asm): OVB (LIST, SAVE: at
+; global scope, program.asm) and OVA (DELETE's dl_range, CHAIN's DELETE:
+; inside .namespace ova, typed.asm). Each copy needs LINSPC (linspc.inc)
+; in the same scope.
 
 ; list_scan — LIST's range: LOWTR the first line to list, LINNUM the
 ; last number. Returns A and Z from CHRGOT at its end (Z=1: the end of

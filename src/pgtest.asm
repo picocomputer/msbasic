@@ -1,9 +1,9 @@
 .segment CODE
 
 ; ----------------------------------------------------------------------------
-; PGT — the test build's statement (PAGER_TEST, defines.s): it drives the
-; pager (paging.s) for the cases in tests/pager. PGT op[,a[,b[,c]]], each
-; a byte; the answer, if any, goes to pgt_res (ram.s), for PEEK. The
+; PGT — the test build's statement (PAGER_TEST, defines.asm): it drives the
+; pager (paging.asm) for the cases in tests/pager. PGT op[,a[,b[,c]]], each
+; a byte; the answer, if any, goes to pgt_res (ram.asm), for PEEK. The
 ; cases read and write frames with PEEK and POKE.
 ;   0,lo,hi    a sandbox: the clock takes only frames lo to hi, which
 ;              give up their pages first (written out when stale; a
@@ -21,7 +21,7 @@
 ;              its own frames again. The pages in the
 ;              sandbox's frames stay there.
 ;   11         close basic.tmp, so the next read, write or seek fails.
-;   12,f       f 128: text.s ln_ram copies every line that crosses a
+;   12,f       f 128: text.asm ln_ram copies every line that crosses a
 ;              page into a borrowed frame, as if the next page's frame
 ;              did not follow; f 0: as it is. With a sandbox, the frame
 ;              comes from it.
@@ -30,10 +30,10 @@
 ;              sees $EE, and a lookup brings the page back (into the
 ;              sandbox, when there is one). A pinned page stays.
 ;   14         (not used)
-;   15,lo,hi   pgt_res = the length string.s STRLIT finds for the text at
+;   15,lo,hi   pgt_res = the length string.asm STRLIT finds for the text at
 ;              the 64 KB address hi*256+lo, to a 0 or a quote (it may
 ;              cross a page); the temporary it makes is dropped.
-;   16,n       pgt_res = string space's state (gc.s): n 0 sp_lo, 1
+;   16,n       pgt_res = string space's state (gc.asm): n 0 sp_lo, 1
 ;              sp_hint, 2 sp_bound, 3 to 2+SP_LOCKS the locks' pages,
 ;              then their F (each page's F is SPFREE, RAM at 2048, for
 ;              PEEK).
@@ -128,7 +128,7 @@ pgt_pin:
 pgt_give:
         jmp     pg_give
 
-; PGT 7 and 8: the run lo to hi (hi included) turns by k (paging.s
+; PGT 7 and 8: the run lo to hi (hi included) turns by k (paging.asm
 ; pm_rot): up, its top k pages go to its bottom; down, its bottom k go
 ; to its top.
 pgt_up: jsr     pgt_run
@@ -209,7 +209,7 @@ pgt_chk:
         jsr     pgt_spchk
         bra     pgt_set1
 
-; pgt_spck — gc.s: after every free and every merge, the check; on a
+; pgt_spck — gc.asm: after every free and every merge, the check; on a
 ; fault BASIC says so and ends. A, X, Y and the flags kept.
 pgt_spck:
         php
@@ -223,7 +223,7 @@ pgt_spck:
         pla
         plp
         rts
-; pgt_fixbad — gc.s sp_fix's walk did not land on its end.
+; pgt_fixbad — gc.asm sp_fix's walk did not land on its end.
 pgt_fixbad:
         lda     #8
 pgt_sp_bad:
@@ -252,7 +252,7 @@ pgt_sp_bad:
         jmp     fatal_end
 @msg:   .byte   "Internal error: sp ", 0
 
-; pgt_spchk — the page tables and string space checked (gc.s): PGSLOT a
+; pgt_spchk — the page tables and string space checked (gc.asm): PGSLOT a
 ; permutation (1); every page's frame (pages 2 up) has that page in
 ; FR2PG (2); every page of string space is packed: from its F, each
 ; string's header names a descriptor that points back at it, with its
@@ -281,7 +281,7 @@ pgt_spchk:
         sta     ck_sv+7
         .assert ent_ary == ds_pg + 1, "pgt_spchk: ds_pg, ent_ary"
         lda     ds_end          ; (ds_end, ds_endpg, DEST, ds_pg and
-        pha                     ; ent_ary: the entry walk's, region.s)
+        pha                     ; ent_ary: the entry walk's, region.asm)
         lda     ds_endpg
         pha
         ldx     #1
@@ -334,7 +334,7 @@ pgt_ck:
         dex
         bpl     :-
         inx
-@sl:    jsr     pg_sl           ; (XRAM: paging.s)
+@sl:    jsr     pg_sl           ; (XRAM: paging.asm)
         and     #7
         tay
         jsr     pg_sl
@@ -555,7 +555,7 @@ pgt_lit:
         ldx     FAC_LAST-1        ; the temporary it made dropped: the
         ldy     2,x               ; text is not its own, so it is not
         lda     1,x               ; freed, but a lock on its page goes
-        tax                       ; (gc.s)
+        tax                       ; (gc.asm)
         jsr     sp_unlock
         lda     FAC_LAST-1
         ldy     FAC_LAST
@@ -571,7 +571,7 @@ pgt_end:
 :       inx
         cpx     pg_hi
         bne     @frame
-        lda     TXTPTR+1          ; PIN0 back on CHRGET's frame (text.s
+        lda     TXTPTR+1          ; PIN0 back on CHRGET's frame (text.asm
         sta     PIN0              ; keeps them together): the program
         stz     PIN1              ; runs on in the page it is in
         stz     PIN2
@@ -583,7 +583,7 @@ pgt_end:
         stz     pgt_lo
         rts
 
-; pgt_vchk — eval.s FRM_VARIABLE reads a value in LOWTR+1, taken as
+; pgt_vchk — eval.asm FRM_VARIABLE reads a value in LOWTR+1, taken as
 ; lowtr_pg's frame: if it is not, BASIC says so and ends (as pg_stuck).
 ; A, X and Y kept.
 pgt_vchk:
@@ -603,7 +603,7 @@ pgt_vchk:
         jmp     fatal_end
 @msg:   .byte   "Internal error: value frame", 0
 
-; pgt_scnchk — text.s scn_go moves the cursor to page SCNPG in SCN+1,
+; pgt_scnchk — text.asm scn_go moves the cursor to page SCNPG in SCN+1,
 ; taken as its frame with no lookup: if it is not, BASIC says so and
 ; ends (as pg_stuck). A, X and Y kept.
 pgt_scnchk:

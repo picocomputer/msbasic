@@ -3,11 +3,11 @@
 ; line and event ON / OFF / STOP, checked before each statement, as
 ; GW-BASIC 3.23's traps (BIMISC.ASM 344-541, GOTRP; GWSTS.ASM 935-1290;
 ; GWMAIN.ASM 1670-1676 NEWSTT, 2154-2180 RETURN). The events are PLAY,
-; TIMER, VSYNC, KEYBOARD, GAMEPAD and TABLET (tick.s); the table (ram.s) has a state byte and
+; TIMER, VSYNC, KEYBOARD, GAMEPAD and TABLET (tick.asm); the table (ram.asm) has a state byte and
 ; a line for each of EV_N events, and the code loops over it (here, and
-; region.s's stack walk).
+; region.asm's stack walk).
 ;
-; The state bits (defines.s), as GW-BASIC's:
+; The state bits (defines.asm), as GW-BASIC's:
 ;   EV_ON    on: the event is watched (ON; STOP keeps the bit)
 ;   EV_STOP  stopped: an event is remembered, not run (STOP, and while
 ;            its own subroutine runs, until that GOSUB's RETURN)
@@ -16,8 +16,8 @@
 ; everything, but PLAY's remembered event; STOP adds the stop. An event
 ; is remembered only while on, and only while a program line runs (none
 ; in a typed line), but for PLAY's, which is remembered while off and in
-; a typed line too (ev_latch, tick.s): the sound's tick sees it come due
-; only while PLAY is on or stopped (snd.s en_trap). It runs as
+; a typed line too (ev_latch, tick.asm): the sound's tick sees it come due
+; only while PLAY is on or stopped (snd.asm en_trap). It runs as
 ; a GOSUB before the next statement, when it is on, not stopped and has
 ; a line, unless an ON ERROR handler is running or the statement is in a
 ; typed line; then it waits. Its GOSUB stops it until the RETURN, which
@@ -28,7 +28,7 @@
 ; CONT keeps them.
 ;
 ; The check costs nothing while no event is on: NEWSTT calls ISCNTC
-; through ev_jsr (flow1.s; and only after a Ctrl-C: nst_cc, console.s),
+; through ev_jsr (flow1.asm; and only after a Ctrl-C: nst_cc, console.asm),
 ; and ev_patch points that call at ev_hook only
 ; while an event is on. Self-modifying: every change of state ends in
 ; ev_patch, and ev_init (CLEARC) patches again.
@@ -39,17 +39,17 @@
 
 .segment HEADER
 
-.assert EV_N == 6 and EV_FRAME == 1, "events.s: six events, frames 1 to 6"
+.assert EV_N == 6 and EV_FRAME == 1, "events.asm: six events, frames 1 to 6"
 
 ; ev_init — every event off, with no line and no ON TIMER, ON PLAY
 ; not armed (pl_arm) and a trap of it the tick saw forgotten (ev_latch
 ; keeps PLAY's even while it is off); NEWSTT back to ISCNTC. The
 ; tablet's cursor and status are the arrow and SHARED again, and its
-; wheel and pan count from now (tick.s tb_init).
+; wheel and pan count from now (tick.asm tb_init).
 ev_init:
         jsr     tb_init
         stz     scr_cv          ; the program's cursor: the terminal's
-        stz     scr_cs          ; own (screen.s scr_edit)
+        stz     scr_cs          ; own (screen.asm scr_edit)
         ldx     #ev_end-ev_state-1
 :       stz     ev_state,x
         dex
@@ -60,7 +60,7 @@ ev_init:
         trb     irq_flags
                                 ; on into ev_patch
 ; ev_patch — NEWSTT calls ev_hook while some event is on, else nst_cc
-; (console.s), ISCNTC, which ends its own call till a Ctrl-C comes: so
+; (console.asm), ISCNTC, which ends its own call till a Ctrl-C comes: so
 ; the opcode is JSR here, always. A, X, Y changed.
 ev_patch:
         ldx     #EV_N-1
@@ -82,7 +82,7 @@ ev_patch:
 
 ; ev_hook — NEWSTT's call before each statement while an event is on
 ; (SAVTXT and SAVSTK already set). The timer is counted (tm_tick), and
-; what the tick saw is taken (ev_latch, tick.s); then an
+; what the tick saw is taken (ev_latch, tick.asm); then an
 ; event runs if it may (GW-BASIC's GOTRP): TABLET's first, then
 ; GAMEPAD's, KEYBOARD's, VSYNC's, TIMER's, then PLAY's. Ends in ISCNTC.
 ev_hook:
@@ -104,7 +104,7 @@ ev_hook:
 
 ; The event's GOSUB, as GOSUB makes it, with its own token: the return
 ; that NEWSTT2's call pushes (NEWSTT_RET), TXTPTR (at this statement's
-; ":" or line end), CURLIN, then the frame token. RETURN (flow2.s) puts
+; ":" or line end), CURLIN, then the frame token. RETURN (flow2.asm) puts
 ; TXTPTR and CURLIN back, so this statement runs next.
 @gosub: lda     #$03            ; room for it, as GOSUB's (an error is
         jsr     CHKMEM          ; this statement's, before any change)
@@ -143,12 +143,12 @@ ev_typed:
         inc     a
         rts
 
-; ev_ret — RETURN (flow2.s) found a frame that is not a GOSUB's, token A,
+; ev_ret — RETURN (flow2.asm) found a frame that is not a GOSUB's, token A,
 ; X its place for RETURN's TXS (kept; called before the TXS, so its call
 ; writes below the frames): an event's GOSUB ends its event's stop if the
 ; event is still on (GW-BASIC's RSTTRP); anything else is RETURN without
 ; GOSUB, and so is the stack's top, where the walk gives A = $FF
-; (memory.s GTFORPNT), whatever $0200 holds. Y kept.
+; (memory.asm GTFORPNT), whatever $0200 holds. Y kept.
 ev_ret:
         dec     a               ; the event: token less EV_FRAME (1)
         cmp     #EV_N
@@ -167,21 +167,21 @@ ev_ret:
         jmp     ERROR
 
 ; ----------------------------------------------------------------------------
-; TIMER ON / OFF / STOP. MIDSTMT (string.s) comes here with TXTPTR at the
+; TIMER ON / OFF / STOP. MIDSTMT (string.asm) comes here with TXTPTR at the
 ; $FF and A the token after it; any token but TIMER, PLAY and VSYNC to
 ; TABLET is a Syntax error. Nothing may follow (GW-BASIC's EOSCH1).
 ; PLAY ON / OFF / STOP the same; PLAY with anything else after it is the
-; PLAY statement (sound.s PLAY_STMT), entered with TXTPTR at what follows.
+; PLAY statement (sound.asm PLAY_STMT), entered with TXTPTR at what follows.
 ; TIMER ON starts the count again, as GW-BASIC 3.23's (measured: the
 ; event comes n after it, whatever ran before); STOP lets it go on.
 ; VSYNC, KEYBOARD, GAMEPAD and TABLET ON / OFF / STOP the same, their
 ; event the token's place after VSYNC's. VSYNC ON starts its count again
-; too; a device's ON forgets what it did while it was off (tick.s
-; ev_start). TABLET( is TABLET(n)=v (tick.s tb_set).
+; too; a device's ON forgets what it did while it was off (tick.asm
+; ev_start). TABLET( is TABLET(n)=v (tick.asm tb_set).
 ; ----------------------------------------------------------------------------
 TIMER_STMT:
         sec                     ; VSYNC to TABLET: the event, in the
-        sbc     #TOKEN_VSYNC    ; tokens' order (tick.s ON_VSYNC)
+        sbc     #TOKEN_VSYNC    ; tokens' order (tick.asm ON_VSYNC)
         cmp     #EV_N-EV_VSYNC
         bcs     :+
         adc     #EV_VSYNC
@@ -221,7 +221,7 @@ ev_word:
 :
         jmp     SYNERR
 @past_SYNERR:
-        jsr     ev_start        ; (tick.s; Y kept)
+        jsr     ev_start        ; (tick.asm; Y kept)
         lda     #EV_REQ         ; ON: a remembered event stays, a stop
         and     ev_state,y      ; goes (GW-BASIC's ONTRP)
         ora     #EV_ON
@@ -238,7 +238,7 @@ ev_word:
         jmp     ev_patch
 
 ; ----------------------------------------------------------------------------
-; ON TIMER(n) GOSUB line (ON, flow2.s, with TXTPTR at the $FF). n in
+; ON TIMER(n) GOSUB line (ON, flow2.asm, with TXTPTR at the $FF). n in
 ; seconds, fractions too, more than 0 and at most 86400 (GW-BASIC's
 ; most; it takes no fraction, and nothing under 1). n is made whole
 ; milliseconds (rounded; under half of one is Illegal function call)
@@ -252,7 +252,7 @@ ev_word:
 ON_TIMER:
         jsr     CHRGET          ; the TIMER token
         jsr     CHRGET          ; "("
-        jsr     par_sng         ; a single (eval.s)
+        jsr     par_sng         ; a single (eval.asm)
         lda     FACSIGN
         bmi     @fc
         lda     #<tm_max
@@ -280,10 +280,10 @@ ON_TIMER:
         stz     fs_num
         lda     #$A8            ; shifted right till only the whole
         sec                     ; part is left: 13 to 40 places,
-        sbc     FAC             ; rounded (file.s)
+        sbc     FAC             ; rounded (file.asm)
         tax
         jsr     fs_shr
-        jsr     ev_gosub        ; (tick.s)
+        jsr     ev_gosub        ; (tick.asm)
         sta     ev_lo+EV_TIMER
         sty     ev_hi+EV_TIMER
         ldx     #3              ; n in ms, low byte first
@@ -311,9 +311,9 @@ tm_start:
 tm_rts: rts
 
 ; tm_wait — tm_tick from a loop where BASIC waits and runs no statement
-; (wr_wait, and through it INPUT$; a device's read, file.s fget; PLAY and
-; SFX, snd.s sn_brk; the strings' GC; a typed line, console.s con_read;
-; the prompt, program.s RESTART), so the count keeps up while it waits: the 16-bit difference
+; (wr_wait, and through it INPUT$; a device's read, file.asm fget; PLAY and
+; SFX, snd.asm sn_brk; the strings' GC; a typed line, console.asm con_read;
+; the prompt, program.asm RESTART), so the count keeps up while it waits: the 16-bit difference
 ; would wrap after about 65 s without a tick. The event's GOSUB still
 ; waits for the next statement, as GW-BASIC's (INPUT is not cut off).
 ; A, X, Y and the flags kept.
@@ -343,7 +343,7 @@ tm_tick:
         lda     tm_set
         beq     tm_rts
         ldy     #0              ; A, X: the ms clock's low 16 bits
-        jsr     clk_get         ; now (timer.s)
+        jsr     clk_get         ; now (timer.asm)
         tay
         sec
         sbc     tm_base: #0     ; the ms gone, low byte (self-modified:

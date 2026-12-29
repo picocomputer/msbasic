@@ -2,7 +2,7 @@
 ; window of RAM (OVERLAY-PLAN). Each group of statements is a segment of
 ; its own (OVA to OVE), in the asset dialect-<label>y after BASIC's
 ; tables (INIT reads it all into XRAM), to run at ovwin.start: the
-; window (msbasic.s ovwin), which ends exactly where the sound code
+; window (msbasic.asm ovwin), which ends exactly where the sound code
 ; starts and is as big as the largest group.
 ;
 ; A statement in a group keeps its name in the token table, as a stub:
@@ -20,27 +20,27 @@
 ; (LOAD, MERGE and CHAIN's lines). chn_ret, DELETE (to RESTART) and
 ; AUTO (to L2351) give them back themselves, just before their last
 ; JMP. A missed exit only keeps them lent until the next ov_give.
-; Groups now: OVA, CHAIN (chain.s, with var_pack: region.s) and DELETE
-; (typed.s); OVB, LOAD, RUN "file", SAVE, LIST, MERGE, chn_ret, the end
-; of CHAIN's file, and AUTO (the code in loadsave.s, program.s,
-; typed.s, dialect.s and chain.s);
+; Groups now: OVA, CHAIN (chain.asm, with var_pack: region.asm) and DELETE
+; (typed.asm); OVB, LOAD, RUN "file", SAVE, LIST, MERGE, chn_ret, the end
+; of CHAIN's file, and AUTO (the code in loadsave.asm, program.asm,
+; typed.asm, dialect.asm and chain.asm);
 ; OVC, RENUM; OVD, NAME, CHDIR, MKDIR,
-; RMDIR, KILL (file.s), BLOAD and BSAVE (loadsave.s); OVE, FILES.
+; RMDIR, KILL (file.asm), BLOAD and BSAVE (loadsave.asm); OVE, FILES.
 ; A helper two groups use is copied into each: fsdir.inc (OVD, OVE),
 ; lscan.inc (list_scan: OVB, and DELETE's in OVA), linspc.inc (LINSPC:
 ; OVA, OVB, OVC), o4arg.inc (AUTO's and RENUM's numbers: OVB, OVC), and
 ; inline where one caller needs it: list_stop and prog_stop (RENUM's,
-; typed.s), lsav_ropen and lsav_fopen (CHAIN's, chain.s), lsav_fopen
-; and lsav_close (BLOAD's), pager_arm (the macro PAGER_ARM, macros.s:
+; typed.asm), lsav_ropen and lsav_fopen (CHAIN's, chain.asm), lsav_fopen
+; and lsav_close (BLOAD's), pager_arm (the macro PAGER_ARM, macros.asm:
 ; LIST's and FILES's). A copy in OVB keeps the name; the others are
 ; scoped (ova., ovc.).
 ; The entries of OVA, OVB and OVD are at the end of this file, which
-; comes before the rest of their code (msbasic.s), so each is the first
+; comes before the rest of their code (msbasic.asm), so each is the first
 ; of its group's code.
 
 
 ; The statements' numbers: each one's row in ov_sg, and (times 2) its
-; place in its group's table (file.s OVD; OVB's below).
+; place in its group's table (file.asm OVD; OVB's below).
 OV_RENUM        = 0                     ; OVC
 OV_NAME         = 1                     ; OVD
 OV_CHDIR        = 2
@@ -67,15 +67,15 @@ OV_COUNT        = 18
 ; page back to the cache under the overlay's code).
 OV_LO   = >ovwin.start
 OV_END  = >(ovwin.end + 255)
-; FR2PG's top half ($0580-$05FF) is LOWBSS (ram.s): no frame at $80 up.
-.assert OV_END <= $80, "overlay.s: the window must lie under $8000"
+; FR2PG's top half ($0580-$05FF) is LOWBSS (ram.asm): no frame at $80 up.
+.assert OV_END <= $80, "overlay.asm: the window must lie under $8000"
 .if PAGER_TEST
 ; The pager tests' sandboxes use frames 64-71 (PGT 0): a window there
 ; would lend the sandbox's frames.
-.assert OV_LO >= 72, "overlay.s: the window must lie above the pager tests' sandbox frames"
+.assert OV_LO >= 72, "overlay.asm: the window must lie above the pager tests' sandbox frames"
 .end
 .if CACHE_FRAMES
-.assert FR_FIRST + CACHE_FRAMES <= OV_LO, "overlay.s: a capped cache must lie under the window"
+.assert FR_FIRST + CACHE_FRAMES <= OV_LO, "overlay.asm: a capped cache must lie under the window"
 .end
 
 ; Each group's row in ov_gt: its XRAM address; then, for the copy, the
@@ -91,34 +91,34 @@ OV_END  = >(ovwin.end + 255)
 
 ; ------------------------------------------------------------
 ; The stubs: the statements' names in the token table (RUNFILE: RUN's
-; file, flow2.s; chn_ret: INLIN's at the end of CHAIN's file, inline.s).
+; file, flow2.asm; chn_ret: INLIN's at the end of CHAIN's file, inline.asm).
 ; Each skips the next one's LDX with $2C (BIT abs: it reads $0nA2, RAM).
 ; ------------------------------------------------------------
-CHAIN:  ldx     #OV_CHAIN               ; (chain.s)
+CHAIN:  ldx     #OV_CHAIN               ; (chain.asm)
         .byte   $2C
-DELETE: ldx     #OV_DELETE              ; (typed.s)
+DELETE: ldx     #OV_DELETE              ; (typed.asm)
         .byte   $2C
-AUTO:   ldx     #OV_AUTO                ; (typed.s)
+AUTO:   ldx     #OV_AUTO                ; (typed.asm)
         .byte   $2C
-BLOAD:  ldx     #OV_BLOAD               ; (loadsave.s)
+BLOAD:  ldx     #OV_BLOAD               ; (loadsave.asm)
         .byte   $2C
 BSAVE:  ldx     #OV_BSAVE
         .byte   $2C
-LOAD:   ldx     #OV_LOAD                ; (loadsave.s)
+LOAD:   ldx     #OV_LOAD                ; (loadsave.asm)
         .byte   $2C
 RUNFILE:
         ldx     #OV_RUNFILE
         .byte   $2C
 SAVE:   ldx     #OV_SAVE
         .byte   $2C
-LIST:   ldx     #OV_LIST                ; (program.s)
+LIST:   ldx     #OV_LIST                ; (program.asm)
         .byte   $2C
-MERGE:  ldx     #OV_MERGE               ; (typed.s)
+MERGE:  ldx     #OV_MERGE               ; (typed.asm)
         .byte   $2C
 chn_ret:
-        ldx     #OV_CHNRET              ; (chain.s)
+        ldx     #OV_CHNRET              ; (chain.asm)
         .byte   $2C
-NAME:   ldx     #OV_NAME                ; (file.s)
+NAME:   ldx     #OV_NAME                ; (file.asm)
         .byte   $2C
 CHDIR:  ldx     #OV_CHDIR
         .byte   $2C
@@ -130,7 +130,7 @@ KILL:   ldx     #OV_KILL
         .byte   $2C
 FILES:  ldx     #OV_FILES
         .byte   $2C
-RENUM:  ldx     #OV_RENUM               ; (typed.s)
+RENUM:  ldx     #OV_RENUM               ; (typed.asm)
 
 ; ------------------------------------------------------------
 ; ov_run — statement X (its row in ov_sg) from its group: take the
@@ -141,7 +141,7 @@ ov_run:
         inc     ov_on                   ; first: every way out gives back
         ldx     #OV_LO
         lda     #OV_END
-        jsr     fr_empty                ; (paging.s) X = OV_END
+        jsr     fr_empty                ; (paging.asm) X = OV_END
         lda     #1                      ; each frame lent
 :       dex
         sta     FR2PG,x
@@ -197,7 +197,7 @@ ov_sg:  .byte   ov_rowC - ov_gt         ; RENUM: OVC
         .byte   ov_rowE - ov_gt         ; FILES: OVE
         .res    2, ov_rowA - ov_gt      ; CHAIN and DELETE: OVA
         .res    7, ov_rowB - ov_gt      ; LOAD to AUTO: OVB
-.assert * - ov_sg == OV_COUNT, "overlay.s: ov_sg is by statement number"
+.assert * - ov_sg == OV_COUNT, "overlay.asm: ov_sg is by statement number"
 ov_gt:
 ov_rowC: OV_ROW ovC_copy, GROUPC.data
 ov_rowD: OV_ROW ovD_copy, GROUPD.data
@@ -216,7 +216,7 @@ ovE_copy: .byte GROUPE
 ; ------------------------------------------------------------
 ; The entries of the groups with more than one statement, each at the
 ; window's start (the first of its group's code: this file comes before
-; the rest of it, msbasic.s): A, Z and C as CHRGET left them (ov_run
+; the rest of it, msbasic.asm): A, Z and C as CHRGET left them (ov_run
 ; changed them; CHRGOT gives them again: LIST's list_scan and DELETE's
 ; dl_range read C or Z), X the statement's number times 2. RUN "file"
 ; and chn_ret don't read them. A single statement's group (OVC, OVE)
@@ -224,27 +224,27 @@ ovE_copy: .byte GROUPE
 ; ------------------------------------------------------------
 .segment OVA
 ova_go: jsr     CHRGOT
-.assert ova_go == ovwin.start, "overlay.s: OVA's entry must be the first of its code"
+.assert ova_go == ovwin.start, "overlay.asm: OVA's entry must be the first of its code"
         jmp     (ova_tab - 2 * OV_CHAIN,x)
 ova_tab:
-        .word   ov_chain, ov_delete     ; (chain.s, typed.s)
-.assert * - ova_tab == 2 * (OV_DELETE - OV_CHAIN + 1), "overlay.s: OVA's table is by statement number"
+        .word   ov_chain, ov_delete     ; (chain.asm, typed.asm)
+.assert * - ova_tab == 2 * (OV_DELETE - OV_CHAIN + 1), "overlay.asm: OVA's table is by statement number"
 
 .segment OVB
 ovb_go: jsr     CHRGOT
-.assert ovb_go == ovwin.start, "overlay.s: OVB's entry must be the first of its code"
+.assert ovb_go == ovwin.start, "overlay.asm: OVB's entry must be the first of its code"
         jmp     (ovb_tab - 2 * OV_LOAD,x)
 ovb_tab:
         .word   ov_load, ov_runfile, ov_save, ov_list, ov_merge, ov_chnret
         .word   ov_auto
-.assert * - ovb_tab == 2 * (OV_AUTO - OV_LOAD + 1), "overlay.s: OVB's table is by statement number"
+.assert * - ovb_tab == 2 * (OV_AUTO - OV_LOAD + 1), "overlay.asm: OVB's table is by statement number"
 
 .segment OVD
 ovd_go: jsr     CHRGOT
-.assert ovd_go == ovwin.start, "overlay.s: OVD's entry must be the first of its code"
+.assert ovd_go == ovwin.start, "overlay.asm: OVD's entry must be the first of its code"
         jmp     (ovd_tab - 2 * OV_NAME,x)
 ovd_tab:
         .word   ovd.ov_name, ovd.ov_chdir, ovd.ov_mkdir, ovd.ov_rmdir
-        .word   ovd.ov_kill, ov_bload, ov_bsave  ; (file.s; loadsave.s)
-.assert * - ovd_tab == 2 * (OV_BSAVE - OV_NAME + 1), "overlay.s: OVD's table is by statement number"
+        .word   ovd.ov_kill, ov_bload, ov_bsave  ; (file.asm; loadsave.asm)
+.assert * - ovd_tab == 2 * (OV_BSAVE - OV_NAME + 1), "overlay.asm: OVD's table is by statement number"
 .segment CODE

@@ -693,7 +693,7 @@ done:
         self.assertEqual(errors('.assert e - s > 1, f"only {e - s}"\ns: nop\ne:'), ["1:1: only 1"])
 
 
-# BASIC's layout: the places are msbasic's src/dialect.cfg and tools/link_dialect.py, the sizes and addresses those of
+# BASIC's layout as it was with ld65: the places are its config's, the sizes and addresses those of
 # its map.
 BASIC = """
 .segment ZEROPAGE, at=0, max=$E7, bss
@@ -2167,8 +2167,6 @@ class Start(unittest.TestCase):
 
     def test_nothing_to_start(self):
         for text, want in (
-            ("", "t.asm:1:1: error: nothing says where the program begins; write start: at its first instruction"),
-            ("main: nop", "t.asm:1:1: error: nothing says where the program begins"),
             (" nop\nstart = 70000", "t.asm:2:9: error: start is where the program begins, and 70000"),
             (" nop\nstart = 'A' * 1.0", "t.asm:2:9: error: start is where"),
             (" nop\n * = $FFFD\n .byte 7", "t.asm:3:2: error: the reset vector is two bytes"),
@@ -2178,6 +2176,7 @@ class Start(unittest.TestCase):
             self.assertTrue(str(raised.exception).startswith(want), raised.exception)
         with self.assertRaises(rp6asm.BuildError):
             build(" nop", start="x").rom()
+        self.assertFalse(build("main: nop").rom().has_reset_vector())
 
 
 class Command(unittest.TestCase):
@@ -2207,6 +2206,16 @@ class Command(unittest.TestCase):
         symbols = Symbols(os.path.join(self.dir.name, "q.sym"))
         self.assertEqual((symbols.address("start"), symbols.define("N")), (0x200, 16))
         self.assertEqual("".join(self.listing("q.lst")).split(), ["0200", "A9", "10", "2", "start:", "lda", "#N"])
+
+    def test_depfile(self):
+        self.write("a #b.inc", " .byte file(\"d$.bin\")\n")
+        self.write("d$.bin", "x")
+        self.run_command('.include "a #b.inc"', "--depfile", "p.d")
+        folder = os.path.realpath(self.dir.name).replace("\\", "/")
+        with open(os.path.join(self.dir.name, "p.d")) as f:
+            made, *sources = f.read().split(" \\\n  ")
+        self.assertEqual(os.path.realpath(made[:-1]).replace("\\", "/"), folder + "/p.rp6502")
+        self.assertEqual([s.strip().rsplit("/", 1)[1] for s in sources], [r"a\ \#b.inc", "d$$.bin", "p.asm"])
 
     def test_errors(self):
         status, _, err = self.run_command(" ldq\n lda w\n")

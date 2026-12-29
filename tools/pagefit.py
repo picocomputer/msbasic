@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Orders the includes of src/msbasic.s so that few taken branches cross a page.
+"""Orders the includes of src/msbasic.asm so that few taken branches cross a page.
 
 A taken branch whose target is in another 256-byte page than the byte
-after the branch costs a cycle more. src/msbasic.s includes every source
-file, and the resident image is placed by its top (tools/
-link_dialect.py), so the order of the includes decides where each file's
-code sits, and with it which branches cross. This tool counts what the
-crossings cost, from a profile of taken branches, and fits the order.
+after the branch costs a cycle more. src/msbasic.asm includes every
+source file, and the resident image is placed by its top, so the order
+of the includes decides where each file's code sits, and with it which
+branches cross. This tool counts what the crossings cost, from a profile
+of taken branches, and fits the order.
 
   tools/pagefit.py weights --dump 5=FILE --dump 4=FILE [--mode N]
       Reads an emulator's branch profile of each dialect (made by
-      tools/pagefit_capture.py from tools/pagefit.bas) and that build's
-      .dbg, and writes tools/pagefit.weights: each taken branch as source
+      tools/pagefit_capture.py from tools/pagefit.bas), assembles the
+      dialect, and writes tools/pagefit.weights: each taken branch as source
       file, label + offset, the same for its target, and its counts, so
       that it holds for any layout, and until the code between a label
       and its branch changes. A dialect that is not given keeps the
@@ -29,23 +29,21 @@ crossings cost, from a profile of taken branches, and fits the order.
       file's code, where it starts and how big it is. Exit 1 if the fit
       found a cheaper order than the current one.
 
-  tools/pagefit.py --apply [--seconds S] [--no-build]
-      Fits, rewrites the include lines of src/msbasic.s to the order
-      found and its comment to say whose order it is, builds (cmake
-      --build DIR), and checks the new build against what the model
-      said: every file's code the size it was, the cost the cost
-      foretold. If the build fails or disagrees, src/msbasic.s is put
-      back as it was.
+  tools/pagefit.py --apply [--seconds S]
+      Fits, rewrites the include lines of src/msbasic.asm to the order
+      found and its comment to say whose order it is, assembles both
+      dialects, and checks them against what the model said: every
+      file's code the size it was, the cost the cost foretold. If they
+      do not assemble or disagree, src/msbasic.asm is put back as it was.
 
   tools/pagefit.py synth LABEL FILE
       For testing this tool with no profiling emulator: writes a dump in
       the emulator's format with a made-up count for every branch of the
       build. Never commit weights made from it.
 
-  Options of all: --build DIR, a built cmake build directory (default
-  build/cc65/release: dialect-5.dbg, dialect-4.dbg and the images beside
-  them); --weights FILE (default tools/pagefit.weights); --seed N and
-  --iters N for the fit.
+  Options of all: --include DIR, a folder with the sources that the
+  build makes (default build/rp6asm/release); --weights FILE (default
+  tools/pagefit.weights); --seed N and --iters N for the fit.
 
 The dump: a text file, one line for each branch instruction that ran at
 least once, "AAAA E T": its address in 4 hex digits, how many times it
@@ -72,12 +70,12 @@ repeats; --seconds (default 20) only stops a slow machine early, and the
 tool says so when it does. Among orders of the least cost it then takes
 one that moves few files from the current order.
 
-The constraints it holds, each found from the source or the .dbg:
+The constraints it holds, each found from the source:
 - Only the includes between the comment "New code goes low in CODE" and
-  the comment "Settled, cold code" in src/msbasic.s move. The files
+  the comment "Settled, cold code" in src/msbasic.asm move. The files
   before stay first: new code goes low, where it moves no other. The
   cold files after stay after the busy code, and the test builds'
-  includes (PAGER_TEST, SCRATCH_CHECK) and init.s stay last.
+  includes (PAGER_TEST, SCRATCH_CHECK) and init.asm stay last.
 - A file with no bytes in CODE keeps its line.
 - A file whose code runs on into the next file's (its last instruction
   in CODE is not jmp, rts, rti or bra, nor data) is tied to it, and so
@@ -85,32 +83,34 @@ The constraints it holds, each found from the source or the .dbg:
 - Every other segment keeps its layout: two files that both put bytes
   in a segment other than CODE (an overlay, INITFD, LOWBSS, ...) keep
   their order.
-What it cannot see is checked by --apply's build: an order that changes
-a file's size (a symbol now used before it is defined, a longbranch
-macro now in or out of reach) or that fails an .assert is refused.
+What it cannot see is checked by --apply: an order that changes a file's
+size (a jeq or its like now in or out of reach) or that fails an .assert
+is refused.
 """
 
 import argparse
 import bisect
 import collections
+import gc
 import math
 import os
 import random
 import re
-import subprocess
 import sys
 import time
 import zlib
 
+import rp6asm
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "src")
-MSBASIC = os.path.join(SRC, "msbasic.s")
-DEFAULT_BUILD = os.path.join(ROOT, "build", "cc65", "release")
+MSBASIC = os.path.join(SRC, "msbasic.asm")
+DEFAULT_INCLUDE = os.path.join(ROOT, "build", "rp6asm", "release")
 DEFAULT_WEIGHTS = os.path.join(ROOT, "tools", "pagefit.weights")
 DIALECTS = ("5", "4")
 # The resident segments that hold code. Only CODE's order is fitted.
-RESIDENT = ("CODE", "HEADER", "EXTRA", "CHRGET")
-# The comments in src/msbasic.s between which the includes may move.
+RESIDENT = ("CODE", "HEADER", "EXTRA", "CHRCODE")
+# The comments in src/msbasic.asm between which the includes may move.
 LOW_MARK = "New code goes low in CODE"
 COLD_MARK = "Settled, cold code"
 # The comment --apply writes over what said how the order was chosen.
@@ -123,11 +123,8 @@ NOTE = """\
 ; tools/pagefit.weights: when code changes size, run it again.
 """
 BRANCH2 = {0x10, 0x30, 0x50, 0x70, 0x90, 0xB0, 0xD0, 0xF0, 0x80}
-# opcode: size, of the instructions after which nothing runs on
-TRANSFER = {0x4C: 3, 0x6C: 3, 0x7C: 3, 0x60: 1, 0x40: 1, 0x80: 2}
-TRANSFER_NAMES = {"jmp", "rts", "rti", "bra"}
-DATA_NAMES = {".byte", ".byt", ".word", ".addr", ".dbyt", ".res", ".asciiz",
-              ".lobytes", ".hibytes", ".dword", ".faraddr", ".literal"}
+# The instructions after which nothing runs on.
+TRANSFER = {"jmp", "rts", "rti", "bra"}
 INCLUDE = re.compile(r'^\s*\.include\s+"([^"]+)"')
 TOP = 20                # the report's costliest crossings
 STALE_LIMIT = 0.2       # of the taken count: more than this stale is fatal
@@ -138,10 +135,10 @@ def die(text):
     raise SystemExit("pagefit: " + text)
 
 
-# --- src/msbasic.s ---------------------------------------------------
+# --- src/msbasic.asm ---------------------------------------------------
 
 class Layout:
-    """The include lines of src/msbasic.s, and which of them may move."""
+    """The include lines of src/msbasic.asm, and which of them may move."""
 
     def __init__(self, path=MSBASIC):
         self.path = path
@@ -154,152 +151,71 @@ class Layout:
         depth = 0
         for n, line in enumerate(self.lines):
             word = line.split()[0].lower() if line.split() else ""
-            if word == ".segment":
+            if word == ".segment" and cold is not None:
                 break           # the modes' and the sound's code follow
             if LOW_MARK in line:
                 low = n
             if COLD_MARK in line:
                 cold = n
-            if word in (".if", ".ifdef", ".ifndef"):
+            if word in (".if", ".for"):
                 depth += 1
-            elif word == ".endif":
+            elif word == ".end":
                 depth -= 1
             m = INCLUDE.match(line)
             if not m:
                 continue
             name = m.group(1)
             if name in self.line_of:
-                die(f"src/msbasic.s includes {name} twice")
+                die(f"src/msbasic.asm includes {name} twice")
             self.tops.append(name)
             self.line_of[name] = n
             where = "head" if low is None else "middle" if cold is None else "tail"
             if depth and where == "middle":
-                die(f"src/msbasic.s: {name} is included under .if among the files that move")
+                die(f"src/msbasic.asm: {name} is included under .if among the files that move")
             self.region[name] = where
         if low is None or cold is None:
-            die(f'src/msbasic.s: no comment "{LOW_MARK}" or no comment "{COLD_MARK}": '
+            die(f'src/msbasic.asm: no comment "{LOW_MARK}" or no comment "{COLD_MARK}": '
                 "they say which includes may move")
         self.low, self.cold = low, cold
-        # Each file's top-level includer(s): a file msbasic.s includes
-        # owns the files it includes itself.
-        self.owners = collections.defaultdict(set)
-        for top in self.tops:
-            self._own(top, top, set())
-
-    def _own(self, name, top, seen):
-        if name in seen:
-            return
-        seen.add(name)
-        self.owners[name].add(top)
-        path = os.path.join(SRC, name)
-        if not os.path.exists(path):
-            return
-        with open(path, errors="replace") as f:
-            for line in f:
-                m = INCLUDE.match(line)
-                if m:
-                    self._own(m.group(1), top, seen)
-
-    def owner(self, name):
-        """The one file of msbasic.s that <name> is part of, or None."""
-        found = self.owners.get(name)
-        if found is None:
-            return name         # gset.s, snd.s: included past the list
-        return next(iter(found)) if len(found) == 1 else None
-
 
 # --- a dialect's build -----------------------------------------------
 
 class Build:
-    """One dialect's .dbg and image: segments, units, labels, bytes."""
+    """One dialect, assembled: segments, units, labels, bytes."""
 
     def __init__(self, label, folder, layout):
         self.label = label
-        self.path = os.path.join(folder, f"dialect-{label}.dbg")
-        if not os.path.exists(self.path):
-            die(f"no {self.path}: build first (cmake --build --preset cc65/Release)")
-        tables = collections.defaultdict(dict)
-        with open(self.path) as f:
-            for line in f:
-                kind, _, rest = line.rstrip("\n").partition("\t")
-                if kind not in ("file", "seg", "span", "line", "sym", "scope"):
-                    continue
-                row = dict(kv.split("=", 1) for kv in rest.split(","))
-                tables[kind][int(row["id"])] = row
-        self.seg = {}           # name: (start, size, file or None, offset)
-        seg_name = {}
-        for n, row in tables["seg"].items():
-            name = row["name"].strip('"')
-            seg_name[n] = name
-            self.seg[name] = (int(row["start"], 0), int(row["size"], 0),
-                              row.get("oname", "").strip('"') or None,
-                              int(row.get("ooffs", "0")))
-        self._bytes = {}
-        files = {n: os.path.basename(row["name"].strip('"'))
-                 for n, row in tables["file"].items()}
-        rank = {name: n for n, name in enumerate(layout.tops)}
-        # Each span's owner: the file of msbasic.s whose line made it. A
-        # macro's line makes it too: the invoker is the later file.
-        owner = {}              # span: (rank, top, file, line)
-        inner = {}              # span: (file, line) of a macro's own line
-        for row in tables["line"].values():
-            if "span" not in row:
-                continue
-            name = files[int(row["file"])]
-            if "type" in row:
-                for s in row["span"].split("+"):
-                    inner.setdefault(int(s), (name, int(row["line"])))
-                continue
-            top = layout.owner(name)
-            if top is None:
-                continue
-            r = rank.get(top, len(rank))
-            for s in row["span"].split("+"):
-                s = int(s)
-                if s not in owner or owner[s][0] < r:
-                    owner[s] = (r, top, name, int(row["line"]))
-        # spans[seg]: (address, size, top, file, line), rising; top is
-        # None for a span of a macro's own line, inside its invoker's.
-        self.spans = collections.defaultdict(list)
+        program = rp6asm.Program(folder, DIALECT=int(label))
+        with open(layout.path) as f:
+            program.source(f.read(), layout.path)
+        program.build()
+        self.seg = {}           # name: (start, size, bytes)
+        for place in program._places:
+            if isinstance(place, rp6asm.Segment):
+                self.seg[place.name] = (place.start, place.size, place.bytes)
+        # items[seg]: (address, item, top, file, line), rising. top is the
+        # file of msbasic.asm it is part of; file and line are where a
+        # macro is used, not the macro's own.
+        self.items = collections.defaultdict(list)
         self.units = collections.defaultdict(dict)   # seg: top: [lo, hi]
-        for s, row in tables["span"].items():
-            size = int(row["size"])
-            if not size:
-                continue
-            name = seg_name[int(row["seg"])]
-            start = self.seg[name][0] + int(row["start"])
-            _, top, src, line = owner.get(s) or (0, None) + inner.get(s, (None, 0))
-            self.spans[name].append((start, size, top, src, line))
-            if top is not None:
-                unit = self.units[name].setdefault(top, [start, start + size])
+        for stream in program._streams:
+            name = stream.segment.name
+            for item in stream.items:
+                if not item.size:
+                    continue
+                top, src, line = self._origin(item)
+                start, end = item.addr, item.addr + item.size
+                self.items[name].append((start, item, top, src, line))
+                unit = self.units[name].setdefault(top, [start, end])
                 unit[0] = min(unit[0], start)
-                unit[1] = max(unit[1], start + size)
-        for spans in self.spans.values():
-            spans.sort()
+                unit[1] = max(unit[1], end)
+        for items in self.items.values():
+            items.sort(key=lambda i: i[0])
         self._check_code(layout)
-        # Labels: named ones only (no cheap local, no unnamed), by their
-        # name with its scopes, and only where that name is one label.
-        scopes = tables["scope"]
-
-        def scoped(row):
-            parts = [row["name"].strip('"')]
-            s = int(row.get("scope", "0"))
-            while s and s in scopes:
-                parts.append(scopes[s]["name"].strip('"'))
-                s = int(scopes[s].get("parent", "0"))
-            return "::".join(reversed(parts))
-
-        found = collections.defaultdict(list)
-        for row in tables["sym"].values():
-            if row.get("type") != "lab" or "parent" in row or "seg" not in row \
-                    or "def" not in row:
-                continue
-            line = tables["line"].get(int(row["def"].split("+")[0]))
-            if line is None:
-                continue
-            found[scoped(row)].append((int(row["val"], 0), seg_name[int(row["seg"])],
-                                       files[int(line["file"])]))
-        self.labels = {name: rows[0] for name, rows in found.items() if len(rows) == 1}
+        # Labels: named ones only (no @name, no unnamed), by their name
+        # with its namespaces.
+        self.labels = {}        # name: (address, segment, file)
+        self._add_labels(program._names, "")
         self.by_unit = collections.defaultdict(list)   # (seg, top): (addr, name, file)
         for name, (addr, seg, src) in self.labels.items():
             top = self.unit_of(seg, addr)
@@ -307,6 +223,22 @@ class Build:
                 self.by_unit[seg, top].append((addr, name, src))
         for rows in self.by_unit.values():
             rows.sort()
+
+    @staticmethod
+    def _origin(item):
+        """(top, file, line) of an item."""
+        path = [*item.where.chain()][::-1]
+        n = next(n for n, w in enumerate(path) if w.statement.method != "include")
+        return (os.path.basename(path[min(n, 1)].file),
+                os.path.basename(path[n].file), path[n].line)
+
+    def _add_labels(self, names, before):
+        for name, item in names.items():
+            if isinstance(item, rp6asm.Scope):
+                self._add_labels(item.names, f"{before}{name}.")
+            elif isinstance(item, rp6asm.Label):
+                self.labels[before + name] = (int(item.value), item.stream.segment.name,
+                                              self._origin(item)[1])
 
     def _check_code(self, layout):
         """CODE must be its units, in the order of the includes."""
@@ -324,7 +256,7 @@ class Build:
         if at != start + size:
             die(f"dialect {self.label}: the units end at ${at:04X}, CODE at ${start + size:04X}")
         if any(top not in layout.line_of for top in self.units["CODE"]):
-            die(f"dialect {self.label}: CODE has bytes of a file msbasic.s does not include")
+            die(f"dialect {self.label}: CODE has bytes of a file msbasic.asm does not include")
 
     def unit_of(self, seg, addr):
         for top, (lo, hi) in self.units[seg].items():
@@ -333,13 +265,8 @@ class Build:
         return None
 
     def byte(self, seg, addr):
-        start, size, name, offset = self.seg[seg]
-        if name is None or not start <= addr < start + size:
-            return None
-        if name not in self._bytes:
-            with open(name, "rb") as f:
-                self._bytes[name] = f.read()
-        return self._bytes[name][offset + addr - start]
+        start, _, data = self.seg[seg]
+        return data[addr - start] if start <= addr < start + len(data) else None
 
     def branch(self, seg, addr):
         """(length, target) of the branch at <addr>, or None."""
@@ -367,9 +294,9 @@ class Build:
         window = [self.seg[n] for n in self.seg if re.fullmatch("OV[A-Z]", n)]
         if window and window[0][0] <= addr < window[0][0] + max(w[1] for w in window):
             return "ov", None
-        modes = [n for n in self.seg if re.fullmatch("GS[A-L]", n)]
+        modes = [n for n in self.seg if re.fullmatch("DRAW[A-L]", n)]
         if mode:
-            name = "GS" + chr(ord("A") + mode - 1)
+            name = "DRAW" + chr(ord("A") + mode - 1)
             start, size = self.seg[name][:2]
             if start <= addr < start + size:
                 return f"gs{mode}", name
@@ -404,6 +331,7 @@ class Build:
 
 
 def load_builds(folder, layout, labels=DIALECTS):
+    gc.disable()  # a fifth of the time, and it finds next to nothing
     return {label: Build(label, folder, layout) for label in labels}
 
 
@@ -414,7 +342,7 @@ def where_seg(where):
     if where == "snd":
         return "SSZ"
     m = re.fullmatch(r"gs(\d+)", where)
-    return "GS" + chr(ord("A") + int(m.group(1)) - 1) if m else None
+    return "DRAW" + chr(ord("A") + int(m.group(1)) - 1) if m else None
 
 
 # --- the dump and the weights ----------------------------------------
@@ -495,7 +423,7 @@ def read_weights(path):
 
 WEIGHTS_HEAD = """\
 # tools/pagefit.weights: the branches taken while tools/pagefit.bas ran, in
-# each dialect, for tools/pagefit.py, which fits the order of src/msbasic.s's
+# each dialect, for tools/pagefit.py, which fits the order of src/msbasic.asm's
 # includes to them. Made by
 #   tools/pagefit_capture.py --emu EMU
 #   tools/pagefit.py weights --dump 5=FILE --dump 4=FILE
@@ -504,7 +432,7 @@ WEIGHTS_HEAD = """\
 # the branch, then its target: the source file, the nearest label before
 # it there and the bytes from it (* is the start of the file's bytes in
 # the segment). where: CODE, whose order is fitted; HEADER, EXTRA,
-# CHRGET, resident but not moved, for the report; and loaded code, for
+# CHRCODE, resident but not moved, for the report; and loaded code, for
 # the report only: snd the sound code, gs<n> graphics mode n's drawing
 # code, ov the overlays' window and other, these last by address ($AAAA).
 """
@@ -588,8 +516,8 @@ class Model:
             # A branch from one file into another, counted or not,
             # holds all the files from the one to the other together.
             b = builds[d]
-            for addr, size, top, src, line in b.spans["CODE"]:
-                if size != 2 or top is None or b.byte("CODE", addr) not in BRANCH2:
+            for addr, item, _, src, line in b.items["CODE"]:
+                if item.size != 2 or not isinstance(item, (rp6asm.Branch, rp6asm.Jump)):
                     continue
                 target = b.branch("CODE", addr)[1]
                 i, j = self.unit_at(d, addr), self.unit_at(d, target)
@@ -657,26 +585,11 @@ class Model:
         if not self.size[d][i]:
             return None
         end = self.start[d][i] + self.size[d][i]
-        # The spans that end the unit: a line's, and inside a macro's
-        # line those of the macro's own lines, the innermost the shortest.
-        spans = b.spans["CODE"]
-        n = bisect.bisect_left(spans, (end,))
-        last = [s for s in spans[max(0, n - 16):n] if s[0] + s[1] == end]
-        addr, size = min(last, key=lambda s: s[1])[:2]
-        word = ""
-        for _, _, _, src, line in sorted(last, key=lambda s: s[1]):
-            path = os.path.join(SRC, src or "")
-            if not src or not os.path.exists(path):
-                continue
-            with open(path, errors="replace") as f:
-                text = f.read().split("\n")[line - 1].split(";")[0]
-            text = re.sub(r"^\s*(@?[A-Za-z_][A-Za-z_0-9]*)?:", "", text)
-            word = (text.split() or [""])[0].lower()
-            if word in TRANSFER_NAMES or word in DATA_NAMES:
-                return None
-        if TRANSFER.get(b.byte("CODE", addr)) == size:
-            return None         # a macro that ends in one
-        return f"{self.files[i]} ends in {word or 'code'} ({src}:{line}), which runs on"
+        n = bisect.bisect_left(b.items["CODE"], (end,))
+        _, item, _, src, line = b.items["CODE"][n - 1]
+        if not isinstance(item, rp6asm.Instruction) or item.op in TRANSFER:
+            return None
+        return f"{self.files[i]} ends in {item.op} ({src}:{line}), which runs on"
 
     def _order_rules(self, index, block_of):
         """pred[p]: the movable blocks that must stay before block p, as
@@ -934,7 +847,7 @@ def show_rules(model):
     head = [t for t in model.files if lay.region[t] == "head"]
     tail = [t for t in model.files if lay.region[t] == "tail"]
     print(f"  stay first (before \"{LOW_MARK}\"): {' '.join(head)}")
-    print(f"  stay last (cold code, the test builds' includes, init.s): {' '.join(tail)}")
+    print(f"  stay last (cold code, the test builds' includes, init.asm): {' '.join(tail)}")
     for i, why in enumerate(model.tie):
         if why:
             print(f"  {model.files[i]} and {model.files[i + 1]} stay together: {why}")
@@ -962,7 +875,7 @@ def moved(model, order):
 # --- apply -----------------------------------------------------------
 
 def rewrite(model, order):
-    """src/msbasic.s's lines with the movable includes in <order>."""
+    """src/msbasic.asm's lines with the movable includes in <order>."""
     lay = model.layout
     lines = list(lay.lines)
     now, new = model.names(model.current), model.names(order)
@@ -989,28 +902,23 @@ def apply(model, order, args, weights_rows):
     before = model.costs(model.current)
     want = model.costs(order)
     if order == model.current and NOTE in "\n".join(model.layout.lines):
-        print("src/msbasic.s is already in the best order found")
+        print("src/msbasic.asm is already in the best order found")
         return 0
     old = "\n".join(model.layout.lines)
     with open(MSBASIC, "w") as f:
         f.write(rewrite(model, order))
-    print("src/msbasic.s rewritten")
-    if args.no_build:
-        print("not built: build, then run tools/pagefit.py --check")
-        return 0
-
+    print("src/msbasic.asm rewritten")
     def undo(why):
         with open(MSBASIC, "w") as f:
             f.write(old)
-        print(f"pagefit: {why}\nsrc/msbasic.s is as it was; build again", file=sys.stderr)
+        print(f"pagefit: {why}\nsrc/msbasic.asm is as it was", file=sys.stderr)
         return 1
 
-    result = subprocess.run(["cmake", "--build", args.build], capture_output=True, text=True)
-    if result.returncode:
-        tail = "\n".join((result.stdout + result.stderr).splitlines()[-15:])
-        return undo(f"the build fails in that order:\n{tail}")
-    layout = Layout()
-    new = Model(layout, load_builds(args.build, layout), weights_rows)
+    try:
+        layout = Layout()
+        new = Model(layout, load_builds(args.include, layout), weights_rows)
+    except rp6asm.BuildError as e:
+        return undo(f"it does not assemble in that order:\n{e}")
     for d in new.labels:
         was = dict(zip(model.files, model.size[d]))
         now = dict(zip(new.files, new.size[d]))
@@ -1033,12 +941,8 @@ def synth(build, path):
     """A dump with a made-up count for every branch of the build."""
     out = {}
     for seg in ("CODE", "HEADER", "EXTRA", "SSZ"):
-        for addr, size, top, src, line in build.spans[seg]:
-            if size != 2 or build.byte(seg, addr) not in BRANCH2 or top is None:
-                continue
-            with open(os.path.join(SRC, src), errors="replace") as f:
-                text = f.read().split("\n")[line - 1].split(";")[0].lower()
-            if any(w in DATA_NAMES for w in text.split()):
+        for addr, item, *_ in build.items[seg]:
+            if item.size != 2 or not isinstance(item, (rp6asm.Branch, rp6asm.Jump)):
                 continue
             h = zlib.crc32(f"{seg} {build.anchor(seg, addr)}".encode())
             ran = int(10 ** ((h % 1000) / 1000 * 5)) + 1
@@ -1061,7 +965,7 @@ def do_weights(args):
         dumps[label] = read_dump(path)
     if not dumps:
         die("weights: give --dump 5=FILE, --dump 4=FILE or both")
-    builds = load_builds(args.build, layout, dumps)
+    builds = load_builds(args.include, layout, dumps)
     rows = [r for r in read_weights(args.weights) if r[0] not in dumps]
     direct = {}
     for label, dump in dumps.items():
@@ -1093,7 +997,7 @@ def do_fit(args):
     rows = read_weights(args.weights)
     if not rows:
         die(f"no weights in {args.weights}: run tools/pagefit.py weights")
-    builds = load_builds(args.build, layout)
+    builds = load_builds(args.include, layout)
     model = Model(layout, builds, rows)
     model.self_test()
     missing = [d for d in model.labels if not model.branches[d]]
@@ -1142,27 +1046,25 @@ def main():
                         help="weights, or synth LABEL FILE; none with --check or --apply")
     parser.add_argument("--check", action="store_true", help="report, and fit")
     parser.add_argument("--apply", action="store_true",
-                        help="fit, rewrite src/msbasic.s, build and verify")
+                        help="fit, rewrite src/msbasic.asm and verify")
     parser.add_argument("--dump", action="append", metavar="L=FILE",
                         help="weights: dialect L's dump")
     parser.add_argument("--mode", type=int, choices=range(1, 13), metavar="N",
                         help="weights: the graphics mode the program ran in")
-    parser.add_argument("--build", default=DEFAULT_BUILD, metavar="DIR")
+    parser.add_argument("--include", default=DEFAULT_INCLUDE, metavar="DIR",
+                        help="a folder with the sources that the build makes")
     parser.add_argument("--weights", default=DEFAULT_WEIGHTS, metavar="FILE")
     parser.add_argument("--seconds", type=float, default=20, help="the fit's time limit")
     parser.add_argument("--iters", type=int, default=DEFAULT_ITERS, help="the fit's steps")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--units", action="store_true", help="list the units")
-    parser.add_argument("--no-build", action="store_true",
-                        help="--apply: do not build and verify")
     args = parser.parse_args()
-    args.build = os.path.abspath(args.build)
     if args.command[:1] == ["weights"] and len(args.command) == 1:
         return do_weights(args)
     if args.command[:1] == ["synth"] and len(args.command) == 3:
         layout = Layout()
         label = args.command[1]
-        synth(load_builds(args.build, layout, [label])[label], args.command[2])
+        synth(load_builds(args.include, layout, [label])[label], args.command[2])
         return 0
     if args.command or not (args.check or args.apply):
         parser.error("weights, synth LABEL FILE, --check or --apply")

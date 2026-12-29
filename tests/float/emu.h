@@ -8,8 +8,11 @@
 #include <string>
 struct Cpu { uint8_t m[65536]; uint8_t xr[65536]; uint8_t a=0,x=0,y=0,s=0xff; bool c=0,z=0,n=0,v=0,d=0; uint16_t pc=0; uint64_t cy=0; bool bad=false, stopped=false; int stop=-1;
   std::map<std::string,int> L;
-  // a built dialect: B.bin, its load address first, and the symbols in B.dbg
-  bool load(const std::string&b){ FILE*f=fopen((b+".bin").c_str(),"rb"); if(!f)return false; memset(m,0,sizeof m); memset(xr,0,sizeof xr); int lo=fgetc(f),hi=fgetc(f); size_t n=fread(m+(hi<<8|lo),1,65536-(hi<<8|lo),f); (void)n; fclose(f); f=fopen((b+".bin.y").c_str(),"rb"); if(f){lo=fgetc(f);hi=fgetc(f);n=fread(xr+(hi<<8|lo),1,65536-(hi<<8|lo),f);fclose(f);} f=fopen((b+".dbg").c_str(),"r"); if(!f)return false; static char l[65536]; while(fgets(l,sizeof l,f)){char*p=strstr(l,"name=\""),*v=strstr(l,",val=0x");if(strncmp(l,"sym",3)||!p||!v)continue;p+=6;*strchr(p,'"')=0;if(*p!='@'&&!L.count(p))L[p]=strtol(v+7,0,16);} fclose(f); return true; }
+  // a built dialect: B.rp6502, whose assets begin with the address to load them at, and its names in B.sym
+  bool load(const std::string&b){ memset(m,0,sizeof m); memset(xr,0,sizeof xr); static char l[65536]; FILE*f=fopen((b+".rp6502").c_str(),"rb"); if(!f)return false;
+    while(fgets(l,sizeof l,f)){ unsigned n; char k[80]=""; if(sscanf(l,"#>$%x %*s %79s",&n,k)<1)continue; std::string d(n,0); if(fread(&d[0],1,n,f)!=n)break;
+      uint8_t*to=!strcmp(k,"dialect-4")?m:!strcmp(k,"dialect-4y")?xr:0; if(to)memcpy(to+((uint8_t)d[0]|(uint8_t)d[1]<<8),&d[2],n-2); }
+    fclose(f); f=fopen((b+".sym").c_str(),"r"); if(!f)return false; char k[256]; int v; while(fgets(l,sizeof l,f))if(sscanf(l,"%255s %*s %i",k,&v)==2)L[k]=v; fclose(f); return true; }
   int at(const char*l){ auto i=L.find(l); if(i==L.end()){fprintf(stderr,"no label %s\n",l);exit(1);} return i->second; }
   void nz(uint8_t q){z=!q;n=q>>7;}
   uint8_t f(){return m[pc++];} uint16_t f2(){uint16_t q=m[pc]|m[(uint16_t)(pc+1)]<<8;pc+=2;return q;}

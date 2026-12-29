@@ -11,16 +11,16 @@
 ;
 ; CLS: the screen cleared in the background color (ED 2), the cursor at
 ; the top left (CUP); PRINT's column 0, CSRLIN's row 1. In a text window
-; (VIEW PRINT, gfx.s), the window alone (DECERA in origin mode), and its
+; (VIEW PRINT, gfx.asm), the window alone (DECERA in origin mode), and its
 ; top left.
-; In a graphics mode it is the mode's (gset.s gs_clsst), then this one.
+; In a graphics mode it is the mode's (gset.asm gs_clsst), then this one.
 ; COLOR [fg][,bg]: the drawing color and the picture's background, both
 ; slots of the mode's palette; COLOR alone, the last slot and 0, as a
 ; new mode has them. The drawing color is DRAW's too, at once (GW-BASIC's
 ; DRAW keeps the color of the last statement that drew: COLOR 3 alone
 ; does not reach it). With no graphics mode, an Illegal function call,
 ; as PSET is. GW-BASIC's third, the border, is a Syntax error.
-; PALETTE: a mode's (gset.s gs_palette), the picture's alone.
+; PALETTE: a mode's (gset.asm gs_palette), the picture's alone.
 ; PRINT COLOR([fg][,bg]): the text's color and its background, of the
 ; terminal's 256 (SGR 38;5;n, 48;5;n); COLOR(), the colors as they
 ; start: SGR 0, then color 7 on color 0 (SGR 37 and 40), so the
@@ -36,16 +36,16 @@
 ; column becomes PRINT's (POSX), so TAB and the commas go on from it, and
 ; the row CSRLIN's (tty_row). The row and the column are both read before
 ; either is sent, so one that is wrong moves nothing (GW-BASIC 3.23 does
-; the same). In a text window (VIEW PRINT, gfx.s) they count, as
+; the same). In a text window (VIEW PRINT, gfx.asm) they count, as
 ; GW-BASIC's, from the top left of the text area, not the window's, and
 ; one outside the window is an Illegal function call; the terminal is in
 ; origin mode, so they are sent less the window's corner (scr_pos). POSX
 ; and tty_row count from the window's corner, so POS, TAB and the commas
-; count from its left column, and CSRLIN adds its top line (misc2.s).
+; count from its left column, and CSRLIN adds its top line (misc2.asm).
 ; ----------------------------------------------------------------------------
 CLS:
         ldx     #GW_CLS         ; CLS [0 to 2] in a graphics mode: the
-        lda     g_mode          ; mode's (gset.s gs_clsst); on the console
+        lda     g_mode          ; mode's (gset.asm gs_clsst); on the console
         jne     g_jw            ; as ever
 scr_cls:
         ldy     #t_clr
@@ -60,14 +60,14 @@ scr_rts:
         rts
 
 ; col_norm — the text's colors and the terminal's palette as they start
-; (t_rst, then OSC 104): gfx.s g_scr's, for BASIC's start, NEW, LOAD,
+; (t_rst, then OSC 104): gfx.asm g_scr's, for BASIC's start, NEW, LOAD,
 ; RUN "file", SCREEN alone or 0 and a dialect switch. A, Y changed; X kept.
 col_norm:
         ldy     #t_rst
         jsr     scr_out
         lda     #t_104
         jmp     msg_out
-; scr_out — ESC [, then message.s's text Y (t_clr and the others: their
+; scr_out — ESC [, then message.asm's text Y (t_clr and the others: their
 ; offsets from msgs, for msg_out). A changed; X and Y kept.
 scr_out:
         jsr     scr_csi
@@ -123,7 +123,7 @@ COLOR:                          ; (CHRGET's A and flags, from the dispatch)
         plp
         bne     col_args
 ; col_mode — a mode's colors as it starts with them: the last slot on 0
-; (a new mode's: gset.s gs_init).
+; (a new mode's: gset.asm gs_init).
 col_mode:
         ldx     GS_COLS
         dex
@@ -147,7 +147,7 @@ col_chk:
         bcc     col_r
 col_fc: jmp     IQERR
 
-; pr_color — PRINT's COLOR([fg][,bg]) (print.s print_dispatch; TXTPTR at
+; pr_color — PRINT's COLOR([fg][,bg]) (print.asm print_dispatch; TXTPTR at
 ; the word).
 pr_color:
         jsr     pr_open
@@ -171,7 +171,7 @@ pr_close:
 ; it: Z=1 a ")".
 pr_open:
         ldy     #1
-        jsr     txt_pk          ; (text.s: it may be on the next page)
+        jsr     txt_pk          ; (text.asm: it may be on the next page)
         cmp     #'('
         jne     SYNERR
         jsr     CHRGET
@@ -235,7 +235,7 @@ scr_vis:
 ; terminal's own shape (0), sent when the terminal has another (scr_tv,
 ; scr_ts: what was last sent, which CLEARC leaves alone, so a CHAIN or a
 ; CLEAR after LOCATE ,,0 still gets it back). scr_prog — the program's,
-; as LOCATE last set it (scr_cv, scr_cs; CLEARC clears them: events.s
+; as LOCATE last set it (scr_cv, scr_cs; CLEARC clears them: events.asm
 ; ev_init), before a line typed at the prompt runs, sent when the
 ; terminal's differs. A, X, Y lost.
 scr_edit:
@@ -299,10 +299,10 @@ scr_rc: phx
         rts
 scr_fc: jmp     IQERR
 
-; The escape sequences' texts (t_clr and the others) are message.s's.
+; The escape sequences' texts (t_clr and the others) are message.asm's.
 scr_hl: .byte   t_hide, t_show  ; LOCATE's cursor 0 and 1
 
-; pr_pal — PRINT's PALETTE(entry, colour) (print.s print_dispatch; TXTPTR
+; pr_pal — PRINT's PALETTE(entry, colour) (print.asm print_dispatch; TXTPTR
 ; at the word): any of the terminal's 256 colours, sent at once as PRINT
 ; sends (ESC ]4;n;rgba:rr/gg/bb/a BEL). The colour is the RIA's (vga.rst,
 ; Colors and Palettes): red in bits 0 to 4, green 6 to 10, blue 11 to 15,
@@ -317,7 +317,7 @@ pr_pal: jsr     pr_open
 :       jsr     GETBYT          ; the entry
         phx
         jsr     CHKCOM
-        jsr     FRMADR          ; (poke.s) LINNUM
+        jsr     FRMADR          ; (poke.asm) LINNUM
         lda     #t_osc4
         jsr     msg_out
         plx

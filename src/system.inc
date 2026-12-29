@@ -4,14 +4,13 @@
 ; SYS_LOADER up; a dialect image, with all of its buffers, ends at or
 ; below SYS_LOADER. RAM ends at $FEFF.
 ;
-;   SYS_LOADER-$FEFC  loader code (src/loader.s), installed by the boot ROM
+;   SYS_LOADER-$FEFC  loader code (src/loader.asm), installed by the boot ROM
 ;   $FEFD-$FEFF       JMP to the loader: SYS_LOAD
 ;
 ; SYS_LOADER is where the loader starts, so it moves when the loader's
-; size changes. Every image is linked against it (tools/link_dialect.py
-; reads it from the image's objects), so a custom dialect must be rebuilt
-; when it changes. loader.s checks that the loader ends exactly at
-; SYS_LOAD.
+; size changes. Every image is placed by it (msbasic.asm), so a custom
+; dialect must be rebuilt when it changes. loader.asm checks that the
+; loader ends exactly at SYS_LOAD.
 
 SYS_LOAD        = $FEFD
 SYS_LOADER      = $FE34
@@ -29,13 +28,13 @@ SYS_LOADER      = $FE34
 ; SYS_MODE_ASSET reads an asset as a real load does, to the address in its
 ; first 2 bytes, but leaves the reset vector alone and returns: C=0 when
 ; it was read, C=1 when it did not open, with RIA_ERRNO saying why. Y is
-; kept. A dialect's SCREEN reads a mode's drawing code so (src/gfx.s),
+; kept. A dialect's SCREEN reads a mode's drawing code so (src/gfx.asm),
 ; from ROM:dialect-<label><letter>.
 ;
 ; SYS_MODE_XRAM is an asset load into XRAM: the first 2 bytes are an XRAM
 ; address, and the rest is read there in one READ_XRAM, with no copy
 ; through RAM. It returns as SYS_MODE_ASSET does. The sound reads its
-; instruments so, from ROM:dialect-gm (src/gm.s). These three are the
+; instruments so, from ROM:dialect-gm (src/gm.asm). These three are the
 ; only calls that return.
 ;
 ; Any other mode is a real load: the loader reads the asset's first 2
@@ -52,5 +51,5 @@ SYS_MODE_NEW    = 1                 ; NEW DIALECT: start empty
 SYS_MODE_LOAD   = 2                 ; continue LOAD from the fd in X
 SYS_MODE_RUN    = 3                 ; continue LOAD from the fd in X, then RUN
 SYS_MODE_TRIAL  = 4                 ; only try to open it
-SYS_MODE_ASSET  = $80               ; read it and return (bit 7: loader.s)
-SYS_MODE_XRAM   = $C0               ; the same into XRAM (bit 6: loader.s)
+SYS_MODE_ASSET  = $80               ; read it and return (bit 7: loader.asm)
+SYS_MODE_XRAM   = $C0               ; the same into XRAM (bit 6: loader.asm)

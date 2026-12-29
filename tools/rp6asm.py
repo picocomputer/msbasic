@@ -6281,16 +6281,17 @@ class Program:
         return dict(self._files)
 
     def rom(self, *others):
-        """The program as a ROM. It starts at the name start, unless it fills
-        in the reset vector itself. What other Programs load, and their
-        assets, go in too."""
+        """The program as a ROM. It starts at the name start, if there is one,
+        unless it fills in the reset vector itself. What other Programs load,
+        and their assets, go in too."""
         if not all(isinstance(other, Program) for other in others):
             raise TypeError("write() and rom() take each other Program by itself: p.write(path, second, third)")
         rom = ROM()
         self._join(rom)
         vector = [a for a in (0xFFFC, 0xFFFD) if a in rom.data]
         if not vector:
-            rom.add_reset_vector(self._entry())
+            if self._names.get("start"):
+                rom.add_reset_vector(self._entry())
         elif len(vector) == 2:
             item = self._loaded_from(0xFFFC)[0]
             at = item.addr if isinstance(item, Data) else 0x10000
@@ -6339,23 +6340,19 @@ class Program:
 
     def _entry(self):
         """The address where the program begins."""
-        top = self._top()
-        start = self._names.get("start")
-        if start:
-            pos = start.source.pos if isinstance(start, Constant) and start.where else None
+        start = self._names["start"]
+        pos = start.source.pos if isinstance(start, Constant) and start.where else None
+        try:
+            addr = address(start.value, pos, None)
             try:
-                addr = address(start.value, pos, None)
-                try:
-                    self._check_start(start, "start")
-                    if isinstance(start, Label) and not self._loaded_from(addr):
-                        raise AsmError("start has nothing after it; put it at the first instruction")
-                    return addr
-                except AsmError as e:
-                    self._error(e.text, pos, start.where)
+                self._check_start(start, "start")
+                if isinstance(start, Label) and not self._loaded_from(addr):
+                    raise AsmError("start has nothing after it; put it at the first instruction")
+                return addr
             except AsmError as e:
-                self._error(f"start is where the program begins, and {e.text}", pos, start.where or top)
-        else:
-            self._error("nothing says where the program begins; write start: at its first instruction", None, top)
+                self._error(e.text, pos, start.where)
+        except AsmError as e:
+            self._error(f"start is where the program begins, and {e.text}", pos, start.where or self._top())
         self._check()
 
     def write(self, path, *others):
@@ -6558,6 +6555,14 @@ def clash(sources, outputs):
             return f"{path}: error: two files would get this name; give another with -o"
 
 
+def depfile(target, sources):
+    """The files that a file is made from, as make reads them."""
+    def escaped(path):
+        return re.sub(r"([ #])", r"\\\1", os.path.abspath(path).replace("\\", "/")).replace("$", "$$")
+
+    return " \\\n  ".join([escaped(target) + ":", *map(escaped, sorted(sources))]) + "\n"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="rp6asm.py", description="Assembles a program for the Picocomputer 6502.")
@@ -6570,6 +6575,7 @@ def main(argv=None):
     parser.add_argument("-l", dest="listing", action="store_true",
                         help="also write a listing, hello.lst: each line with its address and bytes, and the memory")
     parser.add_argument("-m", dest="memory", action="store_true", help="print what is where in memory")
+    parser.add_argument("--depfile", metavar="FILE", help="also write which files were read, for make or Ninja")
     args = parser.parse_args(argv)
     out = args.out or os.path.splitext(args.source)[0] + ".rp6502"
     base = os.path.splitext(out)[0]
@@ -6589,6 +6595,9 @@ def main(argv=None):
                 f.write(program.listing(args.source) + "\n" + program.memory())
         if args.memory:
             print(program.memory(), end="")
+        if args.depfile:
+            with open(args.depfile, "w", encoding="utf-8") as f:
+                f.write(depfile(out, {args.source, *program._sources, *program._read}))
     except BuildError as e:
         print(e, file=sys.stderr)
         return 1

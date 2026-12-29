@@ -6,15 +6,15 @@
 ; mode 1). SCREEN with a mode takes the page cache's first frames, as
 ; many as the mode's code runs in (g_mtab), and reads the code there
 ; with the loader (system.inc SYS_MODE_ASSET), to GS_JT. Every mode has
-; its variables first, then the same jump table (defines.s GS_INIT up),
+; its variables first, then the same jump table (defines.asm GS_INIT up),
 ; so the code here calls the mode's and reads its variables at fixed
 ; addresses; the variables are not in the code's file. SCREEN with the
 ; mode that is on reads nothing. A bare SCREEN, NEW and LOAD give the
 ; frames back (g_off); everything else keeps them, and the picture. A
 ; program that never draws loses none.
 ;
-; It lives in HEADER, below the interpreter, as tick.s does. SCREEN's
-; table of the modes, g_mtab, is in msbasic.s, after the modes.
+; It lives in HEADER, below the interpreter, as tick.asm does. SCREEN's
+; table of the modes, g_mtab, is in msbasic.asm, after the modes.
 ; ----------------------------------------------------------------------------
 
 .segment HEADER
@@ -23,7 +23,7 @@
 .assert GS_BASE == FRAMES, "the drawing code runs in the page cache's first frame"
 
 ; ----------------------------------------------------------------------------
-; The text window's (VIEW PRINT: vp_stmt, below; ram.s vp_l up).
+; The text window's (VIEW PRINT: vp_stmt, below; ram.asm vp_l up).
 ; vp_num — a number, 0 to 255, to vp_l at vp_ix; vp_ix on.
 ; ----------------------------------------------------------------------------
 vp_num: jsr     GETBYT
@@ -115,16 +115,16 @@ vp_set: ldy     #t_vpa          ; ESC [?6h, ESC [?69h
         jmp     scr_hm
 
 ; ----------------------------------------------------------------------------
-; g_prompt — back at the prompt (program.s RESTART, typed.s AUTO): a line
+; g_prompt — back at the prompt (program.asm RESTART, typed.asm AUTO): a line
 ; typed there can always be 254 characters long (LINE_MAX), so a line Tab
 ; brings back from the program is never cut short. A text window (VIEW
 ; PRINT) that can't hold one (vp_on bit 7) waits for CONT, and the prompt
 ; has the whole text area (vp_drop), which can: console 2's is 5 rows of 80
-; at least (gset.s). With console 0, which has no text, the prompt goes
+; at least (gset.asm). With console 0, which has no text, the prompt goes
 ; over the picture, as console 1's, till CONT (g_hide). Nothing else of
 ; the screen changes when a program stops, nor when a line is changed:
 ; SCREEN alone, NEW and LOAD put the console back.
-; g_cont — CONT (typed.s): console 0 has no text again, then the window
+; g_cont — CONT (typed.asm): console 0 has no text again, then the window
 ; that waits is set again, as VIEW PRINT sets it, when it still fits the
 ; text area (else the whole text area stays). A window typed at the
 ; prompt over console 0's picture is the one that waits (vp_drop first:
@@ -158,19 +158,19 @@ g_prompt:
         rts
 
 ; ----------------------------------------------------------------------------
-; g_new — NEW's and LOAD's (program.s SCRTCH), but not while CHAIN reads
+; g_new — NEW's and LOAD's (program.asm SCRTCH), but not while CHAIN reads
 ; its file (lsav_chain); g_scr — SCREEN's alone, and a dialect switch's
-; (dialect.s): back to the console, cleared when a mode was on, and the
-; text's colors and palette as they start (screen.s col_norm), with or
+; (dialect.asm): back to the console, cleared when a mode was on, and the
+; text's colors and palette as they start (screen.asm col_norm), with or
 ; without a mode.
-; g_run — RUN's (timer.s): the mode, its picture and its colours stay, as
+; g_run — RUN's (timer.asm): the mode, its picture and its colours stay, as
 ; GW-BASIC's, but VIEW, WINDOW and DRAW's scale and angle are as a new
 ; mode has them, and console 0 has no text again.
 ; All of them: the whole text area, with no window waiting (g_txt).
 ; g_off — the mode's frames go back to the cache, and the console canvas
 ; is selected.
 ; tty_size — the terminal's width and height into tty_width and
-; tty_height, and into scr_w and scr_h (init.s; again after every change
+; tty_height, and into scr_w and scr_h (init.asm; again after every change
 ; of the screen, whose terminal then has no margins), and CSRLIN's row
 ; kept on the screen.
 ; vp_drop — the text window, if one is set, waits for CONT (vp_sus), and
@@ -186,7 +186,7 @@ vp_drop:
         bra     vp_rst
 g_new:  lda     lsav_chain
         bne     gp_rts
-g_scr:  jsr     col_norm        ; (screen.s) the text's colors as they
+g_scr:  jsr     col_norm        ; (screen.asm) the text's colors as they
         lda     g_mode          ; start, with or without a mode
         beq     g_txt
         jsr     g_off
@@ -208,7 +208,7 @@ g_off:  lda     g_mode
         sta     pg_lo
         ldx     #1              ; xreg $1:0:00 (vga.rst, Canvas Types): 0
         stx     RIA_XSTACK      ; the VGA, then channel 0, register 0
-        lda     #0              ; and 0, as dv_map's (tick.s)
+        lda     #0              ; and 0, as dv_map's (tick.asm)
         tax
         jsr     xr_ch0
 tty_size:
@@ -245,13 +245,13 @@ g_rts:  rts
 
 ; ----------------------------------------------------------------------------
 ; The statements PCOPY, PSET, PRESET, VIEW, WINDOW, LINE's
-; graphics form (file.s LINE), CIRCLE, PAINT and DRAW, and the functions
+; graphics form (file.asm LINE), CIRCLE, PAINT and DRAW, and the functions
 ; POINT and PMAP: Illegal function call on the console, else the mode's
-; code reads their arguments and runs them (gset.s, through its table of
+; code reads their arguments and runs them (gset.asm, through its table of
 ; entries, GS_WT). PALETTE is the same: the picture's alone (the text's is
-; PRINT's PALETTE(, screen.s). Each stub is X its entry's offset, then a BIT abs that
+; PRINT's PALETTE(, screen.asm). Each stub is X its entry's offset, then a BIT abs that
 ; skips the next stub's LDX. g_gp — GET's and PUT's graphics form
-; (file.s, rnd_put bit 7 set for PUT): a "(" or STEP next, as GW-BASIC
+; (file.asm, rnd_put bit 7 set for PUT): a "(" or STEP next, as GW-BASIC
 ; tells them apart (GWSTS.ASM); then it does not come back. Else back to
 ; the file's form.
 ; ----------------------------------------------------------------------------
@@ -293,7 +293,7 @@ PALETTE:
         ldx     #GW_PALETTE
 g_go:   lda     g_mode
         beq     vp_fc
-g_jw:   jmp     (GS_WT,x)       ; (CLS's too: screen.s)
+g_jw:   jmp     (GS_WT,x)       ; (CLS's too: screen.asm)
 vp_fc:  jmp     IQERR
 .assert GW_CLS < $80, "g_go: a BIT abs over LDX # reads below $8000"
 
@@ -307,7 +307,7 @@ vp_fc:  jmp     IQERR
 ; window's size as the terminal's (tty_width and tty_height), and PRINT,
 ; TAB, POS, the commas, CLS, FILES and the LIST pager count in it, from
 ; its corner; LOCATE and CSRLIN count from the text area's, as
-; GW-BASIC's (screen.s, misc2.s); the whole text area's size is in scr_w
+; GW-BASIC's (screen.asm, misc2.asm); the whole text area's size is in scr_w
 ; and scr_h. The line
 ; editor lays an INPUT reply out inside the window by itself. The first
 ; form is the full width. The corners of the second may come in either
@@ -379,13 +379,13 @@ SCREEN:
         bne     sc_args
 sc_text:                        ; alone, or mode 0 (GW-BASIC's): the
         jmp     g_scr           ; console, the text in its normal colours
-                                ; (screen.s), and the whole text area;
+                                ; (screen.asm), and the whole text area;
                                 ; cleared when a mode was on
 sc_args:
         scr_hold SC_SCV, sc_v, 4
         ldy     #0
         phy
-        jsr     scr_arg         ; (screen.s) X, or C=1 left out
+        jsr     scr_arg         ; (screen.asm) X, or C=1 left out
 @arg:   ply
         lda     #$FF
         bcs     :+
@@ -475,9 +475,9 @@ sc_fill:
         lda     #SYS_MODE_ASSET
         jsr     SYS_LOAD        ; (C=1: it did not open)
         bcs     @err
-        jmp     GS_INIT         ; and it is shown (gset.s)
+        jmp     GS_INIT         ; and it is shown (gset.asm)
 @show:  jmp     GS_SHOW
-@err:   jsr     errno_os        ; (file.s) X: the error
+@err:   jsr     errno_os        ; (file.asm) X: the error
         phx
         jsr     g_off
         plx

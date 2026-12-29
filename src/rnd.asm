@@ -7,7 +7,7 @@
 ;
 ; Both dialects have GW-BASIC 3.23's generator and its RANDOMIZE
 ; statement. It is seeded from the
-; OS once, at start-up (init.s), so a program that never seeds does not
+; OS once, at start-up (init.asm), so a program that never seeds does not
 ; repeat, and nothing sets the sequence back after that.
 
 ; GW-BASIC 3.23's generator ($RND, MATH2.ASM 1654-1735): a 24-bit
@@ -26,7 +26,7 @@
 ; GW-BASIC keeps X's low byte as RND has stepped it instead, so there
 ; two RANDOMIZE 5 in a row differ; here they give the same numbers.
 ;
-; X is set by exactly three things: the OS, once, at start-up (init.s),
+; X is set by exactly three things: the OS, once, at start-up (init.asm),
 ; RND(-n) and RANDOMIZE; RND steps it. RUN, CLEAR, NEW, LOAD and a line
 ; typed leave it where it is
 ; (GW-BASIC sets it back to &H4FC752 at RUN, which
@@ -119,9 +119,9 @@ RANDOMIZE:
         jsr     msg_out
         scr_hold SC_INP, lin_semi, 1
         stz     lin_semi
-        jsr     inlin_nl                ; (file.s; Ctrl-C is a Break)
+        jsr     inlin_nl                ; (file.asm; Ctrl-C is a Break)
         jsr     txt_inbuf               ; read the reply as a number
-                                        ; (text.s: TXTPTR kept in STRNG2)
+                                        ; (text.asm: TXTPTR kept in STRNG2)
         tsx                             ; FIN's Overflow (1E39) or a bad
                                         ; &H or &O: the error, then ?Redo
                                         ; from start, as INPUT's (RESPERR
@@ -155,7 +155,7 @@ RANDOMIZE:
         rts
 RND_X0 = ($52*214013 + 2531011) & $FFFFFF     ; rnd_step's from X = $000052
 
-; QT_RND_SEED is in message.s.
+; QT_RND_SEED is in message.asm.
 
 ; rnd_step — X = (X*214013 + 2531011) mod 2^24.
 rnd_step:

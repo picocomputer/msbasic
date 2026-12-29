@@ -3,13 +3,13 @@
 ; the first, and the " error" that ends some of them. Dialect 5 prints
 ; both parts as they are here ("Syntax error"). Dialect 4 prints the
 ; first part in upper case between "?" and " ERROR", the old way:
-; "?SYNTAX ERROR", "?NEXT WITHOUT FOR ERROR". define_error (macros.s)
+; "?SYNTAX ERROR", "?NEXT WITHOUT FOR ERROR". define_error (macros.asm)
 ; builds each dialect's table in its printed form.
 ; Only errors BASIC can raise, itself or from the OS (os_error's errno
-; table, file.s, with no exceptions), have words. Any other number is
+; table, file.asm, with no exceptions), have words. Any other number is
 ; "Unprintable error", as GW-BASIC prints for a number it has no words
 ; for.
-; The table is in XRAM (macros.s define_error makes it; err_words
+; The table is in XRAM (macros.asm define_error makes it; err_words
 ; prints it).
 define_error ERR_NOFOR,       1, "NEXT without FOR"
 define_error ERR_SYNTAX,      2, "Syntax", " error"

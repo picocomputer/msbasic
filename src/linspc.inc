@@ -1,7 +1,8 @@
 ; linspc.inc — LINSPC, LINGET with "." for the current line. Assembled
-; once in each overlay group that uses it (overlay.s): OVB (list_scan,
-; AUTO's o4_linx: at global scope, typed.s), OVA (DELETE's list_scan:
-; .scope ova, typed.s) and OVC (RENUM's o4_linx: .scope ovc, typed.s).
+; once in each overlay group that uses it (overlay.asm): OVB (list_scan,
+; AUTO's o4_linx: at global scope, typed.asm), OVA (DELETE's list_scan:
+; .namespace ova, typed.asm) and OVC (RENUM's o4_linx: .namespace ovc,
+; typed.asm).
 
 ; ------------------------------------------------------------
 ; LINSPC — LINGET that also takes "." for the current line (GW-BASIC's

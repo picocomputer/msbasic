@@ -15,6 +15,7 @@ Commands
 ^^^^^^^^
 
 * :command:`rp6502_align` checks that addresses are even.
+* :command:`rp6502_asm` assembles a program with RP6ASM and adds it to a ROM.
 * :command:`rp6502_asset` adds a file to a ROM.
 * :command:`rp6502_byproduct` adds a byproduct of the link to a ROM.
 * :command:`rp6502_executable` packages the linker output as a ROM.
@@ -37,8 +38,9 @@ Include
 
 The configure preset picks the compiler: cc65 for ``CC65_TARGET_SYSTEM``,
 llvm-mos for ``LLVM_MOS_PLATFORM``, or none for ``RP6502_BASIC``, a
-project of BASIC programs only. BASIC is a language for ``project()`` in
-every project. Testing is on, so no target can be named ``test``.
+project of BASIC programs only, and for ``RP6ASM``, a project in assembly
+for RP6ASM. BASIC and RP6ASM are languages for ``project()`` in every
+project. Testing is on, so no target can be named ``test``.
 
 Tool Versions
 ^^^^^^^^^^^^^
@@ -156,24 +158,66 @@ function(rp6502_asset target)
     )
     # Never compile the asset, whatever its extension.
     set_source_files_properties("${out_file}" PROPERTIES HEADER_FILE_ONLY TRUE)
-    get_target_property(roms ${target} RP6502_ASSET_ROMS)
-    list(LENGTH roms index)
-    if (NOT roms)
-        set(index 0)
-    endif()
+    _rp6502_add_rom(${target} "${src_file}" "${out_file}")
     set_target_properties(${target} PROPERTIES
-        RP6502_ASSET_SRC_${index} "${src_file}"
         RP6502_ASSET_CMD_${index} "${create}")
     if (sym)
         set_property(TARGET ${target} PROPERTY RP6502_ASSET_SYM_${index} TRUE)
     endif()
-    set_property(TARGET ${target} APPEND PROPERTY
-        RP6502_ASSET_ROMS "${out_file}"
-    )
     set_property(TARGET ${target} APPEND PROPERTY RP6502_ASSET_NAMES "${addr}")
 endfunction()
 
-# rp6502_executable(<target> [DATA <addr>] [NMI <addr>] RESET <addr>
+# rp6502_asm(<target> <source> [<name>=<value>...])
+# Assembles <source> with rp6asm.py into <build>/<target>/asm/, once for each
+# call, and adds what it makes, memory and assets, to the ROM. The values
+# replace constants of the source and name the files: hello-LEVEL-2.rp6502, its
+# names .sym and its listing .lst. The include folders and compile definitions
+# of <target> count too, and OBJECT_DEPENDS of <source>.
+function(rp6502_asm target source)
+    _rp6502_same_folder(${target} "rp6502_asm(${target})")
+    get_target_property(executable_called ${target} RP6502_EXECUTABLE_CALLED)
+    if (executable_called)
+        message(FATAL_ERROR
+            "rp6502_asm(${target} ...) must be registered BEFORE calling rp6502_executable()."
+        )
+    endif()
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    get_filename_component(path "${source}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+    get_filename_component(name "${source}" NAME_WE)
+    set(defines)
+    foreach(define IN LISTS ARGN)
+        list(APPEND defines -D "${define}")
+        string(REGEX REPLACE "[^A-Za-z0-9_]+" "-" define "${define}")
+        string(APPEND name "-${define}")
+    endforeach()
+    get_source_file_property(depends "${path}" OBJECT_DEPENDS)
+    if (NOT depends)
+        set(depends)
+    endif()
+    set(out "${CMAKE_CURRENT_BINARY_DIR}/${target}/asm/${name}")
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${target}/asm")
+    set(folders "$<TARGET_PROPERTY:${target},INCLUDE_DIRECTORIES>")
+    set(constants "$<TARGET_PROPERTY:${target},COMPILE_DEFINITIONS>")
+    add_custom_command(
+        OUTPUT "${out}.rp6502"
+        BYPRODUCTS "${out}.sym" "${out}.lst"
+        COMMAND "${Python3_EXECUTABLE}" "${RP6502_TOOLS_DIR}/rp6asm.py"
+            "${path}" -o "${out}.rp6502" -l --depfile "${out}.d"
+            "$<$<BOOL:${folders}>:-I;$<JOIN:${folders},;-I;>>"
+            "$<$<BOOL:${constants}>:-D;$<JOIN:${constants},;-D;>>"
+            ${defines}
+        DEPENDS "${path}" ${depends}
+            "${RP6502_TOOLS_DIR}/rp6asm.py" "${RP6502_TOOLS_DIR}/rp6502.py"
+        DEPFILE "${out}.d"
+        COMMENT "Assembling ${name}"
+        COMMAND_EXPAND_LISTS
+        VERBATIM
+    )
+    set_source_files_properties("${out}.rp6502" PROPERTIES HEADER_FILE_ONLY TRUE)
+    _rp6502_add_rom(${target} "${path}" "${out}.rp6502")
+endfunction()
+
+# rp6502_executable(<target> [DATA <addr>] [NMI <addr>] [RESET <addr>]
 #                   [IRQ <addr>] [<rom>...])
 # <addr> is a number, "file" or "default".
 function(rp6502_executable target)
@@ -207,6 +251,13 @@ function(rp6502_executable target)
             list(APPEND all_extra_roms "${CMAKE_CURRENT_SOURCE_DIR}/${rom}")
         endif()
     endforeach()
+    # With no source to compile, nothing is linked: the ROMs are the program.
+    get_target_property(sources ${target} SOURCES)
+    set(linked_program TRUE)
+    if (CMAKE_RP6ASM_COMPILER_LOADED AND NOT sources)
+        set(linked_program FALSE)
+        set_target_properties(${target} PROPERTIES LINKER_LANGUAGE RP6ASM SUFFIX "")
+    endif()
     # Link byproducts and RAM()/XRAM() assets are made after the link,
     # since they need the link output or the .sym file.
     get_target_property(asset_roms ${target} RP6502_ASSET_ROMS)
@@ -252,8 +303,6 @@ function(rp6502_executable target)
     endif ()
     if (NOT reset_addr STREQUAL "none")
         list(APPEND tool_command -r "${reset_addr}")
-    else ()
-        message (FATAL_ERROR "rp6502_executable RESET address missing")
     endif ()
     if (NOT irq_addr STREQUAL "none")
         list(APPEND tool_command -i "${irq_addr}")
@@ -290,18 +339,24 @@ function(rp6502_executable target)
     foreach(regex IN LISTS aligns)
         list(APPEND align_args --align "${regex}")
     endforeach()
-    add_custom_command(TARGET ${target} POST_BUILD
+    set(sym_command
         COMMAND "${Python3_EXECUTABLE}" "${RP6502_TOOLS_DIR}/rp6502.py"
                 sym -o "${sym_file}" "${linked}"
                 --commands "${CMAKE_BINARY_DIR}/compile_commands.json"
                 --objects "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${target}.dir"
                 --work "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${target}.sym"
                 --root "${CMAKE_SOURCE_DIR}"
-                ${align_args}
+                ${align_args})
+    if (NOT linked_program)
+        set(sym_command)
+        set(sym_file)
+    endif()
+    add_custom_command(TARGET ${target} POST_BUILD
+        ${sym_command}
         ${post_link}
         COMMAND ${CMAKE_COMMAND} -E rm -f "${rom_file}"
         COMMAND ${tool_command}
-        BYPRODUCTS "${rom_file}" "${sym_file}" ${post_link_roms}
+        BYPRODUCTS "${rom_file}" ${sym_file} ${post_link_roms}
         VERBATIM
     )
     # rp6502.py sym reads the compile commands of the target.
@@ -587,6 +642,19 @@ function(_rp6502_same_folder target caller)
         message(FATAL_ERROR
             "${caller}: call it in ${dir}/CMakeLists.txt, where add_executable(${target}) is.")
     endif()
+endfunction()
+
+# Adds <rom>, made from <src>, to what rp6502_executable() merges, and sets
+# index to its place there.
+function(_rp6502_add_rom target src rom)
+    get_target_property(roms ${target} RP6502_ASSET_ROMS)
+    list(LENGTH roms index)
+    if (NOT roms)
+        set(index 0)
+    endif()
+    set_property(TARGET ${target} PROPERTY RP6502_ASSET_SRC_${index} "${src}")
+    set_property(TARGET ${target} APPEND PROPERTY RP6502_ASSET_ROMS "${rom}")
+    set(index ${index} PARENT_SCOPE)
 endfunction()
 
 # cc65 links at a fixed address; llvm-mos writes the address into the file.
@@ -1605,12 +1673,12 @@ if(DEFINED CC65_TARGET_SYSTEM)
     find_package(cc65 REQUIRED)
 elseif(DEFINED LLVM_MOS_PLATFORM)
     find_package(llvm-mos-sdk REQUIRED)
-elseif(NOT RP6502_BASIC)
+elseif(NOT RP6502_BASIC AND NOT RP6ASM)
     message(FATAL_ERROR
         "No compiler selected.\n"
         "Configure with a CMake preset; cmake --list-presets shows them. "
         "Without presets, set CC65_TARGET_SYSTEM or LLVM_MOS_PLATFORM, "
-        "or RP6502_BASIC for a BASIC project.")
+        "RP6502_BASIC for a BASIC project, or RP6ASM for one in assembly.")
 endif()
 
 # BASIC is a CMake language so cmake.launchTargetPath resolves its programs.
@@ -1636,5 +1704,23 @@ file(WRITE "${rp6502_basic_dir}/CMakeBASICInformation.cmake"
 set(CMAKE_BASIC_INFORMATION_LOADED 1)
 ")
 file(WRITE "${rp6502_basic_dir}/CMakeTestBASICCompiler.cmake" "set(CMAKE_BASIC_COMPILER_WORKS 1 CACHE INTERNAL \"\")\n")
+# RP6ASM links nothing: rp6502_executable() makes the ROM.
+file(WRITE "${rp6502_basic_dir}/CMakeDetermineRP6ASMCompiler.cmake" [=[
+set(CMAKE_RP6ASM_COMPILER "${CMAKE_COMMAND}")
+configure_file("${CMAKE_CURRENT_LIST_DIR}/CMakeRP6ASMCompiler.cmake.in"
+    "${CMAKE_PLATFORM_INFO_DIR}/CMakeRP6ASMCompiler.cmake" @ONLY)
+]=])
+file(WRITE "${rp6502_basic_dir}/CMakeRP6ASMCompiler.cmake.in" [=[
+set(CMAKE_RP6ASM_COMPILER "@CMAKE_RP6ASM_COMPILER@")
+set(CMAKE_RP6ASM_COMPILER_LOADED 1)
+set(CMAKE_RP6ASM_SOURCE_FILE_EXTENSIONS "")
+set(CMAKE_RP6ASM_OUTPUT_EXTENSION .rp6502)
+set(CMAKE_RP6ASM_COMPILER_ENV_VAR "")
+]=])
+file(WRITE "${rp6502_basic_dir}/CMakeRP6ASMInformation.cmake" [=[
+set(CMAKE_RP6ASM_LINK_EXECUTABLE "<CMAKE_COMMAND> -E touch <TARGET>")
+set(CMAKE_RP6ASM_INFORMATION_LOADED 1)
+]=])
+file(WRITE "${rp6502_basic_dir}/CMakeTestRP6ASMCompiler.cmake" "set(CMAKE_RP6ASM_COMPILER_WORKS 1 CACHE INTERNAL \"\")\n")
 list(APPEND CMAKE_MODULE_PATH "${rp6502_basic_dir}")
 unset(rp6502_basic_dir)

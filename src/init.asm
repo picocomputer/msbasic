@@ -8,7 +8,7 @@ COLD_START:
         ; and Y = the terminal's cursor row, CSRLIN's: 0 from the boot
         ; ROM, the last dialect's from a switch.
         sty tty_row
-        ; First, a reset ends BASIC (header.s reset_exit): the OS
+        ; First, a reset ends BASIC (header.asm reset_exit): the OS
         ; mounts SAVE:, and so the working memory, only when a program
         ; is launched. Till now the reset vector was here, as the
         ; loader set it.
@@ -22,7 +22,7 @@ COLD_START:
         txs
         stx SAVSTK                ; an error goes back to this stack
         lda #(>XR_HIST)+HIST_N-1  ; the prompt's history is empty
-:       jsr hist_ptr              ; (tabcomp.s: A its page)
+:       jsr hist_ptr              ; (tabcomp.asm: A its page)
         stx RIA_RW0               ; HIST_END
         dec a
         cmp #>XR_HIST
@@ -36,10 +36,10 @@ COLD_START:
         dex
         bpl :-
         stz TXTPG                 ; its cursor in page 0 (INBUF1's,
-                                  ; frame $02: chrget.s), as TXTPTR+1 says
-        stz SCN                   ; a scan's low byte: always 0 (ram.s)
+                                  ; frame $02: chrget.asm), as TXTPTR+1 says
+        stz SCN                   ; a scan's low byte: always 0 (ram.asm)
 
-        ; The clock's frames (paging.s): from FRAMES up to the image
+        ; The clock's frames (paging.asm): from FRAMES up to the image
         ; while INIT runs; init_done adds INIT's pages. (The page tables
         ; are set up below, once basic.tmp is open.)
         lda #FR_FIRST
@@ -50,12 +50,12 @@ COLD_START:
 
         ; The zero-page variables that were 0 in the loaded image start
         ; at 0, as they did there, and so do buf_clr's in BUFFERS
-        ; (ram.s); before tty_width is read, below.
+        ; (ram.asm); before tty_width is read, below.
         ldx #zp_clr_end-zp_clr
 :       stz zp_clr-1,x
         dex
         bne :-
-        scr_all                   ; (the scratch run starts dead: ram.s)
+        scr_all                   ; (the scratch run starts dead: ram.asm)
         ldx #buf_clr_end-buf_clr  ; and their colder fellows, moved out
 :       stz buf_clr-1,x           ; to BUFFERS
         dex
@@ -71,16 +71,16 @@ COLD_START:
         stz ovf_mode
 .else
         lda #<NAMBUF              ; dialect 4's names are read there
-        sta VARNAM                ; (var.s name_scan)
+        sta VARNAM                ; (var.asm name_scan)
         lda #>NAMBUF
         sta VARNAM+1
 .end
 
-        lda #$FF              ; no PRINT # under way (file.s)
+        lda #$FF              ; no PRINT # under way (file.asm)
         sta CURDVC
         stz POSX
         stz lsav_fd
-        stz auto_run          ; auto-load/RUN state machine (see loadsave.s)
+        stz auto_run          ; auto-load/RUN state machine (see loadsave.asm)
         ldx #TEMPST
         stx TEMPPT
 
@@ -98,7 +98,7 @@ COLD_START:
         jsr o6_push4
         lda #O_RDWR
         jsr ria_open
-        jsr tty_set               ; into its operands (macros.s tty_fd)
+        jsr tty_set               ; into its operands (macros.asm tty_fd)
         sta out_fd
         ldx #7                    ; "con:"
         jsr o6_push4
@@ -106,13 +106,13 @@ COLD_START:
         jsr ria_open
         sta con_fd
         ; CHROUT goes to chrout_fd; a line listed into INBUF or measured
-        ; swaps it while it runs (program.s).
+        ; swaps it while it runs (program.asm).
         jsr chrout_reset
 
         ; BASIC's tables in XRAM: the messages, the error words and the
-        ; maths' series and constants, and the overlays' code (overlay.s),
+        ; maths' series and constants, and the overlays' code (overlay.asm),
         ; ROM:dialect-<label>y, read
-        ; straight there (the loader's SYS_MODE_XRAM; defines.s XR_TAB),
+        ; straight there (the loader's SYS_MODE_XRAM; defines.asm XR_TAB),
         ; before anything is printed. They are this dialect's, so every
         ; start reads them, a dialect switch's too. An asset from the ROM
         ; is trusted; should it not open, BASIC can't print its words: it
@@ -146,14 +146,14 @@ COLD_START:
 
         ; The terminal's width and height, into tty_width and
         ; tty_height (the screen mode sets them). Read here, and again after every change of the
-        ; screen (gfx.s tty_size).
+        ; screen (gfx.asm tty_size).
         ; PRINT, the column count, CSRLIN, FILES and the LIST pager use
         ; them.
         jsr tty_size
 
         ; BASIC's working memory, SAVE:basic.tmp, as swap_fd: made when
         ; it is not there, exactly 64 KB, and hidden and system, so FILES
-        ; and KILL pass it by (file.s FA_HIDSYS). A file of another
+        ; and KILL pass it by (file.asm FA_HIDSYS). A file of another
         ; length is emptied (O_TRUNC) and grown to 64 KB by a seek past
         ; its end, which fills it with zeros. Any failure ends BASIC
         ; (fatal_os).
@@ -189,11 +189,11 @@ COLD_START:
         jmp fatal_os
 @past_fatal_os:
 
-        ; The page tables (paging.s), for a fresh basic.tmp: every page
+        ; The page tables (paging.asm), for a fresh basic.tmp: every page
         ; fresh, in the slot of its own number, not in RAM, and none
         ; pinned; pages 0 and 1 in frames $02 and $03 (INBUF1's and
         ; KBUF's pages). Every frame of the clock's is empty.
-        ldx #0                    ; (PGSLOT in XRAM: paging.s pg_sl)
+        ldx #0                    ; (PGSLOT in XRAM: paging.asm pg_sl)
         stx RIA_ADDR1
         lda #>XR_SLOT
         sta RIA_ADDR1+1
@@ -206,7 +206,7 @@ COLD_START:
         sta PGSTATE,x
         inx
         bne :-
-        ldx #$7F                  ; FR2PG's top half is LOWBSS (ram.s)
+        ldx #$7F                  ; FR2PG's top half is LOWBSS (ram.asm)
 :       stz FR2PG,x
         dex
         bpl :-
@@ -226,7 +226,7 @@ COLD_START:
         bpl :-
 .end
 
-        ; The fake end of program (GW-BASIC's ENDPRG, program.s) at
+        ; The fake end of program (GW-BASIC's ENDPRG, program.asm) at
         ; FAKE_END in the 64 KB: ":", then a line's end and a zero link.
         ; String space is below it.
         lda #>FAKE_END
@@ -243,24 +243,24 @@ COLD_START:
 :
 
         ; Seed RND from the OS (RIA_ATTR_LRAND, 31 random bits), so a
-        ; program that never seeds does not repeat (rnd.s). This is the
+        ; program that never seeds does not repeat (rnd.asm). This is the
         ; only seeding: nothing sets RND back after start-up.
         lda #RIA_ATTR_LRAND
         jsr ria_attr_get
-        ; All of X, GW-BASIC's 24-bit state (rnd.s): any value is one of
+        ; All of X, GW-BASIC's 24-bit state (rnd.asm): any value is one of
         ; its states, so no step is needed. The low 24 of the 31 bits.
         sta RNDSEED
         stx RNDSEED+1
         lda RIA_SREG
         sta RNDSEED+2
 
-        ; The regions (region.s), empty, after an empty program;
+        ; The regions (region.asm), empty, after an empty program;
         ; prog_empty and var_clear then lay them out.
         lda #<(TXTTAB+3)
         sta TXTEND
         lda #>(TXTTAB+3)
         sta TXTEND+1
-        jsr sp_reset              ; (gc.s)
+        jsr sp_reset              ; (gc.asm)
         lda #(>TXTTAB)+1
         sta RBTAB
         sta VARPG
@@ -272,7 +272,7 @@ COLD_START:
         stz VAREND
         stz ARYTAB
         stz STREND
-        ; The devices (tick.s): the keyboard, the gamepads and the
+        ; The devices (tick.asm): the keyboard, the gamepads and the
         ; tablet in XRAM, for good, before CLEARC reads the tablet's
         ; wheel (tb_init).
         lda #>XR_KEYBOARD
@@ -293,7 +293,7 @@ COLD_START:
         ; what was pending). The interrupts were off till here: from a
         ; reset, or the dialect's g_shut.
 .if SCRATCH_CHECK
-        lda #<irq_ck          ; (scheck.s: the tick, checked)
+        lda #<irq_ck          ; (scheck.asm: the tick, checked)
         sta $FFFE
         lda #>irq_ck
         sta $FFFF
@@ -315,7 +315,7 @@ COLD_START:
         ldy #>QT_BANNER
         jsr STROUT
 
-        jsr fre_sum           ; FRE(0)'s bytes (gc.s): A high, Y low
+        jsr fre_sum           ; FRE(0)'s bytes (gc.asm): A high, Y low
         pha
         tya
         tax
@@ -341,10 +341,10 @@ COLD_START:
         sta lsav_fd
         ; The dialect line has been read (lsav_first is 0). INBUF is as
         ; the last dialect left it, the file's next bytes from its start
-        ; and in_len (zero page, ram.s) their count: INLIN goes on from
+        ; and in_len (zero page, ram.asm) their count: INLIN goes on from
         ; there. The loader and this start-up, till here, touch neither.
         stz in_nx
-        lda #$80                  ; LOAD is reading (dialect.s)
+        lda #$80                  ; LOAD is reading (dialect.asm)
         sta lsav_mode
         jsr init_done
         jmp L2351
@@ -476,11 +476,11 @@ COLD_START:
 
 ; ria_open — open the name pushed on the XSTACK (in reverse order; its
 ; trailing 0 short-stacks) with the O_* flags in A: A = the fd, C=1 when
-; it failed. The start-up's own (BASIC's are file.s f_open).
+; it failed. The start-up's own (BASIC's are file.asm f_open).
 ria_open:
         sta RIA_A
         lda #RIA_OP_OPEN
-        jmp fs_op                 ; (file.s) C = X's sign: rc<0
+        jmp fs_op                 ; (file.asm) C = X's sign: rc<0
 
 ; sw_open — open basic.tmp, options A, as swap_fd.
 sw_open:
@@ -567,8 +567,6 @@ init_fd:
 chrget_copy:
         .byte   CHRGETZP      ; COLD_START puts it in zero page
 .segment INIT
-
-; BASIC_VERSION is made by the build (tools/build_basic.py).
 
 .if DIALECT == 4
 QT_BANNER:

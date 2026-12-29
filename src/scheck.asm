@@ -1,10 +1,10 @@
 ; ----------------------------------------------------------------------------
-; scheck.s — the scratch run's check (ram.s, THE SCRATCH RUN), in the
-; test build made with BASIC_SCRATCH_CHECK (preset cc65/TestZeroPage)
+; scheck.asm — the scratch run's check (ram.asm, THE SCRATCH RUN), in the
+; test build made with BASIC_SCRATCH_CHECK (preset rp6asm/TestZeroPage)
 ; only. The windows are marked in the source with scr_take, scr_drop
-; and the rest (macros.s), which call in here.
+; and the rest (macros.asm), which call in here.
 ;
-; scr_own has a byte for each byte of the run: the id (SC_, macros.s)
+; scr_own has a byte for each byte of the run: the id (SC_, macros.asm)
 ; of who holds it, 0 nobody. A take of a byte another id holds is a
 ; stop: a line on the terminal,
 ;       ?Scratch tt/hh at aa
@@ -223,7 +223,7 @@ sck_stop:
         ldx     #0
 :       lda     sck_msg,x
         beq     :+
-        jsr     chrout_raw              ; (console.s: A, X and Y kept)
+        jsr     chrout_raw              ; (console.asm: A, X and Y kept)
         inx
         bra     :-
 :       lda     sck_arg
@@ -302,8 +302,8 @@ scr_al: php
         plp
         rts
 
-; irq_ck — the interrupt's vector in this build (init.s): the tick
-; (tick.s irq, and the sound's SND_TICK and SND_CUT under it) must leave
+; irq_ck — the interrupt's vector in this build (init.asm): the tick
+; (tick.asm irq, and the sound's SND_TICK and SND_CUT under it) must leave
 ; the run as it found it. The run is copied, irq runs with a return of
 ; its own on the stack, so its RTI comes back here with interrupts
 ; still off, and the run is compared: the first byte that differs, from
@@ -395,7 +395,7 @@ scr_sh: php
         bne     :-
         jmp     sck_out
 
-; scr_ev — scr_evl's, at FRMEVL's start and end (eval.s FRMTYP): what an
+; scr_ev — scr_evl's, at FRMEVL's start and end (eval.asm FRMTYP): what an
 ; expression may write is dead there, so nobody may hold it, and junk
 ; goes in. A full one: X, TEMP2, M and L. Inside mr_name's (sck_mr): what
 ; a name, its subscripts and numbers write: M+0 to +8, +10, +11, +15,

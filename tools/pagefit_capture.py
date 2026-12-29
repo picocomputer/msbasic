@@ -18,10 +18,10 @@ BASIC reads a line, never by time.
                            [--no-profile]
 
 EMU is the emulator with the profile commands. ROM is the .rp6502 to
-run, by default the release build's (build/cc65/release/basic/
-basic.rp6502): the dumps are of that build, so fit with the .dbg files
-beside it. The dumps go to DIR (default the build's folder,
-build/cc65/release) as pagefit-5.dump and pagefit-4.dump. Then:
+run, by default the release build's (build/rp6asm/release/basic/
+basic.rp6502): the dumps are of that build, so read them before the
+source changes. The dumps go to DIR (default the build's folder,
+build/rp6asm/release) as pagefit-5.dump and pagefit-4.dump. Then:
 
   tools/pagefit.py weights --dump 5=DIR/pagefit-5.dump --dump 4=DIR/pagefit-4.dump
 
