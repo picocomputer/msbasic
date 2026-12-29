@@ -153,7 +153,7 @@ mw:     .res 2          ; the view's width and height less 1 (the full
 mh:     .res 2          ; screen's for VIEW SCREEN): WINDOW maps onto it
 gx:     .res 2          ; the last point, relative
 gy:     .res 2
-tx:     .res 2          ; the point read, relative (gset.asm gs_map)
+tx:     .res 2          ; the point read, relative (gset.asm g_xy)
 ty:     .res 2
 ax:     .res 2          ; a point, absolute, to plot or read
 ay:     .res 2

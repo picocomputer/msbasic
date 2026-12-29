@@ -9,8 +9,8 @@
 ; finds both at the same place whatever the mode.
 ;
 ; A colour past the last slot is an Illegal function call (GW-BASIC
-; draws its drawing statements' in the last); a coordinate is rounded as each dialect
-; rounds (AYINT).
+; draws in the last slot instead). A coordinate is rounded as each
+; dialect rounds (AYINT).
 ;
 ; The picture is mode 3's bitmap (vga.rst): row by row from the top, each
 ; row BPR bytes, the leftmost pixel of a byte in its top bits. XRAM is
@@ -30,26 +30,20 @@
 ; tall.
 .if MODE <= 9
 WID     = 320
-BPP     = 1 << ((MODE - 1) % 3)
-HGT     = 240 - ((MODE - 1) // 3) * 40 + ((MODE - 1) // 6) * 20
+HGT     = (240, 200, 180)[(MODE - 1) // 3]
+BPP     = (1, 2, 4)[(MODE - 1) % 3]
 .else
 WID     = 640
+HGT     = (480, 400, 360)[MODE - 10]
 BPP     = 1
-HGT     = 480 - (MODE - 10) * 80 + ((MODE - 10) // 2) * 40
 .end
-.assert HGT == 240 or HGT == 200 or HGT == 180 or HGT == 480 or HGT == 400 or HGT == 360, "the mode's height"
 BPR     = WID * BPP // 8        ; bytes a row: 5 << RS
-RS      = 3 + (BPR >= 80) + (BPR >= 160)
-.assert BPR == 5 << RS, "a row's bytes are 5 << RS"
+RS      = {40: 3, 80: 4, 160: 5}[BPR]
 PSZ     = BPR * HGT             ; a page's bytes
-NPG     = PIC_SIZE // PSZ    ; the pages that fit
+NPG     = PIC_SIZE // PSZ       ; the pages that fit
 ; The VGA (vga.rst, Canvas Types, Mode 0): the canvas of the mode's own
 ; size (console 0 and 1); the terminal's rows there, PX scanlines each.
-.if WID == 320
-CANVAS  = 1 + (HGT == 180) + (HGT == 200) * 4
-.else
-CANVAS  = 3 + (HGT == 360) + (HGT == 400) * 3
-.end
+CANVAS  = {240: 1, 180: 2, 200: 5, 480: 3, 360: 4, 400: 6}[HGT]
 PX      = WID // 40
 ; Console 1: the terminal from scanline 0 to the end of its last whole
 ; row (C1END, 0 for the canvas's foot where the rows fill it), so its
@@ -79,13 +73,7 @@ C2END   = C2BEG + C2ROWS * C2PX
 MFLAGS  = NPG | ((1 - CON2) << 7)
 
 PPB     = 8 // BPP              ; pixels a byte
-.if BPP == 1
-SH      = 3                     ; a pixel's byte: x >> SH
-.elif BPP == 2
-SH      = 2
-.else
-SH      = 1
-.end
+SH      = {1: 3, 2: 2, 4: 1}[BPP] ; a pixel's byte: x >> SH
 LAST    = (1 << BPP) - 1        ; the last palette slot
 
 ; The mode's own variables, after GV's (defines.asm GS_OWN): DRAW's
@@ -214,14 +202,13 @@ mr_nb   = mc_val
 ; GET's and PUT's (the graphics form). In M, all of it, from the end of
 ; garr, after which nothing is evaluated and no float or conversion
 ; runs: only the array's reader and writer (the pager) and the pixels'
-; code. gwb and ghb, the header: the width in bits and the height, IN
+; code. gwb, the header, 2 words: the width in bits and the height, IN
 ; THIS ORDER; alen, the array's bytes; gwm and ghm, the width and
 ; height less 1, IN THIS ORDER after gwb's (gphdr); gcx and gcy, the
 ; pixels and rows left, IN THIS ORDER (gdec); acc, the byte being
 ; shifted; gop, PUT's action; abits, acc's bits so far (GET) or left
 ; (PUT).
 gwb     = fp_u
-ghb     = fp_u + 2
 alen    = fp_u + 4
 gwm     = fp_u + 6
 ghm     = fp_u + 8
@@ -526,11 +513,15 @@ xcall:  ldx     xtab,y
         .byte   0, 0, 0, 0, <top, >top, <WID, >WID, <HGT, >HGT
 .end
 .macro xm3 can, dbl, top, foot
-        .byte   17, 1, 0, 0, 0, can, 0, 3, 0, 3 - SH | dbl, >XR_CFG, <XR_CFG
+        .byte   size(first, last)
+first:  .byte   1, 0, 0, 0, can, 0, 3, 0, 3 - SH | dbl, >XR_CFG, <XR_CFG
         .byte   0, 0, >top, <top, >foot, <foot
+last:
 .end
 .macro xm0 beg, end
-        .byte   11, 1, 0, 1, 0, 0, 0, 1, >beg, <beg, >end, <end
+        .byte   size(first, last)
+first:  .byte   1, 0, 1, 0, 0, 0, 1, >beg, <beg, >end, <end
+last:
 .end
 xtab:   xcfg    0
         xm3     CANVAS, 0, 0, HGT
@@ -661,16 +652,14 @@ xr_at:  sta     RIA_ADDR0
 
 ; ----------------------------------------------------------------------------
 ; g_coord — [STEP](x, y) at TXTPTR, A the character there (g_coordg: from
-; CHRGOT): the point read
-; (gv_tx, gv_ty, relative, and with a window gv_tl too: gs_map), which
-; then becomes the last point. STEP waits on the stack while
-; x is read, and x while y is read, so a POINT(x, y) inside either harms
+; CHRGOT): the point read (gv_tx, gv_ty, relative, and with a window gv_tl
+; too), which then becomes the last point. STEP waits on the stack while x
+; is read, and x while y is read, so a POINT(x, y) inside either harms
 ; nothing.
-; g_xy — the point read only, from x in FAC, past the "(" (POINT).
-; gs_map — the coordinates read (gv_step, gv_iv, gv_iy) to the point
-; read: with STEP, from the last point. Without a window each is an
-; integer already. With one each is a single, kept in gv_tl (from the
-; last logical point with STEP), and mapped (w_map).
+; g_xy — the point read only, from x in FAC, past the "(" (POINT). With
+; STEP (gv_step) it is from the last point. Without a window each
+; coordinate is an integer. With one it is a single, kept in gv_tl (from
+; the last logical point with STEP), and mapped (w_map).
 ; ----------------------------------------------------------------------------
 g_coordg:
         jsr     CHRGOT
@@ -727,7 +716,7 @@ g_xy:   jsr     g_cvt
         cpx     #4
         bne     :-
         jsr     CHKCLS
-gs_map: bit     gv_won
+        bit     gv_won
         bmi     @win
         ldx     #2              ; y, then x: the integer, plus the last
         ldy     #4              ; point's with STEP
@@ -812,8 +801,7 @@ g_color:
 ; ----------------------------------------------------------------------------
 ; PSET [STEP](x, y)[, colour]; PRESET the same, the background by
 ; default. The point becomes the last point as it is read, as GW-BASIC's
-; SCAND has it, so the colour may read it (POINT(0)). gs_pset — the last
-; point plotted in colour gv_c, if it is in the view.
+; SCAND has it, so the colour may read it (POINT(0)).
 ; ----------------------------------------------------------------------------
 gs_preset:
         lda     gv_bg
@@ -824,7 +812,6 @@ gs_psetst:
         jsr     g_coordg
         pla
         jsr     g_color
-gs_pset:
         jsr     toabs
         lda     gv_c
         jsr     setpat
@@ -837,7 +824,7 @@ vplot:  jsr     inview
 ; POINT(x, y): the colour there, -1 off the view or the screen, an
 ; integer in FAC. POINT(n): the last point, n 0 and 1 its x and y on the
 ; screen (relative), 2 and 3 the same with a window's coordinates (else
-; as 0 and 1: gs_last). The last point stays as it was.
+; as 0 and 1). The last point stays as it was.
 ; ----------------------------------------------------------------------------
 gs_pointf:
         jsr     CHKOPN
@@ -863,7 +850,6 @@ gs_pointf:
         cpx     #4
         bcs     gp_fc
         txa
-gs_last:
         cmp     #2
         bcc     @g
         bit     gv_won
@@ -1059,6 +1045,8 @@ isbord: jsr     rdb
         and     pmask,x
         rts
 
+; wsort — WINDOW's corners in gv_nw: each axis's smaller first; two the
+; same is Illegal function call.
 wsort:  jsr     each
         lda     #<(gv_nw + 8)
         jsr     ldarg
@@ -1555,10 +1543,8 @@ scrxy:  ldx     #0
         rts
 
 ; ----------------------------------------------------------------------------
-; gs_windowst — WINDOW: none when alone; else the corners in gv_nw, each
-; axis put in order (wsort), Illegal function call when an
-; axis's two are the same. The window is mapped onto the view (w_scale),
-; and the last point's logical place found from where it is (w_logical).
+; gs_windowst — WINDOW: none when alone; else the corners in gv_nw, put in
+; order (wsort). The window is mapped onto the view (w_scale), and the last point's logical place found from where it is (w_logical).
 ; ----------------------------------------------------------------------------
 gs_windowst:
         lda     #<g_wsng
@@ -1639,7 +1625,7 @@ fadr:   clc
         ldy     #>GS_BASE
         rts
 
-; w_inv — w_map's other way: FAC = the window's coordinate of FAC, relative.
+; w_inv — w_map's other way: FAC, relative, as the window's coordinate.
 ; subwo — FAC less the origin (gv_wo).
 w_inv:  jsr     fp_a2b
         lda     #<gv_ws
@@ -2643,8 +2629,8 @@ cs_st:  sta     csx,y
 ; SQR(2)/2, a single: GW-BASIC's CIRCLE's.
 c_r2:   .byte   $80, $35, $04, $F3
 
-; PAINT's push, pop and qpage are here, before it: find's loop is then in one
-; page in every mode.
+; PAINT's push, pop and qpage are here, before it: find's loop is then in
+; one page in every mode.
 ; push — the run at gv_nw (PNS, PNE, PNY, PND and its count: 8 bytes)
 ; onto the queue's tail; Out of memory when it is full. pop — the run at
 ; its head, into gv_x1 (PCS, PCE, PCY, PCD and the count). A place in the
@@ -2866,8 +2852,8 @@ pgo:    bit     psol            ; (DRAW's P comes in here)
         ldx     #GV.ay
         ldy     #PNY
         jsr     cpw
-        stz     gv_nw + PND - GV.nw
-        stz     gv_nw + PND - GV.nw + 1
+        stz     GV_BASE + PND
+        stz     GV_BASE + PND + 1
         jsr     push
         bra     ppop
 ; prel — the queue's pages given back (paging.asm), at the end and at Out
@@ -2920,9 +2906,9 @@ ppop:   jsr     ISCNTC
         lda     tpat
         cmp     pbg
         beq     :++
-:       lda     gv_x2 + PCD - PCY
+:       lda     GV_BASE + PCD
         bne     @next
-:       lda     gv_x2 + PCD - PCY + 1
+:       lda     GV_BASE + PCD + 1
         inc     a
         bne     @cnt
         dec     a               ; (255 at most)
@@ -2933,7 +2919,7 @@ ppop:   jsr     ISCNTC
         jsr     rrow1
         lda     #0
 @cnt:   sta     GV_BASE + PND + 1
-        lda     gv_x2 + PCD - PCY
+        lda     GV_BASE + PCD
         bne     @way
         inc     a               ; the first run: down and up
         jsr     @all
@@ -2953,7 +2939,7 @@ ppop:   jsr     ISCNTC
         ldy     #PXR
         jsr     srow
         jmp     ppop
-@bk:    lda     gv_x2 + PCD - PCY
+@bk:    lda     GV_BASE + PCD
         eor     #$FF
         inc     a
         rts
@@ -2985,11 +2971,11 @@ srow:   sta     GV_BASE + PND
         bpl     :+
         dex
 :       clc
-        adc     gv_x2           ; (PCY)
+        adc     GV_BASE + PCY
         sta     gv_ay
         sta     GV_BASE + PNY
         txa
-        adc     gv_x2+1
+        adc     GV_BASE + PCY + 1
         sta     gv_ay+1
         sta     GV_BASE + PNY + 1
         ; on into scan
@@ -3832,7 +3818,7 @@ ppx_op: eor     t               ; (AND, ORA or EOR zp: gs_getput)
         sta     RIA_RW0
         rts
 
-; gphdr — from the header (gwb, ghb): gwm and ghm, the pixels and rows
+; gphdr — from the header (gwb): gwm and ghm, the pixels and rows
 ; less 1; the box gv_x1, gv_y1 on in the view; and the array's bytes
 ; (alen) enough: else Illegal function call.
 gphdr:  scr_wrap SC_GT, t, 2
