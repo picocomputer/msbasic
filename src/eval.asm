@@ -151,7 +151,7 @@ next_cmp:                       ; A: 1, 0 or $FF as the variable is past,
         TXT_SET
 next_go:
         jmp     NEWSTT
-next_done:                          ; C=1: the sbc above came out 0
+next_done:                      ; C=1: the sbc above came out 0
         txa
         adc     #BYTES_PER_FRAME-1
         tax
@@ -239,8 +239,8 @@ o3_iovf:                        ; Overflow (also array.asm, float.asm, string.as
         ldx     #ERR_OVERFLOW
         jmp     ERROR
 
-; ints — on when both operands are integers, C=1; else to flt: as int_both,
-; inline for the busiest operators. A lost.
+; ints — goes on, C=1, when both operands are integers, else to flt.
+; int_both's test, inline for the busiest operators. A changed.
 .macro ints flt
         lda     VALTYP
         and     ARGTYP
@@ -472,7 +472,7 @@ rel_more:
         sta     CPRTYP
         jsr     CHRGET
         bra     rel_more
-op_test:                          ; FLAG: C=0, A = the token - TOKEN_GREATER
+op_test:                        ; FLAG: C=0, A = the token - TOKEN_GREATER
         ldx     CPRTYP          ; when below the relations; C=1 above
         bne     FRM_RELATIONAL
         bcs     op_none         ; above them: not an operator
@@ -661,7 +661,7 @@ elem_next:
         jsr     CHRGET
 FRM_ELEMENT_GOT:                ; entry with the first character got and
         bcs     elem_char       ; VALTYP clear (CAT)
-elem_num:                          ; a number the cruncher kept as typed: the
+elem_num:                       ; a number the cruncher kept as typed: the
         ldx     #0              ; number reader gives its error (1E39,
         jmp     FIN
 elem_char:
@@ -1022,12 +1022,12 @@ fn_check:
         ; The function is jumped to, and returns straight to UNARY's
         ; caller. Its argument's type was checked above and a number
         ; function gives a number, so its result is not checked again.
-        ; Nothing there reads the flags or
-        ; the registers the function leaves (FRMEVL1 and CAT set them
-        ; first). LEFT$, RIGHT$ and MID$ find their arguments right
-        ; under their own return (SUBSTRING_SETUP). It is entered with
-        ; X = Y = the function's offset, A and the flags as plx leaves
-        ; them: no function reads them.
+        ; Nothing there reads the flags or the registers the function
+        ; leaves (FRMEVL1 and CAT set them first). LEFT$, RIGHT$ and MID$
+        ; find their arguments right under their own return
+        ; (SUBSTRING_SETUP). It is entered with X = Y = the function's
+        ; offset, A and the flags as plx leaves them: no function reads
+        ; them.
         phy
 unary_self:             ; A: the character after the name, kept; the
         plx             ; stack: the function's offset
@@ -1100,7 +1100,7 @@ IMP_OP:
         ldx     #$05|$80        ; NOT, ORA zp
         phx
         jsr     whole_int       ; the right operand (FAC); the left (ARG)
-        pla                     ; is whole since int_left
+        pla                     ; is whole since op_left
         ldx     #$00
         asl     a               ; C: NOT the left one first
         bcc     :+
@@ -1256,7 +1256,7 @@ MOD_OP:
         sec
         php
         jsr     whole_int       ; the divisor; the dividend is whole since
-        cmp     #VT_INT         ; int_left
+        cmp     #VT_INT         ; op_left
         bne     @wide
         lda     FAC_LAST-1
         ora     FAC_LAST

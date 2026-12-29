@@ -105,9 +105,8 @@ COMBYTE:
 ; counts back from 65536, as GW-BASIC's FRQINT (GWMAIN.ASM): 32768 to
 ; 65535.x less 65536, then FRCINT, which keeps each dialect's rule for a
 ; fraction (dialect 4 floors, dialect 5 rounds); Overflow outside -32768
-; to 65535. An integer (VT_INT) is
-; its 16 bits. WAIT's, PEEK's and POKE's address, DEF
-; SEG's. FRMADR evaluates the number first (FRMNUM: never
+; to 65535. An integer (VT_INT) is its 16 bits. WAIT's, PEEK's and POKE's
+; address, DEF SEG's. FRMADR evaluates the number first (FRMNUM: never
 ; VT_INT): TAB/SPC, CHAIN's line.
 ; ----------------------------------------------------------------------------
 FRMADR:

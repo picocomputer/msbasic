@@ -346,9 +346,9 @@ o3_flt2:
 
 ; ----------------------------------------------------------------------------
 ; "FIX" FUNCTION: SGN(X)*INT(ABS(X)), the whole part (Altair 4.0 manual,
-; FIX). "CSNG" FUNCTION: X as a single (Altair 4.0 manual, CSNG): UNARY has made a double the nearest single already.
-; UNARY checks the argument is a number first. INT and FIX of an integer
-; are the integer (GW-BASIC's VINT).
+; FIX). "CSNG" FUNCTION: X as a single (Altair 4.0 manual, CSNG): UNARY has
+; made a double the nearest single already. UNARY checks the argument is a
+; number first. INT and FIX of an integer are the integer (GW-BASIC's VINT).
 ; ----------------------------------------------------------------------------
 FIX_FN:
         lda     VALTYP
@@ -401,7 +401,7 @@ FCOMP2:
         sbc     FAC+3           ; (C=1: the bytes above are equal)
         bne     fc_differ
         rts                     ; A=0: equal
-fc_differ:                          ; (FLAGS: C from the cmp or sbc before
+fc_differ:                      ; (FLAGS: C from the cmp or sbc before
         lda     FACSIGN         ; it: 1, (DEST) bigger in size)
         bcc     :+
         eor     #$FF
@@ -434,10 +434,10 @@ fc_differ:                          ; (FLAGS: C from the cmp or sbc before
 ; smallest number, as for any result.
 ; What it is (fin_type, for the cruncher): bit 7 set for a single (a "."
 ; or an exponent, or a "!" after it); 0 for digits alone, or a "%" after
-; them; 4 for &H, 3 for &O or &, with the 16 bits in INDEX; and VT_DBL for a double: more than 7 digits, a D exponent, or a "#"
-; after it, as GW-BASIC 3.23 has them. A double is made
-; (VALTYP VT_DBL) for VT_DBL, and in FM_DBL for anything with no "!";
-; else a single (VALTYP 0), and always a single in FM_INT and FM_SNG.
+; them; 4 for &H, 3 for &O or &, with the 16 bits in INDEX; and VT_DBL for
+; a double: more than 7 digits, a D exponent, or a "#" after it, as GW-BASIC
+; 3.23 has them. A double is made (VALTYP VT_DBL) for VT_DBL, and in FM_DBL
+; for anything with no "!"; else a single (VALTYP 0), and always a single in FM_INT and FM_SNG.
 ; ----------------------------------------------------------------------------
 FIN:
         scr_wrap SC_FIN, fin_type, 1 | SCR_KEEP, fin_dbl, 8, fin_mode, 2
