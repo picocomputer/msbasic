@@ -19,7 +19,8 @@ A source runs once, top to bottom. Each statement is a call of the Program
 method with its name, and most add an Item to a segment. Names get their
 values afterwards, in build(), which lays the items out until nothing moves.
 Python can ask for such a value while the source runs. It gets a guess, and
-if that was wrong the source runs again: see Program._settle()."""
+if that was wrong the source runs again, with the values that the names had
+at the end of this run: see Program._settle()."""
 
 # Keep this file working on Python 3.9 for macOS.
 #
@@ -56,6 +57,8 @@ DEFAULT_ADDRESS = 0x0200
 MAX_ERRORS = 20
 MAX_DEPTH = 60  # of macros and files in each other; Python itself stops at 1000 calls
 MAX_RUNS = 5  # of the source, until every guess in it was right
+MAX_QUESTIONS = 100_000  # of Python in one run, about values that it cannot know yet
+MAX_ANSWERS = 20  # of one statement, that Program._foresee() looks at
 MAX_ITEMS = 300_000  # in one program; all of a large BASIC is 70,000
 
 
@@ -940,7 +943,7 @@ def solid(value):
 class Result(Later):
     """What Python calculated with a Later."""
 
-    __slots__ = ("function", "args", "symbols")
+    __slots__ = ("function", "args", "symbols", "watched", "known", "stand")
     pos = None
 
     def __init__(self, function, *args):
@@ -948,6 +951,8 @@ class Result(Later):
         self.args = args
         self.symbols = laters(args)
         self.program = self.symbols[0].program
+        self.watched = False
+        self.stand = None  # the Program._stand for which the value is known
 
     @property
     def settled(self):
@@ -955,7 +960,19 @@ class Result(Later):
 
     @property
     def value(self):
-        return self.function(*map(solid, self.args))
+        # Kept, since each turn of a loop can calculate with that of the last.
+        stand = self.program._stand
+        if stand is None:
+            return self.function(*map(solid, self.args))
+        if self.stand is not stand:
+            self.known = UNKNOWN
+            try:
+                self.known = self.function(*map(solid, self.args))
+            finally:
+                self.stand = stand
+        if self.known is UNKNOWN:
+            raise Broken  # it was a mistake the first time
+        return self.known
 
 
 def as_symbol(value):
@@ -979,7 +996,7 @@ class Duration(Later):
 
     @property
     def value(self):
-        return self.program.cycles(*map(solid, self.args))[self.most]
+        return self.program._time(*map(solid, self.args))[self.most]
 
 
 class Use(Later):
@@ -1017,10 +1034,11 @@ class Use(Later):
         if self.answer is not UNKNOWN:
             return solid(self.answer) if self.symbols else self.answer
         f = self.formula
+        symbols = self.program._before(self) if self.program._running else self.symbols
         try:
             if f.function is None and not f.plus:
-                return self.symbols[0].value
-            return self.calculate([s.value for s in self.symbols])
+                return symbols[0].value
+            return self.calculate([s.value for s in symbols])
         except AsmError as e:
             raise self.placed(e)
 
@@ -1186,7 +1204,7 @@ class Item:
     __slots__ = ("addr", "size", "where")
 
     def __init__(self):
-        self.addr = DEFAULT_ADDRESS
+        self.addr = None  # until it is laid out
         self.size = 0
         self.where = None
 
@@ -1608,6 +1626,7 @@ class Where:
         return f"on line {self.line}" if self.file == other.file else f"at {self.file}:{self.line}"
 
 
+UNITS = {"byte": 1, "word": 2, "dword": 4}
 DIRECTIVES = {}  # a dot word: its method and what reads its arguments
 BLOCKS = {}  # a dot word that goes on to its .end: its method
 
@@ -2379,15 +2398,73 @@ class Segment:
         self.items = []
 
 
+class Room(Item):
+    """What goes after a Fork: nothing, but in Program._foresee()."""
+
+    __slots__ = ()
+
+
+class Fork:
+    """A statement that asked for values that are not known yet, so that
+    others of them put in other items: an .if, a .for, some Python or the use
+    of a function. place is the same for all that run the same lines, asked
+    has each question with its value and answer, and clauses the index in it
+    of the condition of each clause of an .if. A with is around what runs."""
+
+    __slots__ = ("program", "place", "body", "keep", "scope", "asked", "clauses", "items", "start", "outer", "room")
+
+    def __init__(self, program, place, body=(), keep=False):
+        self.program = program
+        self.place = place
+        self.body = body
+        self.keep = keep  # in Program._forks, which one that asks always is
+        self.scope = program._scope
+        self.asked = []
+        self.clauses = []
+
+    def __enter__(self):
+        self.outer = self.program._fork
+        self.program._fork = self
+        self.items = self.program._segment.items
+        self.start = len(self.items)
+        return self
+
+    def __exit__(self, mistake, *_):
+        self.program._fork = self.outer
+        if not mistake and self.keep:
+            self.items = self.items[self.start :]
+            self.room = self.program._add(Room())
+            self.program._forks.append(self)
+
+    def size(self):
+        return sum(i.size for i in self.items)
+
+    def keys(self):
+        """What Program._sizes has its size by: the place, with none of the
+        answers, the first one, the first two and so on."""
+        answers = tuple(repr(answer) for _, _, answer in self.asked[:MAX_ANSWERS])
+        return [(self.place, answers[:n]) for n in range(len(answers) + 1)]
+
+    def turn(self):
+        """The index of the first answer that is another one with the values
+        of the moment, and that answer, or None."""
+        for i, (value, question, answer) in enumerate(self.asked[:MAX_ANSWERS]):
+            new = question(solid(value))
+            if new != answer:
+                return i, new
+
+
 class Range:
     """The @names since the last ordinary label. One that is not found is
     looked for in the Range around it."""
 
-    __slots__ = ("names", "outer")
+    __slots__ = ("names", "outer", "scope", "label")
 
-    def __init__(self, outer=None):
+    def __init__(self, scope, label=None, outer=None):
         self.names = {}
         self.outer = outer
+        self.scope = scope
+        self.label = label
 
     def find(self, name):
         while self:
@@ -2411,8 +2488,8 @@ class Scope(Symbol):
         self.parent = parent
         self.env = {} if env is None else env
         self.names = {} if names is None else names
-        self.range = Range()
-        self.ranges = [self.range]
+        self.range = Range(self)
+        self.ranges = {None: self.range}  # by the label that begins each
         self.anonymous = []
         self.user = user
         self.outside = outside or self  # where a name made with { } goes
@@ -2422,6 +2499,8 @@ class Scope(Symbol):
         self.name = self.public = self.where = None
         program._scopes.append(self)
         program._limit(program._scopes)
+        if parent:
+            program._pair(self, user or parent)
 
     @property
     def value(self):
@@ -2445,9 +2524,8 @@ class Scope(Symbol):
         scope.anonymous = self.anonymous
         return scope
 
-    def end_locals(self):
-        self.range = Range(self.ranges[0].outer)
-        self.ranges.append(self.range)
+    def end_locals(self, label):
+        self.range = self.ranges[label] = Range(self, label, self.ranges[None].outer)
 
     def levels(self):
         """The Scopes to look in, in order. Those around the use of a macro
@@ -2664,8 +2742,9 @@ class Program:
     def __init__(self, *folders, **defines):
         self._folders = folders
         self._defines = defines
+        self._sizes = {}  # that statements had, by Fork.keys()
         self._log = []  # the Statements that Python called, each with the Where of the call
-        self._begin({})
+        self._begin()
 
     def _start(self, calls):
         """Runs Statements from the log."""
@@ -2688,16 +2767,24 @@ class Program:
         if self._running:
             self._start(self._log[-1:])
         else:  # it was laid out in between
-            self._begin(self._answers)
+            self._begin(True)
             self._start(self._log)
 
-    def _begin(self, answers):
-        """Forgets all that was assembled, so that the source can run, with
-        these answers for what it cannot know."""
+    def _begin(self, again=False):
+        """Forgets all that was assembled, so that the source can run. When
+        it runs again, what the last run made has the values that Python gets
+        for those it asks for."""
+        last = self._outermost if again else None
+        self._last_items = [*self._items()] if again else []
+        self._last_made = self._made if again else {}
+        self._made = {}  # by the Scope and the lines that led there, the Scopes and Items made there
+        self._twins = {}  # for each of those, the same one of the last run
+        self._stand = object()  # another one when values change, None while they do
         self._segments = {"CODE": Segment("CODE", DEFAULT_ADDRESS)}
         self._segment = self._segments["CODE"]
         self._scopes = []
         self._scope = self._outermost = Scope(self)
+        self._twins[self._outermost] = last
         self._outermost.env.update(
             asm=self.asm, error=self._complain, warning=self._warn, unsafe=self._unsafe,
             cycles=self.cycles, size=self.size)
@@ -2717,10 +2804,9 @@ class Program:
         self._changes = {}  # by name and Scope, the Python that gives a constant a value
         self._lost = set()  # words on lines with a mistake, which may have made names
         self._first_op = None
-        self._answers = answers
-        self._decisions = {}
-        self._asked_at = collections.Counter()
-        self._answered = collections.Counter(path for path, _ in answers)
+        self._forks = []
+        self._fork = None  # the innermost that runs
+        self._decisions = []  # a value that Python asked for, the question, the answer, and the Where
         self._running = True
         self.pieces = None  # (address, bytes) after build()
         self._clock = None  # what cycles() needs, for the addresses of the moment
@@ -2947,10 +3033,11 @@ class Program:
     def _watch(self, later):
         """Something depends on this value, so a name in it that means
         nothing is a mistake."""
-        if isinstance(later, Use):
+        if isinstance(later, (Use, Result)):
             if later.watched:
                 return
             later.watched = True
+        if isinstance(later, Use):
             self._uses.append(later)
             if any(level is not later.scope for level in later.levels):
                 self._open.append(later)
@@ -2961,22 +3048,73 @@ class Program:
                 self._watch(s)
 
     def _decide(self, later, question, first):
-        """The answer to a question that Python has about a value. first is
-        the guess when there is nothing better."""
-        if not self._running or later.settled:
+        """The answer to a question that Python has about a value. While the
+        source runs it is the one that was right for the last run, or first
+        if that did not have the value."""
+        if not self._running:
             return question(later.value)
+        if len(self._decisions) == MAX_QUESTIONS:
+            # Only this statement ends: the names further down can be what the loop waits for.
+            raise AsmError(f"Python asked for {MAX_QUESTIONS} values here that depend on the program; "
+                           "a loop may have no end")
         self._watch(later)
-        where = self._here()
-        path = tuple((w.file, w.line) for w in where.chain())
-        self._asked_at[path] += 1
-        key = (path, self._asked_at[path])
-        # A loop that asks more often than in the last run goes on as it did.
-        # Twice as often at most: the guess can be why it goes on.
-        times = self._answered[path]
-        last = (path, times) if self._asked_at[path] <= 2 * times else None
-        answer = self._answers.get(key, self._answers.get(last, first))
-        self._decisions[key] = (later, question, answer, where)
+        try:
+            answer = question(later.value)
+        except Exception:
+            answer = first
+        self._decisions.append((later, question, answer, self._here()))
+        if self._fork:
+            self._fork.asked.append((later, question, answer))
+            self._fork.keep = True
         return answer
+
+    def _pair(self, made, scope):
+        """Finds what the last run made where this Scope or Item is made now,
+        in a Scope. A loop that goes on for longer has its last turn."""
+        if made in self._twins:
+            return
+        path = tuple((w.file, w.line) for w in self._here().chain())
+        here = self._made.setdefault((scope, path), [])
+        here.append(made)
+        last = self._last_made.get((self._twins.get(scope), path))
+        self._twins[made] = last and last[min(len(here), len(last)) - 1]
+
+    def _before(self, use):
+        """The symbols of a Use as the last run left them, which has those
+        that are only defined further down too."""
+        symbols = []
+        for ref, s in zip(use.formula.refs, use.symbols):
+            last = None if isinstance(s, Later) or s.settled else self._last(ref, use)
+            symbols.append(s if last is None else last)
+        return symbols
+
+    def _last(self, ref, use):
+        """What a ref stood for at the end of the last run, or None."""
+        kind, name, pos = ref
+        if kind == HERE:
+            item = self._twins.get(use.item)
+            return item and Here(item)
+        if kind == LOCAL:
+            around = use.range
+            while around:
+                scope = self._twins.get(around.scope)
+                last = scope and scope.ranges.get(around.label)
+                if last and "@" + name in last.names:
+                    return last.names["@" + name]
+                around = around.outer
+            return None
+        if kind == ANONYMOUS:
+            scope = self._twins.get(use.scope)
+            return scope and self._nameless(name, use, scope)
+        base, *members = name.split(".")
+        for level in use.scope.levels():
+            scope = self._twins.get(level)
+            if scope and base in scope.names:
+                symbol = scope.names[base]
+                for member in members:
+                    symbol = symbol.member(member) if isinstance(symbol, Scope) else Member(symbol, member, pos)
+                return symbol
+        return None
 
     def _define(self, name, item):
         reserved = cannot_name(name)
@@ -3152,7 +3290,8 @@ class Program:
         if "__builtins__" not in env:
             env["__builtins__"] = Outside(self._scope)
         try:
-            exec(code, env)
+            with Fork(self, (self._where.file, self._where.line)):
+                exec(code, env)
         except Exception as e:
             self._lost.update(code.co_names)
             raise self._python_error(e) from None
@@ -3235,11 +3374,18 @@ class Program:
 
     @block(".if")
     def _if_block(self, clauses):
-        for clause, body in clauses:
-            self._where = Where(clause, self._where.up)
-            if clause.method == "else" or self._evaluate(read_condition(self._fill(clause.text)[0])):
-                self._run(body, self._where.up)
-                break
+        first = clauses[0][0]
+        with Fork(self, (first.file, first.line), clauses) as fork:
+            for clause, body in clauses:
+                self._where = Where(clause, self._where.up)
+                condition = clause.method == "else" or self._evaluate(read_condition(self._fill(clause.text)[0]))
+                chosen = bool(condition)
+                if not isinstance(condition, Later):
+                    fork.asked.append((condition, bool, chosen))
+                fork.clauses.append(len(fork.asked) - 1)
+                if chosen:
+                    self._run(body, self._where.up)
+                    break
 
     @block(".for")
     def _for_block(self, text, body):
@@ -3247,16 +3393,17 @@ class Program:
         target, formula = read_for(self._fill(text)[0])
         outer = self._scope
         turns = stored(target), formula
-        values = self._evaluate(formula)
-        try:
-            values = listed(iter(values))  # the body can change the list
-        except TypeError:
-            raise AsmError(f"a .for needs a list or a range, not {type(values).__name__}", 0) from None
-        for value in values:
-            scope = outer.inner()
-            scope.turns = turns
-            assign(target, value, scope.env)
-            self._inside(scope, body, self._where.up)
+        with Fork(self, (self._where.file, self._where.line), body):
+            values = self._evaluate(formula)
+            try:
+                values = listed(iter(values))  # the body can change the list
+            except TypeError:
+                raise AsmError(f"a .for needs a list or a range, not {type(values).__name__}", 0) from None
+            for value in values:
+                scope = outer.inner()
+                scope.turns = turns
+                assign(target, value, scope.env)
+                self._inside(scope, body, self._where.up)
 
     @block(".macro")
     def _macro_block(self, text, body):
@@ -3370,7 +3517,9 @@ class Program:
             {**{a.name: a for a in args}, **dict(zip(params, (a for a, _ in pairs if not a.name)))},
             {**named, **dict(zip(params, values))}, self._where, self._scope)))
         try:
-            with self._deeper(function.__name__):
+            # The same function in each run, and for all its uses.
+            place = (code.co_filename, code.co_firstlineno) if code else (self._where.file, self._where.line)
+            with self._deeper(function.__name__), Fork(self, place, keep=True):
                 function(*values, **named)
         except TypeError as e:
             if e.__traceback__.tb_next:  # it comes from inside the function
@@ -3414,7 +3563,7 @@ class Program:
             return
         self._define(name, item)
         if name[0] != "@":
-            self._scope.end_locals()
+            self._scope.end_locals(name)
 
     def _no_assign(self, name, sign):
         """name += value and the like."""
@@ -3562,10 +3711,16 @@ class Program:
         sbc takes one more."""
         if self._running:
             return Cycles(Duration(self, (start, end), 0), Duration(self, (start, end), 1))
+        return self._time(start, end)
+
+    def _time(self, start, end):
+        """The Cycles between two addresses, while the source runs those of
+        the last run."""
         start, end = self._stretch("cycles", start, end)
         if self._clock is None:
+            items = self._last_items if self._running else self._items()
             found = sorted(
-                ((i.addr, i.cycles) for i in self._items() if isinstance(i, Instruction)), key=operator.itemgetter(0))
+                ((i.addr, i.cycles) for i in items if isinstance(i, Instruction)), key=operator.itemgetter(0))
             self._clock = [addr for addr, _ in found], [
                 [0, *itertools.accumulate(cycles[i] for _, cycles in found)] for i in (0, 1)]
         addrs, totals = self._clock
@@ -3620,11 +3775,19 @@ class Program:
             return use.range.find(name), name in use.range.names and scope
         if kind == HERE:
             use.item = use.item or self._add(Label(None))
+            if self._running:
+                self._pair(use.item, scope)
             return Here(use.item), scope
+        symbol = self._nameless(name, use, scope)
+        return symbol, symbol and scope
+
+    @staticmethod
+    def _nameless(name, use, scope):
+        """The anonymous label of a Scope that a :+ or :- in a Use means, or
+        None."""
         count = int(name[1:])
         index = use.anonymous + (count - 1 if name[0] == "p" else -count)
-        labels = scope.anonymous
-        return (labels[index], scope) if 0 <= index < len(labels) else (None, None)
+        return scope.anonymous[index] if 0 <= index < len(scope.anonymous) else None
 
     def _member(self, symbol, base, members, ref, scope):
         """What symbol.member stands for, or None."""
@@ -3687,37 +3850,41 @@ class Program:
 
     def _settle(self):
         """Lays the program out. If that shows that Python got a wrong
-        answer about a value, the source runs again with the right one.
-        Returns whether the layout has an end."""
-        tried = []
-        changes = collections.Counter()  # by line, the wrong guesses in all the runs
+        answer about a value, the source runs again, and gets its answers
+        from the values that are known now. Returns whether the layout has
+        an end."""
+        tried = []  # the answers in each run, which are all that can make it another program
+        foreseen = True
+        changes = collections.Counter()  # by line, the wrong ones in all the runs
         while True:
             self._running = False
+            self._stand = None
             self._bind()
             laid_out = self._layout()
-            answers, wrong = {}, []
-            for key, (later, question, answer, where) in self._decisions.items():
-                answers[key] = answer
+            self._stand = object()
+            wrong = []
+            for later, question, answer, where in self._decisions:
                 try:
-                    answers[key] = question(later.value)
+                    if question(later.value) != answer:
+                        wrong.append((where, answer))
+                        changes[where.file, where.line] += 1
                 except Broken:
                     pass
                 except AsmError as e:
                     self._error(e.text, later if e.pos is None else e.pos, e.where or where)
                 except Exception as e:
                     self._error(trouble(e), later, where)
-                if answers[key] != answer:
-                    wrong.append((where, answer))
-                    changes[where.file, where.line] += 1
             if not wrong:
                 return laid_out
-            if answers in tried or len(tried) + 1 == MAX_RUNS:
+            answers = [answer for _, _, answer, _ in self._decisions]
+            again = answers in tried
+            if again and not foreseen or len(tried) + 1 == MAX_RUNS:
                 where, answer = wrong[0]
                 self.errors = []
                 text = "this value never settles: what the source makes of it changes it"
                 if isinstance(answer, bool):
                     text = "this condition contradicts itself: taken as true it comes out false, and as false true"
-                if answers not in tried:
+                if not again:
                     where, answer = max(wrong, key=lambda w: changes[w[0].file, w[0].line])
                     what = "condition" if isinstance(answer, bool) else "value"
                     line = strip_comment(self._line(where)).strip()
@@ -3726,8 +3893,96 @@ class Program:
                 self._error(text, None, where)
                 return False
             tried.append(answers)
-            self._begin(answers)
+            # What _foresee() expects can be wrong each time. Without it the
+            # same answers twice show that the source has no end.
+            foreseen = not again
+            if foreseen:
+                self._foresee()
+            self._begin(True)
             self._start(self._log)
+
+    def _foresee(self):
+        """Moves everything to about where it will be when each Fork goes the
+        way that it should. It is only for the guesses of the next run.
+        Without it an .if that depends on the size of another waits a run
+        for it, and a chain of them as many runs."""
+        now = {}
+        for fork in self._forks:
+            size = fork.size()
+            for key in fork.keys():
+                self._sizes[key] = size if now.setdefault(key, size) == size else None  # it varies
+        loose = [i for i in self._items() if i.loose]
+        constants = [i for i in self._items() if isinstance(i, Constant) and not i.settled]
+        for _ in range(50 if self._forks else 0):
+            for fork in self._forks:
+                with contextlib.suppress(Exception):
+                    fork.room.size = 0
+                    turn = fork.turn()
+                    if turn:
+                        fork.room.size = self._size_after(fork, *turn) - fork.size()
+            self._stand = object()
+            moved, _ = self._place()
+            for constant in constants:
+                constant.work_out()
+            self._stand = object()
+            if not self._measure(loose, False) and not moved:
+                break
+
+    def _size_after(self, fork, i, answer):
+        """About the bytes of a Fork whose answer i is this one: as many as
+        when that was last so, or else what its statements look like."""
+        place, answers = fork.keys()[i]
+        size = self._sizes.get((place, (*answers, repr(answer))))
+        if size is not None:
+            return size
+        here = (fork.items or [fork.room])[0].addr
+        if i in fork.clauses:
+            way = fork.clauses.index(i) + (not answer)
+            return self._expected(fork.body[way][1], fork.scope, here) if way < len(fork.body) else 0
+        if fork.body:  # of a .for, which asks for its list or for the number in a range()
+            before, turns = (a if isinstance(a, int) else len(a) for a in (fork.asked[i][2], answer))
+            return fork.size() * turns // before if before else turns * self._expected(fork.body, fork.scope, here)
+        return fork.size()
+
+    def _expected(self, statements, scope, here, depth=0):
+        """About the bytes of Statements that did not run, at an address."""
+        start = here
+        for s in statements if depth < 9 else ():
+            with contextlib.suppress(Exception):
+                if s.method == "op":
+                    op, form = s.args[0], s.args[1].form if len(s.args) > 1 else ""
+                    here += 1 if form in ("", "a") else 2 if op in JUMPS or OPCODES[op][form][1] is None else 3
+                elif s.method in UNITS:
+                    data = Data(UNITS[s.method])
+                    here += sum(data.count(v.value if isinstance(v, Known) else 0) for v in s.args)
+                elif s.method == "res":
+                    here += self._worth(s.args[0], scope, here)
+                elif s.method == "_if_block":
+                    for clause, body in s.args[0]:
+                        chosen = True
+                        with contextlib.suppress(Exception):
+                            chosen = clause.method == "else" or self._worth(read_condition(clause.text), scope, here)
+                        if chosen:
+                            here += self._expected(body, scope, here, depth + 1)
+                            break
+                elif s.method == "_for_block":
+                    turns = len(self._worth(read_for(s.args[0])[1], scope, here))
+                    here += turns * self._expected(s.args[1], scope, here, depth + 1)
+                elif s.method == "_call":
+                    macro = self._macro_for(s.args[0], scope)
+                    if isinstance(macro, Macro):
+                        here += self._expected(macro.body, macro.scope, here, depth + 1)
+                    else:
+                        place = macro.__code__.co_filename, macro.__code__.co_firstlineno
+                        here += self._sizes.get((place, ())) or 0
+        return here - start
+
+    def _worth(self, formula, scope, here):
+        """The value of an expression in a line that did not run."""
+        if isinstance(formula, Known):
+            return formula.value
+        values = [here if ref[0] == HERE else solid(self._find(ref, scope)[0].value) for ref in formula.refs]
+        return formula.function(*values) if formula.function else values[0] + formula.plus
 
     def _bind(self):
         """Finds what each name in an expression means now that the program
@@ -3877,11 +4132,11 @@ class Program:
             return f":{sign * count} finds nothing: there {many} {way} this line"
         if kind == LOCAL:
             name = "@" + name
-            for r in use.scope.ranges:
+            for r in use.scope.ranges.values():
                 if name in r.names:
                     line = r.names[name].where.line
                     return f"{name} on line {line} cannot be seen from here; an @name lasts until the next ordinary label"
-            return f"{name} is not defined" + self._near(kind, name, [n for r in use.scope.ranges for n in r.names])
+            return f"{name} is not defined" + self._near(kind, name, [n for r in use.scope.ranges.values() for n in r.names])
         if kind == CALLED:
             prefix = PREFIX_FOR.get(name.lower())
             functions = [n for s in use.scope.levels() for n in s.env if callable(s.env[n])]
@@ -4126,7 +4381,7 @@ class Program:
                 continue
             if path[i].statement.method == "include":
                 included[path[i].line].append((item, path[i + 1 :]))
-            elif not isinstance(item, (Constant, Origin, Check)):
+            elif not isinstance(item, (Constant, Origin, Check, Room)):
                 lines[path[i].line].append(item)
         out = []
         text = self._sources.get(file) or "".join(linecache.getlines(file))

@@ -80,6 +80,13 @@ def code(text, **defines):
     return data
 
 
+def runs(text):
+    """How often a source has to run, and the bytes of its one piece."""
+    with unittest.mock.patch.object(rp6asm.Program, "_begin", autospec=True, side_effect=rp6asm.Program._begin) as begin:
+        data = code(text)
+    return begin.call_count, data
+
+
 def errors(text):
     """The mistakes in a text, each as "line:column: message"."""
     try:
@@ -704,16 +711,102 @@ dest = $30
 
     def test_a_loop_that_waits_for_a_later_value(self):
         text = "if 1:\n    i = 0\n    while i < n: i += 1\n .word i\nn = "
-        self.assertEqual([code(text + n) for n in ("0", "1", "14")], [b"\0\0", b"\1\0", b"\x0E\0"])
-        self.assertEqual(errors(text + "700"), [
-            "3:5: this condition still changes after the source ran 5 times; define what it depends on further up: while i < n: i += 1"])
+        self.assertEqual([runs(text + n) for n in ("0", "1", "700")], [(1, b"\0\0"), (2, b"\1\0"), (2, b"\xBC\2")])
+
+    def test_most_sources_run_twice(self):
+        half = "def bits(v):\n    n = 0\n    while v > 0:\n        v //= 2\n        n += 1\n    return n\n"
+        self.assertEqual(runs(half + " lda #bits(e - s)\ns: .res 40000\ne:"), (2, b"\xA9\x10" + bytes(40000)))
+        down = "def f(v):\n    n = 0\n    while not v <= 0:\n        v -= 1\n        n += 1\n    return n\n"
+        self.assertEqual(runs(down + " .word f(e - s)\ns: .res 5000\ne:")[1][:2], b"\x88\x13")
+        # A name that is private to each turn or use, @names, :, * and cycles().
+        self.assertEqual(runs(".for i in range(3)\nt:\n.if u - t > 4\n nop\n.end\n .res i + 3\nu:\n.end")[0], 2)
+        self.assertEqual(runs(".macro m n\n.if @u - * > n\n nop\n.end\n .res 4\n@u:\n.end\n m 3\n m 9"), (2, b"\xEA" + bytes(8)))
+        self.assertEqual(runs("l:\n.if :+ - @u > 1\n nop\n.end\n@u: .word 0\n:"), (2, b"\xEA\0\0"))
+        self.assertEqual(runs(".if cycles(s, e).max > 3\n nop\n.end\ns: inc $12\ne:"), (2, b"\xEA\xE6\x12"))
+        self.assertEqual(runs(".if s.e - s.b > 1\n nop\n.end\n.scope s\nb: .word k\ne:\nk = 1\n.end"), (2, b"\xEA\1\0"))
+        # Turns that the first run did not have are taken to be like the last one.
+        self.assertEqual(runs(".for i in range(e - s)\nt: .byte i\n.if u - t > 1\n nop\n.end\nu:\n.end\ns: .res 3\ne:"),
+                         (2, bytes([0, 1, 2, 0, 0, 0])))
+
+    def test_conditions_that_wait_for_each_other(self):
+        def chain(n, last):
+            return "".join(f"a{i}:\n.if size(a{i + 1}, b{i + 1}) > 1\n jsr a{i + 1}\n.end\n rts\nb{i}:\n" for i in range(n)) + (
+                f"a{n}:{last}\nb{n}:")
+        self.assertEqual(runs(chain(30, " rts"))[0], 1)
+        times, data = runs(chain(30, " .word 0"))
+        self.assertEqual((times, len(data)), (2, 30 * 4 + 2))
+        near = ".macro jz t\n.if t < * + 130\n beq t\n.else\n bne n\n jmp t\nn:\n.end\n.end\n"
+        times, data = runs(near + "".join(f" jz l{i + 8}\n .res 11\nl{i}: nop\n" for i in range(38)) + "".join(
+            f"l{i}: nop\n" for i in range(38, 46)))
+        self.assertEqual((times, len(data)), (2, 38 * 14 + 8))
+
+    def test_clauses_that_did_not_run_yet(self):
+        # What a clause will put in is told from its lines.
+        before = ".macro three\n .res N\n.end\nN = 3\n"
+        for body in (" .res 3", " .byte 1, 2, 3", " .byte 1\n .word 2", " three", ".if N > 2\n .res N\n.else\n nop\n.end",
+                     ".for i in range(3)\n nop\n.end", " jeq a0\n nop"):
+            text = before + "".join(f"a{i}:\n.if size(a{i + 1}, b{i + 1}) > 2\n{body}\n.end\nb{i}:\n" for i in range(12))
+            times, data = runs(text + "a12: .res 3\nb12:")
+            self.assertEqual((times, len(data)), (2, 13 * 3), body)
+        turns = "".join(f"a{i}:\n.for i in range(size(a{i + 1}, b{i + 1}))\n nop\n.end\nb{i}:\n" for i in range(12))
+        self.assertEqual(runs(turns + "a12: .res 3\nb12:"), (2, b"\xEA" * 36 + bytes(3)))
+
+    def test_alignment_with_conditions(self):
+        rest = "".join(f" .res {i % 7 + 1}\n align *, 4\n .word e\n" for i in range(20)) + "e: rts"
+        best = runs(".macro align at, n\n .res -* % n, $EA\n.end\n" + rest)
+        self.assertEqual(best[0], 1)
+        for body in (".if * % n\n .res n - * % n, $EA\n.end", ".for i in range(-* % n)\n nop\n.end"):
+            self.assertEqual(runs(f".macro align at, n\n{body}\n.end\n" + rest), (2, best[1]))
+        # From Python it takes some runs to see what each answer puts in.
+        times, data = runs("def align(v, n):\n    for i in range(-v % n): asm(' nop')\n" + rest)
+        self.assertEqual(data, best[1])
+        self.assertLessEqual(times, 4)
+
+    def test_a_branch_from_python(self):
+        text = ("def jz(t, p):\n    if -126 <= t - p <= 129: asm(' beq t')\n"
+                "    else: asm('''\n bne n\n jmp t\nn:\n    ''')\n")
+        for count in (8, 40):
+            uses = "".join(f"l{i}:\n jz l{min(count, i + 5)}, *\n .res 23\n" for i in range(count))
+            self.assertLessEqual(runs(text + uses + f"l{count}: rts")[0], 3)
+
+    def test_a_wrong_guess_twice_is_no_contradiction(self):
+        self.assertEqual(code(".if e & 1\n .res 3, $EA\n.else\n nop\n nop\n nop\n.end\n.if * & 1\n nop\n.end\ne: rts"),
+                         b"\xEA" * 4 + b"\x60")
+        self.assertIn("contradicts itself", errors("s:\n.if e - s < 3\n .res 5\n.end\ne:")[0])
+
+    def test_guesses_leave_no_trace_in_the_listing(self):
+        listing = build(".if e - s > 0\n nop\n.end\ns: nop\ne:").listing("t.asm").splitlines()
+        self.assertEqual([listing[0].strip(), listing[2].strip()], [".if e - s > 0", ".end"])
 
     def test_the_source_runs_five_times_at_most(self):
-        def chain(n):  # each .if has to wait for the next one
-            return "".join(f"a{i}:\n.if b{i + 1} - a{i + 1} > 0 ; more\n nop\n.end\nb{i}:\n" for i in range(n)) + f"a{n}: nop\nb{n}:"
-        self.assertEqual(code(chain(4)), b"\xEA" * 5)
-        self.assertEqual(errors(chain(5)), [
-            "2:1: this condition still changes after the source ran 5 times; define what it depends on further up: .if b1 - a1 > 0"])
+        def chain(n):  # nobody can tell what a Python if would have put in
+            return "".join(f"a{i}:\nif b{i + 1} - a{i + 1} > 0: asm(' nop') ; more\nb{i}:\n" for i in range(n)) + f"a{n}: nop\nb{n}:"
+        self.assertEqual(runs(chain(4)), (5, b"\xEA" * 5))
+        self.assertIn("this condition still changes after the source ran 5 times; define what it depends on further up: if b1 - a1 > 0",
+                      errors(chain(5))[0])
+
+    def test_loops_without_end(self):
+        with unittest.mock.patch.object(rp6asm, "MAX_QUESTIONS", 500):
+            self.assertIn("Python asked for 500 values here", errors("if 1:\n    while e > s: pass\ns: nop\ne:")[0])
+            self.assertIn("contradicts itself", errors("s:\nif 1:\n    while e - s < 10: asm(' nop')\ne:")[0])
+
+    def test_no_guess_is_left_in_the_rom(self):
+        # With few runs or many, each .if agrees with the addresses in the end.
+        r = random.Random(1)
+        built = 0
+        for _ in range(60):
+            n = r.randint(3, 8)
+            text = conditions = ""
+            for i in range(n):
+                a, b = r.randrange(n), r.randrange(n)
+                op, k = r.choice("<>"), r.randint(1, 9)
+                question = r.choice([f"size(b{a}, e{a}) {op} {k}", f"b{a} - * {op} {k}", f"cycles(b{a}, e{a}).max {op} {k}"])
+                text += f"b{i}:\nq{i}:\n.if {question}\n .res {r.randint(1, 9)}\nt{i} = 1\n.else\n lda b{b}\nt{i} = 0\n.end\ne{i}:\n"
+                conditions += f".assert ({question.replace('*', f'q{i}')}) == (t{i} == 1)\n"
+            found = errors(text + conditions)
+            built += not found
+            self.assertFalse([e for e in found if "this is not true" in e], text)
+        self.assertGreater(built, 20)
 
     def test_numbers_that_are_not_known_yet(self):
         text = "def f(v): return int(v / 2), round(v / 2), divmod(v, 2), divmod(7, v)\n .byte f(e - s)\ns: .res 3\ne:"
