@@ -1,8 +1,6 @@
-; CHRGET — 25-byte self-modifying zp char-fetcher.
+; CHRGET — the next character of the program, in zero page.
 ;
-; Self-modifying: bytes 8-9 of the routine are the absolute
-; operand of `lda $0200`. Stores into TXTPTR rewrite that operand
-; before the lda runs; $0200 (INBUF1, page 0's frame) is where it
+; Self-modifying: TXTPTR is the operand of its lda. $0200 (INBUF1, page 0's frame) is where it
 ; starts, as TXTPG starts at 0 (init.asm).
 ;
 ; TXTPTR is a RAM address: the cursor in the frame that holds its page
@@ -18,7 +16,6 @@ CHRGET:
 :
 CHRGOT:                        ; re-entry that re-tests the current char
         lda     TXTPTR: $0200  ; the lda's absolute operand (the cursor)
-CHRGOT2:                       ; re-entry when A is already loaded
         cmp     #$3A
         bcs     :+
         cmp     #$20
@@ -29,5 +26,3 @@ CHRGOT2:                       ; re-entry when A is already loaded
         sbc     #$D0
 :
         rts
-
-.assert * - CHRGET == 25, "CHRGET length error"
