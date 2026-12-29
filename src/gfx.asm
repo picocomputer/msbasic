@@ -33,7 +33,7 @@ vp_num: jsr     GETBYT
         inc     vp_ix
         rts
 
-; vp_chk — C=1 when vp_l to vp_b is not a window: an edge 0, one line or
+; vp_chk — C=0 when vp_l to vp_b is not a window: an edge 0, one line or
 ; column or fewer, or past the text area. vp_ix bit 7: the second form,
 ; and a pair the other way round is turned round; else the first form,
 ; and the window is the full width.
@@ -59,9 +59,8 @@ vp_chk: bit     vp_ix           ; the first form: the full width of
         bcc     @bad
         dex
         bpl     @v
-        clc
-        rts
-@bad:   sec
+        rts                     ; (C=1 from the cmp)
+@bad:   clc
         rts
 
 ; vp_pair — ESC [, X, ";", Y, then A.
@@ -138,7 +137,7 @@ g_cont: lda     g_hide
         beq     gp_rts
         stz     vp_sus
         jsr     vp_chk
-        bcc     vp_set
+        bcs     vp_set
 gp_rts: rts
 
 g_prompt:
@@ -235,12 +234,11 @@ vp_sz:  ldy     #1              ; the line editor's width and height
         sta     scr_w,y
         dey
         bpl     :-
-        lda     tty_height
-        cmp     tty_row
-        beq     :+
+        ldx     tty_height
+        dex
+        cpx     tty_row
         bcs     g_rts
-:       dec     a
-        sta     tty_row
+        stx     tty_row
 g_rts:  rts
 
 ; ----------------------------------------------------------------------------
@@ -353,7 +351,7 @@ vp_stmt:
         clc                     ; (t and b in this order)
 @chk:   ror     vp_ix
         jsr     vp_chk
-        bcs     vp_fc
+        bcc     vp_fc
         jmp     vp_set
 
 ; ----------------------------------------------------------------------------
@@ -454,11 +452,10 @@ sc_fill:
         plp
         bcc     @show
         lda     g_mtab-1,x      ; its frames
+        and     #$38
         lsr     a
         lsr     a
-        lsr     a
-        and     #7
-        clc
+        lsr     a               ; (C=0)
         adc     #FR_FIRST + GS_FR0  ; (the first frame left to the cache)
         ldx     #FR_FIRST
         jsr     fr_empty
