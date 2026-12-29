@@ -67,8 +67,7 @@ linget_con:
 linget_digits:
         stz     LINNUM
         stz     LINNUM+1
-@digit:
-        bcs     on_rts           ; C from CHRGET, then NUMGET: no digit
+@digit: bcs     on_rts          ; C from CHRGET, then NUMGET: no digit
         sbc     #$2F            ; C=0 here: A - "0"
         ldx     #LINNUM         ; line numbers are 0 to 65534: past
         jsr     o4_xln          ; it, no more digits
@@ -158,23 +157,22 @@ LET_EQ:                         ; FOR: the variable found already
         rol     a
         jsr     CHKVAL
         bne     LETSTRING
-        pla
-; LET2 — FAC to the variable at FORPNT, of type A (VALTYP+1): an
+        ply
+; LET2 — FAC to the variable at FORPNT, of type Y (VALTYP+1): an
 ; integer by FRCINT (an integer, VT_INT, as it is), a single the nearest
 ; (sng_fit: a whole number it can't hold exactly, Overflow), a double made
 ; one. FORPNT is a 64 KB address (PTRGET's): looked up first, as fp_map
 ; does, inline, into INDEX (X changed); the conversions make no lookup, and
 ; keep INDEX.
 LET2:
-        tay                     ; the type (FP_MAPW keeps Y)
         lda     FORPNT+1
-        FP_MAPW
+        FP_MAPW                 ; (Y kept)
         sta     INDEX+1
         lda     FORPNT
         sta     INDEX
-        tya
-        bpl     L2923
         ldx     VALTYP
+        tya
+        bpl     LETREAL
         cpx     #VT_INT
         beq     LETINT
         jsr     FRCINT          ; out of range: Overflow
@@ -191,14 +189,18 @@ LETINT:
 ; ----------------------------------------------------------------------------
 ; REAL VARIABLE = EXPRESSION
 ; ----------------------------------------------------------------------------
-L2923:
+LETREAL:
+        cpx     #VT_INT
+        bne     :+
         pha
         jsr     FRCFLT          ; an integer: a single first
         pla
-        cmp     #VN_DBL
+:       cmp     #VN_DBL
         beq     @dbl
+        bit     VALTYP          ; (a single is one already)
+        bvc     :+
         jsr     sng_fit
-        jmp     o1_sto          ; (float.asm)
+:       jmp     o1_sto          ; (float.asm)
 @dbl:   jsr     CDBLF
         ldy     #BYTES_DBL-1    ; (float.asm dstore, at INDEX)
         jmp     o1_pack
@@ -230,7 +232,7 @@ ps_copy:
         jsr     o3_strcpy               ; string.asm: STRINI, then MOVINS
         lda     #FAC
         ldy     #$00
-        bra     L2963
+        bra     ps_dsc
 LETSTRING:
         pla
 
@@ -251,7 +253,7 @@ PUTSTR:
         ldy     FAC_LAST
         jsr     dsc_get                 ; (string.asm) A: the length, Y,X:
         cmp     #0                      ; the text
-        beq     L2946                   ; empty
+        beq     @desc                   ; empty
         pha
         cpx     TXTEND
         tya
@@ -266,10 +268,9 @@ PUTSTR:
         bne     ps_copy
         jsr     sp_unlock               ; the newest temporary: taken over
 @share: pla
-L2946:
-        lda     FAC_LAST-1
+@desc:  lda     FAC_LAST-1
         ldy     FAC_LAST
-L2963:
+ps_dsc:
         sta     DSCPTR
         sty     DSCPTR+1
         jsr     FRETMS

@@ -297,7 +297,7 @@ L2B34:
         ; as the variable takes it (var_fin, float.asm, which keeps A and
         ; the flags for FIN).
         jsr     var_fin
-        lda     VALTYP+1
+        ldy     VALTYP+1
         jsr     LET2
 
 ; ----------------------------------------------------------------------------

@@ -886,7 +886,7 @@ in_assign:
         jsr     var_fin                 ; (3d2 is 300);
                                         ; FLAG: A and C as CHRGET left them
         jsr     txt_s2
-        lda     VALTYP+1
+        ldy     VALTYP+1
         jmp     LET2
 @str:   jsr     inbuf_str               ; the item, a string in INBUF
         jmp     PUTSTR
