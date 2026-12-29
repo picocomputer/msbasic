@@ -317,7 +317,7 @@ DATA:
         .byte   $2C
 REM:
         ldx     #0
-        jsr     dn_txt          ; (DATAN's, with X set)
+dn_go:  jsr     dn_txt          ; (DATAN's, with X set)
         jmp     scn_go          ; TXTPTR at its end (text.asm)
 
 ; ----------------------------------------------------------------------------

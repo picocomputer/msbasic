@@ -140,6 +140,7 @@ SC_GD           = 79            ; DRAW's mc_ptr, mc_len, dflg, dmr
 SC_GPS          = 80            ; PAINT's psol, ptlen, pbord, pbg
 SC_GPQ          = 81            ; its queue, and sneed0, sneed
 SC_GGP          = 82            ; GET's and PUT's, the graphics form
+SC_CHN          = 83            ; CHAIN's chn_f
 SC_IDS          = 96            ; (room for more)
 .macro scr_row first, count
         .assert (first) >= scr_run and (first) + ((count) & $7F) <= scr_end and ((count) & $7F) > 0, "scr_: a row outside the scratch run"

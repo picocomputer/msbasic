@@ -1853,7 +1853,7 @@ FA_DIR          = $10                   ; fattrib: Directory
 fs_pat          = f_pos                 ; the pattern (fs_copy): f_pos is
                                         ; idle in FILES and KILL, and
                                         ; pu_number leaves it alone
-; fs_desc to fs_nm, and fs_star, fs_starn and fs_ch, are the directory
+; fs_desc to fs_nm are the directory
 ; statements' and OPEN's own, in INBUF (in_u, ram.asm).
 
 ; fs_eval — a string expression at TXTPTR: its descriptor in fs_desc,

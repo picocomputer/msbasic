@@ -27,7 +27,7 @@ QT_OK:
 QT_BREAK:
     .byte   words("Break"), 0
 
-; RENUM's "Undefined line n in m" (typed.asm's ren_undef)
+; RENUM's "Undefined line n in m" (typed.asm)
 ren_msg:
     .byte   words("Undefined line "), 0
 

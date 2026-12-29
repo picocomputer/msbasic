@@ -681,6 +681,24 @@ rnd_cnt         = st_u+1        ; GET, PUT: rec_offset's bits; a device's
                                 ; bytes moved so far
 f_rnd           = st_u+2        ; the file of FIELD, GET or PUT
 
+; FILES and KILL (file.asm, fsdir.inc): neither is GET or PUT, and S
+; survives the spec's expression. (pu_number, which FILES calls, does not
+; use pu_plus.) FILES's match of a name has its three in ARG, with no
+; float and no expression while it runs.
+fs_nlen         = rnd_rec       ; the entry's name length
+fs_attr         = rnd_rec+1     ; the entry's attributes
+fs_found        = rnd_rec+2     ; not 0: an entry matched
+fs_spec         = rnd_rec+3     ; bit 7: there is a spec
+fs_star         = ARG           ; past the pattern's last "*"; 0: none
+fs_starn        = ARG+1         ; the name's place where it starts
+fs_ch           = ARG+2         ; the name's character
+
+; CHAIN (chain.asm), from its start till it reads the file, across its
+; expressions, match_word (rnd_rec+2) and ary_pack's 12 bytes (below).
+chn_f           = rnd_rec+3     ; as lsav_chain (not 0; bit 7: CHAIN
+                                ; MERGE); bit 6: ALL; bit 5: the scan's
+                                ; second pass
+
 ; ERASE (var.asm) and CHAIN's COMMON: the arrays laid out again (region.asm
 ; ary_pack), 12 bytes in a row over f_pos, fs_num and the start of
 ; rnd_rec. From ERASE's pk_drop, or CHAIN's pk_mode, to ary_pack's end
@@ -1000,24 +1018,14 @@ for_val         = ren_end+1         ; the start value, BYTES_FP
 fs_desc         = for_val+BYTES_FP  ; a name's string descriptor, 2
 fs_len          = fs_desc+2         ; a name: its length
 fs_len2         = fs_len+1          ; NAME's new name's length
-fs_nlen         = fs_len2+1         ; the entry's name length
-fs_attr         = fs_nlen+1         ; the entry's attributes
-fs_found        = fs_attr+1         ; not 0: an entry matched
-fs_spec         = fs_found+1        ; bit 7: there is a spec
-fs_tmp          = fs_spec+1         ; 2
+fs_tmp          = fs_len2+1         ; 2
 fs_olen         = fs_tmp+2          ; the current directory's length
 fs_ylen         = fs_olen+1         ; the named drive's folder's
 fs_w            = fs_ylen+1
 fs_ok           = fs_w+1
 fs_nm           = fs_ok+1          ; a name's most characters
-fs_star         = fs_nm+1           ; fs_match's
-fs_starn        = fs_star+1
-fs_ch           = fs_starn+1
 ; CHAIN (chain.asm), until it starts reading the file.
-chn_mode        = fs_ch+1           ; 1 CHAIN, $81 CHAIN MERGE
-chn_all         = chn_mode+1        ; bit 7: ALL
-chn_ph          = chn_all+1         ; bit 7: the scan's second pass
-chn_dl          = chn_ph+1          ; DELETE's text place (TXTPTR, TXTPG);
+chn_dl          = fs_nm+1           ; DELETE's text place (TXTPTR, TXTPG);
                                     ; page 0: no DELETE
 chn_ae          = chn_dl+2          ; an array's end, 2 (64 KB)
 chn_t           = chn_ae+2

@@ -76,8 +76,8 @@ ov_chain:
         bne     :+
         ldx     #$81
         jsr     CHRGET
-:       stx     chn_mode
-        stz     chn_all
+        scr_hold SC_CHN, chn_f, 1
+:       stx     chn_f
         stz     chn_dl+1        ; no DELETE
         jsr     fs_eval         ; the file, open, lsav_fd: OVB's
         lda     #O_RDONLY       ; lsav_ropen and lsav_fopen (loadsave.asm),
@@ -95,34 +95,28 @@ ov_chain:
         sta     chn_line
         lda     LINNUM+1
         sta     chn_line+1
-        jsr     CHRGOT
+@more:  jsr     CHRGOT
         beq     @parsed
 @opt:   jsr     CHKCOM
         cmp     #TOKEN_DELETE
         beq     @del
+        bbs6    chn_f,@syn      ; after ALL, only DELETE
         ldx     #mw_all-mw_words ; ALL (file.asm), a word, not a keyword
         jsr     match_word
         bcs     @syn
-        dec     chn_all
-        jsr     CHRGOT
-        beq     @parsed
-        jsr     CHKCOM
-        cmp     #TOKEN_DELETE
-        beq     @del
+        smb6    chn_f
+        bra     @more
 @syn:   jmp     SYNERR
 @del:   lda     TXTPTR          ; DELETE's place, to read its range
         sta     chn_dl          ; again before the lines go (a text
         lda     TXTPG           ; page is never 0: INBUF's)
         sta     chn_dl+1
-        jsr     CHRGET
-        jsr     dl_range        ; typed.asm: checked now
+        jsr     dl_next         ; typed.asm: checked now
 @parsed:
         ; Everything that can fail comes first: the COMMON statements
         ; read, each kept variable made and its program-text strings
         ; copied (chn_one).
-        stz     chn_ph
-        bit     chn_all
-        bpl     @scan
+        bbr6    chn_f,@scan
         jsr     ent_first       ; ALL: every variable (region.asm)
 @all:   bcs     @kept
         jsr     chn_liftsv
@@ -131,7 +125,7 @@ ov_chain:
 @scan:  jsr     chn_scan
         ; Nothing fails from here on: the COMMON variables marked, the
         ; rest dropped.
-        dec     chn_ph
+        smb5    chn_f
         jsr     chn_scan
         jsr     chn_drop        ; the strings of the rest die (gc.asm)
         jsr     var_pack        ; region.asm
@@ -145,7 +139,7 @@ ov_chain:
                                 ; descriptors moved)
 @kept:  jsr     sp_merge        ; (gc.asm; the COMMON marks are off)
         ldx     #$FF            ; DEF FN text from chn_low on goes: with
-        lda     chn_mode        ; MERGE, the first place changed (DELETE
+        lda     chn_f           ; MERGE, the first place changed (DELETE
         sta     lsav_chain      ; here, a line entered: program.asm), else
         bmi     :+              ; all of it. (lsav_chain: CLEARC keeps
         ldx     #25             ; the variables and files)
@@ -160,8 +154,7 @@ ov_chain:
         beq     @load           ; text is as it was): LOWTR, HIGHTR
         lda     chn_dl
         jsr     txt_set
-        jsr     CHRGET
-        jsr     dl_range
+        jsr     dl_next
         jsr     chn_lowtr
         jsr     dl_do           ; typed.asm (its CLEARC keeps the files)
 @load:  lda     #$01            ; MERGE: as MERGE reads; else the
@@ -262,13 +255,13 @@ chn_scan:
         beq     @term
         cmp     #TOKEN_COMMON
         beq     @common
+        ldx     #0              ; REM and ': to the line's end
         cmp     #TOKEN_REM
-        beq     @rem
+        beq     :+
         cmp     #TOKEN_SQUOTE
-        beq     @rem
-        jsr     DATA            ; to the ":" or the line's end
-        bra     @term
-@rem:   jsr     REM             ; to the line's end
+        beq     :+
+        ldx     #':'            ; else to the ":" or the line's end
+:       jsr     dn_go           ; (flow2.asm DATA)
 @term:  lda     (TXTPTR)        ; a ":", or the line's end
         bne     @stmt
         bra     @line
@@ -297,8 +290,7 @@ chn_name:
         stz     ent_ary         ; ($FF for an array, below)
         cmp     #'('
         beq     @arr
-        bit     chn_ph
-        bpl     :+
+        bbr5    chn_f,:+
         stz     var_kind        ; found (made in the first pass), unless
         jsr     var_find        ; marked already
         scr_drop SC_VAR, var_end, 1, var_key, 2
@@ -312,8 +304,7 @@ chn_name:
         bcc     :+
         dec     ent_ary
         jsr     chn_one
-:       bit     chn_ph
-        bmi     chn_paren
+:       bbs5    chn_f,chn_paren
         jsr     CHRGET          ; ( n ): a number, or nothing
         cmp     #')'
         beq     :+
@@ -352,7 +343,7 @@ chn_paren:
         jmp     CHRGOT
 
 ; chn_one — a kept variable's entry at LOWTR (lowtr_pg; bit 7 of ent_ary
-; for an array). The first pass (chn_ph 0) copies its strings out of
+; for an array). The first pass (chn_f bit 5 0) copies its strings out of
 ; the program's text (chn_liftent); the second marks it kept: an
 ; array by bit 7 of its number of dimensions (never 128 or more:
 ; array.asm), a simple variable by bit 6 of its first letter, cleared (a
@@ -363,9 +354,9 @@ chn_one:
         sta     DEST
         lda     lowtr_pg
         sta     ds_pg
-        bit     chn_ph
-        jpl     chn_liftent     ; (resident)
-        jsr     ent_map         ; (region.asm: written)
+        bbs5    chn_f,:+
+        jmp     chn_liftent     ; (resident)
+:       jsr     ent_map         ; (region.asm: written)
         bbr7    ent_ary,@var
         jsr     chn_dims
         ora     #$80

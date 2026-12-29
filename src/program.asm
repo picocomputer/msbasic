@@ -1815,6 +1815,7 @@ prog_stop:
         phy
         rts
 
+LS_ALL          = 1
         .include "lscan.inc"        ; list_scan (OVB's copy)
 
 ; list_whole — list every line (SAVE). With LIST's loop, OVB's.

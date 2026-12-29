@@ -12,9 +12,8 @@
 o5_fs_end:                              ; FILES and KILL: none is "File
         jsr     dir_close               ; not found"
         jsr     fs_give
-        bit     fs_spec                 ; the spec's temporary, read for
-        bpl     :+                      ; the last time
-        jsr     fs_drop
+        bbr7    fs_spec,:+              ; the spec's temporary, read for
+        jsr     fs_drop                 ; the last time
 :
         lda     fs_found
         beq     fs_notfound
@@ -59,6 +58,11 @@ fs_page:
         stz     INDEX
         rts
 
+; fs_pushdir — push the directory part for an OS call. As ria_push_ram.
+fs_pushdir:
+        lda     #0                      ; the spec, frame A
+        jsr     fs_page
+        lda     fs_dlen                 ; on into ria_push_ram
 ; ria_push_ram — push A bytes at INDEX in plain RAM (a borrowed frame)
 ; onto RIA_XSTACK in reverse order, as extra.asm's ria_push_name does for
 ; a string: no lookup, no pin. A, X and Y changed. None pushes nothing
@@ -75,10 +79,10 @@ ria_push_ram:
 ; fs_found = 0.
 ; ------------------------------------------------------------
 fs_setup:
+        scr_hold SC_FILES, fs_nlen, 4
         stz     fs_found
         stz     fs_len
-        bit     fs_spec
-        bpl     :+
+        bbr7    fs_spec,:+
         jsr     fs_take
 :       ldx     #0
         jsr     fs_borrow
@@ -124,18 +128,6 @@ fs_path:
         sta     STRNG1+1
         rts
 
-; fs_pushdir — push the directory part for an OS call.
-fs_pushdir:
-        jsr     fs_path
-        ldy     fs_dlen
-        beq     @done
-:       dey
-        lda     (STRNG1),y
-        sta     RIA_XSTACK
-        tya
-        bne     :-
-@done:  rts
-
 ; fs_opendir — open the directory part (none: the current directory).
 fs_opendir:
         jsr     fs_pushdir
@@ -144,11 +136,14 @@ fs_opendir:
         sta     dir_fd
         rts
 
-; fs_readdir — the next entry that matches: C=0, its name at INDEX
-; (frame B), fs_nlen, fs_attr and its size in fs_num's low 4 bytes. C=1
-; at the end. X = the name's length when C=0 (fs_match: not 0).
+; fs_readdir — the next entry that matches: C=0, its name in frame B,
+; fs_nlen, fs_attr and its size in fs_num's low 4 bytes. C=1
+; at the end. X = the name's length when C=0 (not 0).
 ; Ctrl-C is a Break. An entry the OS cannot read (ENOENT or EACCES) is
 ; skipped, as the OS goes on to the next one.
+; The name matches the pattern at fs_pat so: "*" any run, "?" any one
+; character, letters in either case, "." like any other; at the end of
+; the name, the pattern may still have "*"s.
 fs_readdir:
         jsr     ISCNTC
         lda     dir_fd
@@ -160,6 +155,13 @@ fs_readdir:
         cmp     #1
         beq     fs_readdir
         jmp     os_error
+@star:  iny
+@end:   lda     (fs_pat),y              ; the name is done
+        cmp     #'*'
+        beq     @star
+        cmp     #1                      ; C=0 when at the pattern's end
+        bcs     fs_readdir
+@rts:   rts
 @got:
         scr_hold SC_FSNUM, fs_num, 5
         ldx     #<-4                    ; fsize, to fs_num (fs_entry)
@@ -181,38 +183,11 @@ fs_readdir:
         lda     fs_attr
         and     #FA_HIDSYS
         bne     fs_readdir
-        jsr     fs_match
-        bcs     fs_readdir
-@rts:   rts
-
-; fs_name — the XSTACK's text to INDEX, up to its 0 (copied too; past
-; the data the XSTACK reads 0), and the rest dropped: A = Y = its
-; length, Z from it.
-fs_name:
-        ldy     #0
-:       lda     RIA_XSTACK
-        sta     (INDEX),y
-        beq     :+
-        iny
-        bne     :-
-:       ria_zxstack
-        tya
-        rts
-
-; fs_match — C=0 when the name at INDEX (0 at its end) matches the
-; pattern at fs_pat: "*" any run, "?" any one character, letters in
-; either case, "." like any other; at the end of the name, the pattern
-; may still have "*"s.
-fs_match:
-        ldy     #0                      ; Y: the pattern, X: the name
-        ldx     #0
+        ldy     #0                      ; Y: the pattern's place, X: the
+        ldx     #0                      ; name's
         stz     fs_star                 ; no "*" seen
-@loop:  phy
-        txa
-        tay
-        lda     (INDEX),y
-        ply
-        cmp     #0
+@loop:  stx     INDEX                   ; (the name is at a page's start)
+        lda     (INDEX)
         beq     @end
         jsr     dialect_upper
         sta     fs_ch
@@ -232,16 +207,21 @@ fs_match:
         inx
         bra     @loop
 @back:  ldy     fs_star                 ; the last "*" takes one more
-        beq     @no
+        jeq     fs_readdir              ; (none: no match)
         inc     fs_starn
         ldx     fs_starn
         bra     @loop
-@end:   lda     (fs_pat),y              ; the name is done
-        cmp     #'*'
-        bne     :+
+
+; fs_name — the XSTACK's text to INDEX, up to its 0 (copied too; past
+; the data the XSTACK reads 0), and the rest dropped: A = Y = its
+; length, Z from it.
+fs_name:
+        ldy     #0
+:       lda     RIA_XSTACK
+        sta     (INDEX),y
+        beq     :+
         iny
-        bra     @end
-:       cmp     #1                      ; C=0 when at the pattern's end
-        rts
-@no:    sec
+        bne     :-
+:       ria_zxstack
+        tya
         rts
