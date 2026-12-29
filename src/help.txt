@@ -1,4 +1,4 @@
-Picocomputer BASIC.
+Picocomputer BASIC
 
 Launch arguments:
   -d<label>  start in dialect <label>: 5 (default) or 4

@@ -1,6 +1,6 @@
 # Picocomputer BASIC
 
-Run it in your browser, try the samples, and read the manual, all in the
+Try it in your browser and read the manual in the
 [Picocomputer documentation](https://picocomputer.github.io/basic.html).
 
 ## Launch arguments
@@ -20,8 +20,6 @@ Dialect 4 is the language of Microsoft's
 [6502 BASIC](https://github.com/microsoft/BASIC-M6502), written by Ric Weiland
 and Bill Gates. Dialect 5 is the language of
 [GW-BASIC](https://github.com/microsoft/GW-BASIC), the BASIC of the PC.
-
-Thanks to mist64 for [msbasic](https://github.com/mist64/msbasic).
 
 ## License
 
