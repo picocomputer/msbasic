@@ -40,14 +40,13 @@ nam_long:
         beq     nam_syn
         bra     nam_first
 ; nam_slow — the end's add carried: A is the end's low byte on the next
-; page, C=1, X the type, Y the end's place less 1.
+; page, C=1, X the type, Y the end's place less 1. The name still in the
+; text goes on at nam_long, whose test it always passes.
 nam_slow:
         pha
         lda     VARNAM+1        ; (NAMBUF's page is above every frame's:
         cmp     #>NAMBUF        ; ram.asm)
-        beq     nam_next
-        pla
-        bra     nam_first
+        bne     nam_long
 ; nam_next — the name is in NAMBUF and its end on the next page (its
 ; low byte on the stack): TXTPTR goes there. A name just copied
 ; (nk_new) is kept for next time (nam_key, nk_): its place, its length,
