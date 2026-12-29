@@ -197,7 +197,7 @@ GETSPA:
         bcs     gs_far          ; 254 or 255
         sta     sp_len
         ldy     sp_hint
-        cpy     sp_avoid: #$00  ; self-modified: sp_avoid (0: none)
+        cpy     sp_avoid        ; (0: none)
         beq     gs_alt
         lda     SPFREE,y
         cmp     sp_len
@@ -238,7 +238,7 @@ gs_h1:  stz     $FF01,x
         inx
         inx
         stx     FRESPC
-        lda     sp_l: #$00      ; self-modified: sp_l
+        lda     sp_l
         rts
 
 ; ----------------------------------------------------------------------------

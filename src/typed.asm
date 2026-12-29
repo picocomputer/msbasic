@@ -24,7 +24,6 @@ ren_mm:         .word   0       ; lines from this one are renumbered
 ; increment, which starts at 10 (AUTO 100, with no AUTO
 ; before it counts by 10; GW-BASIC's AUTINC is not set before, GWDATA.ASM
 ; 1224-1226).
-; auto_on is auto_prompt's operand, below (assembled 0).
 auto_line:      .word   0
 auto_inc:       .word   10
 ren_inc:        .word   0       ; RENUM's increment (set by each RENUM)
@@ -127,8 +126,7 @@ ov_auto:
 ; exists.) A refused line waiting there already holds its number.
 ; ------------------------------------------------------------
 auto_prompt:
-        lda     auto_on: #$00           ; self-modified: auto_on, not 0
-                                        ; while AUTO is on
+        lda     auto_on                 ; not 0 while AUTO is on
         beq     ofs_rts
         lda     offer_len               ; a refused line is offered
         bne     ofs_rts

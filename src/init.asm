@@ -65,7 +65,6 @@ COLD_START:
         lda #$FF
         sta CURLIN
         sta CURLIN+1
-        stz ERRNUM                ; ERR; CLEARC (from SCRTCH) does the rest
 .if DIALECT == 5
         stz ovf_mode
 .else
@@ -79,7 +78,8 @@ COLD_START:
         sta CURDVC
         stz POSX
         stz lsav_fd
-        stz auto_run          ; auto-load/RUN state machine (see loadsave.asm)
+        stz auto_run          ; no RUN after a LOAD (ram.asm)
+        stz vp_sus            ; (dialect 5's is in LOWBSS)
         ldx #TEMPST
         stx TEMPPT
 

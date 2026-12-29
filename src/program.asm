@@ -19,8 +19,7 @@ MEMERR:
 ; has dropped the FOR frames above it from SP but not from memory.
 ; ----------------------------------------------------------------------------
 ERROR:
-        lda     crunch_sp: #$00         ; self-modified: crunch_sp, the
-                                        ; stack while FIN reads for
+        lda     crunch_sp               ; the stack while FIN reads for
         jne     crunch_unwind           ; crunch_num, 0: not. The number
                                         ; stays as typed, no error
         stx     ERRNUM

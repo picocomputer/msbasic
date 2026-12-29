@@ -271,7 +271,7 @@ sp_scan_loop:
         lda     SPFREE,x
         cmp     sp_len
         bcs     sp_scan_found
-        cmp     sp_seen: #$00   ; self-modified: sp_seen
+        cmp     sp_seen
         bcc     :+
         sta     sp_seen
 :       dex
@@ -1049,16 +1049,12 @@ gc_tabs:
 
 ; ----------------------------------------------------------------------------
 ; String space's RAM. Most of it is operands of the code that reads it
-; (here, and string.asm's): each is set before it is read, but sp_avoid,
-; assembled 0 (sp_reset). The rest is here: each is set before it is
-; read (the locks, lk_pg and lk_f, are in ram.asm, where they start at 0;
-; sp_lo, sp_len and sf_f are in zero page).
-; sp_lo: the lowest string page (they are sp_lo up to $FF). sp_l: the
-; length GETSPA places; sp_len: its size with its header (255 at most).
+; (here, and string.asm's): each is set before it is read. (The locks,
+; lk_pg and lk_f, are in ram.asm, where they start at 0; sp_lo, sp_len,
+; sp_l, sp_seen, sp_avoid and sf_f are in zero page.)
 ; sp_alt: the hint page before the last change (GETSPA tries it next).
-; sp_avoid: a page GETSPA passes by (0: none; only CAT sets it, and
-; clears it once STRINI has its room).
-; sp_stop, sp_seen: sp_scan's lowest page and the most it passed.
+; sp_avoid: only CAT sets it, and clears it once STRINI has its room.
+; sp_stop: sp_scan's lowest page.
 ; sp_free's: sf_l the length, sf_t and sf_p the text's low byte and
 ; page, sf_f F, sf_k the lock, sf_o the header.
 ; sp_fix's: fx_p the page, fx_x from, fx_e the last byte, fx_d what the low byte

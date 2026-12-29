@@ -24,7 +24,7 @@
 ; LINE_MAX characters, which INBUF can't hold, is GW-BASIC's LBOERR.
 ; ------------------------------------------------------------
 INLIN:
-        lda lsav_mode: #$00       ; self-modified: lsav_mode (dialect.asm)
+        lda lsav_mode             ; (dialect.asm)
         bne @line
         stz in_nx                 ; typed: INBUF starts empty
         stz in_len
