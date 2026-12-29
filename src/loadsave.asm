@@ -4,7 +4,7 @@
 ;
 ; LOAD, MERGE and CHAIN set lsav_mode, so that the main loop's INLIN
 ; (inline.asm) reads each line from the file as if the user were typing
-; it. NUMBERED_LINE inserts the line and tail-jumps back to L2351, which
+; it. NUMBERED_LINE inserts the line and tail-jumps back to main_loop, which
 ; reads the next line, until INLIN finds the file's end, closes it and
 ; goes back to Ok (RESTART), or runs the program.
 ;
@@ -186,7 +186,7 @@ lsav_go:
         lda     #$FF                   ; the program's line is done: an error
         sta     CURLIN                 ; from here is the file's
         sta     CURLIN+1
-        jmp     L2351                  ; into the interpreter input loop
+        jmp     main_loop              ; into the interpreter input loop
 
 ; lsav_ropen — open the file named by the next expression to read, as
 ; lsav_fd: LOAD, RUN "file", MERGE and CHAIN. lsav_fopen — open the

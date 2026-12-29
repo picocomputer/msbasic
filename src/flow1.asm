@@ -305,11 +305,11 @@ PRGEND:
                                 ; resumes at
         bbs7    ONEFLG,@noresume
         lda     TXTPTR          ; CONT here ends again (GW-BASIC's
-        ldy     TXTPG           ; ENDCON); L2701 drops the program's keys
+        ldy     TXTPG           ; ENDCON); to_prompt drops the program's keys
         jsr     o6_old
 @done:
         clc
-        bra     L2701
+        bra     to_prompt
 @noresume:
         ldx     #ERR_NORESUME
         jmp     ERROR
@@ -362,7 +362,7 @@ brk_end:
 ; Ctrl-C while a statement waits (INPUT's prompt, a key, a device):
 ; CONT runs the statement again.
 ; Flags: C here (from STOP, END, break_to_stop or the SEC) is not
-; touched on the way to L2701's PHP, which keeps it as "in n wanted":
+; touched before to_prompt's PHP, which keeps it as "in n wanted":
 ; nothing between may change C (o6_old does not).
 CONTROL_C_TYPED:
         sec                     ; "Break in n"
@@ -395,7 +395,7 @@ END4:
 ; drops the keys typed while the program ran, a Ctrl-C's own $03 with
 ; them; a typed line (CURLIN 65535) drops none. CURLIN is
 ; still the program's line here. PHP/PLP keep C round it.
-L2701:
+to_prompt:
         php                     ; C: "in n" wanted
         jsr     ov_give         ; an overlay's frames (overlay.asm)
         jsr     prog_flush      ; (Break and Ok: msg_nl starts a new
@@ -408,7 +408,7 @@ RET1:
         rts
 
 ; o6_old — CONT's place: OLDTEXT = (A,Y), OLDLIN = CURLIN. A and Y
-; changed; C and X kept (brk_drop carries C to L2701's PHP through here).
+; changed; C and X kept (brk_drop carries C to to_prompt's PHP through here).
 o6_old:
         sta     OLDTEXT
         sty     OLDTEXTH

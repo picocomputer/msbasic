@@ -623,7 +623,7 @@ tb_set:
 ; tb_prog — the program's cursor and status into the tablet: before a
 ; line typed at the prompt runs (program.asm), and when the program sets
 ; them. tb_edit — the arrow and SHARED, for the prompt's line editor
-; (program.asm L2351), whatever the program set. tb_put — cursor A and
+; (program.asm main_loop), whatever the program set. tb_put — cursor A and
 ; status X into the tablet.
 tb_prog:
         lda     tb_v

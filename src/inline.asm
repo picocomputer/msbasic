@@ -104,7 +104,7 @@ INLIN:
         jne chn_ret               ; (its stub: overlay.asm)
         lda auto_run
         bne :+
-        pla                       ; (the main loop called: L2351)
+        pla                       ; (main_loop called)
         pla
         jmp RESTART
 :       stz auto_run              ; RUN, as a typed RUN starts it:

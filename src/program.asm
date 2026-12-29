@@ -182,14 +182,14 @@ RESTART:
         jsr     scr_edit                ; the cursor shows (screen.asm)
         jsr     lsav_none
         lda     auto_run                ; cold-boot auto-load suppresses
-        bne     L2351                   ; the first "OK" so the program
+        bne     main_loop               ; the first "OK" so the program
                                         ; runs straight from the banner
         lda     #QT_OK-msgs
         jsr     msg_nl
         stz     more_height             ; disarms LIST's --More-- pager AFTER
                                         ; QT_OK so its CR LFs are counted
                                         ; (rather than scrolling unwatched).
-L2351:
+main_loop:
         tsx                             ; an error before a statement
         stx     SAVSTK                  ; runs (a line typed, a command)
                                         ; keeps the stack as it is here
@@ -213,7 +213,7 @@ L2351:
         tax                             ; "bcc NUMBERED_LINE" (TAX, LDX
         bne     :+                      ; and STX keep C)
         stz     lsav_first              ; a blank line: a file's dialect
-        bra     L2351                   ; line can't come after it
+        bra     main_loop               ; line can't come after it
 :       ldx     #$FF
         stx     CURLIN
         stx     CURLIN+1
@@ -243,7 +243,7 @@ L2351:
         jsr     txt_set
         jsr     tb_prog                 ; the program's cursor and status
         jsr     scr_prog                ; and LOCATE's cursor (screen.asm)
-        jmp     NEWSTT2                 ; (SAVSTK: L2351's)
+        jmp     NEWSTT2                 ; (SAVSTK: main_loop's)
 
 ; crunch_line — PARSE_INPUT_LINE; then, when the line has a number too big,
 ; which went in as the largest there is, "Overflow", and " in" its number
@@ -324,7 +324,7 @@ NUMBERED_LINE:
         lda     auto_on                 ; USERR, except in AUTO (GWMAIN.ASM
         jeq     UNDERR                  ; 700-712): Undefined line number
         jsr     setptrs_edit            ; AUTO's bare number: no line
-        jmp     L2351                   ; changes; the variables go
+        jmp     main_loop               ; changes; the variables go
 ; The edit: the old line (OLD bytes at LOWTR, none for a new line) gives
 ; way to the new one (NEW = EOLPNTR bytes; none for a bare number, which
 ; deletes the line), with one move of the rest of the program by the
@@ -414,7 +414,7 @@ NUMBERED_LINE:
         sta     lsav_line
         lda     LINNUM+1
         sta     lsav_line+1
-:       jmp     L2351
+:       jmp     main_loop
 
 ; ln_size — the size change, NEW - OLD (NEW = EOLPNTR, OLD patched in
 ; at ln_old), into ln_shift. When the line shrinks, the rest of the
@@ -1662,7 +1662,7 @@ SETPTRS:
         jsr     STXTPT
         bra     CLEARC
 ; setptrs_edit — SETPTRS for a program edit: a close that fails is
-; raised at L2351, once the edit is whole, not part-way through it.
+; raised at main_loop, once the edit is whole, not part-way through it.
 ; LOWTR is kept (nothing in SETPTRS or CLEARC writes it: var_clear
 ; keeps it round its moves), and so are LINNUM, EOLPNTR and TXTEND:
 ; NUMBERED_LINE and DELETE move the lines after it.
@@ -1709,7 +1709,7 @@ CLEARC:
                                         ; seeded once, at start-up, init.asm)
         lda     clr_keep: #0            ; self-modified: clr_keep (file.asm).
                                         ; A close that failed: raised now,
-        stz     clr_keep                ; or for an edit at L2351
+        stz     clr_keep                ; or for an edit at main_loop
         bne     STKINI
         jsr     close_raise
 ; ----------------------------------------------------------------------------
@@ -1794,12 +1794,12 @@ ov_list:
 ; the prompt (AUTO, MERGE). From a program CONT can't continue; a typed
 ; line leaves it as it was (GW-BASIC 3.23). The stack goes back to where
 ; the statement started, so its caller goes; FOR and GOSUB stay.
-; list_stop is OVB's (RENUM, in OVC, has its own copy: typed.asm); L2701
+; list_stop is OVB's (RENUM, in OVC, has its own copy: typed.asm); to_prompt
 ; gives the window back (overlay.asm ov_give).
 list_stop:
         jsr     prog_stop
         clc
-        jmp     L2701
+        jmp     to_prompt
 ; prog_stop is OVB's (list_stop, MERGE, AUTO); RENUM (OVC) has it
 ; inline (typed.asm).
 prog_stop:

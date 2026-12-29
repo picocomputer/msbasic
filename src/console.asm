@@ -145,7 +145,7 @@ ink_key:
 ;     2. Turn the LIST pager off.
 ;     3. Go in at brk_end (flow1.asm) with C=1 for "Break in n". END4
 ;        puts SP back to where the statement started, so any call of
-;        ISCNTC will do. On the way, L2701's prog_flush drops the
+;        ISCNTC will do. On the way, to_prompt's prog_flush drops the
 ;        keys typed while a program ran, the Ctrl-C's own $03 with
 ;        them (a CONT'd GET never sees it), as every way back to the
 ;        prompt from a program does.
@@ -165,7 +165,7 @@ ISCNTC:
 ; wr_wait — a write took nothing (wr_call, BSAVE): returns when there
 ;   was no Ctrl-C, for the caller to try again. A Ctrl-C is a Break,
 ;   as ISCNTC makes it (output back on the terminal, SAVE torn down,
-;   the program's keys dropped at L2701), at the statement's start as
+;   the program's keys dropped at to_prompt), at the statement's start as
 ;   a read waiting on a device makes it (dev_break), so CONT runs the
 ;   statement again, and what was not taken is written then.
 ;   Keeps A, X, Y when there was no Ctrl-C.

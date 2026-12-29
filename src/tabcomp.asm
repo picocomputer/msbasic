@@ -17,7 +17,7 @@ chrout_buf:
 ; ria_tab_completion
 ;   Called from con_read's wait loop with a key the line editor did not
 ;   take, Y its last byte: TAB, or an arrow (hist_key).
-;   Only the main loop's own read recalls a line: L2351 (program.asm) sets
+;   Only the main loop's own read recalls a line: main_loop (program.asm) sets
 ;   SAVSTK and calls INLIN, which calls con_read, so SP is 6 below it
 ;   here; a statement's read (INPUT, LINE INPUT, RANDOMIZE) is deeper.
 ;   Peeks the current readline buffer; if it parses as a single

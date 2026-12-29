@@ -181,7 +181,7 @@ FNC:
 ; count, P, the parameter's name token, its key and its kind.
 ; fn_p (P): the definition's text, at the "(" or "," or ")" just read.
 ; ----------------------------------------------------------------------------
-L31F3:
+fn_call:
         jsr     FNC
         lda     VALTYP+1
         pha

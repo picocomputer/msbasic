@@ -712,7 +712,7 @@ NOT_:
         bne     EQUL
 
 :       cmp     #TOKEN_FN
-        jeq     L31F3
+        jeq     fn_call
         cmp     #$FF            ; a function: $FF, then its token
         bne     elem_code
         jsr     CHRGET

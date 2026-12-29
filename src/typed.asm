@@ -110,7 +110,7 @@ ov_auto:
         jsr     prog_stop               ; from a program it ends
         jsr     g_prompt                ; a line of 254 (gfx.asm)
         jsr     ov_give                 ; the window back (overlay.asm):
-        jmp     L2351                   ; as GW-BASIC: no Ok
+        jmp     main_loop               ; as GW-BASIC: no Ok
 
         .include "linspc.inc"
         .include "o4arg.inc"
@@ -211,7 +211,7 @@ auto_typed:
 .if DIALECT == 4
         jmp     RESTART
 .else
-        jmp     L2351
+        jmp     main_loop
 .end
 @done:  rts
 
@@ -571,7 +571,7 @@ ov_merge:
 :       ldx     SAVSTK                  ; the stack as the statement found
         txs                             ; it
         clc
-        jmp     L2701
+        jmp     to_prompt
 
 ; ren_first — ren_at at the program's first line. A changed.
 ren_first:

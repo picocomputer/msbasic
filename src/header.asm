@@ -37,7 +37,7 @@ reset_exit:                       ; a reset comes here (init.asm): with no
 ; ------------------------------------------------------------
 ; prog_flush — when a program ends, the keys typed while
 ;   it ran are dropped before the editor reads its next line, in both
-;   dialects. The callers are the ends: L2701 (flow1.asm: END, STOP,
+;   dialects. The callers are the ends: to_prompt (flow1.asm: END, STOP,
 ;   running off the end, and every Break: Ctrl-C, INPUT's Ctrl-C, the
 ;   LIST pager's Q), an error (ERRFATAL), and the statements that end a
 ;   program and go back to the editor (prog_stop: LIST, RENUM, SAVE ,A,
@@ -51,7 +51,7 @@ reset_exit:                       ; a reset comes here (init.asm): with no
 ;   its top: code added low moves none of the busy code above it.
 ; tty_flush — the same with no check: the caller knows a program line
 ;   ran. Reads tty: until a read finds nothing.
-;   Both: A, X, Y changed; C changed too (L2701 keeps it round the
+;   Both: A, X, Y changed; C changed too (to_prompt keeps it round the
 ;   call). Flags: the loop reads o6_readx's CMP #1.
 ; ------------------------------------------------------------
 prog_flush:

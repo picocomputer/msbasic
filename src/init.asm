@@ -334,7 +334,7 @@ COLD_START:
         lda #$80                  ; LOAD is reading (dialect.asm)
         sta lsav_mode
         jsr init_done
-        jmp L2351
+        jmp main_loop
 @boot:
 
         ; Pull argv into INBUF1's page, all 256 bytes, for parsing. The
@@ -444,7 +444,7 @@ COLD_START:
         jsr ria_open
         bcs @argv_open_failed     ; same path as a typed LOAD failure
         sta lsav_fd
-        ; As LOAD does, then RUN: RESTART → L2351 → INLIN reads the
+        ; As LOAD does, then RUN: RESTART → main_loop → INLIN reads the
         ; program's lines from the file, and then runs it.
         lda #$80
         sta lsav_mode

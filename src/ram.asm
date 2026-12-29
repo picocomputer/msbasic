@@ -467,7 +467,7 @@ rnd_rec:        .bss    4       ; the record number (REC_BYTES, file.asm)
 ;   the DATA, set once the reply is in (lin_semi is dead by then) and
 ;   held across the variables' subscripts, FIN and the assignments.
 ; - INLIN (inline.asm): in_at 5, its line's place in INBUF, till the
-;   main loop has read it (program.asm L2351). Byte 5 is RENUM's,
+;   main loop has read it (program.asm main_loop). Byte 5 is RENUM's,
 ;   PRINT USING's and PLAY's and SFX's entry's (pt_e+3), none of which
 ;   reads a line, and no rl_ byte (CHAIN's end, inside INLIN,
 ;   writes those); INPUT has read lin_semi before it calls INLIN, and
@@ -1081,7 +1081,7 @@ FR_FIRST        = >FRAMES           ; the clock's first frame
 ; line (pages 0 and 1 are INBUF's and KBUF's).
 TXTTAB          = $0200
 .assert <TXTTAB == 0, "TXTTAB: on a page boundary (string.asm STRLT2)"
-; FAKE_END: the fake end of program (program.asm L2351, init.asm
+; FAKE_END: the fake end of program (program.asm main_loop, init.asm
 ; COLD_START), ":" and three 0s, the top 4 bytes of the 64 KB. MEMSIZ:
 ; the strings' top, the first byte above string space: they grow down
 ; from below FAKE_END.

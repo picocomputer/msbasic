@@ -451,7 +451,7 @@ mv_ds:  sta     $FFFF,y                 ; (patched: the destination)
 
 ; ln_free — ln_ram's pins go, and the bounce frame, if one is borrowed,
 ; goes back to the cache. At the end of LIST and RENUM, and on every way
-; back to the prompt (L2351) or to a trap (err_clean), so a Break or an
+; back to the prompt (main_loop) or to a trap (err_clean), so a Break or an
 ; error part-way leaves none. A and X changed.
 ln_free:
         jsr     ln_unpin

@@ -15,10 +15,10 @@
 ; times 2. The group's entry gives back A, Z and C with CHRGOT. Its own
 ; RTS comes back here, and the frames go back to the cache (ov_give).
 ; The other ways out give them back at points that never return into
-; the overlay: err_clean (every error), L2701 (every Break and every way
+; the overlay: err_clean (every error), to_prompt (every Break and every way
 ; back to Ok from a program but an error, list_stop's too) and lsav_go
 ; (LOAD, MERGE and CHAIN's lines). chn_ret, DELETE (to RESTART) and
-; AUTO (to L2351) give them back themselves, just before their last
+; AUTO (to main_loop) give them back themselves, just before their last
 ; JMP. A missed exit only keeps them lent until the next ov_give.
 ; Groups now: OVA, CHAIN (chain.asm, with var_pack: region.asm) and DELETE
 ; (typed.asm); OVB, LOAD, RUN "file", SAVE, LIST, MERGE, chn_ret, the end
