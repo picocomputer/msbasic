@@ -3,9 +3,12 @@
 ; Dialect 4 prints messages the old way, in upper case: "?SYNTAX ERROR IN
 ; 10", "OK", "BREAK IN 10". Dialect 5 prints them as GW-BASIC does:
 ; "Syntax error in 10", "Ok", "Break in 10". Each starts a new line only
-; when the cursor is not in column 0 already (CRDONZ), as both do.
-;
-; msgs to msgs_end: the messages printed by msg_out (print.asm), A = the
+; when the cursor is not in column 0 already (CRDONZ).
+; words(): the text as this dialect prints it.
+def words(text):
+    return text.upper() if DIALECT == 4 else text
+
+; msgs: the messages printed by msg_out (program.asm), A = the
 ; message's offset from msgs (lda #name-msgs, jsr msg_out). They are in
 ; XRAM, from the page start XR_TAB (defines.asm; the asset
 ; dialect-<label>y, which INIT reads), and msg_out reads them through
@@ -15,69 +18,37 @@ msgs:
 .if DIALECT == 4
 QT_ERROR:
     .byte   " ERROR", 0
-
-QT_IN:
-    .byte   " IN", 0
-
-QT_OK:
-    .byte   "OK", CR, LF, 0
-
-QT_BREAK:
-    .byte   "BREAK", 0
-.else
-QT_IN:
-    .byte   " in", 0
-
-QT_OK:
-    .byte   "Ok", CR, LF, 0
-
-QT_BREAK:
-    .byte   "Break", 0
 .end
+QT_IN:
+    .byte   words(" in"), 0
+QT_OK:
+    .byte   words("Ok"), CR, LF, 0
+QT_BREAK:
+    .byte   words("Break"), 0
 
 ; RENUM's "Undefined line n in m" (typed.asm's ren_undef)
-.if DIALECT == 4
 ren_msg:
-    .byte   "UNDEFINED LINE ", 0
-.else
-ren_msg:
-    .byte   "Undefined line ", 0
-.end
+    .byte   words("Undefined line "), 0
 
 ; INPUT's reply that does not fit (input.asm's RESPERR)
-.if DIALECT == 4
 ERRREENTRY:
-    .byte   "?REDO FROM START", CR, LF, 0
-.else
-ERRREENTRY:
-    .byte   "?Redo from start", CR, LF, 0
-.end
+    .byte   words("?Redo from start"), CR, LF, 0
 
 ; RANDOMIZE's prompt (rnd.asm)
-.if DIALECT == 4
 QT_RND_SEED:
-    .byte   "RANDOM NUMBER SEED (-32768 TO 32767)", 0
-.else
-QT_RND_SEED:
-    .byte   "Random number seed (-32768 to 32767)", 0
-.end
+    .byte   words("Random number seed (-32768 to 32767)"), 0
 
 ; The pager found no frame free (paging.asm pg_stuck)
-.if DIALECT == 4
 pg_stuck_msg:
+.if DIALECT == 4
     .byte   "?INTERNAL ERROR: NO FRAME FREE", 0
 .else
-pg_stuck_msg:
     .byte   "Internal error: no frame free", 0
 .end
 
 ; An error while a file is read: the last line that went in (program.asm)
 QT_AFTER:
-.if DIALECT == 4
-    .byte   " AFTER", 0
-.else
-    .byte   " after", 0
-.end
+    .byte   words(" after"), 0
 
 ; Dialect 4's OVERFLOW: a number too big, as its line goes in (program.asm
 ; crunch_line), and keyboard INPUT's reply (float.asm ovf_words). Dialect 5
@@ -88,13 +59,8 @@ QT_OVERFLOW:
 .end
 
 ; A switch that fails (dialect.asm)
-.if DIALECT == 4
 dialect_unable:
-    .byte   "UNABLE TO LOAD DIALECT ", 0
-.else
-dialect_unable:
-    .byte   "Unable to load dialect ", 0
-.end
+    .byte   words("Unable to load dialect "), 0
 ; This dialect's label, from its build: 4 or 5 (dialect.asm
 ; dialect_is_running matches a label against the same, in its code).
 dialect_self:
@@ -130,11 +96,6 @@ t_vpr = * - msgs
     .byte   $1B, "7", $1B, "[?69l", $1B, "[r", $1B, "8", 0
 ; The dialect line SAVE writes (dialect.asm): the last message
 dialect_rem:
-.if DIALECT == 4
-    .byte   "REM PICOCOMPUTER BASIC DIALECT ", 0
-.else
-    .byte   "REM Picocomputer BASIC dialect ", 0
-.end
-msgs_end:
+    .byte   words("REM Picocomputer BASIC dialect "), 0
     .assert dialect_rem - msgs < 256, "msg_out: the messages must start within 256 bytes of msgs"
 .end

@@ -1,12 +1,12 @@
 ; lscan.inc — list_scan, LIST's range, and the rest of LIST's
-; argument helpers (list_all, list_tail, hop_CHRGOT). Assembled once in
+; argument helpers (list_all, list_tail). Assembled once in
 ; each overlay group that uses it (overlay.asm): OVB (LIST, SAVE: at
 ; global scope, program.asm) and OVA (DELETE's dl_range, CHAIN's DELETE:
 ; inside .namespace ova, typed.asm). Each copy needs LINSPC (linspc.inc)
 ; in the same scope.
 
 ; list_scan — LIST's range: LOWTR the first line to list, LINNUM the
-; last number. Returns A and Z from CHRGOT at its end (Z=1: the end of
+; last number. Returns A and Z as CHRGOT at its end (Z=1: the end of
 ; the statement); after the range there may be nothing else, but a ","
 ; (Z=0).
 list_scan:
@@ -20,7 +20,7 @@ list_scan:
         beq     @range
         cmp     #','
         beq     list_all
-        jmp     SYNERR
+@syn:   jmp     SYNERR
 @range: jsr     LINSPC
         scr_drop SC_LC, lc_tok, 3       ; (no jump: LINGET's lc_ are dead)
         jsr     FNDLIN
@@ -36,8 +36,8 @@ list_scan:
 @end:   jsr     CHRGOT
         beq     @rts
         cmp     #','
-        beq     hop_CHRGOT              ; Z=0
-        jmp     SYNERR
+        bne     @syn
+        lda     #','                    ; Z=0
 @rts:   rts
 list_all:
         stz     LINNUM
@@ -47,5 +47,4 @@ list_tail:
         lda     #$FF
         sta     LINNUM
         sta     LINNUM+1
-hop_CHRGOT:
         jmp     CHRGOT
