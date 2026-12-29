@@ -22,12 +22,9 @@ ON_ERROR:
         sta     TRAPPTR
         sty     TRAPPTR+1       ; Z=1: line 0, trapping off
         bne     @rts
-        bit     ONEFLG
-        bpl     @rts
-        ldx     ERRNUM
+        bbr7    ONEFLG,@rts
         jmp     ERRESM
-@rts:
-        rts
+@rts:   rts
 
 ; ----------------------------------------------------------------------------
 ; "RESUME" STATEMENT (GW-BASIC's RESUME): only in a handler. ERR goes
