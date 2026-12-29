@@ -2,9 +2,10 @@
 ; BASIC's RAM, in address order: zero page; the 6502 stack; INBUF, KBUF
 ; and the four paging tables and SPFREE at $0200-$08FF (the fifth
 ; table, PGSLOT, is in XRAM); the pager's frames from FRAMES ($0900) up
-; to the image; and the cold variables at the top of the image (BUFFERS). A few RAM variables sit in the code beside their
-; routines (file.asm's tables, float.asm's num_u and the like), and many are
-; the operands of the instructions that read them (string.asm's, gc.asm's).
+; to the image; and the cold variables at the top of the image (BUFFERS).
+; A few RAM variables sit in the code beside their routines (file.asm's
+; tables, float.asm's num_u and the like), and many are the operands of
+; the instructions that read them (string.asm's, gc.asm's).
 ; ----------------------------------------------------------------------------
 
 ; ----------------------------------------------------------------------------
@@ -1235,10 +1236,9 @@ scr_cs:         .bss 1
 scr_tv:         .bss 1
 scr_ts:         .bss 1
 tb_rec:         .bss 4
-; (The screen's: g_flip, not 0 while a page to show waits for the tick,
-; which writes g_fv, its XRAM address, into the bitmap's configuration
-; between frames, SCREEN, gset.asm gs_show. Both are the tick's operands,
-; tick.asm.)
+; (g_flip is not 0 while a page to show waits for the tick, which writes
+; g_fv, its XRAM address, into the bitmap's configuration between frames
+; (SCREEN, gset.asm gs_show). Both are the tick's operands, tick.asm.)
 ; String space's locks (gc.asm): each one's page (0: free) and F. IN THIS
 ; ORDER (pgtest.asm pgt_sp reads through both).
 lk_pg:          .bss SP_LOCKS

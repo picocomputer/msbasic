@@ -1,6 +1,6 @@
 ; Overlays: cold statements whose code lives in XRAM and runs in one
-; window of RAM. Each group of statements is a segment of
-; its own (OVA to OVE), in the asset dialect-<label>y after BASIC's
+; window of RAM. Each group of statements is a segment of its own
+; (OVA to OVE), in the asset dialect-<label>y after BASIC's
 ; tables (INIT reads it all into XRAM), to run at ovwin.start: the
 ; window (msbasic.asm ovwin), which ends exactly where the sound code
 ; starts and is as big as the largest group.
@@ -79,7 +79,7 @@ OV_Y    = <(0 - ovwin.size)
 ; ------------------------------------------------------------
 ; The stubs: the statements' names in the token table (RUNFILE: RUN's
 ; file, flow2.asm; chn_ret: INLIN's at the end of CHAIN's file, inline.asm).
-; Each skips the next one's LDX with $2C (BIT abs: it reads $0nA2, RAM).
+; Each skips the next one's LDX with $2C (BIT abs: it reads $nnA2, RAM).
 ; ------------------------------------------------------------
 CHAIN:  ldx     #OV_CHAIN               ; (chain.asm)
         .byte   $2C

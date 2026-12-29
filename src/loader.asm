@@ -105,7 +105,7 @@ real:   lda     #2                      ; the load address
         jsr     close_a
         plx                             ; the fd
         pla                             ; the mode
-        jmp     (RESET_VECTOR)                 ; the new image, as a reset starts it
+        jmp     (RESET_VECTOR)          ; the new image, as a reset starts it
 
 ; read: read from fd onto the XSTACK, A bytes. readx: the same with the
 ; operation in X, A the last byte to push. Each returns as RIA_SPIN: A =

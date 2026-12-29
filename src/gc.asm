@@ -537,9 +537,8 @@ sf_moved:
 ; sp_fix — the strings of page fx_p from fx_x on, one after another, to
 ; the one whose last byte is at fx_e: each one's descriptor, found through
 ; its header, gains fx_d in its low byte, and its page becomes fx_n (when
-; not 0). The page
-; is looked up again for each (a descriptor's lookup may take its
-; frame). A walk that does not land on fx_e stops (the test build stops
+; not 0). The page is looked up again for each (a descriptor's lookup may
+; take its frame). A walk that does not land on fx_e stops (the test build stops
 ; BASIC: pgt_fixbad). A, X and Y changed.
 sp_fix:
         lda     fx_p: #$00      ; self-modified: fx_p
@@ -1057,8 +1056,8 @@ gc_tabs:
 ; sp_stop: sp_scan's lowest page.
 ; sp_free's: sf_l the length, sf_t and sf_p the text's low byte and
 ; page, sf_f F, sf_k the lock, sf_o the header.
-; sp_fix's: fx_p the page, fx_x from, fx_e the last byte, fx_d what the low byte
-; gains, fx_n the new page.
+; sp_fix's: fx_p the page, fx_x from, fx_e the last byte, fx_d what the
+; low byte gains, fx_n the new page.
 ; A code (bp_dl low, bp_h high), bp_dp a descriptor's page; tb_p and
 ; td_to, tmp_bp's and tmp_drop's. bp_t, sp_unlock's header, is bp_dp:
 ; never while bp_set runs.

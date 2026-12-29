@@ -55,8 +55,8 @@ COLD_START:
         dex
         bne :-
         scr_all                   ; (the scratch run starts dead: ram.asm)
-        ldx #buf_clr_end-buf_clr  ; and their colder fellows, moved out
-:       stz buf_clr-1,x           ; to BUFFERS
+        ldx #buf_clr_end-buf_clr  ; and those in BUFFERS
+:       stz buf_clr-1,x
         dex
         bne :-
 
@@ -79,7 +79,7 @@ COLD_START:
         stz POSX
         stz lsav_fd
         stz auto_run          ; no RUN after a LOAD (ram.asm)
-        stz vp_sus            ; (dialect 5's is in LOWBSS)
+        stz vp_sus            ; no text window waits for CONT
         ldx #TEMPST
         stx TEMPPT
 
