@@ -192,7 +192,7 @@ TIMER_STMT:
         beq     @word
         ldy     #EV_PLAY
         cmp     #<(TOKEN_PLAY-TOKEN_VSYNC)
-        bne     :++
+        bne     ev_syn
 @word:  jsr     CHRGET          ; the function's token
         jsr     CHRGET          ; ON, OFF or STOP
         cpy     #EV_TABLET
@@ -206,21 +206,19 @@ TIMER_STMT:
         cmp     #TOKEN_OFF
         beq     ev_word
         cmp     #TOKEN_STOP
-        jne     PLAY_STMT
+        beq     ev_word
+        jmp     PLAY_STMT
+ev_syn: jmp     SYNERR
 ev_word:
         tax
         jsr     CHRGET
-        bne     @to_SYNERR
+        bne     ev_syn
         cpx     #TOKEN_STOP
         beq     @stop
         cpx     #TOKEN_OFF
         beq     @off
         cpx     #TOKEN_ON
-        beq     @past_SYNERR
-@to_SYNERR:
-:
-        jmp     SYNERR
-@past_SYNERR:
+        bne     ev_syn
         jsr     ev_start        ; (tick.asm; Y kept)
         lda     #EV_REQ         ; ON: a remembered event stays, a stop
         and     ev_state,y      ; goes (GW-BASIC's ONTRP)
@@ -284,8 +282,8 @@ ON_TIMER:
         tax
         jsr     fs_shr
         jsr     ev_gosub        ; (tick.asm)
-        sta     ev_lo+EV_TIMER
-        sty     ev_hi+EV_TIMER
+        ldx     #EV_TIMER
+        jsr     ev_line
         ldx     #3              ; n in ms, low byte first
 :       lda     fs_num,x
         sta     tm_n,x

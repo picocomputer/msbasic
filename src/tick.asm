@@ -38,9 +38,8 @@
 ; sound's statements), are undisturbed. They, and A, X and Y, are kept
 ; on the stack: at most 12 bytes under SP with the CPU's own 3 and a
 ; device's dv_chg, wherever SP is, and 16 with the call of SND_TICK and
-; its own (snd.asm: two JSR levels and en_tlw's one push; measured, sound
-; batch 3, stage 9). No BASIC code reads below SP (checked over every
-; TXS when this was written), and CHKMEM keeps SPACE_FOR_GOSUB (32)
+; its own (snd.asm: two JSR levels and en_tlw's one push). No BASIC code
+; reads below SP, and CHKMEM keeps SPACE_FOR_GOSUB (32)
 ; bytes free, so those bytes harm nothing.
 ;
 ; It lives in HEADER, below the interpreter, as events.asm does.
@@ -93,11 +92,7 @@ irq:
         bmi     :+              ; run out (or past, frames missed)
         ora     vs_left
         bne     @dev
-:       lda     vs_n            ; n more frames from now
-        sta     vs_left
-        lda     vs_n+1
-        sta     vs_left+1
-        lda     #IRQ_VSYNC
+:       jsr     vs_load         ; n more frames from now
         tsb     irq_flags
 @dev:   lda     ev_state+EV_KEYBOARD ; through portal 1: a device on (or
         ora     ev_state+EV_GAMEPAD  ; stopped), a page to show, or the
@@ -204,10 +199,7 @@ irq:
         sta     RIA_ADDR1+1
         pla
         sta     RIA_ADDR1
-        ply                     ; (irq_out is out of reach)
-        plx
-        pla
-        rti
+        jmp     irq_out
 .assert DV_GP == 32, "the tick: the key map's copy first, 32 bytes"
 
 ; dv_chg — the tick's: A, a device's byte, is not its copy, dv_copy,X:
@@ -259,6 +251,9 @@ sig_get:
 ; while PLAY is on or stopped (snd.asm en_trap), and ev_init forgets it.
 ; TIMER's bit is never set. A, X changed.
 ev_latch:
+        lda     irq_flags       ; before every statement: mostly nothing
+        and     #(1 << EV_N) - 1
+        beq     @rts
         ldx     #EV_N-1         ; TABLET down to PLAY
         lda     #1 << (EV_N-1)  ; its bit in irq_flags
 @ev:    pha
@@ -278,7 +273,7 @@ ev_latch:
         lsr     a
         dex
         bpl     @ev
-        rts
+@rts:   rts
 .assert EV_PLAY == 0, "ev_latch: PLAY is index 0"
 
 ; ev_start — event Y goes on (events.asm, its ON): TIMER's count starts
@@ -330,26 +325,24 @@ dv_bit: .byte   IRQ_KEYBOARD, IRQ_GAMEPAD, IRQ_TABLET
 ON_VSYNC:
         ldx     #EV_PLAY
         cmp     #TOKEN_PLAY
-        beq     :+
+        beq     @trap
         sec                     ; VSYNC to TABLET: the event, in the
         sbc     #TOKEN_VSYNC    ; tokens' order
         cmp     #EV_N-EV_VSYNC
-        bcs     @to_ON_EXPR
+        bcs     @expr
         adc     #EV_VSYNC
         tax
         cpx     #EV_KEYBOARD    ; a device with "(" after it is a
-        bcc     :+              ; function: ON's expression
+        bcc     @trap           ; function: ON's expression
         ldy     #1
 @sp:    iny
         jsr     txt_pk          ; (X, Y kept)
         cmp     #' '
         beq     @sp
         cmp     #'('
-        bne     @past_ON_EXPR
-@to_ON_EXPR:
-        jmp     ON_EXPR
-@past_ON_EXPR:
-:       phx                     ; the event
+        bne     @trap
+@expr:  jmp     ON_EXPR
+@trap:  phx                     ; the event
         jsr     CHRGET          ; the function's token
         jsr     CHRGET          ; "(" or GOSUB (CHRGET keeps X)
         cpx     #EV_KEYBOARD
@@ -359,7 +352,7 @@ ON_VSYNC:
         ldx     #1              ; n: 1 when none is given
         ldy     #0
         cmp     #'('
-        bne     @n
+        bne     on_n
 @par:   jsr     PARCHK
         jsr     CHKNUM
         jsr     FITINT          ; (array.asm) C=1: out of range
@@ -367,20 +360,22 @@ ON_VSYNC:
         ldx     FAC_LAST
         ldy     FAC_LAST-1
         bmi     @fc             ; negative
-        bne     @n
+        bne     on_n
         txa
-        bne     @n
+        bne     on_n
 @fc:    jmp     IQERR           ; 0 or negative
 @big:   pla                     ; VSYNC: Overflow, as MKINT's; PLAY:
         beq     @fc             ; Illegal function call
         jmp     o3_iovf
 @dev:   jsr     ev_gosub        ; a device: its line only
         plx
+; ev_line — event X's line: A, Y as ev_gosub gives them. X kept.
+ev_line:
         sta     ev_lo,x
         tya
         sta     ev_hi,x
         rts
-@n:     phx
+on_n:   phx
         phy
         jsr     ev_gosub
         pha                     ; the stack: the line's low byte, n's
@@ -388,9 +383,7 @@ ON_VSYNC:
         lda     STACK+4,x
         tax
         pla
-        sta     ev_lo,x
-        tya
-        sta     ev_hi,x
+        jsr     ev_line
         pla
         sei                     ; (the sound's tick reads PLAY's n:
         sta     pl_n+1,x        ; never half written, snd.asm en_trap)
@@ -407,14 +400,20 @@ ON_VSYNC:
 ; any ON VSYNC: vs_left 0, idle). Y kept.
 vs_start:
         sei                     ; (the tick counts vs_left down)
+        jsr     vs_load
+        trb     irq_flags
+        cli
+vs_rts: rts
+
+; vs_load — VSYNC's n frames to count down, with interrupts off: A =
+; IRQ_VSYNC. X, Y kept.
+vs_load:
         lda     vs_n
         sta     vs_left
         lda     vs_n+1
         sta     vs_left+1
         lda     #IRQ_VSYNC
-        trb     irq_flags
-        cli
-vs_rts: rts
+        rts
 
 ; ev_gosub — "GOSUB line" at TXTPTR (ON TIMER, ON VSYNC and the rest):
 ; A, Y = the line's address less 1, as ev_lo and ev_hi keep it; Y 0 for
@@ -486,19 +485,18 @@ GAMEPAD_FN:
         lda     #>XR_GAMEPAD
         sta     RIA_ADDR0+1
         ldy     RIA_RW0
-        lda     #0
         cpx     #4
-        bcc     :+
+        bcc     dv_u
         cpx     #8
-        bcc     sx_int          ; a stick: signed
-:       jmp     GIVINT
+        bcs     dv_u            ; a stick: signed, on into sx_int
 
-; sx_int — the signed byte Y as an integer (VT_INT).
-sx_int: lda     #0
+; sx_int — the signed byte Y as an integer (VT_INT); dv_u, the unsigned
+; one; dv_int, A (high) and Y (low).
+sx_int: lda     #$FF
         cpy     #$80
-        bcc     :+
-        dec     a
-:       jmp     GIVINT
+        bcs     dv_int
+dv_u:   lda     #0
+dv_int: jmp     GIVINT
 
 dv_fc:  jmp     IQERR
 
@@ -538,19 +536,20 @@ TABLET_FN:
         bpl     @y
         and     #$0F            ; x: yx_hi's low 4 bits, x_lo
         ldy     tb_rec+2
-        jmp     GIVINT
+        bra     dv_int
 @y:     lsr     a               ; y: yx_hi's high 4 bits, y_lo
         lsr     a
         lsr     a
         lsr     a
         ldy     tb_rec+1
-        jmp     GIVINT
+        bra     dv_int
 @flags: asl     a               ; contact c's 4 bytes, from 4 + 4c
         asl     a
-        adc     #<(XR_TABLET+4)
+        adc     #4
+        tay
         jsr     tb_snap
         ldy     tb_rec
-        jmp     SNGFLT
+        bra     dv_u
 @neg:   inc     a               ; -1 to -4: X $FF to $FC
         bne     dv_fc
         cpx     #$FC
@@ -562,9 +561,8 @@ TABLET_FN:
         cpx     #2
         bcs     @wh
         ldy     tb_v,x          ; the cursor, the status
-        jmp     SNGFLT
-@wh:    txa
-        tay
+        bra     dv_u
+@wh:    tay
         jsr     tb_at           ; (X kept)
         lda     RIA_RW0         ; the counter now, less the last
         pha
@@ -575,16 +573,12 @@ TABLET_FN:
         sta     tb_v,x
         jmp     sx_int
 
-; tb_snap — contact A's 4 bytes (A its XRAM address, low) into tb_rec,
+; tb_snap — the tablet's 4 bytes from Y, a contact's, into tb_rec,
 ; whole: the RIA may write them while they are read, so they are read
 ; again, and a third time when the two differ (the RIA writes at most
 ; once a millisecond: ria.rst, Tablet).
 tb_snap:
-        ldx     #>XR_TABLET
-        stx     RIA_ADDR0+1
-        sta     RIA_ADDR0
-        ldx     #1
-        stx     RIA_STEP0
+        jsr     tb_at
         jsr     @rd
         jsr     @rd             ; Z=1: as the first
         beq     @rts
@@ -680,7 +674,8 @@ tb_init:
 ; $0:0:0Y, ria.rst; api.rst XREG: the device, the channel and the
 ; register, then the value, high byte first). A refusal is ignored. Y
 ; kept. xr_ch0 — the same past the device, which is pushed already:
-; register 0 of channel 0 = A (high), X (low) (gfx.asm g_off's).
+; register 0 of channel 0 = A (high), X (low) (gfx.asm g_off's). xr_val —
+; past all three (snd.asm sn_map's).
 ; g_shut — before a dialect switch (dialect.asm): no tick, and no device
 ; mapped, so the next dialect finds the RIA as a program starts with it.
 ; ----------------------------------------------------------------------------
