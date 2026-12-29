@@ -49,13 +49,11 @@ ovf_error:
 fp_saturate:
         scr_wrap SC_AR, fp_stk, 1 | SCR_KEEP, fp_mb, 5
         ldx     fp_len
+        stz     FACM-1,x        ; the guard byte
         lda     #$FF
-:       sta     FACM-1,x
-        dex
+:       dex
+        sta     FACM-1,x        ; (FAC the last)
         bne     :-
-        sta     FAC
-        ldx     fp_len
-        stz     FACM-1,x        ; (the guard byte)
         stz     fp_stk
         rts
 
@@ -91,12 +89,10 @@ fp_report:
         lda     TRAPPTR+1
         jne     ERROR
         lda     ovf_mode
-        cmp     #$02
-        beq     fp_done         ; printed once already
         lsr     a
+        bne     fp_done         ; 2: printed once already
         bcc     fp_words
-        lda     #$02            ; once-only: no more after this one
-        sta     ovf_mode
+        inc     ovf_mode        ; once-only: no more after this one
 ; fp_words — the words of error X on the terminal, even in PRINT #, on a
 ; line of their own, with " in" the line that is running (not for a reply
 ; to INPUT). The number's digits are made in bytes that X^Y and FIN go on
@@ -335,34 +331,30 @@ o3_uflt:
         stz     FACSIGN
 o3_flt2:
         stz     VALTYP
-        sta     FAC+1
-        sty     FAC+2
-        stz     FAC+3
-        stz     FAC+4
-        lda     #$90
-        sta     FAC
-        jmp     S.norm
-
-; ----------------------------------------------------------------------------
-; "FIX" FUNCTION: SGN(X)*INT(ABS(X)), the whole part (Altair 4.0 manual,
-; FIX). "CSNG" FUNCTION: X as a single (Altair 4.0 manual, CSNG): UNARY has
-; made a double the nearest single already. UNARY checks the argument is a
-; number first. INT and FIX of an integer are the integer (GW-BASIC's VINT).
-; ----------------------------------------------------------------------------
-FIX_FN:
-        lda     VALTYP
-        cmp     #VT_INT
-        beq     CSNG_FN
-        lda     FACSIGN
-        pha
-        stz     FACSIGN
-        jsr     INT
-        pla
-        ldx     FAC
-        beq     CSNG_FN         ; 0 has no sign
-        sta     FACSIGN
-CSNG_FN:
-        rts
+        ldx     #0
+; o3_int — the size A (high), Y (low) as a single at FAC+X (X 0, or
+; ARG-FAC: eval.asm op_flt), the sign there already. A and Y changed.
+o3_int: stz     FAC+3,x
+        stz     FAC+4,x
+        cmp     #0
+        bne     @two
+        tya                     ; under 256: 8 places up at once
+        sta     FAC,x
+        beq     @rts            ; 0
+        stz     FAC+2,x
+        ldy     #$88
+        bra     :+
+@two:   sty     FAC+2,x
+        ldy     #$90
+:       sty     FAC,x
+        cmp     #$80            ; up until the top bit is set
+        bcs     @top
+:       dec     FAC,x
+        asl     FAC+2,x
+        rol     a
+        bpl     :-
+@top:   sta     FAC+1,x
+@rts:   rts
 
 ; ----------------------------------------------------------------------------
 ; COMPARE FAC WITH PACKED # AT (Y,A)
@@ -405,6 +397,25 @@ fc_differ:                      ; (FLAGS: C from the cmp or sbc before
         bcc     :+
         eor     #$FF
 :       bra     SIGN2
+
+; ----------------------------------------------------------------------------
+; "FIX" FUNCTION: SGN(X)*INT(ABS(X)), the whole part (Altair 4.0 manual,
+; FIX). "CSNG" FUNCTION: X as a single (Altair 4.0 manual, CSNG): UNARY has
+; made a double the nearest single already. UNARY checks the argument is a
+; number first. INT and FIX of an integer are the integer (GW-BASIC's VINT).
+; ----------------------------------------------------------------------------
+FIX_FN:
+        bbs5    VALTYP,CSNG_FN  ; (bit 5: VT_INT)
+        lda     FACSIGN
+        pha
+        stz     FACSIGN
+        jsr     INT
+        pla
+        ldx     FAC
+        beq     CSNG_FN         ; 0 has no sign
+        sta     FACSIGN
+CSNG_FN:
+        rts
 
 ; ----------------------------------------------------------------------------
 ; CONVERT STRING TO FP VALUE IN FAC
@@ -536,12 +547,11 @@ FIN7:
         bcs     @letter
         lda     fin_nd          ; none: more than 7 digits, a double
         cmp     #8
-        bcc     @got
-        bra     @dbl
+        .byte   $24             ; BIT zp: skips the lsr, keeps C
 @letter:
         lsr     a
         bcc     @got
-@dbl:   lda     #VT_DBL
+        lda     #VT_DBL
         sta     fin_type
 @got:
         ; VAL: a number ended by byte 28, 29 or 31 is 0 (GW-BASIC 3.23,
@@ -568,9 +578,8 @@ FIN7:
         beq     @eat
         cmp     #'!'
         bne     @hash
-        lda     #$FF            ; "!": a single
-        sta     fin_type
-        sta     fin_dbl         ; (bit 7: not a double, even in FM_DBL)
+        smb7    fin_type        ; "!": a single
+        smb7    fin_dbl         ; (bit 7: not a double, even in FM_DBL)
         bra     @eat
 @hash:
         cmp     #'#'
@@ -620,8 +629,7 @@ FIN9:
 @next:  jmp     FIN1
 @drop:  lda     ts_c            ; no room: N is odd when anything but 0s
         beq     :+              ; goes, so it is never taken for a tie
-        lda     #1
-        tsb     FACM+BYTES_VAL-1
+        smb0    FACM+BYTES_VAL-1
 :       bbs7    LOWTR,@next     ; after the point nothing more,
                                 ; before it ten times as much
         inc     INDX
@@ -803,7 +811,7 @@ ten_scale:
 @bit:   lsr     ts_n
         bcc     @next
         phx
-        cpy     #0
+        tya
         bne     @times
         jsr     fp_ldk
         jsr     fp_b2a
@@ -932,7 +940,6 @@ fin_amp:
         lda     FACM+BYTES_VAL-3
         bne     @wide
         sty     fin_type        ; 4 hex, 3 octal; INDEX keeps the 16 bits
-        jsr     NUMGOT
         lda     FACM+BYTES_VAL-2
         ldy     FACM+BYTES_VAL-1
         sta     INDEX+1
@@ -1007,9 +1014,7 @@ LINPRTNS:
 ; 32768, as GW-BASIC's INEG.
 ; ----------------------------------------------------------------------------
 NEGOP:
-        lda     VALTYP
-        cmp     #VT_INT
-        bne     @flt
+        bbr5    VALTYP,@flt     ; (bit 5: VT_INT)
         lda     FAC_LAST-1
         ldy     FAC_LAST
         jsr     o3_neg          ; (eval.asm: V set only for -32768)
@@ -1023,9 +1028,7 @@ inp_rts:
 ; "ABS" FUNCTION. Of an integer an integer, as GW-BASIC's $IABS; of
 ; -32768 the single 32768 (NEGOP).
 ABS:
-        lda     VALTYP
-        cmp     #VT_INT
-        bne     :+
+        bbr5    VALTYP,:+
         lda     FAC_LAST-1
         bmi     NEGOP
 :       lsr     FACSIGN         ; (nothing to an integer)
@@ -1043,7 +1046,6 @@ SGN:
 
 ; "INT" FUNCTION: an integer's is itself (GW-BASIC's VINT).
 INT_FN:
-        lda     VALTYP
-        cmp     #VT_INT
-        jne     INT
-        rts
+        bbs5    VALTYP,:+
+        jmp     INT
+:       rts

@@ -270,20 +270,8 @@ op_flt:
         lda     ARG_LAST-1      ; the sign
         sta     ARGSIGN
         jsr     iabs
-        sta     ARG+1           ; ARG+1, ARG+2: the size, shifted up
-        sty     ARG+2           ; until its top bit is set
-        stz     ARG+3
-        ldx     #$90
-        ora     ARG+2
-        bne     @norm
-        tax                     ; 0
-        bra     @exp
-@norm:  bbs7    ARG+1,@exp
-        asl     ARG+2
-        rol     ARG+1
-        dex
-        bra     @norm
-@exp:   stx     ARG
+        ldx     #ARG-FAC
+        jsr     o3_int          ; (float.asm)
 @fac:   jsr     FRCFLT
         lda     ARGTYP          ; 0 or VT_DBL each, here
         bne     @adbl
@@ -306,18 +294,16 @@ imul:
         ora     RESULT+2
         cmp     #1
         bcs     sg_rts
-        lda     RESULT+1
+        ldx     RESULT+1
         ldy     RESULT
-int_qsg:                        ; the sign of a product or a quotient
-        pha
-        lda     ARG_LAST-1
+int_qsg:                        ; the sign of a product or a quotient, its
+        lda     ARG_LAST-1      ; size X (high), Y (low)
         eor     FAC_LAST-1
-        tax
-        pla
-; int_sgn — the size A (high), Y (low), negative when X's bit 7 is set, as
-; an integer, in A and Y: C=1 when it does not fit, A and Y kept.
+        asl     a
+        txa
+; int_sgn — the size A (high), Y (low), negative when C=1, as an integer,
+; in A and Y: C=1 when it does not fit, A and Y kept.
 int_sgn:
-        cpx     #$80
         bcs     @neg
         cmp     #$80            ; 32767 at most
         rts
@@ -349,23 +335,24 @@ int_sizes:
 ; kept.
 umul:   ldx     #16
 umul_x: stz     RESULT+2
-        stz     RESULT+3
+        lda     #0              ; A: RESULT+3
         lsr     RESULT+1        ; each bit comes out as the product goes in
         ror     RESULT
 @bit:   bcc     @rot
+        pha
         clc
         lda     RESULT+2
         adc     INDEX
         sta     RESULT+2
-        lda     RESULT+3
+        pla
         adc     INDEX+1
-        sta     RESULT+3
-@rot:   ror     RESULT+3
+@rot:   ror     a
         ror     RESULT+2
         ror     RESULT+1
         ror     RESULT
         dex
         bne     @bit
+        sta     RESULT+3
         rts
 
 ; ----------------------------------------------------------------------------
@@ -507,7 +494,7 @@ op_right:
         ldy     LASTOP: #$00    ; self-modified: LASTOP
         bpl     PREFNC
         tax
-        beq     GOEX
+        beq     EXIT
 .if DIALECT == 5
         bne     FRM_PERFORM1    ; (Y = LASTOP: its sty stores it again)
 .else
@@ -548,7 +535,6 @@ PREFNC:
 op_none:
         ldy     #$FF
         pla
-GOEX:
         beq     EXIT
 
 ; ----------------------------------------------------------------------------
@@ -597,8 +583,7 @@ FRM_PERFORM2:
         sta     ARG+6
         pla
         sta     ARG+7
-        lda     #$40
-        trb     ARGSIGN
+        rmb6    ARGSIGN
 EXIT:
         lda     FAC
         rts
@@ -838,7 +823,7 @@ CONST_EL:
         txa                     ; A = the high
         plx                     ; X = the code
         cpx     #LINCON
-        beq     uint_el         ; 0 to 65534
+        beq     @line           ; 0 to 65534
 @give:  jsr     GIVINT          ; -32768 to 32767, an integer
         jmp     CHRGET
 @digit: sbc     #DIGCON         ; C=1: 0 to 9
@@ -876,10 +861,9 @@ CONST_EL:
         jsr     LOAD_FAC_FROM_YA
         ldy     #4
 @addon: jsr     ADDON
-        jmp     CHRGET
-uint_el:                        ; A,Y (high, low) as a number; CHRGET
-        jsr     o3_uflt
-        jmp     CHRGET
+@get:   jmp     CHRGET
+@line:  jsr     o3_uflt         ; A,Y (high, low) as a number
+        bra     @get
 
 ; ----------------------------------------------------------------------------
 ; A variable's value. A string's: its descriptor's 64 KB address in
@@ -991,18 +975,17 @@ fn_check:
         ; the rest from SGN take the argument as it is (SGN, CINT, FRE,
         ; POS and those that want a whole number: AYINT, FRCINT, GETADR
         ; and CONINT take an integer as it is).
+        phy                     ; (the function's offset, to the jump)
         cpy     #<(TOKEN_CDBL*2)
         bcc     @keep
         cpy     #<(TOKEN_SGN*2)
         bcs     @keep
-        phy
         jsr     FRCFLT
         ply
+        phy
         cpy     #<(TOKEN_CSNG*2)
         bcc     @keep
-        phy
         jsr     FRCSNG
-        ply
 @keep:  jsr     fp_val          ; (fp.asm's size, for SQR to ATN and INT)
 .if DIALECT == 5
         lda     #$01            ; a function prints one overflow message
@@ -1016,10 +999,8 @@ fn_check:
         ; Nothing there reads the flags or the registers the function
         ; leaves (FRMEVL1 and CAT set them first). LEFT$, RIGHT$ and MID$
         ; find their arguments right under their own return
-        ; (SUBSTRING_SETUP). It is entered with X = Y = the function's
-        ; offset, A and the flags as plx leaves them: no function reads
-        ; them.
-        phy
+        ; (SUBSTRING_SETUP). It is entered with X = the function's
+        ; offset; no function reads A, Y or the flags.
 unary_self:             ; A: the character after the name, kept; the
         plx             ; stack: the function's offset
         jmp     (UNFNC-TOKEN_FN1-TOKEN_FN1+$100,x)
@@ -1188,7 +1169,7 @@ both_dbl:
         jmp     op_flt
 
 ; wide_fix — FAC, a whole double, as a two's complement integer of 64 bits
-; in FACM, high byte first. Outside of a double's whole numbers, -2^56 to
+; in FACM, high byte first; FAC then means nothing. Outside of a double's whole numbers, -2^56 to
 ; 2^56-1 (57 bits with the sign): Overflow.
 ; wide_dbl — the same, FAC (a single or a double) made a double first.
 WIDE_EXP        = $80+64
@@ -1200,14 +1181,14 @@ wide_fix:
         beq     @zero
         cmp     #$80+58
         bcs     @ovf
+        tay
 @sh:    lsr     FACM
         ldx     #<-7
 :       ror     z:FACM+8,x      ; (zero page wraps)
         inx
         bne     :-
-        inc     FAC
-        lda     FAC
-        cmp     #WIDE_EXP
+        iny
+        cpy     #WIDE_EXP
         bne     @sh
         bbr7    FACSIGN,:+
         jsr     fp_negm
@@ -1283,8 +1264,7 @@ MOD_OP:
         sta     fp_t1+1
 @sub:   ldx     #fp_t1-fp_t0
         jsr     fp_ldargx
-        jsr     fp_cmp
-        tax
+        jsr     fp_cmp          ; (N from A)
         bmi     :+
         jsr     FSUBT           ; ARG - FAC, the sign dropped
         stz     FACSIGN
@@ -1325,10 +1305,10 @@ MOD_OP:
         bcc     @quot
         lda     DEST+1          ; MOD: the remainder, the dividend's sign
         ldy     DEST
-        ldx     ARG_LAST-1
+        asl     ARG_LAST-1
         jsr     int_sgn
         bra     @give
-@quot:  lda     INDEX+1
+@quot:  ldx     INDEX+1
         ldy     INDEX
         jsr     int_qsg
 @give:  jcc     GIVINT          ; (the usual result)

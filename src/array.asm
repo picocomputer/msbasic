@@ -80,7 +80,7 @@ FITRND:
         stz     VALTYP
         lda     fp_w+1
         ldy     fp_w
-        ldx     FACSIGN
+        asl     FACSIGN
         jsr     int_sgn         ; (eval.asm)
         bcs     fit_rts
         sta     FAC_LAST-1
@@ -116,8 +116,7 @@ ARRAY:
         tsb     VALTYP+1        ; (kept over each subscript, below)
         jsr     find_array      ; C=1: LOWTR at it
         bcc     :+
-        lda     #$80            ; found
-        tsb     var_end
+        smb7    var_end         ; found
         lda     lowtr_pg        ; (its page in LOWTR+1's place)
         bra     :++
 :       jsr     nam_where       ; none (yet): the name's token
@@ -182,9 +181,7 @@ ary_sub:
         lda     VALTYP+1
         and     #$5F            ; (the type's bits: $80, VN_DBL)
         sta     DIMFLG
-        lda     #$80            ; found before the subscripts
-        trb     var_end         ; (TRB: Z=0 when bit 7 was set)
-        bne     :+
+        bbs7    var_end,:+      ; found before the subscripts?
         lda     LOWTR           ; else its name back, and look again
         sta     nam_at          ; (a subscript may have made it)
         lda     LOWTR+1
@@ -193,14 +190,14 @@ ary_sub:
         jsr     find_array
         bcc     MAKE_NEW_ARRAY
         bra     :++
-:       lda     LOWTR+1         ; its page, looked up again (subscripts
+:       rmb7    var_end
+        lda     LOWTR+1         ; its page, looked up again (subscripts
         sta     lowtr_pg        ; look pages up)
         MAPR
         sta     LOWTR+1
 :       lda     var_end         ; ary_at at LOWTR, inline: LOWTR +
         sec                     ; var_end - 2 (the header never crosses
-        sbc     #2              ; a page)
-        clc
+        sbc     #3              ; a page; C=1, the third)
         adc     LOWTR
         sta     LOWTR
         bra     USE_OLD_ARRAY
@@ -279,15 +276,13 @@ MAKE_NEW_ARRAY:
         dec     a
         sta     ap_m
         lda     EOLPNTR         ; its header's size less 1: var_end +
-        cmp     #$80            ; 2 + 2n; past 255: Subscript out of
-        bcs     @big            ; range
-        asl     a
+        asl     a               ; 2 + 2n; past 255: Subscript out of
+        bcs     SUBERR          ; range
         adc     var_end
-        bcs     @big
+        bcs     SUBERR
         adc     #2
-        bcc     :+
-@big:   bra     SUBERR
-:       sta     ap_h
+        bcs     SUBERR
+        sta     ap_h
         jsr     ary_place       ; region.asm: where it goes
         scr_take SC_AP, ap_s, 4
         sta     ap_s
@@ -302,8 +297,7 @@ MAKE_NEW_ARRAY:
         jsr     ap_map          ; its header, written: LOWTR
         clc                     ; LOWTR = its entry + var_end - 2 (ary_at)
         adc     var_end
-        sec
-        sbc     #2
+        sbc     #1              ; (C=0: on one page)
         sta     LOWTR
         jsr     ent_name
         jsr     GETARY          ; HIGHDS: the elements' start, past the
@@ -318,11 +312,11 @@ ary_dim:
         lda     #$00
         bbr6    DIMFLG,:+
         pla
-        clc
-        adc     #$01
         tax
         pla
-        adc     #$00
+        inx                     ; the size: one more than the subscript
+        bne     :+
+        inc     a
 :       iny
         sta     (LOWTR),y
         iny
@@ -346,10 +340,9 @@ ary_dim:
         lda     ap_e+1
         adc     #0
 @gme:   bcs     GME
-        sec
-        sbc     ARYEND
+        sbc     ARYEND          ; (C=0: less 1)
         bcc     :+
-        beq     :+
+        inc     a
         jsr     rg_room         ; (Out of memory when there are too few)
 :       jsr     ary_zero
         lda     ap_s            ; the last array: this one (region.asm)
@@ -382,7 +375,6 @@ fae_next:
         sta     STRNG2+1
         iny
         plx
-        stx     FAC_LAST-1
         pla
         sta     FAC_LAST
         cmp     (LOWTR),y
@@ -401,10 +393,10 @@ GME:
 FAE2:
         iny
 FAE3:
-        lda     STRNG2+1
+        lda     STRNG2+1        ; (C=0, from the cmp that came here)
         ora     STRNG2
-        clc
         beq     fae_add
+        stx     FAC_LAST-1
         jsr     MULTIPLY_SUBSCRIPT
         pha
         txa
@@ -416,28 +408,28 @@ fae_add:
         stx     STRNG2
         dec     EOLPNTR
         bne     fae_next
-        sta     STRNG2+1
         ; The element's offset, STRNG2, times its size, by shifts (the
         ; type in var_key's bits 7-6: a single 4, a double 8, an integer
         ; 2, a string 4), not MULTIPLY_SUBSCRIPT's 16 rounds. No carry
         ; out: the subscripts are in range, and the array's size, made
         ; when it was, fits (MAKE_NEW_ARRAY's GME). So every ROL leaves
-        ; C=0 (FLAG: for the ADCs at @add).
+        ; C=0 (FLAG: for the ADCs at @add). A is its high byte.
         asl     STRNG2
-        rol     STRNG2+1
+        rol     a
         bit     var_key
         bpl     @num
         bvc     @add            ; an integer: 2
         bra     @x4             ; a string: 4
 @num:   bvc     @x4             ; a single: 4
         asl     STRNG2          ; a double: 8
-        rol     STRNG2+1
+        rol     a
 @x4:    asl     STRNG2
-        rol     STRNG2+1
-@add:   lda     STRNG2
+        rol     a
+@add:   tay
+        lda     STRNG2
         adc     HIGHDS          ; (C=0, above)
         tax
-        lda     STRNG2+1
+        tya
         adc     HIGHDS+1
         tay
         txa
