@@ -21,7 +21,8 @@
 .segment GVARS, at=GS_BASE, size=GS_VARS, bss   ; any mode's variables (defines.asm)
 .region  modes, after=GVARS                     ; a mode's code (gset.asm)
 .region  ovwin, end=SND.start                   ; the overlays' window
-.region  below, end=IMAGE.start, min=FRAMES     ; the start-up code or the sound's
+BELOW           = (IMAGE.start - SND.size) & $FF00 ; on a page, for the window's sake
+.region  below, at=BELOW, size=IMAGE.start - BELOW ; the start-up code or the sound's
 .region  main, end=SYS_LOADER                   ; BASIC
 .segment LOADER, at=SYS_LOADER, max=$FF00, bss  ; the loader (loader.asm)
         .bss    $FF00 - SYS_LOADER
@@ -29,7 +30,7 @@
 ; All of BASIC is overlays, because the loader reads all of it from assets
 ; while the machine runs: the ROM itself loads only the boot program.
 ; An overlay begins where its region does, unless it has an end= of its
-; own: the start-up code and the sound code each end right under the image.
+; own: the start-up code ends right under the image.
 
 ; BASIC itself. STARTUP is used once: the loader jumps to its first byte,
 ; and when it is done, the pager's frames take its pages (init.asm). BUFFERS
@@ -41,9 +42,10 @@
 .segment BUFFERS, bss
 .asset f"dialect-{DIALECT}", word(STARTUP.start), STARTUP, IMAGE
 
-; The sound code (snd.asm), then its variables, which end exactly at HEADER,
-; under the image. The first PLAY, SFX or INSTRUMENT reads it (sound.asm).
-.overlay SND, in=below, end=below.end, holds=(SSZ, SVZ)
+; The sound code (snd.asm), then its variables. It starts on a page, so the
+; overlays' window, right under it, takes as few pages as it can. The first
+; PLAY, SFX or INSTRUMENT reads it (sound.asm).
+.overlay SND, in=below, holds=(SSZ, SVZ)
 .segment SVZ, bss
 .asset f"dialect-{DIALECT}z", word(SND.start), SND
 

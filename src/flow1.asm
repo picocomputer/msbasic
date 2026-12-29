@@ -58,14 +58,11 @@ FOR:
         ; FOR run again by GOTO does not grow the stack (GW-BASIC's
         ; LPFORM); a frame of another FOR of the same variable stays.
         ; WHILE frames are passed (GW-BASIC's FNDFOR), and those above
-        ; the frame go with it. GTFORPNT's walk (memory.asm) finds each
+        ; the frame go with it. GTFORPNT (memory.asm) finds each
         ; frame of the variable; a WHILE frame never matches there, as
         ; TXTPTR is at the end of the start value's expression (its
         ; FLAG).
-        tsx
-        inx                     ; over FOR's return to NEWSTT
-        inx
-        jsr     gtf_look
+        jsr     GTFORPNT
 @look:  bne     @none           ; no frame of this FOR statement
         lda     STACK+FR_TEXT+1,x
         cmp     for_end
@@ -193,9 +190,9 @@ ev_jsr: jsr     nst_cc
         bcs     nst_far
         ldy     #$02
         lda     (TXTPTR),y
-        clc                     ; Flags: C=0 for PRGEND, and for the
-        beq     PRGEND          ; ADC TXTPTR below (nothing between
-                                ; changes C)
+        beq     PRGEND          ; Flags: C=0 from the CMP, for the ADC
+                                ; TXTPTR below (nothing between changes
+                                ; C)
         iny
         lda     (TXTPTR),y
         sta     CURLIN
@@ -254,7 +251,6 @@ SYNERR1:
 ; nst_far — NEWSTT at a line's end whose next header crosses a page.
 nst_far:
         jsr     ln_next
-        clc                     ; C=0 for PRGEND
         beq     PRGEND
         sta     CURLIN
         stx     CURLIN+1
@@ -296,7 +292,7 @@ nst_rest:
 .end
 
 ; ----------------------------------------------------------------------------
-; END OF THE PROGRAM (OR OF A TYPED LINE), C=0. A handler that runs off
+; END OF THE PROGRAM (OR OF A TYPED LINE). A handler that runs off
 ; the end of the program has forgotten its RESUME (GW-BASIC's PRGEND).
 ; ----------------------------------------------------------------------------
 PRGEND:
@@ -339,7 +335,8 @@ RET2:
 ; "STOP" STATEMENT
 ; ----------------------------------------------------------------------------
 STOP:
-        bcs     END2
+        bne     RET1            ; Flags: Z=1 is a ":" or the end, and
+        bra     brk_end         ; then C=1 (CHRGET)
 
 ; ----------------------------------------------------------------------------
 ; "END" STATEMENT
@@ -350,11 +347,8 @@ END:
                                 ; ENDST); STOP and the program's end don't
         jsr     close_raise     ; a close that failed, as CLOSE reports it
         stz     ONEFLG          ; END leaves a handler (GW-BASIC's ENDST)
-        lda     #$00            ; Z=1 for END2
         clc
-END2:
-        bne     RET1
-; break_to_stop (a Ctrl-C) comes in here too, with C=1.
+; STOP and break_to_stop (a Ctrl-C) come in here, with C=1.
 brk_end:
         lda     TXTPTR
         ldy     TXTPG
@@ -488,16 +482,14 @@ o6_sub: .byte   "SUB"         ; (the dialect 5 cruncher's too: program.asm)
 for_int:
         bbs7    for_typ,:+
         jmp     sng_fit         ; a single variable (misc1.asm)
-:       jsr     FRCINT
-        lda     FAC_LAST-1
-        ldy     FAC_LAST
-        jmp     GIVAYF
+:       jsr     CINT_FN
+        jmp     FRCFLT
 .end
 for_lim:
         bbs7    for_typ,@int
         jsr     FRCSNG
-        lda     #$80            ; FLAG: bit 7 of the step's FAC+1 (at
-        tsb     FAC+1           ; FR_STEP+1) is 1 for a single variable,
+        smb7    FAC+1           ; FLAG: bit 7 of the step's FAC+1 (at
+                                ; FR_STEP+1) is 1 for a single variable,
                                 ; 0 for an integer one (@int): NEXT reads
         jmp     SIGN            ; the type there (eval.asm). A single's
                                 ; mantissa has it set, but for 0; the
@@ -626,10 +618,10 @@ blk_scan:
         ldy     #$01
         cmp     #$FF
         beq     @over
+        cmp     #' '            ; a number's bytes follow only a code
+        bcs     @skip           ; under " " (defines.asm)
         dey
         jsr     cn_skip
-        tya
-        beq     @skip
 @over:  jsr     ADDON
         bra     @skip
 @quote: jsr     CHRGET          ; to the closing quote or the line's end
@@ -646,10 +638,12 @@ blk_scan:
 @name:  dec     for_depth
         beq     @found
         jsr     CHRGOT          ; a bare NEXT, or nothing after the ",":
-        beq     @to_term        ; the NEXT ends
+                                ; the NEXT ends
 .if DIALECT == 4
-        bra     @in             ; a WEND: what follows it is passed over
-.else                           ; as any statement (A as CHRGOT left it)
+        bne     @in             ; a WEND: what follows it is passed over
+                                ; as any statement (A as CHRGOT left it)
+.else
+        beq     @to_term
         ldx     @open+1         ; a WEND: what follows it is passed
         cpx     #TOKEN_FOR      ; over as any statement (A as CHRGOT
         bne     @in             ; left it)
@@ -832,8 +826,7 @@ OPTION:
         ldx     #mw_base - mw_words
         jsr     match_word      ; file.asm
         bcs     wo_syn
-        sec                     ; '0' and '1' to 0 and 1
-        sbc     #'0'
+        sbc     #'0'-1          ; '0' and '1' to 0 and 1 (C=0)
         cmp     #2
         bcc     @val
         adc     #'0'-DIGCON-1   ; (C=1) DIGCON and DIGCON+1 to 0 and 1

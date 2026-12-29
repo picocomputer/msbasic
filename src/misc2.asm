@@ -413,12 +413,11 @@ fn_call:
         pla
         jsr     CHKNUM
         tax
-        bmi     @ires
+        jmi     CINT_FN         ; an integer function: an integer, as
+                                ; GW-BASIC's
         cpx     #VN_DBL
         jeq     CDBLF           ; a double function
         jmp     sng_fit         ; a single one (misc1.asm)
-@ires:  jsr     FRCINT          ; an integer function: an integer, as
-        jmp     o3_setint       ; GW-BASIC's
 @sres:  pla
         jmp     CHKSTR
 
@@ -432,8 +431,7 @@ fn_bp:  jsr     fn_kind
         bcc     fn_rts
         phx
         txa
-        clc
-        adc     #FN_VAL
+        adc     #FN_VAL-1       ; (C=1)
         ldy     #>STACK
         jsr     bp_set
         plx

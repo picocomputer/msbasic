@@ -1,9 +1,8 @@
 ; The sound code: the asset dialect-<label>z, which the first PLAY, SFX
 ; or INSTRUMENT reads into the page cache's top frames (basic.rst
 ; Sound; sound.asm snd_need). Not in the image: msbasic.asm puts it in an
-; overlay of its own, SND, whose asset has its load address first, and
-; which is placed so that its code and then its variables (SVZ, in no
-; file) end exactly at HEADER. Its variables are what the frames held:
+; overlay of its own, SND, whose asset has its load address first,
+; with its code and then its variables (SVZ, in no file). Its variables are what the frames held:
 ; SND_INIT sets each one it needs.
 ;
 ; The resident code calls it by its labels: SND_INIT, SND_DROP,

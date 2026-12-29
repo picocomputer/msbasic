@@ -89,8 +89,7 @@ RANDOMIZE:
         scr_evl
         lda     VALTYP
         jmi     IQERR
-        cmp     #VT_INT
-        bne     :+
+        bbr5    VALTYP,:+       ; (VT_INT)
         lda     FAC_LAST        ; an integer: N
         ldy     FAC_LAST-1
         bra     @seed

@@ -1559,6 +1559,7 @@ CMPDONE:
         txa
         rol     a
         and     CPRMASK
+o3_true:                        ; (tick.asm KEYBOARD_FN: Z and A)
         beq     :+
         lda     #$FF
 :       tay                     ; -1 or 0, an integer

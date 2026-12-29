@@ -105,8 +105,7 @@ ov_auto:
 @inc10: lda     #10
         sta     auto_inc
         stz     auto_inc+1
-@on:    lda     #1
-        sta     auto_on
+@on:    smb0    auto_on
         jsr     prog_stop               ; from a program it ends
         jsr     g_prompt                ; a line of 254 (gfx.asm)
         jsr     ov_give                 ; the window back (overlay.asm):
@@ -163,13 +162,14 @@ ofs_rts:
 ; ------------------------------------------------------------
 line_lbo:
         lda     lsav_fd
-        bne     @err
+        bne     lbo_err
         ldx     #$FF
 :       inx
         lda     INBUF,x
         bne     :-
         jsr     offer_set
-@err:   ldx     #ERR_LBO
+lbo_err:
+        ldx     #ERR_LBO
         jmp     ERROR
 
 ; ------------------------------------------------------------
@@ -202,10 +202,13 @@ offer_poke:
 auto_typed:
         stz     offer_len
         ldx     auto_on
-        beq     @done
+        beq     ofs_rts
         cmp     #$03
-        bne     @done
+        bne     ofs_rts
         stz     auto_on
+.if DIALECT == 4
+auto_end:                               ; (inline.asm's end of a file too)
+.end
         pla                             ; it does not return
         pla
 .if DIALECT == 4
@@ -213,7 +216,6 @@ auto_typed:
 .else
         jmp     main_loop
 .end
-@done:  rts
 
 ; ------------------------------------------------------------
 ; num_space — NUMBERED_LINE calls this after LINGET, which leaves TXTPTR
@@ -292,15 +294,17 @@ ov_delete:
         jsr     ov_give                 ; keys go; the window back
         jmp     RESTART                 ; (overlay.asm)
 
+; dl_next — the CHRGET, then dl_range.
 ; dl_range — DELETE's range, entered as DELETE is (A and Z from CHRGET):
 ; LOWTR the first line in it, HIGHTR the line after its last; then the
 ; statement must end. Illegal function call for a wrong range (above).
 ; CHAIN's DELETE too (chain.asm).
+dl_next:
+        jsr     CHRGET
 dl_range:
         beq     @fc                     ; DELETE alone: an error (manual)
         cmp     #','
         beq     @fc
-        jsr     CHRGOT                  ; (C again: list_scan reads it)
         jsr     ova.list_scan           ; (lscan.inc) LOWTR the first line;
         lda     LOWTR                   ; LINNUM the last number, $FFFF to
         pha                             ; the end
@@ -336,7 +340,7 @@ dl_range:
 dl_do:
         jsr     ptr_off                 ; the lines move (program.asm)
         lda     LOWTR                   ; the links after them change by
-        sec                             ; LOWTR - HIGHTR (ln_shift)
+        sec                             ; LOWTR - HIGHTR (ln_tail)
         sbc     HIGHTR
         sta     ln_dlo
         lda     LOWTR+1
@@ -352,6 +356,7 @@ dl_do:
         jmp     ln_tail                 ; and the variables cleared
 
 .namespace ova
+LS_ALL          = 0
         .include "lscan.inc"
         .include "linspc.inc"
 .end
@@ -401,8 +406,7 @@ ov_merge:
         jsr     lsav_ropen              ; loadsave.asm: lsav_fd
         jsr     CHRGOT
         jne     SYNERR                  ; (the error closes the file)
-        lda     #$01
-        sta     lsav_mode
+        smb0    lsav_mode               ; 1
         stz     auto_run
         jsr     prog_stop
         jmp     lsav_go                 ; the rest as LOAD
@@ -435,7 +439,7 @@ ov_merge:
 ; other statements' scratch); ren_lnum and ren_p1 to ren_p3 in INBUF
 ; (in_u, ram.asm); ren_nn, ren_mm and ren_inc at o4_words, which stay
 ; resident.
-; RENUM is an overlay (overlay.asm): from here to ren_undef, but for
+; RENUM is an overlay (overlay.asm): from here to its o4arg.inc, but for
 ; lowtr_hdr, its code is the group OVC, in XRAM, which RENUM's stub
 ; copies to the window and calls (ov_run). Nothing resident may jump,
 ; branch or fall into it: its labels are private (msbasic.asm).
@@ -483,7 +487,6 @@ ov_merge:
         jsr     lowtr_hdr
         beq     @chk                    ; no lines
 @count: jsr     ren_next
-        jsr     lowtr_hdr
         beq     @chk                    ; that was the last
         jsr     ren_step                ; C=1: past 65535
         bcs     @fc
@@ -507,9 +510,27 @@ ov_merge:
         jsr     list_len                ; (keeps ren_val; list_cnt = its
                                         ; listed length now)
         jsr     ren_lc_line             ; Y = 3: the text from Y+1
-@cs:    phy
-        jsr     ren_grow
-        ply
+@cs:    phy                             ; list_cnt += the digits line
+        jsr     ren_find                ; ren_val's new number has more than
+        bcc     @same                   ; it (none when there is no such line)
+        lda     ren_val
+        ldx     ren_val+1
+        jsr     num_txt
+        eor     #$FF                    ; - its digits ...
+        sec
+        adc     list_cnt
+        sta     list_cnt
+        bcs     :+
+        dec     list_cnt+1
+:       lda     ren_new                 ; ... + the new one's
+        ldx     ren_new+1
+        jsr     num_txt
+        clc
+        adc     list_cnt
+        sta     list_cnt
+        bcc     @same
+        inc     list_cnt+1
+@same:  ply
         jsr     ren_next_lc
         bcs     @cs
 @cend:  lda     list_cnt+1
@@ -542,15 +563,22 @@ ov_merge:
         sta     (HIGHTR),y
         iny
         bra     @scan
-@undef: jsr     ren_undef
+@undef: lda     #ren_msg-msgs           ; "Undefined line <ren_val> in
+        jsr     msg_nl                  ; <ren_lnum>" on a line of its own
+        lda     ren_val+1               ; (GW-BASIC's SCCLIN: CRDONZ, LINM,
+        ldx     ren_val                 ; LINPRT, INPRT)
+        jsr     LINPRTNS
+        lda     ren_lnum+1
+        ldx     ren_lnum
+        jsr     in_num
         ply
         bra     @scan
 @nextl: jsr     ren_nextl               ; (its write-back: ren_nextl)
         bra     @line
 
 @hdrs:  jsr     o4_ren_top              ; then the lines' own numbers
-@hdr:   jsr     lowtr_hdr
-        beq     @done
+        jsr     lowtr_hdr
+@hdr:   beq     @done
         jsr     ren_ge_mm
         bcc     @nexth
         lda     ren_cur
@@ -656,8 +684,16 @@ ren_next_lc:
         iny                             ; over another number's bytes
         jsr     cn_skip
         dey
-@prev:  jsr     @push
-        bra     @byte
+@prev:  clc                             ; the nearest byte before, and on
+@push:  ldx     ren_p2                  ; (C=1: a number found)
+        stx     ren_p3
+        ldx     ren_p1
+        stx     ren_p2
+        sta     ren_p1
+        bcc     @byte
+        rts
+@end:   clc
+        rts
 @lc:    iny
         lda     (HIGHTR),y
         sta     ren_val
@@ -688,20 +724,11 @@ ren_next_lc:
 .end
         cpx     #TOKEN_ERROR
         bne     @found
-@keep:  lda     #LINCON
-        bra     @prev
-@found: lda     #LINCON
-        jsr     @push
-        sec
-        rts
-@end:   clc
-        rts
-@push:  ldx     ren_p2
-        stx     ren_p3
-        ldx     ren_p1
-        stx     ren_p2
-        sta     ren_p1
-        rts
+@keep:  clc
+        .byte   $24                     ; BIT zp: skips the SEC
+@found: sec
+        lda     #LINCON
+        bra     @push
 
 ; ren_nextl — ren_at to the next line, from the link in the line at
 ; HIGHTR (in RAM); then the line is done with (ln_done: a copy that is
@@ -733,30 +760,6 @@ ln_done:
 @done:  jmp     ln_unpin
 @more:  SCN_INYW
         bra     @get
-
-; ren_grow — list_cnt += the digits line ren_val's new number has more
-; than it (none when there is no such line).
-ren_grow:
-        jsr     ren_find
-        bcc     @rts
-        lda     ren_val
-        ldx     ren_val+1
-        jsr     num_txt
-        eor     #$FF                    ; - its digits ...
-        sec
-        adc     list_cnt
-        sta     list_cnt
-        bcs     :+
-        dec     list_cnt+1
-:       lda     ren_new                 ; ... + the new one's
-        ldx     ren_new+1
-        jsr     num_txt
-        clc
-        adc     list_cnt
-        sta     list_cnt
-        bcc     @rts
-        inc     list_cnt+1
-@rts:   rts
 
 ; ren_ge_mm — C=1 when the line at LOWTR, its header in ln_h (lowtr_hdr),
 ; is numbered from ren_mm up: one that RENUM renumbers.
@@ -791,20 +794,21 @@ ren_step:
         sta     ren_cur+1
         rts
 
-; ren_next — LOWTR to the next line, from its header in ln_h.
+; ren_next — LOWTR to the next line, from its header in ln_h; then
+; lowtr_hdr.
 ren_next:
         lda     ln_h
         sta     LOWTR
         lda     ln_h+1
         sta     LOWTR+1
-        rts
+        jmp     lowtr_hdr
 
 ; ren_find — find line ren_val: C=1 and ren_new = its new number, or C=0
 ; when there is no such line.
 ren_find:
         jsr     o4_ren_top
-@walk:  jsr     lowtr_hdr
-        beq     @no                     ; the end
+        jsr     lowtr_hdr
+@walk:  beq     @no                     ; the end
         lda     ln_h+3
         cmp     ren_val+1
         bcc     @less
@@ -845,18 +849,6 @@ ren_cur0:
         lda     ren_nn+1
         sta     ren_cur+1
         rts
-
-; ren_undef — print "Undefined line <ren_val> in <ren_lnum>" on a line of
-; its own (GW-BASIC's SCCLIN: CRDONZ, LINM, LINPRT, INPRT).
-ren_undef:
-        lda     #ren_msg-msgs
-        jsr     msg_nl
-        lda     ren_val+1
-        ldx     ren_val
-        jsr     LINPRTNS
-        lda     ren_lnum+1
-        ldx     ren_lnum
-        jmp     in_num
 
 ; OVC's copies of LINSPC and o4_linx to o4_put (RENUM's numbers).
 .namespace ovc

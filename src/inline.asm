@@ -38,12 +38,8 @@ INLIN:
         bcc @ctl
         cmp #$7F
         bne @ch
-@bad:   ldx #ERR_SYNTAX
-        .byte $2C                 ; BIT abs: skips the next LDX (it reads
-                                  ; $xxA2, xx an error number under $80:
-                                  ; RAM)
-@long:  ldx #ERR_LBO
-        jmp ERROR
+@bad:   jmp SYNERR
+@long:  jmp lbo_err               ; (typed.asm)
 @ctl:   cmp #LF
         beq @end
         cmp #CR
@@ -104,9 +100,13 @@ INLIN:
         jne chn_ret               ; (its stub: overlay.asm)
         lda auto_run
         bne :+
+.if DIALECT == 4
+        jmp auto_end              ; (typed.asm)
+.else
         pla                       ; (main_loop called)
         pla
         jmp RESTART
+.end
 :       stz auto_run              ; RUN, as a typed RUN starts it:
         ldx #$FF                  ; from no line
         stx CURLIN

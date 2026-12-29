@@ -2,8 +2,7 @@
 ; PLAY, SFX and INSTRUMENT are the sound code (snd.asm),
 ; the asset dialect-<label>z, which the first PLAY, SFX or INSTRUMENT
 ; reads (snd_need) into the page cache's top frames, from its first page
-; up to HEADER: msbasic.asm places it to end exactly there (the overlay
-; SND). A mode's drawing code takes the first frames
+; up to HEADER (msbasic.asm, the overlay SND). A mode's drawing code takes the first frames
 ; (gfx.asm SCREEN), so the two never meet, and either may come first. The
 ; instruments are read with it, straight into XRAM (ROM:dialect-gm,
 ; system.inc SYS_MODE_XRAM, xram.asm XR_GM).

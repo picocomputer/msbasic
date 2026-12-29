@@ -219,6 +219,9 @@ ovf_mode:      .bss 1   ; overflow messages: 0 print every one; 1 print
 .end
 auto_run:      .bss 1   ; 0: LOAD only loads; else a RUN follows at the
                         ; file's end (INLIN): 1, or ,R's 'R' (with RUN, | 1)
+chn_f        = auto_run ; CHAIN's flags till it reads its file, when it makes
+                        ; this 0 (so does any error, lsav_panic): not 0; bit 7
+                        ; CHAIN MERGE, 6 ALL, 5 the scan's second pass
 input_fin_sp:  .bss 1   ; INPUT's SP while FIN parses a reply, so OVERFLOW
                         ; can unwind to ?REDO FROM START; 0 = not armed
                         ; (CLEARC clears it)
@@ -1029,10 +1032,7 @@ for_val         = ren_end+1         ; the start value, BYTES_FP
                                     ; (for_end, for_lin, for_depth and
                                     ; for_typ: zero page's scratch run)
 ; CHAIN (chain.asm), until it starts reading the file.
-chn_mode        = for_val+BYTES_FP          ; 1 CHAIN, $81 CHAIN MERGE
-chn_all         = chn_mode+1        ; bit 7: ALL
-chn_ph          = chn_all+1         ; bit 7: the scan's second pass
-chn_dl          = chn_ph+1          ; DELETE's text place (TXTPTR, TXTPG);
+chn_dl          = for_val+BYTES_FP  ; DELETE's text place (TXTPTR, TXTPG);
                                     ; page 0: no DELETE
 chn_ae          = chn_dl+2          ; an array's end, 2 (64 KB)
 chn_t           = chn_ae+2

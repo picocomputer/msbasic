@@ -40,6 +40,7 @@
 .segment HEADER
 
 .assert EV_N == 6 and EV_FRAME == 1, "events.asm: six events, frames 1 to 6"
+.assert IRQ_PLAY == $01 and IRQ_VSYNC == $04 and IRQ_SIGINT == $40, "irq_flags: RMB0, RMB2 and SMB2, RMB6"
 
 ; ev_init — every event off, with no line and no ON TIMER, ON PLAY
 ; not armed (pl_arm) and a trap of it the tick saw forgotten (ev_latch
@@ -56,8 +57,8 @@ ev_init:
         bpl     :-
         stz     vs_left+1       ; (zero page: ON VSYNC's count, idle;
         stz     vs_left         ; the high byte first, as the loop did)
-        lda     #IRQ_PLAY       ; (after pl_arm: the tick sets it no more)
-        trb     irq_flags
+        rmb0    irq_flags       ; IRQ_PLAY (after pl_arm: the tick sets
+                                ; it no more)
                                 ; on into ev_patch
 ; ev_patch — NEWSTT calls ev_hook while some event is on, else nst_cc
 ; (console.asm), ISCNTC, which ends its own call till a Ctrl-C comes: so
@@ -124,15 +125,13 @@ ev_hook:
         pha
         lda     CURLIN
         pha
-        tya                     ; EV_FRAME (1) plus the event
-        inc     a
-        pha
-        ldx     ev_lo,y
-        lda     ev_hi,y
+        iny                     ; EV_FRAME (1) plus the event
+        phy
+        ldx     ev_lo-1,y
+        lda     ev_hi-1,y
         tay
         txa
-        jsr     txt_set
-        jmp     NEWSTT
+        jmp     run_at          ; (program.asm)
 
 ; ev_typed — Z=1: CURLIN is 65535, a typed line. A changed; C, X and Y
 ; kept.

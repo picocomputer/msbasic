@@ -79,7 +79,7 @@ ERRESM:
                                         ; statement left go (gc.asm), once
                                         ; VAL's byte is back
         scr_all                         ; (and the scratch run's windows)
-        lda     TRAPPTR+1
+        ldy     TRAPPTR+1               ; (kept for txt_set)
         beq     ERRFATAL                ; no trap
         lda     ERRLIN
         and     ERRLIN+1
@@ -95,8 +95,7 @@ ERRESM:
         lda     SAVTXT+1
         sta     ERRTXTH
         lda     TRAPPTR
-        ldy     TRAPPTR+1
-        jsr     txt_set
+run_at: jsr     txt_set                 ; (events.asm: ev_hook's too)
         jmp     NEWSTT
 
 ; ----------------------------------------------------------------------------
@@ -330,7 +329,7 @@ NUMBERED_LINE:
 ; deletes the line), with one move of the rest of the program by the
 ; size change NEW - OLD, none when the sizes are equal. The line's own
 ; link is LOWTR + NEW, and the links after it are shifted by the change
-; (ln_shift walks the links, not the bytes). The line before still links
+; (ln_tail walks the links, not the bytes). The line before still links
 ; to LOWTR. So a line added at the end touches only itself and the end
 ; marker, and LOAD and MERGE are linear.
 @edit:  stx     ln_old                  ; (a patched operand: kept over
@@ -417,7 +416,7 @@ NUMBERED_LINE:
 :       jmp     main_loop
 
 ; ln_size — the size change, NEW - OLD (NEW = EOLPNTR, OLD patched in
-; at ln_old), into ln_shift. When the line shrinks, the rest of the
+; at ln_old), into ln_dlo and ln_dhi. When the line shrinks, the rest of the
 ; program moves down by it at once: from LOWTR + OLD - NEW to LOWTR
 ; (mem_down), its first NEW bytes, the old line's, covered by the new
 ; one. FLAG: returns Z=1 when nothing more moves (no change, or it
@@ -443,38 +442,33 @@ ln_size:
         jmp     mem_down                ; FLAG: returns Z=1
 
 ; ln_tail — the end of an edit (NUMBERED_LINE, DELETE): the links after
-; the line at LOWTR (NEW = EOLPNTR bytes) shifted by the change
-; (ln_shift), then the variables cleared again for the program's new end
+; the line at LOWTR (NEW = EOLPNTR bytes) shifted by the change,
+; then the variables cleared again for the program's new end
 ; (setptrs_edit, a tail call: its STKINI keeps only the return to
 ; ln_tail's caller, and resets the stack below it).
-ln_tail:
-        clc
-        lda     LOWTR
-        adc     EOLPNTR
-        sta     INDEX
-        lda     LOWTR+1
-        adc     #0
-        sta     INDEX+1
-        jsr     ln_shift
-        jmp     setptrs_edit
-
-; ln_shift — every link from the line at INDEX (a 64 KB address) to the
+;
+; The links: every link from that line (INDEX, a 64 KB address) to the
 ; end gains the change at ln_dlo/ln_dhi (patched operands; -255 to 255
 ; for a line entered, any size for DELETE). Its lines have moved by that
 ; much, so each link, shifted, is where the next line now is. Nothing to
 ; do when the change is 0. The end is a link whose high byte is 0 (no
 ; line is in page 0 of the 64 KB). A header may cross a page: hdr_rd and
-; hdr_wr (text.asm). A, X and Y changed.
-ln_shift:
+; hdr_wr (text.asm).
+ln_tail:
         lda     ln_dlo
         ora     ln_dhi
-        beq     ln_sh_rts
-ln_sh_line:
-        lda     INDEX
-        ldx     INDEX+1
+        beq     @end
+        clc
+        lda     LOWTR
+        ldx     LOWTR+1
+        adc     EOLPNTR
+        bcc     @line
+        inx
+@line:  sta     INDEX
+        stx     INDEX+1
         jsr     hdr_rd
         lda     ln_h+1
-        beq     ln_sh_rts               ; the end
+        beq     @end                    ; the end
         lda     ln_h
         clc
         adc     ln_dlo: #$00            ; (patched)
@@ -486,12 +480,9 @@ ln_sh_line:
         ldx     INDEX+1
         jsr     hdr_wr
         lda     ln_h
-        sta     INDEX
-        lda     ln_h+1
-        sta     INDEX+1
-        bra     ln_sh_line
-ln_sh_rts:
-        rts
+        ldx     ln_h+1
+        bra     @line
+@end:   jmp     setptrs_edit
 
 ; ptr_off — every line pointer in the program (PTRCON, defines.asm) back
 ; to LINCON and its line's number, in place (GW-BASIC's DEPTR, GWMAIN.ASM
@@ -686,12 +677,12 @@ PARSE_INPUT_LINE:
 @past_search:
         cmp     #'9'+1
         bcs     @put                    ; ":" and ";"
+.if DIALECT == 4
         bbr7    DATAFLG,:+
         jmp     @linum                  ; a digit where a line number goes
-:
-.if DIALECT == 4
-        bbr7    cr_name,@number         ; else a number, or in a name
+:       bbr7    cr_name,@number         ; else a number, or in a name
 .else
+        bbs7    DATAFLG,@linum          ; a digit where a line number goes
         bra     @number                 ; else a number (names are copied
                                         ; whole, digits and all: @name5)
 .end
@@ -728,12 +719,17 @@ PARSE_INPUT_LINE:
         beq     @put
         cmp     ENDCHR
         beq     @put
+.if DIALECT == 4
+@quote:
+.end
         inx
         jsr     crunch_put
         bra     @lit
+.if DIALECT == 5
 @quote: inx
         jsr     cr_put                  ; (the string's own bytes are not
         bra     @lit                    ; items: no space in it goes)
+.end
 
 ; ---END OF LINE: the 0 is at KBUF[Y-5]. NEWSTT reads a typed line's end
 ; at (TXTPTR),2 as the next line's link: two more 0s, as GW-BASIC.
@@ -751,13 +747,13 @@ PARSE_INPUT_LINE:
 .end
 @number:
         jsr     crunch_num              ; (dialect 5: cr_item runs there,
-                                        ; on its code or as typed)
-        lda     #$7F                    ; a list of line numbers goes on
-        trb     DATAFLG                 ; (GOTO &H10 keeps it, as GW-BASIC)
-.if DIALECT == 4
-        stz     cr_name
-.end
+                                        ; on its code or as typed). A list
+                                        ; of line numbers goes on (GOTO &H10
+.if DIALECT == 4                        ; keeps it, as GW-BASIC)
+        bra     @op
+.else
         jmp     @loop
+.end
 
 ; ---WHERE A NUMBER IS A LINE NUMBER------------------------------------
 ; As GW-BASIC's cruncher (DONUM, LINRES: GWMAIN.ASM 1189-1213, 1243-
@@ -774,13 +770,9 @@ PARSE_INPUT_LINE:
 .if DIALECT == 5
 ; Dialect 5: no letter is stored by @put outside DATA and remarks (a name
 ; goes in whole at @name5), so after the
-; spaces, strings and words what is left is punctuation (@op). A space
-; or a string keeps DATAFLG as it is.
-@state: cmp     #' '
-        beq     @stdone
-        cmp     #'"'
-        beq     @stdone
-        cmp     #$80
+; spaces, strings and words what is left is punctuation. All of it, a
+; space and a string keep DATAFLG as it is: bit 7 or nothing, here.
+@state: cmp     #$80
         bcs     @sttok
 .else
 @state: cmp     #' '
@@ -808,8 +800,7 @@ PARSE_INPUT_LINE:
         lda     #$80                    ; a line number follows
         sta     DATAFLG
         jmp     @loop
-@stname: lda    #$80                    ; a name
-        sta     cr_name
+@stname: smb7   cr_name                 ; a name
         stz     DATAFLG
         jmp     @loop
 @spc:   stz     cr_name                 ; a space or a string ends a name
@@ -825,9 +816,8 @@ PARSE_INPUT_LINE:
 @op:                                    ; keeps bit 7 alone
 .if DIALECT == 4
         stz     cr_name
+        rmb5    DATAFLG
 .end
-        lda     #$7F
-        trb     DATAFLG
 @stdone:
         jmp     @loop
 @sttok:
@@ -855,11 +845,11 @@ PARSE_INPUT_LINE:
         cpx     #TOKEN_TO               ; TO after GO is GOTO
         bne     :+
         ldx     #TOKEN_GOTO
-:       lda     #$00
+:       stz     DATAFLG
         cpx     #TOKEN_GO
         bne     :+
-        lda     #$20
-:       sta     DATAFLG
+        smb5    DATAFLG
+:
 .else
         stz     DATAFLG                 ; (no GO token: @go)
 .end
@@ -943,20 +933,35 @@ PARSE_INPUT_LINE:
         jsr     cr_char                 ; the first character: cn_tmp
         sta     cn_tmp
         bra     @name
-@next:  tya                             ; TOKBASE += Y + 1
+@same:  inx
+        iny
+        bra     @char
+@listend:
+        bbr7    TOKBASE_TOKEN,:+
+        jmp     @none
+:       dec     TOKBASE_TOKEN           ; on to the functions
+        stz     EOLPNTR
+        inc     TOKBASE
+        bne     @name
+        inc     TOKBASE+1
+        bra     @name
+@past:  iny
+@skip:  lda     (TOKBASE),y             ; to the end of this name
+        bpl     @past
+        tya                             ; TOKBASE += Y + 1
         sec
         adc     TOKBASE
         sta     TOKBASE
         bcc     :+
         inc     TOKBASE+1
 :       inc     EOLPNTR
-        ldx     TXTPTR
 @name:  ldy     #0
         lda     (TOKBASE)
         beq     @listend
         eor     cn_tmp                  ; another first letter (bit 7 only
         asl     a                       ; marks a name's last): most names
         bne     @skip                   ; go no further
+        ldx     TXTPTR
 @char:  lda     INBUF,x
         bmi     @skip                   ; bit 7 set: matches no name
         jsr     dialect_upper
@@ -964,34 +969,8 @@ PARSE_INPUT_LINE:
         sbc     (TOKBASE),y
         beq     @same
         cmp     #$80
-        beq     @found                  ; the name's last letter
-        bra     @skip
-@past:  iny
-@skip:  lda     (TOKBASE),y             ; to the end of this name
-        bpl     @past
-        bra     @next
-@same:  inx
-        iny
-        bra     @char
-@listend:
-        bbs7    TOKBASE_TOKEN,@none
-        dec     TOKBASE_TOKEN           ; on to the functions
-        stz     EOLPNTR
-        inc     TOKBASE
-        bne     @name
-        inc     TOKBASE+1
-        bra     @name
-@none:  ldy     STRNG2
-.if DIALECT == 5
-        jsr     cr_char
-        jsr     ISLETC
-        bcs     @name5          ; no keyword: a name
-.end
-        lda     INBUF,x
-        bpl     @put2
-        lda     #$7F
-        bra     @put2
-@found:
+        bne     @skip                   ; else the name's last letter:
+                                        ; found
 .if DIALECT == 5
         lda     (TOKBASE),y     ; its last character
         cmp     #'(' | $80
@@ -1044,6 +1023,17 @@ PARSE_INPUT_LINE:
         jsr     crunch_put
         pla
 @put2:  jmp     @put
+@none:  ldx     TXTPTR
+        ldy     STRNG2
+.if DIALECT == 5
+        jsr     cr_char
+        jsr     ISLETC
+        bcs     @name5          ; no keyword: a name
+.end
+        lda     INBUF,x
+        bpl     @put2
+        lda     #$7F
+        bra     @put2
 
 .if DIALECT == 5
 ; ---A NAME: NAMPFX, ITS BUCKET, ITS CHARACTERS (defines.asm)------------
@@ -1108,12 +1098,11 @@ PARSE_INPUT_LINE:
         jsr     cr_next         ; X at the letter after the spaces
         cmp     #'T'
         beq     @gto
-        ldy     #0
-@gsub:  cmp     o6_sub,y        ; "SUB"
+        ldy     #$FD            ; "SUB": Y = -3 to -1
+@gsub:  cmp     o6_sub-$FD,y
         bne     @goname
         jsr     cr_next
         iny
-        cpy     #3
         bne     @gsub
         lda     #TOKEN_GOSUB & $7F
         bra     @gtok
@@ -1197,18 +1186,15 @@ cr_item:
         plx
         pla
         rts
-@sp:    phx
-        ldx     #0
+@sp:    stz     cr_pend
         lda     cr_prev
         cmp     #' '
         beq     :+                      ; a second space: none goes
         jsr     lst_aft
         beq     :+                      ; (A kept)
         jsr     lst_cls
-        tax
-:       stx     cr_pend
-        plx
-        lda     #' '
+        sta     cr_pend
+:       lda     #' '
         sta     cr_prev
         rts
 
@@ -1345,6 +1331,8 @@ crunch_num:
         stz     crunch_sp
         jsr     inbuf_x
         stx     cn_end
+        ldx     #<cn_val                ; (for @sng and @dbl)
+        ldy     #>cn_val
         lda     fin_type
         bmi     @sng
         beq     @dec
@@ -1353,34 +1341,28 @@ crunch_num:
         adc     #OCTCON-3               ; &H 4, &O 3 (so C=0): HEXCON, OCTCON
         tax
         lda     INDEX
-        sta     cn_val
-        lda     INDEX+1
-        sta     cn_val+1
-        bra     @emit
+        ldy     INDEX+1
+        bra     @two
 @dec:   lda     FAC                     ; 32768 or more: a single
         cmp     #$90
         bcs     @sng
         jsr     FITRND
         lda     FAC_LAST
-        sta     cn_val
         ldx     #INTCON
         ldy     FAC_LAST-1
-        sty     cn_val+1
-        bne     @emit
+        bne     @two
         ldx     #INT1CON
         cmp     #10
-        bcs     @emit
+        bcs     @two
         adc     #DIGCON                 ; 0 to 9: the code alone
         tax
+@two:   sta     cn_val
+        sty     cn_val+1
         bra     @emit
-@sng:   ldx     #<cn_val
-        ldy     #>cn_val
-        jsr     STORE_FAC_AT_YX
+@sng:   jsr     STORE_FAC_AT_YX
         ldx     #SNGCON
         bra     @emit
-@dbl:   ldx     #<cn_val
-        ldy     #>cn_val
-        jsr     dstore
+@dbl:   jsr     dstore
         ldx     #DBLCON
 @emit:  stx     cn_code                 ; X: the code; its length, the
         lda     cn_size-OCTCON,x        ; code and its bytes (cn_size),
@@ -1815,6 +1797,7 @@ prog_stop:
         phy
         rts
 
+LS_ALL          = 1
         .include "lscan.inc"        ; list_scan (OVB's copy)
 
 ; list_whole — list every line (SAVE). With LIST's loop, OVB's.
@@ -2081,8 +2064,7 @@ list_num:
         sty     FORPNT
         iny
         jsr     lst_on
-        lda     #$80                    ; (no mark may follow it: @str)
-        sta     no_form
+        smb7    no_form                 ; (no mark may follow it: @str)
         pla
         ldy     #4                      ; bits a digit
         cmp     #'H'
@@ -2114,7 +2096,7 @@ list_num:
         ldy     FORPNT
         iny
         jsr     lst_on
-        bpl     lst_ny
+        bbr7    num_nx,lst_ny
         lda     #'%'
         jsr     OUTDO
         bra     lst_ny
@@ -2163,7 +2145,7 @@ list_num:
 lst_ny: ldy     FORPNT
         jmp     ll_next
 
-; lst_on — num_nx bit 7 (and N) set when the item at (LOWTRX),Y, straight
+; lst_on — num_nx bit 7 set when the item at (LOWTRX),Y, straight
 ; after a number, would be read as part of it, so that the number keeps its
 ; mark: another number (5%2; not &H or &O), with bit 6 set too; a name that
 ; FIN would take for an exponent, E or D and a digit (5%E3), or E or D alone
@@ -2182,9 +2164,7 @@ lst_on: stz     num_nx
         cmp     #'D'
         beq     @exp
         cmp     #'E'
-        beq     @exp
-@no:    lda     #0
-        rts
+        bne     @no
 @exp:   iny
         lda     (LOWTRX),y
         cmp     #TOKEN_PLUS
@@ -2196,25 +2176,22 @@ lst_on: stz     num_nx
         bra     @if
 @sign:  iny
         jsr     @num
-@if:    bcs     @no
-        bra     @one
-@two:   sec                             ; a number: bit 6 too
-        ror     num_nx
-@one:   sec
-        ror     num_nx                  ; (N from this)
+@if:    bcc     @one
+@no:    rts
+@two:   smb6    num_nx                  ; a number: bit 6 too
+@one:   smb7    num_nx
         rts
 ; A = the byte at (LOWTRX),Y; C=0: a number's code.
 @num:   lda     (LOWTRX),y
-        cmp     #INT1CON                ; (NAMPFX is the next)
-        beq     @yes
-        cmp     #DIGCON
+        cmp     #INT1CON+1              ; (NAMPFX, no number's)
+        beq     @rts
+        cmp     #INT1CON
         bcc     @none
         cmp     #DBLCON+1
-        rts
+@rts:   rts
 @none:  sec
         rts
-@yes:   clc
-        rts
+.assert INT1CON+2 == DIGCON, "lst_on: one code between INT1CON and DIGCON"
 
 .if DIALECT == 5
 ; LIST's spaces (dialect 5),
@@ -2319,7 +2296,8 @@ lst_cls:
         bcc     @no
         cmp     #'Z'+1
         bcc     @var
-        bra     @no
+@no:    lda     #0
+        rts
 @tok:   cmp     #TOKEN_SQUOTE
         beq     @no
         cmp     #TOKEN_PLUS
@@ -2329,9 +2307,7 @@ lst_cls:
         cmp     #TOKEN_BACKSLASH
         bcc     @kw
         cmp     #TOKEN_LESS+1
-        bcs     @kw
-@no:    lda     #0
-        rts
+        bcc     @no
 @kw:    lda     #LS_KW
         rts
 
