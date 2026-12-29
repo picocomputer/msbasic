@@ -17,33 +17,28 @@ OVERFLOW:
         beq     :+              ; and the line says so once it is in
         sta     cr_ovf          ; (program.asm)
         bra     fp_saturate
-:
+:       ldx     #ERR_OVERFLOW
 .if DIALECT == 5
-        ldx     #ERR_OVERFLOW
         jsr     fp_report
         lda     input_fin_sp
-        beq     ovf_error
+        beq     fp_saturate
 .else
-        ldx     #ERR_OVERFLOW
         lda     input_fin_sp
         beq     ovf_error
         lda     TRAPPTR+1       ; ON ERROR: trapped (ERROR disarms it)
         bne     ovf_error
         jsr     ovf_words
-        lda     input_fin_sp    ; (not 0: tested above)
 .end
 inp_unwind:
-        tax
+        ldx     input_fin_sp
         txs
         stz     input_fin_sp
 .if DIALECT == 5
         stz     ovf_mode
 .end
         jmp     RESPERR
+.if DIALECT == 4
 ovf_error:
-.if DIALECT == 5
-        bra     fp_saturate
-.else
         jmp     ERROR
 .end
 
@@ -76,7 +71,6 @@ inp_overflow:
 .else
         jsr     ovf_words
 .end
-        lda     input_fin_sp
         bra     inp_unwind
 
 .if DIALECT == 4
@@ -95,9 +89,8 @@ ovf_words:
 ; ----------------------------------------------------------------------------
 fp_report:
         lda     TRAPPTR+1
-        beq     :+
-        jmp     ERROR
-:       lda     ovf_mode
+        jne     ERROR
+        lda     ovf_mode
         cmp     #$02
         beq     fp_done         ; printed once already
         lsr     a
@@ -325,9 +318,12 @@ SIGN2:
 RTS15:
         rts
 
-; con_one — 1, a packed single (FOR's STEP).
+; con_one — 1, a packed single (FOR's STEP). C_ZERO — a zero, a number or
+; an integer, for a variable not found (eval.asm var_none): a 0's mantissa
+; is never looked at, whatever a load finds after these.
 con_one:
-        .byte   $81,$00,$00,$00
+        .byte   $81
+C_ZERO: .byte   $00,$00,$00
 
 ; o3_uflt — FAC = the whole number of A (high) and Y (low), 0 to 65535, a
 ; single (FRE, ERL, a line number, 32768). o3_flt2: FACSIGN set already
@@ -356,7 +352,6 @@ o3_flt2:
 ; are the integer (GW-BASIC's VINT).
 ; ----------------------------------------------------------------------------
 FIX_FN:
-        jsr     CHKNUM
         lda     VALTYP
         cmp     #VT_INT
         beq     CSNG_FN
@@ -385,11 +380,10 @@ FCOMP:
 ; ----------------------------------------------------------------------------
 FCOMP2:
         sty     DEST+1
-        ldy     #$00
-        lda     (DEST),y
-        iny
-        tax
+        lda     (DEST)
         beq     SIGN
+        tax
+        ldy     #$01
         lda     (DEST),y
         eor     FACSIGN
         bmi     L3AA7
@@ -405,8 +399,7 @@ FCOMP2:
         bne     L3B0A
         iny
         lda     (DEST),y
-        sec
-        sbc     FAC+3
+        sbc     FAC+3           ; (C=1: the bytes above are equal)
         bne     L3B0A
         rts                     ; A=0: equal
 L3B0A:                          ; (FLAGS: C from the cmp or sbc before
@@ -880,7 +873,6 @@ MATH_LEN        = 40
 TS_END          = 10
 
 ; ----------------------------------------------------------------------------
-; ----------------------------------------------------------------------------
 ; &H HEX AND &O OR & OCTAL CONSTANTS. UP TO FOUR HEX DIGITS, OR SIX OCTAL
 ; ONES THAT FIT, ARE 16 BITS: &H8000 TO &HFFFF ARE -32768 TO -1 (Altair 4.0
 ; manual; GW-BASIC's OCTCNS, GWEVAL.ASM 811-890). More are a whole number
@@ -1026,15 +1018,6 @@ LINPRTNS:
         jmp     STROUT
 
 ; ----------------------------------------------------------------------------
-; C_ZERO — a zero for a variable not found (eval.asm var_none): only its first
-; two bytes, the exponent 0 and the sign 0, are read as a number; the
-; mantissa that LOAD_FAC_FROM_YA picks up after them (NEGOP's first
-; bytes) is never looked at in a 0. (It was the tail of CON_HALF, 0.5,
-; which nothing else read.)
-C_ZERO:
-        .byte   $00,$00
-
-; ----------------------------------------------------------------------------
 ; NEGATE VALUE IN FAC. An integer stays one, but -(-32768) is the single
 ; 32768, as GW-BASIC's INEG.
 ; ----------------------------------------------------------------------------
@@ -1067,25 +1050,16 @@ ABS:
 ; "SGN" FUNCTION. An integer, -1, 0 or 1, for any number, as GW-BASIC's
 ; SGN (CONIA).
 SGN:
-        lda     VALTYP
-        cmp     #VT_INT
-        bne     @flt
-        lda     FAC_LAST-1
-        ora     FAC_LAST
-        beq     @give           ; 0
-        lda     FAC_LAST-1
-        jsr     SIGN2           ; -1 or 1 by the top bit
-@give:  tay
+        jsr     FRCFLT
+        jsr     SIGN
+        tay
         bmi     :+
         lda     #$00
 :       jmp     GIVINT
-@flt:   jsr     SIGN
-        bra     @give
 
 ; "INT" FUNCTION: an integer's is itself (GW-BASIC's VINT).
 INT_FN:
         lda     VALTYP
         cmp     #VT_INT
-        beq     @rts
-        jmp     INT
-@rts:   rts
+        jne     INT
+        rts

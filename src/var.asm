@@ -122,7 +122,7 @@ name_scan:
         bcc     @ch             ; "." or a digit
         cmp     #'A'
         bcs     @ch
-nam_end:                        ; (namecross.asm nam_again comes here, the
+nam_end:                        ; (namecross.asm nam_new comes here, the
         cpy     #3+NAMLEN+1     ; name in NAMBUF, Y at the byte after it)
         bcs     nam_long_j      ; too long, or read past the page
         cpy     #4              ; Y wrapped past 255: read on through a
@@ -158,8 +158,7 @@ name_scan:
 @two:   cpy     #5
         bcs     @ch             ; past the second: passed over
         sta     NAMBUF+4        ; the second
-        clc
-        adc     NAMBUF+2
+        adc     NAMBUF+2        ; (C=0 from the CPY)
         sta     NAMBUF+2
         iny
         bra     @ch
@@ -278,11 +277,16 @@ L2F05P:
         bne     @parm
 L2F05V:
         jsr     var_find
-        bcc     NAMENOTFOUND    ; (at PTRGET's own stack depth)
-        bra     SET_VARPNT_AND_YA
-fn_phit: ply
-        bra     fn_param
-
+        bcs     SET_VARPNT_AND_YA
+        bra     NAMENOTFOUND    ; (at PTRGET's own stack depth)
+fn_phit:
+        ply
+        txa                     ; the value, at $0105,X
+        clc
+        adc     #FN_ENTRY-BYTES_VAL+1
+        ldy     #>STACK
+        scr_drop SC_VAR, var_end, 1 | SCR_KEEP, var_key, 2 | SCR_KEEP
+        rts
 
 .if DIALECT == 5
 ; is_namech — C=1 when A is a name's character: an upper-case letter, a
@@ -331,7 +335,6 @@ NAMENOTFOUND:
         lda     STACK+2,x
         cmp     #>FRM_VARIABLE_CALL
         bne     MAKENEWVARIABLE
-LD015:
         pla                     ; not back into FRM_VARIABLE: its value
         pla                     ; is given here, to its caller
         scr_drop SC_VAR, var_end, 1 | SCR_KEEP, var_key, 2 | SCR_KEEP
@@ -377,18 +380,10 @@ SET_VARPNT_AND_YA:
         ldy     lowtr_pg
         scr_drop SC_VAR, var_end, 1 | SCR_KEEP, var_key, 2 | SCR_KEEP
         rts
-fn_param:
-        txa                     ; the value, at $0105,X
-        clc
-        adc     #FN_ENTRY-BYTES_VAL+1
-        ldy     #>STACK
-        scr_drop SC_VAR, var_end, 1 | SCR_KEEP, var_key, 2 | SCR_KEEP
-        rts
 
 ; ----------------------------------------------------------------------------
-; "DEFINT", "DEFSNG", "DEFSTR", "DEFDBL" (THE D BUILDS) STATEMENTS:
-; DEFxxx r[,r...], r a letter
-; or a range of letters A-Z. They set the type a name with no suffix
+; "DEFINT", "DEFSNG", "DEFSTR", "DEFDBL" STATEMENTS: DEFxxx r[,r...], r a
+; letter or a range of letters A-Z. They set the type a name with no suffix
 ; has, by its first letter (Altair 4.0 manual, "The table of types";
 ; GW-BASIC's DEFCON, GWMAIN.ASM 1872-1920: a range that runs backward,
 ; or no letter, is a Syntax error). RUN, CLEAR, NEW and editing the

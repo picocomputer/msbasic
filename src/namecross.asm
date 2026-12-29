@@ -112,11 +112,8 @@ nam_new:
         lda     TXTPG           ; TXTPG's frame)
         sta     nam_at+1
         jsr     nam_copy        ; (var.asm) Y at the byte after the letters
-; nam_again — the name typed again from NAMBUF, VARNAM there (nam_end),
-; Y at the byte after its letters.
-nam_again:
-        lda     NAMBUF+3        ; (the first letter, pushed as name_scan
-        pha                     ; pushes it)
+        lda     NAMBUF+3        ; typed again from NAMBUF: the first letter
+        pha                     ; pushed, as name_scan pushes it
         lda     NAMBUF,y
         jmp     nam_end
 ; nam_buf — VARNAM at NAMBUF. A changed.

@@ -18,12 +18,6 @@ L2FAF:
         sty     HIGHDS+1
         rts
 
-.if DIALECT == 4
-; ----------------------------------------------------------------------------
-NEG32768:                       ; (FITINT's only)
-        .byte   $90,$80,$00,$00
-.end
-
 ; ----------------------------------------------------------------------------
 ; EVALUATE NUMERIC FORMULA AT TXTPTR
 ; CONVERTING RESULT TO INTEGER 0 <= X <= 32767
@@ -47,8 +41,8 @@ MAKINT:
 ; I/O is one implementation in both (GW-BASIC 3.23).
 ; A double is converted itself: 2.4999999999# is 2, not the single 2.5's 3.
 ; MKINT: the same, then "Illegal function call" if negative.
-; FITINT, FITRND: the conversion without the error: C=1 when out of range
-; , else C=0. Keyboard INPUT uses it to ask again.
+; FITINT, FITRND: the conversion without the error: C=1 when out of range,
+; else C=0. Keyboard INPUT uses it to ask again.
 ; An integer (VT_INT) is taken as it is, its 16 bits where these leave
 ; them, and VALTYP kept; a number's VALTYP is 0 after.
 ; ----------------------------------------------------------------------------
@@ -254,7 +248,7 @@ USE_OLD_ARRAY:
         ldy     #$04
         cmp     (LOWTR),y
         bne     SUBERR
-        jmp     FIND_ARRAY_ELEMENT
+        jmp     FAE1
 
 ; ap_map — the new array's entry at ap_s (MAKE_NEW_ARRAY), written:
 ; DEST at it, LOWTR+1 its frame, lowtr_pg its page. A = ap_s's low byte.
@@ -387,7 +381,7 @@ L309A:
 FIND_ARRAY_ELEMENT:
         lda     (LOWTR),y
         sta     EOLPNTR
-        lda     #$00
+FAE1:   lda     #$00            ; (EOLPNTR is right already)
         sta     STRNG2
 L30F6:
         sta     STRNG2+1
@@ -434,20 +428,16 @@ L3124:
         ; out: the subscripts are in range, and the array's size, made
         ; when it was, fits (MAKE_NEW_ARRAY's GME). So every ROL leaves
         ; C=0 (FLAG: for the ADCs at @add).
-        bit     var_key
-        bpl     @num
-        asl     STRNG2          ; an integer or a string: 2
-        rol     STRNG2+1
-        bvc     @add            ; an integer
-        asl     STRNG2          ; a string: 4
-        rol     STRNG2+1
-        bra     @add
-@num:   asl     STRNG2          ; a single: 4
-        rol     STRNG2+1
         asl     STRNG2
         rol     STRNG2+1
-        bvc     @add
+        bit     var_key
+        bpl     @num
+        bvc     @add            ; an integer: 2
+        bra     @x4             ; a string: 4
+@num:   bvc     @x4             ; a single: 4
         asl     STRNG2          ; a double: 8
+        rol     STRNG2+1
+@x4:    asl     STRNG2
         rol     STRNG2+1
 @add:   lda     STRNG2
         adc     HIGHDS          ; (C=0, above)
@@ -464,9 +454,7 @@ RTS9:
 ; FLOAT THE SIGNED INTEGER IN A,Y
 ; o3_uflt (float.asm): the same for 0 to 65535 (FRE, ERL, a line number,
 ; 32768).
-; Both make VALTYP a single (0); X is lost. (GIVAYF is here, not in
-; misc2.asm with the rest, for speed: where it sits moves the code around
-; it, and so which busy branches cross a page; see msbasic.asm.)
+; Both make VALTYP a single (0); X is lost.
 ; ----------------------------------------------------------------------------
 GIVAYF:
         sta     FACSIGN
