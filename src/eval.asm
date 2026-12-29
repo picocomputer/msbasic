@@ -431,7 +431,7 @@ FRMTYP:
 FRMEVL1:
         pha
         phx
-        CHKMEM  1               ; (memory.asm) the stack's room
+        CHKMEM  1               ; the stack's room
         jsr     FRM_ELEMENT
 .if DIALECT == 5
         stz     ovf_mode        ; overflow messages print again (GW-

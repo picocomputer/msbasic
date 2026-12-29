@@ -80,14 +80,3 @@ gtf_while:
         clc
         adc     #WH_FRAME
         bra     gtf_add
-
-; ----------------------------------------------------------------------------
-; CHKMEM words, full — Out of memory (a jump to full) unless the stack has
-; room for that many words and SPACE_FOR_GOSUB bytes over. X changed; C=1.
-; ----------------------------------------------------------------------------
-.macro CHKMEM words, full=MEMERR
-        tsx
-        cpx     #2*(words) + SPACE_FOR_GOSUB + 2
-        jcc     full
-.end
-

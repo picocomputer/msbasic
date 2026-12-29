@@ -3271,7 +3271,7 @@ mc_cmd: jsr     mr_fetch
         jsr     ddisp
         scr_drop SC_MRN, mc_got, 3
         bra     mc_cmd
-mc_x:   CHKMEM  2, mr_om        ; X name; the stack's room (memory.asm)
+mc_x:   CHKMEM  2, mr_om        ; X name; the stack's room
         jsr     mr_name
         jsr     FRESTK          ; A: its length, INDEX: its text
         ldx     mc_ptr          ; the string read, kept till then
