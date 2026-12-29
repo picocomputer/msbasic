@@ -290,9 +290,7 @@ pu_endn:
         smb3    pu_flags
 :       smb2    pu_flags
         dec     pu_cnt
-@field: bbr7    pu_end,:+
-        jmp     pu_done
-:
+@field: bbs7    pu_end,pu_done
         jsr     FRMEVL
         lda     pu_e
         clc
@@ -377,9 +375,10 @@ pu_lit:
 ; pu_number — print FAC in the field pu_flags, pu_e, pu_c, as GW-BASIC's
 ; PUFOUT does. The digits are numout.asm's (no_digits), at most 7 (a
 ; double's 16), rounded once where the field ends or at the 7th (16th),
-; half up; places past them are 0. The part before the point is right-aligned in pu_e places, filled with spaces or *, a
-; leading 0 dropped when a digit follows the point; when it still does
-; not fit, a % goes before it ($PUFXE).
+; half up; places past them are 0. The part before the point is
+; right-aligned in pu_e places, filled with spaces or *, a leading 0
+; dropped when a digit follows the point; when it still does not fit, a %
+; goes before it ($PUFXE).
 ; ----------------------------------------------------------------------------
 pu_number:
         scr_wrap SC_NUM, fp_u, 17, pu_sign, 5

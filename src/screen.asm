@@ -25,8 +25,9 @@
 ; terminal's 256 (SGR 38;5;n, 48;5;n); COLOR(), the colors as they
 ; start: SGR 0, then color 7 on color 0 (SGR 37 and 40), so the
 ; palette's entries 7 and 0 are the normal text's. PRINT PALETTE(entry,
-; colour): the terminal's entry, 0 to 255, gets the RIA colour (OSC 4), see-through when its
-; alpha bit is clear; PALETTE(), all of them as they start (OSC 104).
+; colour): the terminal's entry, 0 to 255, gets the RIA colour (OSC 4),
+; see-through when its alpha bit is clear; PALETTE(), all of them as they
+; start (OSC 104).
 ; Both are items of PRINT that print nothing and take no room on the
 ; line; the "(" follows the word with no space, as TAB('s does.
 ; LOCATE [row][,[col][,[cursor][,shape]]]: row (VPA) and column (CHA)

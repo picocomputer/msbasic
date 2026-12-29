@@ -3,17 +3,17 @@
 ; ------------------------------------------------------------
 ; INPUT$(n[,[#]f]), both dialects, as GW-BASIC's FIXINP (DSKCOM.ASM
 ; 768-865): n characters, 1 to 254 (the longest string, gc.asm), from
-; file f (its end is "Input past end"), or from the keyboard as typed: no echo, no line editing, each
-; one waited for (A$=INPUT$(1) is the "press any key"). GW-BASIC reads
-; INPUT$ as the INPUT token and a "$" (GWEVAL.ASM 741-744), and so do
-; both dialects: FRM_ELEMENT comes here at INPUT, TXTPTR at it. Checked
-; in GW-BASIC's order: n (Illegal function call past 255), the file
-; (Bad file number; Bad file mode for output), the ")", and then n = 0
-; (Illegal function call). Ctrl-C while a key is waited for is a Break
-; at the statement's start (wr_wait), so CONT runs it again; what was
-; read is lost, as in GW-BASIC. f_cur is kept round it, as GW-BASIC
-; keeps PTRFIL (PRINT #2,INPUT$(3,#1)). f_cur 0, which no file has, is
-; the keyboard here.
+; file f (its end is "Input past end"), or from the keyboard as typed: no
+; echo, no line editing, each one waited for (A$=INPUT$(1) is the "press
+; any key"). GW-BASIC reads INPUT$ as the INPUT token and a "$"
+; (GWEVAL.ASM 741-744), and so do both dialects: FRM_ELEMENT comes here
+; at INPUT, TXTPTR at it. Checked in GW-BASIC's order: n (Illegal
+; function call past 255), the file (Bad file number; Bad file mode for
+; output), the ")", and then n = 0 (Illegal function call). Ctrl-C while
+; a key is waited for is a Break at the statement's start (wr_wait), so
+; CONT runs it again; what was read is lost, as in GW-BASIC. f_cur is
+; kept round it, as GW-BASIC keeps PTRFIL (PRINT #2,INPUT$(3,#1)).
+; f_cur 0, which no file has, is the keyboard here.
 ; ------------------------------------------------------------
 INPUTS_FN:
         lda     f_cur

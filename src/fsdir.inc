@@ -2,11 +2,11 @@
 ; fsdir.inc — the directory statements' shared helpers: FILES's group
 ; (OVE) and the other directory statements' (OVD) each assemble their
 ; own copy of this file, inside their own .namespace (file.asm), so each
-; overlay holds what it needs and no group calls another
-; (OVERLAY-PLAN). A fix here reaches both copies; resident code can't
-; name these labels: they are in a namespace, and private to their
-; group (msbasic.asm). Branches stay inside the copy: a target outside
-; (resident code) is reached with a JMP or JSR.
+; overlay holds what it needs and no group calls another. A fix here
+; reaches both copies; resident code can't name these labels: they are
+; in a namespace, and private to their group (msbasic.asm). Branches stay
+; inside the copy: a target outside (resident code) is reached with a JMP
+; or JSR.
 ; ============================================================
 
 o5_fs_end:                              ; FILES and KILL: none is "File
@@ -23,8 +23,8 @@ o5_fs_rts:
 
 fs_badname:
         ldx     #ERR_BADNAME
-        .byte   $2C                     ; BIT abs: skips the next LDX (it
-fs_notfound:                            ; reads $35A2, RAM)
+        .byte   $2C                     ; BIT abs: skips the next LDX
+fs_notfound:
         ldx     #ERR_NOTFOUND
         jmp     ERROR
 
@@ -45,9 +45,9 @@ fs_borrow:
 
 ; fs_skip — X+1 bytes off the XSTACK: A = the last. X = $FF; Y kept.
 fs_skip:
-:       lda     RIA_XSTACK
+        lda     RIA_XSTACK
         dex
-        bpl     :-
+        bpl     fs_skip
         rts
 
 ; fs_page — INDEX = the start of borrowed frame A (0 to 2: fs_fr). A
@@ -147,21 +147,20 @@ fs_opendir:
 ; fs_readdir — the next entry that matches: C=0, its name at INDEX
 ; (frame B), fs_nlen, fs_attr and its size in fs_num's low 4 bytes. C=1
 ; at the end. X = the name's length when C=0 (fs_match: not 0).
-; Ctrl-C is a Break. An entry the OS cannot read (ENOENT or
-; EACCES) is skipped, as the OS goes on to the next one.
+; Ctrl-C is a Break. An entry the OS cannot read (ENOENT or EACCES) is
+; skipped, as the OS goes on to the next one.
 fs_readdir:
         jsr     ISCNTC
         lda     dir_fd
         ldx     #RIA_OP_READDIR
         jsr     o6_callx                ; (extra.asm)
-        bpl     fs_rd_got
+        bpl     @got
         lda     RIA_ERRNO
-        cmp     #1                      ; ENOENT
-        beq     fs_readdir
-        cmp     #3                      ; EACCES
+        and     #~2                     ; 1 ENOENT and 3 EACCES: both 1
+        cmp     #1
         beq     fs_readdir
         jmp     os_error
-fs_rd_got:
+@got:
         scr_hold SC_FSNUM, fs_num, 5
         ldx     #<-4                    ; fsize, to fs_num (fs_entry)
 :       lda     RIA_XSTACK

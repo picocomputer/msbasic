@@ -421,10 +421,10 @@ row_dn: dec more_rows_left
 ; sequence moves nothing: col_esc follows it across calls. A and Y kept.
 ; col_esc: 0 none, else bit 7 and: 1 after ESC; 2 a CSI, to its final
 ; byte (0x40 up); $43 (bit 6 too) a string (OSC, DCS, SOS, PM, APC), to
-; BEL or ST (ESC \); 4 after an intermediate (0x20-0x2F: ESC ( 0, ESC # 6), to its
-; final byte; 6 and 5 VT52's ESC Y, its row and column bytes. C0 codes
-; act inside a sequence; ESC starts one again, CAN and SUB end it. It
-; is print_fit's operand.
+; BEL or ST (ESC \); 4 after an intermediate (0x20-0x2F: ESC ( 0, ESC #
+; 6), to its final byte; 6 and 5 VT52's ESC Y, its row and column bytes.
+; C0 codes act inside a sequence; ESC starts one again, CAN and SUB end
+; it.
 col_adv:
         cmp     #$20
         bcc     @ctl

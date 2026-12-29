@@ -86,8 +86,8 @@ o6_readx:
 ;   waiting after it is the Escape key. So is an ESC with another ESC
 ;   right after it, as when Escape is pressed twice, or held, while the
 ;   program is busy: the second is kept in ink_esc (header.asm), and the
-;   next INKEY$ starts with it. At most 24 bytes (FOUTBUF); the rest come next time.
-;   Printing's place in a sequence is kept.
+;   next INKEY$ starts with it. At most 24 bytes (FOUTBUF); the rest
+;   come next time. Printing's place in a sequence is kept.
 ; ink_key — the key alone, in FOUTBUF with a 0 after it; Y = its length,
 ;   0 for none. A and X changed. The LIST pager's too (pager.asm).
 ; ------------------------------------------------------------

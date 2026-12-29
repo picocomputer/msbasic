@@ -8,21 +8,15 @@
 ; reads the next line, until INLIN finds the file's end, closes it and
 ; goes back to Ok (RESTART), or runs the program.
 ;
-; Reading lines there sidesteps the fact that NUMBERED_LINE → SETPTRS
-; goes through STKINI (which rebases SP to STACK_TOP every line) — that
-; makes calling NUMBERED_LINE as a subroutine impossible, so we let
-; the existing tail-jump architecture do the work.
+; NUMBERED_LINE can't be called as a subroutine: it goes through STKINI,
+; which sets SP back to STACK_TOP.
 
 .segment CODE
 
 ; ============================================================
-; SAVE "filename"
-; Open file for write (creating/truncating), redirect CHROUT
-; to the file fd, list the program (list_whole), restore
-; CHROUT back to tty, close the file.
-; ============================================================
-; SAVE "name"[,A]: ,A (Altair 4.0 manual 2-5d) writes the same text, as
-; every program file here is text. Any other option, ,P included, is a
+; SAVE "name"[,A]: list the program (list_whole) with CHROUT going to
+; the file, made new. ,A (Altair 4.0 manual 2-5d) writes the same text,
+; as every program file here is text. Any other option, ,P included, is a
 ; Syntax error before the file is made (GW-BASIC's SAVE, DSKCOM.ASM
 ; 477-515, checks before it opens). In dialect 5, SAVE with ,A then goes
 ; back to Ok, as LIST does (list_stop): GW-BASIC 3.23 saves ,A with LIST,
@@ -33,6 +27,7 @@
 ; chn_ret) are the overlay group OVB (overlay.asm): their code is in XRAM,
 ; copied to the window to run. Nothing resident may jump, branch or fall
 ; into it: its labels are private (msbasic.asm).
+; ============================================================
 .segment OVB
 ov_save:
         jsr     fs_eval                ; the name (freed in lsav_open)
@@ -158,10 +153,9 @@ lsav_abort:
 .segment OVB
 ov_runfile:
         lda     #$01
-        .byte   $2C                    ; BIT abs: skips the LDA #0 (it
-ov_load:                               ; reads $00A9, zero page)
+        .byte   $2C                    ; BIT abs: skips the LDA #0
+ov_load:
         lda     #$00
-lsav_load:
         pha                            ; auto_run, set once the file is open
         jsr     lsav_ropen
         ldx     #'R'
@@ -169,8 +163,7 @@ lsav_load:
         sta     lsav_keep              ; ,R: run it, keep the files
         bne     @open
         jsr     close_all_files
-        bcc     @open                  ; C: close_all_files's, one failed:
-        jmp     close_raise            ; not loaded
+        jcs     close_raise            ; one failed: not loaded
 @open:  pla
         ora     lsav_keep
         sta     auto_run                ; Z=1: no RUN after it (STA keeps Z)
@@ -276,8 +269,7 @@ ov_bload:
         beq     @fits
 @iq:    jmp     IQERR
 @fits:  lda     #O_RDONLY               ; open it; the name's temporary
-        bit     bl_op                   ; freed once the OS has read it
-        bpl     :+
+        bbr7    bl_op,:+                ; freed once the OS has read it
         lda     #O_WRONLY | O_CREAT | O_TRUNC
 :       jsr     f_open                  ; (lsav_fopen's: file.asm)
         sta     lsav_fd
@@ -287,16 +279,14 @@ ov_bload:
         jsr     lsav_abort              ; (lsav_close's)
         jmi     os_error
         rts
-@more:
-        bit     def_seg
+@more:  bit     def_seg
         bmi     @xram
         ldy     bl_len                  ; RAM: Y = the bytes, 255 at most
         lda     bl_len+1
         beq     :+
         ldy     #$FF
 :       ldx     #RIA_OP_READ_XSTACK
-        bit     bl_op
-        bmi     @push
+        bbs7    bl_op,@push
         sty     RIA_XSTACK              ; (the high byte short-stacks to 0)
         bra     @call
 @push:  dey                             ; the last byte first
@@ -317,8 +307,7 @@ ov_bload:
         lda     bl_len
         sta     RIA_XSTACK
         ldx     #RIA_OP_READ_XRAM
-        bit     bl_op
-        bpl     @call
+        bbr7    bl_op,@call
         ldx     #RIA_OP_WRITE_XRAM
 @call:  lda     lsav_fd
         jsr     os_do                   ; (file.asm)
@@ -326,11 +315,11 @@ ov_bload:
         stx     bl_n+1
         tax                             ; (RAM: all of the count)
         ora     bl_n+1
-        bne     :+
-        bit     bl_op                   ; none: BLOAD's file has ended;
-        jpl     in_past                 ; (lsav_panic closes the file)
-        jsr     wr_wait                 ; BSAVE waits, and goes on
-:       lda     bl_op                   ; BLOAD to RAM: pull them
+        bne     @moved
+        bbs7    bl_op,:+                ; none: BLOAD's file has ended
+        jmp     in_past                 ; (lsav_panic closes the file);
+:       jsr     wr_wait                 ; BSAVE waits, and goes on
+@moved: lda     bl_op                   ; BLOAD to RAM: pull them
         ora     def_seg
         bmi     @on
         ldy     #0

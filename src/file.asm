@@ -23,8 +23,8 @@
 ;
 ; Files are read a byte at a time with one byte of look-ahead kept per
 ; file (INPUT$ takes what it needs in blocks: inputs.asm): EOF fills it to
-; see whether more is coming, and a CR keeps the
-; byte after it there unless it is the LF of a CR LF.
+; see whether more is coming, and a CR keeps the byte after it there
+; unless it is the LF of a CR LF.
 
 .segment CODE
 
@@ -425,10 +425,9 @@ close_file:
 ; ------------------------------------------------------------
 ; close_all_files — close every file. Each is marked closed before the
 ; OS closes it, so a close that fails is never tried again, and the
-; rest are still closed. The first failure is kept for close_raise
-; (C=1 while one is kept). Called
-; by CLEARC (NEW, RUN, CLEAR, LOAD, and every line entered), END,
-; RESET, CLOSE and a dialect switch. While LOAD reads its file, CLEARC
+; rest are still closed. The first failure is kept for close_raise (C=1
+; while one is kept). Called by CLEARC (NEW, RUN, CLEAR, LOAD, and every
+; line entered), END, RESET, CLOSE and a dialect switch. While LOAD reads its file, CLEARC
 ; runs for every line, and the files stay (LOAD has closed them, or ,R
 ; keeps them). While MERGE reads, a line that goes in closes them, as a
 ; typed line does: GW-BASIC's MERGE protects only the file it reads
@@ -589,13 +588,12 @@ write_nl:
 
 ; ============================================================
 ; INPUT #n, variables — items as GW-BASIC reads them: leading spaces
-; are skipped; a string may be in
-; quotes; an unquoted string ends at a comma or a line end and loses its
-; trailing spaces; a number ends at a space, comma or line end. A line
-; end is LF, CR or CR LF, each read as GW-BASIC
-; reads CR and an optional LF. The end of the file ends an item; an item
-; that finds nothing left, or only spaces, is "Input past end" (see
-; in_item).
+; are skipped; a string may be in quotes; an unquoted string ends at a
+; comma or a line end and loses its trailing spaces; a number ends at a
+; space, comma or line end. A line end is LF, CR or CR LF, each read as
+; GW-BASIC reads CR and an optional LF. The end of the file ends an item;
+; an item that finds nothing left, or only spaces, is "Input past end"
+; (see in_item).
 ; ============================================================
 INPUT_FILE:
         jsr     file_in_open
@@ -827,8 +825,8 @@ fget_txt:
 @r:     rts
 
 ; ------------------------------------------------------------
-; The item is read into INBUF: room for up
-; to LINE_MAX bytes and the 0 after them. INBUF holds no line now: INPUT #
+; The item is read into INBUF: room for up to LINE_MAX bytes and the 0
+; after them. INBUF holds no line now: INPUT #
 ; and LINE INPUT # are statements, and no statement runs while a line
 ; read into INBUF is still wanted (ram.asm, INBUF's users). A
 ; number's text then takes no string space at all, and a string only
@@ -1300,9 +1298,9 @@ rb_room:
         jmp     rg_room
 
 ; ------------------------------------------------------------
-; rb_take — file f_cur (in X too) has just opened: its record buffer is the page
-; at VARPG, the simple variables and the arrays moving up a page
-; (region.asm rg_mv, with their fix-ups); the page is zeros (fresh,
+; rb_take — file f_cur (in X too) has just opened: its record buffer is
+; the page at VARPG, the simple variables and the arrays moving up a
+; page (region.asm rg_mv, with their fix-ups); the page is zeros (fresh,
 ; paging.asm pg_free). rb_room has made sure there is one.
 ; ------------------------------------------------------------
 rb_take:
@@ -2094,9 +2092,9 @@ fs_stat:
 ; the size as PRINT USING "######" has it or, past 999999 bytes, "###.#"
 ; in K, M or G and the letter (1024-based; a size that would round to
 ; 1000.0 of a unit is shown in the next, as 1.0), then a space and the
-; name. A name longer than the terminal's width less 7 is cut to fit and its last 3
-; characters become "...". The output pages at --More--, as LIST's
-; does. No match is "File not found".
+; name. A name longer than the terminal's width less 7 is cut to fit and
+; its last 3 characters become "...". The output pages at --More--, as
+; LIST's does. No match is "File not found".
 ; ------------------------------------------------------------
 .segment OVE
 .namespace ove
@@ -2159,9 +2157,10 @@ cwd_rts:
         rts
 
 ; fs_header — print the absolute path of the directory listed, in lines
-; of the terminal's width. The OS resolves it: CHDIR to the directory part, GETCWD, then CHDIR back to
-; where the drive it names was, and to the directory that was current.
-; A path the OS can't give (GETCWD's ERANGE) is no line at all.
+; of the terminal's width. The OS resolves it: CHDIR to the directory
+; part, GETCWD, then CHDIR back to where the drive it names was, and to
+; the directory that was current. A path the OS can't give (GETCWD's
+; ERANGE) is no line at all.
 ; The frames (above): the current directory in B, the drive's folder in
 ; C, the listed path in A, over the spec.
 fs_header:
