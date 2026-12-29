@@ -6,10 +6,10 @@
 ; As the Altair 4.0 manual has it (section 5-5, and PRINT USING in the
 ; statement list) and as GW-BASIC's PRINUS does it (BIPRTU.ASM), with the
 ; numbers laid out as GW-BASIC's PUFOUT lays them out (MATH2.ASM 1551,
-; $PUF 1262-1496, $PUFE and $PUFXE MATH1.ASM 145-480), except that a minus is never dropped: where
-; GW-BASIC leaves it out (no free place before the digits for it, in an
-; E field or a fixed field with a $), the number keeps it, with a % when
-; it then does not fit.
+; $PUF 1262-1496, $PUFE and $PUFXE MATH1.ASM 145-480), except that a
+; minus is never dropped: where GW-BASIC leaves it out (no free place
+; before the digits for it, in an E field or a fixed field with a $), the
+; number keeps it, with a % when it then does not fit.
 ;
 ; f$ is scanned, its characters printed, until a field comes; a field
 ; takes the next value of the list. The values are separated by ";" or
@@ -31,10 +31,8 @@
 ; _ prints the next character as it is (BASIC-80 5.0).
 ;
 ; Numbers show at most PRINT's digits, 7 for a single and 16 for a
-; double (D in place of E), as GW-BASIC has them,
-; rounded once from the
-; digits numout.asm makes;
-; more places are printed as 0.
+; double (D in place of E), as GW-BASIC has them, rounded once from the
+; digits numout.asm makes; more places are printed as 0.
 ; ----------------------------------------------------------------------------
 
 ; pu_desc, pu_len, pu_crlf and pu_any are operands, each of the
@@ -58,11 +56,10 @@ pu_d    = fin_l                 ; digits after the point
 pu_sh   = fp_fl                 ; digits divided off before rounding
 pu_x    = fp_sg                 ; E form: the exponent
 .assert fin_dbl == fin_type+1, "pu_k: two bytes"
-PU_BUF = 32
+PU_BUF  = 32
 pu_buf  = num_u+TS_END          ; the part before the point, built back
                                 ; from its end, PU_BUF
-PU_END  = pu_buf+PU_BUF-num_u    ; num_u's bytes PRINT USING reaches
-.assert pu_buf >= num_u+TS_END and pu_buf+PU_BUF <= num_u+NUM_U_LEN, "pu_buf: in num_u, past the conversions'"
+PU_END  = TS_END+PU_BUF         ; num_u's bytes PRINT USING reaches
 
 ; TXTPTR at USING.
 prinus:
@@ -124,12 +121,11 @@ pu_scan:
         lda     #3
         bra     @numf
 @star:  ldx     #$20
-        lda     #2
-        bra     @numf
+        bra     @two
 @dollar:
         jsr     pu_getc
         ldx     #$10
-        lda     #2
+@two:   lda     #2
         bra     @numf
 @hash:  ldx     #0
         lda     #1
@@ -152,8 +148,7 @@ pu_scan:
         dec     pu_plus
         jmp     @disp
 @under: jsr     pu_getc         ; _x: x as it is
-        jsr     pu_lit
-        jmp     pu_scan
+        bra     @litp
 @dot:   jsr     o2_peek         ; .# starts a field (pu_cnt not 0)
         cmp     #'#'
         bne     @litdot
@@ -185,23 +180,20 @@ pu_scan:
         tya
 @strf:  sta     pu_w
         jsr     pu_flush
-        bit     pu_end
-        bmi     pu_done
+        bbs7    pu_end,pu_done
         jsr     FRMSTK          ; A: its length, INDEX: its text (freed
                                 ; once printed: fr_late, string.asm)
         ldy     pu_w
-        beq     :+              ; & : all of it
-        cmp     pu_w
+        bne     :+
+        sta     pu_w            ; &: all of it
+:       cmp     pu_w
         bcc     :+
-        tya                     ; longer than the field: cut
+        lda     pu_w            ; longer than the field: cut
 :       tax
-        sec                     ; pu_w: the spaces after it
-        lda     pu_w
-        stx     pu_k
-        sbc     pu_k
-        bcs     :+
-        lda     #0
-:       sta     pu_w
+        eor     #$FF            ; pu_w: the spaces after it
+        sec
+        adc     pu_w
+        sta     pu_w
         txa
         jsr     strprt_x        ; (print.asm: in the 64 KB, pinned while
         ldx     pu_w            ; it prints; then freed)
@@ -210,8 +202,7 @@ pu_scan:
         dex
         bne     :-
         bra     pu_after
-@eos:   bit     pu_end          ; f$ ended: again while values are left
-        bmi     pu_done
+@eos:   bbs7    pu_end,pu_done  ; f$ ended: again while values are left
         lda     pu_any: #$00    ; self-modified: pu_any, a value printed
                                 ; in this pass
         jeq     IQERR
@@ -255,8 +246,7 @@ pu_numl:
         beq     @more
         cmp     #','
         bne     :+
-        lda     #$40
-        tsb     pu_flags
+        smb6    pu_flags
 @more:  jsr     pu_getc
         inc     pu_e
         bra     pu_numl
@@ -285,26 +275,22 @@ pu_fin: lda     pu_cnt          ; ^^^^
         lda     pu_cnt
         sbc     #4              ; C=1
         sta     pu_cnt
-        inc     pu_flags        ; $01, which nothing has set
+        smb0    pu_flags
 pu_endn:
-        lda     pu_plus
-        beq     @trail
+        bbr7    pu_plus,@trail
         inc     pu_e            ; a leading + is a place
-        lda     #$08
-        bra     @flag
+        smb3    pu_flags
+        bra     @field
 @trail: jsr     o2_peek
         bcc     @field
-        ldx     #$04
         cmp     #'-'
         beq     :+
-        ldx     #$0C
         cmp     #'+'
         bne     @field
-:       dec     pu_cnt
-        txa
-@flag:  tsb     pu_flags
-@field: bit     pu_end
-        jmi     pu_done
+        smb3    pu_flags
+:       smb2    pu_flags
+        dec     pu_cnt
+@field: bbs7    pu_end,pu_done
         jsr     FRMEVL
         lda     pu_e
         clc
@@ -351,15 +337,11 @@ pu_ptr:
         sta     INDEX+1
         ply
         rts
-; pu_getc — A: the next character of f$, taken. Y kept.
+; pu_getc — A: the next character of f$, taken. Y = 0.
 pu_getc:
-        jsr     pu_ptr
-        dec     pu_cnt
-        phy
         ldy     #0
-        jsr     idx_rd
-        ply
-        ora     #0
+        jsr     pu_peek
+        dec     pu_cnt
         rts
 ; pu_peek — A: the character Y on from the next, not taken. Y kept.
 pu_peek:
@@ -377,8 +359,7 @@ o2_peek:
 :       rts
 ; pu_flush — a waiting + is printed (GW-BASIC's PLSPRT). A kept.
 pu_flush:
-        bit     pu_plus
-        bpl     :+
+        bbr7    pu_plus,:+
         pha
         lda     #'+'
         jsr     OUTDO
@@ -392,21 +373,18 @@ pu_lit:
 
 ; ----------------------------------------------------------------------------
 ; pu_number — print FAC in the field pu_flags, pu_e, pu_c, as GW-BASIC's
-; PUFOUT does. The digits are numout.asm's (no_digits), at
-; most 7 (a double's 16), rounded once where the field ends or at the
-; 7th (16th), half up; places past
-; them are 0. The part before
-; the point is right-aligned in pu_e places, filled with spaces or *, a
-; leading 0 dropped when a digit follows the point; when it still does
-; not fit, a % goes before it ($PUFXE).
+; PUFOUT does. The digits are numout.asm's (no_digits), at most 7 (a
+; double's 16), rounded once where the field ends or at the 7th (16th),
+; half up; places past them are 0. The part before the point is
+; right-aligned in pu_e places, filled with spaces or *, a leading 0
+; dropped when a digit follows the point; when it still does not fit, a %
+; goes before it ($PUFXE).
 ; ----------------------------------------------------------------------------
 pu_number:
         scr_wrap SC_NUM, fp_u, 17, pu_sign, 5
         jsr     no_prec         ; no_pd (numout.asm)
         ldx     #' '
-        lda     pu_flags
-        and     #$08
-        beq     :+
+        bbr3    pu_flags,:+
         ldx     #'+'
 :       lda     FACSIGN
         sta     pu_neg
@@ -422,15 +400,11 @@ pu_number:
         stz     pu_sh
         ldx     pu_e            ; E form: the places before the point
         beq     :+              ; for digits, one less for a sign before
-        lda     pu_flags        ; them
-        and     #$04
-        bne     :+
+        bbs2    pu_flags,:+     ; them
         dex
 :       stx     pu_ni
         stx     pu_np
-        lda     pu_flags
-        lsr     a
-        bcs     @scale          ; E form
+        bbs0    pu_flags,@scale ; E form
         lda     no_pd           ; a big whole double shows all 17 digits
         cmp     #17
         beq     @scale
@@ -454,9 +428,7 @@ pu_number:
         sec
         sbc     no_pd
         sta     pu_al
-        lda     pu_flags
-        lsr     a
-        bcs     @sci
+        bbs0    pu_flags,@sci
         lda     pu_al           ; fixed: -pu_al digits after the point,
         bpl     @round          ; the field has places for pu_d
         eor     #$FF
@@ -487,11 +459,9 @@ pu_number:
         sty     pu_l
         bra     @got
 @dz:    stz     pu_l
-@got:   lda     pu_flags        ; E form: the exponent, for the digits
-        lsr     a               ; all after the point,
-        bcc     @digits
-        lda     pu_al
-        clc
+@got:   bbr0    pu_flags,@digits
+        lda     pu_al           ; E form: the exponent, for the digits
+        clc                     ; all after the point,
         adc     no_pd
         sta     pu_x
         lda     no_pd           ; then one more when rounding made a
@@ -507,9 +477,7 @@ pu_number:
         sta     pu_x
 @digits:
         stz     pu_lz
-        lda     pu_flags
-        lsr     a
-        bcs     @place          ; E form: pu_ni as worked out
+        bbs0    pu_flags,@place ; E form: pu_ni as worked out
         lda     pu_al           ; fixed, all before the point: the
         bmi     :+              ; digits, then pu_al zeros
         clc
@@ -541,11 +509,11 @@ pu_number:
 @place: ldx     #PU_BUF
         ldy     pu_ni
         bne     :+
-        lda     pu_flags        ; no digits there: a 0, except in the E
-        lsr     a               ; form with no point. There $FOTZS
-        bcc     @z0             ; blanks the zeros and, at the E, puts
-        lda     pu_c            ; no 0 back: $FINCH (MATH1.ASM 670) has
-        beq     @dol            ; "e" before "E", so FZ45 (297-307)
+        bbr0    pu_flags,@z0    ; no digits there: a 0, except in the E
+        lda     pu_c            ; form with no point. There $FOTZS
+        beq     @dol            ; blanks the zeros and, at the E, puts
+                                ; no 0 back: $FINCH (MATH1.ASM 670) has
+                                ; "e" before "E", so FZ45 (297-307)
                                 ; sends "E" to FZ60, not FZ50
 @z0:    lda     #'0'
         dex
@@ -555,10 +523,8 @@ pu_number:
         sta     pu_k
 @int:   lda     pu_k
         bne     :+
-        lda     pu_flags
-        and     #$41
-        cmp     #$40
-        bne     :+
+        bbr6    pu_flags,:+     ; commas, but not in the E form
+        bbs0    pu_flags,:+
         lda     #','
         dex
         sta     pu_buf,x
@@ -571,15 +537,11 @@ pu_number:
         dec     pu_k
         tya
         bne     @int
-@dol:   lda     pu_flags
-        and     #$10
-        beq     :+
+@dol:   bbr4    pu_flags,:+
         lda     #'$'
         dex
         sta     pu_buf,x
-:       lda     pu_flags
-        and     #$04
-        bne     @fit            ; the sign goes after
+:       bbs2    pu_flags,@fit   ; the sign goes after
         ; Fixed form with a $: $PUF lays out 7 digits from
         ; $FBUFF+2, after the sign's place, with leading zeros to fill the
         ; field; $FOTZS puts the $ and the sign before the first digit
@@ -588,10 +550,8 @@ pu_number:
         ; lands before $FBUFF+1 and is not printed: a + goes (PRINT USING
         ; "+$$#.#";12345 prints %$12345.0). GW-BASIC drops a minus there
         ; too; we never do.
-        lda     pu_flags
-        and     #$11
-        cmp     #$10
-        bne     @sign
+        bbr4    pu_flags,@sign
+        bbs0    pu_flags,@sign
         lda     pu_sign
         cmp     #'+'
         bne     @sign
@@ -602,10 +562,8 @@ pu_number:
         adc     pu_d
         cmp     no_pd
         bcs     @fill
-@sign:  lda     pu_flags        ; ** and no sign: * there
-        and     #$20
-        beq     :+
-        lda     pu_sign
+@sign:  bbr5    pu_flags,:+
+        lda     pu_sign         ; ** and no sign: * there
         cmp     #' '
         bne     :++
         lda     #'*'
@@ -623,9 +581,7 @@ pu_number:
         ; 0.500000E+01). GW-BASIC drops a minus there too; we never do:
         ; the field keeps all of it and, too long, gets a % (PRINT
         ; USING ".######^^^^";-5 prints %-.500000E+01).
-@fit:   lda     pu_flags
-        lsr     a
-        bcc     @fill
+@fit:   bbr0    pu_flags,@fill
         lda     no_pd
         sec
         sbc     pu_d
@@ -653,9 +609,7 @@ pu_number:
         bne     :-
         ldx     pu_k
 @fill:  ldy     #' '
-        lda     pu_flags
-        and     #$20
-        beq     :+
+        bbr5    pu_flags,:+
         ldy     #'*'
 :       sty     pu_k            ; the fill
 @pad:   jsr     pu_over
@@ -723,17 +677,13 @@ pu_number:
         iny
         dex
         bne     :-
-@ex:    lda     pu_flags        ; E+nn (a double's D+nn: VALTYP), as
-        lsr     a               ; PRINT has it
-        bcc     @tr
-        stz     dfo_y
+@ex:    bbr0    pu_flags,@tr    ; E+nn (a double's D+nn: VALTYP), as
+        stz     dfo_y           ; PRINT has it
         lda     pu_x
         jsr     o2_enn
         jsr     no_end          ; (numout.asm) its 0, and Y,A at FOUTBUF+1
         jsr     STROUT
-@tr:    lda     pu_flags        ; a sign after
-        and     #$04
-        beq     :+
+@tr:    bbr2    pu_flags,:+     ; a sign after
         lda     pu_sign
         jmp     OUTDO
 :       rts

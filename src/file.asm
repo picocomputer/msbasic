@@ -23,8 +23,8 @@
 ;
 ; Files are read a byte at a time with one byte of look-ahead kept per
 ; file (INPUT$ takes what it needs in blocks: inputs.asm): EOF fills it to
-; see whether more is coming, and a CR keeps the
-; byte after it there unless it is the LF of a CR LF.
+; see whether more is coming, and a CR keeps the byte after it there
+; unless it is the LF of a CR LF.
 
 .segment CODE
 
@@ -40,32 +40,28 @@ F_MAX           = 15
 FM_INPUT        = 1                     ; f_mode, as GW-BASIC's MD.SQI..
 FM_OUTPUT       = 2
 FM_RANDOM       = 3
-FM_APPEND       = 4                     ; OPEN only: becomes FM_OUTPUT
+FM_APPEND       = 2 * FM_OUTPUT         ; OPEN only: halved, FM_OUTPUT
 FM_DEVICE       = $80                   ; bit 7: a device, not a file
 
-.segment LOWBSS                         ; (ram.asm: OPEN sets these three
-LFTAB:          .bss F_MAX              ; before they are read) the OS
-f_fd            = LFTAB-1               ; file descriptor
-f_reclen_t:     .bss F_MAX              ; record length, 1-255
-f_reclen        = f_reclen_t-1
-f_bufhi_t:      .bss F_MAX              ; random: the record buffer's page
-                                        ; in the 64 KB (rb_take; it starts
+REC_BYTES       = 4                     ; a record number's bytes
+
+.segment LOWBSS                         ; (OPEN sets these three before
+f_fd            = * - 1                 ; they are read) the OS's file
+                .bss F_MAX              ; descriptor
+f_reclen        = * - 1                 ; record length, 1-255
+                .bss F_MAX
+f_bufhi         = * - 1                 ; random: the record buffer's page
+                .bss F_MAX              ; in the 64 KB (rb_take; it starts
                                         ; at the page's start). Read only
                                         ; for a file open as random
-f_bufhi         = f_bufhi_t-1
 .segment CODE
-f_mode_t:       .res F_MAX              ; 0 closed, else FM_* | FM_DEVICE
-f_mode          = f_mode_t-1
-; OPEN zeroes the arrays from f_reclo to f_la in one loop: keep them
+f_mode          = * - 1                 ; 0 closed, else FM_* | FM_DEVICE
+                .res F_MAX
+; OPEN zeroes the arrays from f_rec to f_la in one loop: keep them
 ; together, in any order.
-f_reclo_t:      .res F_MAX              ; random: record last read/written,
-f_reclo         = f_reclo_t-1           ;  low byte first (LOC)
-f_rechi_t:      .res F_MAX
-f_rechi         = f_rechi_t-1
-f_recbk_t:      .res F_MAX
-f_recbk         = f_recbk_t-1
-f_rec4_t:       .res F_MAX              ; (the top byte)
-f_rec4          = f_rec4_t-1
+f_rec           = * - 1                 ; random: the record last read or
+                .res F_MAX * REC_BYTES  ; written (LOC): an array for each
+                                        ; byte, the low one first
 ; f_bpos and f_lab: one array, a union by the file's mode.
 ; - f_bpos: a random file's place in its record buffer, where PRINT #
 ;   and INPUT # are (rb_next, write_end, unget); OPEN zeroes it, and GET
@@ -78,20 +74,19 @@ f_rec4          = f_rec4_t-1
 ;   in_peek take it by its whole f_mode, not FM_RANDOM). So GET and PUT
 ;   zero f_bpos only for a file, never a device, whose f_lab may hold a
 ;   byte. OPEN's zero is moot for f_lab: f_la is 0 then.
-f_bpos_t:       .res F_MAX
-f_bpos          = f_bpos_t-1
+f_bpos          = * - 1
 f_lab           = f_bpos
-f_col_t:        .res F_MAX              ; PRINT # column; while PRINT #
-                                        ;  runs, the terminal's (col_swap)
-f_col           = f_col_t-1
-f_esc_t:        .res F_MAX              ; its escape sequence (print.asm
-f_esc           = f_esc_t-1             ;  col_esc), as f_col its column
-f_la_t:         .res F_MAX              ; look-ahead: 0 none, 1 f_lab holds
-f_la            = f_la_t-1              ;  a byte, $FF end of file seen.
-                                        ;  A random file: $FF when the
-                                        ;  last GET's record did not lie
-                                        ;  wholly inside the file (EOF)
-o5_fzero_n      = (f_la - f_reclo) // F_MAX + 1
+                .res F_MAX
+f_col           = * - 1                 ; PRINT # column; while PRINT #
+                .res F_MAX              ; runs, the terminal's (col_swap)
+f_esc           = * - 1                 ; its escape sequence (print.asm
+                .res F_MAX              ; col_esc), as f_col its column
+f_la            = * - 1                 ; look-ahead: 0 none, 1 f_lab holds
+                .res F_MAX              ; a byte, $FF end of file seen.
+                                        ; A random file: $FF when the
+                                        ; last GET's record did not lie
+                                        ; wholly inside the file (EOF)
+o5_fzero_n      = (f_la - f_rec) // F_MAX + 1
 
 ; f_cur, f_pos, f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok,
 ; rl_lo, rl_hi, rl_d, rl_ep, rl_e, rnd_rec, lset_len,
@@ -103,8 +98,6 @@ o5_fzero_n      = (f_la - f_reclo) // F_MAX + 1
 ; which moves f_cur.
 ; f_err — a close failed, not yet raised: its BASIC error (close_raise).
 ; clr_keep — CLEARC keeps a close error (edit; program.asm).
-; Random files
-REC_BYTES       = 4                     ; a record number's bytes
 ; f_rnd, f_new_num, mw_want, rnd_put, rnd_cnt, fld_used, lset_flag and
 ; lset_pad are statements' own, in zero page's scratch run (ram.asm).
 ; (cv_num, MKS$'s, CVS's, MKD$'s and CVD's packed number: ram.asm, the
@@ -136,7 +129,7 @@ OPEN:
         sta     f_new_mode
         jsr     CHRGET
         bra     @as
-@words: ldy     #o5_mw_modes_end - o5_mw_modes - 1
+@words: ldy     #size(o5_mw_modes, o5_mw_modes_end) - 1
 :       lda     o5_mw_modes,y           ; RANDOM, APPEND, OUTPUT: no word
         sta     f_new_mode              ; is the start of another, so the
         ldx     o5_mw_offs,y            ; order does not matter
@@ -203,28 +196,22 @@ open_go:
         sta     f_fd,x
         lda     f_new_len
         sta     f_reclen,x
-        ldy     #o5_fzero_n             ; f_reclo .. f_la, f_bpos, f_col
-        clc                             ; and f_esc among them, all 0
-:       stz     f_reclo,x
+        ldy     #o5_fzero_n             ; f_rec to f_la, all 0
+        clc
+:       stz     f_rec,x
         txa
         adc     #F_MAX                  ; (C stays 0: under 256)
         tax
         dey
         bne     :-
-        jsr     f_tell                  ; a file can tell where it is;
-        ldx     f_cur                   ; a device can't (C=1: f_tell's,
-        lda     #FM_DEVICE              ; through the LDX and LDA)
-        bcs     :+
-        lda     #0
-:       scr_take SC_MW, mw_want, 1
-        sta     mw_want
+        bbr2    f_new_mode,:+
+        lsr     f_new_mode              ; FM_APPEND writes as FM_OUTPUT
+:       jsr     f_tell                  ; a file can tell where it is;
+        ldx     f_cur                   ; a device can't: C=1
         lda     f_new_mode
-        cmp     #FM_APPEND              ; append writes as output
-        bne     :+
-        lda     #FM_OUTPUT
-:       ora     mw_want
-        scr_drop SC_MW, mw_want, 1
-        sta     f_mode,x
+        bcc     :+
+        ora     #FM_DEVICE
+:       sta     f_mode,x
         lda     f_new_mode              ; (f_new_mode's last use)
         cmp     #FM_RANDOM
         jeq     rb_take
@@ -353,8 +340,7 @@ match_word:
         jsr     o4_incidx               ; program.asm; keeps A
         sta     mw_tok                  ; bit 7: the name's last letter
         and     #$7F
-        bit     mw_tok
-        bpl     :+
+        bbr7    mw_tok,:+
         stz     mw_tok
         bra     @cmp
 :       sta     mw_tok                  ; (non-zero) inside the name
@@ -401,11 +387,10 @@ CLOSE:
         beq     RESET                   ; Z: the statement's CHRGET (end)
 @list:  jsr     fnum_get                ; [#]n
         jsr     close_file
-        bcs     @err
+        jcs     os_error
         jsr     CHKMORE                 ; eval.asm
         bcs     @list
         rts
-@err:   jmp     os_error
 
 RESET:
         jsr     close_all_files
@@ -440,16 +425,16 @@ close_file:
 ; ------------------------------------------------------------
 ; close_all_files — close every file. Each is marked closed before the
 ; OS closes it, so a close that fails is never tried again, and the
-; rest are still closed. The first failure is kept for close_raise
-; (C=1 while one is kept). Called
-; by CLEARC (NEW, RUN, CLEAR, LOAD, and every line entered), END,
-; RESET, CLOSE and a dialect switch. While LOAD reads its file, CLEARC
-; runs for every line, and the files stay (LOAD has closed them, or ,R
-; keeps them). While MERGE reads, a line that goes in closes them, as a
-; typed line does: GW-BASIC's MERGE protects only the file it reads
-; (NLONLY=1, DSKCOM.ASM 442-445; CLSFIL, GIO86.ASM 880-885), and the
-; Altair 4.0 manual says MERGE acts as if the lines were typed (2811-
-; 2812). The file MERGE reads is not one of the numbered files.
+; rest are still closed. The first failure is kept for close_raise (C=1
+; while one is kept). Called by CLEARC (NEW, RUN, CLEAR, LOAD, and every
+; line entered), END, RESET, CLOSE and a dialect switch. While LOAD
+; reads its file, CLEARC runs for every line, and the files stay (LOAD
+; has closed them, or ,R keeps them). While MERGE reads, a line that goes
+; in closes them, as a typed line does: GW-BASIC's MERGE protects only
+; the file it reads (NLONLY=1, DSKCOM.ASM 442-445; CLSFIL, GIO86.ASM
+; 880-885), and the Altair 4.0 manual says MERGE acts as if the lines
+; were typed (2811-2812). The file MERGE reads is not one of the numbered
+; files.
 ; ------------------------------------------------------------
 close_all_files:
         clc                             ; C=0 for the early returns (LDA
@@ -547,7 +532,7 @@ col_swap:
 ; dialects, to the screen too.
 ; ------------------------------------------------------------
 WRITE:
-        beq     hop_CRDO                ; Z: the statement's CHRGET
+        beq     write_nl                ; Z: the statement's CHRGET
         cmp     #'#'
         bne     write_item
         jsr     file_out_open
@@ -557,18 +542,14 @@ write_go:                               ; Z: file_out_open's CHRGOT
         beq     write_end
 write_item:
         jsr     FRMEVL
-        bit     VALTYP
-        bmi     @str
-        jsr     FOUT                    ; Y,A = the number's text
-        sta     INDEX
-        sty     INDEX+1
-        lda     (INDEX)
-        cmp     #' '
+        bbs7    VALTYP,@str
+        jsr     FOUT                    ; Y,A = the number's text, at
+        ldx     FOUTBUF+1               ; FOUTBUF+1
+        cpx     #' '
         bne     :+
-        jsr     o4_incidx               ; program.asm
-:       lda     INDEX
-        ldy     INDEX+1
-        jsr     STROUT
+        inc     a                       ; (FOUTBUF is inside one page)
+.assert >(FOUTBUF+1) == >(FOUTBUF+2), "WRITE: FOUT's text in one page"
+:       jsr     STROUT
         bra     @next
 @str:   lda     #'"'
         jsr     OUTDO
@@ -580,8 +561,7 @@ write_item:
         cmp     #';'
         beq     :+
         cmp     #','
-        beq     :+
-        jmp     SYNERR
+        jne     SYNERR
 :       jsr     CHRGET
         lda     #','
         jsr     OUTDO
@@ -594,30 +574,28 @@ write_item:
 write_end:
         lda     out_fd
         cmp     #RB_FD
-        bne     @to_crdo
+        bne     write_nl
         ldx     CURDVC
         lda     f_reclen,x
         clc
         sbc     f_bpos,x                ; the room less the new line's byte
-        bcc     @to_crdo                ; none
+        bcc     write_nl                ; none
         tay
 :       lda     #' '
         jsr     OUTDO
         dey
         bne     :-
-@to_crdo:
-hop_CRDO:
+write_nl:
         jmp     CRDO
 
 ; ============================================================
 ; INPUT #n, variables — items as GW-BASIC reads them: leading spaces
-; are skipped; a string may be in
-; quotes; an unquoted string ends at a comma or a line end and loses its
-; trailing spaces; a number ends at a space, comma or line end. A line
-; end is LF, CR or CR LF, each read as GW-BASIC
-; reads CR and an optional LF. The end of the file ends an item; an item
-; that finds nothing left, or only spaces, is "Input past end" (see
-; in_item).
+; are skipped; a string may be in quotes; an unquoted string ends at a
+; comma or a line end and loses its trailing spaces; a number ends at a
+; space, comma or line end. A line end is LF, CR or CR LF, each read as
+; GW-BASIC reads CR and an optional LF. The end of the file ends an item;
+; an item that finds nothing left, or only spaces, is "Input past end"
+; (see in_item).
 ; ============================================================
 INPUT_FILE:
         jsr     file_in_open
@@ -648,8 +626,7 @@ file_in_open:
 LINE:
         cmp     #TOKEN_INPUT    ; anything else: the graphics form (gfx.asm)
         jne     g_line
-        lda     #TOKEN_INPUT
-        jsr     SYNCHR
+        jsr     CHRGET
         cmp     #'#'
         bne     @keys
         jsr     file_in_open
@@ -658,11 +635,14 @@ LINE:
         sta     f_cur
         scr_hold SC_INF, f_cnt, 1
         jsr     in_line
-        jmp     in_assign
+        bra     in_str
 
 @keys:  jsr     in_prompt
         jsr     line_var
-        jsr     inlin_nl
+        jsr     inlin_nl                ; on into in_str
+
+; in_str — the text in INBUF, to its 0, to the string variable at FORPNT.
+in_str:
         jsr     inbuf_str
         jmp     PUTSTR
 
@@ -773,8 +753,7 @@ in_item:
         beq     @skip
         cmp     #LF
         beq     in_end
-        bit     VALTYP
-        bpl     @unq
+        bbr7    VALTYP,@unq
         cmp     #'"'
         bne     @unq
 @q:     jsr     fget                    ; a quoted string: all to the quote
@@ -800,8 +779,7 @@ in_item:
         beq     @trim
         cmp     #' '
         bne     @keep
-        bit     VALTYP
-        bpl     @after                  ; a space ends a number
+        bbr7    VALTYP,@after           ; a space ends a number
 @keep:  jsr     put
         bcs     @trim
         jsr     fget_txt
@@ -849,20 +827,19 @@ fget_txt:
 @r:     rts
 
 ; ------------------------------------------------------------
-; The item is read into INBUF: room for up
-; to LINE_MAX bytes and the 0 after them. INBUF holds no line now: INPUT #
-; and LINE INPUT # are statements, and no statement runs while a line
-; read into INBUF is still wanted (ram.asm, INBUF's users). A
-; number's text then takes no string space at all, and a string only
-; its own length, when in_assign makes it: a string that does not fit
-; is an error there (Out of string space, after a merge: gc.asm),
-; never a line cut short.
+; The item is read into INBUF: room for up to LINE_MAX bytes and the 0
+; after them. INBUF holds no line now: INPUT # and LINE INPUT # are
+; statements, and no statement runs while a line read into INBUF is still
+; wanted (ram.asm, INBUF's users). A number's text then takes no string
+; space at all, and a string only its own length, when in_str makes it: a
+; string that does not fit is an error there (Out of string space, after
+; a merge: gc.asm), never a line cut short.
 ;
 ; put — add A to the item (a 0 byte is dropped, as GW-BASIC does).
 ; C=1 when the item is full: LINE_MAX bytes, INBUF less the 0 after them.
 ; ------------------------------------------------------------
 put:
-        ora     #0
+        tay
         beq     @nul
         ldy     f_cnt
         sta     INBUF,y
@@ -879,8 +856,7 @@ put:
 ; ignored, as GW-BASIC does).
 ; ------------------------------------------------------------
 in_assign:
-        bit     VALTYP
-        bmi     @str
+        bbs7    VALTYP,@str
         jsr     txt_inbuf               ; FIN reads at TXTPTR (text.asm):
                                         ; read as the variable takes it
         jsr     var_fin                 ; (3d2 is 300);
@@ -888,8 +864,7 @@ in_assign:
         jsr     txt_s2
         lda     VALTYP+1
         jmp     LET2
-@str:   jsr     inbuf_str               ; the item, a string in INBUF
-        jmp     PUTSTR
+@str:   jmp     in_str
 
 ; ============================================================
 ; Byte input with look-ahead, for file f_cur.
@@ -953,8 +928,7 @@ in_peek:
         ldy     f_mode,x
         bpl     :+
         jsr     dev_break_byte          ; a device: the byte may be Ctrl-C
-:       jsr     unget
-        ldx     f_cur
+:       jsr     unget                   ; X = f_cur
 @have:  lda     f_lab,x
         clc
         rts
@@ -1127,7 +1101,7 @@ LOC_FN:
         bra     float_pos
 @rec:   ldy     #fs_num-f_pos
         jsr     rec_rd
-        bra     float_pos
+        bra     float_fs
 @dev:   and     #$7F
         cmp     #FM_OUTPUT
         beq     :+                      ; (C=1)
@@ -1172,46 +1146,33 @@ float_pos:
         sta     FAC
         jmp     wide_nrm        ; (eval.asm)
 
-; rec_rd — file X's record number (f_reclo, f_rechi, f_recbk, f_rec4) to
-; the 4 bytes at f_pos+Y, low first. A changed; X and Y kept.
+; rec_rd — file X's record number (f_rec) to the 4 bytes at f_pos+Y, low
+; first. A and X changed; Y moves past them.
 rec_rd:
-        lda     f_reclo,x
+        lda     f_rec,x
         sta     f_pos,y
-        lda     f_rechi,x
-        sta     f_pos+1,y
-        lda     f_recbk,x
-        sta     f_pos+2,y
-        lda     f_rec4,x
-        sta     f_pos+3,y
+        iny
+        txa
+        clc
+        adc     #F_MAX                  ; the next byte's array
+        tax
+        cmp     #F_MAX * REC_BYTES + 1
+        bcc     rec_rd
         rts
 
 ; ------------------------------------------------------------
-; f_seek — move file f_cur from A (cc65's numbering: 0 SEEK_CUR, 1
-; SEEK_END, 2 SEEK_SET) by the 4 bytes at f_pos+X (0: f_pos, or
-; fs_num-f_pos), low byte first; the new position goes there. f_seek0:
-; by 0. f_tell: f_pos = where the file is. C=1 when it failed (a device
-; can't seek). Y changed.
-; o5_seek, o5_seek0, o5_tell: the same, and a failure is an OS error.
-; o5_set: SEEK_SET to f_pos.
+; f_seek0 — move file f_cur to A (cc65's numbering: 0 SEEK_CUR, where it
+; is; 1 SEEK_END), and put the new position in the 4 bytes at f_pos+X (0:
+; f_pos, or fs_num-f_pos), low byte first. f_tell: f_pos = where the file
+; is. C=1 when it failed (a device can't seek). Y changed.
+; o5_seek0, o5_tell: the same, and a failure is an OS error.
+; o5_set: move it to f_pos. Y = 0 after.
 ; ------------------------------------------------------------
 f_tell:
         scr_wrap SC_FTELL, f_pos, 4
         lda     #0
         tax
 f_seek0:
-        pha
-        bra     fsk_go
-f_seek:
-        pha
-        phx
-        ldy     #4
-:       lda     f_pos+3,x               ; high byte first
-        sta     RIA_XSTACK
-        dex
-        dey
-        bne     :-
-        plx
-fsk_go: pla
         sta     RIA_XSTACK
         phx
         lda     #RIA_OP_LSEEK
@@ -1228,18 +1189,21 @@ fsk_go: pla
 o5_seek_rts:
         rts
 
+o5_set: ldx     #3                      ; the place, high byte first
+:       lda     f_pos,x
+        sta     RIA_XSTACK
+        dex
+        bpl     :-
+        inx                             ; X = 0: f_pos
+        lda     #2                      ; SEEK_SET
+        bra     o5_seek0
 o5_tell:
         lda     #0
         tax
 o5_seek0:
         jsr     f_seek0
-        bra     o5_chk
-o5_set: lda     #2
-        ldx     #0
-o5_seek:
-        jsr     f_seek
-o5_chk: bcc     o5_seek_rts
-        bcs     os_error
+        bcc     o5_seek_rts
+        bra     os_error
 
 ; name_op — OS call A with RIA_A = X and fs_desc's string pushed (fs_take):
 ; A as the call returns it; a failure is its OS error. The temporary
@@ -1276,7 +1240,7 @@ errno_num:
         cpy     #0
         bne     @rts
         tay
-        cpy     #errno_errors_end - errno_errors
+        cpy     #size(errno_errors, errno_errors_end)
         bcs     @rts
         ldx     errno_errors,y
 @rts:   rts
@@ -1304,26 +1268,26 @@ errno_errors_end:
 ; o5_fdop — start RIA operation A on file f_cur's descriptor; A, X as
 ; RIA_SPIN returns them, N = the sign of X (RIA_SPIN's LDX: the callers'
 ; jmi os_error reads it). Y is lost.
-; o5_fdopx — the same for file X; o5_opy — for the descriptor in Y.
+; o5_opy — the same for the descriptor in Y.
 o5_fdop:
         ldx     f_cur
-o5_fdopx:
         ldy     f_fd,x
 o5_opy: sty     RIA_A
         jmp     o6_call                 ; extra.asm; N, Z = RIA_SPIN's X
+
 ; ============================================================
 ; Random files, as GW-BASIC has them. Each open random file has a
 ; record buffer: a page of its own, in the record buffers' region of
 ; the 64 KB (region.asm), from RBTAB up to VARPG; f_bufhi holds its page
 ; (the buffer starts at the page's start). An OPEN takes the page at
 ; VARPG, the variables and the arrays moving up a page to make room; a
-; CLOSE gives its page up, what lies above it moving down a page. Every page number that points
-; into what moved is fixed up (the FOR frames' variables, dialect 5's
-; links, f_bufhi), and every string that FIELD put in a buffer that
-; moved (rb_walk); those in the closed file's buffer are emptied. FIELD
-; points string variables into a buffer; it lies below the strings, so
-; string space never moves or frees them, and LSET and RSET write into
-; them in place.
+; CLOSE gives its page up, what lies above it moving down a page. Every
+; page number that points into what moved is fixed up (the FOR frames'
+; variables, dialect 5's links, f_bufhi), and every string that FIELD
+; put in a buffer that moved (rb_walk); those in the closed file's
+; buffer are emptied. FIELD points string variables into a buffer; it
+; lies below the strings, so string space never moves or frees them,
+; and LSET and RSET write into them in place.
 ; ============================================================
 
 ; ------------------------------------------------------------
@@ -1335,13 +1299,12 @@ rb_room:
         jmp     rg_room
 
 ; ------------------------------------------------------------
-; rb_take — file f_cur has just opened: its record buffer is the page
-; at VARPG, the simple variables and the arrays moving up a page
-; (region.asm rg_mv, with their fix-ups); the page is zeros (fresh,
+; rb_take — file f_cur (in X too) has just opened: its record buffer is
+; the page at VARPG, the simple variables and the arrays moving up a
+; page (region.asm rg_mv, with their fix-ups); the page is zeros (fresh,
 ; paging.asm pg_free). rb_room has made sure there is one.
 ; ------------------------------------------------------------
 rb_take:
-        ldx     f_cur
         lda     VARPG
         sta     f_bufhi,x
         sta     rg_from
@@ -1412,8 +1375,7 @@ rb_walk:
 ; (not included) moves rl_d pages; with bit 7 of rl_e, text in page
 ; rl_ep is gone, so the string becomes empty.
 rb_desc:
-        bit     rl_e
-        bpl     @mv
+        bbr7    rl_e,@mv
         cmp     rl_ep
         beq     @empty
 @mv:    cmp     rl_lo
@@ -1514,7 +1476,7 @@ RSET:   clc
         ror     lset_flag
         jsr     line_var                ; FORPNT = the variable
         jsr     str_own                 ; (string.asm) A,Y: its descriptor
-@eval:  jsr     CHKEQ
+        jsr     CHKEQ
         jsr     FRMSTK                  ; A = its length, INDEX = its text
         scr_take SC_MV, mv_cnt, 3       ; (mv_cnt+1 is kept from one move
         jsr     @put                    ; to the next)
@@ -1543,8 +1505,7 @@ RSET:   clc
         sec
         sbc     mv_cnt
         sta     lset_pad
-        bit     lset_flag
-        bpl     @right
+        bbr7    lset_flag,@right
         jsr     mv_down                 ; LSET: x$, then the spaces
         bra     @pad
 @right: lda     mv_cnt                  ; RSET: the spaces, then x$
@@ -1576,8 +1537,9 @@ lset_dsc:
 ; others are "Bad record number". GET past the end of the file reads
 ; zeros where there is nothing, as GW-BASIC (and Altair BASIC) did,
 ; and EOF is true when the record does not lie wholly inside the file,
-; as GW-BASIC 3.23 has it; PUT leaves EOF alone. On a device the record number is not used: GET
-; waits for a record's worth of bytes, and Ctrl-C breaks the wait.
+; as GW-BASIC 3.23 has it; PUT leaves EOF alone. On a device the record
+; number is not used: GET waits for a record's worth of bytes, and
+; Ctrl-C breaks the wait.
 ; ============================================================
 GET:    clc
         .byte   $24                     ; BIT zp: skips the SEC
@@ -1617,17 +1579,16 @@ PUT:    sec
         jsr     rec_offset              ; f_pos = where the record starts
         ldx     f_cur                   ; (checked before LOC moves)
 :       lda     rnd_rec                 ; LOC's record
-        sta     f_reclo,x
+        sta     f_rec,x
         lda     rnd_rec+1
-        sta     f_rechi,x
+        sta     f_rec+F_MAX,x
         lda     rnd_rec+2
-        sta     f_recbk,x
+        sta     f_rec+2*F_MAX,x
         lda     rnd_rec+3
-        sta     f_rec4,x
+        sta     f_rec+3*F_MAX,x
         lda     f_mode,x
         bmi     rnd_dev
-        bit     rnd_put
-        bmi     @put
+        bbs7    rnd_put,@put
         lda     #1                      ; a seek past the end would
         ldx     #fs_num-f_pos           ; lengthen the file, so see where
         jsr     o5_seek0                ; the end is first: fs_num
@@ -1671,8 +1632,7 @@ bad_rec:
 
 ; A device: GET waits for each byte of the record; PUT writes it.
 rnd_dev:
-        bit     rnd_put
-        bmi     rnd_write
+        bbs7    rnd_put,rnd_write
         stz     rnd_cnt
 :       jsr     fget                    ; waits; Ctrl-C is a Break
         pha                             ; (the byte is off the XSTACK)
@@ -1713,8 +1673,7 @@ rnd_write:
 ; 4,294,967,295, else "Bad record number".
 rec_get:
         jsr     CDBLF                   ; a single as the same double
-        lda     FACSIGN
-        bmi     bad_rec
+        bbs7    FACSIGN,bad_rec
         lda     FAC
         cmp     #$A1
         bcs     bad_rec                 ; 2^32 or more
@@ -1727,8 +1686,7 @@ rec_get:
         iny
         dex
         bpl     :-
-        lda     #$A0
-        sec
+        lda     #$A0                    ; (C=1: the CMP #$81)
         sbc     FAC
         beq     @rts
         tax
@@ -1776,10 +1734,9 @@ rec_offset:
         rol     fs_num+1
         rol     fs_num+2
         rol     fs_num+3
-        bcc     @past_bad_rec
-@to_bad_rec: jmp     bad_rec            ; more to add, and it is 2^32 or
-@past_bad_rec:
-        bra     @bit
+        bcc     @bit
+@to_bad_rec:                            ; more to add, and it is 2^32 or
+        jmp     bad_rec                 ; more
 @end:   rts
 
 ; ============================================================
@@ -2035,8 +1992,8 @@ ov_name:
 ; ------------------------------------------------------------
 ov_chdir:
         lda     #RIA_OP_CHDIR
-        .byte   $2C                     ; BIT abs: skips the LDA (it reads
-ov_mkdir:                               ; $28A9, RAM)
+        .byte   $2C                     ; BIT abs: skips the LDA
+ov_mkdir:
         lda     #RIA_OP_MKDIR
         pha
         jsr     fs_eval_end
@@ -2131,23 +2088,20 @@ fs_stat:
 .end
 
 ; ------------------------------------------------------------
-; FILES [spec$] — prints a directory: the
-; directory's absolute path, then the entries that match, one to a
-; line: " <DIR> name" for a directory, else the size as PRINT USING
-; "######" has it or, past 999999 bytes, "###.#" in K, M or G and the
-; letter (1024-based; a size that would round to 1000.0 of a unit is
-; shown in the next, as 1.0), then a
-; space and the name. A name
-; longer than the terminal's width less 7 is cut to fit and its last 3
-; characters become "...". The output pages at --More--, as LIST's
-; does. No match is "File not found".
+; FILES [spec$] — prints a directory: its absolute path, then the
+; entries that match, one to a line: " <DIR> name" for a directory, else
+; the size as PRINT USING "######" has it or, past 999999 bytes, "###.#"
+; in K, M or G and the letter (1024-based; a size that would round to
+; 1000.0 of a unit is shown in the next, as 1.0), then a space and the
+; name. A name longer than the terminal's width less 7 is cut to fit and
+; its last 3 characters become "...". The output pages at --More--, as
+; LIST's does. No match is "File not found".
 ; ------------------------------------------------------------
 .segment OVE
 .namespace ove
 ; The group's entry, at the window's start: A, Z and C as CHRGET left
 ; them (CHRGOT gives them again). FILES is its only statement.
         jsr     CHRGOT
-ov_files:
         stz     fs_spec                 ; no spec: every entry. Z is the
         beq     :+                      ; statement's CHRGET (STZ keeps it)
         dec     fs_spec
@@ -2175,41 +2129,39 @@ ov_files:
 
         .include "fsdir.inc"
 
-; fs_chdir1 — CHDIR to the first A bytes of the spec (frame A).
-fs_chdir1:
-        pha
-        lda     #0
-        jsr     fs_page
-        pla
-; fs_chdir — CHDIR to the A bytes at INDEX (in RAM); C=1 when it failed.
+; fs_chdir0 — CHDIR to the first A bytes of the spec (frame A).
+fs_chdir0:
+        ldx     #0
+; fs_chdir — CHDIR to the first A bytes of the borrowed frame X (0 to 2:
+; fs_fr); C=1 when it failed.
 fs_chdir:
+        ldy     fs_fr,x
+        sty     INDEX+1
+        stz     INDEX
         jsr     ria_push_ram            ; (fsdir.inc)
         lda     #RIA_OP_CHDIR
         jmp     fs_op
 
-; o5_cwd_page — fs_page A, then fs_cwd.
+; o5_cwd_page — GETCWD to the borrowed frame A, INDEX at it: C=0, A = its
+; length (not 0); C=1 when it failed.
 o5_cwd_page:
         jsr     fs_page
-; fs_cwd — GETCWD to INDEX: C=0, A = its length (not 0); C=1 when it
-; failed.
-fs_cwd:
         lda     #RIA_OP_GETCWD
         jsr     fs_op
         bcs     @fail
-        jsr     fs_name                 ; (255 at most: dir.c)
+        jsr     fs_name                 ; (255 at most: dir.c; C kept)
         sta     fs_c
-        beq     @none
-        clc
-        rts
+        bne     cwd_rts
 @fail:  ria_zxstack
-@none:  sec
+        sec
 cwd_rts:
         rts
 
-; fs_header — print the absolute path of the directory listed: in lines of the terminal's width. The OS
-; resolves it: CHDIR to the directory part, GETCWD, then CHDIR back to
-; where the drive it names was, and to the directory that was current.
-; A path the OS can't give (GETCWD's ERANGE) is no line at all.
+; fs_header — print the absolute path of the directory listed, in lines
+; of the terminal's width. The OS resolves it: CHDIR to the directory
+; part, GETCWD, then CHDIR back to where the drive it names was, and to
+; the directory that was current. A path the OS can't give (GETCWD's
+; ERANGE) is no line at all.
 ; The frames (above): the current directory in B, the drive's folder in
 ; C, the listed path in A, over the spec.
 fs_header:
@@ -2238,36 +2190,33 @@ fs_header:
         bne     :-
         bra     @go
 @drive: tya                             ; the drive name, its colon too
-        jsr     fs_chdir1
+        jsr     fs_chdir0
         bcs     @back
         lda     #2
         jsr     o5_cwd_page
         bcs     @back
         sta     fs_ylen
 @go:    lda     fs_dlen                 ; the directory part
-        jsr     fs_chdir1
+        jsr     fs_chdir0
         bcs     @back
         lda     #0                      ; its path, over the spec (opened
         jsr     o5_cwd_page             ; already)
-@back:  ror     fs_ok                   ; bit 7: no path (C: fs_chdir1's
-                                        ; or fs_cwd's)
+@back:  ror     fs_ok                   ; bit 7: no path (C: fs_chdir0's
+                                        ; or o5_cwd_page's)
         lda     fs_ylen                 ; back to the drive's folder
         beq     :+
-        lda     #2
-        jsr     fs_page
-        lda     fs_ylen
+        ldx     #2
         jsr     fs_chdir
-:       lda     #1                      ; and to the current directory
-        jsr     fs_page
-        lda     fs_olen
+:       lda     fs_olen                 ; and to the current directory
+        ldx     #1
         jsr     fs_chdir
         bit     fs_ok
         bmi     @rts
         lda     #0
         jsr     fs_page
-@print:                                 ; fs_c bytes (fs_cwd's) at INDEX, a
-        lda     INDEX+1                 ; page's start, in lines of fs_w;
-        sta     fs_tmp+1                ; fs_tmp: the place in them
+@print:                                 ; fs_c bytes (o5_cwd_page's) at
+        lda     INDEX+1                 ; INDEX, a page's start, in lines
+        sta     fs_tmp+1                ; of fs_w; fs_tmp: the place in them
         stz     fs_tmp
 @line:  lda     fs_c
         sec
@@ -2306,7 +2255,18 @@ fs_entry:
         jsr     FRCFLT                  ; (eval.asm) so every digit is
         jsr     CDBLF                   ; exact (fp.asm)
         ldx     #0                      ; X = the limits it reaches
-:       jsr     fs_cmpsize
+:       txa
+        asl     a
+        asl     a
+        tay
+        lda     fs_num
+        cmp     fs_lims,y
+        lda     fs_num+1
+        sbc     fs_lims+1,y
+        lda     fs_num+2
+        sbc     fs_lims+2,y
+        lda     fs_num+3
+        sbc     fs_lims+3,y
         bcc     :+
         inx
         cpx     #3
@@ -2352,22 +2312,6 @@ fs_entry:
         dex
         bne     :-
 @nl:    jmp     CRDO
-
-; fs_cmpsize — C=1 when the size (fs_num) >= fs_lims entry X. X kept.
-fs_cmpsize:
-        txa
-        asl     a
-        asl     a
-        tay
-        lda     fs_num
-        cmp     fs_lims,y
-        lda     fs_num+1
-        sbc     fs_lims+1,y
-        lda     fs_num+2
-        sbc     fs_lims+2,y
-        lda     fs_num+3
-        sbc     fs_lims+3,y
-        rts
 
 fs_dirpre:      .byte   " <DIR> ", 0
 fs_lims:        .dword  1000000         ; past 999999: K

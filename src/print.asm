@@ -14,7 +14,8 @@ CRDO:
 :       lda #LF
         jsr OUTDO
         stz POSX
-L29DD:  rts
+crdo_rts:
+        rts
 
 ; ----------------------------------------------------------
 ; CRDONZ — end the line unless POSX is already 0 (GW-BASIC's CRDONZ,
@@ -40,7 +41,7 @@ PRINT:
 print_go:
         beq CRDO                  ; end of statement → newline
 print_dispatch:
-        beq L29DD                 ; end of statement → exit
+        beq crdo_rts              ; end of statement → exit
         cmp #TOKEN_TAB
         beq print_tab_or_spc
         cmp #TOKEN_SPC            ; (TAB comes with C=1: its CMP matched)
@@ -57,8 +58,7 @@ print_dispatch:
         cmp #TOKEN_PALETTE
         jeq pr_pal
         jsr FRMEVL                ; evaluate expression
-        bit VALTYP
-        bpl @num                  ; type bit 7 set → string
+        bbr7 VALTYP,@num          ; bit 7 set: a string
         jsr FREFAK                ; A = length, INDEX = the bytes (the
         jsr str_map               ; temporary freed once printed:
         jsr print_fit             ; fr_late; string.asm: in the 64 KB,
@@ -98,13 +98,13 @@ print_comma:
         tax
         jsr out_width             ; (X kept)
         inc a
-        beq o6_xspaces            ; no limit
+        beq print_spaces          ; no limit
         txa                       ; (C=1: out_width's CPY, the terminal)
         adc #12                   ; the next zone's start, plus 13: at the
         adc POSX                  ; width or past it (or past 255), it
         bcs :+                    ; does not fit
         cmp pr_width
-        bcc o6_xspaces
+        bcc print_spaces
 :       jsr CRDO
         bra print_advance
 
@@ -115,23 +115,14 @@ print_tab_or_spc:
         php                       ; save carry: TAB=1 / SPC=0
         jsr GTBYTC                ; parse byte arg, X = byte
         cmp #')'
-        jne SYNERR4
+        jne SYNERR
         plp
-        bcc print_emit_x_spaces   ; SPC(n) → X = n
-        ; TAB(n): emit (n - POSX) spaces if n > POSX
-        txa
+        bcc print_spaces          ; SPC(n)
+        txa                       ; TAB(n): n - POSX spaces, if any
         sec
         sbc POSX
-        bcc print_advance         ; n < POSX → no movement
-        beq print_advance         ; n == POSX
-        tax
-print_emit_x_spaces:
-o6_xspaces:                       ; X spaces (0: none), then on with PRINT
-        inx
-:       dex
-        beq print_advance
-        jsr OUTSP
-        bra :-
+        bcc print_advance
+        tax                       ; on into print_spaces
 .else
 ; TAB(n) and SPC(n), as GW-BASIC's TABER (GIO86.ASM): n is read as an
 ; address is (FRQINT: rounded, Overflow outside -32768 to 65535); 0 or
@@ -173,26 +164,25 @@ print_tab_or_spc:
         tax
 @close: jsr CHRGOT
         cmp #')'
-        jne SYNERR4
+        jne SYNERR
         plp
         bcc @spaces               ; SPC: X spaces
         txa                       ; TAB: to column X
         sec
         sbc POSX
-        beq o6_xsdone                 ; there now
-        bcs @n                    ; ahead: the difference
+        bcs @n                    ; there, or ahead: the difference
         jsr CRDO                  ; passed: on the next line
         txa
 @n:     tax
-@spaces:
-o6_xspaces:                       ; X spaces (0: none), then on with PRINT
+@spaces:                          ; on into print_spaces
+.end
+; print_spaces — X spaces (0: none), then on with the PRINT.
+print_spaces:
         inx
 :       dex
-        beq o6_xsdone
+        jeq print_advance
         jsr OUTSP
         bra :-
-o6_xsdone:  jmp print_advance
-.end
 
 ; ----------------------------------------------------------
 ; out_width — A = pr_width = the width of the output: the terminal's,
@@ -207,19 +197,16 @@ out_width:
 :       sta pr_width
         rts
 
-; tty_width and pr_width are in ram.asm.
-
 ; ----------------------------------------------------------
 ; print_fit — before PRINT outputs an item, the A bytes at INDEX (read
 ; with str_byte: string.asm str_map or str_ram has set them up), start a
-; new line if the item will not fit on
-; the rest of this one (GW-BASIC's check in PRINT, GIO86.ASM). Only
-; whole items move: nothing is split, and an item longer than the line
-; is printed whole for the terminal to wrap. No new line at column 0,
-; nor to a file. The columns are counted as out_col counts them, so an
-; escape sequence takes none, and a CR inside the item goes back to
-; column 0. Returns A = the length,
-; INDEX and str_byte's string kept.
+; new line if the item will not fit on the rest of this one (GW-BASIC's
+; check in PRINT, GIO86.ASM). Only whole items move: nothing is split,
+; and an item longer than the line is printed whole for the terminal to
+; wrap. No new line at column 0, nor to a file. The columns are counted
+; as out_col counts them, so an escape sequence takes none, and a CR
+; inside the item goes back to column 0. Returns A = the length, INDEX
+; and str_byte's string kept.
 ; ----------------------------------------------------------
 print_fit:
         sta @pflen                ; kept in the operand below
@@ -359,9 +346,7 @@ strprt_done:
 ; ----------------------------------------------------------
 OUTSP:
         lda #$20
-        .byte $2C                 ; BIT abs: skips the lda #$3F (it
-                                  ; reads $3FA9, plain RAM)
-
+        .byte $2C                 ; BIT abs: skips the lda #$3F
 OUTQUES:
         lda #$3F
         ; falls into OUTDO
@@ -383,14 +368,14 @@ out_col:
         ldx POSX
         jsr col_adv
         pha
-        jsr o6_isterm
+        lda out_fd                ; (o6_isterm, inline: this runs for
+        tty_fd cmp                ; each character printed)
         bne @keep                 ; a file: its column alone
         pla
         pha
         cpx POSX
         beq @still                ; a character that moved it: on the
-        bit tty_wrap              ; next row when a row was filled
-        bpl :+
+        bbr7 tty_wrap,:+          ; next row when a row was filled
 @dn:    jsr row_dn
 :       cpx tty_width             ; a line of the terminal filled to its
         bne @keep                 ; width: the terminal goes on to the
@@ -436,16 +421,14 @@ row_dn: dec more_rows_left
 ; sequence moves nothing: col_esc follows it across calls. A and Y kept.
 ; col_esc: 0 none, else bit 7 and: 1 after ESC; 2 a CSI, to its final
 ; byte (0x40 up); $43 (bit 6 too) a string (OSC, DCS, SOS, PM, APC), to
-; BEL or ST
-; (ESC \); 4 after an intermediate (0x20-0x2F: ESC ( 0, ESC # 6), to its
-; final byte; 6 and 5 VT52's ESC Y, its row and column bytes. C0 codes
-; act inside a sequence; ESC starts one again, CAN and SUB end it. It
-; is print_fit's operand.
+; BEL or ST (ESC \); 4 after an intermediate (0x20-0x2F: ESC ( 0, ESC #
+; 6), to its final byte; 6 and 5 VT52's ESC Y, its row and column bytes.
+; C0 codes act inside a sequence; ESC starts one again, CAN and SUB end
+; it.
 col_adv:
         cmp     #$20
         bcc     @ctl
-        bit     col_esc
-        bmi     @esc
+        bbs7    col_esc,@esc
         cmp     #$7F            ; DEL: none
         beq     @rts
 @inc:   inx
@@ -458,15 +441,14 @@ col_adv:
         beq     @to0
         cmp     #$1A
         beq     @to0
-        bit     col_esc         ; a string (bit 6): BEL ends it, the rest
-        bvc     @c0             ; nothing
-        cmp     #$07
+        bbr6    col_esc,@c0     ; a string (bit 6): BEL ends it, the rest
+        cmp     #$07            ; nothing
         bne     @rts
 @to0:   stz     col_esc
         rts
 @to1:   pha
         lda     #$81
-@setp:  sta     col_esc
+        sta     col_esc
         pla
         rts
 @c0:    cmp     #CR
@@ -517,7 +499,7 @@ col_adv:
         cpy     #$86
         beq     @out
         bra     @end
-@s1:    ldy     #@tn-1          ; after ESC: what starts a sequence
+@s1:    ldy     #size(@tc, @ts)-1 ; after ESC: what starts a sequence
 :       cmp     @tc,y
         beq     :+
         dey
@@ -530,5 +512,4 @@ col_adv:
 @sety:  sta     col_esc
         bra     @out
 @tc:    .byte   "[]PX^_Y"
-@tn = * - @tc
 @ts:    .byte   $82, $C3, $C3, $C3, $C3, $C3, $86

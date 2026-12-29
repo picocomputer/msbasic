@@ -85,9 +85,9 @@ o6_readx:
 ;   and ESC O takes one byte more (SS3: F1-F4); an ESC with nothing
 ;   waiting after it is the Escape key. So is an ESC with another ESC
 ;   right after it, as when Escape is pressed twice, or held, while the
-;   program is busy: the second is kept in ink_esc (header.asm), and the next INKEY$
-;   starts with it. At most 24 bytes (FOUTBUF); the rest come next time.
-;   Printing's place in a sequence is kept.
+;   program is busy: the second is kept in ink_esc (header.asm), and the
+;   next INKEY$ starts with it. At most 24 bytes (FOUTBUF); the rest
+;   come next time. Printing's place in a sequence is kept.
 ; ink_key — the key alone, in FOUTBUF with a 0 after it; Y = its length,
 ;   0 for none. A and X changed. The LIST pager's too (pager.asm).
 ; ------------------------------------------------------------
@@ -122,7 +122,7 @@ ink_key:
         bne :+
         lda #'('
 :       jsr col_adv               ; (A and Y kept)
-        cpy #FOUTBUF_END-FOUTBUF-1
+        cpy #size(FOUTBUF, FOUTBUF_END)-1
         bcs @end
         lda col_esc
         bne @next                 ; in a sequence: read on
@@ -172,9 +172,9 @@ ISCNTC:
 ; ------------------------------------------------------------
 wr_wait:
         jsr tm_wait               ; ON TIMER keeps counting (events.asm)
-        jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.asm)
+        jsr sig_get               ; V = the Ctrl-C latch; cleared (tick.asm)
         bvs :+
-wr_rts: rts
+        rts
 :       jsr break_io
         jmp CONTROL_C_TYPED
 
@@ -199,9 +199,7 @@ break_io:
 ;   them. X = 0 after.
 ; rd_file — read up to A bytes (1-255) of file f_cur.
 ; in_read — read from fd A as many bytes as INBUF has room for after
-;   in_len.
-; rd_fd — read up to X bytes (1-255) from fd A. rd_xs: the count is
-;   already on the XSTACK.
+;   in_len. rd_xs: up to the count on the XSTACK.
 ; Out: the bytes on the XSTACK, X = how many, Z from it; none is the end
 ;   of a file, or nothing waiting. A failed read is its OS error. A
 ;   changed, Y kept (rd_mem: moved).
@@ -225,10 +223,8 @@ in_read:
         pha
         lda in_len                ; 255 less in_len
         eor #$FF
-        tax
+        sta RIA_XSTACK
         pla
-rd_fd:
-        stx RIA_XSTACK
 rd_xs:  ldx #RIA_OP_READ_XSTACK
         jsr os_do                 ; (file.asm)
         tax
@@ -258,7 +254,7 @@ con_read:
         jsr tm_wait               ; (events.asm) ON TIMER keeps counting
         ; SIGINT before anything else — once Ctrl-C has latched, no line
         ; goes to the caller.
-        jsr     sig_get           ; V = the Ctrl-C latch; cleared (tick.asm)
+        jsr sig_get               ; V = the Ctrl-C latch; cleared (tick.asm)
         bvs @sigint
 
         lda offer_len: #$00       ; self-modified: offer_len, the text
@@ -296,8 +292,7 @@ con_read:
         beq :+
         jsr out_col               ; (A and Y kept)
         bra :-
-:       bit tty_wrap
-        bmi @dn
+:       bbs7 tty_wrap,@dn
         lda in_semi_nl
         bne @on
         stz POSX

@@ -122,7 +122,7 @@ so a run repeats exactly; --memseed gives another.
 In a typed line, {{<name>}}, {{<name>+<n>}} or {{<name>-<n>}} is the
 address of the symbol <name> in the dialect the case starts in, in
 decimal, from asm/msbasic-DIALECT-<label>.sym beside the ROM. It is for a
-case that must reach one of BASIC's own bytes, such as DEF SEG=0:POKE {{LFTAB}},99 (file 1's OS
+case that must reach one of BASIC's own bytes, such as DEF SEG=0:POKE {{f_fd+1}},99 (file 1's OS
 fd), which moves with every build.
 
 Each case runs in both dialects, unless it picks its own (#! args -d<label>,

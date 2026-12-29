@@ -24,9 +24,10 @@
 ; PRINT COLOR([fg][,bg]): the text's color and its background, of the
 ; terminal's 256 (SGR 38;5;n, 48;5;n); COLOR(), the colors as they
 ; start: SGR 0, then color 7 on color 0 (SGR 37 and 40), so the
-; palette's entries 7 and 0 are the normal text's. PRINT PALETTE(entry, colour): the terminal's
-; entry, 0 to 255, gets the RIA colour (OSC 4), see-through when its
-; alpha bit is clear; PALETTE(), all of them as they start (OSC 104).
+; palette's entries 7 and 0 are the normal text's. PRINT PALETTE(entry,
+; colour): the terminal's entry, 0 to 255, gets the RIA colour (OSC 4),
+; see-through when its alpha bit is clear; PALETTE(), all of them as they
+; start (OSC 104).
 ; Both are items of PRINT that print nothing and take no room on the
 ; line; the "(" follows the word with no space, as TAB('s does.
 ; LOCATE [row][,[col][,[cursor][,shape]]]: row (VPA) and column (CHA)
@@ -56,7 +57,6 @@ scr_cls:
 scr_hm: stz     POSX
         stz     tty_row
         stz     tty_wrap
-scr_rts:
         rts
 
 ; col_norm — the text's colors and the terminal's palette as they start
@@ -208,7 +208,7 @@ LOCATE:
 :       jsr     scr_carg         ; cursor: 0 hides it, 1 shows it
         bcs     :+
         cpx     #2
-        bcs     scr_fc2
+        bcs     scr_fc
         txa                     ; the program's cursor: 1 hidden
         eor     #1
         sta     scr_cv
@@ -217,7 +217,7 @@ LOCATE:
 :       jsr     scr_carg         ; shape: 0 to 6, DECSCUSR (ESC [ n SP q)
         bcs     scr_prt
         cpx     #7
-        bcs     scr_fc2
+        bcs     scr_fc
         stx     scr_cs          ; the program's shape
         stx     scr_ts          ; and the terminal's
 scr_shp:
@@ -225,8 +225,6 @@ scr_shp:
         jsr     scr_cnum
         lda     #'q'
         jmp     OUTDO
-scr_fc2:
-        jmp     IQERR
 ; scr_vis — DECTCEM, ESC [ ?25 l (X 0, hidden) or h (X 1). A, X, Y lost.
 scr_vis:
         ldy     scr_hl,x
@@ -242,26 +240,24 @@ scr_edit:
         lda     scr_tv
         ora     scr_ts
         beq     scr_prt
-        stz     scr_tv
-        stz     scr_ts
-        ldx     #1
-        jsr     scr_vis
-        ldx     #0
-        bra     scr_shp
+        lda     #0
+        tay
+        bra     scr_cur
 scr_prog:
         lda     scr_cv
+        ldy     scr_cs
         cmp     scr_tv
-        bne     :+
-        lda     scr_cs
-        cmp     scr_ts
+        bne     scr_cur
+        cpy     scr_ts
         beq     scr_prt
-:       lda     scr_cv
+; scr_cur — the terminal's cursor: hidden when A is 1, of shape Y.
+scr_cur:
         sta     scr_tv
+        sty     scr_ts
         eor     #1
         tax
         jsr     scr_vis
-        ldx     scr_cs
-        stx     scr_ts
+        ldx     scr_ts
         bra     scr_shp
 ; scr_pos — LOCATE's row (Y 1) or column (Y 0) as scr_arg gave it, C=1
 ; left out, else X: 0 is an Illegal function call. In a text window
@@ -281,6 +277,7 @@ scr_pos:
 @all:   txa
         beq     scr_fc          ; (C=0 still)
 scr_prt: rts
+scr_fc: jmp     IQERR
 ; scr_rc — ESC [, the row or column X (1 up), then A; then A = X less
 ; 1, at most the last of tty_width (Y 0) or tty_height (Y 1): the cursor
 ; placed, no wrap is pending.
@@ -297,7 +294,6 @@ scr_rc: phx
         dec     a
 :       stz     tty_wrap
         rts
-scr_fc: jmp     IQERR
 
 ; The escape sequences' texts (t_clr and the others) are message.asm's.
 scr_hl: .byte   t_hide, t_show  ; LOCATE's cursor 0 and 1

@@ -1,8 +1,4 @@
-; Upstream collapsed Ctrl-C and blank Enter into a single silent
-; `clc; jmp CONTROL_C_TYPED` because most variants can't distinguish
-; the two at the I/O layer. The RIA's SIGINT sidechannel can: INLIN
-; returns A=$03 for Ctrl-C (console.asm con_read), which inlin_nl
-; (file.asm) sends to CONTROL_C_TYPED: "?BREAK IN <line>", then RESTART.
+; INPUT and READ. INPUT # reads files with its own reader (file.asm).
 ;
 ; Keyboard INPUT is GW-BASIC's in both dialects: two
 ; passes, as GWMAIN.ASM 2759-2866. The first (inp_check) checks the whole
@@ -34,7 +30,8 @@
 ; for A% is Overflow), but not after one (1E2% asks again). An
 ; unquoted string item runs to a "," or the end: a ":" is part of it, as
 ; GW-BASIC's FLGINP has it. READ keeps the errors and its ":" rule.
-; Ctrl-C is a Break. INPUT # reads files with its own reader (file.asm).
+; Ctrl-C is a Break: INLIN returns A=$03 for it, which inlin_nl
+; (file.asm) sends to CONTROL_C_TYPED.
 
 .segment CODE
 
@@ -87,15 +84,16 @@ INPUT:
         ; prompt comes again in the same form.
         jsr     in_prompt               ; (file.asm)
         beq     :+                      ; "? " unless prompt and ","
-        jsr     OUTQUES             ; '?'
+        jsr     OUTQUES
         jsr     OUTSP
-:       jsr     inlin_nl            ; (file.asm; Ctrl-C is a Break)
+:       jsr     inlin_nl                ; (file.asm; Ctrl-C is a Break)
         lda     #','
         sta     INBUF1
         jsr     inp_check
         ldx     #<INBUF1                ; the reply: INBUF-1's 64 KB place
         ldy     #PG_INBUF
-        jmp     L2ABE
+        lda     #$00
+        jmp     PROCESS_INPUT_LIST
 
 ; ----------------------------------------------------------------------------
 ; inp_check — GW-BASIC's first pass of INPUT (GWMAIN.ASM, VARLOP): before
@@ -207,7 +205,7 @@ inp_check:
 @next:  jsr     o6_to_list              ; the next variable
         beq     @last
         cmp     #','
-        bne     @syn
+        jne     SYNERR
         jsr     CHRGET
         jmp     @var
 @last:  ldx     INPTR                   ; too many items (INPTR is in
@@ -216,7 +214,6 @@ inp_check:
         lda     @start: #$00            ; self-modified: the list's start
         ldy     @starth: #$00
         jmp     txt_set
-@syn:   jmp     SYNERR
 @redo:  stz     input_fin_sp
         pla                             ; RESPERR returns to NEWSTT
         pla
@@ -235,16 +232,10 @@ inp_fm: .byte   FM_SNG, FM_DBL, FM_INT, $FF     ; by name_scan's type
 READ:
         ldx     DATPTR: #$00        ; self-modified: DATPTR and DATPTRH
         ldy     DATPTRH: #$00
-        lda     #$98                ; READ
-        .byte   $2C                 ; BIT abs — skip next 2 bytes
-                                    ; (it reads zero page $A9, the lda's
-                                    ; bytes; its N, V and Z are not read:
-                                    ; PROCESS_INPUT_LIST sets them anew)
-L2ABE:
-        lda     #$00                ; INPUT: the second pass
+        lda     #$98                ; READ; on into PROCESS_INPUT_LIST
 
 ; ----------------------------------------------------------------------------
-; PROCESS INPUT LIST
+; PROCESS INPUT LIST: INPUT's second pass, and READ
 ;   (Y,X) = address of input data string
 ;   (A)   = INPUTFLG: $00 INPUT, $98 READ
 ; ----------------------------------------------------------------------------
@@ -262,33 +253,30 @@ PROCESS_INPUT_ITEM:
 ; ----------------------------------------------------------------------------
 INSTART:
         jsr     CHRGET
-        bit     VALTYP
-        bpl     L2B34
+        bbr7    VALTYP,INNUM
         sta     CHARAC
-        cmp     #$22                ; Flags: a quote leaves C=1 (CMP
-        beq     L2B1D               ; equal): the ADC below steps past it
-        lda     #$3A                ; ':' as terminator
+        cmp     #'"'                ; Flags: a quote leaves C=1 (CMP
+        beq     @quote              ; equal): the ADC below steps past it
+        lda     #':'                ; ':' as terminator
         ldx     INPUTFLG            ; INPUT: a ":" is part of the string,
         bne     :+                  ; as GW-BASIC's FLGINP has it
         lda     #','
 :       sta     CHARAC
-        lda     #$2C                ; ',' as terminator
+        lda     #','                ; ',' as terminator
         clc
-L2B1D:
-        sta     ENDCHR
+@quote: sta     ENDCHR
         lda     TXTPTR              ; its 64 KB address (STRLT2)
         ldy     TXTPG
-        adc     #$00                ; C=1 from INSTART's CMP #$22: past
-        bcc     L2B28               ; the quote; C=0 (CLC): not
+        adc     #$00                ; C=1 from the CMP: past the quote;
+        bcc     :+                  ; C=0 (CLC): not
         iny
-L2B28:
-        jsr     STRLT2
+:       jsr     STRLT2
         jsr     POINT
         jsr     PUTSTR
         bra     INPUT_MORE
 
 ; ----------------------------------------------------------------------------
-L2B34:
+INNUM:
         ; An empty field is 0 (FIN of nothing). A still holds
         ; CHRGET's char and C its "C=0 iff digit" signal, which FIN
         ; needs. For INPUT, inp_check has read this item already, with
@@ -303,12 +291,10 @@ L2B34:
 ; ----------------------------------------------------------------------------
 INPUT_MORE:
         jsr     CHRGOT
-        beq     L2B48
-        cmp     #$2C
-        beq     L2B48
-        jmp     INPUTERR
-L2B48:
-        jsr     o6_to_list
+        beq     :+
+        cmp     #','
+        jne     INPUTERR
+:       jsr     o6_to_list
         beq     INPDONE
         jsr     CHKCOM
         bra     PROCESS_INPUT_ITEM
@@ -336,10 +322,6 @@ INPDONE:
         lda     INPTR
         ldy     INPTR+1
         ldx     INPUTFLG: #$00      ; self-modified: INPUTFLG
-        bpl     L2B94               ; INPUT
-        jmp     SETDA               ; READ
-L2B94:                              ; INPUT: inp_check has seen that
-        rts                         ; nothing is left over
-
-; ----------------------------------------------------------------------------
-; ERRREENTRY is in message.asm.
+        jmi     SETDA               ; READ
+        rts                         ; INPUT: inp_check has seen that
+                                    ; nothing is left over

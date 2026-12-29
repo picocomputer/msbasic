@@ -498,9 +498,9 @@ ren_cur         = st_u              ; RENUM: ren_find's new number so far
 ren_val         = st_u+2            ; RENUM: a line number in the text
 ren_new         = st_u+4            ; RENUM: what ren_val becomes
 pu_cnt          = st_u              ; characters of f$ still to scan
-pu_flags        = st_u+1            ; as PUFOUT's: $40 commas, $20
-                                    ; asterisks, $10 $, $08 sign + or -,
-                                    ; $04 sign after, $01 E form
+pu_flags        = st_u+1            ; as PUFOUT's: bit 6 commas, 5
+                                    ; asterisks, 4 $, 3 sign + or -,
+                                    ; 2 sign after, 0 E form
 pu_e            = st_u+2            ; places before the point (a + included)
 pu_c            = st_u+3            ; places after it, the point included
 pu_end          = st_u+4            ; PRINT USING: bit 7, the list has ended
@@ -641,7 +641,7 @@ num_nx          = fs_num+4      ; list_num's: the number's code, then bit
 ; PUT, which no expression runs. The five of pu_number, which PRINT
 ; USING and FILES call for one value, are live only inside it: it
 ; evaluates nothing, PRINT USING holds nothing in fs_num, and FILES has
-; read an entry's size from fs_num (fs_cmpsize) before it calls
+; read an entry's size from fs_num (fs_entry) before it calls
 ; pu_number, and reads it no more (fs_pat, f_pos's first two, it
 ; keeps). (pu_k to pu_x are over fp_u, using.asm; pu_buf is in num_u.)
 pu_plus         = rnd_rec       ; a + waits: printed unless a number
@@ -673,7 +673,7 @@ f_new_num       = rnd_rec       ; OPEN's file number
 lset_flag       = rnd_rec       ; bit 7: LSET, else RSET
 fld_used        = rnd_rec+1     ; FIELD: bytes given out so far
 lset_pad        = rnd_rec+1     ; LSET, RSET: spaces to add
-mw_want         = rnd_rec+2     ; match_word's letter; OPEN's device bit
+mw_want         = rnd_rec+2     ; match_word's letter
 rnd_put         = st_u          ; bit 7: PUT, else GET (the graphics
                                 ; form reads it too: gset.asm)
 rnd_cnt         = st_u+1        ; GET, PUT: rec_offset's bits; a device's
@@ -1094,8 +1094,8 @@ MEMSIZ          = FAKE_END
 ; page they hold whatever was there until BASIC sets them, except
 ; buf_clr..buf_clr_end, which COLD_START clears as it clears zp_clr.
 ; LOWBSS is kept full, each byte there one less in the image: these
-; up to buf_clr, and from the code file.asm's LFTAB, f_reclen_t and
-; f_bufhi_t, var.asm's DEFTBL and opt_seen and chain.asm's chn_line: each
+; up to buf_clr, and from the code file.asm's f_fd, f_reclen and
+; f_bufhi, var.asm's DEFTBL and opt_seen and chain.asm's chn_line: each
 ; is set before it is read (so are dialect 5's vp_l to vp_sus, which fill
 ; it). So is GAPBSS, FR2PG's entries for pages 4 to 8 (def_seg and tm_n):
 ; those pages are the tables and SPFREE, never frames. GAPBSS is zeroed
