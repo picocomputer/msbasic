@@ -2,8 +2,8 @@
 
 ; ------------------------------------------------------------
 ; INPUT$(n[,[#]f]), both dialects, as GW-BASIC's FIXINP (DSKCOM.ASM
-; 768-865): n characters, 1 to 254 (the longest string, gc.asm), from file f (its end is "Input past
-; end"), or from the keyboard as typed: no echo, no line editing, each
+; 768-865): n characters, 1 to 254 (the longest string, gc.asm), from
+; file f (its end is "Input past end"), or from the keyboard as typed: no echo, no line editing, each
 ; one waited for (A$=INPUT$(1) is the "press any key"). GW-BASIC reads
 ; INPUT$ as the INPUT token and a "$" (GWEVAL.ASM 741-744), and so do
 ; both dialects: FRM_ELEMENT comes here at INPUT, TXTPTR at it. Checked
@@ -24,7 +24,7 @@ INPUTS_FN:
         jsr     CHKOPN
         jsr     GETBYT          ; X = n; A and the flags: CHRGOT's
         cpx     #255            ; (254 at most)
-        beq     @to_IQERR
+        beq     @iq
         phx
         stz     f_cur           ; the keyboard
         cmp     #','
@@ -36,10 +36,10 @@ INPUTS_FN:
         stx     f_cur
 @close: jsr     CHKCLS
         pla                     ; n
-        bne     @past_IQERR
-@to_IQERR:
+        bne     @make
+@iq:
         jmp     IQERR
-@past_IQERR:
+@make:
         jsr     STRSPA          ; FAC: the new string, A long, made a
         jsr     PUTNEW          ; temporary at once: a Break or an error
         ldy     #0              ; on the way frees it (gc.asm tmp_drop)
