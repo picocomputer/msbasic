@@ -1,6 +1,6 @@
 ; A picture, and two levels that are loaded when they are needed.
 
-.include "rp6502.inc"
+.include "rp6asm.inc"
 
 .xram
         * = $1000

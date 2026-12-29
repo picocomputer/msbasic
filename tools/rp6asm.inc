@@ -1,6 +1,6 @@
 ; The Picocomputer 6502: its registers, and what the operating system does.
 ;
-;         .include "rp6502.inc"
+;         .include "rp6asm.inc"
 ;
 ; To include it in several files of a program is fine: it goes in once.
 ; The manual describes all of it: https://picocomputer.github.io

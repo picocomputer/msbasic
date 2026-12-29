@@ -1,6 +1,6 @@
 ; Waits for the A key
 
-.include "rp6502.inc"
+.include "rp6asm.inc"
 
 KEY_A   = $04
 

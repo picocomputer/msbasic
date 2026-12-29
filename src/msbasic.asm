@@ -80,7 +80,7 @@ CACHE_LEFT      = >ovwin.start - >FRAMES - MODE_FRAMES
 ; ----------------------------------------------------------------------------
 ; THE SOURCE
 ; ----------------------------------------------------------------------------
-.include "rp6502.inc"
+.include "rp6asm.inc"
 .include "inc/fcntl.inc"
 .include "inc/system.inc"
 

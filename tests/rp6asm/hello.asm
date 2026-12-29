@@ -1,6 +1,6 @@
 ; Hello world for the Picocomputer 6502
 
-.include "rp6502.inc"
+.include "rp6asm.inc"
 
         * = $0200
 

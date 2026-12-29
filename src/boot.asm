@@ -3,7 +3,7 @@
 ; last -d<label> (or -D<label>), else 5, and starts it with the loader.
 ; The dialect reads the rest of the arguments itself.
 
-.include "rp6502.inc"
+.include "rp6asm.inc"
 .include "inc/fcntl.inc"
 .include "inc/system.inc"
 

@@ -384,8 +384,8 @@ class Errors(unittest.TestCase):
         for text, *wanted in (
             (" ldq #5", "1:2: ldq is not an instruction"),
             (" lad #5", "1:2: lad is not an instruction"),
-            (" sta RIA_TX", '1:6: RIA_TX is not defined; write .include "rp6502.inc", which has it'),
-            (" xreg 1", '1:2: xreg is not an instruction; write .include "rp6502.inc", which has it'),
+            (" sta RIA_TX", '1:6: RIA_TX is not defined; write .include "rp6asm.inc", which has it'),
+            (" xreg 1", '1:2: xreg is not an instruction; write .include "rp6asm.inc", which has it'),
             (" ldx (5)", "1:6: there is no ldx (address); there is ldx #value, ldx address, ldx address,y"),
             (" lda (5),x", "1:6: no instruction has (address),x; through a pointer"),
             (" lda (5,y)", "1:6: no instruction has (address,y); through a pointer"),
@@ -1391,7 +1391,7 @@ later: nop
         text = "a1: nop\nstart: nop\nb1: nop\n"
         self.assertEqual(vectors(text), "eeee0102eeee")
         self.assertEqual(vectors(text + " * = $FFFA\n .word b1, a1, b1"), "020200020202")
-        with open(os.path.join(TOOLS, "rp6502.inc")) as f:
+        with open(os.path.join(TOOLS, "rp6asm.inc")) as f:
             text = f.read().replace(".once", "") + text
         self.assertEqual(vectors(text + " * = IRQ_VECTOR\n .word b1"), "eeee01020202")
         self.assertEqual(vectors(text + " * = NMI_VECTOR\n .word b1\n * = RESET_VECTOR\n .word a1"), "02020002eeee")
@@ -2351,7 +2351,7 @@ def wave(a, b): return [b, a]
     @unittest.skipUnless(os.path.exists(EMU), "no emulator; set RP6502_EMU")
     def test_the_include(self):
         """Our own file is found last, and xreg takes the shorter form."""
-        source = '.include "rp6502.inc"\nstart: xreg {}\n * = $300\nl:\nk = $1000'
+        source = '.include "rp6asm.inc"\nstart: xreg {}\n * = $300\nl:\nk = $1000'
         call = "A901 8DEFFF 20F1FF"
 
         def one_by_one(pushed):
@@ -2381,8 +2381,8 @@ def wave(a, b): return [b, a]
                     found = errors(text)
                     self.assertEqual(len(found), 1, found)
                     self.assertTrue(found[0].startswith(f"2:{col}: {want}"), found)
-        self.write("rp6502.inc", "k = 5\n")
-        self.assertEqual(self.run_command('.include "rp6502.inc"\nstart: lda #k'), (0, "", ""))
+        self.write("rp6asm.inc", "k = 5\n")
+        self.assertEqual(self.run_command('.include "rp6asm.inc"\nstart: lda #k'), (0, "", ""))
 
     def test_once(self):
         """A file with a .once goes in only where its names cannot be seen."""

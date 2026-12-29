@@ -115,11 +115,11 @@ class BuildError(Exception):
 @functools.lru_cache(None)
 def shipped(name):
     """The end of a message about a name that is not defined, if it is one
-    of those in rp6502.inc."""
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rp6502.inc")
+    of those in rp6asm.inc."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rp6asm.inc")
     with contextlib.suppress(OSError), open(path) as f:
         if re.search(rf"^(\.macro )?{re.escape(name)}\b", f.read(), re.M):
-            return '; write .include "rp6502.inc", which has it'
+            return '; write .include "rp6asm.inc", which has it'
     return ""
 
 
