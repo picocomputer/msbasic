@@ -499,7 +499,7 @@ col_adv:
         cpy     #$86
         beq     @out
         bra     @end
-@s1:    ldy     #size(@tc, @ts)-1          ; after ESC: what starts a sequence
+@s1:    ldy     #size(@tc, @ts)-1 ; after ESC: what starts a sequence
 :       cmp     @tc,y
         beq     :+
         dey

@@ -427,13 +427,14 @@ close_file:
 ; OS closes it, so a close that fails is never tried again, and the
 ; rest are still closed. The first failure is kept for close_raise (C=1
 ; while one is kept). Called by CLEARC (NEW, RUN, CLEAR, LOAD, and every
-; line entered), END, RESET, CLOSE and a dialect switch. While LOAD reads its file, CLEARC
-; runs for every line, and the files stay (LOAD has closed them, or ,R
-; keeps them). While MERGE reads, a line that goes in closes them, as a
-; typed line does: GW-BASIC's MERGE protects only the file it reads
-; (NLONLY=1, DSKCOM.ASM 442-445; CLSFIL, GIO86.ASM 880-885), and the
-; Altair 4.0 manual says MERGE acts as if the lines were typed (2811-
-; 2812). The file MERGE reads is not one of the numbered files.
+; line entered), END, RESET, CLOSE and a dialect switch. While LOAD
+; reads its file, CLEARC runs for every line, and the files stay (LOAD
+; has closed them, or ,R keeps them). While MERGE reads, a line that goes
+; in closes them, as a typed line does: GW-BASIC's MERGE protects only
+; the file it reads (NLONLY=1, DSKCOM.ASM 442-445; CLSFIL, GIO86.ASM
+; 880-885), and the Altair 4.0 manual says MERGE acts as if the lines
+; were typed (2811-2812). The file MERGE reads is not one of the numbered
+; files.
 ; ------------------------------------------------------------
 close_all_files:
         clc                             ; C=0 for the early returns (LDA
@@ -547,6 +548,7 @@ write_item:
         cpx     #' '
         bne     :+
         inc     a                       ; (FOUTBUF is inside one page)
+.assert >(FOUTBUF+1) == >(FOUTBUF+2), "WRITE: FOUT's text in one page"
 :       jsr     STROUT
         bra     @next
 @str:   lda     #'"'
@@ -826,13 +828,12 @@ fget_txt:
 
 ; ------------------------------------------------------------
 ; The item is read into INBUF: room for up to LINE_MAX bytes and the 0
-; after them. INBUF holds no line now: INPUT #
-; and LINE INPUT # are statements, and no statement runs while a line
-; read into INBUF is still wanted (ram.asm, INBUF's users). A
-; number's text then takes no string space at all, and a string only
-; its own length, when in_assign makes it: a string that does not fit
-; is an error there (Out of string space, after a merge: gc.asm),
-; never a line cut short.
+; after them. INBUF holds no line now: INPUT # and LINE INPUT # are
+; statements, and no statement runs while a line read into INBUF is still
+; wanted (ram.asm, INBUF's users). A number's text then takes no string
+; space at all, and a string only its own length, when in_str makes it: a
+; string that does not fit is an error there (Out of string space, after
+; a merge: gc.asm), never a line cut short.
 ;
 ; put — add A to the item (a 0 byte is dropped, as GW-BASIC does).
 ; C=1 when the item is full: LINE_MAX bytes, INBUF less the 0 after them.
@@ -2213,9 +2214,9 @@ fs_header:
         bmi     @rts
         lda     #0
         jsr     fs_page
-@print:                                 ; fs_c bytes (o5_cwd_page's) at INDEX, a
-        lda     INDEX+1                 ; page's start, in lines of fs_w;
-        sta     fs_tmp+1                ; fs_tmp: the place in them
+@print:                                 ; fs_c bytes (o5_cwd_page's) at
+        lda     INDEX+1                 ; INDEX, a page's start, in lines
+        sta     fs_tmp+1                ; of fs_w; fs_tmp: the place in them
         stz     fs_tmp
 @line:  lda     fs_c
         sec
