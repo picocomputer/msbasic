@@ -132,32 +132,35 @@ gs_slow:
         lda     sp_l
         cmp     #255
         beq     gs_err
-        clc                     ; sp_len: the size, 255 at most (a 253 or
-        adc     #2              ; 254 needs an empty page, 255)
-        bcc     :+
-        lda     #255
-:       sta     sp_len
+        jsr     gs_size
         jsr     gs_place
         bcs     gs_slow_put
         stz     sp_avoid        ; (only the first look avoids a page)
         jsr     sp_unlock_all   ; no other page: the locked ones take
         jsr     gs_place        ; it too (their temporaries may slide)
         bcs     gs_slow_put
-        lda     sp_l            ; (the merge uses them)
-        pha
-        lda     sp_len
+        lda     sp_l            ; (the merge uses it and sp_len)
         pha
         jsr     sp_merge
         pla
-        sta     sp_len
-        pla
-        sta     sp_l
+        jsr     gs_size
         jsr     gs_place
         bcs     gs_slow_put
         ldx     #ERR_STRSPACE
 gs_err: jmp     ERROR
 gs_slow_put:
         jmp     gs_put
+
+; gs_size — sp_l = A, and sp_len the size, 255 at most (a 253 or 254
+; needs an empty page, 255). A changed.
+gs_size:
+        sta     sp_l
+        clc
+        adc     #2
+        bcc     :+
+        lda     #255
+:       sta     sp_len
+        rts
 
 ; gs_place — sp_l and its header taken in the highest page with room
 ; (gs_seek), or in a new page below the lowest, when the regions leave a
@@ -185,25 +188,23 @@ gs_place_new:
         lda     #PG_JUNK        ; its old bytes are not read: strings
                                 ; will cover what is used (paging.asm)
         sta     PGSTATE,x
-        lda     #0              ; empty: 256 less the size
+        lda     #255            ; empty
         jsr     gs_less
         jsr     sp_freed
         sec
         rts
 gs_place_take:
         lda     SPFREE,y
-        cmp     #255
-        bne     :+
-        lda     #0              ; empty: 256
-:       jsr     gs_less
+        jsr     gs_less
         sta     SPFREE,y        ; (C=1 from gs_less)
         rts
 gs_place_none:
         clc
         rts
-; gs_less — A less the size, sp_l + 2 (a byte: 256 less 256 is 0). C=1.
+; gs_less — A, a page's F (255: empty, 256), less the size, sp_l + 2.
+; C=1.
 gs_less:
-        clc
+        cmp     #255            ; (C=1: one more)
         sbc     sp_l
         dec     a
         sec
@@ -771,8 +772,7 @@ tmp_drop_n:
         sta     TEMPPT
         jsr     tmp_free        ; (string.asm)
         bra     tmp_drop_n
-tmp_drop_d:
-        lda     TEMPPT
+tmp_drop_d:                     ; (A: TEMPPT)
         sec
         sbc     #3
         sta     LASTPT
@@ -881,12 +881,7 @@ mg_str: lda     mg_s: #$00      ; self-modified: mg_s, mg_x
         lda     bp_dl
         sta     mg_l0+1
 mg_l0:  lda     $FFFF
-        sta     sp_l
-        clc
-        adc     #2
-        bcc     :+
-        lda     #255
-:       sta     sp_len
+        jsr     gs_size
 .if PAGER_TEST
         bit     pgt_nofit
         jmi     mg_on

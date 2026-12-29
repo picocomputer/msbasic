@@ -929,8 +929,7 @@ LEFTSTR:
         tya
 SUBSTRING1:                     ; FLAG: C=0 when the count is less than
         bcc     :+              ; the length (LEFTSTR's cmp, RIGHTSTR's sbc)
-        lda     ss_len
-        tax
+        ldx     ss_len
         tya
 :       pha
 SUBSTRING2:
@@ -1085,7 +1084,7 @@ VAL:
         ldy     #0              ; where ERROR can put it back (nothing
         jsr     rd64            ; here raises one before val_byte is set)
         sta     val_byte
-        lda     #$00
+        tya                     ; (0)
         jsr     wr64
         lda     INDEX           ; TXTPTR at the string (a 64 KB
         ldy     INDEX+1         ; address)
