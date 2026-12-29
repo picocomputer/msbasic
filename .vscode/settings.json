@@ -1,3 +1,8 @@
 {
     "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
+    "files.associations": {
+        "*.asm": "ca65",
+        "*.inc": "ca65",
+        "*.s": "ca65"
+    },
 }

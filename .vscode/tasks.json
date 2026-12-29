@@ -2,6 +2,31 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "RP6ASM: build BASIC",
+            "type": "process",
+            "command": "python3",
+            "windows": { "command": "python" },
+            "args": [
+                "${workspaceFolder}/tools/build_basic.py",
+                "-o",
+                "${workspaceFolder}/build/basic-rp6asm.rp6502"
+            ],
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": {
+                "owner": "rp6asm",
+                "source": "rp6asm",
+                "fileLocation": ["autoDetect", "${workspaceFolder}"],
+                "pattern": {
+                    "regexp": "^(.+):(\\d+):(\\d+): (error|warning|note): (.*)$",
+                    "file": 1,
+                    "line": 2,
+                    "column": 3,
+                    "severity": 4,
+                    "message": 5
+                }
+            }
+        },
+        {
             "label": "RP6502: update tools",
             "type": "process",
             "command": "cmake",
