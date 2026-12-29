@@ -35,7 +35,6 @@ import bisect
 import builtins
 import collections
 import contextlib
-import difflib
 import functools
 import gc
 import graphlib
@@ -113,19 +112,10 @@ class BuildError(Exception):
         super().__init__("\n".join(lines))
 
 
-def near(word, words):
-    """The end of a message: the known word that this one may be."""
-    words = [w for w in words if w != word]
-    same = [w for w in words if w.lower() == word.lower()]
-    swapped = [w for w in words if sorted(w) == sorted(word)]
-    alike = [w for w in words if abs(len(w) - len(word)) <= 2]
-    close = same or swapped or difflib.get_close_matches(word, alike, 1, 0.6)
-    return f"; did you mean {close[0]}?" if close else ""
-
-
 @functools.lru_cache(None)
 def shipped(name):
-    """The same if it is a name in rp6502.inc."""
+    """The end of a message about a name that is not defined, if it is one
+    of those in rp6502.inc."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rp6502.inc")
     with contextlib.suppress(OSError), open(path) as f:
         if re.search(rf"^(\.macro )?{re.escape(name)}\b", f.read(), re.M):
@@ -269,80 +259,28 @@ SHOWN = {
     "(n)": "(address)", "n,n": "address, label",
 }  # fmt: skip
 
-# What to write instead of a word that other assemblers have.
-ELSEWHERE = {
-    "org": "* = $0200", "equ": "name = value", "set": "name = value",
-    "define": "name = value", "db": ".byte", "dfb": ".byte", "dcb": ".byte",
-    "asc": ".byte", "ascii": ".byte", "text": ".byte", "string": ".byte",
-    "asciiz": '.byte "text", 0', "dw": ".word", "dcw": ".word", "addr": ".word",
-    "ds": ".res", "dsb": ".res", "fill": ".res", "blt": "bcc", "bge": "bcs",
-    "ina": "inc a", "dea": "dec a", "endif": ".end", "endmacro": ".end",
-    "endmac": ".end", "endscope": ".end", "endproc": ".end", "endrepeat": ".end",
-    "endrep": ".end", "endfor": ".end", "endstruct": ".end", "endenum": ".end",
-    "end": ".end", "elseif": ".elif", "elsif": ".elif", "mac": ".macro",
-    "enum": "name = value", "incbin": '.byte file("name")',
-    "lobytes": ".byte [<v for v in (first, second)]",
-    "hibytes": ".byte [>v for v in (first, second)]",
-    "rept": ".for i in range(count)", "error": 'error("message")',
-    "warning": 'warning("message")',
-    "pushseg": ".in NAME before the lines and .end after them", "popseg": ".end",
-    "scope": ".namespace", "tag": ".res Name", "endunion": ".end",
-    "proc": ".namespace", "repeat": ".for i in range(count)",
-    "dc": ".byte or .word", "fcb": ".byte", "fdb": ".word",
-    "window": ".region NAME, at=address",
-    "vector": "* = IRQ_VECTOR and below it .word with the label",
-}  # fmt: skip
-
-# Words of other assemblers that nothing replaces, and why.
-NEEDLESS = {
-    word: why
-    for words, why in (
-        ("export import exportzp importzp global globalzp autoimport",
-         "every name in the program can be used everywhere"),
-        ("local", "a label in a .macro is private to each use"),
-        ("setcpu cpu p02 pc02 psc02", "the processor is always the 65C02"),
-        ("code data rodata zeropage", "write .segment NAME, and the first time .segment NAME, at=address"),
-        ("ifdef ifndef", "every name needs a value: give it one in a .weak block, which -D can replace, and write .if NAME"),
-        ("macpack", "jeq and its like are always there"),
-        ("exitmacro exitmac", "put the rest of the macro in an .if"),
-    )
-    for word in words.split()
-}  # fmt: skip
-
-
-def advice(word):
-    """The end of a message about a word of another assembler, given without
-    its dot: what to write instead, if that is known."""
-    if word in NEEDLESS:
-        return f"; {NEEDLESS[word]}"
-    if word in ELSEWHERE:
-        return f"; write {ELSEWHERE[word]}"
-    if is_ours("." + word):
-        return f"; write .{word}"
-    return ""
-
-
 # ---- Expressions
 #
 # An expression is Python's, with a few spellings of its own. It is cut into
 # tokens, those are written as Python, and Python compiles a function of the
-# program names in it. A name in that function starts with a Greek letter
-# for what it is. Program names are ASCII, so nothing can clash.
+# program names in it.
+#
+# We inject a space into each program name in the syntax tree, so that there
+# is no namespace conflict with the names of Python. First comes the kind of
+# name, then the space, then what was typed:
+#
+#     score + 1       name score
+#     sound.play      name sound.play
+#     @next           local next
+#     :-  :++         back 1, ahead 2
+#     *               current address
+#     wave(5)         function wave
+#     wave(draw)      argument draw
+#     unsafe(mix)     unsafe mix
+#     draw is None    given draw
 
-NAME, LOCAL, ANONYMOUS, HERE, CALLED, PASSED, UNSAFE, GIVEN = "λαβγδεζη"
-DOT = "ο"  # for the dot in a name such as sound.play
-
-
-# What other assemblers call the prefixes, and other parts of an expression.
-PREFIX_FOR = {
-    "lo": "<", "low": "<", "lobyte": "<", "hi": ">", "high": ">", "hibyte": ">",
-    "bank": "^", "bankbyte": "^",
-}  # fmt: skip
-OPERATOR_FOR = {
-    **PREFIX_FOR, "and": "and", "or": "or", "not": "not", "mod": "%", "bitand": "&",
-    "bitor": "|", "bitxor": "^", "bitnot": "~", "shl": "<<", "shr": ">>",
-    "min": "min", "max": "max", "strlen": "len", "sizeof": "name.size",
-}  # fmt: skip
+NAME, LOCAL, BACK, AHEAD, HERE = "name", "local", "back", "ahead", "current"
+CALLED, PASSED, UNSAFE, GIVEN = "function", "argument", "unsafe", "given"
 
 
 def prefix(function):
@@ -375,6 +313,14 @@ def _bank(value):
 
 
 PREFIXES = {"<": _low, ">": _high, "^": _bank}
+
+
+# The kind and the name for each token that Python cannot read.
+TYPED = {
+    "local": lambda text: (LOCAL, text[1:]),
+    "anonymous": lambda text: (AHEAD if text[1] == "+" else BACK, str(len(text) - 1)),
+    "here": lambda text: (HERE, "address"),
+}
 
 
 class Formula:
@@ -421,7 +367,6 @@ BINARY = re.compile(r"%(\w*)", re.ASCII)
 VALUE_NEXT = re.compile(r"""\s*(?!(?:if|else|and|or|in|is|not|for)\b)[\w$("'@\[]""", re.ASCII)
 SPACE = re.compile(r"\s*", re.ASCII)
 CLOSERS = {")": "(", "]": "[", "}": "{"}
-FOREIGN = re.compile(r"\.([A-Za-z]\w*)|((?:::\w+)+)", re.ASCII)  # .lobyte and ::name
 BEGINS_VALUE = {"not", "lambda", "None", "True", "False", "await", "yield"}  # words of Python
 PLAIN = {'“': '"', '”': '"', "‘": "'", "’": "'"}
 
@@ -464,7 +409,7 @@ def tokenize(text, pos=0):
                     raise AsmError(f"{word}: a number after % has only the digits 0 and 1", start)
                 python = "0b" + word[1:].lstrip("_")
             elif not after_value and word == "*" and not VALUE_NEXT.match(text, pos):
-                kind, python, is_value = "here", HERE, True
+                kind, python, is_value = "here", "_", True
             elif not after_value and word in PREFIXES:
                 kind, python = "prefix", "+"
             elif word == "#":
@@ -474,16 +419,6 @@ def tokenize(text, pos=0):
                 raise AsmError(f"write {'and' if word == '&&' else 'or'} for {word}", start)
             elif word == "<" and text[pos : pos + 1] == ">":
                 raise AsmError("write != for <>", start)
-            elif word in ".:" and FOREIGN.match(text, start):
-                other = FOREIGN.match(text, start)
-                if other[2] and not (opened and opened[-1][0] == "["):  # there it is a slice
-                    before = out[-1].text if after_value else ""
-                    name = (before + other[2].replace("::", ".")).lstrip(".")
-                    raise AsmError(f"write {name} for {before}{other[2]}", start - len(before))
-                if other[1] and (not after_value or text[start - 1].isspace()):
-                    plain = OPERATOR_FOR.get(other[1].lower())
-                    raise AsmError(
-                        f"write {plain} for {other[0]}" if plain else f"there is no {other[0]} in an expression", start)
             elif word in "([{":
                 opened.append((word, start))
             elif word in CLOSERS:
@@ -521,10 +456,8 @@ def tokenize(text, pos=0):
                 text = f'its number in the usual code page write "{value}".encode("cp437")[0]'
                 raise AsmError(not_ascii(value) + text, start)
             kind, python = "number", str(ord(value))
-        elif kind == "local":
-            python = LOCAL + word[1:]
-        elif kind == "anonymous":
-            python = ANONYMOUS + ("p" if word[1] == "+" else "m") + str(len(word) - 1)
+        elif kind in ("local", "anonymous"):
+            python = "_"  # for Python to read; Names puts the inside name there
         elif kind == "name" and keyword.iskeyword(word):
             if not after_value and word not in BEGINS_VALUE and not (out and out[-1].text == "not"):
                 raise AsmError(cannot_name(word), start)
@@ -649,18 +582,25 @@ def _compiled(tokens):
         kind = NAME
 
         def visit_Name(self, node, kind=None):
-            if node.id not in self.own:
-                if node.id[0] not in (LOCAL, ANONYMOUS, HERE):
-                    node.id = (self.kind if self.kind == UNSAFE else kind or NAME) + node.id
-                name = node.id[1:].replace(DOT, ".")
-                refs.setdefault(node.id, (node.id[0], name, token_at(node.col_offset).pos))
+            t = token_at(node.col_offset)
+            typed = node.id == "_" and TYPED.get(t.kind)
+            if typed:
+                kind, name = typed(t.text)
+            elif node.id in self.own:
+                return node
+            else:
+                kind, name = self.kind if self.kind == UNSAFE else kind or NAME, node.id
+            node.id = f"{kind} {name}"
+            refs.setdefault(node.id, (kind, name, t.pos))
             return node
 
         def visit_Attribute(self, node):
+            first = node
+            while isinstance(first, ast.Attribute):
+                first = first.value
             name = dotted(node)
-            if name and name.split(".")[0] not in self.own and name[0].isascii():
-                node = ast.copy_location(ast.Name(name.replace(".", DOT), ast.Load()), node)
-                return self.visit_Name(node)
+            if name and first.id not in self.own and token_at(first.col_offset).kind not in TYPED:
+                return self.visit_Name(ast.copy_location(ast.Name(name, ast.Load()), node))
             return self.generic_visit(node)
 
         def visit_Compare(self, node):
@@ -1737,7 +1677,7 @@ class Struct:
 
     def _field(self, name):
         if name not in self._fields:
-            raise AsmError(f"{self._name} has no {name}" + near(name, self._fields))
+            raise AsmError(f"{self._name} has no {name}")
         return self._fields[name]
 
     def _member(self, name):
@@ -1933,7 +1873,7 @@ class Place(Symbol):
 
     def _member(self, name):
         if name not in self.has:
-            hint = near(name, self.has) or f"; it has {', '.join(self.has)}"
+            hint = f"; it has {', '.join(self.has)}"
             if name == "name":
                 hint = f'; for {self.what} s its name is f"{{s}}"'
             elif isinstance(self.scope.find(name)[0], (Label, Constant, Scope)):
@@ -2540,8 +2480,6 @@ class Parser:
             text += "; * = $0200 sets the address, and a comment starts with ;"
         elif char in "+-":
             text += "; write : for a label with no name, and :- or :+ to use it"
-        elif char == "!":
-            text += advice(re.match(r"!(\w*)", code)[1].lower())
         return text
 
     def whole(self, code, col):
@@ -2609,16 +2547,7 @@ class Parser:
         elif word in INNER:
             self.inner(n, word, start, col, text)
         else:
-            hint = advice(word[1:]) or near(word, [*DIRECTIVES, *BLOCKS, *INNER])
-            self.misplaced(f"there is no {word}{hint}", n, start, text)
-            instead = ELSEWHERE.get(word[1:])
-            if instead == ".end" and self.blocks:
-                self.out = self.blocks.pop()[2]
-            elif instead in BLOCKS:
-                if word == ".proc" and NAMES.fullmatch(text):  # which is a label too
-                    self.add("label", (text,), n, start, col, text)
-                    code = " " * col + text + "_"
-                self.dot_word(n, instead, start, col, code)
+            self.misplaced(f"there is no {word}", n, start, text)
 
     def inner(self, n, word, start, col, text):
         """.elif, .else and .end: what belongs to an open block."""
@@ -2743,7 +2672,12 @@ class Parser:
             i = j
 
 
-AT = "λ"  # the keyword with which asm() in a source learns its place
+# An asm() in a source needs to know where its text is. The source says
+#     asm("nop")
+# and in the syntax tree it becomes
+#     asm("nop", called from=(line, column, step, names))
+# with a space in the keyword, so that no name in the source conflicts.
+CALLED_FROM = "called from"
 
 
 class AsmCalls(ast.NodeTransformer):
@@ -2783,7 +2717,7 @@ class AsmCalls(ast.NodeTransformer):
             names = ast.Tuple([ast.Name(name, ast.Load()) for name in self.names or ()], ast.Load())
             mention = ast.Lambda(ast.arguments([], [], None, [], [], None, []), names)
             place = ast.Tuple([ast.Constant(line), ast.Constant(col), ast.Constant(step), mention], ast.Load())
-            node.keywords.append(ast.keyword(AT, place))
+            node.keywords.append(ast.keyword(CALLED_FROM, place))
         return ast.fix_missing_locations(ast.copy_location(node, node))
 
 
@@ -3281,10 +3215,6 @@ class Scope(Symbol):
         value = self.env.get(name)
         return value if value is None or isinstance(value, Later) else Known(value)
 
-    def known(self):
-        """The names that it has, of the program and of Python."""
-        return [n for n in (*self.names, *self.env) if n[:2] != "__"]
-
     def inner(self, env=None, names=None):
         """A Scope for a part of this one, which sees its @names too."""
         scope = Scope(self.program, self, env, names, None, self.outside)
@@ -3592,7 +3522,6 @@ class Program:
         self.warnings = []
         self._incomplete = False  # something was skipped, which may hold names
         self._unknown = []  # words that were no macro when they were used
-        self._hints = {}
         self._depth = 0  # of macros in macros
         self._calls = []  # the functions that are used as macros now
         self._sources = {}
@@ -3991,9 +3920,9 @@ class Program:
                     return last.names["@" + name]
                 around = around.outer
             return None
-        if kind == ANONYMOUS:
+        if kind in (BACK, AHEAD):
             scope = self._twins.get(use.scope)
-            return scope and self._nameless(name, use, scope)
+            return scope and self._nameless(kind, name, use, scope)
         base, *members = name.split(".")
         for level in use.scope.levels():
             scope = self._twins.get(level)
@@ -4136,7 +4065,7 @@ class Program:
         Python around the call. The keyword arguments are more names."""
         frame = outside_frame(sys._getframe(1))
         code = frame.f_code
-        line, col, step, _ = names.pop(AT, (frame.f_lineno, 0, 1, None))
+        line, col, step, _ = names.pop(CALLED_FROM, (frame.f_lineno, 0, 1, None))
         place = code.co_filename, line, col, step
         function = code.co_flags & inspect.CO_OPTIMIZED
         if function:
@@ -4543,9 +4472,6 @@ class Program:
 
     def _no_macro(self, word, rest):
         following = re.match(r"\.?\w*", rest)[0].lower()
-        if following.lstrip(".") in ("equ", "set"):
-            Program.equ(self, word, None)
-            raise AsmError(f"write {word} = value")
         if following in OPCODES or is_ours(following):
             self._error(f"a label needs its colon; write {word}:")
             Program.label(self, word)
@@ -4556,12 +4482,9 @@ class Program:
         m = re.match(r"(?![azAZ]:)([A-Za-z_]\w*)\s*:(?![-+=])", rest, re.ASCII)
         if m:
             self._fault(f"a label is one word; write {word}_{m[1]}:", None, True)
-        lower = word.lower()
-        hint = advice(lower) if rest or lower in ELSEWHERE else ""
-        label = not rest and lower not in ELSEWHERE
-        if label:
+        if not rest:
             Program.label(self, word)
-        self._unknown.append((word, self._scope, self._where, hint, label))
+        self._unknown.append((word, self._scope, self._where, not rest))
 
     # -- Statements that add an item
 
@@ -5008,15 +4931,15 @@ class Program:
             if self._running:
                 self._pair(use.item, scope)
             return Here(use.item, self._stream), scope
-        symbol = self._nameless(name, use, scope)
+        symbol = self._nameless(kind, name, use, scope)
         return symbol, symbol and scope
 
     @staticmethod
-    def _nameless(name, use, scope):
+    def _nameless(kind, name, use, scope):
         """The anonymous label of a Scope that a :+ or :- in a Use means, or
         None."""
-        count = int(name[1:])
-        index = use.anonymous + (count - 1 if name[0] == "p" else -count)
+        count = int(name)
+        index = use.anonymous + (count - 1 if kind == AHEAD else -count)
         return scope.anonymous[index] if 0 <= index < len(scope.anonymous) else None
 
     def _member(self, symbol, base, members, ref, scope):
@@ -5089,7 +5012,7 @@ class Program:
                     self._put(named[name], holder, pos, holder)
                 elif not self._incomplete and name not in self._lost:
                     kind = "segment" if isinstance(holder, Overlay) else "segment or overlay"
-                    self._error(f"there is no {kind} {name}" + near(name, named.keys() - holder.holds.keys()), pos, holder.where)
+                    self._error(f"there is no {kind} {name}", pos, holder.where)
         for place in self._places:
             name, pos, _ = place.given.get("in", (None, 0, ""))
             holder = named.get(name)
@@ -5098,8 +5021,7 @@ class Program:
             if name and not holder:
                 self._lost.add(place.name)
                 if name not in self._lost:
-                    known = [p.name for p in self._places if not isinstance(p, Segment)]
-                    self._error(f"there is no overlay or region {name}" + near(name, known), pos, place.where)
+                    self._error(f"there is no overlay or region {name}", pos, place.where)
             elif place.holder and holder not in (place.holder, None):
                 self._error(f"{place.name} is in {place.holder.title} by the holds= {place.holder.where.seen_from(place.where)}; "
                             f"write in={place.holder.name} here, or take it out there", pos, place.where)
@@ -5181,9 +5103,9 @@ class Program:
         place.after = named.get(name)
         if place.after or not name:
             return
-        hint = near(name, named)
+        hint = ""
         plain = next((p for p in self._places if not p.given_name and not p.xram and p.streams[0].items), None)
-        if not hint and plain:
+        if plain:
             there = f"in place of the * = {plain.where.seen_from(place.where)}" if plain is not self._unplaced \
                 else "above the first line of code"
             new = "CODE" if name[:5] == "anon_" else name
@@ -5228,8 +5150,7 @@ class Program:
                 advice = f"put it in the holds= of {main[0].title} {main[0].where.seen_from(segment.where)}"
         if advice[:5] == "write" and (segment.is_bss or segment.only_room("bss" in low)):
             advice += ", bss"
-        hint = near(name, others)
-        return f"nothing says where {segment.title} goes{hint}{' If not,' if hint else ';'} {advice}"
+        return f"nothing says where {segment.title} goes; {advice}"
 
     def _find_public(self):
         """Makes the public names of each place the ids of what they mean."""
@@ -5262,8 +5183,7 @@ class Program:
                 elif isinstance(symbol, Scope):
                     add(symbol)
                 elif not self._incomplete and name not in self._lost and not isinstance(symbol, Macro):
-                    names = [n for s in segment.scope.levels() for n in s.names]
-                    self._error(f"{name} is not defined" + self._near(NAME, name, names), pos, segment.where)
+                    self._error(f"{name} is not defined" + shipped(name), pos, segment.where)
             segment.public = found
 
     def _items(self):
@@ -5439,7 +5359,7 @@ class Program:
         for scope in self._scopes:
             for name in scope.public or ():
                 if scope.member(name) is None:
-                    self._error(f"{name} is not defined in {scope.name}" + near(name, scope.known()),
+                    self._error(f"{name} is not defined in {scope.name}",
                                 scope.public[name], scope.listed)
         reported = set()
         self._bind(self._unknown, self._open, reported)
@@ -5575,15 +5495,14 @@ class Program:
     def _bind(self, unknown, opened, reported):
         """Finds what the names in Uses mean in the end. reported has the
         names that there is an error about."""
-        for word, scope, where, hint, label in unknown:
+        for word, scope, where, label in unknown:
             if word in self._lost:
                 continue
             with contextlib.suppress(AsmError):
                 if self._macro_for(word, scope) is not None:
                     self._error(f"{word} is only defined further down; a macro comes before its first use", None, where)
                     continue
-            hint = hint or self._near(CALLED, word, [
-                *OPCODES, *(n for s in scope.levels() for n in s.names if isinstance(s.names[n], Macro))])
+            hint = shipped(word)
             if label:
                 hint += f"{'' if hint else ';'} {'If' if hint else 'if'} it is a label, it needs its colon: {word}:"
             self._error(f"{word} is not an instruction{hint}", None, where)
@@ -5629,7 +5548,7 @@ class Program:
         """What a ref stands for in the end: what it did, unless a nearer
         Scope has the name now."""
         kind, name, _ = ref
-        if kind in (LOCAL, ANONYMOUS):
+        if kind in (LOCAL, BACK, AHEAD):
             return self._find(ref, use.scope, use)[0] or MISSING
         if kind == CALLED and old is not MISSING:
             return old
@@ -5714,19 +5633,11 @@ class Program:
                     symbol.source = MISSING
         return out
 
-    def _near(self, kind, word, words):
-        """near(), but only for as many words as there are errors shown: it
-        takes long."""
-        key = kind, word
-        if key not in self._hints:
-            self._hints[key] = shipped(word) or near(word, words) if len(self._hints) < MAX_ERRORS else ""
-        return self._hints[key]
-
     def _not_found(self, kind, name, use):
         """Why a name means nothing."""
-        if kind == ANONYMOUS:
-            sign, way = ("+", "after") if name[0] == "p" else ("-", "before")
-            count = int(name[1:])
+        if kind in (BACK, AHEAD):
+            sign, way = ("+", "after") if kind == AHEAD else ("-", "before")
+            count = int(name)
             many = "is no : label" if count == 1 else f"are not {count} : labels"
             return f":{sign * count} finds nothing: there {many} {way} this line"
         if kind == LOCAL:
@@ -5735,25 +5646,20 @@ class Program:
                 if name in r.names:
                     line = r.names[name].where.line
                     return f"{name} on line {line} cannot be seen from here; an @name lasts until the next ordinary label"
-            return f"{name} is not defined" + self._near(kind, name, [n for r in use.scope.ranges.values() for n in r.names])
+            return f"{name} is not defined"
         if kind == CALLED:
-            prefix = PREFIX_FOR.get(name.lower())
             functions = [n for s in use.scope.levels() for n in s.env if callable(s.env[n])]
             if name in functions:
                 return f"{name} is only defined further down; a def comes before its first use"
             if hasattr(builtins, name):
                 return f"{name}() cannot be used in an expression; call a def that uses it"
-            if name == "store":
-                hint = "; write only the name, as .byte castle"
-            else:
-                hint = f"; write {prefix}value" if prefix else self._near(kind, name, [*FUNCTIONS, *functions])
-            return f"there is no function {name}{hint}"
+            return f"there is no function {name}"
         if name.lower() in ("x", "y", "a"):
             return f"the register {name} cannot be used here"
         base, dot, member = name.rpartition(".")
         scope = self._symbol(base, use.scope) if dot else None
         if isinstance(scope, Scope):
-            return f"{base} has no {member}" + self._near(kind, member, scope.known())
+            return f"{base} has no {member}"
         name = name.split(".")[0]
         found = FUNCTIONS.get(name) or use.scope.find(name)[0]
         if isinstance(found, Known) and callable(found.value):
@@ -5767,9 +5673,7 @@ class Program:
                 place = other.names[name].where.seen_from(use.where)
                 hint = f"; write {other.name}.{name}" if other.name else ""
                 return f"{name} {place} cannot be seen from here{hint}"
-        return f"{name} is not defined" + self._near(
-            kind, name, [n for s in use.scope.levels() for n in [
-                *s.names, *(n for n, v in s.env.items() if isinstance(v, Later) or not callable(v))]])
+        return f"{name} is not defined" + shipped(name)
 
     def _layout(self):
         """Sizes the items, again and again until nothing changes. Sizes can

@@ -350,13 +350,40 @@ class Expressions(unittest.TestCase):
         self.assertEqual(code("sum: .byte sum([1, 2]), <sum"), bytes.fromhex("0300"))
 
 
+class InsideNames(unittest.TestCase):
+    """The names with a space that a program's names have in the syntax tree."""
+
+    def test_python_takes_them(self):
+        def refs(text):
+            return [ref[:2] for ref in rp6asm.read_value(text).refs]
+
+        self.assertEqual(refs("1 + score * sound.play"), [("name", "score"), ("name", "sound.play")])
+        self.assertEqual(refs("@next - :-- + 2"), [("local", "next"), ("back", "2")])
+        self.assertEqual(refs("(:++) - *"), [("ahead", "2"), ("current", "address")])
+        self.assertEqual(refs("wave(draw, unsafe(mix))"), [("function", "wave"), ("argument", "draw"), ("unsafe", "mix")])
+        self.assertEqual(refs("1 if draw is None else 2"), [("given", "draw")])
+        self.assertEqual(rp6asm.read_value("1 + score * sound.play").function.__code__.co_varnames,
+                         ("name score", "name sound.play"))
+
+    def test_no_conflicts(self):
+        # One word as a constant, an @name and a name inside a comprehension.
+        self.assertEqual(code("""
+_ = 2
+total = 3
+* = $0200
+next: nop
+@_: nop
+@total: .byte <@_ + _, <@total + total, [<@_ + _ for _ in range(2)], * - next
+"""), bytes([0xEA, 0xEA, 3, 5, 1, 2, 2]))
+
+
 class Errors(unittest.TestCase):
     """Each wrong text with its line, column and a part of its message."""
 
     def test_messages(self):
         for text, *wanted in (
-            (" ldq #5", "1:2: ldq is not an instruction; did you mean ldy?"),
-            (" lad #5", "1:2: lad is not an instruction; did you mean lda?"),
+            (" ldq #5", "1:2: ldq is not an instruction"),
+            (" lad #5", "1:2: lad is not an instruction"),
             (" sta RIA_TX", '1:6: RIA_TX is not defined; write .include "rp6502.inc", which has it'),
             (" xreg 1", '1:2: xreg is not an instruction; write .include "rp6502.inc", which has it'),
             (" ldx (5)", "1:6: there is no ldx (address); there is ldx #value, ldx address, ldx address,y"),
@@ -369,8 +396,8 @@ class Errors(unittest.TestCase):
             (" lda #300", "1:7: 300 ($12C) does not fit in one byte"),
             (" .byte 1, -200", "1:11: -200 does not fit in one byte, which holds down to -128"),
             (" .word 70000", "1:8: 70000 ($11170) does not fit in two bytes"),
-            (" lda mesage\nmessage: rts", "1:6: mesage is not defined; did you mean message?"),
-            (" lda Message\nmessage: rts", "1:6: Message is not defined; did you mean message?"),
+            (" lda mesage\nmessage: rts", "1:6: mesage is not defined"),
+            (" lda Message\nmessage: rts", "1:6: Message is not defined"),
             ("@a: nop\nb: jmp @a", "2:8: @a on line 1 cannot be seen from here"),
             (" jmp :-", "1:6: :- finds nothing"),
             ("start ldx #0\n bra start", "1:1: a label needs its colon; write start:"),
@@ -392,23 +419,23 @@ class Errors(unittest.TestCase):
             (" .byte 0x1G", "1:8: 0x1G is not a number"),
             (" .byte 1//0", "1:8: cannot work this out: "),
             (" .byte table(3)", "1:8: there is no function table"),
-            (" .byt 5", "1:2: there is no .byt; did you mean .byte?"),
-            (" .org $200", "1:2: there is no .org; write * = $0200"),
-            (' .incbin "x"', '1:2: there is no .incbin; write .byte file("name")'),
-            (".ifdef K", "1:1: there is no .ifdef; every name needs a value: give it one in a .weak block, which -D can replace, and write .if NAME"),
-            (" .setcpu 5", "1:2: there is no .setcpu; the processor is always the 65C02"),
-            (" byte 5", "1:2: byte is not an instruction; write .byte"),
-            ("!text 5", "1:1: a line cannot start with !; write .byte"),
+            (" .byt 5", "1:2: there is no .byt"),
+            (" .org $200", "1:2: there is no .org"),
+            (' .incbin "x"', '1:2: there is no .incbin'),
+            (".ifdef K", "1:1: there is no .ifdef"),
+            (" .setcpu 5", "1:2: there is no .setcpu"),
+            (" byte 5", "1:2: byte is not an instruction"),
+            ("!text 5", "1:1: a line cannot start with !"),
             ("// hi", "1:1: a line cannot start with /; a comment starts with ;"),
             ("- dex", "1:1: a line cannot start with -; write : for a label"),
-            ("v equ 5", "1:1: write v = value"),
+            ("v equ 5", "1:1: v is not an instruction"),
             ("v += 5\n lda v", "1:1: write v = value"),
             ("v = 1\nv += 5\n lda v", "2:1: v is a constant, and its value cannot change"),
             ("jmp return\nreturn: rts\n sta in", "1:5: return is a word of Python", "2:1: return is a word", "3:6: in is"),
             (" bbr0 $1234,*", "1:7: 4660 ($1234) is not in zero page"),
-            (" jsr s::v", "1:6: write s.v for s::v"),
-            (" lda #.lobyte(5)", "1:7: write < for .lobyte"),
-            (" .byte 1 .and 2, 1 <> 2", "1:10: write and for .and"),
+            (" jsr s::v", "1:7: cannot read this expression at :"),
+            (" lda #.lobyte(5)", "1:7: cannot read this expression at ."),
+            (" .byte 1 .and 2, 1 <> 2", "1:11: and is a word of Python and cannot be a name"),
             (" .byte 1 <> 2", "1:10: write != for <>"),
             (" lda #<(1000 / 10)", "1:7: 100.0 is not a whole number; divide with //"),
             (r" cmp #'\'", r"1:7: a backslash is '\\'"),
@@ -438,7 +465,7 @@ class Errors(unittest.TestCase):
             (r' .byte "C:\xyz"', '1:8: cannot read this expression at "C:'),
             (" .byte (await v)", "1:9: await cannot be used"),
             (" .byte " + "-" * 20000 + "1", "1:8: this expression is too long"),
-            (" .byte high(5)", "1:8: there is no function high; write >value"),
+            (" .byte high(5)", "1:8: there is no function high"),
             (" .byte 1 && 2", "1:10: write and for &&"),
             (" .byte (1]", "1:8: this ( is closed by a ]"),
             (" lda [5],y", "1:6: a pointer goes in round brackets"),
@@ -454,7 +481,7 @@ class Errors(unittest.TestCase):
             (" * = $FFFF\n lda #5", "2:2: this goes past $FFFF, the end of memory; write the .segment that it belongs in above this line"),
             ("s: .res 10 - (e - s)\ne:", "1:9: the program cannot be laid out"),
             (".if 1\n ldq\n.end\n ldx", "2:2: ldq", "4:2: ldx needs an operand"),
-            (".data", "1:1: there is no .data; write .segment NAME, and the first time .segment NAME, at=address"),
+            (".data", "1:1: there is no .data"),
             (" .byte (1,\n  300", "1:8: this ( is never closed", "2:3: a name or an instruction"),
             (" .byte [1,\n  2, w]", "2:6: w is not defined"),
         ):
@@ -1137,7 +1164,7 @@ play: jmp play
              "4:1: nothing says where the segment D goes; put it in the holds= of the region w on line 1"),
             (".region w, at=$300\n.segment C, in=w\n nop\n.segment MYBSS\n .bss 1",
              "4:1: nothing says where the segment MYBSS goes; write .segment MYBSS, in=w, bss"),
-            (".region v, at=5, holds=(CDOE)\n.segment CODE, at=9", "1:25: there is no segment or overlay CDOE; did you mean CODE?"),
+            (".region v, at=5, holds=(CDOE)\n.segment CODE, at=9", "1:25: there is no segment or overlay CDOE"),
             (".region v, at=5, holds=(A1)\n.region w, at=9, holds=(A1)\n.in A1\n nop\n.end", "2:25: A1 is in the region v already"),
             (".region v, at=5, holds=(A1)\n.segment A1, at=9\n nop",
              "2:17: A1 is in the region v, which gives it its place; leave out at="),
@@ -1179,8 +1206,8 @@ play: jmp play
              ".overlay p, in=w, holds=P\n.segment P\n .res 2\n.asset \"o\", o, p",
              "1:1: the segment v, $0006 to $0006, overlaps the region w, $0005 to $0006, by 1 byte; o is in the region w, so write after=w"),
             (".segment v, at=5, end=9\n nop", "1:23: write at= or end=, not both"),
-            (".segment v, in=ww\n.region w, at=5", "1:16: there is no overlay or region ww; did you mean w?"),
-            (".segment v, after=ww\n.segment w, at=5", "1:19: there is no segment ww; did you mean w?"),
+            (".segment v, in=ww\n.region w, at=5", "1:16: there is no overlay or region ww"),
+            (".segment v, after=ww\n.segment w, at=5", "1:19: there is no segment ww"),
             (".region w\n", "1:1: nothing says where w goes; write .region w, at=address"),
             (".region w, at=5\n.segment w\n nop", "2:1: w is a region on line 1; give the segment another name"),
             (".region w, in=v", "1:12: a region cannot be in another region; write at=, after= or end="),
@@ -1223,7 +1250,7 @@ play: jmp play
             (" nop\n.segment S1, at=$300, bss\nv: .bss 1\n.asset \"x\", S1", "4:13: S1 is bss, so it has no bytes"),
             (".segment A, at=$300\n nop\n.asset \"x\", A", "1:1: A is a register and cannot be a name"),
             (".segment CODE, at=$200\n nop\n.segment Code",
-             "3:1: nothing says where the segment Code goes; did you mean CODE? If not, write .segment Code, at=$0200"),
+             "3:1: nothing says where the segment Code goes; write .segment Code, at=$0200"),
             ("* = $200\n nop\n.segment BSS, after=CODE, bss",
              "3:21: there is no segment CODE; write .segment CODE, at=$0200 in place of the * = on line 1"),
             (" nop\n.segment BSS, after=anon_0200", "2:21: there is no segment anon_0200; write .segment CODE, at=$0200 above the first line of code"),
@@ -1239,19 +1266,19 @@ play: jmp play
             (".region v, at=5, holds=(5)", "1:24: holds is written holds=name or holds=(first, second)"),
             (".segment v, at=5, public=(p q)", "1:26: public is written public=name or public=(first, second)"),
             (".segment v, at=5\n lda v\n lda v+1\n lda v.stat", "2:6: v is a segment; write v.start for its address",
-             "3:6: v is a segment; write v.start for its address", "4:6: the segment v has no stat; did you mean start?"),
+             "3:6: v is a segment; write v.start for its address", "4:6: the segment v has no stat; it has start, end, size"),
             (".segment v, at=5\np: nop\n.segment w, at=9\nq: nop\n .byte size(p, q), cycles(p, q).max",
              "5:8: size() needs two places in one segment; this goes from the segment v to the segment w"),
             ('.segment "v"', "1:10: write .segment NAME, at=address"),
             (".in v, order=w\nw: nop\n.end\n.segment v, at=5", "1:14: order= is a whole number, which must be known here"),
-            (".window w, at=5\n.segment v, in=w", "1:1: there is no .window; write .region NAME, at=address"),
-            (".segment v, at=5\n.byte store(v)", "2:7: there is no function store; write only the name, as .byte castle"),
+            (".window w, at=5\n.segment v, in=w", "1:1: there is no .window"),
+            (".segment v, at=5\n.byte store(v)", "2:7: there is no function store"),
             (".segment v, at=5\n.byte foo(v)", "2:7: there is no function foo"),
             (".segment v, at=5\n.byte foo(v)\ndef foo(a): return 1", "2:7: foo is only defined further down; a def comes before its first use"),
             (".segment v, at=5\n.byte 2 | v * 2\n.byte v > 5\n.byte <v", "2:7: v is a segment; write v.start", "3:7: v is a segment", "4:7: v is a segment"),
             (".byte *[1, 2]", "1:7: cannot read this expression at *; leave out the *: a list goes in as it is"),
             (".struct b\n.align 2\n.end", "2:1: a .struct has only fields"),
-            (".vector irq=5", "1:1: there is no .vector; write * = IRQ_VECTOR and below it .word with the label"),
+            (".vector irq=5", "1:1: there is no .vector"),
         ):
             with self.subTest(text):
                 found = errors(text)
@@ -1772,8 +1799,8 @@ class Namespaces(unittest.TestCase):
             (".namespace s\np: nop\n.end\n.namespace s\np: nop\n.end", "5:1: p is already defined on line 2"),
             ("s: nop\n.namespace s\n.end", "2:1: s is already defined on line 1"),
             (".namespace s, public=(p+3)\np: nop\n.end", "1:22: public is written public=name or public=(first, second)"),
-            (".proc p\nq: nop\n.end\n jsr p", "1:1: there is no .proc; write .namespace"),
-            (".scope s\np: nop\n.end\n nop", "1:1: there is no .scope; write .namespace"),
+            (".proc p\nq: nop\n.end\n jsr p", "1:1: there is no .proc", "3:1: this .end has no block to end"),
+            (".scope s\np: nop\n.end\n nop", "1:1: there is no .scope", "3:1: this .end has no block to end"),
             (".namespace\n.end", "1:11: a .namespace is written .namespace name, or .namespace name, public=(first, second)"),
         ):
             with self.subTest(text):
@@ -1935,8 +1962,8 @@ class Weak(unittest.TestCase):
 class ScriptErrors(unittest.TestCase):
     def test_messages(self):
         for text, *wanted in (
-            (".if sped > 2\n.end\nspeed = 3", "1:5: sped is not defined; did you mean speed?"),
-            ("if sped > 2: pass\nspeed = 3", "1:1: sped is not defined; did you mean speed?"),
+            (".if sped > 2\n.end\nspeed = 3", "1:5: sped is not defined"),
+            ("if sped > 2: pass\nspeed = 3", "1:1: sped is not defined"),
             ('.if v == "on"\n.end\nv: nop', '1:5: this compares the number 512 with the text "on"'),
             ('if v == "on": pass\nv: nop', '1:1: this compares the number 512 with the text "on"'),
             (".if v = 5\n.end", "1:7: cannot read this expression at =; to compare, write =="),
@@ -1945,16 +1972,16 @@ class ScriptErrors(unittest.TestCase):
             ("v = 3\nif True:\n    v = 4\n lda #v", "3:5: v is a constant, and its value cannot change"),
             ("n = 0\ndef f():\n    global n\n    n += 1\n f\n lda #n", "4:5: n is a constant"),
             ("if True: v = 4\nv: lda #v\n bne v", "2:9: v is a name of the program, defined on line 2, and a variable of Python"),
-            (".if 0\n.elsif 1\n nop\n.endif", "2:1: there is no .elsif; write .elif", "4:1: there is no .endif; write .end"),
+            (".if 0\n.elsif 1\n nop\n.endif", "1:1: this .if has no .end", "2:1: there is no .elsif", "4:1: there is no .endif"),
             (".if 0\n nop\n.else if 1\n nop\n.end if", "3:1: write .elif for .else if", "5:1: nothing goes after .end"),
-            (".macro m\n.if 0\n.esle\n.end\n.end", "3:1: there is no .esle; did you mean .else?"),
+            (".macro m\n.if 0\n.esle\n.end\n.end", "3:1: there is no .esle"),
             (".if 1:\n.else:\n.end\n.for i in [1]:\n.end", "1:1: no colon goes at the end of .if", "2:1: no", "4:1: no"),
             (".macro m(p, q)\n.end\n m 1, 2", "1:9: write .macro m p, q, with no brackets"),
             (".macro m p\n lda p\n.end\ndef f():\n    v = 3\n    m 3\n f", "6:5: m is in lines of Python"),
             ("def f():\n    .byte 3\n f", "2:5: .byte is in lines of Python"),
-            (".macro use bank\n jsr bank.play\n.end\n use sond\n.namespace sound\nplay: rts\n.end", "2:6: sond is not defined; did you mean sound?"),
+            (".macro use bank\n jsr bank.play\n.end\n use sond\n.namespace sound\nplay: rts\n.end", "2:6: sond is not defined"),
             (".macro m\n .byte i\n.end\n.for i in [1]\n m\n.end", "2:8: i is a variable where this macro is used"),
-            (".macro m op\n {opp} #1\n {op #1\n.end\n m lda", "2:3: opp is not defined; did you mean op?", "3:2: this { is never closed"),
+            (".macro m op\n {opp} #1\n {op #1\n.end\n m lda", "2:3: opp is not defined", "3:2: this { is never closed"),
             (" .word [t{i} for i in range(3)]", "1:11: i is not known yet: { } is filled in before the line runs"),
             (".macro f\n.end\ndef f(): pass", "1:1: f is a .macro and a def too"),
             (" lda #f(1)\ndef f(n): return n", "1:7: f is only defined further down; a def comes before"),
@@ -1968,7 +1995,7 @@ class ScriptErrors(unittest.TestCase):
             ("v = 1\n.namespace s\n .byte v\nv = 2\n.end", "3:8: v is used here with the value from outside"),
             (".if 1\n nop", "1:1: this .if has no .end"),
             (" nop\n.end", "2:1: this .end has no block"),
-            (".if 1\n.endif\n ldq", "2:1: there is no .endif; write .end", "3:2: ldq"),
+            (".if 1\n.endif\n ldq", "1:1: this .if has no .end", "2:1: there is no .endif"),
             (".if 1\n.else\n.elif 1\n.end", "3:1: this .elif comes after the .else"),
             (".for i\n.end", "1:6: a .for is written"),
             (".for i in 5\n.end", "1:6: a .for needs a list or a range, not int"),
@@ -1982,7 +2009,7 @@ class ScriptErrors(unittest.TestCase):
             (".macro m\n m\n.end\n m", "2:2: m uses itself without end"),
             (SOUND + " jsr sound.mix\n jsr sound.ply\n jsr sound",
              "7:6: mix is private to sound; to use it all the same, write unsafe(sound.mix)",
-             "8:6: sound has no ply; did you mean play?", "9:6: sound is a namespace"),
+             "8:6: sound has no ply", "9:6: sound is a namespace"),
             (".namespace s, public=(p, q)\np:\n.end", "1:26: q is not defined in s"),
             ("def f(p): pass\n f\n lda f", "2:2: f() missing 1 required positional argument", "3:6: f is a function of Python"),
             ("def f():\n    lda #5\n    return 3\n ldq", "2:5: lda is in lines of Python"),
