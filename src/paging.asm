@@ -7,7 +7,7 @@
 ; init.asm COLD_START). It is in 256-byte pages; a page is brought into a
 ; RAM frame when it is used, and goes back to the file when the frame is
 ; wanted for another. Five tables say where each page is, four at
-; $0400-$07FF (ram.asm) and PGSLOT in XRAM (defines.asm XR_SLOT, read by
+; $0400-$07FF (ram.asm) and PGSLOT in XRAM (xram.asm XR_SLOT, read by
 ; pg_sl only on a miss, beside an OS call):
 ;   PG2FR    page -> its frame (a RAM page's high byte); 0: not in RAM.
 ;   FR2PG    frame -> its page. For a frame of the clock's, 0 is empty
@@ -115,9 +115,7 @@ pg_give:
 ; when it leaves). Out: A = the frame, X = the page. Y changed.
 pg_load:
         sta     PG2FR,x
-        tay
-        txa
-        sta     FR2PG,y
+        jsr     pg_own            ; (gc.asm) Y = the frame
         lda     PGSTATE,x
         beq     pg_in
         cmp     #PG_JUNK          ; a string page's: its old bytes are
@@ -193,10 +191,8 @@ pg_in:
         lda     PG2FR+1,x         ; the next page's frame
         sta     @put+2
         bra     @page
-@done:  ldy     PG2FR,x           ; X's frame is X's (again, if lent)
-        txa
-        sta     FR2PG,y
-        tya
+@done:  jsr     pg_own            ; (gc.asm) X's frame is X's (again, if
+        tya                       ; lent)
         rts
 
 ; pg_sl — A = page X's slot, PGSLOT's entry (in XRAM, XR_SLOT): portal 1
@@ -293,11 +289,9 @@ pg_fail:
 ; pg_call — run RIA operation A on swap_fd. Out: RIA_SPIN's A and X. Y
 ; kept.
 pg_call:
-        pha
-        lda     swap_fd: #$FF     ; self-modified: swap_fd, basic.tmp's
+        ldx     swap_fd: #$FF     ; self-modified: swap_fd, basic.tmp's
                                   ; OS fd (init.asm COLD_START opens it)
-        sta     RIA_A
-        pla
+        stx     RIA_A
         jmp     o6_call
 
 ; pg_victim — the clock: find a frame for a page and empty it. The hand

@@ -128,12 +128,11 @@ sp_freed:
 ; space. 255 is String too long. Then on to gs_put (string.asm): the header.
 ; ----------------------------------------------------------------------------
 gs_slow:
+        ldx     #ERR_STRLONG
         lda     sp_l
         cmp     #255
-        bne     :+
-        ldx     #ERR_STRLONG
-        jmp     ERROR
-:       clc                     ; sp_len: the size, 255 at most (a 253 or
+        beq     gs_err
+        clc                     ; sp_len: the size, 255 at most (a 253 or
         adc     #2              ; 254 needs an empty page, 255)
         bcc     :+
         lda     #255
@@ -156,7 +155,7 @@ gs_slow:
         jsr     gs_place
         bcs     gs_slow_put
         ldx     #ERR_STRSPACE
-        jmp     ERROR
+gs_err: jmp     ERROR
 gs_slow_put:
         jmp     gs_put
 
@@ -228,8 +227,7 @@ gs_seek:
         jsr     sp_scan
         lda     sp_seen
         sta     sp_bound
-        bcc     gs_seek_hint
-        bra     gs_hint
+        bcs     gs_hint
 gs_seek_hint:
         ldy     sp_hint
         lda     SPFREE,y
@@ -311,8 +309,8 @@ sp_lock:
         beq     sp_lock_out
         lda     SPFREE,y
         beq     sp_lock_out     ; full: nothing can go in after it
-        clc                     ; its newest? (its header at F)
-        adc     #2
+        inc     a               ; its newest? (its header at F)
+        inc     a
         cmp     1,x
         bne     sp_lock_out
         ldx     #SP_LOCKS-1
@@ -342,8 +340,8 @@ sp_unlock:
         bne     sp_unlock_rts   ; not locked
         phx
         txa
-        sec
-        sbc     #2
+        dec     a
+        dec     a
         sta     bp_t            ; its header
         jsr     sp_getl         ; A: F, X: the lock ($FF: none)
         cpx     #$FF
@@ -415,8 +413,8 @@ sp_free:
         sta     sf_f
         stx     sf_k
         lda     sf_t: #$00      ; self-modified: sf_t
-        sec                     ; its header
-        sbc     #2
+        dec     a               ; its header
+        dec     a
         sta     sf_o
         cmp     sf_f
         beq     :+              ; the page's newest: nothing moves
@@ -435,7 +433,7 @@ sp_free:
         bra     sf_done
 :       stz     lk_pg,x         ; the lock's own: it goes
 sf_set: ldy     sf_p: #$00      ; self-modified: sf_p
-        cmp     #0
+        tax
         beq     sf_empty        ; (page $FF's top is $FC: never 0)
         jsr     sp_freed
         bra     sf_done
@@ -452,17 +450,17 @@ sf_done:
 .if PAGER_TEST
         jsr     pgt_spck
 .end
-sf_out: ply
+.if not PAGER_TEST
+sf_bad:                         ; nothing is changed
+.end
+        ply
         plx
         pla
 sf_rts0:
         rts
-sf_bad:
 .if PAGER_TEST
-        lda     #9              ; (the test build stops: pgt_sp_bad)
+sf_bad: lda     #9              ; (the test build stops: pgt_sp_bad)
         jmp     pgt_sp_bad
-.else
-        bra     sf_out          ; nothing is changed
 .end
 
 ; sf_slide — sp_free's slide: the bytes [F, o) of page sf_p up by the
@@ -504,7 +502,7 @@ sf_slide:
         sta     sf_d1+1
         sta     sf_d2+1
         inc     a               ; the strings will be from F + s
-        sta     fx_x            ; (fx_x) to o + s
+        sta     fx_x            ; (fx_x) up to o + s
         lda     sf_o            ; the count, o less F: 1 up, two bytes
         sec                     ; a turn (an odd one first)
         sbc     sf_f
@@ -523,22 +521,23 @@ sf_d2:  sta     $FFFF,y
         dey
         bne     sf_s1
 sf_moved:
-        lda     sf_t
-        clc
+        lda     sf_o            ; the last one's last byte, o + s - 1
+        sec
         adc     sf_l
         sta     fx_e
         lda     sf_l
-        clc
-        adc     #2
+        inc     a
+        inc     a
         sta     fx_d
         lda     sf_p
         sta     fx_p
         stz     fx_n
         ; on into sp_fix
 
-; sp_fix — the strings of page fx_p from fx_x up to fx_e (0: 256; at
-; least one string), one after another: each one's descriptor, found through its header, gains
-; fx_d in its low byte, and its page becomes fx_n (when not 0). The page
+; sp_fix — the strings of page fx_p from fx_x on, one after another, to
+; the one whose last byte is at fx_e: each one's descriptor, found through
+; its header, gains fx_d in its low byte, and its page becomes fx_n (when
+; not 0). The page
 ; is looked up again for each (a descriptor's lookup may take its
 ; frame). A walk that does not land on fx_e stops (the test build stops
 ; BASIC: pgt_fixbad). A, X and Y changed.
@@ -570,28 +569,25 @@ sp_fix_d3:
         sta     $FFFF,y
 :
 sp_fix_d0:
-        lda     $FFFF           ; its length: on past it
+        lda     $FFFF           ; its length: its last byte's place
         sec
         adc     fx_x
         bcs     sp_fix_bad      ; past the page's end
-        inc     a
+        cmp     fx_e: #$00      ; self-modified: fx_e
+        inc     a               ; on past it
         sta     fx_x
-        bne     :+
-        lda     fx_e            ; at 256: that must be the end
-        bne     sp_fix_bad
-sp_fix_rts:
-        rts
-:       lda     fx_e: #$00      ; self-modified: fx_e
-        beq     sp_fix          ; under 256: on to the end, not past it
-        cmp     fx_x
-        beq     sp_fix_rts
-        bcs     sp_fix
-sp_fix_bad:
+        bcc     sp_fix          ; (the CMP's C)
 .if PAGER_TEST
+        dec     a
+        cmp     fx_e
+        beq     sp_fix_rts
+sp_fix_bad:
         jmp     pgt_fixbad
+sp_fix_rts:
 .else
-        rts
+sp_fix_bad:
 .end
+        rts
 
 ; sp_junk — page X, empty: its bytes are junk (PG_JUNK). It keeps its
 ; frame, if it has one, till it is used again or the clock takes the
@@ -647,8 +643,8 @@ bp_code:
         bcs     bp_code_ary
         sec
         sbc     VARPG
-        clc
-        adc     #2
+        inc     a
+        inc     a
         rts
 bp_code_ary:
         sbc     ARYPG           ; (C=1)
@@ -675,8 +671,7 @@ bp_desc:
         cmp     #2
         bcc     bp_desc_rts
         sta     bp_h
-        sec
-        sbc     #2
+        sbc     #2              ; (C=1)
         clc
         adc     VARPG           ; a simple variable's page, if it is one
         bcs     bp_desc_ary
@@ -684,8 +679,7 @@ bp_desc:
         bcc     bp_desc_rts
 bp_desc_ary:
         lda     #$FE
-        sec
-        sbc     bp_h
+        sbc     bp_h            ; (C=1)
         clc
         adc     ARYPG
 bp_desc_rts:
@@ -798,9 +792,9 @@ sp_rebp1:
         bcc     sp_rebp_x
         pha
         phx
-        tya                     ; the descriptor: INDEX + Y - 2, gc_pg
-        sec
-        sbc     #2
+        dey                     ; the descriptor: INDEX + Y - 2, gc_pg
+        dey
+        tya
         clc
         adc     INDEX
         sta     bp_dl
@@ -859,18 +853,24 @@ mg_rts: rts
         jsr     sp_unlock_all   ; every page may give and take
         lda     #0              ; every temporary's header, before any
         jsr     tmp_bp          ; string moves
-        lda     sp_lo
-        sta     mg_s
-mg_src: ldx     mg_s
+        ldx     sp_lo
+        dex
+        stx     mg_s
+mg_next:
+        inc     mg_s            ; the next page
+        ldx     mg_s
         cpx     #$FF
-        jeq     mg_turn
-        lda     SPFREE,x
-        beq     @to_mg_next     ; locked or full
+        bne     :+
+        jsr     sp_turn         ; no more
+        jsr     sp_spg
+.if PAGER_TEST
+        jsr     pgt_spck
+.end
+        jmp     tm_wait
+:       lda     SPFREE,x
+        beq     mg_next         ; locked or full
         cmp     #255
-        bne     @past_mg_next
-@to_mg_next:
-        jmp     mg_next         ; empty
-@past_mg_next:
+        beq     mg_next         ; empty
         sta     mg_x            ; its strings from the newest up
 mg_str: lda     mg_s: #$00      ; self-modified: mg_s, mg_x
         ldy     mg_x: #$00      ; the string at mg_x: its descriptor
@@ -890,17 +890,14 @@ mg_l0:  lda     $FFFF
 :       sta     sp_len
 .if PAGER_TEST
         bit     pgt_nofit
-        bmi     @to_mg_on
+        jmi     mg_on
 .end
         lda     mg_s            ; the highest page above with room
         inc     a
         sta     sp_stop
         ldx     #$FF
         jsr     sp_scan
-        bcs     @past_mg_on
-@to_mg_on:
-        bra     mg_on           ; none: it stays
-@past_mg_on:
+        bcc     mg_on           ; none: it stays
         stx     mg_d
         txa
         tay
@@ -935,8 +932,8 @@ mg_cd:  sta     $FFFF,y
         sta     mg_w1+1
         sta     mg_w2+1
         lda     mg_h
-        clc
-        adc     #2
+        inc     a
+        inc     a
         ldy     #1
 mg_w1:  sta     $FFFF,y
         lda     mg_d
@@ -951,22 +948,12 @@ mg_w2:  sta     $FFFF,y
 mg_on:  lda     mg_x            ; on to the next older string, at the
         sec                     ; place past it (the moved ones below
         adc     sp_l            ; it slid up to it): to the top
-        bcs     mg_next
+        bcs     :+
         inc     a
-        beq     mg_next
         sta     mg_x
-        ldy     mg_s            ; (page $FF never gives: no $FC top)
+        beq     :+              ; (page $FF never gives: no $FC top)
         jmp     mg_str
-mg_next:
-        inc     mg_s
-        jmp     mg_src
-mg_turn:
-        jsr     sp_turn
-        jsr     sp_spg
-.if PAGER_TEST
-        jsr     pgt_spck
-.end
-        jmp     tm_wait
+:       jmp     mg_next
 
 ; sp_turn — the empty pages of string space to its bottom, given up:
 ; each empty page above sp_lo, the highest first, swaps its rows in the
@@ -997,6 +984,7 @@ sp_turn_e:
         sta     lk_pg,x
 :       dex
         bpl     :--
+        stx     fx_e            ; $FF: to the page's end
         ldy     mg_d
         jsr     sp_getf
         sta     fx_x
@@ -1004,7 +992,6 @@ sp_turn_e:
         sta     fx_p
         sta     fx_n
         stz     fx_d
-        stz     fx_e
         jsr     sp_fix
         bra     sp_turn
 sp_turn_rts:
@@ -1048,14 +1035,14 @@ gc_swap_s2:
         pla
         ldx     mg_q
         jsr     pg_sw
-        jsr     gc_swap_fr
+        jsr     pg_own
         ldx     mg_p
-gc_swap_fr:
-        ldy     PG2FR,x
-        beq     :+
+; pg_own — page X's frame is X's in FR2PG (paging.asm's too). With none,
+; that is frame 0's entry, which is no frame's. Out: Y = the frame, A = X.
+pg_own: ldy     PG2FR,x
         txa
         sta     FR2PG,y
-:       rts
+        rts
 
 gc_tabs:
         .byte   >PG2FR, >PGUSED, >PGSTATE, >SPFREE
@@ -1074,7 +1061,7 @@ gc_tabs:
 ; sp_stop, sp_seen: sp_scan's lowest page and the most it passed.
 ; sp_free's: sf_l the length, sf_t and sf_p the text's low byte and
 ; page, sf_f F, sf_k the lock, sf_o the header.
-; sp_fix's: fx_p the page, fx_x from, fx_e to, fx_d what the low byte
+; sp_fix's: fx_p the page, fx_x from, fx_e the last byte, fx_d what the low byte
 ; gains, fx_n the new page.
 ; A code (bp_dl low, bp_h high), bp_dp a descriptor's page; tb_p and
 ; td_to, tmp_bp's and tmp_drop's. bp_t, sp_unlock's header, is bp_dp:
