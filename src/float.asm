@@ -17,33 +17,28 @@ OVERFLOW:
         beq     :+              ; and the line says so once it is in
         sta     cr_ovf          ; (program.asm)
         bra     fp_saturate
-:
+:       ldx     #ERR_OVERFLOW
 .if DIALECT == 5
-        ldx     #ERR_OVERFLOW
         jsr     fp_report
         lda     input_fin_sp
-        beq     ovf_error
+        beq     fp_saturate
 .else
-        ldx     #ERR_OVERFLOW
         lda     input_fin_sp
         beq     ovf_error
         lda     TRAPPTR+1       ; ON ERROR: trapped (ERROR disarms it)
         bne     ovf_error
         jsr     ovf_words
-        lda     input_fin_sp    ; (not 0: tested above)
 .end
 inp_unwind:
-        tax
+        ldx     input_fin_sp
         txs
         stz     input_fin_sp
 .if DIALECT == 5
         stz     ovf_mode
 .end
         jmp     RESPERR
+.if DIALECT == 4
 ovf_error:
-.if DIALECT == 5
-        bra     fp_saturate
-.else
         jmp     ERROR
 .end
 
@@ -76,7 +71,6 @@ inp_overflow:
 .else
         jsr     ovf_words
 .end
-        lda     input_fin_sp
         bra     inp_unwind
 
 .if DIALECT == 4
@@ -95,9 +89,8 @@ ovf_words:
 ; ----------------------------------------------------------------------------
 fp_report:
         lda     TRAPPTR+1
-        beq     :+
-        jmp     ERROR
-:       lda     ovf_mode
+        jne     ERROR
+        lda     ovf_mode
         cmp     #$02
         beq     fp_done         ; printed once already
         lsr     a
@@ -315,7 +308,7 @@ dstore:
 SIGN:
         lda     FAC
         beq     RTS15
-L3AA7:
+SIGN1:
         lda     FACSIGN
 SIGN2:
         rol     a
@@ -325,9 +318,12 @@ SIGN2:
 RTS15:
         rts
 
-; con_one — 1, a packed single (FOR's STEP).
+; con_one — 1, a packed single (FOR's STEP). C_ZERO — a zero, a number or
+; an integer, for a variable not found (eval.asm var_none): a 0's mantissa
+; is never looked at, whatever a load finds after these.
 con_one:
-        .byte   $81,$00,$00,$00
+        .byte   $81
+C_ZERO: .byte   $00,$00,$00
 
 ; o3_uflt — FAC = the whole number of A (high) and Y (low), 0 to 65535, a
 ; single (FRE, ERL, a line number, 32768). o3_flt2: FACSIGN set already
@@ -350,13 +346,11 @@ o3_flt2:
 
 ; ----------------------------------------------------------------------------
 ; "FIX" FUNCTION: SGN(X)*INT(ABS(X)), the whole part (Altair 4.0 manual,
-; FIX). "CSNG" FUNCTION: X as a single (Altair 4.0
-; manual, CSNG): UNARY has made a double the nearest single already.
-; UNARY checks the argument is a number first. INT and FIX of an integer
-; are the integer (GW-BASIC's VINT).
+; FIX). "CSNG" FUNCTION: X as a single (Altair 4.0 manual, CSNG): UNARY has
+; made a double the nearest single already. UNARY checks the argument is a
+; number first. INT and FIX of an integer are the integer (GW-BASIC's VINT).
 ; ----------------------------------------------------------------------------
 FIX_FN:
-        jsr     CHKNUM
         lda     VALTYP
         cmp     #VT_INT
         beq     CSNG_FN
@@ -385,36 +379,33 @@ FCOMP:
 ; ----------------------------------------------------------------------------
 FCOMP2:
         sty     DEST+1
-        ldy     #$00
-        lda     (DEST),y
-        iny
-        tax
+        lda     (DEST)
         beq     SIGN
+        tax
+        ldy     #$01
         lda     (DEST),y
         eor     FACSIGN
-        bmi     L3AA7
+        bmi     SIGN1
         cpx     FAC
-        bne     L3B0A
+        bne     fc_differ
         lda     (DEST),y
         ora     #$80
         cmp     FAC+1
-        bne     L3B0A
+        bne     fc_differ
         iny
         lda     (DEST),y
         cmp     FAC+2
-        bne     L3B0A
+        bne     fc_differ
         iny
         lda     (DEST),y
-        sec
-        sbc     FAC+3
-        bne     L3B0A
+        sbc     FAC+3           ; (C=1: the bytes above are equal)
+        bne     fc_differ
         rts                     ; A=0: equal
-L3B0A:                          ; (FLAGS: C from the cmp or sbc before
+fc_differ:                      ; (FLAGS: C from the cmp or sbc before
         lda     FACSIGN         ; it: 1, (DEST) bigger in size)
-        bcc     L3B10
+        bcc     :+
         eor     #$FF
-L3B10:
-        bra     SIGN2
+:       bra     SIGN2
 
 ; ----------------------------------------------------------------------------
 ; CONVERT STRING TO FP VALUE IN FAC
@@ -425,14 +416,12 @@ L3B10:
 ; ----------------------------------------------------------------------------
 ; (X) = THE MODE, FM_* (defines.asm): 0 for program text (the cruncher,
 ; and a number kept there as typed), FM_VAL for VAL, FM_INT for an
-; integer variable, FM_DBL for a double variable and
-; VAL, FM_SNG for a single variable. E and e are exponents everywhere; D
-; and d too: VAL, files and
-; DATA may hold e or d. Only with a digit next, or a sign and a digit:
-; else the number ends before the letter, which is left for the caller.
-; A space ends the number, wherever it is read:
-; the
-; number is read with NUMGET, which does not skip spaces, so 1 2 is 1
+; integer variable, FM_DBL for a double variable and VAL, FM_SNG for a
+; single variable. E, e, D and d are exponents everywhere, but only with a
+; digit next, or a sign and a digit: else the number ends before the
+; letter, which is left for the caller.
+; A space ends the number, wherever it is read: the number is read with
+; NUMGET, which does not skip spaces, so 1 2 is 1
 ; and then 2, never 12, and - 5 is a minus alone, 0, then 5. The number
 ; ends with TXTPTR on the byte after it, not past any spaces; the caller
 ; takes spaces after it as it takes them anywhere (CHRGOT).
@@ -445,11 +434,10 @@ L3B10:
 ; smallest number, as for any result.
 ; What it is (fin_type, for the cruncher): bit 7 set for a single (a "."
 ; or an exponent, or a "!" after it); 0 for digits alone, or a "%" after
-; them; 4 for &H, 3 for &O or &, with the 16 bits in INDEX; and in the D
-; builds VT_DBL for a double: more than 7 digits, a D exponent, or a "#"
-; after it, as GW-BASIC 3.23 has them. A double is made
-; (VALTYP VT_DBL) for VT_DBL, and in FM_DBL for anything with no "!";
-; else a single (VALTYP 0), and always a single in FM_INT and FM_SNG.
+; them; 4 for &H, 3 for &O or &, with the 16 bits in INDEX; and VT_DBL for
+; a double: more than 7 digits, a D exponent, or a "#" after it, as GW-BASIC
+; 3.23 has them. A double is made (VALTYP VT_DBL) for VT_DBL, and in FM_DBL
+; for anything with no "!"; else a single (VALTYP 0), and always a single in FM_INT and FM_SNG.
 ; ----------------------------------------------------------------------------
 FIN:
         scr_wrap SC_FIN, fin_type, 1 | SCR_KEEP, fin_dbl, 8, fin_mode, 2
@@ -480,7 +468,7 @@ FIN0:
         ldx     #BYTES_VAL      ; N has no bytes yet
         stx     fin_l
         jsr     fin_skip        ; VAL: a tab or line feed before it
-        jcc     FIN9            ; a digit (no hop: the usual way)
+        jcc     FIN9            ; a digit
         cmp     #'&'
         jeq     fin_amp
         cmp     #'-'
@@ -492,7 +480,7 @@ FIN0:
 FIN1:
         jsr     NUMGET
 FIN2:
-        jcc     FIN9            ; (no hop: a signed number in DATA)
+        jcc     FIN9
 FIN3:
         cmp     #'.'
         beq     FIN10
@@ -595,9 +583,8 @@ FIN7:
 @eat:   jsr     NUMGET
 fin_done:                       ; (fin_amp comes here)
         ldx     #0              ; fin_dbl: VT_DBL to make a double; for
-        lda     fin_mode        ; an integer
-        and     #FM_INT         ; variable: a single whatever was typed
-        bne     @prec
+        bit     fin_mode        ; an integer variable: a single whatever
+        bvs     @prec           ; was typed (bit 6: FM_INT)
         ldx     #VT_DBL
         lda     fin_type
         cmp     #VT_DBL
@@ -872,14 +859,14 @@ ten_scale:
 ; NUM_U_LEN is the most any of them reaches.
 NUM_U_LEN       = max(TS_END, MATH_LEN, PU_END, NO_END)
 num_u:          .res    NUM_U_LEN
-fp_t0           = num_u         ; the maths functions' numbers (fp.asm: the
-fp_t1           = fp_t0+10      ; sign, the exponent, the mantissa);
-fp_t2           = fp_t1+10      ; fp_t0 is ten_scale's too
-fp_t3           = fp_t2+10
-MATH_LEN        = 40
-TS_END          = 10
+FP_PUT          = 2+BYTES_DBL   ; a number put by: sign, exponent, mantissa
+fp_t0           = num_u         ; the maths functions' numbers (fp.asm);
+fp_t1           = fp_t0+FP_PUT  ; fp_t0 is ten_scale's too
+fp_t2           = fp_t1+FP_PUT
+fp_t3           = fp_t2+FP_PUT
+MATH_LEN        = 4*FP_PUT
+TS_END          = FP_PUT
 
-; ----------------------------------------------------------------------------
 ; ----------------------------------------------------------------------------
 ; &H HEX AND &O OR & OCTAL CONSTANTS. UP TO FOUR HEX DIGITS, OR SIX OCTAL
 ; ONES THAT FIT, ARE 16 BITS: &H8000 TO &HFFFF ARE -32768 TO -1 (Altair 4.0
@@ -1026,15 +1013,6 @@ LINPRTNS:
         jmp     STROUT
 
 ; ----------------------------------------------------------------------------
-; C_ZERO — a zero for a variable not found (eval.asm var_none): only its first
-; two bytes, the exponent 0 and the sign 0, are read as a number; the
-; mantissa that LOAD_FAC_FROM_YA picks up after them (NEGOP's first
-; bytes) is never looked at in a 0. (It was the tail of CON_HALF, 0.5,
-; which nothing else read.)
-C_ZERO:
-        .byte   $00,$00
-
-; ----------------------------------------------------------------------------
 ; NEGATE VALUE IN FAC. An integer stays one, but -(-32768) is the single
 ; 32768, as GW-BASIC's INEG.
 ; ----------------------------------------------------------------------------
@@ -1045,7 +1023,7 @@ NEGOP:
         lda     FAC_LAST-1
         ldy     FAC_LAST
         jsr     o3_neg          ; (eval.asm: V set only for -32768)
-        jvc     GIVINT          ; (no hop: the usual way)
+        jvc     GIVINT
         jsr     FRCFLT          ; -32768: as a single, then negated
 @flt:   lda     FAC
         jne     fp_neg
@@ -1060,32 +1038,22 @@ ABS:
         bne     :+
         lda     FAC_LAST-1
         bmi     NEGOP
-        rts
-:       lsr     FACSIGN
+:       lsr     FACSIGN         ; (nothing to an integer)
         rts
 
 ; "SGN" FUNCTION. An integer, -1, 0 or 1, for any number, as GW-BASIC's
 ; SGN (CONIA).
 SGN:
-        lda     VALTYP
-        cmp     #VT_INT
-        bne     @flt
-        lda     FAC_LAST-1
-        ora     FAC_LAST
-        beq     @give           ; 0
-        lda     FAC_LAST-1
-        jsr     SIGN2           ; -1 or 1 by the top bit
-@give:  tay
+        jsr     FRCFLT
+        jsr     SIGN
+        tay
         bmi     :+
         lda     #$00
 :       jmp     GIVINT
-@flt:   jsr     SIGN
-        bra     @give
 
 ; "INT" FUNCTION: an integer's is itself (GW-BASIC's VINT).
 INT_FN:
         lda     VALTYP
         cmp     #VT_INT
-        beq     @rts
-        jmp     INT
-@rts:   rts
+        jne     INT
+        rts

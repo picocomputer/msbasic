@@ -11,18 +11,11 @@ GETARY:
         adc     #$05
         adc     LOWTR
         ldy     lowtr_pg
-        bcc     L2FAF
+        bcc     :+
         iny
-L2FAF:
-        sta     HIGHDS
+:       sta     HIGHDS
         sty     HIGHDS+1
         rts
-
-.if DIALECT == 4
-; ----------------------------------------------------------------------------
-NEG32768:                       ; (FITINT's only)
-        .byte   $90,$80,$00,$00
-.end
 
 ; ----------------------------------------------------------------------------
 ; EVALUATE NUMERIC FORMULA AT TXTPTR
@@ -47,8 +40,8 @@ MAKINT:
 ; I/O is one implementation in both (GW-BASIC 3.23).
 ; A double is converted itself: 2.4999999999# is 2, not the single 2.5's 3.
 ; MKINT: the same, then "Illegal function call" if negative.
-; FITINT, FITRND: the conversion without the error: C=1 when out of range
-; , else C=0. Keyboard INPUT uses it to ask again.
+; FITINT, FITRND: the conversion without the error: C=1 when out of range,
+; else C=0. Keyboard INPUT uses it to ask again.
 ; An integer (VT_INT) is taken as it is, its 16 bits where these leave
 ; them, and VALTYP kept; a number's VALTYP is 0 after.
 ; ----------------------------------------------------------------------------
@@ -134,7 +127,7 @@ ARRAY:
         lda     nam_at+1
 :       sta     LOWTR+1
         ldy     #$00
-L2FDE:
+ary_sub:
         phy
         lda     LOWTR+1
         pha
@@ -184,7 +177,7 @@ L2FDE:
         iny
         jsr     CHRGOT
         cmp     #$2C
-        beq     L2FDE
+        beq     ary_sub
         sty     EOLPNTR
         jsr     CHKCLS
         lda     VALTYP+1
@@ -217,10 +210,9 @@ L2FDE:
 ; find_array — the array of the name PTRGET read (var.asm): C=1
 ; found, LOWTR at its entry (lowtr_pg its page); C=0 none. Its header
 ; part (ary_at, as ARRAY and MAKE_NEW_ARRAY have it) is at the entry +
-; var_end - 2: where the 6502 source's array header would start, so
-; that its size is at (LOWTR),2 (its own, from the entry's start), its
-; number of dimensions at (LOWTR),4, the dimensions from (LOWTR),5, and
-; the code below reads them as it always has.
+; var_end - 2, so that its size is at (LOWTR),2 (its own, from the entry's
+; start), its number of dimensions at (LOWTR),4, and the dimensions from
+; (LOWTR),5.
 ; ----------------------------------------------------------------------------
 find_array:
         lda     #$20
@@ -254,7 +246,7 @@ USE_OLD_ARRAY:
         ldy     #$04
         cmp     (LOWTR),y
         bne     SUBERR
-        jmp     FIND_ARRAY_ELEMENT
+        jmp     FAE1
 
 ; ap_map — the new array's entry at ap_s (MAKE_NEW_ARRAY), written:
 ; DEST at it, LOWTR+1 its frame, lowtr_pg its page. A = ap_s's low byte.
@@ -320,21 +312,20 @@ MAKE_NEW_ARRAY:
         lda     EOLPNTR
         ldy     #$04
         sta     (LOWTR),y
-L308A:
+ary_dim:
         lda     opt_base        ; a dimension not given: 10, as GW-
         eor     #$0B            ; BASIC's (0 to 10, or 1 to 10 with
         tax                     ; OPTION BASE 1: BIPTRG.ASM 527-533)
         lda     #$00
         bit     DIMFLG
-        bvc     L309A
+        bvc     :+
         pla
         clc
         adc     #$01
         tax
         pla
         adc     #$00
-L309A:
-        iny
+:       iny
         sta     (LOWTR),y
         iny
         txa
@@ -343,7 +334,7 @@ L309A:
         stx     STRNG2
         sta     STRNG2+1
         dec     EOLPNTR
-        bne     L308A
+        bne     ary_dim
         lda     HIGHDS          ; ap_e: their end
         clc
         adc     STRNG2
@@ -387,9 +378,9 @@ L309A:
 FIND_ARRAY_ELEMENT:
         lda     (LOWTR),y
         sta     EOLPNTR
-        lda     #$00
+FAE1:   lda     #$00            ; (EOLPNTR is right already)
         sta     STRNG2
-L30F6:
+fae_next:
         sta     STRNG2+1
         iny
         plx
@@ -415,18 +406,18 @@ FAE3:
         lda     STRNG2+1
         ora     STRNG2
         clc
-        beq     L3124
+        beq     fae_add
         jsr     MULTIPLY_SUBSCRIPT
         pha
         txa
         adc     FAC_LAST-1      ; (FLAG: C=0 from MULTIPLY_SUBSCRIPT)
         tax
         pla
-L3124:
+fae_add:
         adc     FAC_LAST
         stx     STRNG2
         dec     EOLPNTR
-        bne     L30F6
+        bne     fae_next
         sta     STRNG2+1
         ; The element's offset, STRNG2, times its size, by shifts (the
         ; type in var_key's bits 7-6: a single 4, a double 8, an integer
@@ -434,20 +425,16 @@ L3124:
         ; out: the subscripts are in range, and the array's size, made
         ; when it was, fits (MAKE_NEW_ARRAY's GME). So every ROL leaves
         ; C=0 (FLAG: for the ADCs at @add).
-        bit     var_key
-        bpl     @num
-        asl     STRNG2          ; an integer or a string: 2
-        rol     STRNG2+1
-        bvc     @add            ; an integer
-        asl     STRNG2          ; a string: 4
-        rol     STRNG2+1
-        bra     @add
-@num:   asl     STRNG2          ; a single: 4
-        rol     STRNG2+1
         asl     STRNG2
         rol     STRNG2+1
-        bvc     @add
+        bit     var_key
+        bpl     @num
+        bvc     @add            ; an integer: 2
+        bra     @x4             ; a string: 4
+@num:   bvc     @x4             ; a single: 4
         asl     STRNG2          ; a double: 8
+        rol     STRNG2+1
+@x4:    asl     STRNG2
         rol     STRNG2+1
 @add:   lda     STRNG2
         adc     HIGHDS          ; (C=0, above)
@@ -464,9 +451,7 @@ RTS9:
 ; FLOAT THE SIGNED INTEGER IN A,Y
 ; o3_uflt (float.asm): the same for 0 to 65535 (FRE, ERL, a line number,
 ; 32768).
-; Both make VALTYP a single (0); X is lost. (GIVAYF is here, not in
-; misc2.asm with the rest, for speed: where it sits moves the code around
-; it, and so which busy branches cross a page; see msbasic.asm.)
+; Both make VALTYP a single (0); X is lost.
 ; ----------------------------------------------------------------------------
 GIVAYF:
         sta     FACSIGN

@@ -98,12 +98,12 @@ NEXT3:
         bit     for_typ
         bpl     next_set
         jsr     FRCINT
+        tsx
         lda     FAC_LAST-1      ; (LETINT's store, at the RAM address)
         sta     (FORPNT)
         ldy     #$01
         lda     FAC_LAST
-        sta     (FORPNT),y
-        jmp     o3_icmp
+        jmp     next_ilow
 next_step:
 .end
         lda     for_typ
@@ -137,11 +137,11 @@ next_set:
         sta     DEST
         ldy     #>STACK
         jsr     FCOMP2
+        tsx
 next_cmp:                       ; A: 1, 0 or $FF as the variable is past,
-        tsx                     ; at or short of the limit
-        sec
+        sec                     ; at or short of the limit; X: the stack
         sbc     STACK+FR_SIGN,x
-        beq     L2C22
+        beq     next_done
         lda     STACK+FR_LINE,x
         sta     CURLIN
         lda     STACK+FR_LINE+1,x
@@ -149,9 +149,9 @@ next_cmp:                       ; A: 1, 0 or $FF as the variable is past,
         lda     STACK+FR_TEXT+1,x
         ldy     STACK+FR_TEXT,x
         TXT_SET
-L2C1F:
+next_go:
         jmp     NEWSTT
-L2C22:                          ; C=1: the sbc above came out 0
+next_done:                      ; C=1: the sbc above came out 0
         txa
         adc     #BYTES_PER_FRAME-1
         tax
@@ -159,7 +159,7 @@ L2C22:                          ; C=1: the sbc above came out 0
         stx     SAVSTK          ; this FOR's frame is gone for good
         jsr     CHRGOT
         cmp     #$2C
-        bne     L2C1F
+        bne     next_go
         jsr     CHRGET
 .if DIALECT == 5
         jeq     NEXT_NOFOR      ; NEXT I, with no name after
@@ -186,12 +186,9 @@ next_int:
         bvs     o3_iovf
         sta     (FORPNT)
         lda     INDEX
+next_ilow:                      ; (dialect 5's first pass comes here)
         sta     (FORPNT),y
-o3_icmp:                        ; (dialect 5's first pass comes here)
-        tsx
-        ldy     #$01
-        sec
-        lda     (FORPNT),y
+        sec                     ; the variable less the limit
         sbc     STACK+FR_LIMIT+3,x
         sta     INDEX
         lda     (FORPNT)
@@ -242,6 +239,14 @@ o3_iovf:                        ; Overflow (also array.asm, float.asm, string.as
         ldx     #ERR_OVERFLOW
         jmp     ERROR
 
+; ints — goes on, C=1, when both operands are integers, else to flt.
+; int_both's test, inline for the busiest operators. A changed.
+.macro ints flt
+        lda     VALTYP
+        and     ARGTYP
+        cmp     #VT_INT
+        bne     flt
+.end
 ; int_both — C=0 when both operands are integers (VT_INT). Each type is
 ; 0, VT_INT or VT_DBL here (both are numbers), so the AND is VT_INT only
 ; for two integers.
@@ -256,6 +261,9 @@ int_both:
 ; when either side is a double, both made doubles. fp.asm's size is set for
 ; them.
 op_flt:
+        lda     VALTYP
+        ora     ARGTYP
+        beq     @both           ; two singles, the usual case
         lda     ARGTYP
         cmp     #VT_INT
         bne     @fac
@@ -282,7 +290,7 @@ op_flt:
 @fac:   jsr     FRCFLT
         lda     ARGTYP          ; 0 or VT_DBL each, here
         bne     @adbl
-        stz     ARG+4           ; (a single's guard byte)
+@both:  stz     ARG+4           ; (a single's guard byte)
         lda     VALTYP
         jeq     fp_sng
         stz     ARG+5
@@ -395,47 +403,27 @@ CHKSTR:
 ; ----------------------------------------------------------------------------
 CHKVAL:
         bit     VALTYP
-        bmi     L2C41
-        bcs     L2C43
-L2C40:
-        rts
-L2C41:
-        bcs     L2C40
-L2C43:
+        bmi     @str
+        bcs     TYPERR
+@rts:   rts
+@str:   bcs     @rts
+TYPERR:
         ldx     #ERR_BADTYPE
-JERROR:
         jmp     ERROR
 SNTXERR:                        ; within reach of FRMEVL2's branches
         jmp     SYNERR
-
-; The left operand of a relation may be a string; the CPRTYP bit made
-; from it (rel_type) is what RELOPS checks the right operand against.
-; VALTYP stays as it is until then, so an operator done before the
-; relation still sees a string (1--"A"<"B" and dialect 4's -"A"<"B" are
-; a Type mismatch, as GW-BASIC 3.23 has them). It used to be shifted to
-; $7F here, which every CHKNUM took for a number.
-rel_type:                       ; C = VALTYP is a string; A = X (CPRTYP)
-        lda     VALTYP
-        asl     a
-        txa
-        rts
-chk_left:                       ; the left operand of operator Y; A kept
-        cpy     #MATH_REL
-        bne     CHKNUM
-        rts
 
 ; ----------------------------------------------------------------------------
 ; EVALUATE THE EXPRESSION AT TXTPTR, LEAVING THE
 ; RESULT IN FAC.  WORKS FOR BOTH STRING AND NUMERIC
 ; EXPRESSIONS.
 ;
-; Integers stay integers inside a formula
-; (as GW-BASIC 3.23's typed evaluator): an
-; integer constant, % variable or integer function is VT_INT, and
-; + - * \ MOD, unary minus, the relations and the logical operators work
-; in 16 bits when both sides are integers; a side becomes a single (or
-; double) only where the other is one. FRMEVL gives a single for an
-; integer result (FRCFLT), so a statement that does not look for
+; Integers stay integers inside a formula (as GW-BASIC 3.23's typed
+; evaluator): an integer constant, % variable or integer function is
+; VT_INT, and + - * \ MOD, unary minus, the relations and the logical
+; operators work in 16 bits when both sides are integers; a side becomes a
+; single (or double) only where the other is one. FRMEVL gives a single
+; for an integer result (FRCFLT), so a statement that does not look for
 ; VT_INT never sees one; FRMTYP, for the places that take an integer
 ; (LET, subscripts, GETBYT, IF, RANDOMIZE, a function's argument),
 ; leaves it. Both return A = FAC (Z set for 0, or for an integer FRMTYP
@@ -451,17 +439,17 @@ FRMEVL:
 FRMTYP:
         scr_evl                 ; (what an expression may write is dead)
         ldx     TXTPTR
-        bne     L2C4E
+        bne     :+
         jsr     txt_prev        ; back onto the page before (text.asm)
-L2C4E:
-        dec     TXTPTR
+:       dec     TXTPTR
         ldx     #$00
         .byte   $24
 FRMEVL1:
         pha
         phx
-        lda     #$01
-        jsr     CHKMEM
+        tsx                     ; CHKMEM for 1 (2 bytes more here, with
+        cpx     #1*2+SPACE_FOR_GOSUB+2 ; no JSR's return address)
+        jcc     MEMERR
         jsr     FRM_ELEMENT
 .if DIALECT == 5
         stz     ovf_mode        ; overflow messages print again (GW-
@@ -469,12 +457,12 @@ FRMEVL1:
         stz     CPRTYP          ; (flags: CHRGOT sets them)
 FRMEVL2:
         jsr     CHRGOT
-L2C65:
+rel_more:
         sec
         sbc     #TOKEN_GREATER
-        bcc     L2C81
+        bcc     op_test
         cmp     #$03
-        bcs     L2C81
+        bcs     op_test
         cmp     #$01
         rol     a
         eor     #$01
@@ -483,20 +471,19 @@ L2C65:
         bcc     SNTXERR
         sta     CPRTYP
         jsr     CHRGET
-        bra     L2C65
-L2C81:                          ; FLAG: C=0, A = the token - TOKEN_GREATER
+        bra     rel_more
+op_test:                        ; FLAG: C=0, A = the token - TOKEN_GREATER
         ldx     CPRTYP          ; when below the relations; C=1 above
         bne     FRM_RELATIONAL
-        bcs     L2D02           ; above them: not an operator (no hop:
-                                ; the end of most expressions)
+        bcs     op_none         ; above them: not an operator
         adc     #TOKEN_GREATER-TOKEN_PLUS
-        bcc     L2D02           ; below +: not an operator (no hop)
+        bcc     op_none         ; below +: not an operator
         tax                     ; A: the operator, 0 for +; + after a
-        bne     L2C92           ; string joins strings
+        bne     op_index        ; string joins strings
         bit     VALTYP
-        bpl     L2C92
+        bpl     op_index
         jmp     CAT
-L2C92:
+op_index:
         sta     INDEX           ; MATHTBL's entry: 3 bytes each
         asl     a
         adc     INDEX           ; (C=0 from the asl)
@@ -505,13 +492,23 @@ FRM_PRECEDENCE_TEST:
         pla
         cmp     MATHTBL,y
         bcs     FRM_PERFORM1
-chknum_left:
-        jsr     chk_left
-L2CA2:
-        jsr     int_left
-L2CA3:
+chknum_left:                    ; a relation takes a string, no other does
+        bit     VALTYP
+        bpl     op_left
+        cpy     #MATH_REL
+        bne     TYPERR
+op_left:
         pha
-L2CA4:
+        lda     MATHTBL,y       ; AND OR XOR EQV IMP, MOD and \: the left
+        cmp     #$51            ; operand is made whole now
+        bcc     @whole
+        and     #$FE            ; (\ and MOD: $7B and $7A)
+        cmp     #$7A
+        bne     op_right
+@whole: phy
+        jsr     whole_int
+        ply
+op_right:
         jsr     FRM_RECURSE
         pla
         ldy     LASTOP: #$00    ; self-modified: LASTOP
@@ -528,13 +525,19 @@ L2CA4:
 ; FOUND ONE OR MORE RELATIONAL OPERATORS <,=,>
 ; ----------------------------------------------------------------------------
 FRM_RELATIONAL:
-        jsr     rel_type        ; C = the left operand is a string
+        ; The CPRTYP bit made from the left operand's type is what RELOPS
+        ; checks the right operand against. VALTYP stays as it is until
+        ; then, so an operator done before the relation still sees a
+        ; string (1--"A"<"B" and dialect 4's -"A"<"B" are a Type
+        ; mismatch, as in GW-BASIC 3.23).
+        lda     VALTYP          ; C = the left operand is a string
+        asl     a
+        txa
         rol     a
         ldx     TXTPTR
-        bne     L2CBB
+        bne     :+
         jsr     txt_prev        ; (keeps A)
-L2CBB:
-        dec     TXTPTR
+:       dec     TXTPTR
         ldy     #MATH_REL
         sta     CPRTYP
         bne     FRM_PRECEDENCE_TEST
@@ -542,47 +545,14 @@ PREFNC:
         cmp     MATHTBL,y
 .if DIALECT == 5
         bcc     chknum_left     ; the left operand of the next operator
-        bcs     FRM_PERFORM1    ; the stacked one's right operand (no hop;
-                                ; Y = LASTOP: its sty stores it again)
+        bcs     FRM_PERFORM1    ; the stacked one's right operand (Y =
+                                ; LASTOP: its sty stores it again)
 .else
         bcs     FRM_PERFORM2
-        bcc     L2CA2
+        bcc     op_left
 .end
 
-; ----------------------------------------------------------------------------
-; STACK THIS OPERATION AND CALL FRMEVL FOR
-; ANOTHER ONE
-; ----------------------------------------------------------------------------
-FRM_RECURSE:
-        lda     MATHTBL+2,y
-        pha
-        lda     MATHTBL+1,y
-        pha
-        jsr     FRM_STACK1
-        lda     CPRTYP
-        jmp     FRMEVL1
-
-;
-; ----------------------------------------------------------------------------
-; int_left — FRMEVL is about to stack the left operand of operator Y (an
-; offset in MATHTBL), A the precedence before it. For AND, OR, XOR, EQV,
-; IMP, MOD and \ the operand is made whole now (whole_int). A and Y kept.
-; ----------------------------------------------------------------------------
-int_left:
-        pha
-        phy
-        lda     MATHTBL,y
-        cmp     #$51
-        bcc     @whole          ; AND OR XOR EQV IMP
-        and     #$FE
-        cmp     #$7A
-        bne     @done           ; not MOD or \
-@whole: jsr     whole_int
-@done:  ply
-        pla
-        rts
-
-L2D02:
+op_none:
         ldy     #$FF
         pla
 GOEX:
@@ -595,15 +565,16 @@ GOEX:
 ; STACK:  1 -- CPRMASK
 ;         4 -- (ARG)
 ;         2 -- ADDR OF PERFORMER
-; Dialect 5's L2CA4 and PREFNC come here too once a unary op is done,
+; Dialect 5's op_right and PREFNC come here too once a unary op is done,
 ; Y = LASTOP: a relation takes a string; any other operator, unary minus
 ; included, is a Type mismatch on one (-"A" is one in both dialects).
 ; ----------------------------------------------------------------------------
 FRM_PERFORM1:
+        bit     VALTYP
+        bpl     op_type_ok
         cmp     #$64
-        beq     L2D0E
-        jsr     CHKNUM
-L2D0E:
+        jne     TYPERR          ; Type mismatch
+op_type_ok:
         sty     LASTOP
 FRM_PERFORM2:
         pla
@@ -622,14 +593,10 @@ FRM_PERFORM2:
         sta     ARG+3
         pla
         sta     ARGSIGN
-        stz     ARGTYP
-        bit     #$20            ; an integer (FRM_STACK1)
-        beq     :+
-        ldx     #VT_INT
-        stx     ARGTYP
-:
-        and     #$40            ; a double (FRM_STACK1): its low bytes
-        beq     :+
+        and     #VT_INT|VT_DBL  ; its type, in the sign byte (FRM_RECURSE)
+        sta     ARGTYP
+        and     #VT_DBL
+        beq     EXIT
         pla
         sta     ARG+4
         pla
@@ -638,15 +605,49 @@ FRM_PERFORM2:
         sta     ARG+6
         pla
         sta     ARG+7
-        lda     #VT_DBL
-        sta     ARGTYP
         lda     #$40
         trb     ARGSIGN
-:
 EXIT:
         lda     FAC
         rts
 
+; ----------------------------------------------------------------------------
+; STACK THIS OPERATION AND CALL FRMEVL FOR
+; ANOTHER ONE
+; ----------------------------------------------------------------------------
+FRM_RECURSE:
+        lda     MATHTBL+2,y
+        pha
+        lda     MATHTBL+1,y
+        pha
+        ldx     MATHTBL,y       ; X: the precedence, which FRMEVL1 pushes
+        ; FAC, for FRM_PERFORM2, which makes ARG and ARGTYP of it. The sign
+        ; byte is $20 for an integer: its 16 bits are where a single's last
+        ; two bytes go, and nothing reads the two under them (FAC+1, FAC).
+        ; A double's sign byte has bit 6 set, and its low bytes go first. A
+        ; single's has bits 5 and 6 clear.
+        lda     VALTYP
+        cmp     #VT_INT         ; ($20)
+        beq     @sign
+        tay
+        lda     FACSIGN
+        and     #$9F
+        cpy     #VT_DBL
+        bne     @sign
+        ora     #$40
+        tay
+.for i in (7, 6, 5, 4)
+        lda     FAC+i
+        pha
+.end
+        tya
+@sign:  pha
+.for i in (3, 2, 1, 0)
+        lda     FAC+i
+        pha
+.end
+        lda     CPRTYP
+        jmp     FRMEVL1
 
 ; ----------------------------------------------------------------------------
 ; GET ELEMENT IN EXPRESSION
@@ -656,31 +657,34 @@ EXIT:
 ; ----------------------------------------------------------------------------
 FRM_ELEMENT:
         stz     VALTYP          ; (flags: CHRGET sets them)
-L2D31:
+elem_next:
         jsr     CHRGET
 FRM_ELEMENT_GOT:                ; entry with the first character got and
-        bcs     L2D39           ; VALTYP clear (CAT)
-L2D36:                          ; a number the cruncher kept as typed: the
+        bcs     elem_char       ; VALTYP clear (CAT)
+elem_num:                       ; a number the cruncher kept as typed: the
         ldx     #0              ; number reader gives its error (1E39,
         jmp     FIN
-L2D39:
+elem_char:
         beq     MOERR           ; the statement ends where an operand
 .if DIALECT == 5                ; should be (GW-BASIC's MOERR)
         cmp     #NAMPFX         ; a name (a raw letter is none: on to
-        jeq     FRM_VARIABLE    ; PARCHK's Syntax error). Before L2D7C,
+        jeq     FRM_VARIABLE    ; PARCHK's Syntax error). Before elem_code,
                                 ; whose code range holds NAMPFX.
-.else
+.end
+        cmp     #CON_LAST+1     ; a constant
+        jcc     elem_code
+.if DIALECT == 4
         jsr     ISLETC
         jcs     FRM_VARIABLE
 .end
         cmp     #$2E
-        beq     L2D36
+        beq     elem_num
         cmp     #'&'            ; &H, &O, & constants
-        beq     L2D36           ; (no D check there)
+        beq     elem_num
         cmp     #TOKEN_MINUS
         beq     MIN
         cmp     #TOKEN_PLUS
-        beq     L2D31
+        beq     elem_next
         cmp     #$22
         bne     NOT_
 
@@ -695,10 +699,9 @@ STRTXT:
         lda     TXTPTR          ; its 64 KB address (STRLT2)
         ldy     TXTPG
         adc     #$00
-        bcc     L2D57
+        bcc     :+
         iny
-L2D57:
-        jsr     STRLIT
+:       jsr     STRLIT
         jmp     POINT
 
 ; ----------------------------------------------------------------------------
@@ -708,24 +711,21 @@ L2D57:
 ; ----------------------------------------------------------------------------
 NOT_:
         cmp     #TOKEN_NOT
-        bne     L2D74
+        bne     :+
         ldy     #MATH_NOT
         bne     EQUL
 
-L2D74:
-        cmp     #TOKEN_FN
-        bne     L2D7B
-        jmp     L31F3
-L2D7B:
+:       cmp     #TOKEN_FN
+        jeq     L31F3
         cmp     #$FF            ; a function: $FF, then its token
-        bne     L2D7C
+        bne     elem_code
         jsr     CHRGET
         jmp     UNARY
 
 ; ----------------------------------------------------------------------------
 ; EVALUATE "(EXPRESSION)"
 ; ----------------------------------------------------------------------------
-; el_tok — an element that is no number's code (L2D7C, past CONST_EL, so
+; el_tok — an element that is no number's code (elem_code, past CONST_EL, so
 ; a constant pays nothing for it): a formula in parentheses, its "(" read
 ; here (faster than CHKOPN), else INPUT$ (the INPUT token, then "$", as
 ; GW-BASIC's EVAL reads it: inputs.asm), else a Syntax error, as PARCHK's
@@ -755,9 +755,8 @@ CHKCOM:
 ; ----------------------------------------------------------------------------
 ; UNLESS CHAR AT TXTPTR = (A), SYNTAX ERROR
 ; ----------------------------------------------------------------------------
-SYNCHR:    ; XXX all CBM code calls SYNCHR instead of CHKCOM
-        ldy     #$00
-        cmp     (TXTPTR),y
+SYNCHR:
+        cmp     (TXTPTR)
         bne     SYNERR
         jmp     CHRGET
 ; ----------------------------------------------------------------------------
@@ -773,7 +772,7 @@ MIN:
 EQUL:
         pla
         pla
-        jmp     L2CA4
+        jmp     op_right
 ; CHKEQ — SYNCHR for "=": LET, FOR, DEF SEG, DEF FN, LSET, MID$=, OPEN's
 ; LEN=.
 CHKEQ:
@@ -803,7 +802,7 @@ CHKMORE:
 ERR_FN:
         ldy     ERRNUM
         jmp     SNGFLT
-L2D7C:
+elem_code:
         cmp     #OCTCON         ; a number in binary (defines.asm), or a
         bcc     PARCHK          ; line number (IF ERL=100)
         cmp     #CON_LAST+1
@@ -811,13 +810,9 @@ L2D7C:
 ; CONST_EL — the number whose code is A, at TXTPTR: into FAC, then
 ; CHRGET after its bytes.
 CONST_EL:
-        cmp     #SNGCON
-        beq     @sng
-        cmp     #DBLCON
-        beq     @sng
         ldx     #0              ; X: the high byte
-        cmp     #INTCON
-        beq     @two
+        cmp     #INTCON         ; (the codes in order: defines.asm)
+        bcs     @big
         cmp     #DIGCON
         bcs     @digit
         cmp     #INT1CON
@@ -858,10 +853,10 @@ CONST_EL:
         tay
         txa
         bra     @give
-@sng:
-        ldy     #4              ; its 4 bytes (a double's 8), packed: in
-        tax                     ; cross onto the next page
-        cpx     #DBLCON         ; SNGCON or DBLCON
+@big:   beq     @two            ; INTCON
+        ldy     #4              ; its 4 bytes (a double's 8), packed: where
+        tax                     ; they are, or in cst_b when they cross onto
+        cpx     #DBLCON         ; the next page
         bne     :+
         ldy     #BYTES_DBL
 :
@@ -918,13 +913,13 @@ FRM_VARIABLE_CALL    = *-1
         ldy     LOWTR+1         ; its frame
 var_ny: sty     FAC_LAST        ; (Y,A a RAM address)
         ldx     VALTYP+1
-        bpl     L2DC2
+        bpl     var_flt
         ldy     #$01
         lda     (FAC_LAST-1),y
         tay
         lda     (FAC_LAST-1)
         jmp     GIVINT          ; an integer variable
-L2DC2:
+var_flt:
         cpx     #VN_DBL
         jeq     dload_fac       ; a double variable
         jmp     LOAD_FAC_FROM_YA
@@ -966,7 +961,7 @@ UNARY:
         cpx     #<(TOKEN_INSTR*2)
         bcs     unary_self      ; INSTR on: they read their own arguments
         cpx     #<(TOKEN_LEFTSTR*2-1)
-        bcc     L2DEF
+        bcc     fn_one
         jsr     CHKOPN
         jsr     FRMEVL
         jsr     CHKCOM
@@ -980,12 +975,12 @@ UNARY:
         jsr     GETBYT
         ply
         phx
-        bra     L2DF4
-L2DEF:
+        bra     fn_check
+fn_one:
         jsr     PARCHK
         pla
         tay
-L2DF4:
+fn_check:
         ; The argument's type is checked before the function runs: a
         ; string goes only to FRE and POS (any argument, as GW-BASIC
         ; 3.23), LEN to ASC and CVI to CVD (which check it themselves),
@@ -1026,64 +1021,21 @@ L2DF4:
 .end
         ; The function is jumped to, and returns straight to UNARY's
         ; caller. Its argument's type was checked above and a number
-        ; function gives a number, so its result is not checked again (it
-        ; was a jmp CHKNUM, batch F). Nothing there reads the flags or
-        ; the registers the function leaves (FRMEVL1 and CAT set them
-        ; first). LEFT$, RIGHT$ and MID$ find their arguments right
-        ; under their own return (SUBSTRING_SETUP). It is entered with
-        ; X = Y = the function's offset, A and the flags as plx leaves
-        ; them: no function reads them.
+        ; function gives a number, so its result is not checked again.
+        ; Nothing there reads the flags or the registers the function
+        ; leaves (FRMEVL1 and CAT set them first). LEFT$, RIGHT$ and MID$
+        ; find their arguments right under their own return
+        ; (SUBSTRING_SETUP). It is entered with X = Y = the function's
+        ; offset, A and the flags as plx leaves them: no function reads
+        ; them.
         phy
 unary_self:             ; A: the character after the name, kept; the
         plx             ; stack: the function's offset
         jmp     (UNFNC-TOKEN_FN1-TOKEN_FN1+$100,x)
 
 ; ----------------------------------------------------------------------------
-; STACK (FAC)
-; THREE ENTRY POINTS:
-;     1, FROM FRMEVL
-;     2, FROM "STEP"
-;     3, FROM "FOR"
-; ----------------------------------------------------------------------------
-FRM_STACK1:
-        ldx     MATHTBL,y       ; X: the precedence, which FRM_RECURSE's
-                                ; FRMEVL1 pushes
-        ; An integer: its 16 bits where a single's last two bytes go, and the
-        ; sign byte $20, which FRM_PERFORM2 takes for VT_INT (a number's sign byte
-        ; has bit 5 clear, so it is never $20; nor is STEP's 0, 1, 2 or
-        ; $FF). The two bytes under them are FAC+1 and FAC, which nothing
-        ; reads.
-        ; A double's low bytes go first, under the sign and the single's
-        ; bytes FRM_STACK2 and FRM_STACK3 push (FOR pushes only singles),
-        ; and the sign byte has bit 6 set for it, so a single takes only
-        ; its own. FRM_PERFORM2 takes them back to ARG
-        ; and ARGTYP. (Y is free: FRM_STACK2's tay sets it.)
-        ldy     VALTYP
-        lda     #$20
-        cpy     #VT_INT
-        beq     FRM_STACK2
-        lda     FACSIGN
-        and     #$9F
-        cpy     #VT_DBL
-        bne     FRM_STACK2
-        ora     #$40
-        tay
-        pla
-        sta     INDEX
-        pla
-        sta     INDEX+1
-        lda     FAC+7
-        pha
-        lda     FAC+6
-        pha
-        lda     FAC+5
-        pha
-        lda     FAC+4
-        pha
-        bra     o3_stk2
-
-; ----------------------------------------------------------------------------
-; ENTER HERE FROM "STEP", TO PUSH STEP SIGN AND VALUE
+; FOR'S STACK FRAME (flow1.asm): FROM "STEP", A, THE STEP'S SIGN, AND ITS
+; VALUE, A SINGLE IN FAC
 ; ----------------------------------------------------------------------------
 FRM_STACK2:
         tay
@@ -1091,12 +1043,10 @@ FRM_STACK2:
         sta     INDEX
         pla
         sta     INDEX+1
-o3_stk2:                        ; Y: the sign byte; INDEX: the return - 1
         inc     INDEX
-        bne     LEB69
+        bne     :+
         inc     INDEX+1
-LEB69:
-        phy
+:       phy
 
 ; ----------------------------------------------------------------------------
 ; ENTER HERE FROM "FOR", WITH (INDEX) = STEP,
@@ -1127,7 +1077,7 @@ FRM_STACK3:
 ; the next entry's ldx is skipped as a BIT abs operand (reading RAM at
 ; $xxA2, no I/O).
 ; NOT X is 0 EQV X: (0 EOR $FF) EOR X, -X-1, through the same steps
-; (whole_int, int_both, wide_fix, wide_num), so the same results, types
+; (whole_int, int_both, wide_fix, wide_nrm), so the same results, types
 ; and Overflow. Its ARG (FRM_PERFORM2's, from a dummy push) is set here.
 EQUOP:
         stz     ARG_LAST
@@ -1150,7 +1100,7 @@ IMP_OP:
         ldx     #$05|$80        ; NOT, ORA zp
         phx
         jsr     whole_int       ; the right operand (FAC); the left (ARG)
-        pla                     ; is whole since int_left
+        pla                     ; is whole since op_left
         ldx     #$00
         asl     a               ; C: NOT the left one first
         bcc     :+
@@ -1184,8 +1134,7 @@ IMP_OP:
         sta     FACM,x
         dex
         bpl     :-
-wide_num:                       ; FACM's 64 bits back to a number
-        stz     FACSIGN
+        stz     FACSIGN         ; FACM's 64 bits back to a number
         lda     FACM
         bpl     :+
         jsr     fp_negm
@@ -1307,7 +1256,7 @@ MOD_OP:
         sec
         php
         jsr     whole_int       ; the divisor; the dividend is whole since
-        cmp     #VT_INT         ; int_left
+        cmp     #VT_INT         ; op_left
         bne     @wide
         lda     FAC_LAST-1
         ora     FAC_LAST
@@ -1393,7 +1342,7 @@ MOD_OP:
 @quot:  lda     INDEX+1
         ldy     INDEX
         jsr     int_qsg
-@give:  jcc     GIVINT          ; (no hop: the usual result)
+@give:  jcc     GIVINT          ; (the usual result)
         jmp     o3_uflt         ; 32768 (-32768\-1): a single
 ; o3_neg — A (high), Y (low) negated, 16 bits; N and Z from the high
 ; byte (imul tests them), V set only for -32768 (NEGOP tests it). X
@@ -1426,11 +1375,10 @@ neg_rts:
 ; worked out as doubles (exactly: 48 bits at most, or a sum whose small
 ; side's bits past the double's could make no tie at the single's), and
 ; the answer is that double when it is a whole number from 2^24 to 2^56,
-; else the nearest single, as before (GW-BASIC: always the single).
+; else the nearest single (GW-BASIC: always the single).
 ; ----------------------------------------------------------------------------
 op_add:
-        jsr     int_both
-        bcs     @flt
+        ints    @flt
         clc
         lda     ARG_LAST
         adc     FAC_LAST
@@ -1441,10 +1389,8 @@ op_add:
 @flt:   ldx     #0
         bra     op_wide
 op_sub:
-        jsr     int_both
-        bcs     @flt
-        sec
-        lda     ARG_LAST
+        ints    @flt
+        lda     ARG_LAST        ; (C=1)
         sbc     FAC_LAST
         tay
         lda     ARG_LAST-1
@@ -1575,12 +1521,10 @@ op_pwr:
 RELOPS:
         jsr     CHKVAL          ; FLAG: C from FRM_PERFORM2's lsr (the
         bcs     STRCMP          ; left operand is a string); C kept
-        jsr     int_both
-        bcs     @flt
-        sec                     ; two integers: A = 1, 0 or $FF as ARG
+        ints    @flt            ; two integers: A = 1, 0 or $FF as ARG
         lda     FAC_LAST        ; is less than, equal to or more than FAC
-        sbc     ARG_LAST        ; (FAC - ARG; C is no matter: NUMCMP
-        sta     INDEX           ; sets it)
+        sbc     ARG_LAST        ; (FAC - ARG, C=1 from ints)
+        sta     INDEX
         lda     FAC_LAST-1
         sbc     ARG_LAST-1
         jsr     icmp_t
@@ -1614,13 +1558,12 @@ STRCMP:
         tax
         sec
         sbc     FAC
-        beq     L2E74
+        beq     @len
         lda     #$01
-        bcc     L2E74
+        bcc     @len
         ldx     FAC
         lda     #$FF
-L2E74:
-        sta     FACSIGN
+@len:   sta     FACSIGN
         stx     sc_n            ; the shorter's length: the bytes compared
         jsr     str_cmp
         php
@@ -1630,18 +1573,16 @@ L2E74:
         scr_drop SC_INX, in_x, 2
         jsr     FRETMP
         plp
-        bne     L2E84
+        bne     cmp_differ
         ldx     FACSIGN
         bra     NUMCMP
-L2E84:
+cmp_differ:
         ldx     #$FF
         bcs     CMPDONE         ; (C=1 with X=$FF, as NUMCMP's cpx sets)
         ldx     #$01
 ; NUMCMP: X = 1, 0 or $FF as ARG is less than, equal to or more than FAC.
 ; CMPDONE rotates C into bit 0, the ">" bit of CPRMASK: the cpx makes
-; C=1 exactly when X=$FF, whatever C the caller had. (It used to be the
-; caller's C, which RELOPS's integer compare left 0 for ARG >= 0 and FAC
-; < 0, so 1>-1, A%<>B% and A%>=B% came out false.)
+; C=1 exactly when X=$FF, whatever C the caller had.
 NUMCMP:
         cpx     #$FF
 CMPDONE:
@@ -1649,8 +1590,7 @@ CMPDONE:
         txa
         rol     a
         and     CPRMASK
-        beq     L2E99
+        beq     :+
         lda     #$FF
-L2E99:
-        tay                     ; -1 or 0, an integer
+:       tay                     ; -1 or 0, an integer
         jmp     GIVINT

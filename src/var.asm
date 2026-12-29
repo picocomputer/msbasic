@@ -122,7 +122,7 @@ name_scan:
         bcc     @ch             ; "." or a digit
         cmp     #'A'
         bcs     @ch
-nam_end:                        ; (namecross.asm nam_again comes here, the
+nam_end:                        ; (namecross.asm nam_new comes here, the
         cpy     #3+NAMLEN+1     ; name in NAMBUF, Y at the byte after it)
         bcs     nam_long_j      ; too long, or read past the page
         cpy     #4              ; Y wrapped past 255: read on through a
@@ -158,8 +158,7 @@ name_scan:
 @two:   cpy     #5
         bcs     @ch             ; past the second: passed over
         sta     NAMBUF+4        ; the second
-        clc
-        adc     NAMBUF+2
+        adc     NAMBUF+2        ; (C=0 from the CPY)
         sta     NAMBUF+2
         iny
         bra     @ch
@@ -230,21 +229,22 @@ PTRGET3:
                                 ; (self-modified: SUBFLG)
         bne     o3_sub
         cmp     #'('
-        bne     L2F05
+        bne     ptr_simple
         jmp     ARRAY
 o3_sub: stz     SUBFLG          ; (Y holds it)
         dey                     ; PTRNAM (SUBFLG 1) wants the name only:
-        beq     L2F3C           ; A the character after it, as before
+        beq     isl_rts         ; A the character after it, as before
         scr_hold SC_VAR, var_end, 1, var_key, 2
         iny                     ; $C0: an FN name, kind $80; $80 (FOR,
         tya                     ; DEF's parameters): 0
         asl     a
         sta     var_kind
-        bne     L2F05V          ; an FN name is no parameter
-        bra     L2F05P
-L2F05:  scr_hold SC_VAR, var_end, 1, var_key, 2
+        bne     ptr_var         ; an FN name is no parameter
+        bra     ptr_parm
+ptr_simple:
+        scr_hold SC_VAR, var_end, 1, var_key, 2
         stz     var_kind        ; (SUBFLG is 0)
-L2F05P:
+ptr_parm:
         ; The running FN call's parameters come first, and only its own:
         ; GW-BASIC's PTRGET searches PARM1 (BIPTRG.ASM 188-196). They
         ; are entries on the stack (misc2.asm), never in the table, so a
@@ -253,7 +253,7 @@ L2F05P:
         ; the DEF line, dialect 5; its two characters, dialect 4) at
         ; $0102,X, its key, then its value at $0105,X.
         ldy     fn_cur: #$00    ; self-modified: fn_cur
-        beq     L2F05V
+        beq     ptr_var
         ldx     fn_blk: #$00    ; self-modified: fn_blk
 @parm:  lda     $0104,x
         cmp     var_key
@@ -276,13 +276,18 @@ L2F05P:
         tax
         dey
         bne     @parm
-L2F05V:
+ptr_var:
         jsr     var_find
-        bcc     NAMENOTFOUND    ; (at PTRGET's own stack depth)
-        bra     SET_VARPNT_AND_YA
-fn_phit: ply
-        bra     fn_param
-
+        bcs     SET_VARPNT_AND_YA
+        bra     NAMENOTFOUND    ; (at PTRGET's own stack depth)
+fn_phit:
+        ply
+        txa                     ; the value, at $0105,X
+        clc
+        adc     #FN_ENTRY-BYTES_VAL+1
+        ldy     #>STACK
+        scr_drop SC_VAR, var_end, 1 | SCR_KEEP, var_key, 2 | SCR_KEEP
+        rts
 
 .if DIALECT == 5
 ; is_namech — C=1 when A is a name's character: an upper-case letter, a
@@ -308,11 +313,11 @@ is_namech:
 ; ----------------------------------------------------------------------------
 ISLETC:
         cmp     #$41
-        bcc     L2F3C
+        bcc     isl_rts
         sbc     #$5B
         sec
         sbc     #$A5
-L2F3C:
+isl_rts:
         rts
 
 ; ----------------------------------------------------------------------------
@@ -331,7 +336,6 @@ NAMENOTFOUND:
         lda     STACK+2,x
         cmp     #>FRM_VARIABLE_CALL
         bne     MAKENEWVARIABLE
-LD015:
         pla                     ; not back into FRM_VARIABLE: its value
         pla                     ; is given here, to its caller
         scr_drop SC_VAR, var_end, 1 | SCR_KEEP, var_key, 2 | SCR_KEEP
@@ -377,18 +381,10 @@ SET_VARPNT_AND_YA:
         ldy     lowtr_pg
         scr_drop SC_VAR, var_end, 1 | SCR_KEEP, var_key, 2 | SCR_KEEP
         rts
-fn_param:
-        txa                     ; the value, at $0105,X
-        clc
-        adc     #FN_ENTRY-BYTES_VAL+1
-        ldy     #>STACK
-        scr_drop SC_VAR, var_end, 1 | SCR_KEEP, var_key, 2 | SCR_KEEP
-        rts
 
 ; ----------------------------------------------------------------------------
-; "DEFINT", "DEFSNG", "DEFSTR", "DEFDBL" (THE D BUILDS) STATEMENTS:
-; DEFxxx r[,r...], r a letter
-; or a range of letters A-Z. They set the type a name with no suffix
+; "DEFINT", "DEFSNG", "DEFSTR", "DEFDBL" STATEMENTS: DEFxxx r[,r...], r a
+; letter or a range of letters A-Z. They set the type a name with no suffix
 ; has, by its first letter (Altair 4.0 manual, "The table of types";
 ; GW-BASIC's DEFCON, GWMAIN.ASM 1872-1920: a range that runs backward,
 ; or no letter, is a Syntax error). RUN, CLEAR, NEW and editing the
@@ -538,7 +534,7 @@ SWAP:
         pla
         pla
         rts
-@tm:    jmp     L2C43           ; Type mismatch
+@tm:    jmp     TYPERR          ; Type mismatch
 
 ; ----------------------------------------------------------------------------
 ; "ERASE" STATEMENT: ERASE a[,b...] removes whole arrays, which may then
