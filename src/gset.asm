@@ -662,7 +662,7 @@ xr_at:  sta     RIA_ADDR0
 ; g_coord — [STEP](x, y) at TXTPTR, A the character there (g_coordg: from
 ; CHRGOT): the point read
 ; (gv_tx, gv_ty, relative, and with a window gv_tl too: gs_map), which
-; then becomes the last point (gs_commit). STEP waits on the stack while
+; then becomes the last point. STEP waits on the stack while
 ; x is read, and x while y is read, so a POINT(x, y) inside either harms
 ; nothing.
 ; g_xy — the point read only, from x in FAC, past the "(" (POINT).
@@ -670,7 +670,6 @@ xr_at:  sta     RIA_ADDR0
 ; read: with STEP, from the last point. Without a window each is an
 ; integer already. With one each is a single, kept in gv_tl (from the
 ; last logical point with STEP), and mapped (w_map).
-; gs_commit — the point read becomes the last point.
 ; ----------------------------------------------------------------------------
 g_coordg:
         jsr     CHRGOT
@@ -686,19 +685,26 @@ g_coord:
         pla
         sta     gv_step
         jsr     g_xy
-gs_commit:
         stz     dok             ; (DRAW's exact place is lost)
         ldx     #3
 :       lda     gv_tx,x
         sta     gv_gx,x
         dex
         bpl     :-
-        ldx     #7
-:       lda     gv_tl,x
-        sta     gv_lx,x
-        dex
-        bpl     :-
-        rts
+        bit     gv_won
+        bpl     cp_rts
+        ldx     #GV.tl
+        ldy     #GV.lx
+; cp8 — the 8 bytes at GV_BASE+X into those at GV_BASE+Y; cp4 — 4. X and
+; Y past them after.
+cp8:    jsr     cp4
+cp4:    jsr     :+
+:       jsr     cpw
+        inx
+        inx
+        iny
+        iny
+cp_rts: rts
 
 g_xy:   jsr     g_cvt
         ldx     #4              ; gv_step and x
@@ -720,26 +726,30 @@ g_xy:   jsr     g_cvt
         cpx     #4
         bne     :-
         jsr     CHKCLS
-gs_map: jsr     each
-        jsr     fox                     ; (the word's offset)
-        bit     gv_won
-        bmi     @f
-        ldy     fo              ; the integer, plus the last point's with
-        lda     gv_iv,y         ; STEP
-        bit     gv_step
-        bpl     @abs
-        clc
-        adc     gv_gx,x
+gs_map: bit     gv_won
+        bmi     @win
+        ldx     #2              ; y, then x: the integer, plus the last
+        ldy     #4              ; point's with STEP
+@int:   lda     gv_iv,y
         sta     gv_tx,x
         lda     gv_iv+1,y
+        sta     gv_tx+1,x
+        bit     gv_step
+        bpl     :+
+        clc
+        lda     gv_tx,x
+        adc     gv_gx,x
+        sta     gv_tx,x
+        lda     gv_tx+1,x
         adc     gv_gx+1,x
         sta     gv_tx+1,x
+:       ldy     #0
+        dex
+        dex
+        bpl     @int
         rts
-@abs:   sta     gv_tx,x
-        lda     gv_iv+1,y
-        sta     gv_tx+1,x
-        rts
-@f:     lda     #<gv_iv
+@win:   jsr     each
+        lda     #<gv_iv
         jsr     ldfac
         bit     gv_step
         bpl     :+
@@ -749,11 +759,14 @@ gs_map: jsr     each
 :       lda     #<gv_tl
         jsr     stfac
         jsr     w_map
-        jsr     fox
-        lda     FAC_LAST
-        sta     gv_tx,x
+        lda     #GV.tx
+; facax — FAC's integer into the word at GV_BASE+A for axis fo's x, or
+; the one after it for y. facw — into the word at GV_BASE+X.
+facax:  jsr     axis
+facw:   lda     FAC_LAST
+        sta     GV_BASE,x
         lda     FAC_LAST-1
-        sta     gv_tx+1,x
+        sta     GV_BASE+1,x
         rts
 
 ; g_cvt — the number in FAC as a coordinate, in gv_iv: an integer as the
@@ -761,11 +774,8 @@ gs_map: jsr     each
 g_cvt:  bit     gv_won
         bmi     g_sngiv
         jsr     AYINT
-        lda     FAC_LAST
-        sta     gv_iv
-        lda     FAC_LAST-1
-        sta     gv_iv+1
-        rts
+        ldx     #GV.iv
+        bra     facw
 g_sngiv:
         jsr     g_sng
         ldx     #<gv_iv
@@ -820,7 +830,7 @@ gs_pset:
         jsr     setpat
 ; vplot — gv_ax, gv_ay plotted in pat, if it is in the view.
 vplot:  jsr     inview
-        bcs     gp_rts
+        bcc     gp_rts
         jmp     plot
 
 ; ----------------------------------------------------------------------------
@@ -843,7 +853,7 @@ gs_pointf:
         jsr     inview
         lda     #$FF
         tay
-        bcs     :+
+        bcc     :+
         jsr     rdpix
         tay
         lda     #0
@@ -932,62 +942,63 @@ absxy:  clc
         sta     GV_BASE+3,y
         rts
 
-; inview — C=0 when gv_ax, gv_ay is in the view, else C=1. inax — the
+; inview — C=1 when gv_ax, gv_ay is in the view, else C=0. inax — the
 ; same for one axis, X 0 (x) or 2 (y); X kept. The view is on the screen
 ; (VIEW), so from 0 up: unsigned, a coordinate below 0 is past its end.
 inview: ldx     #2
         jsr     inax
-        bcs     ia_rts
+        bcc     ia_rts
         ldx     #0
 inax:   lda     gv_ax,x
         cmp     gv_cx1,x
         lda     gv_ax+1,x
         sbc     gv_cx1+1,x
-        bcc     @out
+        bcc     ia_rts
         lda     gv_cx2,x
         cmp     gv_ax,x
         lda     gv_cx2+1,x
         sbc     gv_ax+1,x
-        bcc     @out
-        clc
-        rts
-@out:   sec
 ia_rts: rts
 
-; fox — X = fo / 2: the axis's word's offset. (Here: its 5 bytes put
-; rowof's loop in one page in every mode.)
-fox:    lda     fo
-        lsr     a
-        tax
+; axis — X = A for axis x, A + 2 for y: which of a point's two words.
+axis:   ldx     fo
+        beq     :+
+        inc     a
+        inc     a
+:       tax
         rts
 
 ; ----------------------------------------------------------------------------
-; The pixels. rowof — t = row A (low), X (high) times bpr (Y kept).
-; pixad — portal 0 at the byte of gv_ax, gv_ay on the drawn page, a step
-; of 0; t that byte's offset in the page, u its XRAM address; X the
-; pixel's place in its byte (pixy: the point at GV_BASE+Y). plot — that pixel in pat; rdpix — A = its colour. setpat — pat:
+; The pixels. rowof — t = row A (low), X (high) times BPR, C=0 (Y
+; kept): 256 times the row, shifted right, twice, for 4 << RS and 1 << RS
+; times it. pixad — portal 0 at the byte of gv_ax, gv_ay on the drawn
+; page, a step of 0; u its XRAM address; X the pixel's place in its byte
+; (pixy: the point at GV_BASE+Y). plot — that pixel in pat (plt: A its
+; byte, read already); rdpix — A = its colour. setpat — pat:
 ; colour A in every pixel of a byte. xb — A = the byte of the x at
 ; GV_BASE+X in its row (Y changed).
 ; ----------------------------------------------------------------------------
-rowof:  sta     t
-        pha
+rowof:  stz     t
+        cpx     #1              ; C: the row's bit 8
+        ror     a
+        ror     t
+.for i in range(5 - RS)
+        lsr     a
+        ror     t
+.end
+        sta     t+1             ; 4 << RS times
+        ldx     t
+        lsr     a
+        ror     t
+        lsr     a
+        ror     t
+        pha                     ; plus 1 << RS times
         txa
-        asl     t               ; 4 times
-        rol     a
-        asl     t
-        rol     a
-        sta     t+1
-        pla                     ; plus 1
         clc
         adc     t
         sta     t
-        txa
+        pla
         adc     t+1
-        ldx     #RS             ; RS places up
-:       asl     t
-        rol     a
-        dex
-        bne     :-
         sta     t+1
         rts
 
@@ -1002,11 +1013,10 @@ pixy:   scr_wrap SC_GT, t, 2
         jsr     xb
         clc
         adc     t
-        sta     t
         bcc     :+
         inc     t+1
-:       clc
-        adc     gv_abase: #$FF  ; self-modified: gv_abase, then gv_abaseh,
+        clc
+:       adc     gv_abase: #$FF  ; self-modified: gv_abase, then gv_abaseh,
         sta     u               ; the drawn page's XRAM address (gs_show)
         sta     RIA_ADDR0
         lda     t+1
@@ -1037,7 +1047,7 @@ xb:     lda     GV_BASE+1,x
 
 plot:   jsr     pixad
         lda     RIA_RW0
-        eor     pat
+plt:    eor     pat
         and     pmask,x
         eor     RIA_RW0
         sta     RIA_RW0
@@ -1080,10 +1090,8 @@ w_scale:
         jsr     FSUBT           ; the window's width
         lda     #<ft
         jsr     stfac
-        jsr     fox
-        lda     gv_mw+1,x
-        ldy     gv_mw,x
-        jsr     GIVAYF
+        lda     #GV.mw
+        jsr     fwax
         jsr     fp_a2b          ; (fp.asm) ARG = FAC, an integer exactly
         lda     #<ft
         jsr     ldfac
@@ -1107,21 +1115,33 @@ w_scale:
 rdpix:  jsr     pixad
         lda     RIA_RW0
         and     pmask,x
-rdv:    cpx     #PPB - 1
+; rdv — A, one pixel of a byte, the one at X (Z from A), as its colour.
+rdv:
+.if BPP == 1
         beq     :+
-.for i in range(BPP)
+        lda     #1
+.elif BPP == 2
+        cpx     #PPB - 1
+        beq     :+
         lsr     a
-.end
+        lsr     a
         inx
         bra     rdv
+.else
+        dex
+        beq     :+
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+.end
 :       rts
 
 setpat:
 .if BPP == 1
-        and     #1
-        beq     :+
-        lda     #$FF
-:
+        and     #1              ; 0 or $FF
+        eor     #$FF
+        inc     a
 .elif BPP == 2
         sta     pat
         asl     a
@@ -1328,14 +1348,11 @@ g_vw:   sta     @rd+1
 
 ; g_vint — VIEW's corner A: an integer, into gv_x1 + 2 A.
 g_vint: asl     a
+        adc     #GV.x1          ; (C=0)
         pha
         jsr     AYINT
         plx
-        lda     FAC_LAST
-        sta     gv_x1,x
-        lda     FAC_LAST-1
-        sta     gv_x1+1,x
-        rts
+        jmp     facw
 ; g_wsng — WINDOW's corner A: a single, into gv_nw + 4 A.
 g_wsng: asl     a
         asl     a
@@ -1574,10 +1591,8 @@ gs_window:
 ; the screen (gv_gx).
 w_logical:
         jsr     each
-        jsr     fox
-        lda     gv_gx+1,x
-        ldy     gv_gx,x
-        jsr     GIVAYF
+        lda     #GV.gx
+        jsr     fwax
         jsr     w_inv
         lda     #<gv_lx
         bra     stfac
@@ -1747,13 +1762,15 @@ larg:   jsr     CHRGOT
 ; before dline: its pixels' loop is then in one page in every mode, and
 ; so is CIRCLE's.
 ; fsub — FAC = the word at GV_BASE+X less the one at GV_BASE+Y, a single.
-; fw — FAC = the word at GV_BASE+X.
+; fw — FAC = the word at GV_BASE+X. fwax — the one at GV_BASE+A for axis
+; fo's x, or the one after it for y.
 fsub:   phy
         jsr     fw
         jsr     fp_a2b          ; (fp.asm) ARG = FAC, an integer exactly
         plx
         jsr     fw
         jmp     FSUBT
+fwax:   jsr     axis
 fw:     ldy     GV_BASE,x
         lda     GV_BASE+1,x
         jmp     GIVAYF
@@ -2486,7 +2503,7 @@ p8_all: ldx     #3              ; the x's: their bytes and masks
         jsr     inax
         plx
         lda     #$FF
-        bcs     :+
+        bcc     :+
         phx
         ldx     #GV.ax
         jsr     xb
@@ -2508,7 +2525,7 @@ p8_all: ldx     #3              ; the x's: their bytes and masks
         ldx     #2
         jsr     cxy
         jsr     inax
-        bcs     @nx
+        bcc     @nx
         jsr     prb             ; (rb)
         pla
         pha
@@ -2795,7 +2812,7 @@ pgo:    bit     psol            ; (DRAW's P comes in here)
         sta     pbpat
         jsr     toabs           ; the start, absolute
         jsr     inview
-        jcs     prts
+        jcc     prts
         jsr     prow
         jsr     isbord
         jeq     prts
@@ -2971,7 +2988,7 @@ srow:   sta     GV_BASE + PND
 ; the row is a tile's background row (sneed0).
 scan:   ldx     #2              ; a row off the view: none
         jsr     inax
-        bcs     prts
+        bcc     prts
         jsr     prow
         stz     sneed0
         bit     psol
@@ -3176,12 +3193,11 @@ prow:   jsr     prb
         lda     tbuf,x
         sta     tpat
         rts
-; prb — rb only, for row gv_ay (prb2: for row A, low, and X).
-prb:    lda     gv_ay
+; prb — rb only.
+prb:    scr_wrap SC_GT, t, 2
+        lda     gv_ay
         ldx     gv_ay+1
-prb2:   scr_wrap SC_GT, t, 2
-        jsr     rowof
-        clc
+        jsr     rowof           ; (C=0)
         lda     t
         adc     gv_abase
         sta     rb
@@ -3507,10 +3523,8 @@ d_to:   jsr     d_int           ; gv_x1, gv_y1
 d_pen:  ldy     #GV.x1          ; (gv_x1, gv_y1: the last point,
         jsr     lastp           ; absolute)
         jsr     each
-        jsr     fox
-        ldy     gv_x1,x
-        lda     gv_x1+1,x
-        jsr     GIVAYF
+        lda     #GV.x1
+        jsr     fwax
         lda     #<dfx
         jmp     stfac
 
@@ -3568,12 +3582,8 @@ d_int:  jsr     each
         jsr     INT
         jsr     FITRND          ; (array.asm) C=1: too big
         bcs     dfc2
-        jsr     fox
-        lda     FAC_LAST
-        sta     gv_x1,x
-        lda     FAC_LAST-1
-        sta     gv_x1+1,x
-        rts
+        lda     #GV.x1
+        jmp     facax
 
 ; dscf — FAC, and T2: mc_val times the scale over 4, its whole part
 ; (toward 0), as GW-BASIC's DSCLDE.
@@ -3839,18 +3849,10 @@ gppx:   bra     gpx
 gpx:    jsr     rdb
         and     pmask,x
         jsr     rdv
-.if BPP < 4
 .for i in range(BPP)
         asl     acc
 .end
-.else
-        ldy     #BPP
-:       asl     acc
-        dey
-        bne     :-
-.end
-        ora     acc
-        sta     acc
+        tsb     acc
         lda     abits
         clc
         adc     #BPP
@@ -3874,17 +3876,9 @@ ppx:    lda     abits
         sbc     #BPP
         sta     abits
         lda     #0
-.if BPP < 4
 .for i in range(BPP)
         asl     acc
         rol     a
-.end
-.else
-        ldy     #BPP
-:       asl     acc
-        rol     a
-        dey
-        bne     :-
 .end
         ldy     gop
         cpy     #1
@@ -3894,7 +3888,7 @@ ppx:    lda     abits
         jsr     rdb             ; (portal 0 there, a step of 0)
         ldy     gop
         cpy     #2
-        bcc     ppx_set
+        jcc     plt             ; PSET, PRESET
         pha
         lda     pmask,x         ; OR, XOR: the pixel's bits of pat, 0s
         and     pat             ; else
@@ -3908,12 +3902,6 @@ ppx:    lda     abits
 ppx_op: eor     t               ; (AND, ORA or EOR zp: gs_getput)
 .assert * - ppx_op == 2, "ppx_op: a zero page instruction (@ops)"
         scr_drop SC_GT, t, 1
-        sta     RIA_RW0
-        rts
-ppx_set:
-        eor     pat             ; PSET, PRESET: the pixel's bits of pat
-        and     pmask,x
-        eor     RIA_RW0
         sta     RIA_RW0
         rts
 
