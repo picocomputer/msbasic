@@ -34,8 +34,7 @@ fp_sng: stz     fp_mode
         lda     #4
         sta     fp_len
         rts
-fp_dbl: lda     #$80
-        sta     fp_mode
+fp_dbl: smb7    fp_mode
         lda     #8
         sta     fp_len
         rts
@@ -757,14 +756,13 @@ in_cl:  and     FACM,x          ; out, and T not 0 if there were any
         jmp     fp_add
 
 ; fp_cmp — A = 1, 0 or $FF as FAC is above, equal to or below ARG.
+; N and Z from A.
 fp_cmp: lda     FAC
-        ora     ARG
-        beq     cm_rts
-        lda     FAC
         bne     :+
+        lda     ARG
+        beq     cm_rts
         lda     ARGSIGN
-        eor     #$80
-        bra     cm_s
+        bra     cm_not
 :       lda     ARG
         beq     cm_as
         lda     FACSIGN
@@ -782,16 +780,11 @@ fp_cmp: lda     FAC
         bcc     :-
         lda     #0
 cm_rts: rts
-cm_d:   ror     a               ; C=1: FAC the bigger in size
-        eor     FACSIGN
-        eor     #$80
-        bra     cm_s
-cm_as:  lda     FACSIGN
-cm_s:   asl     a               ; bit 7: below
-        lda     #1
-        bcc     cm_rts
-        lda     #$FF
-        rts
+cm_d:   bcs     cm_as           ; C=1: FAC the bigger in size
+        lda     FACSIGN
+cm_not: eor     #$80
+        jmp     SIGN2           ; (float.asm: by A's bit 7)
+cm_as:  jmp     SIGN1           ; (by FACSIGN)
 
 ; ----------------------------------------------------------------------------
 ; TO WHOLE NUMBERS
@@ -855,12 +848,11 @@ fp_shl: bbs7    fp_mode,:+
 ; CSNG; anything else is left as it is. VALTYP 0.
 ; CDBLF — FAC made a double: a single gains four 0 bytes (exactly the same
 ; number, as GW-BASIC's CDBL). X and Y kept.
+; Both take a number, never a string.
 ; ----------------------------------------------------------------------------
 FRCSNG:
         scr_wrap SC_AR, fp_stk, 6
-        lda     VALTYP
-        cmp     #VT_DBL
-        bne     frc_rts
+        bbr6    VALTYP,frc_rts
         stz     VALTYP
         stz     fp_stk
 ; frc_low — FAC, worked out as a double, made the nearest single: FACM+3 is
@@ -874,9 +866,7 @@ frc_low:
         jsr     fp_sng
         jmp     fp_rnd
 CDBLF:
-        lda     VALTYP
-        cmp     #VT_DBL
-        beq     frc_rts
+        bbs6    VALTYP,frc_rts
         lda     #VT_DBL
         sta     VALTYP
 fp_wide:                        ; (numout.asm: a single's bytes as a double's)
