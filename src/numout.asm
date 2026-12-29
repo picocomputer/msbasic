@@ -131,19 +131,17 @@ num_list:
         lda     no_n
 :       bbs7    dfo_k,@text     ; a whole number up to 2^24 or 2^56: all
                                 ; it needs
-        ldx     no_n
-        cpx     dfo_k
-        beq     @whole
-        bcs     @text
-@whole: ldx     nl_x
-        ldy     #$98
+        ldx     dfo_k
+        cpx     no_n
+        bcc     @text
+        ldx     nl_x
+        ldy     #$99
         bbr6    VALTYP,:+
-        ldy     #$B8
+        ldy     #$B9
 :       sty     no_pd
         cpx     no_pd
-        beq     :+
         bcs     @text
-:       cmp     dfo_k
+        cmp     dfo_k
         bcs     @text
         lda     dfo_k
 @text:  sta     no_pd
@@ -229,12 +227,9 @@ no_digits:
         ldx     #8
         jsr     umul_x          ; (eval.asm)
         lda     RESULT+2        ; (V*77)/256
-        clc
-        adc     #$87
+        cmp     #$79            ; (C=1: the .53 carries)
         lda     RESULT+3
-        adc     #0
-        sec
-        sbc     #38             ; LOG10 + 1
+        sbc     #37             ; LOG10 + 1
         sta     dfo_k
         jsr     fp_val          ; the number kept where its digits go
         ldx     #dfo_d-fp_t0
@@ -361,16 +356,15 @@ no_prec:
         lda     #16
         ldx     #6
 :       sta     no_pd
-        clc
-        adc     #2
+        inc     a
+        inc     a
         sta     no_w
         txa                     ; $98 or $B8: 2^23 or 2^55's exponent
         asl     a
         asl     a
         asl     a
-        adc     #$88            ; (C=0)
-        sec
-        sbc     FAC             ; the bits after the point
+        adc     #$89            ; (C=0)
+        sbc     FAC             ; the bits after the point (C=0: less 1)
         cmp     #3
         bcc     @frac           ; (else under 2^22 or 2^54: it fits)
         inc     a
@@ -483,7 +477,7 @@ no_dhi: .byte   >10, >100, >1000, >10000
 ; ----------------------------------------------------------------------------
 num_text:
         lda     dfo_k
-        beq     @le0
+        dec     a
         bmi     @le0
         lda     no_pd           ; K digits before the point
         cmp     dfo_k
@@ -494,22 +488,20 @@ num_text:
         cpx     dfo_k
         bne     :-
         bra     o2_frac         ; then the point and the rest, if any
-@le0:   lda     no_n            ; places after the point: n - K
-        sec
+@le0:   lda     no_n            ; places after the point: n - K, here
+        clc                     ; less 1
         sbc     dfo_k
         cmp     no_pd
-        beq     :+
         bcs     @e
-:       jsr     no_point        ; the point, -K zeros, the digits
+        jsr     no_point        ; the point, -K zeros, the digits
         ldx     dfo_k
-        beq     @digs
+        beq     o2_digs
 :       lda     #'0'
         jsr     dfo_put
         inx
         bne     :-
-@digs:  bra     o2_digs         ; (X=0)
-@e:     lda     #$80
-        sta     no_form
+        bra     o2_digs         ; (X=0)
+@e:     smb7    no_form
         ldx     #0              ; d.ddd, then E or D, the sign and K-1
         jsr     dfo_dig
         inx
@@ -560,8 +552,7 @@ o2_digs:
 o2_rts: rts
 ; no_point — a "." into FOUTBUF; no_form bit 6.
 no_point:
-        lda     #$40
-        tsb     no_form
+        smb6    no_form
         lda     #'.'
         bra     dfo_put
 ; dfo_dig — digit X of dfo_d as a character (0 past no_n's) into FOUTBUF.
