@@ -451,6 +451,8 @@ if_false:
         beq     @colon
         cmp     #'"'
         beq     @quote
+        cmp     #$80            ; a character
+        bcc     @scan
         cmp     #$FF
         beq     @fn
         cmp     #TOKEN_IF
