@@ -1,7 +1,5 @@
-Microsoft BASIC for the Picocomputer 6502.
-Core interpreter by Bill Gates and Paul Allen.
-Floating-point math routines by Monte Davidoff.
-Released in 2025 with an MIT license:
+Picocomputer BASIC.
+Started from Microsoft's 6502 BASIC, released with an MIT license:
 https://github.com/microsoft/BASIC-M6502
 
 Key changes and notes:

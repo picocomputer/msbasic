@@ -1,4 +1,4 @@
-# Microsoft BASIC for the Picocomputer 6502
+# Picocomputer BASIC
 
 Run it in your browser, try the samples, and read the manual, all in the
 [Picocomputer documentation](https://picocomputer.github.io/basic.html).
@@ -14,13 +14,20 @@ basic [-d<label>] [<filename>]
 | `-d<label>`  | Start in dialect `<label>`: `5` (default) or `4`          |
 | `<name>`     | Auto-`LOAD` the file, then `RUN` it                       |
 
+## Credits
+
+Dialect 4 is the language of Microsoft's
+[6502 BASIC](https://github.com/microsoft/BASIC-M6502), written by Ric Weiland
+and Bill Gates. Dialect 5 is the language of
+[GW-BASIC](https://github.com/microsoft/GW-BASIC), which goes back to the
+BASIC that Bill Gates and Paul Allen wrote in 1975.
+
+This BASIC started from Microsoft's 6502 source, by way of mist64's
+[msbasic](https://github.com/mist64/msbasic), which converted it to cc65.
+Nearly all of the code has been rewritten since, including the floating-point
+math, so any bugs are ours and not theirs.
+
 ## License
 
-MIT: see [LICENSE](LICENSE). BASIC started from Microsoft's
-[6502 BASIC](https://github.com/microsoft/BASIC-M6502) and learned the rest
-from [GW-BASIC](https://github.com/microsoft/GW-BASIC), both released by
-Microsoft under the MIT license; the rest is Rumbledethumps', under the same
-license.
-
-Thanks to mist64 for [msbasic](https://github.com/mist64/msbasic), the
-conversion of Microsoft's 6502 BASIC to cc65 that this BASIC started from.
+MIT: see [LICENSE](LICENSE). Microsoft released 6502 BASIC and GW-BASIC under
+the same license.
