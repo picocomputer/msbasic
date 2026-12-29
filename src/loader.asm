@@ -13,12 +13,7 @@
 ;
 ; It uses no RAM outside its own and the stack, and no zero page.
 
-.segment LOADER
-
-; The ROM puts this segment at LOADER_FILE (boot.asm), so it starts with
-; the room from there up to SYS_LOADER.
-LOADER_FILE = $FC80
-        .res    SYS_LOADER - LOADER_FILE
+.segment LOADER                         ; at SYS_LOADER (boot.asm)
 
 ; ------------------------------------------------------------
 ; load: open ROM:dialect-<label>, the label on the XSTACK; A = the mode,
@@ -30,9 +25,7 @@ LOADER_FILE = $FC80
 ; returns as an asset load does, its data read to XRAM. A real load does
 ; not return.
 ; ------------------------------------------------------------
-load:
-        .assert * == SYS_LOADER, "the loader must start at SYS_LOADER"
-        sta     mode
+load:   sta     mode
         cmp     #SYS_MODE_TRIAL         ; C=1: a trial or an asset (the
         pha                             ; open keeps C); the mode
         phx                             ; the fd
@@ -70,8 +63,7 @@ fatal:  lda     #'?'
         ldx     #RIA_OP_EXIT
         bra     callx                   ; the RIA stops the 6502
 
-real:   phy                             ; the cursor's row
-        lda     #2                      ; the load address
+real:   lda     #2                      ; the load address
         jsr     read
         bmi     fatal                   ; N: RIA_SPIN's (its LDX)
         lda     RIA_XSTACK
@@ -81,19 +73,19 @@ real:   phy                             ; the cursor's row
         bit     mode                    ; an asset: the reset vector stays
         bvs     @xram                   ; (V: an asset into XRAM)
         bmi     @chunk
-        sta     $FFFC
-        stx     $FFFD
+        sta     RESET_VECTOR
+        stx     RESET_VECTOR+1
 @chunk: lda     #$FF                    ; up to 255 bytes (the count's
         jsr     read                    ; high byte short-stacks to 0)
         bmi     fatal                   ; N: RIA_SPIN's (its LDX)
-        tay
+        tax                             ; (Y, the row, is kept throughout)
         beq     @eof
 @byte:  lda     RIA_XSTACK
 @store: sta     $FFFF
         inc     @store+1
         bne     :+
         inc     @store+2
-:       dey
+:       dex
         bne     @byte
         bra     @chunk
 ; Into XRAM: one READ_XRAM of the rest, up to $7FFF bytes (api.rst
@@ -107,21 +99,20 @@ real:   phy                             ; the cursor's row
         ldx     #RIA_OP_READ_XRAM
         jsr     readx
         bmi     fatal                   ; N: RIA_SPIN's (its LDX)
-@eof:   ply                             ; the cursor's row
-        lda     fd
+@eof:   lda     fd
         bit     mode                    ; an asset: closed, and back
         bmi     tclose
         jsr     close_a
         plx                             ; the fd
         pla                             ; the mode
-        jmp     ($FFFC)                 ; the new image, as a reset starts it
+        jmp     (RESET_VECTOR)                 ; the new image, as a reset starts it
 
 ; read: read from fd onto the XSTACK, A bytes. readx: the same with the
 ; operation in X, A the last byte to push. Each returns as RIA_SPIN: A =
 ; the bytes read, N from its LDX.
 read:   ldx     #RIA_OP_READ_XSTACK
 readx:  sta     RIA_XSTACK
-        lda     fd
+        lda     fd: #$00                ; self-modified: the asset's fd
         .byte   $2C                     ; BIT abs: skips the LDX
 close_a:
         ldx     #RIA_OP_CLOSE
@@ -133,7 +124,6 @@ callx:  sta     RIA_A                   ; call X, with RIA_A = A, and wait
 prefix: .byte   "ROM:dialect-"
 prefix_end:
 
-fd:     .byte   0
 mode:   .byte   0                       ; the mode: bit 7 an asset load,
                                         ; bit 6 into XRAM
 
