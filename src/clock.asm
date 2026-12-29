@@ -1,7 +1,7 @@
 .segment CODE
 
 ; ----------------------------------------------------------------------------
-; DATE$ and TIME$, the local time, both dialects (batch M), as
+; DATE$ and TIME$, the local time, both dialects, as
 ; GW-BASIC's functions (GWSTS.ASM 1864-2195, the MS-DOS version):
 ; DATE$ is "mm-dd-yyyy" and TIME$ "hh:mm:ss" (DATEF, TIMEF), from
 ; TIME_GET and LOCALTIME. They are not statements: DATE$= and TIME$=
@@ -29,13 +29,13 @@ DATE_FN:
         jsr     tm_call         ; A = the length (8 or 10)
         ldy     #0              ; the text, off the XSTACK into FOUTBUF
         tax                     ; (plain RAM) before anything is looked
-        beq     :++             ; up: a lookup may use the XSTACK
+                                ; up: a lookup may use the XSTACK
 :       lda     RIA_XSTACK
         sta     FOUTBUF,y
         iny
         dex
         bne     :-
-:       txa                     ; its 0 after it; then a new string, as
+        txa                     ; its 0 after it; then a new string, as
         sta     FOUTBUF,y       ; STR$'s (string.asm)
         jmp     LD353
 clk_fmts:       .byte   0, "%T"
