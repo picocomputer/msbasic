@@ -634,8 +634,7 @@ ps_get: phx
 ; reads pl_arm and sets IRQ_PLAY (en_trap). A changed.
 sn_arm: sei
         sta     pl_arm
-        lda     #IRQ_PLAY
-        trb     irq_flags
+        rmb0    irq_flags       ; IRQ_PLAY
         lda     #EV_REQ
         trb     ev_state+EV_PLAY
         cli
@@ -1976,8 +1975,8 @@ en_trap:
         sbc     @pp3: #$FF
         bcs     @rts            ; n frames or more left
 @due:   stz     pl_arm
-        lda     #IRQ_PLAY
-        tsb     irq_flags
+        smb0    irq_flags       ; IRQ_PLAY
+.assert IRQ_PLAY == 1, "IRQ_PLAY: rmb0 and smb0"
 @rts:   rts
 @mul:   sta     @pn             ; n x 16 x T: n in the low half, shifted
         sta     @pp             ; out as the product comes in at the top
