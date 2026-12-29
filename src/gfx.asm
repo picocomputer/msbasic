@@ -33,7 +33,7 @@ vp_num: jsr     GETBYT
         inc     vp_ix
         rts
 
-; vp_chk — C=1 when vp_l to vp_b is not a window: an edge 0, one line or
+; vp_chk — C=0 when vp_l to vp_b is not a window: an edge 0, one line or
 ; column or fewer, or past the text area. vp_ix bit 7: the second form,
 ; and a pair the other way round is turned round; else the first form,
 ; and the window is the full width.
@@ -59,9 +59,8 @@ vp_chk: bit     vp_ix           ; the first form: the full width of
         bcc     @bad
         dex
         bpl     @v
-        clc
-        rts
-@bad:   sec
+        rts                     ; (C=1 from the cmp)
+@bad:   clc
         rts
 
 ; vp_pair — ESC [, X, ";", Y, then A.
@@ -138,7 +137,7 @@ g_cont: lda     g_hide
         beq     gp_rts
         stz     vp_sus
         jsr     vp_chk
-        bcc     vp_set
+        bcs     vp_set
 gp_rts: rts
 
 g_prompt:
@@ -235,12 +234,11 @@ vp_sz:  ldy     #1              ; the line editor's width and height
         sta     scr_w,y
         dey
         bpl     :-
-        lda     tty_height
-        cmp     tty_row
-        beq     :+
+        ldx     tty_height
+        dex
+        cpx     tty_row
         bcs     g_rts
-:       dec     a
-        sta     tty_row
+        stx     tty_row
 g_rts:  rts
 
 ; ----------------------------------------------------------------------------
@@ -249,11 +247,11 @@ g_rts:  rts
 ; POINT and PMAP: Illegal function call on the console, else the mode's
 ; code reads their arguments and runs them (gset.asm, through its table of
 ; entries, GS_WT). PALETTE is the same: the picture's alone (the text's is
-; PRINT's PALETTE(, screen.asm). Each stub is X its entry's offset, then a BIT abs that
-; skips the next stub's LDX. g_gp — GET's and PUT's graphics form
-; (file.asm, rnd_put bit 7 set for PUT): a "(" or STEP next, as GW-BASIC
-; tells them apart (GWSTS.ASM); then it does not come back. Else back to
-; the file's form.
+; PRINT's PALETTE(, screen.asm). Each stub is X its entry's offset, then a
+; BIT abs that skips the next stub's LDX. g_gp — GET's and PUT's graphics
+; form (file.asm, rnd_put bit 7 set for PUT): a "(" or STEP next, as
+; GW-BASIC tells them apart (GWSTS.ASM); then it does not come back. Else
+; back to the file's form.
 ; ----------------------------------------------------------------------------
 g_gp:   cmp     #'('
         beq     :+
@@ -307,15 +305,14 @@ vp_fc:  jmp     IQERR
 ; window's size as the terminal's (tty_width and tty_height), and PRINT,
 ; TAB, POS, the commas, CLS, FILES and the LIST pager count in it, from
 ; its corner; LOCATE and CSRLIN count from the text area's, as
-; GW-BASIC's (screen.asm, misc2.asm); the whole text area's size is in scr_w
-; and scr_h. The line
-; editor lays an INPUT reply out inside the window by itself. The first
-; form is the full width. The corners of the second may come in either
-; order. A window of one line or one column is an Illegal function call,
-; as is one past the text area: the terminal's least is two (DECSTBM,
-; DECSLRM), as on a VT100 (GW-BASIC 3.23 takes VIEW PRINT 5 TO 5). The
-; cursor goes to the window's corner (GW-BASIC 3.23: CSRLIN
-; is the top line after it). VIEW PRINT alone: the whole text area, with
+; GW-BASIC's (screen.asm, misc2.asm); the whole text area's size is in
+; scr_w and scr_h. The line editor lays an INPUT reply out inside the
+; window by itself. The first form is the full width. The corners of the
+; second may come in either order. A window of one line or one column is
+; an Illegal function call, as is one past the text area: the terminal's
+; least is two (DECSTBM, DECSLRM), as on a VT100 (GW-BASIC 3.23 takes
+; VIEW PRINT 5 TO 5). The cursor goes to the window's corner (GW-BASIC
+; 3.23: CSRLIN is the top line after it). VIEW PRINT alone: the whole text area, with
 ; the cursor at its corner. The window there was goes first, so after an
 ; error the whole text area is the window (GW-BASIC keeps the old one).
 ; Any other VIEW: the graphics' (g_go: VIEW heads the chain below).
@@ -353,25 +350,25 @@ vp_stmt:
         clc                     ; (t and b in this order)
 @chk:   ror     vp_ix
         jsr     vp_chk
-        bcs     vp_fc
+        bcc     vp_fc
         jmp     vp_set
 
 ; ----------------------------------------------------------------------------
 ; SCREEN mode, console, apage, vpage. Without a mode, or with the mode
 ; on already, the console or the pages of the mode there is change,
-; without clearing, and the palette stays. A new mode starts with its own colours and with the
-; text cleared, as GW-BASIC's; the text's colors stay. A console left out is 0 with a new mode, else kept;
-; an apage left out is 0 with a new mode, else kept; a vpage left out is
-; the apage when one is given, else 0 with a new mode, else kept. SCREEN
-; alone, or SCREEN 0, goes back to the console, cleared, in its normal colours. Everything is
-; checked before anything changes, but for the mode's code, which can't
-; be read till its frames are taken.
+; without clearing, and the palette stays. A new mode starts with its own
+; colours and with the text cleared, as GW-BASIC's; the text's colors stay.
+; A console or an apage left out is 0 with a new mode, else kept; a vpage
+; left out is the apage when one is given, else 0 with a new mode, else
+; kept. SCREEN alone, or SCREEN 0, goes back to the console, cleared, in
+; its normal colours. Everything is checked before anything changes, but
+; for the mode's code, which can't be read till its frames are taken.
 ;
 ; A new mode's code goes in the page cache's first frames, read from the
 ; ROM to GS_JT (system.inc SYS_MODE_ASSET); its variables are what the
 ; frames held. Its frames (g_mtab bits 3 to 5, past GS_FR0) are emptied
-; and taken from the clock (pg_lo);
-; CHRGET's page, if one was there, is brought back into another (txt_pg).
+; and taken from the clock (pg_lo); CHRGET's page, if one was there, is
+; brought back into another (txt_pg).
 ; When the code can't be read, the frames go back and the console is
 ; selected (g_off), and the error is the file system's (os_error's).
 ; ----------------------------------------------------------------------------
@@ -454,11 +451,10 @@ sc_fill:
         plp
         bcc     @show
         lda     g_mtab-1,x      ; its frames
+        and     #$38
         lsr     a
         lsr     a
-        lsr     a
-        and     #7
-        clc
+        lsr     a               ; (C=0)
         adc     #FR_FIRST + GS_FR0  ; (the first frame left to the cache)
         ldx     #FR_FIRST
         jsr     fr_empty

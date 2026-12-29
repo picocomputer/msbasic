@@ -903,7 +903,7 @@ en_r            = f_pos         ; 2
 ; start's and the end's SIN is done before; dialect 5's Overflow
 ; message puts +6 to +14 back. PAINT's sneed0 and sneed, +0 and +1,
 ; with its queue: the fill runs the pager and ISCNTC only. GET's and
-; PUT's, all 17 (gwb, ghb, alen, gwm, ghm, gcx, gcy, acc, gop, abits),
+; PUT's, all 17 (gwb, alen, gwm, ghm, gcx, gcy, acc, gop, abits),
 ; from the end of garr: after it nothing is evaluated, and only the
 ; pager and the pixels' code run.
 ;

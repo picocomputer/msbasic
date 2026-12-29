@@ -1016,7 +1016,7 @@
 4 HEADER gfx.asm g_txt+3 gfx.asm tty_size+0 1 1
 4 HEADER gfx.asm tty_size+3 gfx.asm vp_sz+0 1 1
 4 HEADER gfx.asm vp_sz+15 gfx.asm vp_sz+2 1 2
-4 HEADER gfx.asm vp_sz+23 gfx.asm g_rts+0 1 1
+4 HEADER gfx.asm vp_sz+22 gfx.asm g_rts+0 1 1
 4 HEADER header.asm tty_fl1+10 header.asm flush_rts+0 1 1
 4 HEADER sound.asm snd_drop+2 sound.asm snd_rts+0 1 1
 4 HEADER tick.asm irq+9 tick.asm irq+24 189 189
@@ -2053,7 +2053,7 @@
 5 HEADER gfx.asm g_txt+3 gfx.asm tty_size+0 1 1
 5 HEADER gfx.asm tty_size+3 gfx.asm vp_sz+0 1 1
 5 HEADER gfx.asm vp_sz+15 gfx.asm vp_sz+2 1 2
-5 HEADER gfx.asm vp_sz+23 gfx.asm g_rts+0 1 1
+5 HEADER gfx.asm vp_sz+22 gfx.asm g_rts+0 1 1
 5 HEADER header.asm tty_fl1+10 header.asm flush_rts+0 1 1
 5 HEADER sound.asm snd_drop+2 sound.asm snd_rts+0 1 1
 5 HEADER tick.asm irq+9 tick.asm irq+24 195 195
