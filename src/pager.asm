@@ -38,9 +38,8 @@ more_prompt:
         cmp     #$03                      ; a Ctrl-C's byte, read before the
         beq     @wait_first               ; tick latched it: the latch is
                                           ; the Break, and is not left set
+        ora     #$20                      ; q or Q
         cmp     #'q'
-        beq     @break
-        cmp     #'Q'
         beq     @break
         jsr     @erase
         ply

@@ -205,32 +205,12 @@ routine:
         scr_rows 0, first, count
 .end
 .else
-.macro scr_take id, *rows
+.for name in ("take", "hold", "drop", "sweep", "wrap", "all", "evl", "mrin", "mrout", "kill", "hide", "show")
+.macro scr_{name} *nothing
 .end
-.macro scr_hold id, *rows
-.end
-.macro scr_drop id, *rows
-.end
-.macro scr_sweep id, *rows
-.end
-.macro scr_wrap id, *rows
 .end
 .macro scr_tail to, id, *rows
         jmp     to
-.end
-.macro scr_all
-.end
-.macro scr_evl
-.end
-.macro scr_mrin
-.end
-.macro scr_mrout
-.end
-.macro scr_kill first, count
-.end
-.macro scr_hide first, count
-.end
-.macro scr_show first, count
 .end
 .end
 

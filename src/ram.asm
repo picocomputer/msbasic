@@ -2,11 +2,10 @@
 ; BASIC's RAM, in address order: zero page; the 6502 stack; INBUF, KBUF
 ; and the four paging tables and SPFREE at $0200-$08FF (the fifth
 ; table, PGSLOT, is in XRAM); the pager's frames from FRAMES ($0900) up
-; to the image; and the cold
-; variables at the top of
-; the image (BUFFERS). A few RAM variables sit in the code beside their
-; routines (file.asm's tables, float.asm's num_u and the like), and many are
-; the operands of the instructions that read them (string.asm's, gc.asm's).
+; to the image; and the cold variables at the top of the image (BUFFERS).
+; A few RAM variables sit in the code beside their routines (file.asm's
+; tables, float.asm's num_u and the like), and many are the operands of
+; the instructions that read them (string.asm's, gc.asm's).
 ; ----------------------------------------------------------------------------
 
 ; ----------------------------------------------------------------------------
@@ -21,9 +20,8 @@
 ; A variable here costs 1 byte less per reference than one in plain RAM,
 ; and a cycle less per plain access (lda, sta, inc, bit and the like;
 ; an indexed load costs the same either way). So zero page holds what
-; the speed benchmark (/home/rumble/scratch/opt/speed) runs most, then
-; what the most instructions name; the rest is in BUFFERS (the end of
-; this file). In order of what it buys: the maths' work areas (FAC, ARG,
+; runs most, then what the most instructions name; the rest is in BUFFERS
+; (the end of this file). In order of what it buys: the maths' work areas (FAC, ARG,
 ; fp_r and the arithmetic's scratch); the interpreter's main
 ; loop (TXTPTR in CHRGET, CURLIN, SAVTXT, SAVSTK), variable lookup
 ; (VARNAM, VAREND, lowtr_pg), FOR/NEXT and GOSUB (FORPNT),
@@ -37,16 +35,9 @@
 ;
 ; One layout for both dialects; one that only a dialect's own code has
 ; (dialect 5's ovf_mode) is only in that one.
-; 13 bytes are free, in both dialects (ZP_FREE, before zp_clr): the
-; variables that had them now live in the scratch run, the last 45
-; bytes, whose areas lend their bytes to whatever is dead while their
-; owners run (below, THE SCRATCH RUN and its tenants). The last to
-; come in were the tick's own, and plain
-; RAM's and the operands' busiest by use count (the regions' ARYPG and
-; ARYEND, string space's sp_lo, sp_len and sf_f, PRINT's col_esc and
-; tty_wrap, the terminal's size and row, FN's, in_len, g_mode,
-; lsav_chain); before them the paging's and the walks' busiest (the
-; pins, dsc_walk's page, bp_dl, rg_k).
+; The last 45 bytes are the scratch run, whose areas lend their bytes to
+; whatever is dead while their owners run (below, THE SCRATCH RUN and its
+; tenants).
 ;
 ; What must stay in zero page, whatever its use count:
 ; - anything used as a pointer, (zp),y or (zp): LINNUM, INDEX, DEST,
@@ -157,8 +148,8 @@ EXPSGN:        .bss 1
 ; FACSIGN to ARG, IN THIS ORDER. FAC and ARG are the floating point
 ; accumulator and the left operand, unpacked: the sign (bit 7), the exponent,
 ; then the mantissa from its top byte, its top bit set: 3 bytes of a single's
-; and a guard byte, or 7 and a guard byte (fp.asm). fp.asm copies them whole from
-; the sign, and finds the one from the other by ARGSIGN-FACSIGN.
+; and a guard byte, or 7 and a guard byte (fp.asm). fp.asm copies them whole
+; from the sign, and finds the one from the other by ARGSIGN-FACSIGN.
 ; FAC also holds an integer (VT_INT), in FAC_LAST-1 (high) and FAC_LAST, and a
 ; string's descriptor. FIN makes its number in all 8 bytes of the mantissa,
 ; and clears LOWTR to FAC's last byte in one loop.
@@ -180,7 +171,7 @@ ARGTYP:        .bss 1   ; the left operand's VALTYP, with ARG (eval.asm)
 fp_mode:       .bss 1   ; bit 7: doubles
 fp_len:        .bss 1   ; the mantissa's bytes and the guard byte, 4 or 8
 
-; The interpreter's busiest, moved in from plain RAM (batch G).
+; The interpreter's busiest.
 lowtr_pg:      .bss 1   ; LOWTR's page in the 64 KB, when LOWTR is a RAM
                         ; pointer to a variable or an array: LOWTR+1 is
                         ; then that page's frame (var.asm, array.asm)
@@ -226,19 +217,18 @@ val_end:       .bss 2   ; the byte VAL zeroed after its string, high
 ovf_mode:      .bss 1   ; overflow messages: 0 print every one; 1 print
                         ; one, then 2: print no more (GW-BASIC's FLGOVC)
 .end
-.if DIALECT == 4
-; Dialect 4's own: one of LOWBSS's busiest by use count (below, where
-; dialect 5 has it).
-auto_run:      .bss 1   ; the cold-boot auto-load and RUN
-.end
+auto_run:      .bss 1   ; 0: LOAD only loads; else a RUN follows at the
+                        ; file's end (INLIN): 1, or ,R's 'R' (with RUN, | 1)
 input_fin_sp:  .bss 1   ; INPUT's SP while FIN parses a reply, so OVERFLOW
                         ; can unwind to ?REDO FROM START; 0 = not armed
                         ; (CLEARC clears it)
 
-; Plain RAM's busiest by use count, moved in (from LOWBSS, and operands
-; of print.asm, string.asm and gc.asm). Each is set before it is read.
+; Named by many instructions. Each is set before it is read.
 sp_len:        .bss 1   ; GETSPA's string: its size with its header, 255
                         ; at most (string.asm, gc.asm)
+sp_l:          .bss 1   ; its length, 254 at most
+sp_seen:       .bss 1   ; the most free bytes of the pages sp_scan passed,
+                        ; and fre_sum's high byte (gc.asm)
 sf_f:          .bss 1   ; sp_free's page: its F (gc.asm)
 FNSTK:         .bss 1   ; every FN entry on the stack, linked, newest
                         ; first, 0 = none: dsc_walk's roots
@@ -271,8 +261,7 @@ en_h         = en_u+3
 sn_bd:         .bss 1   ; $BD as the "OPL" settings have it, with no drum
                         ; keyed (snd.asm)
 
-; The paging's and the walks' busiest (from LOWBSS: ram.asm's cold
-; variables, gc.asm's bp_dl), by use count. Set before they are read.
+; The paging's and the walks' busiest. Set before they are read.
 ; PIN0..PIN2 IN THIS ORDER (pgtest.asm indexes them).
 PIN0:           .bss 1  ; pinned frames, which the clock passes by; 0:
 PIN1:           .bss 1  ; none. PIN0: CHRGET's; PIN1 and PIN2: one
@@ -295,14 +284,12 @@ ent_ary:        .bss 1  ; is among the arrays (IN THIS ORDER: pgtest.asm
 nam_at          = ds_pg
 TXTEND:         .bss 2  ; the program's end: the byte after its last link
 
-; Free: nothing uses these. They were the variables that now live in
-; the scratch run (below, its tenants).
-ZP_FREE         = 13
-                .bss ZP_FREE
+.if DIALECT == 4
+                .bss 1  ; free: dialect 5 has ovf_mode
+.end
 
-; These had the value 0 in the loaded image (they were .byte, .word or
-; .res in CODE): COLD_START (init.asm) clears zp_clr..zp_clr_end, so each
-; still starts at 0 whenever a dialect starts.
+; COLD_START (init.asm) clears zp_clr..zp_clr_end, so each of these starts
+; at 0 whenever a dialect starts.
 zp_clr:
 ; The tick's (tick.asm). irq_flags: what it saw for BASIC (IRQ_SIGINT and
 ; an event's IRQ_ bit, defines.asm); it only sets bits, and BASIC clears
@@ -326,6 +313,25 @@ g_mode:         .bss    1
 ; lsav_chain (chain.asm): not 0 while a CHAIN reads its file; bit 7:
 ; CHAIN MERGE.
 lsav_chain:     .bss    1
+; lsav_mode (dialect.asm): not 0 while INLIN reads lines from a file.
+lsav_mode:      .bss    1
+; auto_on (typed.asm): not 0 while AUTO is on.
+auto_on:        .bss    1
+; crunch_sp (program.asm): the stack while FIN reads for crunch_num; 0: not.
+crunch_sp:      .bss    1
+; sp_avoid: a page GETSPA passes by (string.asm); 0: none.
+sp_avoid:       .bss    1
+ERRNUM:         .bss    1       ; ERR
+ERRLIN:         .bss    2       ; ERL; $FFFF for a direct statement
+; g_hide (gfx.asm): not 0 while the prompt shows the console in place of
+; the graphics (CONT shows them again).
+g_hide:         .bss    1
+; vp_on: 0 no text window (VIEW PRINT, gfx.asm); else the terminal has it,
+; and BASIC counts in it (tty_width and tty_height are its size): 1, or
+; $FF when the prompt gives it up (g_prompt). vp_ix: VIEW PRINT's next
+; argument's place in vp_l.
+vp_on:          .bss    1
+vp_ix:          .bss    1
 ; file.asm's
 f_cur:          .bss    1       ; the file being read or measured
 
@@ -520,8 +526,7 @@ rl_e            = st_u+4            ;  emptied
 TEMP2:         .bss 1
 TOKBASE_TOKEN = TEMP2
 LSTATE       = TEMP2
-; (TEMP3 to TEMP2 were in zp_clr, or are cleared with it to no end:
-; none needs its 0.)
+; (TEMP3 to TEMP2 are cleared with the rest, but none needs its 0.)
 zp_clr_end:
 ; A union, 17 bytes: the maths functions' own (fp.asm), which no conversion of a
 ; number to or from text uses, and those conversions' (FIN, FOUT), which run no
@@ -1037,7 +1042,7 @@ PG_KBUF         = 1
 
 ; The paging tables, a page each (paging.asm; init.asm COLD_START sets them up). A
 ; frame is a RAM page that holds a 64 KB page; it is named by its high
-; byte, never 0. The fifth, PGSLOT, is in XRAM (defines.asm XR_SLOT): it is
+; byte, never 0. The fifth, PGSLOT, is in XRAM (xram.asm XR_SLOT): it is
 ; read only on a miss, beside an OS call (paging.asm pg_sl).
 .segment PAGETAB1
 PG2FR:          .bss 256            ; 64 KB page -> its frame; 0: not in RAM
@@ -1083,21 +1088,19 @@ FAKE_END        = $FFFC
 MEMSIZ          = FAKE_END
 
 ; ----------------------------------------------------------------------------
-; Cold variables, moved out of zero page to make room: few references
-; each, and none the speed benchmark runs. Plain RAM: LOWBSS, the top
-; half of FR2PG ($0580-$05FF: no frame is $80 or above, header.asm), and
-; BUFFERS, at the top of the image (its last segment: no file bytes).
-; Like zero page they hold whatever was there until BASIC sets them,
-; except buf_clr..buf_clr_end, which COLD_START clears as it clears
-; zp_clr (these were 0 in zero page's zp_clr, or in the image).
+; Cold variables: few references each. Plain RAM: LOWBSS, the top half of
+; FR2PG ($0580-$05FF: no frame is $80 or above, header.asm), and BUFFERS,
+; at the top of the image (its last segment: no file bytes). Like zero
+; page they hold whatever was there until BASIC sets them, except
+; buf_clr..buf_clr_end, which COLD_START clears as it clears zp_clr.
 ; LOWBSS is kept full, each byte there one less in the image: these
 ; up to buf_clr, and from the code file.asm's LFTAB, f_reclen_t and
 ; f_bufhi_t, var.asm's DEFTBL and opt_seen and chain.asm's chn_line: each
-; is set before it is read (so are dialect 5's vp_l to vp_b, which fill
-; it). So
-; is GAPBSS, FR2PG's entries for pages 4 to 8 (ERRNUM and tm_n): those
-; pages are the tables and SPFREE, never frames. GAPBSS is zeroed with FR2PG's bottom half at start-up
-; (init.asm), before anything there is used.
+; is set before it is read (so are dialect 5's vp_l to vp_sus, which fill
+; it). So is GAPBSS, FR2PG's entries for pages 4 to 8 (def_seg and tm_n):
+; those pages are the tables and SPFREE, never frames. GAPBSS is zeroed
+; with FR2PG's bottom half at start-up (init.asm), before anything there is
+; used.
 ; ----------------------------------------------------------------------------
 .assert GAPBSS.start == FR2PG + 4 and LOWBSS.start == FR2PG + $80, "GAPBSS and LOWBSS: not in FR2PG's unused entries"
 .assert LOWBSS.size == $80, "LOWBSS is not full: move variables into it (ram.asm)"
@@ -1121,9 +1124,9 @@ ARYLAST:        .bss 2  ; the last array (when ARYTAB is not STREND)
 rg_what:        .bss 1  ; what moves with the arrays (rg_mv)
 RBTAB:          .bss 1  ; the record buffers' first page
 .assert ARYLAST == ARYTAB+2 and RBTAB == ARYTAB+5, "rg_mv: ARYTAB to RBTAB out of order"
-; (tty_width, tty_height, FNSTK and fn_n: zero page)
 .segment GAPBSS
-ERRNUM:         .bss 1  ; ERR (init.asm clears it at a start)
+def_seg:        .bss 1  ; DEF SEG: bit 7 set XRAM, 0 the 6502's memory
+                        ; (misc2.asm, poke.asm)
 tm_n:           .bss 4  ; ON TIMER's n in ms, low byte first (events.asm):
                         ; read only once tm_set is not 0
 .segment LOWBSS
@@ -1157,22 +1160,24 @@ pgt_nofit:      .bss 1  ; bit 7: a merge's moves find no page with room
 pgt_bits:       .bss 4  ; pgt_spchk's: where it found a fault
 .segment LOWBSS
 .end
-.if DIALECT == 5
-auto_run:       .bss 1  ; cold-boot auto-load + RUN state machine
-                        ;   0   = idle (normal LOAD)
-                        ;   not 0 = a RUN follows at the file's end
-                        ;          (INLIN): 1, or ,R's 'R' (with RUN, | 1)
-                        ; (dialect 4's: zero page)
+; The whole text area's width and height, in this order (gfx.asm tty_size).
+scr_w:          .bss 1
+scr_h:          .bss 1
 ; The text window (VIEW PRINT, gfx.asm), from 1: its left column, top
 ; line, right column and bottom line, in this order; read only once
-; VIEW PRINT has set them (vp_on, below). (Dialect 4's: BUFFERS.)
+; VIEW PRINT has set them (vp_on: zero page). vp_sus: not 0 while the
+; window waits for CONT; never while one is set (vp_set's callers clear
+; it first, vp_drop clears vp_on). Dialect 4's are in BUFFERS: its
+; NAMBUF fills LOWBSS.
+.if DIALECT == 4
+.segment BUFFERS
+.end
 vp_l:           .bss 1
 vp_t:           .bss 1
 vp_r:           .bss 1
 vp_b:           .bss 1
-.end
-ERRLIN:         .bss 2  ; ERL; $FFFF for a direct statement (ERR,
-                        ; ERRNUM: GAPBSS, above)
+vp_sus:         .bss 1
+.segment LOWBSS
 ; Program text's (text.asm): a line's header (hdr_rd, hdr_wr), and
 ; ln_ram's line (its address, bnc_at and bnc_ath, its length, bnc_len,
 ; and bnc_fr are operands in text.asm; bnc_w is below, in buf_clr).
@@ -1213,12 +1218,6 @@ vs_n:           .bss 2  ; ON VSYNC's n, 0 before one is given (the
                         ; frames left, vs_left: zero page). Low byte first
 ev_end:                 ; (tm_left, the ms left till ON TIMER's event:
                         ; LOWBSS)
-def_seg:        .bss 1  ; DEF SEG: bit 7 set XRAM, 0 the 6502's memory
-                        ; (misc2.asm, poke.asm)
-                        ; (in_semi_nl, 1 while INPUT; or LINE INPUT;
-                        ; reads its reply, so Enter leaves the cursor
-                        ; on the line, is con_read's operand; tty_wrap:
-                        ; zero page)
 ; The tick's (tick.asm; irq_flags: zero page). dv_prime: a device's IRQ_
 ; bit while the next tick only copies it (its ON, tick.asm ev_start).
 ; (dv_up, the buttons that went down in the device the tick reads, is
@@ -1237,33 +1236,9 @@ scr_cs:         .bss 1
 scr_tv:         .bss 1
 scr_ts:         .bss 1
 tb_rec:         .bss 4
-; The screen's (gfx.asm; g_mode: zero page).
-; g_hide: not 0 while the prompt shows the console in place of the
-; graphics (CONT shows them again). g_flip: not 0 while a page to show
-; waits for the tick, which writes g_fv, its XRAM address, into the
-; bitmap's configuration between frames (SCREEN, gset.asm gs_show); both
-; are the tick's operands (tick.asm).
-g_hide:         .bss 1
-; The text window (VIEW PRINT, gfx.asm), from 1: its left column, top
-; line, right column and bottom line, in this order (dialect 5's:
-; LOWBSS). vp_on: 0 none;
-; else the terminal has it, and BASIC counts in it (tty_width and
-; tty_height are its size): 1, or $FF when the prompt gives it up
-; (g_prompt). vp_sus: not 0 while the window waits for CONT; never while
-; one is set (vp_set's callers clear it first, vp_drop clears vp_on). vp_ix:
-; VIEW PRINT's next argument's place in vp_l. scr_w and scr_h: the whole
-; text area's width and height, in this order (tty_size).
-.if DIALECT == 4
-vp_l:           .bss 1
-vp_t:           .bss 1
-vp_r:           .bss 1
-vp_b:           .bss 1
-.end
-vp_on:          .bss 1
-vp_sus:         .bss 1
-vp_ix:          .bss 1
-scr_w:          .bss 1
-scr_h:          .bss 1
+; (g_flip is not 0 while a page to show waits for the tick, which writes
+; g_fv, its XRAM address, into the bitmap's configuration between frames
+; (SCREEN, gset.asm gs_show). Both are the tick's operands, tick.asm.)
 ; String space's locks (gc.asm): each one's page (0: free) and F. IN THIS
 ; ORDER (pgtest.asm pgt_sp reads through both).
 lk_pg:          .bss SP_LOCKS
@@ -1296,7 +1271,6 @@ NAMBUF:         .bss 3+NAMLEN+1 ; (dialect 4's is in LOWBSS)
 buf_end:
 ; vh_lo and vh_hi (above, before buf_clr) lie buf_end - vh_end bytes
 ; below the image's end, SYS_LOADER, so both are in one page, and
-; var_find's reads by index cost no extra cycle. They were last, in the
-; page that ends at SYS_LOADER, until the loader grew below $FE40.
+; var_find's reads by index cost no extra cycle.
 .assert IMAGE.end == buf_end, "buf_end is not the end of BUFFERS"
 .assert >(SYS_LOADER - (buf_end - vh_end) - 1) == >(SYS_LOADER - (buf_end - vh_end) - 2 * VAR_HEADS), "vh_lo and vh_hi cross a page: move them in BUFFERS (ram.asm)"

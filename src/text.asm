@@ -318,21 +318,19 @@ ln_rams:
         sta     @get+2
         ldx     bnc_at
         ldy     #0
-@b:
 @get:   lda     $FF00,x                 ; (the line's frame, set above)
 @put:   sta     $FF00,y                 ; (the bounce frame, set above)
         iny
         cpy     bnc_len: #$00           ; self-modified: bnc_len
         beq     @copied
         inx
-        bne     @b
+        bne     @get
         lda     PIN2                    ; on in the second page
         sta     @get+2
-        bra     @b
+        bra     @get
 @copied:
         inc     bnc_w                   ; bit 0: a copy
-:
-        jmp     mv_end                  ; (a copy needs no pins)
+        jmp     str_unpin               ; (it needs no pins)
 @two:   jmp     ln_give                 ; in place on two pages: a frame
                                         ; borrowed for an earlier line goes
                                         ; back, or with PIN0 too a 4-frame
@@ -389,7 +387,7 @@ mv_up:
 mv_uprt:
         lda     mv_cnt
         ora     mv_cnt+1
-        beq     :--
+        jeq     mv_end
         lda     HIGHTR                  ; the part: to the start of the
         dec     a                       ; source's last page, of the
         sta     mv_k                    ; destination's, or the block's
@@ -473,7 +471,6 @@ ln_unpin:
         stz     bnc_w
 mv_end: jmp     str_unpin
 
-
 ; mv_less — mv_k = the least of mv_k, A and the bytes left less 1; then
 ; mv_cnt less the part (mv_k + 1). A changed.
 mv_less:
@@ -555,4 +552,4 @@ mv_adv: sec
         sta     0,x
         bcc     mv_frts
         inc     1,x
-mv_frts:   rts
+mv_frts: rts

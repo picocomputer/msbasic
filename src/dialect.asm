@@ -8,7 +8,8 @@
 
 .segment CODE
 
-; LOAD's three, each the operand of its reader, 0 in the image.
+; LOAD's own. lsav_first and lsav_keep are each the operand of its
+; reader, 0 in the image; lsav_mode is in zero page.
 ; lsav_first (dialect_load_line): 1 while LOAD has read no line of its
 ; file yet: only the first line may be the dialect line.
 ; lsav_mode (inline.asm INLIN): not 0 while INLIN reads lines from a file,

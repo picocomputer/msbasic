@@ -13,7 +13,7 @@
 ; loader ends exactly at SYS_LOAD.
 
 SYS_LOAD        = $FEFD
-SYS_LOADER      = $FE34
+SYS_LOADER      = $FE38
 
 ; Calling SYS_LOAD: push the dialect's label, such as "4", onto the
 ; XSTACK, its last character first; A = the mode (SYS_MODE_*), X = the

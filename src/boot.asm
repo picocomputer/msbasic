@@ -8,7 +8,7 @@
 .include "system.inc"
 
 .segment BOOT, at=$0200, size=$0100
-.segment LOADER, at=LOADER_FILE, max=$FF00
+.segment LOADER, at=SYS_LOADER, max=$FF00
 * = RESET_VECTOR
         .word   boot
 

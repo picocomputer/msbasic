@@ -212,14 +212,14 @@ rg_step:
         sta     LOWTR
         pla
         sta     LOWTR+1
+rg_there:
         rts
 rg_stp:
         lda     rg_dst: #$00    ; self-modified: rg_dst
         sec
         sbc     RBTAB
-        bne     :+
-        rts
-:       bcc     @down
+        beq     rg_there
+        bcc     @down
         cmp     #$80            ; up 128 pages or more: 127 at a time
         bcc     :+
         lda     #$7F
@@ -442,7 +442,6 @@ ary_tail:
         pla
         sta     (INDEX),y
         rts
-
 
 ; ary_gap — the gap from STREND up to ap_s, where the next array goes
 ; (ary_place), zeroed: the walks over a string array's elements go on

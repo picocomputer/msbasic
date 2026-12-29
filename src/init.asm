@@ -1,6 +1,5 @@
 .segment INIT
 
-
 COLD_START:
         ; The loader jumps here, the first byte of the image, whenever
         ; this dialect starts, with A = why (SYS_MODE_*, system.inc),
@@ -13,9 +12,9 @@ COLD_START:
         ; is launched. Till now the reset vector was here, as the
         ; loader set it.
         ldy #<reset_exit
-        sty $FFFC
+        sty RESET_VECTOR
         ldy #>reset_exit
-        sty $FFFD
+        sty RESET_VECTOR+1
         sta init_mode
         stx init_fd
         ldx #STACK_TOP
@@ -56,8 +55,8 @@ COLD_START:
         dex
         bne :-
         scr_all                   ; (the scratch run starts dead: ram.asm)
-        ldx #buf_clr_end-buf_clr  ; and their colder fellows, moved out
-:       stz buf_clr-1,x           ; to BUFFERS
+        ldx #buf_clr_end-buf_clr  ; and those in BUFFERS
+:       stz buf_clr-1,x
         dex
         bne :-
 
@@ -66,7 +65,6 @@ COLD_START:
         lda #$FF
         sta CURLIN
         sta CURLIN+1
-        stz ERRNUM                ; ERR; CLEARC (from SCRTCH) does the rest
 .if DIALECT == 5
         stz ovf_mode
 .else
@@ -80,7 +78,8 @@ COLD_START:
         sta CURDVC
         stz POSX
         stz lsav_fd
-        stz auto_run          ; auto-load/RUN state machine (see loadsave.asm)
+        stz auto_run          ; no RUN after a LOAD (ram.asm)
+        stz vp_sus            ; no text window waits for CONT
         ldx #TEMPST
         stx TEMPPT
 
@@ -112,7 +111,7 @@ COLD_START:
         ; BASIC's tables in XRAM: the messages, the error words and the
         ; maths' series and constants, and the overlays' code (overlay.asm),
         ; ROM:dialect-<label>y, read
-        ; straight there (the loader's SYS_MODE_XRAM; defines.asm XR_TAB),
+        ; straight there (the loader's SYS_MODE_XRAM; xram.asm XR_TAB),
         ; before anything is printed. They are this dialect's, so every
         ; start reads them, a dialect switch's too. An asset from the ROM
         ; is trusted; should it not open, BASIC can't print its words: it
@@ -145,10 +144,9 @@ COLD_START:
         jsr ria_attr_set
 
         ; The terminal's width and height, into tty_width and
-        ; tty_height (the screen mode sets them). Read here, and again after every change of the
-        ; screen (gfx.asm tty_size).
-        ; PRINT, the column count, CSRLIN, FILES and the LIST pager use
-        ; them.
+        ; tty_height (the screen mode sets them). Read here, and again
+        ; after every change of the screen (gfx.asm tty_size). PRINT, the
+        ; column count, CSRLIN, FILES and the LIST pager use them.
         jsr tty_size
 
         ; BASIC's working memory, SAVE:basic.tmp, as swap_fd: made when
@@ -172,7 +170,7 @@ COLD_START:
         beq @hide
 @size:  lda swap_fd               ; another length: start again
         jsr ria_close
-        bmi @to_fatal_os
+        jmi fatal_os
         lda #O_RDWR | O_CREAT | O_TRUNC
         jsr sw_open
         lda #2                    ; to 64 KB (cc65's SEEK_SET)
@@ -184,10 +182,7 @@ COLD_START:
         sta RIA_A                 ; and the ones to change
         lda #RIA_OP_CHMOD
         jsr o6_call
-        bpl @past_fatal_os        ; N: X's sign, -1 on failure
-@to_fatal_os:
-        jmp fatal_os
-@past_fatal_os:
+        jmi fatal_os              ; N: X's sign, -1 on failure
 
         ; The page tables (paging.asm), for a fresh basic.tmp: every page
         ; fresh, in the slot of its own number, not in RAM, and none
@@ -275,18 +270,12 @@ COLD_START:
         ; The devices (tick.asm): the keyboard, the gamepads and the
         ; tablet in XRAM, for good, before CLEARC reads the tablet's
         ; wheel (tb_init).
-        lda #>XR_KEYBOARD
-        ldx #<XR_KEYBOARD
-        ldy #0
+.for device, place in ((0, XR_KEYBOARD), (2, XR_GAMEPAD), (3, XR_TABLET))
+        lda #>place
+        ldx #<place
+        ldy #device
         jsr dv_map
-        lda #>XR_GAMEPAD
-        ldx #<XR_GAMEPAD
-        ldy #2
-        jsr dv_map
-        lda #>XR_TABLET
-        ldx #<XR_TABLET
-        ldy #3
-        jsr dv_map
+.end
         jsr SCRTCH            ; the 0 before line 1 (prog_empty), then
                               ; CLEARC, which empties string space
         ; The tick, on VSYNC and on Ctrl-C (the write to RIA_IRQ clears
@@ -294,15 +283,13 @@ COLD_START:
         ; reset, or the dialect's g_shut.
 .if SCRATCH_CHECK
         lda #<irq_ck          ; (scheck.asm: the tick, checked)
-        sta $FFFE
-        lda #>irq_ck
-        sta $FFFF
+        ldx #>irq_ck
 .else
         lda #<irq
-        sta $FFFE
-        lda #>irq
-        sta $FFFF
+        ldx #>irq
 .end
+        sta IRQ_VECTOR
+        stx IRQ_VECTOR+1
         lda #$C0              ; VSYNC and SIGINT
         sta RIA_IRQ
         cli
