@@ -2475,6 +2475,7 @@ def wave(a, b): return [b, a]
                   "peek xram:(picture_end - 1) $39\npeek (level.start + sizeof(CAVE) - 1) 0\npeek $7000 $EA\n")
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
+    @unittest.skipUnless(os.path.exists(EMU), "no emulator; set RP6502_EMU")
     def test_keyboard(self):
         with open(os.path.join(HERE, "keyboard.asm")) as f:
             self.assertEqual(self.run_command(f.read()), (0, "", ""))
@@ -2483,6 +2484,7 @@ def wave(a, b): return [b, a]
             input='wait "Press A"\npress b\nrun 5\nrelease b\npress a\nwait exit 60\nexpect exit 0\n')
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
+    @unittest.skipUnless(os.path.exists(EMU), "no emulator; set RP6502_EMU")
     def test_hello(self):
         with open(os.path.join(HERE, "hello.asm")) as f:
             text = f.read()
