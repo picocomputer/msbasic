@@ -511,10 +511,10 @@ SWAP:
         tay
         dey
 @swap:  lda     (INDEX),y
-        pha
+        tax
         lda     (DEST),y
         sta     (INDEX),y
-        pla
+        txa
         sta     (DEST),y
         dey
         bpl     @swap
