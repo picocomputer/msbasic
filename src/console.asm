@@ -93,7 +93,7 @@ o6_readx:
 ; ------------------------------------------------------------
 INKEY_FN:
         jsr ink_key
-        jmp LD353                 ; a new string, as DATE$'s (clock.asm)
+        jmp fout_str              ; a new string, as DATE$'s (clock.asm)
 ink_key:
         lda col_esc
         pha

@@ -7,9 +7,9 @@
 STR:
         ldy     #$00
         jsr     FOUT1
-; LD353 — the text at FOUTBUF, plain RAM, up to its 0, made a new string
+; fout_str — the text at FOUTBUF, plain RAM, up to its 0, made a new string
 ; (a copy, as FOUTBUF changes with the next number): STR$, HEX$, OCT$.
-LD353:
+fout_str:
         lda     #<FOUTBUF
         ldy     #>FOUTBUF
         jsr     str_len         ; (print.asm) INDEX: FOUTBUF; A: its length
@@ -275,7 +275,7 @@ OCT_FN:
         sta     FACM+3
 :       ply
         jsr     fout_base
-@str:   jmp     LD353
+@str:   jmp     fout_str
 
 ; ----------------------------------------------------------------------------
 ; dsc_walk — every string descriptor in turn: each one whose length is

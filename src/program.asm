@@ -2229,10 +2229,10 @@ lst_on: stz     num_nx
 ; as IF X>1 GOTO 30; X$THEN, (X)THEN and "A"AND stay as they are. The
 ; cruncher drops a single space typed where LIST puts one (cr_item).
 LS_VAR          = $40                   ; FLAG: bit 6 set in LS_VAR and
-                                        ; LS_KW (cr_item's BIT/BVS)
+                                        ; LS_KW (cr_item's BBS6)
 LS_KW           = $C0                   ; FLAG: the one negative value
                                         ; lst_ta holds (list_line's BPL
-                                        ; and BMI, lst_tok's BIT: an
+                                        ; and BMI, lst_tok's BBR7: an
                                         ; item's byte is under $80)
                                         ; FLAG: chosen so that a class
                                         ; plus the one before it carries

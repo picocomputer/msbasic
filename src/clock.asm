@@ -37,7 +37,7 @@ DATE_FN:
         bne     :-
         txa                     ; its 0 after it; then a new string, as
         sta     FOUTBUF,y       ; STR$'s (string.asm)
-        jmp     LD353
+        jmp     fout_str
 clk_fmts:       .byte   0, "%T"
 clk_ft:         .byte   0, "%m-%d-%Y"
 clk_fd:         .byte   0
