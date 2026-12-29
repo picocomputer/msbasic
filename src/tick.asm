@@ -353,7 +353,8 @@ ON_VSYNC:
         ldy     #0
         cmp     #'('
         bne     on_n
-@par:   jsr     par_num         ; (eval.asm)
+@par:   jsr     PARCHK
+        jsr     CHKNUM
         jsr     FITINT          ; (array.asm) C=1: out of range
         bcs     @big
         ldx     FAC_LAST
@@ -603,7 +604,8 @@ tb_snap:
 ; Any other n is Illegal function call: the rest can't be set.
 ; ----------------------------------------------------------------------------
 tb_set:
-        jsr     par_num         ; (eval.asm)
+        jsr     PARCHK
+        jsr     CHKNUM
         jsr     AYINT
         ldx     FAC_LAST
         inc     FAC_LAST-1      ; -1 or -2: $FF, $FF or $FE
