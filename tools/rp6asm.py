@@ -122,6 +122,16 @@ def near(word, words):
     return f"; did you mean {close[0]}?" if close else ""
 
 
+@functools.lru_cache(None)
+def shipped(name):
+    """The same if it is a name in rp6502.inc."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rp6502.inc")
+    with contextlib.suppress(OSError), open(path) as f:
+        if re.search(rf"^(\.macro )?{re.escape(name)}\b", f.read(), re.M):
+            return '; write .include "rp6502.inc", which has it'
+    return ""
+
+
 def trouble(e):
     """The text for an exception from an expression."""
     text = str(e) or type(e).__name__
@@ -129,12 +139,12 @@ def trouble(e):
         return "a whole number is needed here; divide with //, or use int()"
     if isinstance(e, TypeError) and "'Cycles'" in text:
         return "write .max or .min after cycles(...)"
-    if isinstance(e, TypeError) and ("'Region'" in text or "'Window'" in text):
-        return "a region or a window is no number; write .start after its name for its address"
+    if isinstance(e, TypeError) and ("'Segment'" in text or "'Region'" in text):
+        return "a segment or a region is no number; write .start after its name for its address"
     if isinstance(e, TypeError) and "'Struct'" in text:
         return "a .struct is no number; write .size after its name for its size"
     if isinstance(e, TypeError) and "'Scope'" in text:
-        return "a scope is no number; a name in it is written scope.name"
+        return "a namespace is no number; a name in it is written namespace.name"
     return f"cannot work this out: {text}"
 
 
@@ -277,8 +287,12 @@ ELSEWHERE = {
     "rept": ".for i in range(count)", "error": 'error("message")',
     "warning": 'warning("message")',
     "pushseg": ".in NAME before the lines and .end after them", "popseg": ".end",
-    "tag": ".res Name", "endunion": ".end", "proc": ".scope", "repeat": ".for i in range(count)", "dc": ".byte or .word",
-    "fcb": ".byte", "fdb": ".word", "align": ".res -* % 256 to go on at a multiple of 256",
+    "scope": ".namespace", "tag": ".res Name", "endunion": ".end",
+    "proc": ".namespace", "repeat": ".for i in range(count)",
+    "dc": ".byte or .word", "fcb": ".byte", "fdb": ".word",
+    "window": ".region NAME, at=address",
+    "vector": "* = IRQ_VECTOR and below it .word with the label",
+    "align": ".res -* % 256 to go on at a multiple of 256",
 }  # fmt: skip
 
 # Words of other assemblers that nothing replaces, and why.
@@ -289,8 +303,8 @@ NEEDLESS = {
          "every name in the program can be used everywhere"),
         ("local", "a label in a .macro is private to each use"),
         ("setcpu cpu p02 pc02 psc02", "the processor is always the 65C02"),
-        ("code data rodata bss zeropage", "write .segment NAME, and once .region NAME, at=address"),
-        ("ifdef ifndef", "every name needs a value: give it 0 or 1, here or with -D, and write .if NAME"),
+        ("code data rodata bss zeropage", "write .segment NAME, and the first time .segment NAME, at=address"),
+        ("ifdef ifndef", "every name needs a value: give it one in a .weak block, which -D can replace, and write .if NAME"),
         ("macpack", "jeq and its like are always there"),
         ("exitmacro exitmac", "put the rest of the macro in an .if"),
     )
@@ -897,7 +911,7 @@ class Later(Symbol):
         values = self.program._decide(self, lambda value: listed(iter(value)), [])
         if any(places_in(values)):
             # They are those of the last run, of which nothing holds any more.
-            raise AsmError("this goes through regions or scopes that are only defined further down; "
+            raise AsmError("this goes through segments, regions or namespaces that are only defined further down; "
                            "define them before this line")
         return iter(values)
 
@@ -951,7 +965,7 @@ def laters(value):
 
 
 def places_in(value):
-    """Every region, window and scope in a value."""
+    """Every segment, region and namespace in a value."""
     if isinstance(value, (Place, Scope)):
         yield value
     elif isinstance(value, (list, tuple)):
@@ -1083,7 +1097,7 @@ class Use(Later):
             for value in values:
                 if isinstance(value, (Scope, list, tuple)) and any(isinstance(p, Scope) for p in places_in(value)):
                     # In time it would have been a Use, which finds the names in it.
-                    raise AsmError("this uses a scope that is only defined further down; define it before this line")
+                    raise AsmError("this uses a namespace that is only defined further down; define it before this line")
             value = kept(f.function(*values))
         except Broken:
             raise
@@ -1133,7 +1147,7 @@ class Text(Later):
 
 
 class Member(Symbol):
-    """What comes after the dot of a symbol, when that is no scope."""
+    """What comes after the dot of a symbol, when that is no namespace."""
 
     __slots__ = ("symbol", "member", "pos")
 
@@ -1188,14 +1202,14 @@ MISSING = Missing()
 
 
 class Here(Symbol):
-    """* in an expression: the address of the item that it is in. segment is
+    """* in an expression: the address of the item that it is in. stream is
     the one of the item, if that is known."""
 
-    __slots__ = ("item", "segment")
+    __slots__ = ("item", "stream")
 
-    def __init__(self, item, segment=None):
+    def __init__(self, item, stream=None):
         self.item = item
-        self.segment = segment
+        self.stream = stream
 
     @property
     def value(self):
@@ -1223,11 +1237,10 @@ def number(value, pos, before=""):
     if isinstance(value, Place):
         raise AsmError(f"{value.name} is a {value.kind}; write {value.name}.start for its address", pos)
     if isinstance(value, Scope):
-        raise AsmError(f"{value.name} is a scope; a name in it is written {value.name}.name", pos)
+        raise AsmError(f"{value.name} is a namespace; a name in it is written {value.name}.name", pos)
     if isinstance(value, Struct):
         name = value._name
-        raise AsmError(f"{name} is a .struct; write {name}.size for its size, "
-                       "and define it before a .res that uses it", pos)
+        raise AsmError(f"{name} is a .struct; write {name}.size for its size", pos)
     raise AsmError(f"a number is needed here, not a {type(value).__name__}", pos)
 
 
@@ -1289,12 +1302,12 @@ class Label(Symbol, Item):
     """A name for an address: where it stands, or offset bytes on. fields is
     the Struct that lies there, for a Variable."""
 
-    __slots__ = ("name", "segment", "offset", "fields")
+    __slots__ = ("name", "stream", "offset", "fields")
 
-    def __init__(self, name, segment, offset=0):
+    def __init__(self, name, stream, offset=0):
         super().__init__()
         self.name = name
-        self.segment = segment
+        self.stream = stream
         self.offset = offset
 
     @property
@@ -1353,35 +1366,16 @@ class Constant(Symbol, Item):
         return b""
 
 
-class Origin(Item):
-    """"* = address"."""
-
-    __slots__ = ("target", "to")
-
-    def __init__(self):
-        super().__init__()
-        self.to = None
-
-    def leads_to(self, addr):
-        """Where the next item goes."""
-        try:
-            return number(self.target.value, self.target)
-        except Exception:
-            return addr  # encode() reports it
-
-    def encode(self):
-        address(self.target.value, self.target, None)
-        return b""
-
-    def uses(self):
-        return (self.target,)
-
-
 class Instruction(Item):
     """What Program.instructions() gives. addr, size, op, mode, cycles and
     encode() say what it is; segment, where.file and where.line whose."""
 
-    __slots__ = ("op", "segment")
+    __slots__ = ("op", "stream")
+
+    @property
+    def segment(self):
+        """The name of the segment that it is in."""
+        return self.stream.segment.name
 
     def leaves_page(self, target, size):
         """Whether a branch of this size, here, leads to another page."""
@@ -1609,11 +1603,11 @@ class Asset(Data):
     __slots__ = ("name",)
 
     def look(self):
-        """Tells the regions, before any of them has its bytes."""
+        """Tells the segments, before any of them has its bytes."""
         for v in self.values:
             with contextlib.suppress(Exception):  # encode() reports it
                 for place in places_in(v.value):
-                    if isinstance(place, Region) and self not in place.assets:
+                    if isinstance(place, Segment) and self not in place.assets:
                         place.assets.append(self)
 
     def file_name(self):
@@ -1633,25 +1627,14 @@ class Asset(Data):
         return size  # it can be larger than the memory
 
     def put(self, out, value, pos):
-        if isinstance(value, Region):
+        if isinstance(value, Segment):
+            if value.size and not value.load_size:
+                raise AsmError(f"{value.name} is bss, so it has no bytes for an asset", pos)
             out += value.data
-        elif isinstance(value, Window):
-            raise AsmError(f"{value.name} is a window; what an asset can hold is a region", pos)
+        elif isinstance(value, Region):
+            raise AsmError(f"{value.name} is a region; an asset holds a segment of it", pos)
         else:
             super().put(out, value, pos)
-
-
-class Vector:
-    """One of .vector: an address that the 6502 finds at another."""
-
-    PLACES = {"nmi": 0xFFFA, "reset": 0xFFFC, "irq": 0xFFFE}
-
-    __slots__ = ("name", "target", "where")
-
-    def __init__(self, name, target, where):
-        self.name = name
-        self.target = target
-        self.where = where
 
 
 class Check(Item):
@@ -1678,7 +1661,10 @@ class Space(Item):
         return not self.count.settled
 
     def measure(self, growing):
-        count = number(self.count.value, self.count)
+        count = self.count.value
+        if isinstance(count, Struct):
+            raise AsmError("define the .struct, and the number of them, before this .res", self.count)
+        count = number(count, self.count)
         if not 0 <= count <= 0x10000:
             raise AsmError(f"{both(count)} is not a size; they go from 0 to $10000", self.count)
         return count
@@ -1739,6 +1725,15 @@ class Struct:
     def _member(self, name):
         return self._size if name == "size" else self._field(name)
 
+    def __mul__(self, count):
+        """Several, one after the other; the fields are those of the first."""
+        if not isinstance(count, int):
+            return NotImplemented
+        several = Struct(f"({self._name} * {count})")
+        several._fields, several._size = self._fields, self._size * count
+        return several
+
+    __rmul__ = __mul__
     __getattr__ = Field.__getattr__
 
 
@@ -1746,10 +1741,8 @@ ONLY_FIELDS = "a .struct has only fields, written name: .res 2"
 
 
 class FieldLines:
-    """Stands in for the Segment while the lines of a .struct run. All that
+    """Stands in for the Stream while the lines of a .struct run. All that
     it takes is label() and room()."""
-
-    name, order = None, 0
 
     class Items(list):
         def append(self, item):
@@ -1785,37 +1778,98 @@ class FieldLines:
 # ---- Places
 
 
+class PlaceLine:
+    """A .segment or a .region with arguments. given has, by each word, the
+    value as read, its position and its text; options the values of at, end,
+    min, max and size."""
+
+    __slots__ = ("block", "where", "scope", "stream", "given", "options")
+
+    def __init__(self, block, where, scope, stream, given):
+        self.block = block  # the Weak that it is in, or None
+        self.where = where
+        self.scope = scope
+        self.stream = stream
+        self.given = given
+        self.options = {}
+
+    @property
+    def counts(self):
+        """Whether it is in the program."""
+        return not self.block or self.block.used
+
+    def names(self):
+        """The places that it names."""
+        return [self.given[word][0] for word in ("after", "in") if word in self.given] + [
+            name for _, name, _ in self.given.get("holds", ((),))[0]]
+
+    def same(self, other):
+        def same(word):
+            (old, _, text), (new, _, now) = self.given[word], other.given[word]
+            if word in NUMBERS:
+                old, new = (line.options[word].answer if word in line.options else UNKNOWN for line in (self, other))
+                return old == new if type(old) is type(new) is int else text == now
+            if word == "holds":
+                return [part[:2] for part in old] == [part[:2] for part in new]
+            return old.keys() == new.keys() if word == "public" else old == new
+
+        return self.given.keys() == other.given.keys() and all(map(same, self.given))
+
+
 class Place(Symbol):
-    """A .region or a .window. Its value is itself, and what the program can
+    """A .segment or a .region. Its value is itself, and what the program can
     ask of it is after a dot."""
 
     has = "start", "end", "size"
 
-    def __init__(self, name, where, scope):
-        self.name = name
+    def __init__(self, name, where, scope, stream):
+        self.given_name = name  # None for one of a * =
         self.where = where
         self.scope = scope
-        self.options = {}  # what it was given, by the word before the =, each a value
-        self.positions = {}  # and where each is in the text
-        self.window = None
+        self.stream = stream  # the one that its line is in
+        self.lines = []  # each PlaceLine about it
+        self.given = {}  # from the one that counts, as options
+        self.options = {}
+        self.after = None  # the Place that it follows
+        self.region = None  # the Region that it is in
+        self.holder = None  # the Segment that it is a part of
         self.xram = False
         self.start = 0
         self.size = 0
 
     def __eq__(self, other):
         # The one of the last run is the same answer to a question.
-        return isinstance(other, Place) and self.name == other.name
+        return self is other or isinstance(other, Place) and self.given_name == other.given_name is not None
 
     def __hash__(self):
-        return hash(self.name)
+        return hash(self.given_name)
 
     def __str__(self):
         return self.name
 
     @property
+    def name(self):
+        if self.given_name:
+            return self.given_name
+        at = self.start
+        with contextlib.suppress(Exception):  # it may have no value, or none yet
+            at = self.option("at")
+        return f"anon_{at:04X}"
+
+    def counting(self):
+        """The PlaceLines in the program. If all are in .weak blocks that
+        were replaced, the first one says where it is."""
+        return [line for line in self.lines if line.counts] or self.lines[:1]
+
+    def take(self, line):
+        """Makes a PlaceLine the one that counts."""
+        self.where, self.scope, self.stream = line.where, line.scope, line.stream
+        self.given, self.options = line.given, line.options
+
+    @property
     def title(self):
         """What a message calls it."""
-        return f"the {self.kind} {self.name}" if self.name else "the code outside of regions"
+        return f"the {self.kind} {self.name}" if self.given_name else self.name
 
     @property
     def value(self):
@@ -1828,7 +1882,8 @@ class Place(Symbol):
     @property
     def symbols(self):
         """What its place depends on."""
-        return [s for s in (self.options.get("at"), self.options.get("end"), self.window) if s is not None]
+        found = self.options.get("at"), self.options.get("end"), self.after, self.region, self.holder
+        return [s for s in found if s is not None]
 
     def needed_for(self, member):
         return () if member in ("size", "load_size") else (self,)
@@ -1837,11 +1892,15 @@ class Place(Symbol):
         if name not in self.has:
             hint = near(name, self.has) or f"; it has {', '.join(self.has)}"
             if name == "name":
-                hint = '; for a region r its name is f"{r}"'
+                hint = f'; for a {self.kind} s its name is f"{{s}}"'
             elif isinstance(self.scope.find(name)[0], (Label, Constant, Scope)):
-                hint = f"; the name {name} is written alone, without the region"
+                hint = f"; the name {name} is written alone, without the {self.kind}"
             raise AsmError(f"{self.title} has no {name}{hint}")
         return getattr(self, name)
+
+    def position(self, word):
+        """Where its line has a word, in the text."""
+        return self.given[word][1] if word in self.given else None
 
     def option(self, name, default=None):
         """The number that it was given for a word."""
@@ -1854,23 +1913,24 @@ class Place(Symbol):
             return self.option("at")
         if "end" in self.options:
             return self.option("end") - self.size
-        return self.window.start if self.window else self.start
+        before = self.after or self.region
+        return self.start if before is None else before.end if self.after else before.start
 
     def limit(self):
         """The address that it has to end at, or None. What begins in zero
         page stays there, unless it was given a size= or max=: the stack
         comes after it."""
-        low = "at" in self.options and "size" not in self.options and not self.window
+        low = self.given_name and not self.by_end and not self.region and not self.holder and "size" not in self.options
         low = low and not self.xram and 0 <= self.start < 0x100
         return self.option("max", 0x100 if low else None)
 
     def left(self):
         """How many bytes it can still grow, or None if it has no limit but
-        what lies next to it. In a window without a limit it is until this
-        is the largest region."""
+        what lies next to it. In a region without a limit it is until this
+        is the largest segment."""
         limits = [self.option("size")]
-        if self.window:
-            limits.append(self.window.size + (self.window.left() or 0))
+        if self.region:
+            limits.append(self.region.size + (self.region.left() or 0))
         if self.by_end and "min" in self.options:
             limits.append(self.end - self.option("min"))
         if not self.by_end and self.limit() is not None:
@@ -1879,88 +1939,119 @@ class Place(Symbol):
 
     @property
     def by_end(self):
-        return "end" in self.options or "at" not in self.options and self.window is not None and self.window.by_end
+        return "end" in self.options or (
+            "at" not in self.options and not self.after and self.region is not None and self.region.by_end)
 
 
-class Window(Place):
-    """A place that regions take turns in."""
+class Region(Place):
+    """Memory that segments take turns in."""
 
-    kind = "window"
+    kind = "region"
 
     def __init__(self, *args):
         super().__init__(*args)
-        self.regions = []
+        self.segments = []
 
     def contents(self):
-        largest = max(self.regions, key=lambda r: r.size, default=None)
-        return f"; its largest region is {largest.name}" if largest else ""
+        largest = max(self.segments, key=lambda s: s.size, default=None)
+        return f"; its largest segment is {largest.name}" if largest else ""
 
     def measure(self):
-        self.size = max((r.size for r in self.regions), default=0)
+        self.size = max((s.size for s in self.segments), default=0)
         with contextlib.suppress(Exception):  # _check_place() reports it
             self.size = self.option("size", self.size)
 
 
-class Region(Place):
-    """Segments that lie one after the other. layout has them as pairs of a
-    word and a Segment, or for the word store the Region whose bytes are
-    kept there. One with no name is where a program without regions goes."""
+class Segment(Place):
+    """Lines that lie one after the other, or with holds= other segments
+    that do. One with no name is what a * = begins."""
 
-    kind = "region"
+    kind = "segment"
     has = "start", "end", "size", "load", "load_size"
 
     def __init__(self, *args):
         super().__init__(*args)
-        self.holds = []  # as written: the word, the name and its position
+        self.streams = {}  # its lines, by their order
+        self.holds = None  # as written: the word store or none, the name and its position
         self.public = None  # the names, each with its position, or None for all
-        self.window_name = None
-        self.layout = []
-        self.holder = None  # the region that stores this one
-        self.assets = []  # those that hold its bytes
-        self.kept_at = 0  # where, there
+        self.bss = False  # whether it is in no file
+        self.parts = []  # for a holds=, each word and Segment
+        self.layout = []  # the Streams in it, and the Segments whose bytes are kept in it
+        self.keeper = None  # the Segment that this one's bytes are kept in
+        self.root = self  # the one that holds it and is held by no other
+        self.assets = []  # those that have its bytes
+        self.kept_at = 0  # where, in the keeper
         self.load_size = 0
-        self.first = 0  # where its bytes begin, after a bss()
+        self.first = 0  # where its bytes begin, after what is bss
         self.data = b""
+
+    def take(self, line):
+        super().take(line)
+        self.bss = "bss" in line.given
+        self.public, self.holds = (line.given.get(word, (None,))[0] for word in ("public", "holds"))
 
     @property
     def loaded(self):
         """Whether its bytes are where they run from the start."""
-        return not self.holder and not self.assets and not self.xram
+        root = self.root
+        return not root.keeper and not root.assets and not root.xram
 
     @property
     def load(self):
-        return self.kept_at if self.holder else self.start + self.first
+        return self.kept_at if self.keeper else self.start + self.first
 
     def needed_for(self, member):
-        if member == "load" and self.holder:
-            return (self.holder,)
+        if member == "load" and self.keeper:
+            return (self.keeper,)
         return super().needed_for(member)
 
-    def segments(self):
-        return [part for word, part in self.layout if word != "store"]
+    def leads_to(self):
+        if self.holder:
+            return next((p.kept_at if isinstance(p, Segment) else p.start for p in self.layout), self.holder.start)
+        return super().leads_to()
+
+    def around(self):
+        """This and those that hold it."""
+        place = self
+        while place:
+            yield place
+            place = place.holder
+
+    def arrange(self, root=None, bss=False):
+        """Fills in the layout, once each has its holder."""
+        self.root = root = root or self
+        self.bss |= bss
+        self.xram = root.xram
+        self.layout = [self.streams[order] for order in sorted(self.streams)] if self.holds is None else []
+        for word, part in self.parts:
+            self.layout += [part] if word else part.arrange(root, self.bss)
+        return self.layout
 
     def measure(self):
         size = load = 0
         self.first = None
-        for word, part in self.layout:
-            if word == "store":
-                bytes_ = part.load_size
+        for part in self.layout:
+            if isinstance(part, Segment):
+                bytes_ = loaded = part.load_size
             else:
                 if part.changed:
                     part.size = sum(map(ITEM_SIZE, part.items))
                 bytes_ = part.size
-            if word != "bss":
-                load += bytes_
-                if bytes_ and self.first is None:
-                    self.first = size
+                loaded = 0 if part.segment.bss else bytes_
+            if loaded and self.first is None:
+                self.first = size
+            load += loaded
             size += bytes_
         self.first = self.first or 0
         self.size, self.load_size = size, load
 
     @property
     def scattered(self):
-        """Whether a bss() lies between bytes, which then are not one run."""
-        kinds = [word == "bss" for word, part in self.layout if (part.load_size if word == "store" else part.size)]
+        """Whether something bss lies between bytes, which then are not one
+        run."""
+        kinds = [
+            isinstance(part, Stream) and part.segment.bss for part in self.layout
+            if (part.size if isinstance(part, Stream) else part.load_size)]
         while kinds and kinds[-1]:
             kinds.pop()
         while kinds and kinds[0]:
@@ -1969,13 +2060,23 @@ class Region(Place):
 
     def contents(self):
         """The end of a message: what fills it."""
-        parts = {}
-        for word, part in self.layout:
-            size = part.load_size if word == "store" else part.size
-            name = f"{word}({part.name})" if word else part.name
-            parts[name] = parts.get(name, 0) + size
-        parts = [f"{name} {size}" for name, size in parts.items() if size]
+        parts = [
+            f"store({part.name}) {part.load_size}" if word else f"{part.name} {part.size}"
+            for word, part in self.parts if (part.load_size if word else part.size)]
         return f"; it holds {', '.join(parts)}" if len(parts) > 1 else ""
+
+
+class Stream:
+    """The items of a Segment that have the same order=."""
+
+    def __init__(self, segment):
+        self.segment = segment
+        self.items = []
+        self.loose = self.items  # those whose size can change
+        self.start = None
+        self.size = 0
+        self.changed = True  # whether a size did, since it was laid out
+        self.data = b""
 
 
 ITEM_SIZE = operator.attrgetter("size")
@@ -2239,7 +2340,10 @@ class Parser:
         for word, statement, out in reversed(self.blocks):
             self.out = out
             statement.method = "_fault"
-            statement.args = (f"this {word} has no .end", None, True)
+            text = f"this {word} has no .end"
+            if word == ".weak" and ASSIGN.match(statement.text):
+                text = f"write .weak, {statement.text} and .end on three lines"
+            statement.args = (text, None, True)
 
     def add(self, method, args, n, start, col=0, text=""):
         first = 0 if n else self.col
@@ -2412,8 +2516,14 @@ class Parser:
         else:
             hint = advice(word[1:]) or near(word, [*DIRECTIVES, *BLOCKS, *INNER])
             self.misplaced(f"there is no {word}{hint}", n, start)
-            if ELSEWHERE.get(word[1:]) == ".end" and self.blocks:
+            instead = ELSEWHERE.get(word[1:])
+            if instead == ".end" and self.blocks:
                 self.out = self.blocks.pop()[2]
+            elif instead in BLOCKS:
+                if word == ".proc" and NAMES.fullmatch(text):  # which is a label too
+                    self.add("label", (text,), n, start, col, text)
+                    code = " " * col + text + "_"
+                self.dot_word(n, instead, start, col, code)
 
     def inner(self, n, word, start, col, text):
         """.elif, .else and .end: what belongs to an open block."""
@@ -2675,20 +2785,18 @@ def read_macro(text):
 
 
 @functools.lru_cache(None)
-def read_scope(text):
-    """The name of a .scope and its public names, None for all, each with
-    its position."""
-    m = re.match(r"([A-Za-z_]\w*)\s*(?:,\s*public\s*=\s*(?:\(([^()]*)\)|(\w+))\s*)?$", text, re.ASCII)
+def read_namespace(text):
+    """The name of a .namespace and its public names, None for all, each
+    with its position."""
+    m = re.match(r"([A-Za-z_]\w*)\s*(,\s*public\s*=|$)", text, re.ASCII)
     if not m:
-        raise AsmError("a .scope is written .scope name, or .scope name, public=(first, second)", 0)
-    public = 2 if m[2] is not None else 3
-    if m[public] is None:
-        return m[1], None
-    return m[1], {n[0]: m.start(public) + n.start() for n in re.finditer(r"\w+", m[public])}
+        raise AsmError("a .namespace is written .namespace name, or .namespace name, public=(first, second)", 0)
+    return m[1], read_names(text, m.end(), "public") if m[2] else None
 
 
 NAMES = re.compile(r"[A-Za-z_]\w*", re.ASCII)
-PLACE = re.compile(r"\s*(?:(\w*)\s*\(([\w\s,]*)\)|([A-Za-z_]\w*))\s*", re.ASCII)
+PLACE = re.compile(
+    r"\s*(?:(\w*)\s*\(((?:\s*[A-Za-z_]\w*\s*,)*\s*(?:[A-Za-z_]\w*\s*)?)\)|([A-Za-z_]\w*))\s*", re.ASCII)
 
 
 def read_names(text, pos, what):
@@ -2701,8 +2809,8 @@ def read_names(text, pos, what):
 
 
 def read_holds(text, pos):
-    """What holds= lists: for each a word, bss, store or nothing, the name
-    and its position."""
+    """What holds= lists: for each the word store or nothing, the name and
+    its position."""
     start = SPACE.match(text, pos).end()
     if text[start : start + 1] == "(":
         text, pos = text.rstrip()[:-1], start + 1
@@ -2711,73 +2819,66 @@ def read_holds(text, pos):
         m = PLACE.fullmatch(text, at, at + len(part))
         if not part.strip() and at + len(part) == len(text):
             break  # after a last comma
-        if not m or m[1] not in (None, "", "bss", "store") or m[2] is not None and not NAMES.search(m[2]):
-            raise AsmError("holds= lists segments, bss(SEGMENT) and store(region), "
-                           f"not {part.strip() or 'nothing'}", SPACE.match(text, at).end())
+        if m and m[1] == "bss":
+            name = m[2].split(",")[0].strip() or "NAME"
+            raise AsmError(f"write bss on the line of {name} itself: .segment {name}, bss", m.start(1))
+        if not m or m[1] not in (None, "", "store") or m[2] is not None and not NAMES.search(m[2]):
+            raise AsmError(f"holds= lists segments and store(SEGMENT), not {part.strip() or 'nothing'}",
+                           SPACE.match(text, at).end())
         group = 2 if m[2] is not None else 3
         out += [(m[1] or "", n[0], m.start(group) + n.start()) for n in NAMES.finditer(m[group])]
     return out
 
 
+NUMBERS = "at", "end", "min", "max", "size"
+FOR_REGIONS = "at", "after", "end", "min", "max", "size", "space"
+FOR_SEGMENTS = "at", "after", "end", "in", "bss", "min", "max", "size", "space", "public", "holds"
+
+
 def read_place(text, word, options):
-    """The name of a .region or a .window, and what follows it: by the word
-    before each =, the value as read and its position."""
+    """The name of a .segment or a .region, and what follows it: by its word,
+    the value as read, its position and its text."""
     m = re.match(r"([A-Za-z_]\w*)\s*(?:,|$)", text, re.ASCII)
     if not m:
-        raise AsmError(f"a {word} is written {word} name, at=address", 0)
+        text = re.sub(r"^(\w+)\s+", r"\1, ", text) if text[:1].isalpha() else "NAME, at=address"
+        raise AsmError(f"write {word} {text}", 0)
     given = {}
     for pos, part in split_text(text, m.end()) if m.end() < len(text) else ():
         start, end = SPACE.match(text, pos).end(), pos + len(part)
         k = KEYWORD_ARGUMENT.match(text, pos, end)
-        if not k or k[1] not in options:
-            raise AsmError(f"after the name of a {word} go {', '.join(o + '=' for o in options)}, "
-                           f"not {part.strip() or 'nothing'}", start)
-        if k[1] in given:
-            raise AsmError(f"{k[1]}= is there twice", start)
-        start = SPACE.match(text, k.end()).end()
-        if k[1] == "holds":
+        name = k[1] if k else "bss" if part.strip() == "bss" else None
+        if name in FOR_SEGMENTS and name not in options:
+            raise AsmError(f"{name} is for a segment; write .segment {text}", start)
+        if name not in options or name == "bss" and k:
+            words = ", ".join(o if o == "bss" else o + "=" for o in options)
+            raise AsmError(f"after the name of a {word} go {words}, not {part.strip() or 'nothing'}", start)
+        if name in given:
+            raise AsmError(f"{name}{'=' * (name != 'bss')} is there twice", start)
+        start = SPACE.match(text, k.end()).end() if k else start
+        shown = text[start:end].strip()
+        value = True
+        if name == "holds":
             value = read_holds(text[:end], k.end())
-        elif k[1] == "public":
+        elif name == "public":
             value = read_names(text[:end], k.end(), "public")
-        elif k[1] in ("in", "space"):
-            value = text[start:end].strip()
-            if k[1] == "space" and value not in ("ram", "xram"):
+        elif name in ("in", "after", "space"):
+            value = shown
+            if name == "space" and value not in ("ram", "xram"):
                 raise AsmError("space= is ram or xram", start)
             if not NAMES.fullmatch(value):
-                raise AsmError("in= takes the name of a .window", start)
-        else:
+                raise AsmError(f"{name}= takes the name of a {'region' if name == 'in' else 'segment'}", start)
+        elif name in NUMBERS:
             value = expression(tokenize(text[:end], k.end()), end)
-        given[k[1]] = value, start
+        given[name] = value, start, shown
     return [m[1], given]
 
 
-def read_region(text):
-    return read_place(text, ".region", ("at", "end", "in", "holds", "public", "min", "max", "size", "space"))
-
-
-def read_window(text):
-    return read_place(text, ".window", ("at", "end", "size", "min", "max", "space"))
-
-
-def read_vector(text):
-    """By reset, irq or nmi, the value given to it."""
-    given = {}
-    for pos, part in split_text(text):
-        k = KEYWORD_ARGUMENT.match(text, pos)
-        start, end = SPACE.match(text, pos).end(), pos + len(part)
-        if not k or k[1] not in Vector.PLACES:
-            raise AsmError(f"a .vector is written .vector irq=address; it has reset=, irq= and nmi=, "
-                           f"not {part.strip() or 'nothing'}", start)
-        if k[1] in given:
-            raise AsmError(f"{k[1]}= is there twice", start)
-        given[k[1]] = expression(tokenize(text[:end], k.end()), end)
-    return [given]
-
-
 def read_segment(text):
-    if not re.fullmatch(r"[A-Za-z_]\w*", text, re.ASCII):
-        raise AsmError("a .segment is written .segment NAME" + (", with no quotes" if '"' in text else ""), 0)
-    return [text]
+    return read_place(text, ".segment", FOR_SEGMENTS)
+
+
+def read_region(text):
+    return read_place(text, ".region", FOR_REGIONS)
 
 
 @functools.lru_cache(None)
@@ -2921,24 +3022,6 @@ def doubt_prefix(text, tokens):
 # ---- The program
 
 
-class Segment:
-    """Items that lie one after the other. Those of a name are in more than
-    one if some have another order, and lie in that order."""
-
-    def __init__(self, name, order, where):
-        self.name = name
-        self.order = order
-        self.where = where  # the first line that names it
-        self.items = []
-        self.loose = self.items  # those whose size can change
-        self.region = None  # what holds it, once the source has run
-        self.bss = False  # whether it is in no file
-        self.start = None
-        self.size = 0
-        self.changed = True  # whether a size did, since it was laid out
-        self.jumps = False  # whether it has an Origin
-
-
 class Room(Item):
     """What goes after a Fork: nothing, but in Program._foresee()."""
 
@@ -2954,7 +3037,7 @@ class Fork:
 
     __slots__ = (
         "program", "place", "body", "keep", "scope", "asked", "clauses", "items", "start", "outer", "room",
-        "segment")  # fmt: skip
+        "stream")  # fmt: skip
 
     def __init__(self, program, place, body=(), keep=False):
         self.program = program
@@ -2968,18 +3051,26 @@ class Fork:
     def __enter__(self):
         self.outer = self.program._fork
         self.program._fork = self
-        self.segment = self.program._segment
-        self.start = len(self.segment.items)
+        self.stream = self.program._stream
+        self.start = len(self.stream.items)
         return self
 
     def __exit__(self, mistake, *_):
         self.program._fork = self.outer
         if not mistake and self.keep:
-            self.items = self.segment.items[self.start :]
+            self.items = self.stream.items[self.start :]
             self.room = Room()
             self.room.where = self.program._where
-            self.segment.items.append(self.room)
+            self.stream.items.append(self.room)
+            if self.program._weak:
+                self.program._weak.items.append(self.room)
             self.program._forks.append(self)
+
+    def defines(self):
+        """Whether another answer may give the program other names."""
+        if self.clauses:
+            return any(defines(body) for _, body in self.body)
+        return defines(self.body or [self.room.where.statement])
 
     def size(self):
         return sum(i.size for i in self.items)
@@ -2997,6 +3088,45 @@ class Fork:
             new = question(solid(value))
             if new != answer:
                 return i, new
+
+
+def defines(statements):
+    """Whether Statements may define a name that can be used elsewhere."""
+    for s in statements:
+        if s.method in ("label", "equ"):
+            found = s.args and s.args[0] and s.args[0][0] != "@"
+        elif s.method == "op":
+            found = len(s.args) > 1 and s.args[1].label
+        elif s.method == "_if_block":
+            found = any(defines(body) for _, body in s.args[0])
+        elif s.method in ("_for_block", "_in_block"):
+            found = defines(s.args[1])
+        else:
+            found = s.method not in (*UNITS, "org", "res", "asset", "assert_")
+        if found:
+            return True
+    return False
+
+
+# What a Program has a list of for the lines of a .weak block alone, until it
+# is known whether they go in.
+APART = "_uses", "_open", "_unknown", "_touched", "_decisions", "_forks", "_assets", "_printed", "warnings"
+
+
+class Weak:
+    """A .weak block. made has a list for each of APART."""
+
+    __slots__ = ("where", "made", "items", "names", "errors", "replaced", "kept", "used")
+
+    def __init__(self, where):
+        self.where = where
+        self.made = {name: [] for name in APART}
+        self.items = []
+        self.names = []  # what it defines: the dict that has the name, the name and the Symbol
+        self.errors = []  # from error()
+        self.replaced = None  # the name of a label that is defined outside too, and that one
+        self.kept = {}  # by id, the constants that are used although it is replaced
+        self.used = False
 
 
 class Range:
@@ -3019,14 +3149,14 @@ class Range:
 
 
 class Scope(Symbol):
-    """What names mean in a part of the program: a .scope, one turn of a
+    """What names mean in a part of the program: a .namespace, one turn of a
     .for, one use of a macro. env has Python's variables, names the program's
     names. One that is in neither is looked for in the parent, and last where
     a macro is used, in user."""
 
     __slots__ = (
         "program", "parent", "env", "names", "range", "ranges", "anonymous",
-        "user", "outside", "given", "turns", "in_string", "name", "public", "where")  # fmt: skip
+        "user", "outside", "given", "turns", "in_string", "name", "public", "listed", "where")  # fmt: skip
 
     def __init__(self, program, parent=None, env=None, names=None, user=None, outside=None):
         self.program = program
@@ -3041,7 +3171,8 @@ class Scope(Symbol):
         self.given = None  # a macro's Given
         self.turns = (), None  # the names of a .for, and its list
         self.in_string = False  # whether its lines are from an asm()
-        self.name = self.public = self.where = None
+        self.name = self.where = None
+        self.public = self.listed = None  # the names that a public= has, and the Where of that
         program._scopes.append(self)
         program._limit(program._scopes)
         if parent:
@@ -3052,7 +3183,7 @@ class Scope(Symbol):
         return self
 
     def member(self, name):
-        """What the scope has under a name, or None."""
+        """What it has under a name, or None."""
         if name in self.names:
             return self.names[name]
         value = self.env.get(name)
@@ -3327,25 +3458,43 @@ class Program:
         it runs again, what the last run made has the values that Python gets
         for those it asks for."""
         last = self._outermost if again else None
-        self._last_items = [*self._items()] if again else []
+        self._last_streams = self._streams if again else []
         self._last_made = self._made if again else {}
         self._made = {}  # by the Scope and the lines that led there, the Scopes and Items made there
         self._twins = {}  # for each of those, the same one of the last run
         self._stand = object()  # another one when values change, None while they do
         self._where = None
-        self._segments = {}  # by name and order
-        self._segment = self._stream("CODE")
-        self._places = {}  # every .region and .window, by name
-        self._regions = []  # each Region, after those that it stores
+        self._weak = None  # the .weak block that runs
+        self._weaks = []  # all of them
+        self._weak_of = {}  # by id, what is only in one: itself and its Weak
+        self._weak_defs = {}  # by the id of the env and the name, the first def in one and its Weak
+        self._weak_names = {}  # by the id of the dict and the name, the first weak definition of it and its Weak
+        self._coming = set()  # the constants that a file defines further down, by the same as _weak_names
+        self._waiting = []  # the weak ones that gave way to those: the dict, the name, itself and its Where
+        self._gave_way_before = self._gave_way if again else {}
+        self._gave_way = {}  # by id, each weak definition that came first, and the one that replaces it
+        self._late = []  # the Wheres of those that had a use by then, for which the source runs again
+        for names, name, item in self._left if again else ():  # where Python asks for the last value
+            names.setdefault(name, item)
+        self._left = []  # the names of the .weak blocks that are left out: the dict, the name and itself
+        self._doubtful = []  # the Forks in those blocks that may give the program other names
+        self._touched = []  # the macros and the Places that lines of the source name
+        self._places = []  # every Segment and Region
+        self._named = {}  # and those that have a name, by it
+        self._roots = []  # each Segment that no other holds, after those whose bytes it keeps
+        self._sizing = []  # all of them, each after those that its size needs
+        self._streams = []
         self._scopes = []
         self._scope = self._outermost = Scope(self)
         self._twins[self._outermost] = last
+        self._stream = None
+        self._begin_at(Known(DEFAULT_ADDRESS))
+        self._unplaced = self._stream.segment  # for what comes before any place
         self._outermost.env.update(
             asm=self.asm, error=self._complain, warning=self._warn, unsafe=self._unsafe,
             cycles=self.cycles, size=self.size, print=self._print, file=self._contents, word=self._two_bytes,
-            store=self._only_held, bss=self._only_held)
+            store=self._only_held)
         self._assets = []
-        self._vectors = {}  # by name
         self._uses = []
         self._open = []  # the Uses whose names are not all final
         self.errors = []
@@ -3368,8 +3517,8 @@ class Program:
         self._running = True
         self.pieces = None  # (address, bytes) after build()
         self._files = {}  # and then the bytes of each asset, by its name
-        self._spans = []  # and what fills the memory, as _encode() has it
-        self._clock = {}  # what cycles() needs, by Region, for the addresses of the moment
+        self._spans = []  # and the Places that fill the memory
+        self._clock = {}  # what cycles() needs, by Segment, for the addresses of the moment
         self._printed = []  # what each print() got
         for name, value in self._defines.items():
             self._names[name] = constant = Constant(name, Known(kept(value)))
@@ -3480,7 +3629,8 @@ class Program:
     def _complain(self, text):
         """error() in the Python of a source. What has to change is the line
         that used the Python."""
-        self._error(str(text), None, self._asked())
+        errors = self._weak.errors if self._weak else self.errors
+        errors.append(self._message("error", str(text), None, self._asked()))
 
     def _print(self, *args, sep=None, end=None, file=None, flush=False):
         """print() in the Python of a source, which shows in the last run,
@@ -3526,17 +3676,42 @@ class Program:
 
     # -- What statements are made with
 
-    def _stream(self, name, order=0):
-        """The Segment of a name and an order."""
-        key = name, order
-        if key not in self._segments:
-            self._segments[key] = Segment(name, order, self._where)
-        return self._segments[key]
+    def _begin_at(self, address):
+        """Begins a Segment with no name at an address, a value."""
+        segment = Segment(None, self._where, self._scope, self._stream)
+        segment.options["at"] = address
+        self._places.append(segment)
+        self._touched.append(segment)
+        self._limit(self._places)
+        self._stream = self._stream_of(segment)
+
+    def _stream_of(self, segment, order=0):
+        if order not in segment.streams:
+            segment.streams[order] = stream = Stream(segment)
+            self._streams.append(stream)
+        return segment.streams[order]
+
+    def _place_of(self, name, kind=Segment):
+        """The Segment or Region of a name, which all of the program sees."""
+        place = self._named.get(name)
+        if place is None:
+            place = self._named[name] = kind(name, self._where, self._scope, self._stream)
+            self._places.append(place)
+            scope, self._scope = self._scope, self._outermost
+            self._define(name, place)
+            self._scope = scope
+        if type(place) is not kind:
+            line = place.where.seen_from(self._where)
+            raise AsmError(f"{name} is a .{place.kind} {line}; give the .{kind.kind} another name")
+        self._touched.append(place)
+        return place
 
     def _add(self, item):
         item.where = self._where
-        self._segment.items.append(item)
-        self._limit(self._segment.items)
+        self._stream.items.append(item)
+        if self._weak:
+            self._weak.items.append(item)
+        self._limit(self._stream.items)
         return item
 
     def _limit(self, made):
@@ -3589,7 +3764,7 @@ class Program:
                     s if a is UNKNOWN else as_symbol(a) for s, a in zip(use.symbols, answers)]
                 return use
             # A function of the source runs once, now. What is done with a
-            # scope or a region is to ask it for names, which a Use of it can answer.
+            # namespace or a segment is to ask it for names, which a Use of it can answer.
             answers = [
                 self._view(s, ref, use) if a is UNKNOWN else a
                 for s, a, ref in zip(use.symbols, answers, formula.refs)]
@@ -3638,7 +3813,7 @@ class Program:
         return value
 
     def _unsafe(self, name):
-        """unsafe(scope.name) in Python, which AsmCalls makes a text."""
+        """unsafe(sound.mix) in Python, which AsmCalls makes a text."""
         outside = sys._getframe(1).f_globals["__builtins__"]
         if not isinstance(outside, Outside) or not isinstance(name, str):
             raise AsmError("unsafe() goes around a name in an expression")
@@ -3653,6 +3828,8 @@ class Program:
             later.watched = True
         if isinstance(later, Use):
             self._uses.append(later)
+            if self._weak:
+                self._weak_of[id(later)] = later, self._weak  # Python can carry it outside
             if any(level is not later.scope for level in later.levels):
                 self._open.append(later)
         for s in later.symbols:
@@ -3707,7 +3884,7 @@ class Program:
         kind, name, pos = ref
         if kind == HERE:
             item = self._twins.get(use.item)
-            return item and Here(item, item.segment if isinstance(item, Label) else None)
+            return item and Here(item, item.stream if isinstance(item, Label) else None)
         if kind == LOCAL:
             around = use.range
             while around:
@@ -3733,18 +3910,57 @@ class Program:
     def _define(self, name, item):
         reserved = cannot_name(name)
         if reserved:
+            self._lost.add(name)
             self._error(reserved)
             return
-        local = name[0] == "@"
-        if local:
-            names = self._scope.range.names
-        else:
-            names = (self._scope.outside if name in self._where.built else self._scope).names
-        if name not in names:
+        names = self._names_for(name)
+        if self._weak and name[0] != "@" and not isinstance(item, (Scope, Place)):
+            if self._gives_way(name, item):
+                return
+            self._weak_of[id(item)] = item, self._weak
+            self._weak.names.append((names, name, item))
+        first = names.get(name)
+        if not self._weak and id(first) in self._weak_of:
+            self._gave_way[id(first)] = first, item
+            if isinstance(first, Label):
+                self._weak_of[id(first)][1].replaced = name, item
+            first = None
+        if first is None:
             names[name] = item
-            return
-        first = names[name].where
+        else:
+            self._defined_twice(name, item, first)
+
+    def _names_for(self, name):
+        """The dict that a definition of a name goes in, here."""
+        if name[0] == "@":
+            return self._scope.range.names
+        return (self._scope.outside if name in self._where.built else self._scope).names
+
+    def _gives_way(self, name, item):
+        """Whether a definition in a .weak block has no effect, since there
+        is one outside, or was in the last run."""
+        names = self._names_for(name)
+        item.where = self._where
+        same = self._weak_names.setdefault((id(names), name), item)
+        first = names.get(name, item)
+        if same is not item or isinstance(first, (Scope, Place)):
+            self._defined_twice(name, item, first if same is item else same)
+            return True
+        if first is not item:
+            if isinstance(item, Label):
+                self._weak.replaced = name, first
+            return True
+        if isinstance(item, Label):  # which nothing asks for its value yet
+            return False
+        self._pair(item, self._scope)
+        if (id(names), name) in self._coming or id(self._twins[item]) in self._gave_way_before:
+            self._waiting.append((names, name, item))
+            return True
+        return False
+
+    def _defined_twice(self, name, item, defined):
         text = f"{name} is already defined "
+        first = defined.where
         if first and (first.file, first.line) == (self._where.file, self._where.line):
             # The same line, which runs a second time.
             up = self._where.up
@@ -3757,11 +3973,19 @@ class Program:
             again = up and first.up.line != up.line
             text += f"by the use of this {first.up.seen_from(up)}" if again else "by this line, which runs more than once"
         else:
-            text += first.seen_from(self._where) if first else "by -D"
-        if local:
+            text += first.seen_from(self._where) if first else ""
+        if not first:  # it is from -D
+            text = f"-D cannot change {name}; put this line in a .weak block"
+        if name[0] == "@":
             text += "; an @name can be used again after the next ordinary label"
-        elif isinstance(item, Label) and isinstance(names[name], Label) and item.segment.name != names[name].segment.name:
-            text += "; for one in each segment, put the lines of each in a .scope"
+        elif self._weak and self._weak_names.get((id(self._names_for(name)), name)) is defined and (
+                self._weak_of.get(id(defined), (None, None))[1] is not self._weak):
+            text += "; only one .weak block can have it"
+        elif isinstance(item, Place) or isinstance(defined, Place):
+            place = item if isinstance(item, Place) else defined
+            text += f"; a {place.kind} needs a name of its own"
+        elif isinstance(item, Label) and isinstance(defined, Label) and item.stream.segment is not defined.stream.segment:
+            text += "; for one in each segment, put the lines of each in a .namespace"
         self._error(text)
 
     # -- Statements
@@ -3865,6 +4089,9 @@ class Program:
                     return
                 scope = scope.parent
             self._once_in.add((path, id(self._scope.names)))
+        if not self._weak:
+            names = id(self._scope.names)
+            self._coming.update((names, s.args[0]) for s in body if s.method == "equ")
         self._run(body, up)
 
     @directive(".once", nothing)
@@ -3875,7 +4102,8 @@ class Program:
     @statement
     def include(self, path, *more):
         """Goes on in another file, whose name begins at this one's folder,
-        one of the program's or rp6asm's own."""
+        one of the program's or rp6asm's own. The segment stays the one that
+        it was."""
         if more:
             raise AsmError(".include takes one file", more[0])
         name, pos = (path, None) if isinstance(path, str) else (self._evaluate(path), path.pos)
@@ -3890,8 +4118,10 @@ class Program:
                 raise AsmError(f"{file} is not a text file in UTF-8", pos) from None
             except OSError as e:
                 raise AsmError(f"cannot read {file}: {e.strerror}", pos) from None
+        stream = self._stream
         with self._deeper(name):
             self._file(file, self._where)
+        self._stream = stream
 
     def _path(self, name, *wheres):
         """The file of this name, looked for beside the sources of these
@@ -3918,9 +4148,9 @@ class Program:
         return Result(fit, value, 2, None) if isinstance(value, Later) else fit(value, 2, None)
 
     def _only_held(self, *_):
-        """store() and bss() where they are no part of a region."""
-        raise AsmError("store(region) and bss(SEGMENT) go in the holds= of a region: "
-                       ".region shelf, at=$2000, holds=store(level1)")
+        """store() where it is no part of a segment."""
+        raise AsmError("store(SEGMENT) goes in the holds= of another segment: "
+                       ".segment SHELF, at=$2000, holds=store(LEVEL1)")
 
     def _python(self, code, stored):
         """Lines of Python. stored has the names that they give a value, and
@@ -3934,7 +4164,15 @@ class Program:
             env["__builtins__"] = Outside(self._scope)
         try:
             with Fork(self, (self._where.file, self._where.line)):
+                defs = {name: f for name, f in env.items() if hasattr(f, "__code__")} if self._weak else {}
                 exec(code, env)
+                for name, f in env.items() if self._weak else ():
+                    if not hasattr(f, "__code__") or f is defs.get(name):
+                        continue
+                    first, block = self._weak_defs.setdefault((id(env), name), (f, self._weak))
+                    if name in defs and first is defs[name] and block is not self._weak:
+                        self._error(f"{name} is in another .weak block already; only one can have it")
+                env.update(defs)  # those of a .weak block give way
         except Exception as e:
             self._lost.update(code.co_names)
             raise self._python_error(e) from None
@@ -4062,20 +4300,56 @@ class Program:
             self._scope.names.pop(name, None)  # the word was taken for a label
         self._define(name, Macro(name, params, body, self._scope, self._where))
 
-    @block(".scope")
-    def _scope_block(self, text, body):
-        """Names that are used from outside as scope.name."""
-        text, holes, built = self._fill(text)
-        name, public = read_scope(text)
+    @block(".namespace")
+    def _namespace_block(self, text, body):
+        """Names that are used from outside as sound.play. One that is there
+        already goes on."""
+        text, _, built = self._fill(text)
+        name, public = read_namespace(text)
         self._where = Where(self._where.statement, self._where.up, None, built)
-        scope = self._scope.inner()
-        scope.outside = scope
-        scope.name, scope.public, scope.where = name, public, self._where
-        self._define(name, scope)
-        self._inside(scope, body, self._where.up)
-        for missing in public or ():
-            if scope.member(missing) is None:
-                self._error(f"{missing} is not defined in {name}" + near(missing, scope.known()), public[missing])
+        scope = self._names_for(name).get(name)
+        if not isinstance(scope, Scope):
+            scope = self._scope.inner()
+            scope.outside = scope
+            scope.name, scope.where = name, self._where
+            self._define(name, scope)
+        if public is not None:
+            if scope.listed and scope.public.keys() != public.keys():
+                raise AsmError(f"{name} has another public= {scope.listed.seen_from(self._where)}; write it only once", 0)
+            scope.public, scope.listed = public, scope.listed or self._where
+        part = scope.inner(scope.env, scope.names)
+        part.range.outer, part.anonymous = self._scope.range, self._scope.anonymous
+        self._inside(part, body, self._where.up)
+
+    @block(".weak")
+    def _weak_block(self, text, body):
+        """Lines that go in only if something outside of them uses a name in
+        them, and that give way to what the program or -D defines."""
+        self._no_fields()
+        if text:
+            raise AsmError("write .weak on a line of its own", 0)
+        if not defines(body):
+            raise AsmError("nothing can use this .weak block, because it defines no name")
+        around = self._weak, self._fork, self._first_op, self._stream
+        outer = {name: getattr(self, name) for name in APART}
+        self._weak = block = Weak(self._where)
+        self._weaks.append(block)
+        self._fork = None
+        vars(self).update(block.made)
+        try:
+            self._inside(self._alike(), body, self._where.up)
+        finally:
+            self._weak, self._fork, self._first_op, self._stream = around
+            vars(self).update(outer)
+
+    def _alike(self):
+        """A Scope in which names mean what they mean here, but with @ and :
+        labels of its own."""
+        around = self._scope
+        scope = around.inner(around.env, around.names)
+        scope.anonymous = []
+        scope.given, scope.turns, scope.in_string = around.given, around.turns, around.in_string
+        return scope
 
     # -- Macros
 
@@ -4120,6 +4394,7 @@ class Program:
                 yield arg, v
 
     def _use_macro(self, macro, args):
+        self._touched.append(macro)
         given, values = {}, {}
         names = list(macro.params)
         rest = names[-1][1:] if names and names[-1][0] == "*" else None
@@ -4200,10 +4475,10 @@ class Program:
     @statement
     def label(self, name=None):
         """name: or, with no name, an anonymous label."""
-        if isinstance(self._segment, FieldLines):
-            self._segment.label(name)
+        if isinstance(self._stream, FieldLines):
+            self._stream.label(name)
             return
-        item = self._add(Label(name, self._segment))
+        item = self._add(Label(name, self._stream))
         if name is None:
             self._scope.anonymous.append(item)
             return
@@ -4227,7 +4502,10 @@ class Program:
             if isinstance(scope, Scope):  # another name for it
                 self._define(name, scope)
                 return
-        item = self._add(Constant(name))
+        item = Constant(name)
+        if self._weak and name[0] != "@" and self._gives_way(name, item):
+            return
+        self._add(item)
         try:
             if value is not None:
                 item.source = self._later(value, item)
@@ -4237,11 +4515,9 @@ class Program:
 
     @statement
     def org(self, address):
-        """* = address"""
-        item = Origin()
-        item.target = self._later(address, item)
-        self._add(item)
-        self._segment.jumps = True
+        """* = address, which begins a segment with no name."""
+        self._no_fields()
+        self._begin_at(self._later(address, None))
 
     @statement
     def op(self, op, operand=Operand("")):
@@ -4254,7 +4530,7 @@ class Program:
         if operand.label:
             if op in JUMPS or not operand.values:
                 raise AsmError(f"{op}{' a' if form == 'a' else ''} has no place for a name", 0)
-            self._define(operand.label, self._add(Label(operand.label, self._segment, 1)))
+            self._define(operand.label, self._add(Label(operand.label, self._stream, 1)))
         if op in BRANCHES or form == "n,n":
             if force and not (form == "n,n" and force == "z"):
                 raise AsmError(f"{op} takes no {force}: before its address", 0)
@@ -4276,7 +4552,7 @@ class Program:
             item = Op(op, form, force)
             if operand.values:
                 item.operand = self._later(operand.values[0], item)
-        item.segment = self._segment.name
+        item.stream = self._stream
         self._add(item)
         self._first_op = self._first_op or item
         if operand.doubt and "#" in OPCODES[op]:
@@ -4326,27 +4602,32 @@ class Program:
     @directive(".res")
     @statement
     def res(self, count, *fill):
-        """count bytes, of 0 or of the value given. A .struct for the count
-        is as many as it has, and gives its fields to the label before."""
+        """count bytes, of 0 or of the value given. A .struct for the count,
+        or several as Name * 4, is as many as it has, and gives its fields to
+        the label before."""
         if len(fill) > 1:
             raise AsmError(".res takes a count and at most one value to fill with", fill[1])
         item = Space()
         item.count = self._later(count, item)
         size = item.count.answer
         struct = size if isinstance(size, Struct) else None
+        if struct and fill:
+            count = self._later(fill[0], None).answer
+            many, count = (count, count) if isinstance(count, int) else ("several", "count")
+            raise AsmError(f"for {many} of them write .res {struct._name} * {count}", fill[0])
         if struct:
             size, item.count = struct._size, Known(struct._size, item.count.pos)
-        if isinstance(self._segment, FieldLines):
+        if isinstance(self._stream, FieldLines):
             if size is UNKNOWN or isinstance(size, Later):
                 raise AsmError("the size of a field must be known here; define what it depends on further up", item.count)
             if fill:
                 raise AsmError("a field has no value; give it to the variable", fill[0])
             if number(size, item.count) < 0:
                 raise AsmError(f"{size} is not a size", item.count)
-            self._segment.room(size, struct)
+            self._stream.room(size, struct)
             return
         item.fill = self._later(fill[0] if fill else 0, item)
-        for label in reversed(self._segment.items) if struct else ():
+        for label in reversed(self._stream.items) if struct else ():
             if type(label) is not Label:
                 break
             label.__class__, label.fields = Variable, struct
@@ -4354,14 +4635,21 @@ class Program:
 
     @directive(".segment", read_segment)
     @statement
-    def segment(self, name):
-        """What follows goes to the segment of this name."""
+    def segment(self, name, given=None):
+        """What follows goes to the segment of this name. given, from
+        read_place(), says where that is; one with a holds= has no lines."""
         self._no_fields()
-        self._segment = self._stream(name)
+        segment = self._place_of(name)
+        if given:
+            self._give(segment, given)
+        if segment.holds is None:
+            self._stream = self._stream_of(segment)
+        elif not given:
+            raise AsmError(f"{name} is made of other segments; write the .segment of one of those")
 
     def _no_fields(self):
         """For a statement that has no place in a .struct."""
-        if isinstance(self._segment, FieldLines):
+        if isinstance(self._stream, FieldLines):
             raise AsmError(ONLY_FIELDS)
 
     @block(".in")
@@ -4374,80 +4662,51 @@ class Program:
             pos, order = order.pos, self._evaluate(order)
             if type(order) is not int:
                 raise AsmError("order= is a whole number, which must be known here", pos)
-        outer, around = self._segment, self._scope
-        scope = around.inner(around.env, around.names)
-        scope.range, scope.anonymous = around.range, []
-        scope.given, scope.turns, scope.in_string = around.given, around.turns, around.in_string
-        self._segment = self._stream(name, order or 0)
+        outer, scope = self._stream, self._alike()
+        scope.range = self._scope.range
+        self._stream = self._stream_of(self._place_of(name), order or 0)
         try:
             self._inside(scope, body, self._where.up)
         finally:
-            self._segment = outer
+            self._stream = outer
 
-    def _new_place(self, kind, name, options):
-        self._no_fields()
-        place = kind(name, self._where, self._scope)
-        self._define(name, place)
-        if self._places.setdefault(name, place) is not place and self._scope.names.get(name) is place:
-            self._error(f"there is a {self._places[name].kind} {name} already, "
-                        f"{self._places[name].where.seen_from(self._where)}")
-        place.positions = {word: pos for word, (_, pos) in options.items()}
-        for word in ("at", "end", "min", "max", "size"):
-            if word in options:
-                place.options[word] = self._later(options[word][0], None)
-        place.xram = options.get("space", ("ram", 0))[0] == "xram"
-        if "at" in options and "end" in options:
-            del place.options["end"]
-            self._error(f"a {place.kind} has its place from at= or from end=, not both; max= is how far it may go",
-                        place.positions["end"])
-        return place
+    def _give(self, place, given):
+        """Takes the arguments of a line that defines a place."""
+        line = PlaceLine(self._weak, self._where, self._scope, self._stream, given)
+        for word in NUMBERS:
+            if word in given:
+                line.options[word] = self._later(given[word][0], None)
+        places = [word for word in ("at", "after", "end") if word in given]
+        for word in places[1:]:
+            self._error(f"write {places[0]}= or {word}=, not both; max= is how far it may go", given[word][1])
+            line.options.pop(word, None)
+        place.lines.append(line)
+        if len(place.lines) == 1:
+            place.take(line)
 
     @directive(".region", read_region)
     @statement
-    def region(self, name, options):
-        """A place for segments. options are those read_place() gives."""
-        region = self._new_place(Region, name, options)
-        region.holds = options.get("holds", ([("", name, None)], 0))[0]
-        region.public = options.get("public", (None, 0))[0]
-        region.window_name = options.get("in", (None, 0))[0]
-        if not {"at", "end", "in"} & options.keys():
-            region.options["at"] = Known(DEFAULT_ADDRESS)
-            raise AsmError(f"this does not say where {name} goes: add at=address, end=address or in=window")
-
-    @directive(".window", read_window)
-    @statement
-    def window(self, name, options):
-        """A place for regions."""
-        window = self._new_place(Window, name, options)
-        if not {"at", "end"} & options.keys():
-            window.options["at"] = Known(DEFAULT_ADDRESS)
-            raise AsmError(f"this does not say where {name} goes: add at=address or end=address")
+    def region(self, name, given):
+        """Memory that segments with in= this name take turns in."""
+        self._no_fields()
+        self._give(self._place_of(name, Region), given)
+        if not {"at", "after", "end"} & given.keys():
+            self._error(f"nothing says where {name} goes; write .region {name}, at=address")
 
     @directive(".asset")
     @statement
     def asset(self, name=None, *parts):
         """A file in the ROM that the program can open: its name, and what
-        is in it, as for .byte. A region there is not loaded at its place."""
+        is in it, as for .byte. A segment there is not loaded at its place."""
         self._no_fields()
         if not parts:
-            raise AsmError('an .asset is written .asset "name", file("picture.bin"), or with a region or bytes')
+            raise AsmError('an .asset is written .asset "name", file("picture.bin"), or with a segment or bytes')
         item = Asset(1)
         item.where = self._where
         item.name = self._later(name, None)
         item.values = [self._later(v, None) for v in parts]
         self._assets.append(item)
         self._limit(self._assets)
-
-    @directive(".vector", read_vector)
-    @statement
-    def vector(self, targets):
-        """Where the 6502 goes for a reset, an irq or an nmi, by name."""
-        self._no_fields()
-        for name, target in targets.items():
-            vector = Vector(name, self._later(target, None), self._where)
-            first = self._vectors.setdefault(name, vector)
-            if first is not vector:
-                self._error(f"{name}= is given already {first.where.seen_from(self._where)}")
 
     @block(".struct")
     def _struct_block(self, text, body):
@@ -4460,18 +4719,18 @@ class Program:
     def _fields(self, text, body, union):
         """A .struct or a .union. One inside another can do without a name,
         and then its fields belong to the outer one."""
-        outer = self._segment if isinstance(self._segment, FieldLines) else None
+        outer = self._stream if isinstance(self._stream, FieldLines) else None
         text, _, built = self._fill(text)
         if not re.fullmatch(r"[A-Za-z_]\w*", text, re.ASCII) and (text or not outer):
             word = ".union" if union else ".struct"
             raise AsmError(f"a {word} is written {word} Name", 0)
         struct = Struct(text or outer.struct._name)
-        around = self._segment
-        self._segment = lines = FieldLines(struct, union)
+        around = self._stream
+        self._stream = lines = FieldLines(struct, union)
         try:
             self._inside(self._scope.inner(), body, self._where.up)
         finally:
-            self._segment = around
+            self._stream = around
         lines.room(0)
         if not outer:
             item = Constant(text, Known(struct))
@@ -4515,13 +4774,13 @@ class Program:
 
     def _stretch(self, args, what):
         """The value of a Stretch, while the source runs with the addresses
-        of the last run. Regions can share an address, so it matters which
+        of the last run. Segments can share an address, so it matters which
         one the two are in."""
         name = "size" if what == 2 else "cycles"
         homes = [self._homes(arg) for arg in args]
         if homes[0] and homes[1] and not homes[0] & homes[1]:
             first, second = (min(r.title for r in h) for h in homes)
-            raise AsmError(f"{name}() needs two places in one region; this goes from {first} to {second}")
+            raise AsmError(f"{name}() needs two places in one segment; this goes from {first} to {second}")
         start, end = (number(solid(arg), None) for arg in args)
         if end < start:
             raise AsmError(f"{name}() goes from ${start:04X} to ${end:04X}, which is before it")
@@ -4529,9 +4788,8 @@ class Program:
             return end - start
         home = next(iter(homes[0] or homes[1]), None)
         if home not in self._clock:
-            items = self._last_items if self._running else self._items()
-            if home:
-                items = (i for segment in home.segments() for i in segment.items)
+            streams = self._last_streams if self._running else self._streams
+            items = (i for stream in streams if not home or stream.segment.root is home for i in stream.items)
             found = sorted(
                 ((i.addr, i.cycles) for i in items if isinstance(i, Instruction)), key=operator.itemgetter(0))
             self._clock[home] = [addr for addr, _ in found], [
@@ -4541,11 +4799,12 @@ class Program:
         return total[bisect.bisect_left(addrs, end)] - total[bisect.bisect_left(addrs, start)]
 
     def _homes(self, value):
-        """The Regions that a value has an address in."""
-        return {s if isinstance(s, Region) else s.segment.region for s in self._addresses(value)} - {None}
+        """The Segments that a value has an address in, each the one that
+        holds the others."""
+        return {s.root if isinstance(s, Segment) else s.stream.segment.root for s in self._addresses(value)}
 
     def _addresses(self, value):
-        """The Labels, the Heres and the Regions that a value is made of."""
+        """The Labels, the Heres and the Segments that a value is made of."""
         found = []
         seen = set()
         todo = [value] if isinstance(value, Symbol) else laters(value)
@@ -4554,12 +4813,11 @@ class Program:
             if id(symbol) in seen:
                 continue
             seen.add(id(symbol))
-            if isinstance(symbol, (Region, Label, Here)):
-                if isinstance(symbol, Region) or symbol.segment:
-                    found.append(symbol)
+            if isinstance(symbol, Segment) or isinstance(symbol, (Label, Here)) and symbol.stream:
+                found.append(symbol)
             elif isinstance(symbol, Use) and self._running and symbol.answer is UNKNOWN:
                 todo += self._before(symbol)
-            else:
+            elif not isinstance(symbol, (Label, Here)):
                 todo += symbol.symbols
         return found
 
@@ -4604,10 +4862,10 @@ class Program:
             name = "@" + name
             return use.range.find(name), name in use.range.names and scope
         if kind == HERE:
-            use.item = use.item or self._add(Label(None, self._segment))
+            use.item = use.item or self._add(Label(None, self._stream))
             if self._running:
                 self._pair(use.item, scope)
-            return Here(use.item, self._segment), scope
+            return Here(use.item, self._stream), scope
         symbol = self._nameless(name, use, scope)
         return symbol, symbol and scope
 
@@ -4681,93 +4939,113 @@ class Program:
         return sorted(once.values(), key=lambda m: (order.get(m.top[0], len(files)), m.top, m))
 
     def _arrange(self):
-        """Finds what each region holds, now that the source has run. CODE
-        needs no region: it goes to $0200."""
-        named = collections.defaultdict(list)
-        for segment in sorted(self._segments.values(), key=lambda s: s.order):
-            named[segment.name].append(segment)
-        regions = {name: p for name, p in self._places.items() if isinstance(p, Region)}
-        windows = {name: p for name, p in self._places.items() if isinstance(p, Window)}
-        outside = Region("", None, None)
-        outside.options["at"] = Known(DEFAULT_ADDRESS)
-        for segment in self._segments.values():
-            segment.region = outside
-        held = {}
-        empty = []
-        for region in regions.values():
-            for word, name, pos in region.holds:
-                if word == "store":
-                    other = regions.get(name)
-                    if not other:
-                        self._error(f"there is no region {name}" + near(name, regions), pos, region.where)
-                    elif other.holder:
-                        self._error(f"the bytes of {name} are kept in {other.holder.name} already", pos, region.where)
-                    else:
-                        other.holder = region
-                        region.layout.append((word, other))
-                elif name in held:
-                    self._error(f"the segment {name} is in {held[name].title} already", pos, region.where)
-                else:
-                    held[name] = region
-                    region.layout += [(word, segment) for segment in named[name]]
-                    if not named[name] and pos is not None:
-                        empty.append((region, name, pos))
-            if region.window_name:
-                region.window = windows.get(region.window_name)
-                if region.window:
-                    region.window.regions.append(region)
-                    if "space" in region.positions and region.xram != region.window.xram:
-                        self._error(f"{region.window.title} is in {'extended ' * region.window.xram}RAM; "
-                                    "space= belongs there", region.positions["space"], region.where)
-                    region.xram = region.window.xram
-                else:
-                    self._error(f"there is no window {region.window_name}" + near(region.window_name, windows),
-                                region.positions["in"], region.where)
-        rest = [segment for name, group in named.items() if name not in held for segment in group if segment.items]
-        for segment in rest:
-            outside.layout.append(("", segment))
-            if segment.name != "CODE" and not self._incomplete:
-                name = segment.name
-                at = "$00" if name.lower() == "zeropage" else "address"
-                hint = near(name, regions) or \
-                    f"; write .region {name}, at={at}, or put {name} in the holds=( ) of a region"
-                self._error(f"nothing says where the segment {name} goes{hint}", None, segment.where)
-        for region, name, pos in empty:
-            if not self._incomplete:
-                hint = near(name, [segment.name for segment in rest])
-                self._error(f"no line goes to a segment {name}{hint}", pos, region.where)
-        self._sort_regions([outside, *regions.values()])
-        for region in self._regions:
-            for word, segment in region.layout:
-                if word == "store":
-                    continue
-                segment.region, segment.bss = region, word == "bss"
-                for origin in (i for i in segment.items if isinstance(i, Origin)) if segment.jumps and region.name else ():
-                    self._error(f"* = has no place here: .region {region.name} says where these lines go; "
-                                "to leave room write .res", None, origin.where)
+        """Finds what holds each segment, now that the source has run."""
+        segments = [p for p in self._places if isinstance(p, Segment)]
+        names = {s.name: s for s in segments if s.given_name}
+        regions = {p.name: p for p in self._places if isinstance(p, Region)}
+        for segment in segments:
+            for word, name, pos in segment.holds or ():
+                part = names.get(name)
+                holder = part and (part.holder or part.keeper)
+                if holder:
+                    self._error(f"{name} is in {holder.title} already", pos, segment.where)
+                elif part:
+                    segment.parts.append((word, part))
+                    setattr(part, "keeper" if word else "holder", segment)
+                elif not self._incomplete:
+                    self._error(f"there is no segment {name}" + near(name, names), pos, segment.where)
+            if segment.holds is not None:
+                for first in (stream.items[0] for stream in segment.streams.values() if stream.items):
+                    self._error(f"{segment.name} is made of other segments; write the .segment of one of those", None, first.where)
+        for place in self._places:
+            for word, known in (("after", {**names, **regions}), ("in", regions)):
+                name, pos, _ = place.given.get(word, (None, 0, ""))
+                other = known.get(name)
+                if other:
+                    setattr(place, "after" if word == "after" else "region", other)
+                elif name:
+                    kind = "region" if word == "in" else "segment"
+                    hint = near(name, known)
+                    plain = next((s for s in segments if not s.given_name and s.streams[0].items), None)
+                    if not hint and plain and word == "after":
+                        there = f"in place of the * = {plain.where.seen_from(place.where)}" if plain is not self._unplaced \
+                            else "above the first line of code"
+                        new = "CODE" if name[:5] == "anon_" else name
+                        hint = f"; write .segment {new}, at=${plain.name[5:]} {there}"
+                    self._error(f"there is no {kind} {name}{hint}", pos, place.where)
+        self._check_holders(segments)
+        roots = [s for s in segments if not s.holder]
+        for place in (*regions.values(), *roots):
+            self._find_space(place)
+        for segment in roots:
+            segment.arrange()
+            if segment.region:
+                segment.region.segments.append(segment)
+        self._roots = []
+        while roots:  # each after those whose bytes it keeps
+            waiting = {id(s) for s in roots}
+            ready = [s for s in roots if not any(id(part) in waiting for part in s.layout)]
+            self._roots += ready
+            waiting -= {id(s) for s in ready}
+            roots = [s for s in roots if id(s) in waiting]
+        self._sizing = [*self._roots, *(s for s in segments if s.holder), *regions.values()]
 
-    def _sort_regions(self, regions):
-        """Puts each region after those whose bytes it keeps."""
-        self._regions = []
-        for region in regions:
-            chain = [region]
-            while chain[-1].holder and chain[-1].holder not in chain:
-                chain.append(chain[-1].holder)
-            if chain[-1].holder is region:
-                names = " in ".join(r.name for r in chain)
-                self._error(f"{names} keeps its own bytes", region.positions.get("holds"), region.where)
-                for r in chain:
-                    r.layout, r.holder = [], None
-        waiting = regions
-        while waiting:
-            ready = [r for r in waiting if not any(word == "store" and part in waiting for word, part in r.layout)]
-            self._regions += ready
-            waiting = [r for r in waiting if r not in ready]
+    def _check_holders(self, segments):
+        """Reports the segments that have no place, one too many or one in
+        themselves."""
+        rings = set()
+        for segment in segments:
+            chain = [segment]
+            while chain[-1] and chain[-1] not in chain[:-1]:
+                chain.append(chain[-1].holder or chain[-1].keeper)
+            if chain[-1] is segment:
+                self._error(f"{' in '.join(s.name for s in chain)}: a segment cannot hold itself",
+                            segment.position("holds"), segment.where)
+                for s in chain:
+                    s.parts, s.holder, s.keeper = [], None, None
+                    rings.add(s.name)
+        for segment in segments:
+            places = [word for word in ("at", "after", "end", "in") if word in segment.given]
+            if segment.where is None:  # of what comes before all else
+                segment.where = next((i.where for s in segment.streams.values() for i in s.items), None)
+            if segment.holder and places:
+                self._error(f"{segment.name} is in {segment.holder.title}, which gives it its place; "
+                            f"leave out {places[0]}=", segment.position(places[0]), segment.where)
+            elif not (segment.holder or places or self._incomplete) and segment.given_name and (
+                    segment.name not in rings | self._lost):
+                hint = near(segment.name, [s.name for s in segments if s.given])
+                self._error(f"nothing says where {segment.title} goes{hint}{' If not,' if hint else ';'} "
+                            f"write {self._place_line(segment, segments)}", None, segment.where)
+
+    @staticmethod
+    def _place_line(segment, segments):
+        """The line that gives a segment a place."""
+        followed = {s.given["after"][0] for s in segments if "after" in s.given}
+        last = [s.name for s in segments if s.given and not s.holder and s.name not in followed and (
+            "after" in s.given or "at" in s.given and s.name.lower() != "zeropage")]
+        place = {"zeropage": "at=$00", "code": f"at=${DEFAULT_ADDRESS:04X}"}.get(
+            segment.name.lower(), f"after={last[-1]}" if last else "at=address")
+        bss = ", bss" if segment.bss or "bss" in segment.name.lower() else ""
+        return f".segment {segment.name}, {place}{bss}"
+
+    def _find_space(self, place):
+        """Whether a place is in XRAM: what follows another is where that is."""
+        last, seen = place, set()
+        while "space" not in last.given and id(last) not in seen and (last.region or last.after):
+            seen.add(id(last))
+            last = last.region or last.after
+        place.xram = last.given.get("space", ("ram",))[0] == "xram"
+        region = place.region
+        if region and "space" in place.given:
+            if place.xram != region.xram:
+                self._error(f"{region.title} is in {'extended ' * region.xram}RAM; write space= there",
+                            place.position("space"), place.where)
+                place.xram = region.xram
 
     def _find_public(self):
-        """Makes the public names of each region the ids of what they mean."""
-        for region in self._regions:
-            if region.public is None:
+        """Makes the public names of each segment the ids of what they mean."""
+        for segment in self._named.values():
+            if isinstance(segment, Region) or segment.public is None:
                 continue
             found = set()
 
@@ -4779,25 +5057,29 @@ class Program:
                     else:
                         found.add(id(symbol))
 
-            for name, pos in region.public.items():
+            for name, pos in segment.public.items():
                 try:
-                    symbol = self._find((UNSAFE, name, pos), region.scope)[0]
+                    symbol = self._find((UNSAFE, name, pos), segment.scope)[0]
                 except AsmError:
                     symbol = None
-                if isinstance(symbol, Label) and symbol.segment.region is not region:
-                    self._error(f"{name} is not in {region.title} but in {symbol.segment.region.title}", pos, region.where)
+                outside = isinstance(symbol, Label) and segment not in symbol.stream.segment.around()
+                if (symbol is None or outside) and any(
+                        (id(scope.names), name) in self._weak_names for scope in segment.scope.levels()):
+                    continue  # it is not used, or the program has its own
+                if outside:
+                    self._error(f"{name} is not in {segment.title} but in {symbol.stream.segment.title}", pos, segment.where)
                 elif isinstance(symbol, (Label, Constant)):
                     found.add(id(symbol))
                 elif isinstance(symbol, Scope):
                     add(symbol)
                 elif not self._incomplete and name not in self._lost and not isinstance(symbol, Macro):
-                    names = [n for s in region.scope.levels() for n in s.names]
-                    self._error(f"{name} is not defined" + self._near(NAME, name, names), pos, region.where)
-            region.public = found
+                    names = [n for s in segment.scope.levels() for n in s.names]
+                    self._error(f"{name} is not defined" + self._near(NAME, name, names), pos, segment.where)
+            segment.public = found
 
     def _items(self):
-        for segment in self._segments.values():
-            yield from segment.items
+        for stream in self._streams:
+            yield from stream.items
 
     def _settle(self):
         """Lays the program out. If that shows that Python got a wrong
@@ -4810,12 +5092,13 @@ class Program:
         while True:
             self._running = False
             self._stand = None
+            self._gather()
             self._arrange()
-            self._bind()
             self._find_public()
             laid_out = self._layout()
             self._stand = object()
-            wrong = []
+            wrong = [(where, None) for where in self._late]
+            changes.update((where.file, where.line) for where in self._late)
             for later, question, answer, where in self._decisions:
                 try:
                     if question(later.value) != answer:
@@ -4827,16 +5110,17 @@ class Program:
                     self._error(e.text, later if e.pos is None else e.pos, e.where or where)
                 except Exception as e:
                     self._error(trouble(e), later, where)
-            if not wrong:
+            misled = [] if wrong else self._misled()
+            answers = [answer for _, _, answer, _ in self._decisions] + [(w.file, w.line) for w in self._late + misled]
+            if not wrong and (not misled or answers in tried or len(tried) + 1 == MAX_RUNS):
                 self._show_prints()
                 return laid_out
-            answers = [answer for _, _, answer, _ in self._decisions]
             again = answers in tried
             if again and not foreseen or len(tried) + 1 == MAX_RUNS:
                 where, answer = wrong[0]
                 self.errors = []
                 text = "this value never settles: what the source makes of it changes it"
-                if isinstance(answer, bool):
+                if isinstance(answer, bool) and len({(w.file, w.line) for w, _ in wrong}) == 1:
                     text = "this condition contradicts itself: taken as true it comes out false, and as false true"
                 if not again:
                     where, answer = max(wrong, key=lambda w: changes[w[0].file, w[0].line])
@@ -4856,6 +5140,29 @@ class Program:
             self._begin(True)
             self._start(self._log)
 
+    def _misled(self):
+        """The Wheres in the .weak blocks that are left out where a wrong
+        answer may have left out a name too. The program has no place for
+        such a block, so only the sizes in it count."""
+        for block in self._weaks if self._doubtful else ():
+            for _ in range(2):  # sizes and constants can need what is further down
+                addr = DEFAULT_ADDRESS
+                for item in block.items if not block.used else ():
+                    if id(item) in block.kept:
+                        continue
+                    item.addr = addr
+                    with contextlib.suppress(Exception):
+                        item.size = item.measure(False)
+                    if isinstance(item, Constant) and not item.settled:
+                        item.work_out()
+                    addr += item.size
+        found = []
+        for fork in self._doubtful:
+            with contextlib.suppress(Exception):
+                if fork.turn():
+                    found.append(fork.room.where)
+        return found
+
     def _foresee(self):
         """Moves everything to about where it will be when each Fork goes the
         way that it should. It is only for the guesses of the next run.
@@ -4873,8 +5180,8 @@ class Program:
                     turn = fork.turn()
                     if turn:
                         fork.room.size = self._size_after(fork, *turn) - fork.size()
-            for segment in self._segments.values():
-                segment.changed = True
+            for stream in self._streams:
+                stream.changed = True
             self._stand = None
             moved, _ = self._place()
             self._stand = object()
@@ -4937,11 +5244,147 @@ class Program:
         values = [here if ref[0] == HERE else solid(self._find(ref, scope)[0].value) for ref in formula.refs]
         return formula.function(*values) if formula.function else values[0] + formula.plus
 
-    def _bind(self):
-        """Finds what each name in an expression means now that the program
-        has all its names."""
+    def _gather(self):
+        """Finds what the names mean now that the program has all of them,
+        and takes in the .weak blocks that it uses."""
+        for scope in self._scopes:
+            for name in scope.public or ():
+                if scope.member(name) is None:
+                    self._error(f"{name} is not defined in {scope.name}" + near(name, scope.known()),
+                                scope.public[name], scope.listed)
         reported = set()
-        for word, scope, where, hint, label in self._unknown:
+        self._bind(self._unknown, self._open, reported)
+        if self._weaks:
+            self._take_in(reported)
+            self._leave_out()
+        for place in self._places:
+            line, *others = place.counting() or (None,)
+            if line and line.given is not place.given:
+                place.take(line)
+            for other in others:
+                if not line.same(other):
+                    hint = f"; to go on in it write .segment {place.name}" if isinstance(place, Segment) else ""
+                    self._error(f"{place.name} has other arguments {line.where.seen_from(other.where)}{hint}",
+                                None, other.where)
+        self._check_clashes()
+
+    def _take_in(self, reported):
+        """Takes in each .weak block with a name that is used by what is in
+        the program already."""
+        for names, name, item in self._waiting:
+            if name in names:
+                self._gave_way[id(item)] = item, names[name]
+            else:
+                self._late.append(item.where)
+        todo = [([*self._uses], [*self._touched, self._names.get("start")])]
+        places = {}  # those that have a use, by id
+
+        def take(block):
+            block.used = True
+            made = block.made
+            for name in "_uses", "_open":  # not for a value that is replaced
+                made[name] = [use for use in made[name] if id(use.item) not in self._gave_way]
+            for name in APART:
+                getattr(self, name).extend(made[name])
+            self.errors += block.errors
+            self._bind(made["_unknown"], made["_open"], reported)
+            todo.append((made["_uses"], made["_touched"]))
+
+        def follow(symbol, use=None, i=0):
+            """Does what the use of a symbol leads to."""
+            member = None
+            while isinstance(symbol, Member):
+                member, symbol = symbol, symbol.symbol
+            if isinstance(symbol, Known):
+                symbol = symbol.value
+            if isinstance(symbol, Place):
+                places[id(symbol)] = symbol
+                return
+            _, block = self._weak_of.get(id(symbol), (None, None))
+            if not block:
+                return
+            _, other = self._gave_way.get(id(symbol), (None, None))
+            open_ = use is not None and use.answer is UNKNOWN
+            if other and not open_:
+                self._late.append(symbol.where)
+            elif member and other:
+                member.symbol = other
+            elif other:
+                use.symbols[i] = other
+            elif block.used:
+                pass
+            elif not block.replaced:
+                take(block)
+            elif isinstance(symbol, Constant) and id(symbol) not in block.kept:
+                block.kept[id(symbol)] = symbol
+                uses, opened = ([u for u in block.made[name] if u.item is symbol] for name in ("_uses", "_open"))
+                self._uses += uses
+                self._bind((), opened, reported)
+                todo.append((uses, ()))
+            elif isinstance(symbol, Label) and open_:
+                self._missing_part(block, use, i, reported)
+
+        count = 0
+        while todo or count < len(places):
+            while todo:
+                uses, touched = todo.pop()
+                for symbol in touched:
+                    follow(symbol)
+                for use in uses:
+                    for i, symbol in enumerate(use.found):
+                        follow(symbol, use, i)
+            count = len(places)
+            for place in [*places.values()]:
+                if place.lines and not any(line.counts or line.block.replaced for line in place.lines):
+                    take(place.lines[0].block)
+                for line in place.counting():
+                    for name in line.names():
+                        follow(self._named.get(name))
+        self._places = [p for p in self._places if id(p) in places or p.where is None]
+
+    def _missing_part(self, block, use, i, reported):
+        """Reports the use of a label in a .weak block that is replaced."""
+        name, pos = use.formula.refs[i][1:]
+        use.symbols[i] = MISSING
+        if name not in reported:
+            reported.add(name)
+            own, other = block.replaced
+            file, line = block.where.file, block.where.line
+            line = f"line {line}" if file == use.where.file else f"{file}:{line}"
+            whose = f"your {own}" if other.where else f"-D {own}"
+            self._error(f"{name} is not defined; {whose} replaces the .weak block that had it ({line}), so define {name} too",
+                        pos, use.where)
+
+    def _leave_out(self):
+        """Forgets what is in no .weak block that is used, and the constants
+        that were replaced."""
+        errors, self.errors = self.errors, []  # what these blocks get wrong is no matter
+        for block in self._weaks:
+            doubtful = [f for f in block.made["_forks"] if f.asked and f.defines()] if not block.used else ()
+            if doubtful:
+                self._doubtful += doubtful
+                self._bind((), block.made["_open"], set())
+        self.errors = errors
+        out = {i for i, (item, _) in self._gave_way.items() if isinstance(item, Constant)}
+        for block in self._weaks:
+            if not block.used:
+                out.update(id(item) for item in block.items if id(item) not in block.kept)
+                for names, name, item in block.names:
+                    if names.get(name) is item and id(item) not in block.kept:
+                        del names[name]
+                        self._left.append((names, name, item))
+        for has in (*self._streams, *self._forks) if out else ():
+            has.items = [item for item in has.items if id(item) not in out]
+        there = {id(place) for place in self._places}
+        self._streams = [s for s in self._streams if id(s.segment) in there]
+        for name in [name for name, place in self._named.items() if id(place) not in there]:
+            del self._named[name]
+            self._names.pop(name, None)
+
+    def _bind(self, unknown, opened, reported):
+        """Finds what the names in Uses mean in the end. reported has the
+        names that there is an error about."""
+        for word, scope, where, hint, label in unknown:
             if word in self._lost:
                 continue
             with contextlib.suppress(AsmError):
@@ -4953,7 +5396,7 @@ class Program:
             if label:
                 hint += f"{'' if hint else ';'} {'If' if hint else 'if'} it is a label, it needs its colon: {word}:"
             self._error(f"{word} is not an instruction{hint}", None, where)
-        for use in self._open:
+        for use in opened:
             for i, ref in enumerate(use.formula.refs):
                 old, level = use.found[i], use.levels[i]
                 if level is use.scope:
@@ -4966,7 +5409,7 @@ class Program:
                     continue
                 if use.answer is UNKNOWN:
                     if symbol is not old:
-                        use.symbols[i] = symbol
+                        use.symbols[i] = use.found[i] = symbol
                     # One report for each name, at its first use, and for each place in the source.
                     keys = {(kind, name, id(use.range if kind == LOCAL else use.scope)), (id(use.where.statement), pos)}
                     if symbol is MISSING and not self._incomplete and not keys & reported:
@@ -4979,6 +5422,9 @@ class Program:
                     self._error(
                         f"{name} is used here with the value from outside, but it is defined "
                         f"{symbol.where.seen_from(use.where)} too; define that one before this line", pos, use.where)
+
+    def _check_clashes(self):
+        """Reports the names that the program and Python both define."""
         for scope in self._scopes:
             for name in scope.env.keys() & scope.names.keys():
                 value = scope.env[name]
@@ -5058,7 +5504,7 @@ class Program:
     def _constants(self):
         """The constants that the source left open, in the order to work them
         out."""
-        found = [*self._places.values()]
+        found = [*self._places]
         found += (i for i in self._items() if isinstance(i, Constant) and not i.settled)
         out, rings = self._order(found)
         for ring in rings:
@@ -5072,7 +5518,7 @@ class Program:
                 self._error(f"the value of {first.name} depends on itself{through}", first.source.pos, first.where)
             for symbol in ring:
                 if isinstance(symbol, Place):
-                    symbol.options, symbol.window = {}, None
+                    symbol.options, symbol.after, symbol.region = {}, None, None
                 else:
                     symbol.source = MISSING
         return out
@@ -5082,7 +5528,7 @@ class Program:
         takes long."""
         key = kind, word
         if key not in self._hints:
-            self._hints[key] = near(word, words) if len(self._hints) < MAX_ERRORS else ""
+            self._hints[key] = shipped(word) or near(word, words) if len(self._hints) < MAX_ERRORS else ""
         return self._hints[key]
 
     def _not_found(self, kind, name, use):
@@ -5115,9 +5561,6 @@ class Program:
         if isinstance(scope, Scope):
             return f"{base} has no {member}" + self._near(kind, member, scope.known())
         name = name.split(".")[0]
-        if member in Region.has and any(segment.name == name for segment in self._segments.values()):
-            return f"{name} has no .region; to use {base}.{member} write .region {name}, at=" + (
-                f"${DEFAULT_ADDRESS:04X}" if name == "CODE" else "address")
         found = FUNCTIONS.get(name) or use.scope.find(name)[0]
         if isinstance(found, Known) and callable(found.value):
             return f"{name} is a function of Python, not a value"
@@ -5148,14 +5591,14 @@ class Program:
         rounds = 0  # since an instruction last grew
         culprits = []
         others = set()  # the other items that changed, each of which may wait for the next
-        for segment in self._segments.values():
-            segment.loose, segment.changed = segment.items, True
+        for stream in self._streams:
+            stream.loose, stream.changed = stream.items, True
         while rounds <= 50 + len(others):
             moved, changed = self._place()
             changed += self._measure(growing)
             if not rounds and not growing:
-                for segment in self._segments.values():
-                    segment.loose = [i for i in segment.loose if i.loose]
+                for stream in self._streams:
+                    stream.loose = [i for i in stream.loose if i.loose]
             if not moved and not changed and growing:
                 return True
             culprits = changed or culprits
@@ -5167,8 +5610,8 @@ class Program:
                 if grown:
                     rounds = 0
                 others.update(i for i in changed if i not in grown)
-        by_end = {id(i): s.region for s in self._segments.values() if s.region.by_end
-                  for i in s.items if s.region in self._homes(i.uses())}
+        by_end = {id(i): s.segment.root for s in self._streams if s.segment.root.by_end
+                  for i in s.items if s.segment.root in self._homes(i.uses())}
         items = [i for i in culprits if not isinstance(i, Place)]
         for item in (items or culprits)[:3]:
             if isinstance(item, Place):
@@ -5177,7 +5620,7 @@ class Program:
             elif id(item) in by_end:
                 self._error(
                     "this never settles: its size depends on its address, and its address on its size, because "
-                    f"{by_end[id(item)].title} is placed by its end; it can be done in a region with at=", 0, item.where)
+                    f"{by_end[id(item)].title} is placed by its end; it can be done in a segment with at=", 0, item.where)
             else:
                 self._error(
                     "the program cannot be laid out: this depends on an address "
@@ -5185,15 +5628,15 @@ class Program:
         return False
 
     def _place(self):
-        """Gives the regions their places, the items their addresses, one
+        """Gives the segments their places, the items their addresses, one
         after the other, and the constants their values. Returns whether an
-        item moved, and the regions and the Origins that lead elsewhere now.
-        A label can be the place of the next region, so while regions move
-        it goes on: an instruction measured before that could stay long.
-        Those that never rest use up self._repeats."""
+        item moved, and the segments that did. A label can be the place of
+        the next segment, so while those move it goes on: an instruction
+        measured before that could stay long. Those that never rest use up
+        self._repeats."""
         moved, changed = self._place_once()
         latest = changed
-        while self._repeats and any(isinstance(place, Place) for place in latest):
+        while self._repeats and latest:
             self._repeats -= 1
             again, latest = self._place_once()
             moved |= again
@@ -5202,66 +5645,56 @@ class Program:
 
     def _place_once(self):
         self._clock = {}
-        for region in self._regions:
-            region.measure()
-        places = [*self._places.values()]
-        for place in places:
-            if isinstance(place, Window):
-                place.measure()
+        for place in self._sizing:
+            place.measure()
         changed = []
-        for _ in range(len(places) + 1):  # each can wait for another
+        moved = False
+        for _ in range(len(self._places) + 1):  # each can wait for another
             still = True
-            for place in places:
+            for place in self._places:
                 try:
                     start = place.leads_to()
                 except Exception:
-                    continue  # _check_place() reports it
+                    start = place.start  # _check_place() reports it
                 if start != place.start:
                     place.start = start
                     changed.append(place)
                     still = False
+                if isinstance(place, Segment) and not place.holder:
+                    moved |= self._place_items(place)
             if still:
                 break
-        moved = False
-        for region in self._regions:
-            addr = region.start if region.name else DEFAULT_ADDRESS
-            for word, part in region.layout:
-                if word == "store":
-                    moved |= part.kept_at != addr
-                    part.kept_at = addr
-                    addr += part.load_size
-                    continue
-                if part.start != addr or part.changed or part.jumps:
-                    moved |= self._place_items(part, addr, changed)
-                addr += part.size
         for constant in self._moving:
             constant.work_out()
         return moved, changed
 
     @staticmethod
-    def _place_items(segment, addr, changed):
-        """The same for the items of a Segment."""
+    def _place_items(segment):
+        """The same for what is in a Segment."""
         moved = False
-        segment.start, segment.changed = addr, False
-        for item in segment.items:
-            if item.addr != addr:
-                item.addr = addr
-                moved = True
-            if isinstance(item, Origin):
-                addr = item.leads_to(addr)
-                if item.to != addr:
-                    item.to = addr
-                    changed.append(item)
+        addr = segment.start
+        for part in segment.layout:
+            if isinstance(part, Segment):
+                moved |= part.kept_at != addr
+                part.kept_at = addr
+                addr += part.load_size
+            elif part.start == addr and not part.changed:
+                addr += part.size
             else:
-                addr += item.size
+                part.start, part.changed = addr, False
+                for item in part.items:
+                    if item.addr != addr:
+                        item.addr = addr
+                        moved = True
+                    addr += item.size
         return moved
 
     def _measure(self, growing):
         """Sizes the items with these addresses. Returns those that
         changed."""
         resized = []
-        for segment in self._segments.values():
-            for item in segment.loose:
+        for stream in self._streams:
+            for item in stream.loose:
                 try:
                     size = item.measure(growing)
                 except Exception:
@@ -5269,24 +5702,16 @@ class Program:
                 if size != item.size:
                     item.size = size
                     resized.append(item)
-                    segment.changed = True
+                    stream.changed = True
         return resized
 
     def _fits(self):
         """Whether everything lies below $10000. If not, only that is worth
         a message: each name up there would give one more."""
-        for region in self._regions:
-            for segment in () if region.name else region.segments():
-                for item in segment.items:
-                    if item.size and item.addr + item.size > 0x10000 and 0 <= item.addr <= 0x10000:
-                        if not self.errors:
-                            hint = "; for extended RAM write a .region with space=xram" if item.addr == 0x10000 else ""
-                            self._error(f"the program goes past $FFFF, the last address, here{hint}", None, item.where)
-                        return False
-        return all([self._check_place(place) for place in self._places.values()])
+        return all([self._check_place(place) for place in self._places])
 
     def _check_place(self, place):
-        """Whether a region or a window lies in memory. Reports that, and
+        """Whether a segment or a region lies in memory. Reports that, and
         what goes past a limit that it was given."""
         for value in place.options.values():
             try:
@@ -5299,130 +5724,115 @@ class Program:
             except Exception as e:
                 self._error(trouble(e), value, place.where)
                 return False
-        start, end, size, window = place.start, place.end, place.size, place.window
-        low, high, most = place.option("min", 0), place.limit(), place.option("size")
-        high = 0x10000 if high is None else high
-        given = place.options
+        start, end, size, region = place.start, place.end, place.size, place.region
+        low, high, most = place.option("min"), place.limit(), place.option("size")
+        top = 0x10000 if place.xram or start >= 0xFF00 else 0xFF00  # where the registers begin
+        if not place.holder:
+            low = low or 0
+            high = top if high is None else min(high, top)
         if most is not None and most < 0:
-            self._error(f"{most} is not a size", place.positions["size"], place.where)
+            self._error(f"{most} is not a size", place.position("size"), place.where)
+            return False
+        if isinstance(place, Segment) and 0xFFFA <= start < 0x10000 < end and not place.xram:
+            items = (i for s in place.layout if isinstance(s, Stream) for i in s.items)
+            item = next((i for i in items if i.addr + i.size > 0x10000), place)
+            self._error("this goes past $FFFF, the end of memory; write the .segment that it belongs in above this line",
+                        None, item.where)
             return False
         text = None
         over = 0
-        if most is not None and size > most and isinstance(place, Region):
+        if most is not None and size > most and isinstance(place, Segment):
             word, over = "size", size - most
             text = f"it is {bytes_of(size)}, and size= is {most}"
-        elif window and "size" in window.options and size > window.size:
-            word, over = "in", size - window.size
-            text = f"it is {bytes_of(size)}, and the window {window.name} is {window.size}"
-        elif window and not window.start <= start <= end <= window.end:
+        elif region and "size" in region.options and size > region.size:
+            word, over = "in", size - region.size
+            text = f"it is {bytes_of(size)}, and {region.title} is {region.size}"
+        elif region and not region.start <= start <= end <= region.end:
             word = "in"
-            text = f"it is not inside the window {window.name}, ${window.start:04X} to ${window.end - 1:04X}"
-        elif start < low:
+            text = f"it is not inside {region.title}, ${region.start:04X} to ${region.end - 1:04X}"
+        elif low is not None and start < low:
             word, over = "min", low - start if place.by_end else 0
             text = f"it begins at ${start:04X}" if start >= 0 else "it would begin before address 0"
-            text += f", and min= is ${low:04X}" if "min" in given else ""
-        elif end > high:
-            word, over = "max", 0 if "end" in given else end - high
+            text += f", and min= is ${low:04X}" if "min" in place.options else ""
+        elif high is not None and end > high:
+            word, over = "max", 0 if "end" in place.options else end - high
             text = f"it ends at ${end - 1:04X}, and the last address is $FFFF"
-            if "max" in given:
+            if "max" in place.options and place.option("max") <= start:
+                over = 0
+                text = f"max= is an address, and ${high:04X} is not after its start, ${start:04X}; " \
+                    "for a number of bytes write size="
+            elif "max" in place.options and place.option("max") <= top:
                 text = f"its end is ${end:04X}, and max= is ${high:04X}"
             elif high == 0x100:
                 text = f"it ends at ${end - 1:04X}, and zero page at $00FF, before the stack; max= can allow more"
+            elif high == 0xFF00:
+                text = f"it ends at ${end - 1:04X}, and the registers begin at $FF00"
             elif start >= 0x10000 and not place.xram:
-                text += f"; for extended RAM write at=${start - 0x10000:04X}, space=xram"
+                text += f"; for extended RAM write .segment NAME, at=${start - 0x10000:04X}, space=xram"
         if text:
             if over:
                 text = f"it is {bytes_of(over)} too big: {text}{place.contents()}"
             text = f"{place.title} {text[3:]}" if text[:3] == "it " else f"{place.title}: {text}"
-            self._error(text, place.positions.get(word), place.where)
-        if isinstance(place, Region) and (place.holder or place.assets) and place.scattered:
-            self._error(f"the bytes of {place.name} cannot be kept in one piece, because a bss() lies between them; "
-                        "put it first or last in holds=", place.positions.get("holds"), place.where)
+            self._error(text, place.position(word), place.where)
+        if isinstance(place, Segment) and (place.keeper or place.assets) and place.scattered:
+            self._error(f"the bytes of {place.name} cannot be kept in one piece, because something bss lies between them; "
+                        "put it first or last in holds=", place.position("holds"), place.where)
         return 0 <= start and end <= 0x10000
 
     def _encode(self):
-        """Makes the pieces: runs of bytes with no "* =" between them."""
-        self._sound = True  # whether every item has its bytes
+        """Makes the pieces: the runs of bytes that are loaded."""
+        sound = all([self._encode_stream(stream) for stream in self._streams])
+        assert sound or self.errors, "bytes are missing and no mistake was reported"
         loaded = []  # (address, bytes) for the ROM
-        used = []  # (whether it is in XRAM, address, the address after it, a name, Where)
-        for region in self._regions:
-            pieces = []
-            piece = None
-            for word, part in region.layout:
-                if word == "store":
-                    if part.data:
-                        if piece is None:
-                            piece = (part.kept_at, bytearray(), part.where)
-                            pieces.append(piece)
-                        piece[1].extend(part.data)
+        for root in self._roots:
+            root.data = b"".join(part.data for part in root.layout)
+            at = None  # where the last piece ends
+            for part in root.layout if not root.keeper and not root.assets else ():
+                start = part.kept_at if isinstance(part, Segment) else part.start
+                if not part.data:
                     continue
-                if word == "bss":
-                    self._encode_segment(part, True, None, [])
-                    piece = None if part.size else piece
-                else:
-                    piece = self._encode_segment(part, False, piece, pieces)
-            region.data = b"".join(data for _, data, _ in pieces)
-            if not region.name:
-                used += ((False, addr, addr + len(data), None, where) for addr, data, where in pieces)
-            if not region.holder and not region.assets:
-                loaded += ((addr + 0x10000 * region.xram, bytes(data)) for addr, data, _ in pieces)
-                for addr, data, _ in () if region.xram else pieces:
-                    if addr < 0xFFFA and addr + len(data) > 0xFF00:
-                        where = self._loaded_from(max(addr, 0xFF00))[0]
-                        self._error("this cannot be loaded: from $FF00 to $FFF9 are the registers of the Picocomputer",
-                                    None, where)
-        assert self._sound or self.errors, "bytes are missing and no mistake was reported"
-        self._encode_vectors(loaded, used)
-        files = self._encode_assets()
-        self._check_private()
-        for region in self._regions if not self.errors else ():
-            if region.name and not region.layout:
-                self._error(f"nothing is in {region.title}; write .segment {region.name} before the lines that belong there",
-                            None, region.where)
+                if start != at:
+                    loaded.append((start + 0x10000 * root.xram, bytearray()))
+                loaded[-1][1].extend(part.data)
+                at = start + len(part.data)
+        for segment in (p for p in self._places if p.holder):
+            segment.data = b"".join(part.data for part in segment.layout)
+        self.pieces = [(addr, bytes(data)) for addr, data in loaded]
+        for addr, data in self.pieces:
+            if 0xFF00 <= addr < 0xFFFA:  # _check_place() has those that begin before
+                self._error("this cannot be loaded: from $FF00 to $FFF9 are the registers of the Picocomputer",
+                            None, self._loaded_from(addr)[0].where)
+        self._files = self._encode_assets()
+        self._check_walls()
+        self._spans = [p for p in self._places if p.size and not p.region and not p.holder]
         if not self.errors:
-            used += (
-                (p.xram, p.start, p.end, p.title, p.where)
-                for p in self._places.values() if not p.window and p.size)
-            self._check_overlap(used)
-        if not self.errors:
-            self.pieces = loaded
-            self._files = files
-            self._spans = used
+            self._check_overlap()
+        if self.errors:
+            self.pieces = None
 
     def _loaded_from(self, addr):
-        """The Where of what is loaded at an address, which is $10000 up in
-        XRAM, and its Region if that has a name."""
-        for vector in self._vectors.values():
-            if 0 <= addr - Vector.PLACES[vector.name] < 2:
-                return vector.where, None
-        for region in self._regions:
-            at = addr - 0x10000 * region.xram
-            for word, part in () if region.holder or region.assets else region.layout:
-                if word == "store" and part.kept_at <= at < part.kept_at + part.load_size:
-                    return part.where, region
-                for item in () if word else part.items:
-                    if item.addr <= at < item.addr + item.size:
-                        return item.where, region if region.name else None
+        """The Item or stored Segment that is loaded at an address, which is
+        $10000 up in XRAM, and the Segment that it is in."""
+        for root in self._roots:
+            at = addr - 0x10000 * root.xram
+            for part in () if root.keeper or root.assets else root.layout:
+                if isinstance(part, Segment):
+                    if part.kept_at <= at < part.kept_at + part.load_size:
+                        return part, root
+                elif part.data:
+                    for item in part.items:
+                        if item.addr <= at < item.addr + item.size:
+                            return item, root
 
-    def _check_start(self, value, what="the program begins here", pos=None):
+    def _check_start(self, value, name):
         """An AsmError if the program cannot begin at the address that a
-        value has."""
+        value has. name is what it is called, or None."""
         for symbol in self._addresses(value):
-            region = symbol if isinstance(symbol, Region) else symbol.segment.region
-            if not region.loaded:
-                raise AsmError(f"{what}, but this is in {region.title}, which is not loaded where it runs", pos)
-            if region is not symbol and symbol.segment.bss:
-                raise AsmError(f"{what}, but nothing is loaded into bss({symbol.segment.name})", pos)
-
-    def _encode_vectors(self, loaded, used):
-        for vector in self._vectors.values():
-            with self._reported(vector):
-                target = address(vector.target.value, vector.target, None)
-                if vector.name == "reset":
-                    self._check_start(vector.target, pos=vector.target)
-                start = Vector.PLACES[vector.name]
-                loaded.append((start, target.to_bytes(2, "little")))
-                used.append((False, start, start + 2, f"the {vector.name} vector", vector.where))
+            segment = symbol if isinstance(symbol, Segment) else symbol.stream.segment
+            if not segment.loaded or segment.bss:
+                why = "is not loaded at the start" if not segment.loaded else "is bss"
+                raise AsmError(f"the program begins in {segment.title}, which {why}" + (
+                    f"; put {name} in one that is loaded" if name else ""))
 
     def _encode_assets(self):
         """The bytes of each asset by its name."""
@@ -5452,89 +5862,129 @@ class Program:
         except Exception as e:
             self._error(trouble(e), 0, item.where)
 
-    def _encode_segment(self, segment, bss, piece, pieces):
-        """Adds the bytes of a Segment to a piece, or to a new one in pieces
-        if that is None, and returns the last. In a bss() it may have none."""
+    def _encode_stream(self, stream):
+        """Gives a Stream its bytes. Returns whether every item has them."""
         sound = True
-        for item in segment.items:
+        out = bytearray()
+        bss = stream.segment.bss
+        wrong = False
+        for item in stream.items:
             data = b""
             try:
                 data = item.encode()
-                if bss and data and (not isinstance(item, Space) or data.strip(b"\0")):
-                    raise AsmError(f"nothing is loaded into bss({segment.name}), so only .res with no value goes there")
+                if bss and data:
+                    before, wrong = wrong, not isinstance(item, Space) or any(data)
+                    if wrong and not before:  # once for lines that follow each other
+                        raise AsmError(
+                            f"{stream.segment.title} is bss, so no code can go in it; "
+                            "write the .segment for the code above this line"
+                            if isinstance(item, Instruction) else
+                            f"{stream.segment.title} is bss, so it holds no values; write .res with only a count")
+                    if wrong:
+                        raise Broken
             except Broken:
                 sound = False
             except Exception as e:
                 with self._reported(item):
                     raise e
             sound = sound and len(data) == item.size
-            if isinstance(item, Origin):
-                piece = None
-            elif data:
-                if piece is None:
-                    piece = (item.addr, bytearray(), item.where)
-                    pieces.append(piece)
-                piece[1].extend(data)
-        self._sound &= sound
-        return piece
+            out += data
+        stream.data = b"" if bss else bytes(out)
+        return sound
 
-    def _check_overlap(self, used):
+    def _check_overlap(self):
         last = None
-        for piece in sorted(used, key=lambda p: p[:2]):
-            if last and piece[0] == last[0] and piece[1] < last[2]:
+        for place in sorted(self._spans, key=lambda p: (p.xram, p.start)):
+            if last and place.xram == last.xram and place.start < last.end:
                 # Blame the one that comes later in the source.
-                first, second = sorted((last, piece), key=used.index)
-                _, start, end, name, where = second
-                if name:
-                    hint = "" if name.endswith("vector") else "; regions that take turns in one place share a .window"
-                    self._error(
-                        f"{name}, ${start:04X} to ${end - 1:04X}, overlaps {first[3] or 'the code outside of regions'}, "
-                        f"${first[1]:04X} to ${first[2] - 1:04X}, by {bytes_of(min(end, first[2]) - max(start, first[1]))}{hint}",
-                        None, where)
-                else:
-                    self._error(
-                        f"the bytes from here, ${start:04X} to ${end - 1:04X}, "
-                        f"overlap those from ${first[1]:04X} to ${first[2] - 1:04X} "
-                        f"that begin {first[4].seen_from(where)}", None, where)
-            if not last or piece[0] != last[0] or piece[2] > last[2]:
-                last = piece
+                first, second = sorted((last, place), key=self._places.index)
+                by = min(place.end, last.end) - place.start
+                item = next((i for s in first.streams.values() for i in s.items if i.size), None) \
+                    if first is self._unplaced and first.start == second.start else None
+                if item:
+                    here = item.where.file == second.where.file
+                    what, above = (f"on line {item.where.line}", "it") if here else (f"from {item.where.file}", "the .include")
+                    self._error(f"the code {what} is at ${first.start:04X} already; put this line above {above}",
+                                None, second.where)
+                    continue
+                named = first.given_name and second.given_name
+                hint = "; segments that take turns in one place share a .region" if named else ""
+                if named and first.after and first.after is second.after:
+                    hint = f"; both are after {first.after.name}, so write after={first.name} here"
+                self._error(
+                    f"{second.title}, ${second.start:04X} to ${second.end - 1:04X}, overlaps {first.title}, "
+                    f"${first.start:04X} to ${first.end - 1:04X}, by {bytes_of(by)}{hint}", None, second.where)
+            if not last or place.xram != last.xram or place.end > last.end:
+                last = place
 
-    # -- What a region keeps private
+    # -- What a segment keeps private
 
-    def _check_private(self):
-        """Reports each use, outside of a region, of the address of a label
-        that its public= leaves out. Not every formula with such a label
+    def _check_walls(self):
+        """Reports each use, outside of a segment, of the address of a label
+        that its public= leaves out, and warns of each instruction with an
+        address in XRAM. A wall is the Place and the ids of what is public,
+        or None for one in XRAM."""
+        homes = {}
+        for place in self._places:
+            if place.xram:
+                homes[id(place)] = [(place, None)]
+                for stream in place.streams.values() if isinstance(place, Segment) else ():
+                    homes.update((id(item), [(place, None)]) for item in stream.items)
+        for place in self._named.values():
+            if isinstance(place, Segment) and place.public is not None:
+                wall = place, frozenset(place.public)
+                for part in place.layout:
+                    for item in part.items if isinstance(part, Stream) else ():
+                        homes.setdefault(id(item), []).append(wall)
+        # The items, and what has no place in a segment: only an .assert can use anything.
+        users = itertools.chain(
+            ((i.uses(), i, stream) for stream in self._streams for i in stream.items),
+            ((p.options.values(), p, p.stream) for p in self._places),
+            ((a.values, a, None) for a in self._assets))
+        for (place, public), value, item, reached in self._moved_uses(homes, users) if homes else ():
+            name, label = self._private_name(value, (place, public), reached)
+            if public is None:
+                leads = getattr(item, "target", None) is value or item.op in ("jsr", "jmp") and item.form == "n"
+                why = "where code cannot run; to use it all the same," if leads else \
+                    f"and {item.op} reaches only RAM; put its address in RIA_ADDR0 and use RIA_RW0, or"
+                self._warn(f"{name} is in extended RAM, {why} write unsafe({name})", value, item.where)
+                continue
+            other = getattr(label, "name", None)
+            text = f"{name} comes from {other}, which" if other not in (None, name.split(".")[-1]) else name
+            text += f" is private to {place.title}"
+            if isinstance(label, Label) and label.where.file != place.where.file:
+                text += f", since {label.where.file} is included there; put the .include after another .segment, or"
+            else:
+                text += "; to use it all the same,"
+            self._error(f"{text} write unsafe({name})", value, item.where)
+
+    def _moved_uses(self, homes, users):
+        """The uses of the address of a label, by users outside of its place:
+        the wall, the value, its Item and what _reaches() found. homes has
+        the walls by the id of the label. Not every formula with such a label
         uses its address: the distance of two is only a size. So the labels
         are moved to see whether the value moves too."""
-        closed = [r for r in self._regions if r.public is not None]
-        homes = {id(i): r for r in closed for s in r.segments() for i in s.items}
-        if not homes:
-            return
         reached = {}
         found = collections.defaultdict(list)
-        # The items, and what has no place in a region: only an .assert can use anything.
-        users = itertools.chain(
-            ((i.uses(), i, r) for r in self._regions for s in r.segments() for i in s.items),
-            ((p.options.values(), p, p) for p in self._places.values()),
-            (((v.target,), v, None) for v in self._vectors.values()),
-            ((a.values, a, None) for a in self._assets))
-        for values, item, region in users:
+        for values, item, stream in users:
             for value in values:
                 if all(s.settled or type(s) is Label and id(s) not in homes for s in value.symbols):
                     continue  # as nearly all of them
-                for other in self._reaches(value, homes, reached):
-                    if other is not region:
-                        found[other].append((value, item))
-        for region, uses in found.items():
+                for wall in self._reaches(value, homes, reached):
+                    place, public = wall
+                    if public is None:
+                        if not isinstance(item, Instruction) or isinstance(item, Op) and item.form == "#":
+                            continue
+                    elif stream and place in stream.segment.around():
+                        continue
+                    found[wall].append((value, item))
+        for (place, public), uses in found.items():
             before = [self._tried(value) for value, _ in uses]
-            all_moved = self._with_moved(region, frozenset(), uses)
-            private_moved = self._with_moved(region, region.public, uses)
+            all_moved = self._with_moved(place, frozenset(), uses)
+            private_moved = self._with_moved(place, public, uses) if public else all_moved
             for (value, item), *values in zip(uses, before, all_moved, private_moved):
                 if values[0] not in values[1:]:
-                    name, through = self._private_name(value, region, reached)
-                    text = f"{name} comes from {through}, which" if through else name
-                    self._error(f"{text} is private to {region.title}; to use it all the same, write unsafe({name})",
-                                value, item.where)
+                    yield (place, public), value, item, reached
 
     @staticmethod
     def _tried(value):
@@ -5543,19 +5993,22 @@ class Program:
         except Exception:
             return None
 
-    def _with_moved(self, region, stay, uses):
-        """The values with the labels of a region moved, but not those whose
+    def _with_moved(self, place, stay, uses):
+        """The values with the labels of a place moved, but not those whose
         id is in stay. $1111 changes both bytes, and each half of them. With
-        none in stay the region itself moves."""
+        none in stay the place itself moves."""
+        streams = [s for s in self._streams if place in s.segment.around()]
+        places = {id(p): p for s in streams for p in s.segment.around()} if not stay else {}
+        places.update({id(p): p for p in (place, place.region) if p and not stay})
+
         def move(by):
             self._clock = {}
-            for segment in region.segments():
-                for item in segment.items:
+            for stream in streams:
+                for item in stream.items:
                     if id(item) not in stay:
                         item.addr += by
-            for place in (region, region.window) if not stay else ():
-                if place:
-                    place.start += by
+            for p in places.values():
+                p.start += by
             self._stand = object()
             for constant in self._moving:
                 if id(constant) not in stay:
@@ -5579,7 +6032,7 @@ class Program:
         return symbol.symbols
 
     def _reaches(self, value, homes, reached):
-        """The regions with a private label that the value is made of."""
+        """The walls with a private label that the value is made of."""
         todo = [value]
         while todo:
             symbol = todo[-1]
@@ -5592,26 +6045,24 @@ class Program:
                 todo += waits
                 continue
             todo.pop()
-            found = {region for s in needed for region in reached[id(s)]}
-            home = homes.get(id(symbol.item if isinstance(symbol, Here) else symbol))
-            if home and isinstance(symbol, (Here, Label)):
-                found.add(home)
-            reached[id(symbol)] = {region for region in found if id(symbol) not in region.public}
+            found = {wall for s in needed for wall in reached[id(s)]}
+            if isinstance(symbol, (Here, Label, Place)):
+                found.update(homes.get(id(symbol.item if isinstance(symbol, Here) else symbol), ()))
+            reached[id(symbol)] = {wall for wall in found if id(symbol) not in (wall[1] or ())}
         return reached[id(value)]
 
-    def _private_name(self, value, region, reached):
-        """The name in a value that leads to a private label, and the name
-        of that label if it is another one."""
+    def _private_name(self, value, wall, reached):
+        """The name in a value that leads to a private label, and that
+        label."""
         names = []
         symbol = value
-        while not isinstance(symbol, (Here, Label)):
+        while not isinstance(symbol, (Here, Label, Place)):
             needed = self._needed(symbol)
-            i = next(i for i, s in enumerate(needed) if region in reached[id(s)])
+            i = next(i for i, s in enumerate(needed) if wall in reached[id(s)])
             if isinstance(symbol, Use) and symbol.answer is UNKNOWN and not isinstance(needed[i], Use):
                 names.append([ref[1] for ref in symbol.formula.refs if ref[0] != UNSAFE][i])
             symbol = needed[i]
-        label = getattr(symbol, "name", None)
-        return names[0], None if label in (None, names[0].split(".")[-1]) else label
+        return names[0], symbol
 
     # -- Results
 
@@ -5621,9 +6072,9 @@ class Program:
         return self._symbol(name, self._outermost).value
 
     def data(self, name):
-        """The bytes of a region, without what is in a bss()."""
+        """The bytes of a segment, without what is bss."""
         self.build()
-        return self._places[name].data
+        return self._named[name].data
 
     def assets(self):
         """The assets, in the order of the source: the bytes by the name."""
@@ -5631,9 +6082,9 @@ class Program:
         return dict(self._files)
 
     def rom(self, *others):
-        """The program as a ROM. It starts at the reset= of .vector or the
-        name start or, with neither, at the first instruction in the source,
-        unless the program fills in the reset vector itself. What other
+        """The program as a ROM. It starts at the name start or, without one,
+        at the first instruction in the source, unless the program fills in
+        the reset vector itself. What other
         Programs load, and their assets, go in too."""
         if not all(isinstance(other, Program) for other in others):
             raise TypeError("write() and rom() take each other Program by itself: p.write(path, second, third)")
@@ -5642,9 +6093,19 @@ class Program:
         vector = [a for a in (0xFFFC, 0xFFFD) if a in rom.data]
         if not vector:
             rom.add_reset_vector(self._entry())
-        elif len(vector) == 1:
+        elif len(vector) == 2:
+            item = self._loaded_from(0xFFFC)[0]
+            at = item.addr if isinstance(item, Data) else 0x10000
+            for value in item.values if at <= 0xFFFC else ():
+                after = at + item.count(value.value)
+                if at <= 0xFFFC < after:
+                    with self._reported(item):
+                        self._check_start(value, getattr(value, "name", None))
+                at = after
+            self._check()
+        else:
             self._error("the reset vector is two bytes, at $FFFC and $FFFD, and this gives only one", None,
-                        self._loaded_from(vector[0])[0])
+                        self._loaded_from(vector[0])[0].where)
             self._check()
         for other in others:
             other._join(rom)
@@ -5659,10 +6120,10 @@ class Program:
         problems = []
         taken = [a for addr, data in self.pieces for a in range(addr, addr + len(data)) if a in rom.data]
         if taken:
-            where, region = self._loaded_from(taken[0])
+            item, segment = self._loaded_from(taken[0])
             place = f"${taken[0] & 0xFFFF:04X}{' in XRAM' if taken[0] > 0xFFFF else ''}"
-            text = f"{region.title if region else 'this program'} and another program in the ROM are both loaded at {place}"
-            problems.append(self._message("error", text, None, where))
+            text = f"{segment.title} and another program in the ROM are both loaded at {place}"
+            problems.append(self._message("error", text, None, item.where))
         names = {name.lower() for name, _ in rom.assets}
         for asset, name in zip(self._assets, self._files):
             if name.lower() in names:
@@ -5676,15 +6137,14 @@ class Program:
             rom.add_asset(name, data)
 
     def _check_loads(self):
-        """Reports regions of a window that would all be loaded there."""
-        for window in self._places.values():
-            loaded = [r for r in window.regions if r.data and not r.holder and not r.assets] if isinstance(window, Window) else []
-            loaded.sort(key=lambda r: r.load)
+        """Reports segments of a region that would all be loaded there."""
+        for region in (p for p in self._places if isinstance(p, Region)):
+            loaded = sorted((s for s in region.segments if s.data and not s.keeper and not s.assets), key=lambda s: s.load)
             for first, second in zip(loaded, loaded[1:]):
                 if second.load < first.load + first.load_size:
-                    self._error(f"{first.name} and {second.name} share the window {window.name}, and only one of them "
-                                f'can be loaded there; put {second.name} in the ROM as a file, with .asset "name", {second.name}, '
-                                f"or in another region, with store({second.name}) in its holds=", None, second.where)
+                    self._error(f"{first.name} and {second.name} share the region {region.name}, and only one of them "
+                                f'can be loaded there; put {second.name} in the ROM as a file: .asset "name", {second.name}',
+                                None, second.where)
         self._check()
 
     def _top(self):
@@ -5700,17 +6160,17 @@ class Program:
             try:
                 addr = address(start.value, pos, None)
                 try:
-                    self._check_start(start, "the program begins at start")
+                    self._check_start(start, "start")
                     return addr
                 except AsmError as e:
                     self._error(e.text, pos, start.where)
             except AsmError as e:
                 self._error(f"start is where the program begins, and {e.text}", pos, start.where or top)
         elif self._first_op:
-            region = next(s.region for s in self._segments.values() if any(i is self._first_op for i in s.items))
-            if region.loaded:
+            segment = self._first_op.stream.segment
+            if segment.loaded:
                 return self._first_op.addr
-            self._error(f"the program begins at its first instruction, but this one is in {region.title}, which is not "
+            self._error(f"the program begins at its first instruction, but this one is in {segment.title}, which is not "
                         "loaded where it runs; write the label start: where the program begins", None, self._first_op.where)
         else:
             self._error("there is nothing to run: the program has no instructions", None, top)
@@ -5728,7 +6188,7 @@ class Program:
 
     def symbols(self):
         """The Lines of the .sym file: a label is an address and a constant
-        a define, as from C. A region or a window has its start under its
+        a define, as from C. A segment or a region has its start under its
         name, with its size, and the rest after a dot."""
         self.build()
         lines = []
@@ -5760,11 +6220,14 @@ class Program:
                 add_value(f"{name}.{part}", kind, value._member(part))
 
         add(self._names, "")
+        for place in self._spans:
+            if not place.given_name:
+                add_line(place.name, "address", place.start, place.size)
         return lines
 
     def memory(self):
         """What is where in memory, and the assets, as a text. After bytes
-        comes left: by how much a region can grow until a limit that it was
+        comes left: by how much a segment can grow until a limit that it was
         given."""
         self.build()
         rows = []
@@ -5780,32 +6243,29 @@ class Program:
                     add(max(start, low), min(end, high), name)
 
         def add_place(place, before=""):
-            note = ", a window" if isinstance(place, Window) else ""
+            note = ", a region" if isinstance(place, Region) else ""
             for asset in getattr(place, "assets", ()):
                 note += f', in the asset "{asset.name.value}"'
-            if getattr(place, "holder", None):
-                note += f", kept in {place.holder.name} at ${place.load:04X}"
-            if isinstance(place, Region) and place.size > place.load_size:
-                note += f", {place.size - place.load_size} not in the ROM"
+            if getattr(place, "keeper", None):
+                note += f", kept in {place.keeper.name} at ${place.load:04X}"
+            if isinstance(place, Segment) and place.size > place.load_size:
+                note += f", {place.size - place.load_size} not in the ROM" if place.load_size else ", not in the ROM"
             add(place.start, place.end, before + place.name + note, place.left())
-            for region in sorted(getattr(place, "regions", ()), key=lambda r: r.start):
-                if region.size:
-                    add_place(region, before + "  ")
+            inside = place.segments if isinstance(place, Region) else [part for word, part in place.parts if not word]
+            for segment in sorted(inside, key=lambda s: s.start):
+                if segment.size:
+                    add_place(segment, before + "  ")
 
-        places = {place.where: place for place in self._places.values()}
         for xram, title in (False, "RAM"), (True, "XRAM"):
-            spans = sorted((s for s in self._spans if s[0] == xram), key=lambda s: s[1:3])
+            spans = sorted((p for p in self._spans if p.xram == xram), key=lambda p: p.start)
             if xram and not spans:
                 continue
             rows += [""] * bool(rows) + [f"{title:<11}   bytes    left"]
             last = 0
-            for _, start, end, name, where in spans:
-                add_gap(last, start, xram)
-                if name and where in places:
-                    add_place(places[where])
-                else:
-                    add(start, end, name[4:] if name else "CODE")
-                last = end
+            for place in spans:
+                add_gap(last, place.start, xram)
+                add_place(place)
+                last = place.end
             add_gap(last, 0x10000, xram)
         if self._files:
             rows += ["", "Assets        bytes"] + [f"{len(data):19}          {name}" for name, data in self._files.items()]
@@ -5825,7 +6285,7 @@ class Program:
         for item, path in items:
             # What a macro makes belongs to the line that uses it.
             i = next((i for i, w in enumerate(path) if w.file == file), None)
-            if i is None or isinstance(item, (Constant, Origin, Check, Room)):
+            if i is None or isinstance(item, (Constant, Check, Room)):
                 continue
             if path[i].statement.method == "include":
                 included[path[i].line].append((item, path[i + 1 :]))

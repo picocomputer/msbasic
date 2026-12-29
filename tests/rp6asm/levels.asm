@@ -2,26 +2,19 @@
 
 .include "rp6502.inc"
 
-.region zeropage, at=$00, max=$0100
-.region picture, at=$1000, space=xram
-
-.window level, at=$4000, max=$6000      ; the levels take turns here
-.region castle, in=level
-.region cave, in=level
-
-.asset "castle", castle
-.asset "cave", cave
-
-.vector irq=ignore
-
-.segment picture
+.segment PICTURE, at=$1000, space=xram
         .byte file("picture.bin")
 
-.segment zeropage
+.segment ZEROPAGE, at=$00, bss
 target: .res 2
 fd:     .res 1
 
-.segment CODE
+.region level, at=$4000, max=$6000      ; the levels take turns here
+
+        * = IRQ_VECTOR
+        .word ignore
+
+.segment CODE, at=$0200
 .macro enter name               ; loads a level and calls it
         ldx #size(text, text_end) - 1
 @push:  lda text,x              ; the end of the name goes first
@@ -101,10 +94,13 @@ print:  ldy #0                  ; prints the text at target
 string: .byte text, 0
 .end
 
-.segment castle
+.segment CASTLE, in=level
         say "A castle.\n"
         .res 300                ; more than one read
 
-.segment cave
+.segment CAVE, in=level
         nop
         say "A cave.\n"
+
+.asset "castle", CASTLE
+.asset "cave", CAVE

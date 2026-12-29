@@ -121,6 +121,18 @@ RIA_ATTR_CLK_RUN_DS         = $12   ; in 1/10 second
 RIA_ATTR_CLK_RUN_S          = $13   ; in seconds
 
 
+; ---- The vectors of the 6502
+
+; Each holds the address of a routine:
+;
+;         * = IRQ_VECTOR
+;         .word   handler
+
+NMI_VECTOR      = $FFFA
+RESET_VECTOR    = $FFFC         ; where the program begins, if not at the label start
+IRQ_VECTOR      = $FFFE         ; for brk too
+
+
 ; ---- The 6522 VIA
 
 VIA         = $FFD0
