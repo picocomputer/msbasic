@@ -229,7 +229,7 @@ ev_word:
         bra     @set
 @off:   lda     #0              ; OFF: all forgotten, but a PLAY trap
         cpy     #EV_PLAY        ; waiting to run, which PLAY ON runs
-        bne     @set            ; (basic-g.rst, ON PLAY)
+        bne     @set            ; (basic.rst, ON PLAY)
         lda     #EV_REQ
         and     ev_state,y
 @set:   sta     ev_state,y

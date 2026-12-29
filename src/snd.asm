@@ -1,5 +1,5 @@
 ; The sound code: the asset dialect-<label>z, which the first PLAY, SFX
-; or INSTRUMENT reads into the page cache's top frames (basic-g.rst
+; or INSTRUMENT reads into the page cache's top frames (basic.rst
 ; Sound; sound.asm snd_need). Not in the image: msbasic.asm puts it in an
 ; overlay of its own, SND, whose asset has its load address first, and
 ; which is placed so that its code and then its variables (SVZ, in no
@@ -64,7 +64,7 @@ SND_INIT:
 :       stz     sn_qw-1,x       ; clocks at 0, nothing keyed, no effect,
         dex                     ; the engine idle
         bne     :-
-        inc     fx_mb           ; SFX's MB (basic-g.rst, SFX)
+        inc     fx_mb           ; SFX's MB (basic.rst, SFX)
         stz     en_ckx          ; T120 (the music's clock)
         lda     #120
         jsr     en_tp
@@ -81,7 +81,7 @@ SND_INIT:
                                 ; on into sn_std
 
 ; sn_std — every instrument and drum as it started, and the "OPL"
-; settings (INSTRUMENT alone; basic-g.rst, INSTRUMENT): $BD = $C0, RM 0,
+; settings (INSTRUMENT alone; basic.rst, INSTRUMENT): $BD = $C0, RM 0,
 ; VI 1 and TR 1 (opl.md 7.1: bit 7 DAM, bit 6 DVB, bit 5 rhythm), and
 ; the working copy (XR_INS) from the standard one (XR_GM), whole pages,
 ; portal 0 to portal 1.
@@ -163,7 +163,7 @@ sn_bdw:
 
 ; ----------------------------------------------------------------------------
 ; sn_instr — INSTRUMENT [n [,settings]] and INSTRUMENT name [,settings]
-; (basic-g.rst, INSTRUMENT). The target: n, instrument 0 to 127; "B",
+; (basic.rst, INSTRUMENT). The target: n, instrument 0 to 127; "B",
 ; "S", "M", "C" or "H", a drum, 128 to 132 here (sn_n); or "OPL", the
 ; synthesizer's settings. Alone (no comma): the target as it started,
 ; from the standard copy (XR_GM; "OPL": $C0); INSTRUMENT alone: all of
@@ -532,7 +532,7 @@ sn_dig: eor     #'0'
 :       rts
 
 ; ----------------------------------------------------------------------------
-; sn_play — PLAY string [,string]..., PLAY 0 (basic-g.rst, PLAY). Each
+; sn_play — PLAY string [,string]..., PLAY 0 (basic.rst, PLAY). Each
 ; string is a part, the first on channel 0, the next on 1, up to 9.
 ; Each is read a command at a time, as DRAW's (gset.asm mc_go): its
 ; letter, then what it takes. A number n is digits or =name; (sn_num).
@@ -540,7 +540,7 @@ sn_dig: eor     #'0'
 ; music queue (sn_qput), which the engine (SND_TICK) plays. The parts are
 ; read together, a command at a time from the part furthest behind (the
 ; least pq; the first of those level), so a wait for room in one queue
-; never holds up another that is behind it (choice 20). The strings are
+; never holds up another that is behind it. The strings are
 ; all evaluated first, and their texts taken only then: evaluating one
 ; may move another's text (gc.asm), but not its descriptor's place. The
 ; PLAY starts where the music queued so far ends (sn_mend), or at the
@@ -551,7 +551,7 @@ sn_dig: eor     #'0'
 ; With MF it then waits for the music to end; with MB, when it queued
 ; anything, it arms ON PLAY (sn_arm). Each part's settings
 ; (pt_blk) carry on to the next PLAY. X name; runs that string,
-; then goes on, 2 deep at most in each part (choice 19: deeper is Out
+; then goes on, 2 deep at most in each part (deeper is Out
 ; of memory). A string whose first command is @D is the drum part
 ; (dr_cmd), part 9 here whatever its place, its queue the drums'; it
 ; must be the last string, and rhythm mode on, and then 6 melodic
@@ -635,11 +635,11 @@ ps_get: phx
         plx
         rts
 
-; sn_arm — ON PLAY (basic-g.rst, ON PLAY; plan 1.9) armed, A not 0 (an
+; sn_arm — ON PLAY (basic.rst, ON PLAY) armed, A not 0 (an
 ; MB PLAY that queued music), or back to waiting for the next PLAY, A 0
 ; (PLAY 0); either way a trap of it that came due and waits to run is
 ; forgotten (IRQ_PLAY, its EV_REQ), so a PLAY run again by CONT doesn't
-; queue its phrase twice (choice 26). With interrupts off, as the tick
+; queue its phrase twice. With interrupts off, as the tick
 ; reads pl_arm and sets IRQ_PLAY (en_trap). A changed.
 sn_arm: sei
         sta     pl_arm
@@ -719,7 +719,7 @@ pt_ret: ldx     pt_xd
 
 ; sn_pad — the part being read (sn_pc) is behind the PLAY's start
 ; (ps_st): C=0, and a rest queued towards it, as long as an entry holds
-; (2^24 - 1 units) at most, so a long gap takes several (choice 35).
+; (2^24 - 1 units) at most, so a long gap takes several.
 ; Else C=1.
 sn_pad: scr_hold SC_PTE, pt_e, 5
         ldx     sn_pc
@@ -766,7 +766,7 @@ sn_pad: scr_hold SC_PTE, pt_e, 5
 ; pt_blk put back (pt_go), and every setting a PLAY or SFX can change
 ; kept (in XRAM, XR_SV), as it is before the statement, for a
 ; Ctrl-C to put back (sn_brk). Then each string's part found and checked
-; (basic-g.rst, PLAY): the string n the part n, or one whose first
+; (basic.rst, PLAY): the string n the part n, or one whose first
 ; command is @D the drum part, 9, which must be the last string, with
 ; rhythm mode on; and with rhythm mode on, 6 melodic parts at most. Each
 ; part's place there (SV_*: its start, or past its @D, no X), and
@@ -877,7 +877,7 @@ sv_t16: lda     sn_t16
         sta     RIA_RW0
         rts
 
-; pt_def — the part being read (pt_blk) given the defaults (basic-g.rst,
+; pt_def — the part being read (pt_blk) given the defaults (basic.rst,
 ; PLAY and SFX): instrument 0, MN, no tie, octave 4, L4, V15 (@V
 ; 127), no X; and the drum part's own, @A 15 and the pitches (dr_std), in
 ; ps_fx's set, the music's or the effects'.
@@ -901,7 +901,7 @@ PT_DN           = * - pt_dft
 .assert pt_atv - pt_blk == PT_DN - 1, "pt_dft: pt_blk's settings"
 
 ; ----------------------------------------------------------------------------
-; sn_sfx — SFX string [,string]..., SFX 0 (basic-g.rst, SFX). The strings
+; sn_sfx — SFX string [,string]..., SFX 0 (basic.rst, SFX). The strings
 ; are one effect, its parts found and checked as PLAY's (ps_strs), each
 ; read from the defaults (pt_def, the drum part's too, in the effects'
 ; set: ps_fx 8). They are read twice. First only to check them (fx_dry):
@@ -1014,7 +1014,7 @@ sn_sfx: lda     #fx_mb - sn_mb  ; 8: the effects' MF, MB and drum settings
 ; fx_take — a channel for each part of the effect (ps_act not 0): the
 ; drum part (9) the drums', FX_0 + 9; the others, the first first, the
 ; highest free from 8 down, or from 5 with RM, whose channels 6-8 are the
-; drums' (basic-g.rst, SFX). C=0, and each part's channel (FX_0 up) in
+; drums' (basic.rst, SFX). C=0, and each part's channel (FX_0 up) in
 ; ps_act; C=1 when there are too few. Free: no effect plays there (fx_g
 ; 0); the engine only ever frees one, so none is lost till the effect
 ; starts.
@@ -1149,7 +1149,7 @@ sn_N:   ldx     #128
 
 ; sn_R — R n and P n: a rest of length n, 1 to 64; none, L's; 0, none.
 ; No cents after it (pt_bad $40): the + or - would be a command not in
-; the table (basic-g.rst, PLAY).
+; the table (basic.rst, PLAY).
 sn_R:   jsr     sn_num
         bcc     :+
         lda     pt_l
@@ -1164,9 +1164,9 @@ sn_R:   jsr     sn_num
                                 ; on into sn_tail
 
 ; sn_tail — a note (pt_nt, 0 a rest; pt_acc) of length 1/A: its
-; length in music units, 230,400 to a whole note (choice 10), in pt_e+2
+; length in music units, 230,400 to a whole note, in pt_e+2
 ; to pt_e+4, rounded down; then any dots, each adding half, rounded
-; down (choice 11), past 2^24 - 1 an error (choice 12); then any cents,
+; down, past 2^24 - 1 an error; then any cents,
 ; + or - and 1 to 99, which take the accidental's place; then the
 ; entry, queued.
 sn_tail:
@@ -1245,7 +1245,7 @@ sn_ct:  ldx     pt_bad          ; C-, B#, E#, F- ($80), kept till the
         bmi     sn_fc2
 @ent:   scr_hold SC_PTE, fp_u, 11
         stz     pt_e+7          ; no T (sn_T's entry has one)
-        lda     #127            ; TL to add: (127 - @V) / 2 (choice 16)
+        lda     #127            ; TL to add: (127 - @V) / 2
         sec
         sbc     pt_atv
         lsr     a
@@ -1260,7 +1260,7 @@ sn_ct:  ldx     pt_bad          ; C-, B#, E#, F- ($80), kept till the
         lda     pt_nt
         beq     @rest
         jsr     sn_pitch
-        lda     pt_atv          ; @V 0 to 7 strikes nothing (choice 17)
+        lda     pt_atv          ; @V 0 to 7 strikes nothing
         cmp     #8
         bcs     @q
 @rest:  stz     pt_e
@@ -1278,7 +1278,7 @@ sn_ct:  ldx     pt_bad          ; C-, B#, E#, F- ($80), kept till the
 ; T (sn_T's entry has one);
 ; 8-13, A0 and B0 with no key for channels 6, 7 and 8 (@BD, @SH, @MC).
 ; A number (pt_nt not 0) strikes the drums written since the last one,
-; but those whose attenuation is V0 or @A0: they are silent (choice 17).
+; but those whose attenuation is V0 or @A0: they are silent.
 ; R (pt_nt 0) is a rest, and the drums written stay to the next number.
 ; @A and the pitches from ps_fx's set, the music's or the effects'.
 dr_ent: sta     pt_e+5
@@ -1419,7 +1419,7 @@ sn_rts2: rts
 ; (SND_CUT); every setting put back as it was before the statement
 ; (ps_strs: the parts' and the drum part's, MF or MB, the tempo, ON
 ; PLAY's arm), so CONT runs it as it ran the first time, and without
-; CONT nothing of it is left (owner's decision, batch 3). No part's
+; CONT nothing of it is left. No part's
 ; block in pt_blk then (sn_pc $FF). A, X, Y kept when there was none.
 ; sn_qclr — PLAY 0 and SFX 0: what A says cut (en_cut), with interrupts
 ; off, as the engine runs in the tick. A, X, Y changed.
@@ -1560,7 +1560,7 @@ sn_L:   ldx     #65             ; L n: the length, 1 to 64
         sta     pt_l
         rts
 ; sn_T — T n: the tempo, 32 to 255, from this point in the music on, for
-; every part (basic-g.rst, PLAY: "at the point in the music where it
+; every part (basic.rst, PLAY: "at the point in the music where it
 ; comes"): an entry of its own, of no length, in the part's queue
 ; (a melodic part's or the drums', the music's or an effect's), which
 ; the engine takes when the music reaches it (en_take: its clock's
@@ -1619,7 +1619,7 @@ sn_amp: lda     #$80            ; &: the next note tied to this
         sta     pt_tie
         rts
 
-; dr_cmd — one command of the drum part (basic-g.rst, PLAY: the drum
+; dr_cmd — one command of the drum part (basic.rst, PLAY: the drum
 ; part's commands), A its letter. B, S, M, C, H: a drum written, to be
 ; struck at the next number (dr_pend), and the last one written (dr_last)
 ; for !, which accents it (dr_accp). A number, digits or =name;, 1 to
@@ -1741,7 +1741,7 @@ sn_M:   jsr     mr_fetch
         sta     sn_mb,y
         ora     ps_fx
         bne     :+
-        stz     pl_arm          ; the music's MF: ON PLAY not armed (choice 25)
+        stz     pl_arm          ; the music's MF: ON PLAY not armed
 :       rts
 sn_mtab:        .byte   "NLSFB"
 
@@ -1771,7 +1771,7 @@ sn_X:   jsr     mr_name
 ;
 ; The music clock (sn_clk) counts music units, 230,400 to a whole note;
 ; it moves 16 x T a frame (sn_t16), so a quarter note at T lasts
-; 3,600 / T frames, with no division and no remainder (plan 1.8). It
+; 3,600 / T frames, with no division and no remainder. It
 ; moves only while music is left (sn_mend past it), after the channels
 ; are served: so a note started in a frame is heard from that frame.
 ; Each channel keeps where its entry ends (ch_e0 to ch_e3, 32 bits) and,
@@ -1782,7 +1782,7 @@ sn_X:   jsr     mr_name
 ; the note is keyed off, unless the next entry is tied to it (&); once
 ; its entry has ended, the next is taken. One that ends before the
 ; clock is passed over (its tempo kept), so only one note starts in a
-; frame, and the rest are not heard (basic-g.rst, Sound). The rest of a
+; frame, and the rest are not heard (basic.rst, Sound). The rest of a
 ; note sounding when T changes simply passes faster or slower.
 ;
 ; The drums are channel 9 here, played as the others: an entry of
@@ -1798,7 +1798,7 @@ sn_X:   jsr     mr_name
 ; each of its channels the record's place (fx_g; 0 while it plays none).
 ; While an effect has a channel, the music's part there is not struck,
 ; but its entries are taken in time as ever, so it comes back at its
-; next note once the effect ends (basic-g.rst, SFX). An effect's channel
+; next note once the effect ends (basic.rst, SFX). An effect's channel
 ; whose last entry has ended is given back (fx_g 0, its record's count
 ; one less). Its instrument and drum loads are the chip's, so shared
 ; with the music's (sn_ld): each reloads what the other changed.
@@ -1959,7 +1959,7 @@ SND_TICK:
                                 ; on into en_trap
 .assert SN_ST + 4 <= 24, "en_use: the channels' bits in 3 bytes"
 
-; en_trap — ON PLAY's check (basic-g.rst, ON PLAY; plan 1.9), each frame
+; en_trap — ON PLAY's check (basic.rst, ON PLAY), each frame
 ; after the clock moved: while it is armed (pl_arm: an MB PLAY queued
 ; music since the trap last came due, or PLAY 0, or MF), PLAY is on or
 ; stopped, and an ON PLAY(n) gave n, its trap comes due once the music
@@ -2561,7 +2561,7 @@ en_rb:          .byte   $20, $40, $60, $80, $E0, $23, $43, $63, $83, $E3
 ; ----------------------------------------------------------------------------
 ; SND_PLAYN — PLAY(n) (float.asm PLAY_FN; n in FAC, a dummy): the frames
 ; of music left, (sn_mend - sn_clk) / (16 x T), rounded up, at the tempo
-; now (plan 1.8); 0 when none is left, and in MF. Into fs_num, as
+; now; 0 when none is left, and in MF. Into fs_num, as
 ; TIMER's (file.asm float_fs).
 ; ----------------------------------------------------------------------------
 SND_PLAYN:

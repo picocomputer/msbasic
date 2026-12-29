@@ -247,7 +247,7 @@ sig_get:
 ; TIMER; in a typed line, or with the event off, it is forgotten. But
 ; PLAY's is always kept: in a typed line, its GOSUB runs after CONT
 ; (ev_hook holds every EV_REQ while a typed line runs); with PLAY off,
-; PLAY ON runs it (basic-g.rst, ON PLAY). The sound's tick sets it only
+; PLAY ON runs it (basic.rst, ON PLAY). The sound's tick sets it only
 ; while PLAY is on or stopped (snd.asm en_trap), and ev_init forgets it.
 ; TIMER's bit is never set. A, X changed.
 ev_latch:
@@ -311,7 +311,7 @@ dv_bit: .byte   IRQ_KEYBOARD, IRQ_GAMEPAD, IRQ_TABLET
 ; stopped stays as it was.
 ; ON PLAY(n) GOSUB line the same, but n must be given (none is a Syntax
 ; error), and anything outside 1 to 32767 is Illegal function call
-; (basic-g.rst, ON PLAY). n goes to pl_n, which is just under vs_n
+; (basic.rst, ON PLAY). n goes to pl_n, which is just under vs_n
 ; (ram.asm), so both are pl_n,x with X the event. Nothing is counted
 ; here: the sound's tick compares the music left with n.
 ; ON KEYBOARD GOSUB line, ON GAMEPAD and ON TABLET: one trap for the
