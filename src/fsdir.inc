@@ -122,11 +122,11 @@ fs_opendir:
         sta     dir_fd
         rts
 
-; fs_readdir — the next entry that matches: C=0, its name in
-; frame B (INDEX is in it), fs_nlen, fs_attr and its size in fs_num's low 4 bytes. C=1
-; at the end. X = the name's length when C=0 (fs_match: not 0).
-; Ctrl-C is a Break. An entry the OS cannot read (ENOENT or EACCES) is
-; skipped, as the OS goes on to the next one.
+; fs_readdir — the next entry that matches: C=0, its name in frame B
+; (INDEX is in it), fs_nlen, fs_attr and its size in fs_num's low 4
+; bytes. C=1 at the end. X = the name's length when C=0 (fs_match: not
+; 0). Ctrl-C is a Break. An entry the OS cannot read (ENOENT or EACCES)
+; is skipped, as the OS goes on to the next one.
 fs_readdir:
         jsr     ISCNTC
         lda     dir_fd
@@ -177,10 +177,10 @@ fs_name:
         tya
         rts
 
-; fs_match — C=0 when the name at INDEX, a page's start (0 at its end), matches the
-; pattern at fs_pat: "*" any run, "?" any one character, letters in
-; either case, "." like any other; at the end of the name, the pattern
-; may still have "*"s. INDEX's low byte, 0, is changed.
+; fs_match — C=0 when the name at INDEX, a page's start (0 at its end),
+; matches the pattern at fs_pat: "*" any run, "?" any one character,
+; letters in either case, "." like any other; at the end of the name, the
+; pattern may still have "*"s. INDEX's low byte, 0, is changed.
 fs_match:
         ldy     #0                      ; Y: the pattern, X: the name
         ldx     #0
