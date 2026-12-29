@@ -594,7 +594,8 @@ cn_end          = f_pos+2       ; past the number, in INBUF
 cr_cut          = f_pos+3       ; cl_word's: a clause word's end, or 0
 .end
 cn_code         = fs_num        ; a number's code; a name's bucket's place
-cn_tmp          = fs_num+1      ; cn_room's sum; a name's sum
+cn_tmp          = fs_num+1      ; cn_room's sum; a name's sum; the first
+                                ; character of the word being looked up
 .if DIALECT == 5
 ; (cr_item, cl_word), live through the whole line: in S, with X's six.
 cr_prev         = rnd_rec       ; the last item's first byte
