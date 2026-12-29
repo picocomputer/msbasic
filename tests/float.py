@@ -140,7 +140,7 @@ class Test:
         made = program.rom()
         image = bytearray(self.assets["dialect-4"])
         start = int.from_bytes(image[:2], "little")
-        jump = at["crunch_sp"] + 1 - start + 2  # past ERROR's lda, whose value it is
+        jump = at["ERROR"] + 2 - start + 2  # past its lda, whose value BASIC can change
         image[jump:jump + 3] = b"\x4C" + program.value("error").to_bytes(2, "little")
         made.add_binary_data(image[2:], start)
         tables = self.assets["dialect-4y"]
@@ -150,7 +150,7 @@ class Test:
             made.write(os.path.join(folder, "float.rp6502"))
             run = subprocess.run(
                 [os.environ["RP6502_EMU"], "--phi2", "0", "--memseed", "1", "--script", "-", "float.rp6502"], cwd=folder,
-                input="wait exit 100000\nexpect exit 0\n", capture_output=True, text=True)
+                input="wait exit 3000\nexpect exit 0\n", capture_output=True, text=True)
             if run.returncode:
                 sys.exit(run.stdout + run.stderr)
             with open(os.path.join(folder, "out"), "rb") as f:
