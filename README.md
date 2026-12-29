@@ -19,8 +19,9 @@ basic [-d<label>] [<filename>]
 Dialect 4 is the language of Microsoft's
 [6502 BASIC](https://github.com/microsoft/BASIC-M6502), written by Ric Weiland
 and Bill Gates. Dialect 5 is the language of
-[GW-BASIC](https://github.com/microsoft/GW-BASIC), which goes back to the
-BASIC that Bill Gates and Paul Allen wrote in 1975.
+[GW-BASIC](https://github.com/microsoft/GW-BASIC), Microsoft's BASIC for the
+PCs of the 1980s, which grew out of the original Altair BASIC by Bill Gates and
+Paul Allen.
 
 This BASIC started from Microsoft's 6502 source, by way of mist64's
 [msbasic](https://github.com/mist64/msbasic), which converted it to cc65.
