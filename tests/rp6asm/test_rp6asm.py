@@ -206,6 +206,18 @@ class Cycles(unittest.TestCase):
         program = build(text)
         self.assertEqual(program.cycles(program.value("a1"), program.value("t")), (13, 14))
 
+    def test_size(self):
+        text = "a1: lda t\n jeq t\nb1: .byte size(a1, b1), size(1, 5)\n"
+        self.assertEqual(code(text + "t:")[-2:], b"\5\4")
+        self.assertEqual(code(text + " .res 200\nt:")[8:10], b"\x08\4")
+        self.assertEqual(code(".if size(s, e) == 3\n nop\n.end\ns: .res 3\ne:"), b"\xEA\0\0\0")
+        self.assertEqual(errors(" .byte size(1, 2, 3)\n .byte cycles(1).max"), [
+            "1:8: size() takes two addresses: size(start, end)", "2:8: cycles() takes two addresses: cycles(start, end)"])
+        self.assertEqual(errors(text + "t: .byte size(b1, a1)"), ["4:4: size() goes from $0205 to $0200, which is before it"])
+        # The name stays free for the program.
+        self.assertEqual(code(".macro size\n nop\n.end\ns: size\ne: .byte size(s, e)"), b"\xEA\1")
+        self.assertEqual(code(".macro m size\n .byte size\n.end\n m 3"), b"\3")
+
     def test_python_can_decide_by_them(self):
         text = "if cycles(a1, b1).max > 3: asm(' nop')\na1: lda {}\nb1:"
         self.assertEqual(code(text.format("$1234")), bytes.fromhex("EA AD3412"))
@@ -383,7 +395,7 @@ class Errors(unittest.TestCase):
             (" lda #.lobyte(5)", "1:7: write < for .lobyte"),
             (" .byte 1 .and 2, 1 <> 2", "1:10: write and for .and"),
             (" .byte 1 <> 2", "1:10: write != for <>"),
-            (" lda #<(1000 / 10)", "1:7: a whole number is needed here; divide with //"),
+            (" lda #<(1000 / 10)", "1:7: 100.0 is not a whole number; divide with //"),
             (r" cmp #'\'", r"1:7: a backslash is '\\'"),
             ('t = """', '1:5: a """text""" goes only in Python'),
             (" .byte open(1)", "1:8: open() cannot be used in an expression"),
@@ -550,6 +562,45 @@ done:
         self.assertEqual(code('.macro m t\n .byte t.upper()\n.end\n m n\nn = "b"'), b"B")
         self.assertEqual(code(".macro m t\n .byte t.max\n.end\n m c1\na1: nop\nb1:\nc1 = cycles(a1, b1)"), b"\2\xEA")
 
+    def test_any_number_of_arguments(self):
+        text = ".macro m p, *rest\n .byte p, len(rest), rest\n.for v in rest\n .byte <v\n.end\n.end\n m 1\n m 2, 3, k\nk = 4"
+        self.assertEqual(code(text), bytes.fromhex("0100 0202 0304 0304"))
+        self.assertEqual(errors(text + "\n m"), ["10:2: m needs p, and p is missing"])
+        self.assertEqual(errors(text + "\n m 1, q=2"), ["10:9: m has no q, only p, *rest"])
+        self.assertEqual(code(".macro bytes *names\n.for n in names\n{n}: .byte 0\n.end\n.end\n bytes p, q\n .word q"),
+                         bytes.fromhex("0000 0102"))
+        # A list that holds a value from further down, in an expression that waits for another.
+        self.assertEqual(code(".macro m p, *rest\n .byte [p] + [<v for v in rest]\n.end\n m k, l\nk = 5\nl:"), b"\5\2")
+        for text, want in (
+            ("*r, q", "1:14: nothing goes after the parameter with the *"), ("*r = 1", "1:10: a parameter is a name, name=value or *name"),
+            ("r, *r", "1:13: r is there twice"),
+        ):
+            with self.subTest(text):
+                self.assertTrue(errors(f".macro m {text}\n.end")[0].startswith(want))
+
+    def test_a_list_as_arguments(self):
+        text = ".macro m p, q=9, *r\n .byte p, q, [<v for v in r]\n.end\n.macro n1 *r\n m *r\n.end\n"
+        for use, want in (
+            (" n1 1", b"\1\x09"), (" n1 1, 2, 3, k", b"\1\2\3\5"), (" m 0, *[1, 2], *(3, 4)", b"\0\1\2\3\4"),
+            (" m *range(3), *[]", b"\0\1\2"), (" m *l", b"\7\x08"),
+            # Any other * is the address.
+            (" m <*, * - $1FF, * // $200", b"\0\1\1"), (" m * if 0 else 1", b"\1\x09"),
+        ):
+            with self.subTest(use):
+                self.assertEqual(code(text + use + "\nk = 5\nl = [7, 8]"), want)
+        self.assertEqual(code('def f(p, *v): asm(" .byte p, v")\n f *[1, 2], 3'), b"\1\2\3")
+        self.assertEqual(code(".macro m *r\n.for op in r\n {op}\n.end\n.end\n.macro n1 *r\n m *r\n.end\n n1 inx, iny"), b"\xE8\xC8")
+        self.assertEqual(errors(text + " m *5"), ["7:5: * goes before a list, and 5 is none"])
+
+    def test_a_mistake_in_an_argument_is_shown_where_it_was_given(self):
+        text = ".macro m p, *r\n.for v in r\n lda #v\n.end\n lda #<p\n.assert p != 5, \"not 5\"\n.end\n"
+        self.assertEqual(full_errors(text + ' m "ab"')[:2], [
+            't.asm:8:4: error: a number is needed here, not the text "ab"', "t.asm:5:2: note: used here"])
+        self.assertEqual(full_errors(text + " m k\nk = 5"), ["t.asm:8:4: error: not 5", "t.asm:6:1: note: used here"])
+        self.assertEqual(errors(text + " m 1, 300")[0][:20], "8:7: 300 ($12C) does")
+        # One of several, which has no column.
+        self.assertEqual(errors(text + " m 1, 2, 300")[0][:20], "8:2: 300 ($12C) does")
+
     def test_a_scope_as_an_argument(self):
         scopes = ".scope s\nk = 3\n.end\n.scope r\nk = 4\n.end\n"
         for text, want in (
@@ -653,9 +704,16 @@ dest = $30
 
     def test_a_loop_that_waits_for_a_later_value(self):
         text = "if 1:\n    i = 0\n    while i < n: i += 1\n .word i\nn = "
-        self.assertEqual([code(text + n) for n in ("0", "21", "700")], [b"\0\0", b"\x15\0", b"\xBC\2"])
-        self.assertEqual(len(code("".join(f"a{i}:\n.if b{i + 1} - a{i + 1} > 0\n nop\n.end\nb{i}:\n" for i in range(25))
-                                  + "a25: nop\nb25:")), 26)
+        self.assertEqual([code(text + n) for n in ("0", "1", "14")], [b"\0\0", b"\1\0", b"\x0E\0"])
+        self.assertEqual(errors(text + "700"), [
+            "3:5: this condition still changes after the source ran 5 times; define what it depends on further up: while i < n: i += 1"])
+
+    def test_the_source_runs_five_times_at_most(self):
+        def chain(n):  # each .if has to wait for the next one
+            return "".join(f"a{i}:\n.if b{i + 1} - a{i + 1} > 0 ; more\n nop\n.end\nb{i}:\n" for i in range(n)) + f"a{n}: nop\nb{n}:"
+        self.assertEqual(code(chain(4)), b"\xEA" * 5)
+        self.assertEqual(errors(chain(5)), [
+            "2:1: this condition still changes after the source ran 5 times; define what it depends on further up: .if b1 - a1 > 0"])
 
     def test_numbers_that_are_not_known_yet(self):
         text = "def f(v): return int(v / 2), round(v / 2), divmod(v, 2), divmod(7, v)\n .byte f(e - s)\ns: .res 3\ne:"
@@ -1001,6 +1059,7 @@ def wave(a, b): return [b, a]
         self.write("lib/one.asm", '.include "../more/five.inc"\n')
         status, _, err = self.run_command(source, "-I", "more")
         self.assertTrue(err.replace(os.sep, "/").startswith("p.asm:2:1: error: more/five.inc is included twice"), err)
+        self.assertIn("write .once on a line of its own in that file", err)
 
     def test_python_in_the_listing(self):
         # The bytes stand beside the line outside all functions that led to them.
@@ -1033,6 +1092,71 @@ def wave(a, b): return [b, a]
                 rp6asm.define_argument(text)
 
     @unittest.skipUnless(os.path.exists(EMU), "no emulator; set RP6502_EMU")
+    def test_the_include(self):
+        """Our own file is found last, and xreg takes the shorter form."""
+        source = '.include "rp6502.inc"\nstart: xreg {}\n * = $300\nl:\nk = $1000'
+        call = "A901 8DEFFF 20F1FF"
+
+        def one_by_one(pushed):
+            return "".join(f"A9{b:02x} 8DECFF" if b else "9CECFF" for b in pushed)
+
+        def loop(pushed):
+            count = len(pushed)
+            table = 0x200 + 13  # after the loop and the bra
+            return f"A2{count:02x} BD{table - 1 & 255:02x}{table - 1 >> 8:02x} 8DECFF CA D0F7 80{count:02x}" + pushed[::-1].hex()
+        for args, pushed, form in (
+            ("0, 0, 0, $1000", "0000001000", one_by_one), ("1, 2, 3", "010203", one_by_one),
+            ("1, 0, 0, 1", "0100000001", loop), ("1, 0, 1, 3, 3, $FF00, 0, 0, 160", "0100010003 0003FF00 00000000 00A0", loop),
+            # What is known only later counts as not zero, so the choice cannot change the address.
+            ("0, 0, 0, k", "0000001000", loop), ("0, 0, 0, l", "0000000300", loop),
+        ):
+            with self.subTest(args):
+                want = form(bytes.fromhex(pushed)) + call
+                self.assertEqual(build(source.format(args)).pieces, [(0x200, bytes.fromhex(want))])
+        # What a value has to be is said at the line with the xreg.
+        for value, want in (
+            ("$12345", "74565 does not fit in two bytes, which hold -32768 to 65535"), ("1.5", "1.5 is not a whole number"),
+            ('"ab"', 'a number is needed here, not the text "ab"'), ("[1, 2]", "a number is needed here, not a list"),
+        ):
+            for args, col in ((value, 22), ("k", 22), ("1, 2, 3, 4, 5, " + value, 8)):
+                with self.subTest(args=args):
+                    text = source.format("0, 0, 0, " + args).replace("$1000", value)
+                    found = errors(text)
+                    self.assertEqual(len(found), 1, found)
+                    self.assertTrue(found[0].startswith(f"2:{col}: {want}"), found)
+        self.write("rp6502.inc", "k = 5\n")
+        self.assertEqual(self.run_command('.include "rp6502.inc"\n lda #k'), (0, "", ""))
+
+    def test_once(self):
+        """A file with a .once goes in only where its names cannot be seen."""
+        self.write("k.inc", "; five\n.once\nk = 5\n nop\n")
+        self.write("lib/sound.asm", '.include "../k.inc"\n .byte k\n')
+        self.write("lib/k.inc", '.include "../k.inc"\n')
+        two = '.include "k.inc"\n.include "lib/sound.asm"\n.include "lib/k.inc"\n'
+        for text, want in (
+            (two, "EA05"), ('.include "lib/sound.asm"\n.include "k.inc"\n .byte k', "EA0505"),
+            ('.include "k.inc"\n.scope s\n.include "k.inc"\n .byte k\n.end', "EA05"),
+            ('.scope s\n.include "k.inc"\n.include "k.inc"\n.end\n.scope r\n.include "k.inc"\n.end\n.include "k.inc"', "EAEAEA"),
+            ('.once\n.include "p.asm"\n nop', "EA"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.run_command(text + "\n"), (0, "", ""))
+                with open(os.path.join(self.dir.name, "p.rp6502"), "rb") as f:
+                    self.assertIn(bytes.fromhex(want), f.read())
+                program = rp6asm.Program(self.dir.name)
+                program.source(text, os.path.join(self.dir.name, "p.asm"))
+                self.assertEqual(program.build().pieces[0][1].hex().upper(), want)
+        self.assertEqual(errors(".if 1\n.once\n.end\n.once 3"), [
+            "2:1: .once goes in a file, outside its blocks", "4:7: nothing goes after this"])
+
+    def test_keyboard(self):
+        with open(os.path.join(HERE, "keyboard.asm")) as f:
+            self.assertEqual(self.run_command(f.read()), (0, "", ""))
+        run = subprocess.run(
+            [EMU, "--phi2", "0", "--script", "-", "p.rp6502"], cwd=self.dir.name, capture_output=True, text=True,
+            input='wait "Press A"\npress b\nrun 5\nrelease b\npress a\nwait exit 60\nexpect exit 0\n')
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
     def test_hello(self):
         with open(os.path.join(HERE, "hello.asm")) as f:
             text = f.read()

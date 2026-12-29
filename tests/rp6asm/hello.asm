@@ -1,10 +1,6 @@
 ; Hello world for the Picocomputer 6502
 
-RIA_READY = $FFE0
-RIA_TX    = $FFE1
-RIA_OP    = $FFEF
-RIA_A     = $FFF4
-RIA_X     = $FFF6
+.include "rp6502.inc"
 
         * = $0200
 
@@ -18,7 +14,7 @@ wait:   bit RIA_READY       ; bit 7 set: ready to send
         bne loop
 done:   stz RIA_A           ; exit code 0
         stz RIA_X
-        lda #$FF            ; exit
+        lda #RIA_OP_EXIT
         sta RIA_OP
 
 message:

@@ -55,7 +55,7 @@ from rp6502 import ROM, Symbols
 DEFAULT_ADDRESS = 0x0200
 MAX_ERRORS = 20
 MAX_DEPTH = 60  # of macros and files in each other; Python itself stops at 1000 calls
-MAX_ROUNDS = 50
+MAX_RUNS = 5  # of the source, until every guess in it was right
 MAX_ITEMS = 300_000  # in one program; all of a large BASIC is 70,000
 
 
@@ -318,14 +318,31 @@ OPERATOR_FOR = {
 }  # fmt: skip
 
 
+def prefix(function):
+    """A < > or ^, which says what is wrong with a value that is no number."""
+
+    @functools.wraps(function)
+    def call(value):
+        try:
+            return function(value)
+        except TypeError:
+            number(value, None)
+            raise
+
+    return call
+
+
+@prefix
 def _low(value):
     return value & 0xFF
 
 
+@prefix
 def _high(value):
     return value >> 8 & 0xFF
 
 
+@prefix
 def _bank(value):
     return value >> 16 & 0xFF
 
@@ -941,6 +958,12 @@ class Result(Later):
         return self.function(*map(solid, self.args))
 
 
+def as_symbol(value):
+    """The Symbol for a value from Python as it is now."""
+    value = frozen(value)
+    return Result(solid, value) if laters(value) else Known(value)
+
+
 class Duration(Later):
     """The least or the most cycles between two addresses. They depend on
     the whole program, so they are only known when it is laid out."""
@@ -1017,7 +1040,7 @@ class Use(Later):
         """The AsmError, which is about this if nothing nearer is known."""
         if error.where is None:
             error.where = self.where
-            error.pos = self.formula.pos if error.pos is None else error.pos
+            error.pos = self if error.pos is None else error.pos
         return error
 
     @property
@@ -1479,8 +1502,11 @@ class Check(Item):
     __slots__ = ("condition", "message")
 
     def encode(self):
-        if not self.condition.value:
-            raise AsmError(str(self.message.value))
+        use = self.condition
+        if not use.value:
+            # In a macro, what it was given is wrong.
+            given = isinstance(use, Use) and use.program._blame(use.formula, use.scope, use.where)[0] is not use.where
+            raise AsmError(str(self.message.value), use if given else None)
         return b""
 
 
@@ -1602,6 +1628,13 @@ def directive(word, read=values):
     return register
 
 
+def nothing(text):
+    """The arguments of a dot word that has none."""
+    if text:
+        raise AsmError("nothing goes after this", 0)
+    return []
+
+
 def block(word):
     """The same for a dot word with an .end. Its method gets the text after
     the word and the Statements up to the .end."""
@@ -1652,7 +1685,7 @@ NOT_PYTHON = re.compile(
     rf"""\s*(?:
         ; | @?: | @\w+: | (?!{KEYWORDS})\w+:\s*(?:$|;|\.\w|{OP})
       | (?P<op>\.\w+ | {OP}(?!\s*[-+*/%&|^]?=|\()
-          | (?!{KEYWORDS})[A-Za-z_][\w.]*(?=\s*(?:$|;)|\s+(?!{KEYWORDS})(?:[\w$\#"'@<>^{{]|-\w|%[01])))
+          | (?!{KEYWORDS})[A-Za-z_][\w.]*(?=\s*(?:$|;)|\s+(?!{KEYWORDS})(?:[\w$\#"'@<>^{{]|-\w|\*[\w(\[]|%[01])))
     )""", re.VERBOSE | re.ASCII)
 PYTHON_PARTS = re.compile(
     r'''\#.*|"""|\'\'\'|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|[()\[\]{}]''')
@@ -2166,7 +2199,7 @@ def split_text(text, pos=0):
 @functools.lru_cache(None)
 def read_macro(text):
     """The name of a .macro and its parameters, each with its default or
-    None."""
+    None. The one that takes the rest of the arguments keeps its *."""
     m = re.match(r"([A-Za-z_]\w*)(?:\s+|$|(?=\())", text, re.ASCII)
     if not m:
         raise AsmError("a .macro is written .macro name first, second", 0)
@@ -2178,15 +2211,17 @@ def read_macro(text):
         raise AsmError(reserved, 0)
     params = {}
     for pos, part in split_text(text, m.end()) if m.end() < len(text) else ():
-        p = re.match(r"\s*([A-Za-z_]\w*)\s*(=(?!=)|$)", part, re.ASCII)
+        p = re.match(r"\s*(\*?)([A-Za-z_]\w*)\s*(=(?!=)|$)", part, re.ASCII)
         start = SPACE.match(text, pos).end()
-        if not p:
-            raise AsmError(f"a parameter is a name, or name=value, not {part.strip() or 'nothing'}", start)
-        reserved = cannot_name(p[1]) or p[1] in params and f"{p[1]} is there twice"
+        if not p or p[1] and p[3]:
+            raise AsmError(f"a parameter is a name, name=value or *name, not {part.strip() or 'nothing'}", start)
+        reserved = cannot_name(p[2]) or p[2] in [n.lstrip("*") for n in params] and f"{p[2]} is there twice"
+        if not reserved and any(n[0] == "*" for n in params):
+            reserved = "nothing goes after the parameter with the *, which takes the rest"
         if reserved:
             raise AsmError(reserved, start)
         end = pos + len(part)
-        params[p[1]] = expression(tokenize(text[:end], pos + p.end()), end) if p[2] else None
+        params[p[1] + p[2]] = expression(tokenize(text[:end], pos + p.end()), end) if p[3] else None
     return name, params
 
 
@@ -2205,14 +2240,18 @@ def read_scope(text):
 
 class Argument:
     """An argument of a macro as written: its value, or the error of a text
-    that is none, such as #5. name is for name=value."""
+    that is none, such as #5. name is for name=value, and spread is whether
+    it is a *list."""
 
-    __slots__ = ("name", "text", "pos", "value", "error")
+    __slots__ = ("name", "text", "pos", "value", "error", "spread")
 
     def __init__(self, text, pos, end):
         m = KEYWORD_ARGUMENT.match(text, pos, end)
         self.name = m and m[1]
         self.pos = SPACE.match(text, m.end() if m else pos).end()
+        # Any other * is the address.
+        self.spread = not m and text[self.pos : self.pos + 1] == "*" and bool(VALUE_NEXT.match(text, self.pos + 1))
+        self.pos += self.spread
         self.text = text[self.pos : end].strip()
         self.value = self.error = None
         try:
@@ -2365,7 +2404,7 @@ class Scope(Symbol):
 
     __slots__ = (
         "program", "parent", "env", "names", "range", "ranges", "anonymous",
-        "user", "outside", "given", "in_string", "name", "public", "where")  # fmt: skip
+        "user", "outside", "given", "turns", "in_string", "name", "public", "where")  # fmt: skip
 
     def __init__(self, program, parent=None, env=None, names=None, user=None, outside=None):
         self.program = program
@@ -2378,6 +2417,7 @@ class Scope(Symbol):
         self.user = user
         self.outside = outside or self  # where a name made with { } goes
         self.given = None  # a macro's Given
+        self.turns = (), None  # the names of a .for, and its list
         self.in_string = False  # whether its lines are from an asm()
         self.name = self.public = self.where = None
         program._scopes.append(self)
@@ -2459,7 +2499,7 @@ class Macro(Symbol):
 
 class Given:
     """The arguments of one use of a macro, and their values, by the names
-    it has for them. where and scope are those of the use."""
+    it has for them. A *name has a list of them. where and scope are those of the use."""
 
     __slots__ = ("args", "values", "where", "scope")
 
@@ -2495,6 +2535,22 @@ def statement(method):
         if self._where:
             return method(self, *args)
         self._called(method.__name__, args, outside_frame(sys._getframe(1)))
+
+    return call
+
+
+def addresses(method):
+    """Makes a method a function of the source that takes two addresses."""
+
+    @functools.wraps(method)
+    def call(self, *args, **names):
+        try:
+            return method(self, *args, **names)
+        except TypeError as e:
+            if e.__traceback__.tb_next:  # it comes from inside
+                raise
+            name = method.__name__
+            raise AsmError(f"{name}() takes two addresses: {name}(start, end)") from None
 
     return call
 
@@ -2643,7 +2699,8 @@ class Program:
         self._scopes = []
         self._scope = self._outermost = Scope(self)
         self._outermost.env.update(
-            asm=self.asm, error=self._complain, warning=self._warn, unsafe=self._unsafe, cycles=self.cycles)
+            asm=self.asm, error=self._complain, warning=self._warn, unsafe=self._unsafe,
+            cycles=self.cycles, size=self.size)
         self._uses = []
         self._open = []  # the Uses whose names are not all final
         self.errors = []
@@ -2655,6 +2712,7 @@ class Program:
         self._depth = 0  # of macros in macros
         self._calls = []  # the functions that are used as macros now
         self._sources = {}
+        self._once_in = set()  # each file with a .once, and the id of the names that it added to
         self._modules = {}  # those that the source imported from its own files
         self._changes = {}  # by name and Scope, the Python that gives a constant a value
         self._lost = set()  # words on lines with a mistake, which may have made names
@@ -2684,8 +2742,7 @@ class Program:
         for w in where.chain():
             s = w.statement
             if s.start is None:  # a line of Python, which nobody looked at yet
-                source = self._sources[s.file].split("\n")[s.line - 1] if s.file in self._sources \
-                    else linecache.getline(s.file, s.line)
+                source = self._line(w)
                 s.start = len(source) - len(source.lstrip())
         blamed = where
         if isinstance(pos, Use):
@@ -2703,14 +2760,27 @@ class Program:
         notes = dict.fromkeys(w.place(None) for w in where.chain())
         return Message(*place, text, tuple(n for n in notes if n[:2] != place[:2]), kind, [*notes][-1])
 
+    def _line(self, where):
+        """The line of the source at where."""
+        file, line = where.file, where.line
+        return self._sources[file].split("\n")[line - 1] if file in self._sources else linecache.getline(file, line)
+
     def _blame(self, formula, scope, where):
         """The Where and position to blame for a value: those of the
         argument, if it is one that a macro was given."""
         for _, name, pos in getattr(formula, "refs", ()):
             level = next((s for s in scope.levels() if name in s.env), None)
             given = level and level.given
+            if level and name in level.turns[0]:  # of a .for, whose list may be an argument
+                found = self._blame(level.turns[1], level.parent, where)
+                if found[0] is not where:
+                    return found
             if given and name in given.args:
                 arg = given.args[name]
+                if isinstance(arg, list):  # the rest of them, any of which it can be
+                    if len(arg) != 1:
+                        return given.where, None
+                    arg, = arg
                 if arg.value:
                     return self._blame(arg.value, given.scope, given.where)
                 return given.where, arg.pos
@@ -2817,8 +2887,7 @@ class Program:
             self._watch(later)
         if isinstance(value, Later):
             return value
-        value = frozen(value)
-        return Result(solid, value) if laters(value) else Known(value)
+        return as_symbol(value)
 
     def _use(self, formula, item, scope=None):
         """A Formula where the program is now, worked out if that can be
@@ -2833,7 +2902,7 @@ class Program:
                     isinstance(s, Scope) for s in use.symbols):
                 # It is worked out later, but with what Python has now.
                 use.symbols = [
-                    s if a is UNKNOWN else Known(frozen(a)) for s, a in zip(use.symbols, answers)]
+                    s if a is UNKNOWN else as_symbol(a) for s, a in zip(use.symbols, answers)]
                 return use
             # A function of the source runs once, now. What is done with a
             # scope is to ask it for names, which a Use of it can answer.
@@ -2928,7 +2997,10 @@ class Program:
             # The same line, which runs a second time.
             up = self._where.up
             if up and up.statement.method == "include":
-                self._error(f"{first.file} is included twice, first {first.up.seen_from(up)}", None, up)
+                before = f", first {first.up.seen_from(up)}" if first.up else ""
+                self._error(
+                    f"{first.file} is included twice{before}; to let it go in only the first time, "
+                    "write .once on a line of its own in that file", None, up)
                 return
             again = up and first.up.line != up.line
             text += f"by the use of this {first.up.seen_from(up)}" if again else "by this line, which runs more than once"
@@ -3024,18 +3096,39 @@ class Program:
     def source(self, text, file):
         """Assembles the text of a file."""
         self._sources[file] = text
-        self._run(parse(text, file))
+        self._file(file)
+
+    def _file(self, file, up=None):
+        """Assembles a file that was read. One with a .once is skipped where
+        its names can be seen already."""
+        statements = parse(self._sources[file], file)
+        body = [s for s in statements if s.method != "_once"]
+        if len(body) < len(statements):
+            path = os.path.realpath(file)
+            scope = self._scope
+            while scope:
+                if (path, id(scope.names)) in self._once_in:
+                    return
+                scope = scope.parent
+            self._once_in.add((path, id(self._scope.names)))
+        self._run(body, up)
+
+    @directive(".once", nothing)
+    def _once(self):
+        raise AsmError(".once goes in a file, outside its blocks")
 
     @directive(".include")
     @statement
     def include(self, path, *more):
-        """Goes on in another file, whose name begins at this one's folder."""
+        """Goes on in another file, whose name begins at this one's folder,
+        one of the program's or rp6asm's own."""
         if more:
             raise AsmError(".include takes one file", more[0])
         name, pos = (path, None) if isinstance(path, str) else (self._evaluate(path), path.pos)
         if not isinstance(name, str):
             raise AsmError('.include takes the name of a file: .include "file.asm"', pos)
-        files = [os.path.normpath(os.path.join(folder, name)) for folder in (os.path.dirname(self._where.file), *self._folders)]
+        folders = os.path.dirname(self._where.file), *self._folders, os.path.dirname(os.path.abspath(__file__))
+        files = [os.path.normpath(os.path.join(folder, name)) for folder in folders]
         file = next(filter(os.path.isfile, files), files[0])
         if file not in self._sources:
             try:
@@ -3046,7 +3139,7 @@ class Program:
             except OSError as e:
                 raise AsmError(f"cannot read {file}: {e.strerror}", pos) from None
         with self._deeper(name):
-            self._run(parse(self._sources[file], file), self._where)
+            self._file(file, self._where)
 
     def _python(self, code, stored):
         """Lines of Python. stored has the names that they give a value, and
@@ -3108,7 +3201,10 @@ class Program:
         given = level and level.given
         if not given or name not in given.args or level.env[name] is not given.values[name]:
             return None
-        arg = given.args[name].value
+        arg = given.args[name]
+        if isinstance(arg, list) or arg.spread:
+            return None
+        arg = arg.value
         if isinstance(arg, Formula) and not arg.function and not arg.plus:
             symbol, level = given.scope.find(arg.refs[0][1].split(".")[0])
             if symbol is None or level and arg.refs[0][1].split(".")[0] not in level.env:
@@ -3148,15 +3244,17 @@ class Program:
     @block(".for")
     def _for_block(self, text, body):
         """Runs the body for each value. Every turn has names of its own."""
-        target, values = read_for(self._fill(text)[0])
+        target, formula = read_for(self._fill(text)[0])
         outer = self._scope
-        values = self._evaluate(values)
+        turns = stored(target), formula
+        values = self._evaluate(formula)
         try:
             values = listed(iter(values))  # the body can change the list
         except TypeError:
             raise AsmError(f"a .for needs a list or a range, not {type(values).__name__}", 0) from None
         for value in values:
             scope = outer.inner()
+            scope.turns = turns
             assign(target, value, scope.env)
             self._inside(scope, body, self._where.up)
 
@@ -3217,25 +3315,46 @@ class Program:
             return self._evaluate(arg.value)
         return Text(self, arg.text, arg.error, self._where)
 
-    def _use_macro(self, macro, args):
-        given = {}
-        names = list(macro.params)
+    def _arguments(self, args):
+        """Each Argument with its value. A *list is one for each value."""
         for arg in args:
-            name = arg.name or next((n for n in names if n not in given), None)
+            value = self._argument(arg)
+            if not arg.spread:
+                yield arg, value
+                continue
+            try:
+                several = listed(iter(value))
+            except TypeError:
+                raise AsmError(f"* goes before a list, and {value} is none", arg.pos) from None
+            for v in several:
+                yield arg, v
+
+    def _use_macro(self, macro, args):
+        given, values = {}, {}
+        names = list(macro.params)
+        rest = names[-1][1:] if names and names[-1][0] == "*" else None
+        if rest:
+            given[rest], values[rest] = [], []
+        for arg, value in self._arguments(args):
+            name = arg.name or next((n for n in names if n not in given and n[0] != "*"), None)
+            if rest and not name:
+                given[rest].append(arg)
+                values[rest].append(value)
+                continue
             if name not in macro.params:
                 text = f"takes no more than {len(names)}:" if names else "takes nothing"
                 text = f"has no {name}, only" if name and names else text
                 raise AsmError(f"{macro.name} {text}" + (f" {', '.join(names)}" if names else ""), arg.pos)
             if name in given:
                 raise AsmError(f"{macro.name} gets {name} twice", arg.pos)
-            given[name] = arg
-        values = {n: self._argument(a) for n, a in given.items()}
+            given[name], values[name] = arg, value
         scope = Scope(self, macro.scope, dict(values), None, self._scope, self._scope.outside)
         scope.given = Given(given, values, self._where, self._scope)
         for name, default in macro.params.items():
-            if name not in given:
+            if name not in given and name[0] != "*":
                 if default is None:
-                    raise AsmError(f"{macro.name} needs {', '.join(names)}, and {name} is missing")
+                    needed = ", ".join(n for n in names if n[0] != "*")
+                    raise AsmError(f"{macro.name} needs {needed}, and {name} is missing")
                 scope.env[name] = self._evaluate(default, scope)
         with self._deeper(macro.name):
             self._inside(scope, macro.body, self._where)
@@ -3243,11 +3362,12 @@ class Program:
     def _use_function(self, function, args):
         """A function of Python in the place of an instruction."""
         code = getattr(function, "__code__", None)
-        values = [self._argument(a) for a in args if not a.name]
-        named = {a.name: self._argument(a) for a in args if a.name}
+        pairs = [*self._arguments(args)]
+        values = [v for a, v in pairs if not a.name]
+        named = {a.name: v for a, v in pairs if a.name}
         params = code.co_varnames[: code.co_argcount] if code else ()
         self._calls.append((code, Given(
-            {**{a.name: a for a in args}, **dict(zip(params, (a for a in args if not a.name)))},
+            {**{a.name: a for a in args}, **dict(zip(params, (a for a, _ in pairs if not a.name)))},
             {**named, **dict(zip(params, values))}, self._where, self._scope)))
         try:
             with self._deeper(function.__name__):
@@ -3435,15 +3555,14 @@ class Program:
         self.build()
         return (i for i in self._items() if isinstance(i, Instruction))
 
+    @addresses
     def cycles(self, start, end):
         """The least and the most cycles, .min and .max, of the instructions
         from start up to end, each run once. In decimal mode every adc and
         sbc takes one more."""
         if self._running:
             return Cycles(Duration(self, (start, end), 0), Duration(self, (start, end), 1))
-        start, end = number(start, None), number(end, None)
-        if end < start:
-            raise AsmError(f"cycles() goes from ${start:04X} to ${end:04X}, which is before it")
+        start, end = self._stretch("cycles", start, end)
         if self._clock is None:
             found = sorted(
                 ((i.addr, i.cycles) for i in self._items() if isinstance(i, Instruction)), key=operator.itemgetter(0))
@@ -3453,8 +3572,24 @@ class Program:
         first, last = bisect.bisect_left(addrs, start), bisect.bisect_left(addrs, end)
         return Cycles(*(total[last] - total[first] for total in totals))
 
+    @addresses
+    def size(self, start, end):
+        """The bytes from start up to end."""
+        if laters((start, end)):
+            return Result(self.size, start, end)
+        start, end = self._stretch("size", start, end)
+        return end - start
+
+    @staticmethod
+    def _stretch(name, start, end):
+        """The two addresses that cycles() and size() get."""
+        start, end = number(start, None), number(end, None)
+        if end < start:
+            raise AsmError(f"{name}() goes from ${start:04X} to ${end:04X}, which is before it")
+        return start, end
+
     # What Python calls them in the message for a wrong argument.
-    for method, name in (_complain, "error"), (_warn, "warning"), (_unsafe, "unsafe"), (cycles, "cycles"):
+    for method, name in (_complain, "error"), (_warn, "warning"), (_unsafe, "unsafe"):
         method.__qualname__ = name
     del method, name
 
@@ -3555,6 +3690,7 @@ class Program:
         answer about a value, the source runs again with the right one.
         Returns whether the layout has an end."""
         tried = []
+        changes = collections.Counter()  # by line, the wrong guesses in all the runs
         while True:
             self._running = False
             self._bind()
@@ -3572,16 +3708,21 @@ class Program:
                     self._error(trouble(e), later, where)
                 if answers[key] != answer:
                     wrong.append((where, answer))
+                    changes[where.file, where.line] += 1
             if not wrong:
                 return laid_out
-            if answers in tried or len(tried) == MAX_ROUNDS:
+            if answers in tried or len(tried) + 1 == MAX_RUNS:
                 where, answer = wrong[0]
                 self.errors = []
                 text = "this value never settles: what the source makes of it changes it"
                 if isinstance(answer, bool):
                     text = "this condition contradicts itself: taken as true it comes out false, and as false true"
                 if answers not in tried:
-                    text = f"this still changes after the source ran {MAX_ROUNDS} times"
+                    where, answer = max(wrong, key=lambda w: changes[w[0].file, w[0].line])
+                    what = "condition" if isinstance(answer, bool) else "value"
+                    line = strip_comment(self._line(where)).strip()
+                    text = f"this {what} still changes after the source ran {MAX_RUNS} times; " \
+                        f"define what it depends on further up: {line}"
                 self._error(text, None, where)
                 return False
             tried.append(answers)
@@ -3633,7 +3774,7 @@ class Program:
                 value = scope.env[name]
                 if not callable(value) or isinstance(value, Later):
                     self._check_clash(name, scope)
-                elif isinstance(scope.names[name], Macro):
+                elif isinstance(scope.names[name], Macro) and getattr(value, "__self__", None) is not self:
                     self._error(f"{name} is a .macro and a def too; give one of them another name",
                                None, scope.names[name].where)
 
