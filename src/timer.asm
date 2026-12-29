@@ -20,23 +20,18 @@
 .segment CODE
 
 .assert RIA_ATTR_CLK_RUN_MS & 3 == 0, "clk_get: the clocks start at a multiple of 4"
-.assert RIA_ATTR_CLK_RUN_CS == RIA_ATTR_CLK_RUN_MS + 1, "clk_get: ms, cs, ds, s in order"
-.assert RIA_ATTR_CLK_RUN_DS == RIA_ATTR_CLK_RUN_MS + 2, "clk_get: ms, cs, ds, s in order"
-.assert RIA_ATTR_CLK_RUN_S == RIA_ATTR_CLK_RUN_MS + 3, "clk_get: ms, cs, ds, s in order"
+.assert [RIA_ATTR_CLK_RUN_CS, RIA_ATTR_CLK_RUN_DS, RIA_ATTR_CLK_RUN_S] == [RIA_ATTR_CLK_RUN_MS + i for i in (1, 2, 3)], "clk_get: ms, cs, ds, s in order"
 
 ; TIMER_FN — UNARY jumps here (from INSTR on, a function reads its own
 ; arguments) with A = the character after the name.
 TIMER_FN:
         cmp     #'('
         beq     timer_arg
-                                ; else on into timer_now
-
-; timer_now — bare TIMER: TIME_GET leaves the time on the XSTACK and
+; Bare TIMER: TIME_GET leaves the time on the XSTACK and
 ; LOCALTIME turns it into a struct tm there (api.rst, "Chaining API
 ; Calls"), its int16 fields from the top: tm_sec, tm_min, tm_hour, ...
 ; Then tm_sec + 60*tm_min + 3600*tm_hour. A call that fails is an OS
 ; error, as a file's (tm_get).
-timer_now:
         scr_wrap SC_TIMER, fs_num, 5
         jsr     tm_get
         lda     RIA_XSTACK      ; tm_sec
@@ -65,15 +60,13 @@ timer_now:
 ; Y kept.
 tm_get:
         lda     #RIA_OP_TIME_GET
-        jsr     o6_call
-        bmi     tm_err          ; N: RIA_SPIN's LDX, -1 on failure
+        jsr     tm_call
         lda     #RIA_OP_LOCALTIME
 ; tm_call — OS call A; one that fails is an OS error. Y kept.
 tm_call:
         jsr     o6_call
-        bmi     tm_err
+        jmi     os_error        ; N: RIA_SPIN's LDX, -1 on failure
         rts
-tm_err: jmp     os_error
 
 ; tm_add — fs_num (3 bytes) += K * X, K = A (low) and Y (high), kept in
 ; fs_num+3 and +4. X 0 to 127.
