@@ -262,8 +262,7 @@ rb_each:
         bcc     @n
         cmp     rl_hi
         bcs     @n
-        clc
-        adc     rg_k
+        adc     rg_k            ; (C=0)
         sta     f_bufhi,x
 @n:     dex
         bne     @f
@@ -700,8 +699,10 @@ var_pack:
         sta     var_new
         ldy     #3              ; marked: bit 6 of its first letter
         lda     (DEST),y        ; clear (chain.asm chn_one)
-        asl     a
-        bmi     @skip
+        bit     #$40
+        bne     @skip
+        ora     #$40            ; the mark off
+        sta     (DEST),y
         jsr     vs_place        ; LOWTR: where it goes (DEST and ds_pg
         lda     LOWTR+1         ; kept: it never moves the arrays here)
         sta     PIN1            ; (kept while the source is looked up)
@@ -712,10 +713,6 @@ var_pack:
         iny
         cpy     var_new
         bne     :-
-        ldy     #3              ; the mark off
-        lda     (LOWTR),y
-        ora     #$40
-        sta     (LOWTR),y
         stz     PIN1
 @skip:  lda     var_new         ; on past it (its bytes may be written
         ldx     #0              ; over now)
