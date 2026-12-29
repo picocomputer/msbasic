@@ -37,12 +37,11 @@ NEXT_NOFOR:
         ldx     #ERR_NOFOR
 GERR:
         jmp     ERROR
-; par_sng — PARCHK's number made a single: an integer exactly (FRCFLT),
+; par_sng — par_num's number made a single: an integer exactly (FRCFLT),
 ; a double the nearest (FRCSNG): RND(X), TIMER(X), ON TIMER(n). X and Y
 ; are lost.
 par_sng:
-        jsr     PARCHK
-        jsr     CHKNUM
+        jsr     par_num
         jsr     FRCFLT
         jmp     FRCSNG
 ; FRCFLT — an integer (VT_INT) made a single, exactly; anything else is
@@ -373,6 +372,11 @@ umul_x: stz     RESULT+2
 ; ----------------------------------------------------------------------------
 FRMNUM:
         jsr     FRMEVL
+        bra     CHKNUM
+
+; par_num — PARCHK, and the value must be a number.
+par_num:
+        jsr     PARCHK
         bra     CHKNUM
 
 ; FRMNUMT — FRMNUM for a place that takes an integer: VT_INT kept.
