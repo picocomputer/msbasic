@@ -1,16 +1,11 @@
-; generic stack and memory management code
-; this code is identical across all versions of
-; BASIC
-
 .segment CODE
 
 ; ----------------------------------------------------------------------------
 ; CALLED BY "NEXT" AND "FOR" TO SCAN THROUGH
 ; THE STACK FOR A FRAME WITH THE SAME VARIABLE.
 ;
-; (FORPNT) = ADDRESS OF VARIABLE IF "FOR" OR "NEXT"
-;    = $XXFF IF CALLED FROM "RETURN"
-;    <<< BUG: SHOULD BE $FFXX >>>
+; (FORPNT) = ADDRESS OF VARIABLE IF "FOR" OR "NEXT",
+;    $FFXX FROM wh_find
 ;
 ;    RETURNS .NE. IF VARIABLE NOT FOUND,
 ;    (X) = STACK PNTR AFTER SKIPPING ALL FRAMES
@@ -29,8 +24,8 @@
 ; of the start value's expression, never where the CHRGET after a WEND
 ; token leaves it (a WEND token ends an expression with TXTPTR at the
 ; token itself). So FOR, which takes a found frame as a FOR one (dialect
-; 4's ADC #(BYTES_PER_FRAME-3); dialect 5's walk from L2279, on from
-; L229A), only ever finds a FOR frame.
+; 4's ADC #(BYTES_PER_FRAME-3); dialect 5's walk from gtf_look, on from
+; gtf_pass), only ever finds a FOR frame.
 ; wh_find sets FORPNT+1 to $FF, as RETURN does, so no FOR frame matches
 ; there.
 ; At the stack's top (X = STACK_TOP) the walk ends, not found, with A =
@@ -43,61 +38,56 @@ GTFORPNT:
         inx
         inx
         inx
-L2279:
+gtf_look:
         cpx     #STACK_TOP      ; past the last frame: none
         beq     gtf_top
         lda     STACK+1,x
         cmp     #TOKEN_FOR
         bne     gtf_while
         lda     FORPNT+1
-        bne     L228E
-        lda     STACK+2,x
+        bne     @var
+        lda     STACK+FR_VAR,x  ; NEXT with no name: any FOR frame
         sta     FORPNT
-        lda     STACK+3,x
+        lda     STACK+FR_VAR+1,x
         sta     FORPNT+1
-L228E:
-        cmp     STACK+3,x
-        bne     L229A
+@var:   cmp     STACK+FR_VAR+1,x
+        bne     gtf_pass
         lda     FORPNT
-        cmp     STACK+2,x
-        beq     L22A1
-L229A:
+        cmp     STACK+FR_VAR,x
+        beq     gtf_rts
+gtf_pass:
         txa
         clc
         adc     #BYTES_PER_FRAME
 gtf_add:
         tax
-        bne     L2279
-L22A1:
+        bne     gtf_look
+gtf_rts:
         rts
 gtf_top:
         txa                     ; ($FF: Z=0)
         rts
 gtf_while:
         cmp     #TOKEN_WHILE
-        bne     L22A1           ; Z=0, A the token: not found
+        bne     gtf_rts         ; Z=0, A the token: not found
         lda     STACK+WH_WEND,x ; wh_find's WHILE frame? (see above)
         cmp     TXTPTR          ; (a 64 KB place: TXTPTR's low byte,
         bne     :+              ; TXTPG)
         lda     STACK+WH_WEND+1,x
         cmp     TXTPG
-        beq     L22A1           ; Z=1, C=1: found
+        beq     gtf_rts         ; Z=1, C=1: found
 :       txa
         clc
         adc     #WH_FRAME
         bra     gtf_add
 
 ; ----------------------------------------------------------------------------
-; CHECK IF ENOUGH ROOM LEFT ON STACK
-; FOR "FOR", "GOSUB", OR EXPRESSION EVALUATION
+; CHKMEM words, full — Out of memory (a jump to full) unless the stack has
+; room for that many words and SPACE_FOR_GOSUB bytes over. X changed; C=1.
 ; ----------------------------------------------------------------------------
-CHKMEM:
-        asl     a
-        adc     #SPACE_FOR_GOSUB
-        bcs     MEMERR
-        sta     INDEX
+.macro CHKMEM words, full=MEMERR
         tsx
-        cpx     INDEX
-        bcc     MEMERR
-        rts
+        cpx     #2*(words) + SPACE_FOR_GOSUB + 2
+        jcc     full
+.end
 

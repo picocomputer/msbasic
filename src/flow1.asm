@@ -34,9 +34,9 @@ FOR:
         lda     VALTYP+1        ; a double variable: Type mismatch, as
         cmp     #VN_DBL         ; GW-BASIC 3.23 has it
         jeq     L2C43
-        lda     VALTYP+1        ; bit 7: an integer variable (for_lim;
         scr_hold SC_FOR, for_typ, 1
-        sta     for_typ         ; NEXT finds it in the step)
+        sta     for_typ         ; bit 7: an integer variable (for_lim;
+                                ; NEXT finds it in the step)
 .if DIALECT == 5
         jsr     CHKEQ
         lda     VALTYP          ; the start value must have the
@@ -65,7 +65,7 @@ FOR:
         tsx
         inx                     ; over FOR's return to NEWSTT
         inx
-        jsr     L2279
+        jsr     gtf_look
 @look:  bne     @none           ; no frame of this FOR statement
         lda     STACK+FR_TEXT+1,x
         cmp     for_end
@@ -73,7 +73,7 @@ FOR:
         lda     STACK+FR_TEXT,x
         cmp     for_end+1
         beq     @own
-@next:  jsr     L229A           ; on from the frame after it
+@next:  jsr     gtf_pass        ; on from the frame after it
         bra     @look
 @own:   txa                     ; this FOR's own frame: it goes (C=1
         adc     #BYTES_PER_FRAME-1 ; from the CMP that matched)
@@ -85,8 +85,7 @@ FOR:
 @drop:  txs
         stx     SAVSTK          ; a trap must not bring them back (GW-
                                 ; BASIC's FOR updates SAVSTK the same)
-        lda     #BYTES_PER_FRAME // 2
-        jsr     CHKMEM
+        CHKMEM  BYTES_PER_FRAME // 2
         pha                     ; room for the NEXT's place
         pha
         lda     for_end
@@ -97,19 +96,17 @@ FOR:
 .else
         jsr     LET_EQ
         jsr     GTFORPNT        ; Flags: Z=1, a frame of this variable,
-        bne     L2619           ; and then C=1 (GTFORPNT's CMP found it,
+        bne     @new            ; and then C=1 (GTFORPNT's CMP found it,
         txa                     ; memory.asm): the ADC adds one more, so
         adc     #(BYTES_PER_FRAME - 3) ; X goes up BYTES_PER_FRAME - 2
         tax
         txs
-L2619:
-        pla
+@new:   pla
         pla
         tsx                     ; FOR has dropped the frames it ended:
         stx     SAVSTK          ; a trap must not bring them back (GW-
                                 ; BASIC's FOR updates SAVSTK the same)
-        lda     #BYTES_PER_FRAME // 2
-        jsr     CHKMEM
+        CHKMEM  BYTES_PER_FRAME // 2
         jsr     DATAN           ; the FOR statement's end, a 64 KB
         phy                     ; address: Y in page SCNPG
         lda     SCNPG
@@ -141,13 +138,12 @@ STEP:
         lda     #<con_one
         ldy     #>con_one
         jsr     LOAD_FAC_FROM_YA
-        jsr     CHRGOT
+        lda     (TXTPTR)        ; (no space: the expression passed it)
         cmp     #TOKEN_STEP
-        bne     L2665
+        bne     @step
         jsr     CHRGET
         jsr     FRMNUM
-L2665:
-        jsr     for_lim         ; A: its sign
+@step:  jsr     for_lim         ; A: its sign
 .if DIALECT == 5
         bne     :+              ; STEP 0: sign 2, which NEXT's test never
         lda     #$02            ; meets, so the loop never ends and the
@@ -188,7 +184,7 @@ NEWSTT:
 ; with. ISCNTC's Break goes back to SAVSTK (END4).
 ev_jsr: jsr     nst_cc
         lda     (TXTPTR)
-        bne     COLON; new: 1 cycle more on ":" case
+        bne     COLON
         ; A line's end: the next line's link and number follow. Read here
         ; when all 4 are on this page (TXTPTR low $FB or less), else by
         ; nst_far, a byte at a time (txt_pk).
@@ -237,17 +233,14 @@ EXECUTE_STATEMENT:
         beq     RET2
 EXECUTE_STATEMENT1:
         sbc     #$80
-        bcc     LET1; new: 1 cycle more on assignment
+        bcc     LET1
         cmp     #NUM_TOKENS
-        bcs     LC721
+        bcs     nst_rest
         asl     a
         tax
         jsr     CHRGET          ; keeps X; its A and flags reach the
         jmp     (TOKEN_ADDRESS_TABLE,x) ; handler
-        ; A handler is entered with X = its token*2 and Y as it was (with
-        ; the old RTS dispatch, Y was the token*2). No handler reads X or
-        ; Y before it sets them: checked over every path, through calls,
-        ; in all four builds, when this changed.
+        ; No handler reads X (its token*2) or Y before it sets them.
 
 LET1:
         jmp     LET
@@ -283,13 +276,13 @@ ln_next:
         tax
         jsr     ADDON           ; (flow2.asm)
         pla
-        ldy     #$01            ; Z=0
+        iny                     ; Z=0
 @rts:   rts
 
 ; GO TO, GO SUB (dialect 4: dialect 5 stores no GO, program.asm @go);
 ; MID$(...)=, the one function that starts a statement (Altair 4.0
 ; manual, MID$).
-LC721:
+nst_rest:
         cmp     #$FF-$80
 .if DIALECT == 4
         jeq     MIDSTMT
@@ -409,9 +402,7 @@ L2701:
         jsr     prog_flush      ; (Break and Ok: msg_nl starts a new
         plp                     ; line only if needed)
         lda     #QT_BREAK-msgs
-        bcc     L270E
-        jmp     PRINT_ERROR_LINNUM
-L270E:
+        jcs     PRINT_ERROR_LINNUM
         jmp     RESTART
 
 RET1:
@@ -497,9 +488,7 @@ o6_sub: .byte   "SUB"         ; (the dialect 5 cruncher's too: program.asm)
 .if DIALECT == 5
 for_int:
         bit     for_typ
-        bmi     :+
-        jmp     sng_fit         ; a single variable (misc1.asm)
-:
+        jpl     sng_fit         ; a single variable (misc1.asm)
         jsr     FRCINT
         lda     FAC_LAST-1
         ldy     FAC_LAST
@@ -648,13 +637,13 @@ blk_scan:
 @quote: jsr     CHRGET          ; to the closing quote or the line's end
         cmp     #'"'
         beq     @skip
-        cmp     #$00
+        tax                     ; (the 0?)
         bne     @quote
         bra     @term
 @rem:   jsr     REM             ; to the line's end
-        jmp     @term
+        bra     @to_term
 @data:  jsr     DATA            ; to the ":" or the line's end
-        jmp     @term
+        bra     @to_term
 @next:  jsr     CHRGET          ; past NEXT: its first name, or the end
 @name:  dec     for_depth
         beq     @found
@@ -707,7 +696,7 @@ o6_forlin:
 
 ; ----------------------------------------------------------------------------
 ; "WHILE" AND "WEND" STATEMENTS, AS GW-BASIC'S (FIVEO.ASM 59-130), IN
-; BOTH DIALECTS (BATCH M).
+; BOTH DIALECTS.
 ;
 ; WHILE c: blk_scan looks for the matching WEND first, so none is WHILE
 ; without WEND in the WHILE's line, even when c is false. A frame of
@@ -746,8 +735,7 @@ WHILE:
         bra     @push
 @new:   pla                     ; the return to NEWSTT: wh_eval goes on
         pla                     ; through NEWSTT itself (SAVSTK is so)
-@push:  lda     #(WH_FRAME+1)//2
-        jsr     CHKMEM
+@push:  CHKMEM  (WH_FRAME+1)//2
         lda     CURLIN+1        ; WH_LINE
         pha
         lda     CURLIN
@@ -793,7 +781,7 @@ WEND:
         jsr     wh_find
         beq     :+
         ldx     #ERR_NOWHILE
-        jmp     ERROR
+wo_err: jmp     ERROR           ; (OPTION's too)
 :       txs                     ; the frame on top: all above it go
         stx     SAVSTK
         scr_hold SC_FOR, for_lin, 2
@@ -826,11 +814,10 @@ wh_find:
 wo_syn: jmp     SYNERR          ; (WEND's and OPTION's)
 
 ; ----------------------------------------------------------------------------
-; "OPTION BASE" STATEMENT, AS GW-BASIC 3.23 HAS IT, IN BOTH DIALECTS
-; (BATCH M): OPTION, the word BASE
-; (match_word, so BASE1 run together works, as there), and 0 or 1: a
-; digit as typed (BASE1), or the constant 0 or 1. Anything else is a
-; Syntax error with the base unchanged (GW-BASIC reads the first digit
+; "OPTION BASE" STATEMENT, AS GW-BASIC 3.23 HAS IT, IN BOTH DIALECTS:
+; OPTION, the word BASE (match_word, so BASE1 run together works, as
+; there), and 0 or 1: a digit as typed (BASE1), or the constant
+; 0 or 1. Anything else is a Syntax error with the base unchanged (GW-BASIC reads the first digit
 ; of BASE 10, BASE 1.0 and BASE 01 and sets that base first; here those
 ; are one number in binary, so the base is not changed). The base there
 ; now: nothing changes, arrays or not, but an OPTION BASE has run. Another
@@ -865,4 +852,4 @@ OPTION:
         sta     opt_seen
         jmp     CHRGET
 @dd:    ldx     #ERR_REDIMD
-        jmp     ERROR
+        bra     wo_err

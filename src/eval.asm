@@ -460,8 +460,7 @@ L2C4E:
 FRMEVL1:
         pha
         phx
-        lda     #$01
-        jsr     CHKMEM
+        CHKMEM  1               ; (memory.asm) the stack's room
         jsr     FRM_ELEMENT
 .if DIALECT == 5
         stz     ovf_mode        ; overflow messages print again (GW-

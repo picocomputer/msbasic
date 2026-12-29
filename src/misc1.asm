@@ -67,14 +67,14 @@ linget_con:
 linget_digits:
         stz     LINNUM
         stz     LINNUM+1
-L28BE:
-        bcs     L28B7           ; C from CHRGET, then NUMGET: no digit
+@digit:
+        bcs     on_rts           ; C from CHRGET, then NUMGET: no digit
         sbc     #$2F            ; C=0 here: A - "0"
         ldx     #LINNUM         ; line numbers are 0 to 65534: past
         jsr     o4_xln          ; it, no more digits
         bcs     hop_SYNERR2
         jsr     NUMGET
-        bra     L28BE
+        bra     @digit
 
 ; lc_line — the line LINGET read (lc_tok, LINNUM): A (low), Y (page) =
 ; the byte before it (a pointer is that already); no such line is

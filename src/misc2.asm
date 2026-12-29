@@ -10,11 +10,10 @@
 ; ----------------------------------------------------------------------------
 FRE:
         bit     VALTYP
-        bpl     L3188
+        bpl     :+
         jsr     FREFAC
         jsr     sp_merge
-L3188:
-        jsr     fre_sum         ; float it unsigned
+:       jsr     fre_sum         ; float it unsigned
         jmp     o3_uflt         ; (float.asm)
 ; CSRLIN (UNARY: no argument): the terminal's cursor row, from 1, in
 ; both dialects (tty_row, print.asm out_col), counted on the whole text
@@ -69,9 +68,8 @@ ERRDIR:
         bne     ed_rts
         ldx     #ERR_ILLDIR
         .byte   $2C ; BIT past 2 bytes
-LD288:
+fn_undef:
         ldx     #ERR_UNDEFFN
-L31AF:
         jmp     ERROR
 ; ----------------------------------------------------------------------------
 ; USER FUNCTIONS: DEF FNname[(p1,p2...)]=formula, called FNname[(a1,
@@ -129,27 +127,19 @@ DEF:
 ; Dialect 5: SEG is a name (var.asm name_step), and so is each letter of
 ; DEF S E G, which GW-BASIC also takes (its SYNCHR skips spaces).
 DEFSEG:
+.for letter in b"SEG"
 .if DIALECT == 5
         jsr     name_step
 .end
-        lda     #'S'
+        lda     #letter
         jsr     SYNCHR
-.if DIALECT == 5
-        jsr     name_step
 .end
-        lda     #'E'
-        jsr     SYNCHR
-.if DIALECT == 5
-        jsr     name_step
-.end
-        lda     #'G'
-        jsr     SYNCHR
         beq     seg_xram        ; DEF SEG alone (FLAG: Z from CHRGET)
         jsr     CHKEQ
         jsr     FRMADR          ; a number: 0 only
         lda     LINNUM
         ora     LINNUM+1
-        bne     seg_iq
+        jne     IQERR
         .byte   $2C             ; BIT abs: skips the LDA ($80A9: RAM); A = 0,
                                 ; the 6502's memory
 ; seg_xram — DEF SEG: XRAM (CLEARC too).
@@ -157,7 +147,6 @@ seg_xram:
         lda     #$80            ; bit 7 set: XRAM
         sta     def_seg
 ed_rts: rts                     ; (ERRDIR's too)
-seg_iq: jmp     IQERR
 
 ; FNC — FN and a name: FNCNAM = the function's value, VALTYP its type,
 ; TXTPTR at what follows the name.
@@ -208,9 +197,8 @@ L31F3:
         scr_drop SC_FN, FNCNAM, 2
         ldy     #$01
         lda     (INDEX),y
-        bne     :+
-        jmp     LD288           ; never defined
-:       sta     fn_p+1
+        jeq     fn_undef        ; never defined
+        sta     fn_p+1
         lda     (INDEX)
         sta     fn_p
         lda     TEMPPT
@@ -220,8 +208,7 @@ L31F3:
         cmp     #'('
         jne     @bind           ; no parameters
         jsr     SYNCHR          ; the caller's "("
-@arg:   lda     #FN_ENTRY
-        jsr     CHKMEM
+@arg:   CHKMEM  FN_ENTRY
         lda     fn_p            ; the parameter (fn_p, a 64 KB place);
         ldy     fn_p+1          ; the caller's place kept in STRNG2,
         jsr     txt_from        ; which CHRGET, PTRNAM and nam_where
@@ -334,7 +321,7 @@ L31F3:
         stx     FNSTK
         jsr     fn_bp           ; a string's header names its entry now
         inc     fn_n
-        jsr     CHRGOT          ; "," in both lists, or ")" in both
+        lda     (TXTPTR)        ; "," in both lists, or ")" in both
         cmp     #','
         bne     @close
         jsr     fn_pk
@@ -368,12 +355,12 @@ L31F3:
         sta     fn_cur          ; these are the parameters now
         tay
         beq     @temps
-:       txa
+        txa
         clc
-        adc     #FN_ENTRY
-        tax
+:       adc     #FN_ENTRY       ; (C=0)
         dey
         bne     :-
+        tax
 @temps: lda     $0101,x         ; the temporaries the arguments made
         tax                     ; are dropped, and their strings (gc.asm)
         jsr     tmp_drop
@@ -479,14 +466,12 @@ fn_kind:
 ; jsr is safe; VAL's byte is back first (val_back). A, X
 ; and Y changed.
 fn_err: jsr     val_back
-        ldx     FNSTK
+:       ldx     FNSTK
         beq     fn_rts
-:       lda     $0101,x
+        lda     $0101,x
         sta     FNSTK
         jsr     fn_free
-        ldx     FNSTK
-        bne     :-
-        rts
+        bra     :-
 
 ; fn_pad — 4 bytes of 0 on the stack under the caller's return: an FN
 ; entry's value is a double's 8 bytes, and a single's, integer's or
