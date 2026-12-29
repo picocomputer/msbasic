@@ -742,8 +742,8 @@
 4 CODE program.asm CLEARC+44 program.asm CLEARC+40 26 27
 4 CODE program.asm L2351+38 program.asm L2351+45 1 1
 4 CODE program.asm L2351+63 program.asm L2351+68 1 1
-4 CODE program.asm L250D+7 program.asm L2520+0 11 44
-4 CODE program.asm L2516+7 program.asm fl_walk+0 369 369
+4 CODE program.asm fl_low+7 program.asm fl_rts+0 11 44
+4 CODE program.asm fl_link+7 program.asm fl_walk+0 369 369
 4 CODE program.asm NUMGET+2 program.asm NUMGOT+0 228 229
 4 CODE program.asm NUMGOT+4 program.asm NUMGOT+12 2 329
 4 CODE program.asm PARSE_INPUT_LINE+12 program.asm PARSE_INPUT_LINE+94 1 2
@@ -776,8 +776,8 @@
 4 CODE program.asm fl_far+29 program.asm fl_walk+0 8 8
 4 CODE program.asm fl_pg+6 program.asm fl_same+0 53 53
 4 CODE program.asm fl_same+2 program.asm fl_far+0 8 388
-4 CODE program.asm fl_same+17 program.asm L250D+0 44 380
-4 CODE program.asm fl_same+20 program.asm L2516+0 336 336
+4 CODE program.asm fl_same+17 program.asm fl_low+0 44 380
+4 CODE program.asm fl_same+20 program.asm fl_link+0 336 336
 4 CODE program.asm fl_walk+5 program.asm fl_pg+0 53 388
 4 CODE program.asm o4_incidx+2 program.asm o4_incidx+6 5 5
 4 CODE program.asm xr_out+3 program.asm xr_rts+0 1 5
@@ -1774,8 +1774,8 @@
 5 CODE program.asm CLEARC+44 program.asm CLEARC+40 26 27
 5 CODE program.asm L2351+38 program.asm L2351+45 1 1
 5 CODE program.asm L2351+63 program.asm L2351+68 1 1
-5 CODE program.asm L250D+7 program.asm L2520+0 11 44
-5 CODE program.asm L2516+7 program.asm fl_walk+0 377 377
+5 CODE program.asm fl_low+7 program.asm fl_rts+0 11 44
+5 CODE program.asm fl_link+7 program.asm fl_walk+0 377 377
 5 CODE program.asm NUMGET+2 program.asm NUMGOT+0 233 233
 5 CODE program.asm NUMGOT+4 program.asm NUMGOT+12 4 333
 5 CODE program.asm PARSE_INPUT_LINE+16 program.asm PARSE_INPUT_LINE+96 1 2
@@ -1809,8 +1809,8 @@
 5 CODE program.asm crunch_line+8 program.asm crunch_line+31 1 1
 5 CODE program.asm crunch_put+6 program.asm crunch_put+12 2 2
 5 CODE program.asm fl_pg+6 program.asm fl_same+0 68 68
-5 CODE program.asm fl_same+17 program.asm L250D+0 44 388
-5 CODE program.asm fl_same+20 program.asm L2516+0 344 344
+5 CODE program.asm fl_same+17 program.asm fl_low+0 44 388
+5 CODE program.asm fl_same+20 program.asm fl_link+0 344 344
 5 CODE program.asm fl_walk+5 program.asm fl_pg+0 68 388
 5 CODE program.asm lst_cls+2 program.asm lst_cls+37 1 1
 5 CODE program.asm lst_cls+43 program.asm lst_cls+60 1 1

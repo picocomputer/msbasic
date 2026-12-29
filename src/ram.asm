@@ -1182,7 +1182,7 @@ ERRLIN:         .bss 2  ; ERL; $FFFF for a direct statement (ERR,
 ; bucket (its characters' sum) at +2, its one or two characters from +3.
 NAMBUF:         .bss 5
 .end
-lst_at:         .bss 2      ; LIST's line (program.asm L25A6L)
+lst_at:         .bss 2      ; LIST's line (program.asm list_lines)
 ren_at          = lst_at    ; RENUM's (typed.asm), which runs no LIST
 cst_b:          .bss BYTES_VAL ; a constant's bytes, copied when they
                             ; cross a page (eval.asm CONST_EL)
