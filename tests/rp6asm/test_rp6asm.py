@@ -5,6 +5,8 @@
 """
 
 import argparse
+import contextlib
+import io
 import os
 import random
 import subprocess
@@ -160,6 +162,9 @@ class Instructions(unittest.TestCase):
 
 
 class Branches(unittest.TestCase):
+    def test_a_bit_of_address_zero(self):
+        self.assertEqual(code("v = 0\n bbr0 v,*"), bytes.fromhex("0F 00 FD"))
+
     def test_reach(self):
         self.assertEqual(code(" beq far\n .res 127\nfar: nop")[:2], bytes.fromhex("F07F"))
         self.assertEqual(code("back: .res 126\n bne back")[-2:], bytes.fromhex("D080"))
@@ -208,7 +213,7 @@ class Cycles(unittest.TestCase):
         self.assertEqual(errors(text + '\n.assert cycles(a1, b1).max < 8, f"{cycles(a1, b1)}"'), ["7:1: 7+"])
         self.assertEqual(errors(text + "\n.assert cycles(a1, b1).max == 8 and cycles(a1, a1) == (0, 0)"), [])
         self.assertEqual(errors(text + "\n.assert cycles(b1, a1).min"),
-                         ["7:1: cycles() goes from $0207 to $0200, which is before it"])
+                         ["7:9: cycles() goes from $0207 to $0200, which is before it"])
         self.assertEqual(code(" .byte cycles(5, 9).max, 1"), b"\0\1")
         program = build(text)
         self.assertEqual(program.cycles(program.value("a1"), program.value("t")), (13, 14))
@@ -220,7 +225,7 @@ class Cycles(unittest.TestCase):
         self.assertEqual(code(".if size(s, e) == 3\n nop\n.end\ns: .res 3\ne:"), b"\xEA\0\0\0")
         self.assertEqual(errors(" .byte size(1, 2, 3)\n .byte cycles(1).max"), [
             "1:8: size() takes two addresses: size(start, end)", "2:8: cycles() takes two addresses: cycles(start, end)"])
-        self.assertEqual(errors(text + "t: .byte size(b1, a1)"), ["4:4: size() goes from $0205 to $0200, which is before it"])
+        self.assertEqual(errors(text + "t: .byte size(b1, a1)"), ["4:10: size() goes from $0205 to $0200, which is before it"])
         # The name stays free for the program.
         self.assertEqual(code(".macro size\n nop\n.end\ns: size\ne: .byte size(s, e)"), b"\xEA\1")
         self.assertEqual(code(".macro m size\n .byte size\n.end\n m 3"), b"\3")
@@ -387,7 +392,8 @@ class Errors(unittest.TestCase):
             (" .byte table(3)", "1:8: there is no function table"),
             (" .byt 5", "1:2: there is no .byt; did you mean .byte?"),
             (" .org $200", "1:2: there is no .org; write * = $0200"),
-            (' .incbin "x"', "1:2: there is no .incbin; bytes from a file"),
+            (' .incbin "x"', '1:2: there is no .incbin; write .byte file("name")'),
+            (".ifdef K", "1:1: there is no .ifdef; every name needs a value: give it 0 or 1, here or with -D, and write .if"),
             (" .setcpu 5", "1:2: there is no .setcpu; the processor is always the 65C02"),
             (" byte 5", "1:2: byte is not an instruction; write .byte"),
             ("!text 5", "1:1: a line cannot start with !; write .byte"),
@@ -445,7 +451,8 @@ class Errors(unittest.TestCase):
             (" .res 9\n * = $0204\n nop", "3:2: the bytes from here, $0204"),
             (" * = $FFFF\n lda #5", "2:2: the program goes past $FFFF"),
             ("s: .res 10 - (e - s)\ne:", "1:9: the program cannot be laid out"),
-            (".in v\n ldq\n.end\n ldq", "1:1: .in is not supported yet", "4:2: ldq"),
+            (".in CODE\n ldq\n.end\n ldx", "2:2: ldq", "4:2: ldx needs an operand"),
+            (".data", "1:1: there is no .data; write .segment NAME, and once .region NAME, at=address"),
             (" .byte (1,\n  300", "1:8: this ( is never closed", "2:3: a name or an instruction"),
             (" .byte [1,\n  2, w]", "2:6: w is not defined"),
         ):
@@ -559,6 +566,10 @@ done:
         self.assertEqual(code(".macro var n\nz_{n}: .byte 0\n.end\n.for i in range(2)\n var i\n.end\n .word z_1"),
                          bytes.fromhex("00 00 0102"))
 
+    def test_macros_with_our_names(self):
+        for name in "word store size file".split():
+            self.assertEqual(code(f".macro {name} x1\n .byte x1\n.end\n {name} 5\nl: jmp l"), b"\5\x4C\1\2")
+
     def test_a_macro_with_a_name_made_up(self):
         self.assertEqual(code(".for i in range(2)\n.macro set{i}\n lda #i\n.end\n.end\n set1"), b"\xA9\1")
 
@@ -568,6 +579,11 @@ done:
         # What follows the dot of an argument that is defined further down.
         self.assertEqual(code('.macro m t\n .byte t.upper()\n.end\n m n\nn = "b"'), b"B")
         self.assertEqual(code(".macro m t\n .byte t.max\n.end\n m c1\na1: nop\nb1:\nc1 = cycles(a1, b1)"), b"\2\xEA")
+
+    def test_whether_an_argument_was_given(self):
+        text = ".macro m n=None, op=None\n.if n is not None\n{n}:\n.end\n.if op is None\n nop\n.else\n {op} #5\n.end\n.end\n"
+        self.assertEqual(runs(text + " m\n m first\n m op=lda\n lda first"), (1, bytes.fromhex("EA EA A905 AD0102")))
+        self.assertEqual(errors(".macro m n=None\n.if n is not None\n lda n\n.end\n.end\n m\n m zork"), ["7:4: zork is not defined"])
 
     def test_any_number_of_arguments(self):
         text = ".macro m p, *rest\n .byte p, len(rest), rest\n.for v in rest\n .byte <v\n.end\n.end\n m 1\n m 2, 3, k\nk = 4"
@@ -628,6 +644,12 @@ done:
         self.assertEqual(code(".scope p\n.scope q\nk = 3\n.end\nl: .byte q.k\n.end\n .byte p.q.k, <p.l"), b"\3\3\0")
         self.assertEqual(code("@a: nop\n: nop\n.scope s\n bne @a\n bne :-\n.end"), bytes.fromhex("EA EA D0FC D0FB"))
 
+    def test_a_list_of_scopes(self):
+        text = ".scope s1\nN = 2\n.end\n.scope s2\nN = l1\n.end\nboth = (s1, s2)\n.for s in both\n .word s.N\n.end\n .word [s.N for s in both]\nl1: nop"
+        self.assertEqual(runs(text), (1, bytes.fromhex("0200 0802 0200 0802 EA")))
+        self.assertEqual(errors(text + "\n lda s1+1\n .byte both"), [
+            "13:6: a scope is no number; a name in it is written scope.name", "14:8: s1 is a scope; a name in it is written s1.name"])
+
     def test_python_in_a_scope(self):
         text = ".scope o, public=(f, g)\ndef f(): asm(' nop')\ndef g(): return 7\nh = [1]\n.end\n o.f\n .byte o.g()"
         self.assertEqual(code(text), b"\xEA\7")
@@ -640,6 +662,511 @@ done:
     def test_assert(self):
         self.assertEqual(code(".assert e - s == 1\ns: nop\ne:"), b"\xEA")
         self.assertEqual(errors('.assert e - s > 1, f"only {e - s}"\ns: nop\ne:'), ["1:1: only 1"])
+
+
+# BASIC's layout: the places are msbasic's src/dialect.cfg and tools/link_dialect.py, the sizes and addresses those of
+# its map.
+BASIC = """
+.region zp, at=0, max=$E7, holds=bss(ZEROPAGE)
+.region chrget, at=$E7, max=$100, holds=CHRGET
+.region lowbss, at=$0580, size=$80, holds=bss(LOWBSS)
+.region image, end=$FE34, holds=(HEADER, VECTORS, CODE, EXTRA, KEYWORDS, bss(BUFFERS))
+.window below, end=image.start          ; the start-up code, and after it the sound
+.region init, in=below, end=below.end, min=$0300, holds=(INIT, INITFD, store(chrget))
+.region snd, in=below, end=below.end, holds=(SSZ, bss(SVZ))
+.window ovwin, end=snd.start, max=$8000
+.region tables, at=$C400, max=$DB00, space=xram, holds=(XMSG, XERR, FPX, store(OVA, OVB, OVC, OVD, OVE))
+.for c in "ABCDE"
+.region OV{c}, in=ovwin, public=()
+.end
+.window modes, at=$0900
+.for c in "ABCDEFGHIJKL"
+.region mode{c}, in=modes, holds=(bss(GV{c}), GS{c})
+.end
+.for name, size in SIZES
+.in {name}
+        .res size
+.end
+.end
+"""
+SIZES = dict(ZEROPAGE=0xE7, CHRGET=0x19, LOWBSS=0x80, HEADER=0x988, VECTORS=0x13D, EXTRA=0x2FA, KEYWORDS=0x291, SVZ=0x268,
+             FPX=0x322, OVD=0x330, OVE=0x338, **{"GV" + c: 0x9F for c in "ABCDEFGHIJKL"})
+DIALECTS = {
+    4: (dict(INIT=0x37C, INITFD=0x1C, CODE=0x7028, BUFFERS=0xC8, SSZ=0x11F6, XMSG=0x11C, XERR=0x2C7, OVA=0x33E, OVB=0x28D,
+             OVC=0x310),
+        "1A50 1A73 1A4E 1A77 1A9A 1A75 1A83 1AA4 1A7F 1A26 1A4D 1A57", "24F4",
+        dict(INIT=0x7943, INITFD=0x7CBF, SSZ=0x6896, SVZ=0x7A8C, HEADER=0x7CF4, VECTORS=0x867C, CODE=0x87B9, EXTRA=0xF7E1,
+             KEYWORDS=0xFADB, BUFFERS=0xFD6C, XERR=0xC51C, FPX=0xC7E3, OVA=0x6558, OVE=0x6558, GSL=0x99F, CHRGET=0xE7)),
+    5: (dict(INIT=0x379, INITFD=0x1F, CODE=0x74B1, BUFFERS=0xF0, SSZ=0x122B, XMSG=0x10B, XERR=0x2E5, OVA=0x33F, OVB=0x29A,
+             OVC=0x305),
+        "1A88 1AAB 1A86 1AAF 1AD2 1AAD 1ABB 1ADC 1AB7 1A5E 1A85 1A8F", "252C",
+        dict(INIT=0x7492, INITFD=0x780B, SSZ=0x63B0, SVZ=0x75DB, HEADER=0x7843, VECTORS=0x81CB, CODE=0x8308, EXTRA=0xF7B9,
+             KEYWORDS=0xFAB3, BUFFERS=0xFD44, XERR=0xC50B, FPX=0xC7F0, OVA=0x6071, OVE=0x6071, GSL=0x99F, CHRGET=0xE7)),
+}
+
+PRIVATE = """
+.window w, at=$1000
+.region m, in=w, public=(go)
+.region n, in=w
+.region kept, at=$3000, holds=store(m)
+.segment m
+go: nop
+.scope sc
+in2: nop
+.end
+mm: nop
+mn: nop
+@k: nop
+K = mm + 1
+H = *
+J = @k
+ jmp mm
+.segment n
+ {}
+"""
+
+
+class Placement(unittest.TestCase):
+    def pieces(self, text):
+        return {addr: data.hex() for addr, data in build(text).pieces}
+
+    def test_segments(self):
+        text = (".region zp, at=$10\n.segment zp\nv: .byte 3\n.segment CODE\n lda v\n sta w\n"
+                ".in zp\nw: .res 2\n.end\n rts\n.segment zp\n .byte 4")
+        self.assertEqual(self.pieces(text), {0x200: "a510851160", 0x10: "03000004"})
+        # Regions can come last, and a segment can go before or after the rest of its name.
+        text = (".in D, order=1\n .byte 3\n.end\n.in D\n .byte 2\n.end\n.in D, order=-1\n .byte 1\n.end\n"
+                ".in E\n .byte 4\n.end\n .byte D.start\n.region D, end=$90, holds=(D, E)")
+        self.assertEqual(self.pieces(text), {0x200: "8c", 0x8C: "01020304"})
+
+    def test_a_segment_for_a_moment(self):
+        # The labels around it go on: the @names, and the ones with no name.
+        text = ("f: ldx #1\n@l: lda @m,x\n bne :+\n.in D\n@m: .byte 5\ng: rts\n: nop\n.end\n bne @l\n: rts\n"
+                ".region D, at=$1000")
+        self.assertEqual(self.pieces(text), {0x200: "a201bd0010d002d0f960", 0x1000: "0560ea"})
+        # tty_fd: the operand is the variable, and one routine sets all of them.
+        text = (".macro fd op\n {op} v: #0\n.in SET\n sta v\n.end\n.end\n.in SET, order=1\n rts\n.end\n"
+                " fd lda\n fd cpy\n.region SET, at=$1000")
+        self.assertEqual(self.pieces(text), {0x200: "a900c000", 0x1000: "8d01028d030260"})
+
+    def test_the_layout_of_basic(self):
+        for dialect, (sizes, modes, ovb, starts) in DIALECTS.items():
+            sizes = {**SIZES, **sizes, **{"GS" + c: int(s, 16) for c, s in zip("ABCDEFGHIJKL", modes.split())}}
+            with unittest.mock.patch.object(rp6asm.Program, "_begin", autospec=True, side_effect=rp6asm.Program._begin) as begin:
+                p = build(BASIC, SIZES=list(sizes.items()))
+            self.assertEqual(begin.call_count, 1)
+            self.assertEqual({n: p._segments[n, 0].start for n in starts}, starts)
+            self.assertEqual({s.name: s.size for s in p._segments.values() if s.items}, sizes)
+            self.assertEqual(p.value("ovwin.end"), p.value("snd.start"))
+            self.assertEqual(p.value("chrget.load"), p.value("image.start") - 0x19)
+            self.assertEqual(p.value("OVA.load"), 0xC400 + sizes["XMSG"] + sizes["XERR"] + sizes["FPX"])
+            self.assertEqual(p.value("OVE.load") - p.value("OVA.load"), sum(sizes["OV" + c] for c in "ABCD"))
+            self.assertEqual(p.value("modeB.load"), 0x99F)
+            self.assertEqual(len(p.data("modeB")), sizes["GSB"])
+            self.assertEqual(len(p.data("tables")), p.value("tables.size"))
+
+    def test_banks(self):
+        text = """
+.window bank, at=$8000, size=$2000
+.region art, in=bank, public=(draw)
+.region music, in=bank, public=(play)
+.region shelf, at=$0000, space=xram, holds=store(art, music)
+.macro farcall region, routine
+ lda #<region.load
+ ldx #>region.load
+ jsr load
+ jsr routine
+.end
+start: farcall art, draw
+ farcall music, play
+load: rts
+.segment art
+ .res 300
+draw: bra *
+.segment music
+play: jmp play
+"""
+        p = build(text)
+        self.assertEqual(p.data("music").hex(), "4c0080")
+        rom = p.rom().data
+        self.assertEqual(bytes(rom[i] for i in range(0x200, 0x215)).hex(), "a900a200201402202c81" "a92ea201201402200080" "60")
+        self.assertEqual(bytes(rom[0x1012C + i] for i in range(5)).hex(), "80fe4c0080")
+        self.assertEqual(p.value("bank.size"), 0x2000)
+        self.assertNotIn(0x8000, rom)
+
+    def test_a_region_that_is_loaded_into_a_window(self):
+        text = ".window w, at=$1000\n.region a1, in=w\n.region a2, in=w\n nop\n.in a1\n .byte 1\n.end\n.in a2\n .byte 2\n.end"
+        with self.assertRaisesRegex(rp6asm.BuildError, "a1 and a2 share the window w, and only one of them can be loaded"):
+            build(text).rom()
+        self.assertEqual(build(text + "\n.region k, at=$3000, holds=store(a2)").rom().data[0x3000], 2)
+
+    def test_one_run_with_regions(self):
+        text = ".region a1, end=$1000, holds=(A)\n.region b1, end=a1.start, holds=(B)\n lda b1.start\n"
+        text += ".in A\nl1: jeq l2\n .res 100\n.end\n.in B\n lda b1.size\n lda a1.size\nl2: jmp l1\n.end"
+        with unittest.mock.patch.object(rp6asm.Program, "_begin", autospec=True, side_effect=rp6asm.Program._begin) as begin:
+            p = build(text)
+        self.assertEqual(begin.call_count, 1)
+        self.assertEqual((p.value("a1.start"), p.value("b1.start")), (0x1000 - 102, 0x1000 - 102 - 7))
+        self.assertEqual(self.pieces(".region z1, at=$10\n.if z1.size > 1\n nop\n.end\n.in z1\n .res 2\n.end")[0x200], "ea")
+
+    def test_private_labels(self):
+        name = "is private to the region m; to use it all the same, write unsafe"
+        for line, want in (
+            ("jmp go", None), ("jmp mm", f"mm {name}(mm)"), ("lda #mn - mm", None), ("lda #size(mm, mn)", None),
+            ("lda #<K", f"K comes from mm, which {name}(K)"), ("lda #>K", f"K comes from mm, which {name}(K)"),
+            ("jmp unsafe(mm)", None), ("jmp unsafe(K)", None), (".assert mm > 5", None), ("jmp m.start", None),
+            (".word mm - m.start, mm - go, m.load, w.end", None), ("jmp H", f"H {name}(H)"),
+            ("jmp J", f"J comes from @k, which {name}(J)"), ("jmp sc.in2", f"sc.in2 {name}(sc.in2)"),
+            ("jmp unsafe(sc.in2)", None), (".word [mm + i for i in range(2)]", f"mm {name}(mm)"),
+            ("n1 = mm\n .word n1 - mm", None), ("lda #cycles(mm, mn).max", None),
+            ("U = unsafe(mm)\n jmp U", None), (" jmp U2\nU = [unsafe(mm)+1]\nU2 = U[0]+1", None),
+            ("U = mm\nU2 = U+1\n jmp U2", f"U2 comes from mm, which {name}(U2)"),
+            (".for i, r in enumerate((go, mm))\n .word r+i\n.end", f"mm {name}(mm)"),
+            ("T = [mm]\n.for r in T\n jmp r\n.end", f"mm {name}(mm)"), (".for r in (K,)\n jmp r\n.end", f"K comes from mm, which {name}(K)"),
+            (".vector irq=mm", f"mm {name}(mm)"), (".vector irq=unsafe(mm)", None), ('.asset "a", word(mm)', f"mm {name}(mm)"),
+            # One report, and not another for each use of the region.
+            (".in o1\n nop\n.end\n.region o1, at=mm + $4000\n jmp o1.start", f"mm {name}(mm)"),
+        ):
+            with self.subTest(line):
+                found = [e.split(": ", 1)[1] for e in errors(PRIVATE.replace("{}", line))]
+                self.assertEqual(found, [want] if want else [])
+
+    def test_a_public_scope(self):
+        text = (".region m, at=$1000, public=(s, t1)\n.in m\n.scope s, public=(p1, in1)\np1: nop\np2: nop\n.scope in1\nq: nop\n.end\n.end\n"
+                ".macro t1\n.end\n.end\n")
+        self.assertEqual(self.pieces(text + " lda s.p1\n lda s.in1.q\n lda unsafe(s.p2)")[0x200], "ad0010ad0210ad0110")
+        self.assertEqual(errors(text + " lda s.p2"), ["13:6: p2 is private to s; to use it all the same, write unsafe(s.p2)"])
+
+    def test_a_chain_of_places(self):
+        """Each begins at a label in the one before. No jump is long that need not be."""
+        text = "".join(f".region r{i}, end={f'l{i - 1}' if i else '$F000'}\n.in r{i}\nl{i}: nop\n jeq l{i * 7 % 20}\n rts\n.end\n"
+                       for i in range(20)) + " nop"
+        self.assertEqual({len(data) for _, data in build(text).pieces}, {1, 4})
+
+    def test_messages(self):
+        for text, *wanted in (
+            (".region v, at=$1000\n nop", "1:1: nothing is in the region v; write .segment v before the lines that belong there"),
+            (".region v, at=0\n.in v\n .res 300\n.end", "1:1: the region v is 44 bytes too big: it ends at $012B, and zero page at $00FF"),
+            (".region v, at=0, max=$180\n.in v\n .res 300\n.end",),
+            (".region v, at=$FF00\n.in v\n nop\n.end", "3:2: this cannot be loaded: from $FF00 to $FFF9 are the registers"),
+            (" * = $FEFF\n nop\nl1: nop", "3:5: this cannot be loaded"),
+            (".region v, at=$FFE0, holds=bss(v)\n.in v\n .res 3\n.end",),
+            (".region v, at=$10000\n.in v\n nop\n.end", "1:1: the region v is 1 byte too big: it ends at $10000, and the last address is $FFFF; "
+             "for extended RAM write at=$0000, space=xram"),
+            (" * = $10000\n nop", "2:2: the program goes past $FFFF, the last address, here; for extended RAM write a .region"),
+            (".window w, at=9\n.region v, in=w, space=xram\n.in v\n nop\n.end", "2:24: the window w is in RAM; space= belongs there"),
+            (".window w, at=9, space=xram\n.region v, in=w, space=ram\n.in v\n nop\n.end\n nop",
+             "2:24: the window w is in extended RAM; space= belongs there"),
+            (".window w, at=9, size=-5", "1:23: -5 is not a size"),
+            (".region v, at=CODE.end\n.in v\n nop\n.end\n nop", "1:15: CODE has no .region; to use CODE.end write .region CODE, at=$0200"),
+            (".region v, at=9\n.in v\ngo: nop\n.end\n jsr v.go\n .byte store(v)\n .byte f'{v.name}'",
+             "5:6: the region v has no go; the name go is written alone, without the region",
+             "6:8: store(region) and bss(SEGMENT) go in the holds= of a region", "7:8: the region v has no name; for a region r"),
+            (".region v, at=9\n.in v\ngo: nop\n.end\ngo: nop",
+             "5:1: go is already defined on line 3; for one in each segment, put the lines of each in a .scope"),
+            (".region z1, at=$F0, max=$100, holds=(z1, D)\n.in z1\n .res 20\n.end\n.in D\n .byte 5\n.end",
+             "1:25: the region z1 is 5 bytes too big: its end is $0105, and max= is $0100; it holds z1 20, D 1"),
+            (".region v, at=9, size=4\n.in v\n .res 5\n.end", "1:23: the region v is 1 byte too big: it is 5 bytes, and size= is 4"),
+            (".region v, end=$300, min=$2FF\n.in v\n .res 5\n.end",
+             "1:26: the region v is 4 bytes too big: it begins at $02FB, and min= is $02FF"),
+            (".region v, end=3\n.in v\n .res 5\n.end", "1:1: the region v is 2 bytes too big: it would begin before address 0"),
+            (".window w, at=9, size=4\n.region v, in=w\n.in v\n .res 5\n.end",
+             "2:15: the region v is 1 byte too big: it is 5 bytes, and the window w is 4"),
+            (".segment v\n nop", "1:1: nothing says where the segment v goes; write .region v, at=address, or put v in"),
+            (".segment Data\n nop\n.region data, at=5", "1:1: nothing says where the segment Data goes; did you mean data?"),
+            (".region v, at=5, holds=(CDOE)\n nop", "1:25: no line goes to a segment CDOE; did you mean CODE?"),
+            (".region v, at=5, holds=(CODE)\n.region w, at=9, holds=(CODE)\n nop",
+             "2:25: the segment CODE is in the region v already"),
+            (".region v\n.segment v\n nop", "1:1: this does not say where v goes: add at=address, end=address or in=window"),
+            (".region v, at=5, end=9\n.in v\n nop\n.end", "1:22: a region has its place from at= or from end=, not both"),
+            (".region v, in=ww\n.window w, at=5", "1:15: there is no window ww; did you mean w?"),
+            (".region v, at=5, foo=3", "1:18: after the name of a .region go at=, end=, in="),
+            (".region v at=5", "1:9: a .region is written .region name, at=address"),
+            (".region v, at=v.end", "1:1: the place of v depends on itself"),
+            (".region v, at=K\nK = w.end\n.region w, end=v.start", "1:1: the place of v depends on itself, through"),
+            (".region v, at=5, holds=store(v)", "1:24: v keeps its own bytes"),
+            (".region v, at=5, holds=store(w)", "1:30: there is no region w"),
+            (".region v, at=5, public=(p)\n.in v\nq: nop\n.end", "1:26: p is not defined"),
+            (".region v, at=5, public=(p)\np: nop", "1:26: p is not in the region v but in the code outside of regions"),
+            (".region v, at=$1FF\n nop\n.in v\n .res 5\n.end",
+             "1:1: the region v, $01FF to $0203, overlaps the code outside of regions, $0200 to $0200, by 1 byte; regions that"),
+            (".region v, at=5, holds=bss(v)\n.in v\n .byte 5\n.end", "3:2: nothing is loaded into bss(v)"),
+            (".region v, at=5, holds=(A, bss(B), C)\n.region w, at=99, holds=store(v)\n.for s in \"ABC\"\n.in {s}\n .res 1\n.end\n.end",
+             "1:24: the bytes of v cannot be kept in one piece, because a bss() lies between them"),
+            (".region v, at=5\n.segment v\n * = 9\n nop", "3:2: * = has no place here: .region v says"),
+            (".region v, end=$300, holds=CODE\n nop\n .res -* % 256\n rts",
+             "3:7: this never settles: its size depends on its address, and its address on its size, because the region v is"),
+            (".region v, at=$FFFE\n.in v\n .res 5\n.end", "1:1: the region v is 3 bytes too big: it ends at $10002, and the last"),
+            (".region v, at=5\n lda v\n lda v+1\n lda v.stat", "2:6: v is a region; write v.start for its address",
+             "3:6: a region or a window is no number", "4:6: the region v has no stat; did you mean start?"),
+            (".region v, at=5\n.region w, at=9\n.in v\np: nop\n.end\n.in w\nq: nop\n.end\n .byte size(p, q), cycles(p, q).max",
+             "9:8: size() needs two places in one region; this goes from the region v to the region w"),
+            ('.segment "v"', "1:10: a .segment is written .segment NAME, with no quotes"),
+            (".in v, order=w\nw: nop\n.end\n.region v, at=5", "1:14: order= is a whole number, which must be known here"),
+        ):
+            with self.subTest(text):
+                found = errors(text)
+                self.assertEqual(len(found), len(wanted), found)
+                for f, w in zip(found, wanted):
+                    self.assertTrue(f.startswith(w), f"{f!r}\nis not {w!r}")
+
+    def test_cycles_in_a_window(self):
+        text = (".window w, at=$1000\n.region a1, in=w\n.region a2, in=w\n.in a1\nb: nop\n nop\ne:\n.end\n"
+                ".in a2\n lda $1234\n.end\n .byte cycles(b, e).max, cycles(a2.start, a2.end).max, size(b, e)")
+        self.assertEqual(self.pieces(text)[0x200], "040402")
+
+    def test_where_it_begins(self):
+        for text, want in (
+            (" nop\n.region x1, at=5, space=xram\n.in x1\n.end", None),
+            ("start = r1\nr1 = l1\n.region x1, at=5\n.asset \"x\", x1\n.in x1\nl1: nop\n.end",
+             "1:9: the program begins at start, but this is in the region x1, which is not loaded where it runs"),
+            (" nop\n.region x1, at=5, holds=bss(x1)\n.in x1\nstart: .res 1\n.end",
+             "4:1: the program begins at start, but nothing is loaded into bss(x1)"),
+            (" nop\n.vector reset=v\n.region x1, at=5, holds=bss(x1)\n.in x1\nv: .res 1\n.end",
+             "2:15: the program begins here, but nothing is loaded into bss(x1)"),
+            (".region x1, at=5, space=xram\n.in x1\n nop\n.end\n nop", "3:2: the program begins at its first instruction, but"),
+            (".region x1, at=5, space=xram\n.in x1\nstart: nop\n.end\n nop", "3:1: the program begins at start, but this is in"),
+        ):
+            with self.subTest(text):
+                if want:
+                    with self.assertRaises(rp6asm.BuildError) as raised:
+                        build(text).rom()
+                    self.assertIn(want.split(": ", 1)[1], str(raised.exception))
+                else:
+                    build(text).rom()
+
+
+class Assets(unittest.TestCase):
+    REGION = "\n.region r1, at=$3000\n.in r1\nin1: .byte 7, 8\n.end\n nop\n"
+
+    def test_parts(self):
+        text = """
+.window w, end=$4000
+.region b1, in=w, holds=(bss(V), b1)
+.region b2, in=w
+.region t, at=$20, space=xram, holds=store(b2)
+.for r in [b1, b2]
+.in {r}
+ .byte r.size
+.end
+.end
+.in V
+ .res 3
+.end
+.for n in range(2)
+.asset f"level{n}", n, word(later), [b1, b1]
+.end
+.asset "whole", word(b1.load, ), b1, b2, "text", b"\\xFF"
+later: nop
+"""
+        p = build(text)
+        self.assertEqual(p.assets(), {
+            "level0": b"\0\0\2\4\4", "level1": b"\1\0\2\4\4", "whole": b"\xFF\x3F\4\1text\xFF"})
+        rom = p.rom()
+        self.assertEqual(rom.assets, [*p.assets().items()])
+        # Neither region of the window is loaded there.
+        self.assertEqual(rom.data, {0x200: 0xEA, 0x10020: 1, 0xFFFC: 0, 0xFFFD: 2})
+
+    def test_a_loop_over_regions(self):
+        regions = ".region b1, at=$3000\n.region b2, at=$4000\n"
+        for loop in (
+            ".for r in [b1, b2]\n.in {r}\n .res 5\n.end\n .byte r.size\n.end",
+            "rs = [b1, b2]\ndef sizes(): return [r.size for r in rs]\n .byte sizes()\n.in b1\n .res 5\n.end\n.in b2\n .res 5\n.end",
+        ):
+            with self.subTest(loop):
+                self.assertEqual(dict(build(regions + loop).pieces)[0x200], b"\5\5")
+        text = "rs = [b1, b2]\n.for r in rs\n .byte r.size\n.end\n.in b1\n .res 5\n.end\n.in b2\n .res 6\n.end\n" + regions
+        self.assertEqual(dict(build(text).pieces)[0x200], b"\5\6")
+        self.assertEqual(errors(text.split("\n", 1)[1] + text.split("\n")[0]), [
+            "1:1: this goes through regions or scopes that are only defined further down; define them before this line"])
+
+    def test_a_region_in_a_text(self):
+        text = ('.macro m r\n .byte f"ROM:{r}"\n.end\n.for r in [b1]\n.asset f"{r}", r\n.end\nstart: m b1\n'
+                ".region b1, at=$3000\n.in b1\n nop\n.end")
+        p = build(text)
+        self.assertEqual((p.assets(), dict(p.pieces)[0x200]), ({"b1": b"\xEA"}, b"ROM:b1"))
+
+    def test_a_long_asset(self):
+        p = build('.asset "music", bytes(70000)\n nop')
+        self.assertEqual(len(p.assets()["music"]), 70000)
+
+    def test_vectors(self):
+        def vectors(text):
+            rom = build(text).rom().data
+            return bytes(rom.get(a, 0xEE) for a in range(0xFFFA, 0x10000)).hex()
+        text = "a1: nop\nstart: nop\nb1: nop\n"
+        self.assertEqual(vectors(text), "eeee0102eeee")
+        self.assertEqual(vectors(text + ".vector irq=b1, reset=a1\n.vector nmi=b1"), "020200020202")
+        self.assertEqual(vectors(text + ".vector irq=b1"), "eeee01020202")
+
+    def test_in_the_symbols(self):
+        text = ".window w, at=$3000\n.region v, in=w\n.in v\n .res 5\n.end\n.struct P\nx: .res 2\ny: .res 1\n.end\np: .res P"
+        lines = {s.name: s[1:4] for s in build(text).symbols()}
+        self.assertEqual(lines, {
+            "w": ("address", 0x3000, 5), "w.start": ("address", 0x3000, None), "w.end": ("address", 0x3005, None),
+            "w.size": ("define", 5, None),
+            "v": ("address", 0x3000, 5), "v.start": ("address", 0x3000, None), "v.end": ("address", 0x3005, None),
+            "v.size": ("define", 5, None), "v.load": ("address", 0x3000, None), "v.load_size": ("define", 5, None),
+            "P.x": ("define", 0, None), "P.y": ("define", 2, None), "P.size": ("define", 3, None),
+            "p": ("address", 0x200, 3), "p.x": ("address", 0x200, 2), "p.y": ("address", 0x202, 1)})
+
+    def test_memory(self):
+        text = """
+.region zp, at=$10, max=$20
+.window w, end=$4000, min=$3000
+.region b1, in=w
+.region b2, in=w
+.region t, end=$8000, space=xram, holds=(t, store(b2))
+.asset "one", b1
+.vector irq=0
+.for r, n in [(zp, 4), (b1, 7), (b2, 9), (t, 1)]
+.in {r}
+ .res n
+.end
+.end
+ nop
+"""
+        self.assertEqual(build(text).memory(), """\
+RAM           bytes    left
+$0000-$000F      16          (free)
+$0010-$0013       4      12  zp
+$0014-$00FF     236          (free)
+$0100-$01FF     256          (the stack)
+$0200-$0200       1          CODE
+$0201-$3FF6   15862          (free)
+$3FF7-$3FFF       9    4087  w, a window
+$3FF7-$3FFD       7    4089    b1, in the asset "one"
+$3FF7-$3FFF       9    4087    b2, kept in t at $7FF7
+$4000-$FEFF   48896          (free)
+$FFFE-$FFFF       2          irq vector
+
+XRAM          bytes    left
+$0000-$7FF5   32758          (free)
+$7FF6-$7FFF      10          t
+$8000-$FFFF   32768          (free)
+
+Assets        bytes
+                  7          one
+""")
+
+        text = ".region v, at=$5000, holds=(v, bss(B))\n.in v\n nop\n.end\n.in B\n .res 7\n.end"
+        self.assertIn("8          v, 7 not in the ROM\n", build(text).memory())
+
+    def test_several_programs(self):
+        first = build(".asset \"help\", 1\nstart: nop")
+        second = build(" * = $5000\n rts\nstart: rts\n.asset \"b\", 2")
+        rom = first.rom(second)
+        self.assertEqual(rom.data, {0x200: 0xEA, 0x5000: 0x60, 0x5001: 0x60, 0xFFFC: 0, 0xFFFD: 2})
+        self.assertEqual(rom.assets, [("help", b"\1"), ("b", b"\2")])
+        for text, want in (
+            (" nop", "t.asm:1:2: error: this program and another program in the ROM are both loaded at $0200"),
+            (".region b, at=$1FF\n.in b\n nop\n rts\n.end\n * = $5002\nstart: nop",
+             "t.asm:4:2: error: the region b and another program in the ROM are both loaded at $0200"),
+            ('.asset "HELP", 1', 't.asm:1:8: error: another program in the ROM has an asset "HELP" too'),
+            (".vector reset=5", "t.asm:1:1: error: this program and another program in the ROM are both loaded at $FFFC"),
+        ):
+            with self.subTest(text):
+                other = build(text)
+                for _ in range(2):  # the mistake does not stay in the program
+                    with self.assertRaises(rp6asm.BuildError) as raised:
+                        first.rom(other)
+                    self.assertEqual(str(raised.exception), want)
+                other.assets()
+        with self.assertRaisesRegex(TypeError, "take each other Program by itself"):
+            first.rom([second])
+
+    def test_messages(self):
+        for text, want in (
+            ('.asset "a"', '1:1: an .asset is written .asset "name", file("picture.bin")'),
+            (".asset r1, 1" + self.REGION, "1:8: an asset begins with its name, a text"),
+            ('.asset "ROM:help", 1', '1:8: leave out ROM: here; the program opens the asset "help" as "ROM:help"'),
+            ('.asset " a", 1', "1:8: the name of an asset is 1 to 255 ASCII characters"),
+            ('.asset "lev{n}", 1', "1:8: to have { } filled in here, write an f before the text"),
+            ('.asset "h", 1\n.asset "H", 2', '2:8: there is an asset "H" already, on line 1'),
+            ('.asset "a", b', "1:13: b is not defined"),
+            ('.asset "a", file("no.bin")', "1:13: cannot read no.bin: "),
+            ('.asset "a", file(5)', "1:13: file() takes the name of a file"),
+            ('.asset "a", word(70000)', "1:13: 70000 ($11170) does not fit in two bytes"),
+            ('.asset "a", word(r1)' + self.REGION, "1:13: r1 is a region; write r1.start for its address"),
+            ('.asset "a", w\n.window w, at=5', "1:13: w is a window; what an asset can hold is a region"),
+            (".byte r1" + self.REGION, "1:7: r1 is a region; write r1.start"),
+            (".vector foo=3", "1:9: a .vector is written .vector irq=address; it has reset=, irq= and nmi=, not foo=3"),
+            (".vector irq=70000", "1:13: 70000 ($11170) is not an address"),
+            (".vector irq=5, irq=6", "1:16: irq= is there twice"),
+            (".vector irq=5\n.vector irq=6", "2:1: irq= is given already on line 1"),
+            (".vector irq=5\n * = $FFFE\n .word 1",
+             "1:1: the irq vector, $FFFE to $FFFF, overlaps the code outside of regions, $FFFE to $FFFF, by 2 bytes"),
+            ('.vector reset=in1\n.asset "a", r1' + self.REGION,
+             "1:15: the program begins here, but this is in the region r1, which is not loaded where it runs"),
+            ('.asset "a", v\n.region v, at=5, holds=(A, bss(B), C)\n.for s in "ABC"\n.in {s}\n .res 1\n.end\n.end',
+             "2:24: the bytes of v cannot be kept in one piece"),
+        ):
+            with self.subTest(text):
+                found = errors(text)
+                self.assertEqual(len(found), 1, found)
+                self.assertTrue(found[0].startswith(want), f"{found[0]!r}\nis not {want!r}")
+
+
+class Structs(unittest.TestCase):
+    TEXT = """
+.struct Point
+x: .res 1
+y: .res 1
+.end
+.struct Enemy
+pos: .res Point
+name: .res 8
+.union
+.struct
+hp: .res 2
+ .res 1
+mp: .res 1
+.end
+raw: .res 8
+.end
+.struct inner
+a: .res 3
+b: .res 2
+.end
+.end
+"""
+
+    def test_fields(self):
+        text = self.TEXT + (
+            " .byte Point.y, Point.size, Enemy.pos.y, Enemy.name, Enemy.hp, Enemy.mp, Enemy.raw, Enemy.inner.b, Enemy.size\n"
+            "def f(e): asm(' .word e.mp')\n f boss\n lda boss.pos.x,x\n ldy #Enemy.name.size\n .byte boss.size\n"
+            "def g(): return Enemy.name + Enemy.inner.b\n .byte g()\nboss:\nother: .res Enemy")
+        data = code(text)
+        self.assertEqual(data[:9].hex(), "0102" "01020a0d0a1517")
+        self.assertEqual(data[9:18].hex(), "1f02" "bd1202" "a008" "1717")
+        self.assertEqual(len(data), 18 + 23)
+
+    def test_names_that_python_has(self):
+        text = ".struct Q\npad: .res 1\nreal: .res 1\nto_bytes: .res 2\n.end\n.struct R\nz: .res 2\nq: .res Q\n.end\n"
+        self.assertEqual(code(text + "def f(e): return e.q.real, e.q.to_bytes\n .byte f(R), R.q.real"), b"\3\4\3")
+
+    def test_a_struct_in_the_symbols(self):
+        names = {s.name: (s.kind, s.value) for s in build(self.TEXT + "v: .res Point").symbols()}
+        self.assertEqual((names["Point.y"], names["v.y"], names["Enemy.inner.b"]), (("define", 1), ("address", 0x201), ("define", 21)))
+
+    def test_messages(self):
+        for text, *wanted in (
+            (".struct P\nq: .byte 1\n.end", "2:4: a .struct has only fields, written name: .res 2"),
+            (".struct P\nq: .res 1\nq: .res 1\n.end", "3:1: q is in this .struct already"),
+            (".struct P\nsize: .res 1\n.end", "2:1: size is the size of the .struct"),
+            (".struct P\n.vector irq=5\n.region v, at=5\n.asset 'a', 1\n.in v\n.end\n.end", *(f"{n}:1: a .struct has only" for n in (2, 3, 4, 5))),
+            (".struct P\nq: .res 1\n.end\n .res P*3", "4:7: a .struct is no number; write .size after its name"),
+            (".struct P\nq: .res L\n.end\nL = l1\nl1:", "2:9: the size of a field must be known here"),
+            (".struct\n.end", "1:8: a .struct is written .struct Name"),
+            (".struct P\nq: .res 1\n.end\nv: .res P\n lda v.w\n lda P\n lda P.w\nw: lda w.q",
+             "5:6: P has no w", "6:6: P is a .struct; write P.size", "7:6: P has no w", "8:8: w has no q"),
+            (" .res P\n.struct P\n.end", "1:7: P is a .struct; write P.size for its size, and define it before"),
+        ):
+            with self.subTest(text):
+                found = errors(text)
+                self.assertEqual(len(found), len(wanted), found)
+                for f, w in zip(found, wanted):
+                    self.assertTrue(f.startswith(w), f"{f!r}\nis not {w!r}")
 
 
 class PythonLines(unittest.TestCase):
@@ -890,10 +1417,22 @@ class ScriptErrors(unittest.TestCase):
                 for f, w in zip(found, wanted):
                     self.assertTrue(f.startswith(w), f"{f!r}\nis not {w!r}")
 
+    def test_braces_in_python(self):
+        found, = errors('.for m in "A"\nn1.append(gs{m}.x)\n.end\n nop')  # the rest is not the same in every Python
+        self.assertTrue(found.endswith("; { } is filled in only in lines of assembly, and this one is Python"), found)
+
     def test_a_def_that_cannot_be_read(self):
         # Each Python has its own words and place for this. The uses of f are no news.
         (error,) = errors("def f(n:\n    return n\n f 3\n lda #f(3)")
         self.assertRegex(error, r"^[12]:\d+: SyntaxError: ")
+
+    def test_print_shows_in_the_last_run(self):
+        text = ("print('at', end1, f'{size(start, end1)}', sep='|')\nstart: nop\n.if end1 - start > 2\n nop\n.end\n nop\n nop\nend1:")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(runs(text)[0], 2)
+            errors("print(zz, 5)")
+        self.assertEqual(out.getvalue(), "at|516|4\n? 5\n")
+        self.assertIn("print() got an unexpected keyword argument 'sepp'", errors("print(1, sepp=2)")[0])
 
     def test_what_has_no_end(self):
         with unittest.mock.patch.object(rp6asm, "MAX_ITEMS", 1000):
@@ -1034,6 +1573,11 @@ class Command(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
 
+    def listing(self, name="p.lst"):
+        """The lines of a listing, without what it says about the memory."""
+        with open(os.path.join(self.dir.name, name)) as f:
+            return f.read().split("\n\nRAM  ")[0].splitlines()
+
     def run_command(self, source, *args):
         path = os.path.join(self.dir.name, "p.asm")
         with open(path, "w", encoding="utf-8") as f:
@@ -1048,8 +1592,7 @@ class Command(unittest.TestCase):
         self.assertEqual((status, out, err), (0, "", ""))
         symbols = Symbols(os.path.join(self.dir.name, "q.sym"))
         self.assertEqual((symbols.address("start"), symbols.define("N")), (0x200, 16))
-        with open(os.path.join(self.dir.name, "q.lst")) as f:
-            self.assertEqual(f.read().split(), ["0200", "A9", "10", "2", "start:", "lda", "#N"])
+        self.assertEqual("".join(self.listing("q.lst")).split(), ["0200", "A9", "10", "2", "start:", "lda", "#N"])
 
     def test_errors(self):
         status, _, err = self.run_command(" ldq\n lda w\n")
@@ -1067,11 +1610,10 @@ class Command(unittest.TestCase):
 
     def test_the_cycles_in_the_listing(self):
         self.run_command(".macro m\n lda $1201,x\n pha\n sta $20\n.end\nl: beq l\n m\n .byte 1, 2, 3, 4, 5", "-l")
-        with open(os.path.join(self.dir.name, "p.lst")) as f:
-            self.assertEqual(f.read().splitlines()[5:], [
-                "0200  F0 FE        2+         l: beq l",
-                "0202  BD 01 12 48  10+         m", "0206  85 20",
-                "0208  01 02 03 04 05           .byte 1, 2, 3, 4, 5"])
+        self.assertEqual(self.listing()[5:], [
+            "0200  F0 FE        2+         l: beq l",
+            "0202  BD 01 12 48  10+         m", "0206  85 20",
+            "0208  01 02 03 04 05           .byte 1, 2, 3, 4, 5"])
 
     def write(self, name, text):
         path = os.path.join(self.dir.name, name)
@@ -1085,10 +1627,9 @@ class Command(unittest.TestCase):
         self.write("helper.py", "def double(n):\n    return n * 2\n")
         source = 'from helper import double\nstart: nop\nk = 1\n.include "inc/a.asm"\nwarning("hm")\n'
         self.assertEqual(self.run_command(source, "-l"), (0, "", "p.asm:5:1: warning: hm\n"))
-        with open(os.path.join(self.dir.name, "p.lst")) as f:
-            self.assertEqual(f.read().splitlines()[3:], [
-                ' ' * 30 + '.include "inc/a.asm"', ' ' * 30 + '.include "b.asm"',
-                "0201  01 02                    .byte k, double(k)", ' ' * 30 + 'warning("hm")'])
+        self.assertEqual(self.listing()[3:], [
+            ' ' * 30 + '.include "inc/a.asm"', ' ' * 30 + '.include "b.asm"',
+            "0201  01 02                    .byte k, double(k)", ' ' * 30 + 'warning("hm")'])
         self.write("inc/b.asm", " ldq\n")
         status, _, err = self.run_command(source)
         lines = [line.replace(os.sep, "/") for line in err.splitlines()]
@@ -1158,24 +1699,28 @@ def wave(a, b): return [b, a]
         # The bytes stand beside the line outside all functions that led to them.
         self.write("early.py", "from rp6asm import asm\nasm(' iny')\n")
         self.run_command("def f(n):\n    asm(' lda #n')\nfor i in range(2):\n    f(i)\nf(7)\nimport early", "-l")
-        with open(os.path.join(self.dir.name, "p.lst")) as f:
-            self.assertEqual([line[:21].rstrip() for line in f], [
-                "", "", "", "0200  A9 00 A9 01  4", "0204  A9 07        2", "0206  C8           2"])
+        self.assertEqual([line[:21].rstrip() for line in self.listing()], [
+            "", "", "", "0200  A9 00 A9 01  4", "0204  A9 07        2", "0206  C8           2"])
 
     def test_space_in_the_listing(self):
         self.run_command(" nop\nv: .res 99\n rts", "-l")
-        with open(os.path.join(self.dir.name, "p.lst")) as f:
-            self.assertEqual(f.read().splitlines()[1:], [
-                "0201  00 00 00 00 00 00 00 00 v: .res 99", "      ...", "0264  60           6           rts"])
+        self.assertEqual(self.listing()[1:], [
+            "0201  00 00 00 00 00 00 00 00 v: .res 99", "      ...", "0264  60           6           rts"])
 
     def test_the_source_is_not_overwritten(self):
         source = os.path.join(self.dir.name, "p.asm")
         with open(source, "w") as f:
             f.write(" nop")
         for outputs in ([source, "q.sym"], ["q.rp6502", os.path.join(self.dir.name, ".", "p.asm")]):
-            self.assertIn("overwrite the source", rp6asm.clash(source, outputs))
-        self.assertIn("two files", rp6asm.clash(source, ["q.sym", "q.sym"]))
-        self.assertIsNone(rp6asm.clash(source, ["q.rp6502", "q.sym"]))
+            self.assertIn("overwrite a file", rp6asm.clash(["none.inc", source], outputs))
+        self.assertIn("two files", rp6asm.clash([source], ["q.sym", "q.sym"]))
+        self.assertIsNone(rp6asm.clash([source], ["q.rp6502", "q.sym"]))
+        for name, line in ("p.rp6502", ' .byte file("p.rp6502")'), ("p.sym", '.include "p.sym"'):
+            self.write(name, "; 1")
+            status, _, err = self.run_command(line)
+            self.assertEqual((status, err.split(": this")[0]), (1, f"{name}: error"))
+            with open(os.path.join(self.dir.name, name)) as f:
+                self.assertEqual(f.read(), "; 1")
 
     def test_define_arguments(self):
         self.assertEqual(rp6asm.define_argument("N"), ("N", 1))
@@ -1241,6 +1786,49 @@ def wave(a, b): return [b, a]
                 self.assertEqual(program.build().pieces[0][1].hex().upper(), want)
         self.assertEqual(errors(".if 1\n.once\n.end\n.once 3"), [
             "2:1: .once goes in a file, outside its blocks", "4:7: nothing goes after this"])
+
+    def test_file(self):
+        """Beside the source with the line, or the one that uses its function."""
+        self.write("one.bin", "1")
+        self.write("lib/two.bin", "2")
+        self.write("more/three.bin", "3")
+        self.write("lib/a.asm", ' .byte file("two.bin")\n.macro m n\n .byte file(n)\n.end\n')
+        self.write("lib/h.py", "from rp6asm import asm, file\ndef f(name): return file(name)[::-1]\ndef g(): asm('.byte file(\"two.bin\")')\n")
+        source = ('.include "lib/a.asm"\n m "one.bin"\nfrom lib.h import f, g\n .byte f("one.bin"), f("two.bin")\n g\n'
+                  '.asset "a", file("three.bin")\n nop\n')
+        self.assertEqual(self.run_command(source, "-I", "more"), (0, "", ""))
+        rom = rp6asm.ROM()
+        rom.add_rom_file(os.path.join(self.dir.name, "p.rp6502"))
+        self.assertEqual(bytes(rom.data[0x200 + i] for i in range(6)), b"21122\xEA")
+        self.assertEqual(rom.assets, [("a", b"3")])
+
+    def test_a_silent_include_in_the_listing(self):
+        self.write("a.inc", "K = 5\n.macro m\n nop\n.end\n")
+        self.assertEqual(self.run_command('.include "a.inc"\n m\n', "-l"), (0, "", ""))
+        self.assertEqual(self.listing(), [" " * 30 + '.include "a.inc"', "0200  EA           2           m"])
+
+    def test_the_memory_option(self):
+        status, out, err = self.run_command(" nop\n", "-m", "-l")
+        self.assertEqual((status, err, out.split()[:3]), (0, "", ["RAM", "bytes", "left"]))
+        with open(os.path.join(self.dir.name, "p.lst")) as f:
+            self.assertTrue(f.read().endswith("nop\n\n" + out))
+
+    @unittest.skipUnless(os.path.exists(EMU), "no emulator; set RP6502_EMU")
+    def test_levels(self):
+        """Two programs in one ROM. The first loads its levels from assets."""
+        self.write("picture.bin", "0123456789")
+        self.write("driver.asm", '.region driver, at=$7000\n.asset "credits", "two"\n.in driver\n nop\n.end\n')
+        with open(os.path.join(HERE, "levels.asm")) as f:
+            self.write("levels.asm", f.read())
+        first, second = rp6asm.Program(self.dir.name), rp6asm.Program(self.dir.name)
+        first.asm('.include "levels.asm"')
+        second.asm('.include "driver.asm"')
+        first.write(os.path.join(self.dir.name, "p.rp6502"), second)
+        run = subprocess.run(
+            [EMU, "--phi2", "0", "--script", "-", "p.rp6502"], cwd=self.dir.name, capture_output=True, text=True,
+            input='wait "castle"\nwait "cave"\nwait exit 60\nexpect exit 0\npeek xram:picture $30 $31\n'
+                  "peek xram:(picture.end - 1) $39\npeek (level.start + sizeof(cave) - 1) 0\npeek $7000 $EA\n")
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def test_keyboard(self):
         with open(os.path.join(HERE, "keyboard.asm")) as f:
