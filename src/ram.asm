@@ -453,9 +453,12 @@ rnd_rec:        .bss    4       ; the record number (REC_BYTES, file.asm)
 ; - RENUM (typed.asm): ren_cur 0-1, ren_val 2-3, ren_new 4-5.
 ; - PRINT USING (using.asm): pu_cnt 0, pu_flags 1, pu_e 2, pu_c 3,
 ;   pu_end 4, pu_w 5.
-; - FILES and KILL (file.asm): fs_c 0, fs_dlen 1. FILES's entries then
+; - FILES and KILL (file.asm): fs_c and fs_nlen 0, fs_dlen 1, fs_w and
+;   fs_ch 2, fs_ylen 3, fs_olen and fs_attr 4. FILES's entries then
 ;   print through pu_number: pu_flags, pu_e and pu_c, over fs_dlen,
-;   which FILES no longer reads.
+;   which FILES no longer reads, and fs_ch.
+; - A file's name (file.asm fs_eval): fs_len 3, NAME's fs_len2 4,
+;   fs_desch 5.
 ; - LSET, RSET and FIELD (file.asm): lset_len 0; FIELD's f_rnd 2.
 ; - GET and PUT (file.asm): rnd_put 0, rnd_cnt 1, f_rnd 2.
 ; - INPUT # and LINE INPUT # (file.asm): f_cnt 0.
@@ -680,6 +683,37 @@ rnd_put         = st_u          ; bit 7: PUT, else GET (the graphics
 rnd_cnt         = st_u+1        ; GET, PUT: rec_offset's bits; a device's
                                 ; bytes moved so far
 f_rnd           = st_u+2        ; the file of FIELD, GET or PUT
+
+; A file's or a directory's name: FILES, KILL, NAME, CHDIR, MKDIR and
+; RMDIR; and OPEN, SAVE, LIST, LOAD, MERGE, CHAIN, BLOAD and BSAVE till
+; the file is open (file.asm f_open). Its descriptor is held across the
+; expressions after it, on two bytes that the others in S leave alone;
+; fs_len is set and read with nothing evaluated between (match_word's
+; mw_tok and BLOAD's bl_n, on the same byte, are dead then).
+fs_desc         = rnd_rec+3     ; its string's descriptor: the low byte,
+fs_desch        = st_u+5        ; and the high
+fs_len          = st_u+3        ; its length
+fs_len2         = st_u+4        ; NAME's new name's length
+
+; FILES and KILL (file.asm, fsdir.inc), beside fs_pat and fs_dlen. They
+; evaluate nothing after the spec, and what runs inside them (the pager,
+; the output, waits, pu_number) names only the bytes at st_u and fs_num
+; said there. FILES's header is done before its first entry is read, so
+; the two share bytes: fs_c, fs_w, fs_ylen, fs_olen and fs_tmp are the
+; header's, fs_nlen, fs_ch, fs_attr, fs_star and fs_starn an entry's.
+fs_nlen         = st_u          ; the entry's name length
+fs_w            = st_u+2        ; the lines' width
+fs_ch           = st_u+2        ; fs_match's
+fs_ylen         = st_u+3        ; the named drive's folder's length
+fs_olen         = st_u+4        ; the current directory's
+fs_attr         = st_u+4        ; the entry's attributes
+fs_nm           = rnd_rec       ; a name's most characters
+fs_found        = rnd_rec+1     ; not 0: an entry matched
+fs_spec         = rnd_rec+2     ; bit 7: there is a spec
+fs_tmp          = f_pos+2       ; 2
+fs_star         = f_pos+2       ; fs_match's
+fs_starn        = f_pos+3
+.assert fs_found == fs_nm+1 and fs_spec == fs_nm+2, "fs_nm: 3 bytes in a row"
 
 ; ERASE (var.asm) and CHAIN's COMMON: the arrays laid out again (region.asm
 ; ary_pack), 12 bytes in a row over f_pos, fs_num and the start of
@@ -994,27 +1028,8 @@ ren_end         = ren_tm+1          ; (ren_nn, ren_mm and ren_inc beside
 for_val         = ren_end+1         ; the start value, BYTES_FP
                                     ; (for_end, for_lin, for_depth and
                                     ; for_typ: zero page's scratch run)
-; FILES, KILL, NAME, CHDIR, MKDIR, RMDIR and OPEN's name (file.asm); SAVE's,
-; LIST's, LOAD's, MERGE's, CHAIN's, BLOAD's and BSAVE's till the file is
-; open (file.asm f_open), before any line is read into INBUF.
-fs_desc         = for_val+BYTES_FP  ; a name's string descriptor, 2
-fs_len          = fs_desc+2         ; a name: its length
-fs_len2         = fs_len+1          ; NAME's new name's length
-fs_nlen         = fs_len2+1         ; the entry's name length
-fs_attr         = fs_nlen+1         ; the entry's attributes
-fs_found        = fs_attr+1         ; not 0: an entry matched
-fs_spec         = fs_found+1        ; bit 7: there is a spec
-fs_tmp          = fs_spec+1         ; 2
-fs_olen         = fs_tmp+2          ; the current directory's length
-fs_ylen         = fs_olen+1         ; the named drive's folder's
-fs_w            = fs_ylen+1
-fs_ok           = fs_w+1
-fs_nm           = fs_ok+1          ; a name's most characters
-fs_star         = fs_nm+1           ; fs_match's
-fs_starn        = fs_star+1
-fs_ch           = fs_starn+1
 ; CHAIN (chain.asm), until it starts reading the file.
-chn_mode        = fs_ch+1           ; 1 CHAIN, $81 CHAIN MERGE
+chn_mode        = for_val+BYTES_FP          ; 1 CHAIN, $81 CHAIN MERGE
 chn_all         = chn_mode+1        ; bit 7: ALL
 chn_ph          = chn_all+1         ; bit 7: the scan's second pass
 chn_dl          = chn_ph+1          ; DELETE's text place (TXTPTR, TXTPG);

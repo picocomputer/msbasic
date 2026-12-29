@@ -62,7 +62,7 @@ SC_LIST         = 5             ; list_line's lst_ta, LSTATE
 SC_LOC          = 6             ; LOC, LOF
 SC_FTELL        = 7             ; OPEN's f_tell
 SC_GETPUT       = 8             ; GET and PUT, the file form
-SC_FILES        = 9             ; FILES, KILL, NAME: st_u's and fs_pat
+SC_FILES        = 9             ; FILES, KILL, NAME: fs_, but fs_desc
 SC_FSNUM        = 10            ; FILES, KILL: an entry's size
 SC_TIMER        = 11            ; TIMER
 SC_PLAYN        = 12            ; PLAY(n)
@@ -140,6 +140,7 @@ SC_GD           = 79            ; DRAW's mc_ptr, mc_len, dflg, dmr
 SC_GPS          = 80            ; PAINT's psol, ptlen, pbord, pbg
 SC_GPQ          = 81            ; its queue, and sneed0, sneed
 SC_GGP          = 82            ; GET's and PUT's, the graphics form
+SC_FSD          = 83            ; a file's name: fs_desc, fs_desch
 SC_IDS          = 96            ; (room for more)
 .macro scr_row first, count
         .assert (first) >= scr_run and (first) + ((count) & $7F) <= scr_end and ((count) & $7F) > 0, "scr_: a row outside the scratch run"

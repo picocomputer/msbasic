@@ -9,30 +9,20 @@
 ; or JSR.
 ; ============================================================
 
-o5_fs_end:                              ; FILES and KILL: none is "File
-        jsr     dir_close               ; not found"
-        jsr     fs_give
-        bit     fs_spec                 ; the spec's temporary, read for
-        bpl     :+                      ; the last time
-        jsr     fs_drop
-:
-        lda     fs_found
-        beq     fs_notfound
-o5_fs_rts:
-        rts
-
-fs_badname:
-        ldx     #ERR_BADNAME
-        .byte   $2C                     ; BIT abs: skips the next LDX
+; (OVD comes in from above, with another error in X.)
 fs_notfound:
         ldx     #ERR_NOTFOUND
         jmp     ERROR
 
-; fs_eval_end — fs_eval for a name that ends the statement, checked
-; before any OS call, as OPEN checks it.
-fs_eval_end:
-        jsr     fs_eval
-        jmp     CHKEND
+o5_fs_end:                              ; FILES and KILL: none is "File
+        jsr     dir_close               ; not found"
+        jsr     fs_give
+        bbr7    fs_spec,:+              ; the spec's temporary, read for
+        jsr     fs_drop                 ; the last time
+:
+        lda     fs_found
+        beq     fs_notfound
+        rts
 
 ; fs_borrow — a frame borrowed from the cache into fs_fr+X. X kept; A
 ; = the frame, Y changed.
@@ -50,24 +40,13 @@ fs_skip:
         bpl     fs_skip
         rts
 
-; fs_page — INDEX = the start of borrowed frame A (0 to 2: fs_fr). A
-; and X changed.
+; fs_page — INDEX = the start of borrowed frame X (0 to 2: fs_fr). A
+; changed.
 fs_page:
-        tax
         lda     fs_fr,x
         sta     INDEX+1
         stz     INDEX
         rts
-
-; ria_push_ram — push A bytes at INDEX in plain RAM (a borrowed frame)
-; onto RIA_XSTACK in reverse order, as extra.asm's ria_push_name does for
-; a string: no lookup, no pin. A, X and Y changed. None pushes nothing
-; (o5_fs_rts, above: in reach in each copy).
-ria_push_ram:
-        tay
-        beq     o5_fs_rts
-        jsr     str_ram                 ; (string.asm)
-        jmp     rp_loop                 ; (extra.asm)
 
 ; ------------------------------------------------------------
 ; fs_setup — for FILES and a KILL with a pattern: frame A borrowed, the
@@ -77,8 +56,7 @@ ria_push_ram:
 fs_setup:
         stz     fs_found
         stz     fs_len
-        bit     fs_spec
-        bpl     :+
+        bbr7    fs_spec,:+
         jsr     fs_take
 :       ldx     #0
         jsr     fs_borrow
@@ -87,7 +65,7 @@ fs_setup:
 ; last "/", "\" or ":"); fs_pat = the pattern after it, or fs_all when
 ; there is none.
 fs_copy:
-        scr_hold SC_FILES, st_u, 4, fs_pat, 2
+        scr_hold SC_FILES, st_u, 5, fs_pat, 4, fs_nm, 3
         jsr     fs_path
         ldy     #0
         sty     fs_dlen
@@ -144,8 +122,8 @@ fs_opendir:
         sta     dir_fd
         rts
 
-; fs_readdir — the next entry that matches: C=0, its name at INDEX
-; (frame B), fs_nlen, fs_attr and its size in fs_num's low 4 bytes. C=1
+; fs_readdir — the next entry that matches: C=0, its name in
+; frame B (INDEX is in it), fs_nlen, fs_attr and its size in fs_num's low 4 bytes. C=1
 ; at the end. X = the name's length when C=0 (fs_match: not 0).
 ; Ctrl-C is a Break. An entry the OS cannot read (ENOENT or EACCES) is
 ; skipped, as the OS goes on to the next one.
@@ -157,7 +135,7 @@ fs_readdir:
         bpl     @got
         lda     RIA_ERRNO
         and     #~2                     ; 1 ENOENT and 3 EACCES: both 1
-        cmp     #1
+        dec     a
         beq     fs_readdir
         jmp     os_error
 @got:
@@ -172,7 +150,7 @@ fs_readdir:
         sta     fs_attr
         ldx     #12                     ; altname
         jsr     fs_skip
-        lda     #1                      ; the name, to frame B
+        ldx     #1                      ; the name, to frame B
         jsr     fs_page
         jsr     fs_name
         sty     fs_nlen
@@ -199,20 +177,16 @@ fs_name:
         tya
         rts
 
-; fs_match — C=0 when the name at INDEX (0 at its end) matches the
+; fs_match — C=0 when the name at INDEX, a page's start (0 at its end), matches the
 ; pattern at fs_pat: "*" any run, "?" any one character, letters in
 ; either case, "." like any other; at the end of the name, the pattern
-; may still have "*"s.
+; may still have "*"s. INDEX's low byte, 0, is changed.
 fs_match:
         ldy     #0                      ; Y: the pattern, X: the name
         ldx     #0
         stz     fs_star                 ; no "*" seen
-@loop:  phy
-        txa
-        tay
-        lda     (INDEX),y
-        ply
-        cmp     #0
+@loop:  stx     INDEX                   ; (the name starts its page)
+        lda     (INDEX)
         beq     @end
         jsr     dialect_upper
         sta     fs_ch

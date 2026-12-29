@@ -171,20 +171,18 @@ OPEN:
 open_go:
         jsr     CHKEND                  ; as GW-BASIC: checked before opening
         lda     f_new_len+1
-        bmi     @to_iqerr
+        bmi     @iqerr
         ora     f_new_len
-        bne     @past_iqerr
-@to_iqerr: jmp     IQERR
-@past_iqerr:
+        beq     @iqerr
         ldx     f_new_num
         jsr     fnum_check
         lda     f_new_len+1
-        bne     @to_iqerr
-        lda     f_mode,x
         beq     :+
-        ldx     #ERR_FILEOPEN
-        jmp     ERROR
-:       lda     f_new_mode              ; a random file needs room for its
+@iqerr: jmp     IQERR
+:
+        lda     f_mode,x
+        bne     fnum_isop
+        lda     f_new_mode              ; a random file needs room for its
         cmp     #FM_RANDOM              ; record: found before the open,
         bne     :+                      ; taken after it
         jsr     rb_room
@@ -214,8 +212,8 @@ open_go:
 :       sta     f_mode,x
         lda     f_new_mode              ; (f_new_mode's last use)
         cmp     #FM_RANDOM
-        jeq     rb_take
-        rts
+        bne     fnum_rts
+        jmp     rb_take
 
 open_flags:
         .byte   O_RDONLY                        ; FM_INPUT
@@ -231,10 +229,11 @@ open_flags:
 fnum_parse:
         jsr     fnum_get
 fnum_check:
-        txa
-        beq     fnum_bad
-        cpx     #F_MAX+1
+        dex                             ; 0 to F_MAX-1 (and 0 is $FF)
+        cpx     #F_MAX
+        inx                             ; (INX keeps C)
         bcs     fnum_bad
+fnum_rts:
         rts
 fnum_open:
         jsr     fnum_parse
@@ -242,8 +241,13 @@ fnum_isopen:
         lda     f_mode,x
         beq     fnum_bad
         rts
+fnum_isop:
+        ldx     #ERR_FILEOPEN
+        .byte   $2C                     ; BIT abs: skips the LDX
 fnum_bad:
         ldx     #ERR_BADFILENUM
+        .byte   $2C                     ; BIT abs: skips the LDX
+fm_bad: ldx     #ERR_BADMODE
         jmp     ERROR
 
 ; o5_fnum_nz — fnum_get, and 0 is "Bad file number" (OPEN, GET, PUT).
@@ -268,19 +272,18 @@ fnum_get:
 ; ------------------------------------------------------------
 fmode_check:
         eor     f_mode,x
-        and     #$7F                    ; (not FM_DEVICE)
-        beq     fm_rts
-fm_bad: ldx     #ERR_BADMODE
-        jmp     ERROR
+        asl     a                       ; (not FM_DEVICE)
+        bne     fm_bad
+        rts
 
 ; fmode_not — file X must not have been opened in mode A (FM_INPUT or
 ; FM_OUTPUT), else "Bad file mode". X kept; A = the mode without
-; FM_DEVICE, EOR the A it came with, as EOF_FN uses it.
+; FM_DEVICE, EOR the A it came with, times 2, as EOF_FN uses it.
 fmode_not:
         eor     f_mode,x
-        and     #$7F
+        asl     a
         beq     fm_bad
-fm_rts: rts
+        rts
 
 ; ------------------------------------------------------------
 ; match_word — match the word at mw_words+X (upper-case letters, then 0)
@@ -338,12 +341,11 @@ match_word:
 :       jsr     token_name              ; INDEX = its name
 @intok: lda     (INDEX)
         jsr     o4_incidx               ; program.asm; keeps A
-        sta     mw_tok                  ; bit 7: the name's last letter
-        and     #$7F
-        bbr7    mw_tok,:+
         stz     mw_tok
-        bra     @cmp
-:       sta     mw_tok                  ; (non-zero) inside the name
+        cmp     #$80                    ; bit 7: the name's last letter
+        and     #$7F                    ; (C kept)
+        bcs     @cmp
+        sta     mw_tok                  ; (non-zero) inside the name
 @cmp:   cmp     mw_want
         bne     @fail
         inx
@@ -580,8 +582,7 @@ write_end:
         sbc     f_bpos,x                ; the room less the new line's byte
         bcc     write_nl                ; none
         tay
-:       lda     #' '
-        jsr     OUTDO
+:       jsr     OUTSP
         dey
         bne     :-
 write_nl:
@@ -644,6 +645,19 @@ LINE:
 in_str:
         jsr     inbuf_str
         jmp     PUTSTR
+
+; in_assign — give the item in INBUF to the variable at FORPNT, of type
+; VALTYP: a number is read as VAL reads it (what follows the number is
+; ignored, as GW-BASIC does).
+in_assign:
+        bbs7    VALTYP,in_str
+        jsr     txt_inbuf               ; FIN reads at TXTPTR (text.asm):
+                                        ; read as the variable takes it
+        jsr     var_fin                 ; (3d2 is 300);
+                                        ; FLAG: A and C as CHRGET left them
+        jsr     txt_s2
+        ldy     VALTYP+1
+        jmp     LET2
 
 ; inbuf_str — the text in INBUF, to its 0, made a new string (STRLT2
 ; copies a buffer's text into string space; an error when it does not
@@ -785,11 +799,10 @@ in_item:
         bcc     @unq
 @trim:  ldy     f_cnt                   ; an unquoted string drops its
         beq     in_end                  ; trailing spaces
-        dey
-        lda     INBUF,y
+        lda     INBUF-1,y
         cmp     #' '
         bne     in_end
-        sty     f_cnt
+        dec     f_cnt
         bra     @trim
 
 ; in_line — read one line for LINE INPUT # into INBUF (put):
@@ -804,26 +817,27 @@ in_line:
         bcs     in_end
         jsr     fget_txt
         bcc     @l
-in_end: ldy     f_cnt
-        lda     #0
-        sta     INBUF,y
+in_end: ldx     f_cnt
+        stz     INBUF,x
         rts
 
 ; fget_txt — fget for INPUT # and LINE INPUT #: a line end, CR, CR LF
 ; or LF, is returned as one LF.
 fget_txt:
         jsr     fget
-        bcs     @r
+        bcs     fget_rts
         cmp     #CR
-        bne     @c
+        bne     fget_ok
         jsr     in_peek                 ; the LF of a CR LF is taken
         bcs     @lf
         cmp     #LF
         bne     @lf
         jsr     fget
 @lf:    lda     #LF
-@c:     clc
-@r:     rts
+fget_ok:                                ; (put's too)
+        clc
+fget_rts:
+        rts
 
 ; ------------------------------------------------------------
 ; The item is read into INBUF: room for up to LINE_MAX bytes and the 0
@@ -839,31 +853,13 @@ fget_txt:
 ; ------------------------------------------------------------
 put:
         tay
-        beq     @nul
+        beq     fget_ok
         ldy     f_cnt
         sta     INBUF,y
         iny
         sty     f_cnt
         cpy     #LINE_MAX
         rts
-@nul:   clc
-        rts
-
-; ------------------------------------------------------------
-; in_assign — give the item in INBUF to the variable at FORPNT, of type
-; VALTYP: a number is read as VAL reads it (what follows the number is
-; ignored, as GW-BASIC does).
-; ------------------------------------------------------------
-in_assign:
-        bbs7    VALTYP,@str
-        jsr     txt_inbuf               ; FIN reads at TXTPTR (text.asm):
-                                        ; read as the variable takes it
-        jsr     var_fin                 ; (3d2 is 300);
-                                        ; FLAG: A and C as CHRGET left them
-        jsr     txt_s2
-        ldy     VALTYP+1
-        jmp     LET2
-@str:   jmp     in_str
 
 ; ============================================================
 ; Byte input with look-ahead, for file f_cur.
@@ -950,9 +946,8 @@ in_peek:
 ; rb_get — the next byte of file X's record (X = f_cur): A, C=0. X kept.
 rb_get:
         jsr     rb_next
-        phx
         jsr     pg_r
-        plx
+        ldx     f_cur
         sta     rb_gpg+1
         lda     rb_gpg: $FF00,y         ; self-modified: the buffer's page
         clc
@@ -1051,8 +1046,8 @@ EOF_FN:
         beq     fn_false
         jsr     fn_filex
         lda     #FM_OUTPUT
-        jsr     fmode_not               ; A = the mode EOR FM_OUTPUT
-        cmp     #FM_RANDOM ^ FM_OUTPUT
+        jsr     fmode_not               ; A = the mode EOR FM_OUTPUT, * 2
+        cmp     #2 * (FM_RANDOM ^ FM_OUTPUT)
         bne     @in
         lda     f_mode,x
         bmi     @in                     ; a random device: nothing waiting
@@ -1344,16 +1339,16 @@ rb_free:
         sta     rl_e
         jsr     rb_walk
         jsr     rb_each                 ; (region.asm) the buffers above it
-        lda     #$A0                    ; the variables and the arrays
-        sta     rg_what                 ; down, and the FOR frames'
+        ldx     #$A0                    ; the variables and the arrays
+                                        ; down, and the FOR frames'
         lda     VAREND                  ; (when there are simple variables:
         bne     :+                      ; else no frame is live, and SAVSTK
         lda     VAREND+1                ; may be from another time: CLEARC)
         cmp     VARPG
         bne     :+
-        lda     #$80
-        sta     rg_what
-:       jsr     rg_mv
+        ldx     #$80
+:       stx     rg_what
+        jsr     rg_mv
         pla
         sta     LOWTR+1
         pla
@@ -1381,8 +1376,7 @@ rb_desc:
         bcc     @done                   ; below what moved
         cmp     rl_hi
         bcs     @done                   ; above it
-        clc
-        adc     rl_d
+        adc     rl_d                    ; (C=0)
 @put:   pha
         lda     gc_pg                   ; (written)
         jsr     pg_vw
@@ -1482,7 +1476,11 @@ RSET:   clc
         scr_drop SC_MV, mv_cnt, 3       ; (string.asm: its temporary freed
         jmp     fr_late                 ; once it is put)
 @put:   pha
-        jsr     lset_dsc
+        lda     FORPNT                  ; DEST = the descriptor's RAM
+        sta     DEST                    ; address, written
+        lda     FORPNT+1
+        jsr     pg_vw
+        sta     DEST+1
         plx
         lda     (DEST)
         beq     @done
@@ -1518,16 +1516,6 @@ RSET:   clc
         lda     #' '
         jmp     mv_fill
 @done:  rts
-
-; lset_dsc — DEST = the RAM address of the descriptor at FORPNT (a 64 KB
-; address), written. A and X changed.
-lset_dsc:
-        lda     FORPNT
-        sta     DEST
-        lda     FORPNT+1
-        jsr     pg_vw
-        sta     DEST+1
-        rts
 
 ; ============================================================
 ; GET [#]n[,record] and PUT [#]n[,record] — read or write record n of
@@ -1594,14 +1582,13 @@ PUT:    sec
         jsr     rb_mapw                 ; the buffer, looked up now: no
                                         ; lookup from rd_mem's push till
                                         ; its last byte is pulled
-        ldx     #0                      ; fs_num - f_pos - 1: C=0 when the
-        ldy     #4                      ; record starts at or past the
-        clc                             ; end, and nothing is read
-:       lda     fs_num,x
-        sbc     f_pos,x
+        ldx     #<-4                    ; fs_num - f_pos - 1: C=0 when the
+        clc                             ; record starts at or past the
+:       lda     z:fs_num+4,x            ; end, and nothing is read
+        sbc     z:f_pos+4,x             ; (zero page wraps)
         inx
-        dey
-        bne     :-                      ; Y = 0
+        bne     :-
+        ldy     #0
         bcc     @fill
         jsr     o5_set                  ; to the record; Y = 0 after it
         ldx     f_cur
@@ -1702,29 +1689,25 @@ rec_get:
 ; seek refuses what it can't reach, through the one table. A start of
 ; 2^32 or more, which no seek can be given, is "Bad record number".
 rec_offset:
-        ldx     #0                      ; fs_num = rnd_rec - 1, f_pos = 0
-        ldy     #4
-        clc
-:       lda     rnd_rec,x
+        ldx     #<-4                    ; fs_num = rnd_rec - 1, f_pos = 0
+        clc                             ; (zero page wraps)
+:       lda     z:rnd_rec+4,x
         sbc     #0
-        sta     fs_num,x
-        stz     f_pos,x
+        sta     z:fs_num+4,x
+        stz     z:f_pos+4,x
         inx
-        dey
         bne     :-
         ldx     f_cur
         lda     f_reclen,x
         sta     rnd_cnt
 @bit:   lsr     rnd_cnt
         bcc     @shift
-        ldx     #0
-        ldy     #4
+        ldx     #<-4
         clc
-:       lda     f_pos,x
-        adc     fs_num,x
-        sta     f_pos,x
+:       lda     z:f_pos+4,x
+        adc     z:fs_num+4,x
+        sta     z:f_pos+4,x
         inx
-        dey
         bne     :-
         bcs     @to_bad_rec             ; 2^32 or more
 @shift: lda     rnd_cnt
@@ -1853,18 +1836,19 @@ FA_DIR          = $10                   ; fattrib: Directory
 fs_pat          = f_pos                 ; the pattern (fs_copy): f_pos is
                                         ; idle in FILES and KILL, and
                                         ; pu_number leaves it alone
-; fs_desc to fs_nm, and fs_star, fs_starn and fs_ch, are the directory
-; statements' and OPEN's own, in INBUF (in_u, ram.asm).
+; fs_desc, fs_len and the directory statements' other bytes are in zero
+; page's scratch run (ram.asm).
 
 ; fs_eval — a string expression at TXTPTR: its descriptor in fs_desc,
 ; still a temporary.
 fs_eval:
         jsr     FRMEVL
         jsr     CHKSTR
+        scr_hold SC_FSD, fs_desc, 1, fs_desch, 1
         lda     FAC_LAST-1
         sta     fs_desc
         lda     FAC_LAST
-        sta     fs_desc+1
+        sta     fs_desch
         rts
 
 ; fs_give — every frame in fs_fr goes back to the cache (FILES, KILL,
@@ -1888,7 +1872,7 @@ fs_give:
 ; any other.
 fs_take:
         lda     fs_desc
-        ldy     fs_desc+1
+        ldy     fs_desch
         jsr     fr_get                  ; (string.asm)
         sta     fs_len
         rts
@@ -1897,7 +1881,8 @@ fs_take:
 fs_drop:
         pha
         lda     fs_desc
-        ldy     fs_desc+1
+        ldy     fs_desch
+        scr_drop SC_FSD, fs_desc, 1, fs_desch, 1
         jsr     FRETMP
         pla
         rts
@@ -1958,7 +1943,7 @@ ov_name:
         jsr     fs_eval
         lda     fs_desc
         pha
-        lda     fs_desc+1
+        lda     fs_desch
         pha
         jsr     o5x_as
         jsr     fs_eval_end
@@ -1970,16 +1955,16 @@ ov_name:
         lda     fs_len
         sta     fs_len2
         pla
-        sta     fs_desc+1
+        sta     fs_desch
         pla
         sta     fs_desc
         jsr     fs_take                 ; the old name
         jsr     ria_push_name           ; old, then new on top of it with
         stz     RIA_XSTACK              ; its 0
-        lda     #0
+        ldx     #0
         jsr     fs_page
         lda     fs_len2
-        jsr     ria_push_ram            ; (fsdir.inc)
+        jsr     ria_push_ram
         ldx     #RIA_OP_RENAME          ; (a failure gives the frames back:
         jsr     os_do                   ; ERROR's io_restore)
         jsr     fs_give
@@ -1999,9 +1984,11 @@ ov_mkdir:
         pla
         jmp     name_drop
 
-fs_pathnf:
-        ldx     #ERR_PATHNF
-        jmp     ERROR
+; fs_eval_end — fs_eval for a name that ends the statement, checked
+; before any OS call, as OPEN checks it.
+fs_eval_end:
+        jsr     fs_eval
+        jmp     CHKEND
 
 ; ------------------------------------------------------------
 ; RMDIR path$ — directories only: a file is "Path not found", as
@@ -2012,7 +1999,6 @@ fs_pathnf:
 ov_rmdir:
         jsr     fs_eval_end
         jsr     fs_stat
-        and     #FA_DIR
         beq     fs_pathnf
         bra     fs_remove
 
@@ -2036,7 +2022,6 @@ ov_kill:
         tya
         bne     :-
 @one:   jsr     fs_stat
-        and     #FA_DIR
         bne     fs_notfound             ; a directory
 ; fs_remove — remove the file named by fs_desc; its temporary freed
 ; after the call (name_drop); a failure is its OS error.
@@ -2044,8 +2029,7 @@ fs_remove:
         lda     #RIA_OP_REMOVE
         jmp     name_drop
 kill_pat:
-        lda     #$80
-        sta     fs_spec
+        ror     fs_spec                 ; bit 7 (C=1: the CMP's)
         jsr     fs_setup                ; A: the spec
         ldx     #1                      ; B: the names
         jsr     fs_borrow
@@ -2063,26 +2047,43 @@ kill_next:
         clc
         adc     fs_nlen
         bcs     fs_badname              ; a path over 255 bytes
-        lda     #1                      ; the path: the name, then the
+        ldx     #1                      ; the path: the name, then the
         jsr     fs_page                 ; directory part under it
         lda     fs_nlen
-        jsr     ria_push_ram            ; (fsdir.inc)
+        jsr     ria_push_ram
         jsr     fs_pushdir
         ldx     #RIA_OP_REMOVE
         jsr     os_do
         bra     kill_again
 
-        .include "fsdir.inc"
-
-; fs_stat — stat the name fs_desc: A = its attributes; a failure is
-; an OS error.
+; fs_stat — stat the name fs_desc: Z=0 when it is a directory; a
+; failure is an OS error.
 fs_stat:
         lda     #RIA_OP_STAT
         jsr     name_op
         ldx     #12                     ; fsize, fdate, ftime, crdate,
         jsr     fs_skip                 ; crtime: 12 bytes, then fattrib
         ria_zxstack
+        and     #FA_DIR
         rts
+
+; ria_push_ram — push A bytes at INDEX in plain RAM (a borrowed frame)
+; onto RIA_XSTACK in reverse order, as extra.asm's ria_push_name does for
+; a string: no lookup, no pin. A, X and Y changed. None pushes nothing.
+ria_push_ram:
+        tay
+        beq     :+
+        jsr     str_ram                 ; (string.asm)
+        jmp     rp_loop                 ; (extra.asm)
+:       rts
+
+fs_pathnf:
+        ldx     #ERR_PATHNF
+        .byte   $2C                     ; BIT abs: skips the LDX
+fs_badname:
+        ldx     #ERR_BADNAME
+        .byte   $2C                     ; into fsdir.inc's fs_notfound
+        .include "fsdir.inc"
 
 .end
 
@@ -2104,7 +2105,8 @@ fs_stat:
         stz     fs_spec                 ; no spec: every entry. Z is the
         beq     :+                      ; statement's CHRGET (STZ keeps it)
         dec     fs_spec
-        jsr     fs_eval_end
+        jsr     fs_eval                 ; a name ends the statement, checked
+        jsr     CHKEND                  ; before any OS call, as OPEN's is
 :       jsr     fs_setup                ; A: the spec
         jsr     fs_opendir              ; a bad path fails before the header
         PAGER_ARM                       ; --More--, as LIST has it (macros.asm)
@@ -2137,11 +2139,13 @@ fs_chdir:
         ldy     fs_fr,x
         sty     INDEX+1
         stz     INDEX
-        jsr     ria_push_ram            ; (fsdir.inc)
+        tay                             ; (not 0)
+        jsr     str_ram                 ; (string.asm)
+        jsr     rp_loop                 ; (extra.asm)
         lda     #RIA_OP_CHDIR
         jmp     fs_op
 
-; o5_cwd_page — GETCWD to the borrowed frame A, INDEX at it: C=0, A = its
+; o5_cwd_page — GETCWD to the borrowed frame X, INDEX at it: C=0, A = its
 ; length (not 0); C=1 when it failed.
 o5_cwd_page:
         jsr     fs_page
@@ -2173,7 +2177,7 @@ fs_header:
         sbc     #7
         sta     fs_nm
         stz     fs_ylen
-        lda     #1                      ; the current directory, to B
+        ldx     #1                      ; the current directory, to B
         jsr     o5_cwd_page
         bcs     cwd_rts
         ldx     fs_dlen
@@ -2191,16 +2195,16 @@ fs_header:
 @drive: tya                             ; the drive name, its colon too
         jsr     fs_chdir0
         bcs     @back
-        lda     #2
+        ldx     #2
         jsr     o5_cwd_page
         bcs     @back
         sta     fs_ylen
 @go:    lda     fs_dlen                 ; the directory part
         jsr     fs_chdir0
         bcs     @back
-        lda     #0                      ; its path, over the spec (opened
+        ldx     #0                      ; its path, over the spec (opened
         jsr     o5_cwd_page             ; already)
-@back:  ror     fs_ok                   ; bit 7: no path (C: fs_chdir0's
+@back:  php                             ; C=1: no path (fs_chdir0's
                                         ; or o5_cwd_page's)
         lda     fs_ylen                 ; back to the drive's folder
         beq     :+
@@ -2209,9 +2213,9 @@ fs_header:
 :       lda     fs_olen                 ; and to the current directory
         ldx     #1
         jsr     fs_chdir
-        bit     fs_ok
-        bmi     @rts
-        lda     #0
+        plp
+        bcs     @rts
+        ldx     #0
         jsr     fs_page
 @print:                                 ; fs_c bytes (o5_cwd_page's) at
         lda     INDEX+1                 ; INDEX, a page's start, in lines
@@ -2291,7 +2295,7 @@ fs_entry:
         lda     fs_units,x
         jsr     OUTDO
 :       jsr     OUTSP
-@name:  lda     #1                      ; INDEX = the name (frame B)
+@name:  ldx     #1                      ; INDEX = the name (frame B)
         jsr     fs_page
         lda     fs_nm
         cmp     fs_nlen
