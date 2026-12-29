@@ -152,10 +152,9 @@ pu_scan:
 @dot:   jsr     o2_peek         ; .# starts a field (pu_cnt not 0)
         cmp     #'#'
         bne     @litdot
-        jsr     pu_getc
         stz     pu_flags
         stz     pu_e
-        lda     #2
+        lda     #1
         sta     pu_c
         jmp     pu_aftl
 @litdot:
@@ -173,8 +172,7 @@ pu_scan:
         bne     @litbs
         sty     pu_k            ; past them
         lda     pu_cnt
-        sec
-        sbc     pu_k
+        sbc     pu_k            ; (C=1: the CMP's)
         sta     pu_cnt
         iny
         tya
@@ -213,9 +211,7 @@ pu_after:
         jsr     CHRGOT
         bne     :+
         lda     #$80            ; the end: a new line when done
-        sta     pu_end
-        sta     pu_crlf
-        jmp     pu_scan
+        bra     @end
 :       sta     pu_any
         cmp     #';'
         beq     :+
@@ -223,9 +219,8 @@ pu_after:
         jne     SYNERR
 :       jsr     CHRGET
         bne     :+
-        lda     #$80            ; ended by ";" or ",": no new line
-        sta     pu_end
-        stz     pu_crlf
+@end:   sta     pu_crlf         ; ended by ";" or ",": no new line (A: 0
+        smb7    pu_end          ; or ":", bit 7 clear)
 :       jmp     pu_scan
 
 pu_done:
@@ -252,17 +247,14 @@ pu_numl:
         bra     pu_numl
 :       cmp     #'.'
         bne     pu_fin
-        jsr     pu_getc
-        lda     #1
-        sta     pu_c
+pu_frac:
+        jsr     pu_getc         ; the "." (pu_c is 0), or a # after it
+        inc     pu_c
 pu_aftl:
         jsr     o2_peek
         bcc     pu_endn
         cmp     #'#'
-        bne     pu_fin
-        jsr     pu_getc
-        inc     pu_c
-        bra     pu_aftl
+        beq     pu_frac
 pu_fin: lda     pu_cnt          ; ^^^^
         cmp     #4
         bcc     pu_endn
@@ -427,10 +419,10 @@ pu_number:
         lda     dfo_k           ; 10^(K-N), N = no_pd
         sec
         sbc     no_pd
-        sta     pu_al
+        sta     pu_al           ; (N kept)
         bbs0    pu_flags,@sci
-        lda     pu_al           ; fixed: -pu_al digits after the point,
-        bpl     @round          ; the field has places for pu_d
+        bpl     @round          ; fixed: -pu_al digits after the point,
+                                ; the field has places for pu_d
         eor     #$FF
         inc     a
         sec
@@ -441,11 +433,10 @@ pu_number:
 @sci:   lda     pu_ni           ; E form: pu_ni+pu_d digits
         clc
         adc     pu_d
-        sec
-        sbc     no_pd
-        bcs     @round          ; 7 (16) or more: all of them
         eor     #$FF
-        inc     a
+        sec
+        adc     no_pd
+        bcc     @round          ; 7 (16) or more: all of them
         sta     pu_sh
         ; The digits, rounded at the place the field ends (half up, as
         ; $PUF adds a half): no_pd-pu_sh of them; a carry is a 1 and
@@ -456,23 +447,15 @@ pu_number:
         bcc     @dz             ; all divided off: 0
         tay                     ; the digits kept, rounded by the next
         jsr     num_round       ; (numout.asm: one more when all 9s)
+        .byte   $2C             ; BIT abs: skips the LDY
+@dz:    ldy     #0
         sty     pu_l
-        bra     @got
-@dz:    stz     pu_l
-@got:   bbr0    pu_flags,@digits
-        lda     pu_al           ; E form: the exponent, for the digits
-        clc                     ; all after the point,
-        adc     no_pd
-        sta     pu_x
-        lda     no_pd           ; then one more when rounding made a
-        sec                     ; digit more ($PUFE): 10^(N-pu_sh) or
-        sbc     pu_sh           ; more, one digit dropped
-        cmp     pu_l
-        bcs     @expo
-        inc     pu_x
-        dec     pu_l
-@expo:  lda     pu_x            ; the exponent: for pu_ni digits before
-        sec                     ; the point
+        bbr0    pu_flags,@digits
+        lda     no_pd           ; E form: no_pd-pu_sh digits (one that
+        sec                     ; rounding made more is dropped, a 0:
+        sbc     pu_sh           ; dfo_k has counted it, $PUFE); the
+        sta     pu_l            ; exponent, for pu_ni of them before the
+        lda     dfo_k           ; point (C=1: pu_sh is no_pd at most)
         sbc     pu_ni
         sta     pu_x
 @digits:
@@ -482,8 +465,7 @@ pu_number:
         bmi     :+              ; digits, then pu_al zeros
         clc
         adc     pu_l
-        sta     pu_ni
-        bra     @place
+        bra     @ni
 :       eor     #$FF            ; else F = -pu_al-pu_sh of them after it:
         sec                     ; zeros before them if not that many,
         sbc     pu_sh           ; and the rest before it
@@ -494,10 +476,10 @@ pu_number:
         bcc     :+
         sta     pu_lz           ; F-L
         lda     #0
-        bra     :++
+        bra     @ni
 :       eor     #$FF            ; L-F
         inc     a
-:       sta     pu_ni
+@ni:    sta     pu_ni
         bra     @place
 @zero:  stz     pu_x            ; 0: no digits ("0" before the point);
         stz     pu_l            ; E form: E+00
@@ -589,16 +571,12 @@ pu_number:
         cmp     pu_np
         bcs     :++
 :       lda     pu_np
-:       inc     a               ; the places from $FBUFF+1 to the point
+:       eor     #$FF            ; that and 1: the places from $FBUFF+1 to
+        clc                     ; the point; pu_k, the first of them in
+        adc     #PU_BUF         ; pu_buf
         sta     pu_k
-        lda     #PU_BUF
-        sec
-        sbc     pu_k            ; the first of them in pu_buf
-        sta     pu_k
-        stx     pu_k+1
-        cmp     pu_k+1
-        bcc     @fill           ; nothing before it
-        beq     @fill
+        cpx     pu_k
+        bcs     @fill           ; nothing before it
         txa
         tay
 :       lda     pu_buf,y        ; a minus there: all of it stays
