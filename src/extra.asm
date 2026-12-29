@@ -1,0 +1,64 @@
+.segment EXTRA
+
+;---------------------------------------------
+; ria_zxstack — synchronous xstack drain.
+; RIA_OP_ZXSTACK is $00 and the op fires on the write to RIA_OP
+; with no SPIN, so this is a single 65C02 stz. Macro keeps the
+; intent named at every call site without paying the jsr/rts
+; cost a real subroutine would.
+.macro ria_zxstack
+        stz     RIA_OP
+.end
+
+; ria_attr_set — set RIA attribute A to X (0-255).
+ria_attr_set:
+        stx     RIA_XSTACK            ; the upper bytes short-stack to 0
+        ldx     #RIA_OP_ATTR_SET
+        .byte   $2C                   ; BIT abs: skips the LDX
+; ria_attr_get — A, X and RIA_SREG = RIA attribute A.
+ria_attr_get:
+        ldx     #RIA_OP_ATTR_GET
+        .byte   $2C                   ; BIT abs: skips the LDX
+; ------------------------------------------------------------
+; ria_close
+;   In:  A = kernel fd.
+;   Out: A/X = SPIN return (X<0 on failure).
+;   tty:/con: are no-ops in the OS so closing them is harmless.
+; ------------------------------------------------------------
+ria_close:
+        ldx     #RIA_OP_CLOSE
+; o6_callx — the RIA operation X, with RIA_A = A. Out: as o6_call.
+o6_callx:
+        sta     RIA_A
+        txa
+; o6_call — start the RIA operation A and wait for it. Out: RIA_SPIN's
+;   A and X; RIA_SPIN ends with LDX, so N and Z are X's (the high byte):
+;   callers' BMI after it test that. Y kept.
+o6_call:
+        sta     RIA_OP
+        jmp     RIA_SPIN              ; tail-call
+
+; ------------------------------------------------------------
+; ria_push_name — push A bytes at INDEX (a 64 KB address, a string's
+; text) onto RIA_XSTACK in reverse order. The trailing 0 comes from
+; short-stacking past the bottom. None pushes nothing: the OS judges the
+; name. Both its pages are looked up before the first push (string.s
+; str_map): a lookup between the pushes and the OS call could miss, and
+; the pager's own calls use the XSTACK.
+; A, X and Y changed. rp_loop — push Y bytes (not 0) that str_map or
+; str_ram set up: the directory statements' ria_push_ram (fsdir.inc),
+; for plain RAM, jumps here.
+; ------------------------------------------------------------
+ria_push_name:
+        tay
+        beq     rp_rts
+        jsr     str_map
+        jsr     rp_loop
+        jmp     str_unpin
+rp_loop:
+        dey
+        jsr     str_byte
+        sta     RIA_XSTACK
+        tya
+        bne     rp_loop
+rp_rts: rts
