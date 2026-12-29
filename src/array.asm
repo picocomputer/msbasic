@@ -11,10 +11,9 @@ GETARY:
         adc     #$05
         adc     LOWTR
         ldy     lowtr_pg
-        bcc     L2FAF
+        bcc     :+
         iny
-L2FAF:
-        sta     HIGHDS
+:       sta     HIGHDS
         sty     HIGHDS+1
         rts
 
@@ -128,7 +127,7 @@ ARRAY:
         lda     nam_at+1
 :       sta     LOWTR+1
         ldy     #$00
-L2FDE:
+ary_sub:
         phy
         lda     LOWTR+1
         pha
@@ -178,7 +177,7 @@ L2FDE:
         iny
         jsr     CHRGOT
         cmp     #$2C
-        beq     L2FDE
+        beq     ary_sub
         sty     EOLPNTR
         jsr     CHKCLS
         lda     VALTYP+1
@@ -314,21 +313,20 @@ MAKE_NEW_ARRAY:
         lda     EOLPNTR
         ldy     #$04
         sta     (LOWTR),y
-L308A:
+ary_dim:
         lda     opt_base        ; a dimension not given: 10, as GW-
         eor     #$0B            ; BASIC's (0 to 10, or 1 to 10 with
         tax                     ; OPTION BASE 1: BIPTRG.ASM 527-533)
         lda     #$00
         bit     DIMFLG
-        bvc     L309A
+        bvc     :+
         pla
         clc
         adc     #$01
         tax
         pla
         adc     #$00
-L309A:
-        iny
+:       iny
         sta     (LOWTR),y
         iny
         txa
@@ -337,7 +335,7 @@ L309A:
         stx     STRNG2
         sta     STRNG2+1
         dec     EOLPNTR
-        bne     L308A
+        bne     ary_dim
         lda     HIGHDS          ; ap_e: their end
         clc
         adc     STRNG2
@@ -383,7 +381,7 @@ FIND_ARRAY_ELEMENT:
         sta     EOLPNTR
 FAE1:   lda     #$00            ; (EOLPNTR is right already)
         sta     STRNG2
-L30F6:
+fae_next:
         sta     STRNG2+1
         iny
         plx
@@ -409,18 +407,18 @@ FAE3:
         lda     STRNG2+1
         ora     STRNG2
         clc
-        beq     L3124
+        beq     fae_add
         jsr     MULTIPLY_SUBSCRIPT
         pha
         txa
         adc     FAC_LAST-1      ; (FLAG: C=0 from MULTIPLY_SUBSCRIPT)
         tax
         pla
-L3124:
+fae_add:
         adc     FAC_LAST
         stx     STRNG2
         dec     EOLPNTR
-        bne     L30F6
+        bne     fae_next
         sta     STRNG2+1
         ; The element's offset, STRNG2, times its size, by shifts (the
         ; type in var_key's bits 7-6: a single 4, a double 8, an integer

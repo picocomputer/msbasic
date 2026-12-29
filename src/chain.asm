@@ -312,7 +312,7 @@ chn_name:
         scr_drop SC_VAR, var_end, 1, var_key, 2
         bcs     @one
         bra     @done
-:       jsr     L2F05           ; var.asm: found or made, LOWTR at it
+:       jsr     ptr_simple      ; var.asm: found or made, LOWTR at it
 @one:   jsr     chn_one
 @done:  jmp     CHRGOT
 @arr:   jsr     find_array      ; array.asm: C=1, LOWTR at it

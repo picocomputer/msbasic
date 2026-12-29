@@ -33,7 +33,7 @@ FOR:
         jsr     PTRFOR          ; file.asm
         lda     VALTYP+1        ; a double variable: Type mismatch, as
         cmp     #VN_DBL         ; GW-BASIC 3.23 has it
-        jeq     L2C43
+        jeq     TYPERR
         lda     VALTYP+1        ; bit 7: an integer variable (for_lim;
         scr_hold SC_FOR, for_typ, 1
         sta     for_typ         ; NEXT finds it in the step)

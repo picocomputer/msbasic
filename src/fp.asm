@@ -287,13 +287,13 @@ fp_polyk:
         lda     #1
         sta     RIA_STEP1
         fp_both fp_poly, poly
-fp_a2b: ldx     #9
+fp_a2b: ldx     #FP_PUT-1
 :       lda     FACSIGN,x
         sta     ARGSIGN,x
         dex
         bpl     :-
         rts
-fp_b2a: ldx     #9
+fp_b2a: ldx     #FP_PUT-1
 :       lda     ARGSIGN,x
         sta     FACSIGN,x
         dex
@@ -351,7 +351,7 @@ fp_iv:  stx     FAC
 fp_split0:
         stz     fp_xb
 fp_split:
-        lda     FAC             
+        lda     FAC
         sec
         sbc     #$80
         bcc     is_rts
@@ -609,11 +609,12 @@ ex_fin: lda     FAC             ; FAC = f in eighths
         sta     fp_eh
         jsr     fp_chk
         jmp     fp_rnd
-fp_acc8y:  fp_arg fp_t2                 ; FAC*Y, then
+fp_acc8y:                       ; FAC*Y, then
+        fp_arg fp_t2
         jsr     fp_mul
 fp_acc8:
-        lda     FAC             ; fp_ik = the whole eighths, FAC the rest; far out of
-                                ; range: past the caller
+        lda     FAC             ; fp_ik = the whole eighths, FAC the rest;
+                                ; far out of range: past the caller
         beq     a8_rts
         cmp     #$80+11
         bcs     a8_big
@@ -653,7 +654,7 @@ FPWRT:  scr_wrap SC_AR, fp_stk, 6
         jmp     div0
 :       ldx     #fp_t3-fp_t0    ; X
         jsr     fp_stb
-        fp_to fp_t2                 ; Y
+        fp_to fp_t2             ; Y
         stz     fp_ik
         stz     fp_ik+1
         jsr     fp_split0

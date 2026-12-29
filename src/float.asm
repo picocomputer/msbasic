@@ -308,7 +308,7 @@ dstore:
 SIGN:
         lda     FAC
         beq     RTS15
-L3AA7:
+SIGN1:
         lda     FACSIGN
 SIGN2:
         rol     a
@@ -386,28 +386,27 @@ FCOMP2:
         ldy     #$01
         lda     (DEST),y
         eor     FACSIGN
-        bmi     L3AA7
+        bmi     SIGN1
         cpx     FAC
-        bne     L3B0A
+        bne     fc_differ
         lda     (DEST),y
         ora     #$80
         cmp     FAC+1
-        bne     L3B0A
+        bne     fc_differ
         iny
         lda     (DEST),y
         cmp     FAC+2
-        bne     L3B0A
+        bne     fc_differ
         iny
         lda     (DEST),y
         sbc     FAC+3           ; (C=1: the bytes above are equal)
-        bne     L3B0A
+        bne     fc_differ
         rts                     ; A=0: equal
-L3B0A:                          ; (FLAGS: C from the cmp or sbc before
+fc_differ:                          ; (FLAGS: C from the cmp or sbc before
         lda     FACSIGN         ; it: 1, (DEST) bigger in size)
-        bcc     L3B10
+        bcc     :+
         eor     #$FF
-L3B10:
-        bra     SIGN2
+:       bra     SIGN2
 
 ; ----------------------------------------------------------------------------
 ; CONVERT STRING TO FP VALUE IN FAC
@@ -588,9 +587,8 @@ FIN7:
 @eat:   jsr     NUMGET
 fin_done:                       ; (fin_amp comes here)
         ldx     #0              ; fin_dbl: VT_DBL to make a double; for
-        lda     fin_mode        ; an integer
-        and     #FM_INT         ; variable: a single whatever was typed
-        bne     @prec
+        bit     fin_mode        ; an integer variable: a single whatever
+        bvs     @prec           ; was typed (bit 6: FM_INT)
         ldx     #VT_DBL
         lda     fin_type
         cmp     #VT_DBL
@@ -865,12 +863,13 @@ ten_scale:
 ; NUM_U_LEN is the most any of them reaches.
 NUM_U_LEN       = max(TS_END, MATH_LEN, PU_END, NO_END)
 num_u:          .res    NUM_U_LEN
-fp_t0           = num_u         ; the maths functions' numbers (fp.asm: the
-fp_t1           = fp_t0+10      ; sign, the exponent, the mantissa);
-fp_t2           = fp_t1+10      ; fp_t0 is ten_scale's too
-fp_t3           = fp_t2+10
-MATH_LEN        = 40
-TS_END          = 10
+FP_PUT          = 2+BYTES_DBL   ; a number put by: sign, exponent, mantissa
+fp_t0           = num_u         ; the maths functions' numbers (fp.asm);
+fp_t1           = fp_t0+FP_PUT  ; fp_t0 is ten_scale's too
+fp_t2           = fp_t1+FP_PUT
+fp_t3           = fp_t2+FP_PUT
+MATH_LEN        = 4*FP_PUT
+TS_END          = FP_PUT
 
 ; ----------------------------------------------------------------------------
 ; &H HEX AND &O OR & OCTAL CONSTANTS. UP TO FOUR HEX DIGITS, OR SIX OCTAL

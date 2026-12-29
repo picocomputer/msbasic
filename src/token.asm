@@ -156,9 +156,9 @@
 ; UNARY gives a double argument as it is to all but CSNG and MKS$, which
 ; get the nearest single: keep the groups together. An
 ; integer argument is made a single for CDBL up to MKS$, and given as it
-; is to INT, ABS, FIX and the rest (eval.asm, L2DF4). A string argument goes
+; is to INT, ABS, FIX and the rest (eval.asm, fn_check). A string argument goes
 ; only to FRE through CVD (FRE, POS, LEN to ASC, CVI to CVD), else Type
-; mismatch before the function runs (L2DF4): keep that group together.
+; mismatch before the function runs (fn_check): keep that group together.
         keyword_fn "INT", INT_FN, TOKEN_FN1
         keyword_fn "ABS", ABS
         keyword_fn "FIX", FIX_FN

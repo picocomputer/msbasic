@@ -229,21 +229,22 @@ PTRGET3:
                                 ; (self-modified: SUBFLG)
         bne     o3_sub
         cmp     #'('
-        bne     L2F05
+        bne     ptr_simple
         jmp     ARRAY
 o3_sub: stz     SUBFLG          ; (Y holds it)
         dey                     ; PTRNAM (SUBFLG 1) wants the name only:
-        beq     L2F3C           ; A the character after it, as before
+        beq     isl_rts         ; A the character after it, as before
         scr_hold SC_VAR, var_end, 1, var_key, 2
         iny                     ; $C0: an FN name, kind $80; $80 (FOR,
         tya                     ; DEF's parameters): 0
         asl     a
         sta     var_kind
-        bne     L2F05V          ; an FN name is no parameter
-        bra     L2F05P
-L2F05:  scr_hold SC_VAR, var_end, 1, var_key, 2
+        bne     ptr_var         ; an FN name is no parameter
+        bra     ptr_parm
+ptr_simple:
+        scr_hold SC_VAR, var_end, 1, var_key, 2
         stz     var_kind        ; (SUBFLG is 0)
-L2F05P:
+ptr_parm:
         ; The running FN call's parameters come first, and only its own:
         ; GW-BASIC's PTRGET searches PARM1 (BIPTRG.ASM 188-196). They
         ; are entries on the stack (misc2.asm), never in the table, so a
@@ -252,7 +253,7 @@ L2F05P:
         ; the DEF line, dialect 5; its two characters, dialect 4) at
         ; $0102,X, its key, then its value at $0105,X.
         ldy     fn_cur: #$00    ; self-modified: fn_cur
-        beq     L2F05V
+        beq     ptr_var
         ldx     fn_blk: #$00    ; self-modified: fn_blk
 @parm:  lda     $0104,x
         cmp     var_key
@@ -275,7 +276,7 @@ L2F05P:
         tax
         dey
         bne     @parm
-L2F05V:
+ptr_var:
         jsr     var_find
         bcs     SET_VARPNT_AND_YA
         bra     NAMENOTFOUND    ; (at PTRGET's own stack depth)
@@ -312,11 +313,11 @@ is_namech:
 ; ----------------------------------------------------------------------------
 ISLETC:
         cmp     #$41
-        bcc     L2F3C
+        bcc     isl_rts
         sbc     #$5B
         sec
         sbc     #$A5
-L2F3C:
+isl_rts:
         rts
 
 ; ----------------------------------------------------------------------------
@@ -533,7 +534,7 @@ SWAP:
         pla
         pla
         rts
-@tm:    jmp     L2C43           ; Type mismatch
+@tm:    jmp     TYPERR          ; Type mismatch
 
 ; ----------------------------------------------------------------------------
 ; "ERASE" STATEMENT: ERASE a[,b...] removes whole arrays, which may then

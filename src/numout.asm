@@ -499,24 +499,19 @@ num_text:
         lda     no_pd           ; K digits before the point
         cmp     dfo_k
         bcc     @e
-        bra     @plain
-@le0:   lda     no_n            ; places after the point: n - K
-        sec
-        sbc     dfo_k
-        sta     ts_t
-        lda     no_pd
-        cmp     ts_t
-        bcc     @e
-@plain: lda     dfo_k
-        beq     @frac
-        bmi     @frac
         ldx     #0              ; K digits, 0 past the last
 :       jsr     dfo_dig
         inx
         cpx     dfo_k
         bne     :-
         bra     o2_frac         ; then the point and the rest, if any
-@frac:  jsr     no_point        ; the point, -K zeros, the digits
+@le0:   lda     no_n            ; places after the point: n - K
+        sec
+        sbc     dfo_k
+        cmp     no_pd
+        beq     :+
+        bcs     @e
+:       jsr     no_point        ; the point, -K zeros, the digits
         ldx     dfo_k
         beq     @digs
 :       lda     #'0'
