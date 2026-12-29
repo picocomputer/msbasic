@@ -95,7 +95,7 @@ ERRESM:
         lda     SAVTXT+1
         sta     ERRTXTH
         lda     TRAPPTR
-        jsr     txt_set
+run_at: jsr     txt_set                 ; (events.asm: ev_hook's too)
         jmp     NEWSTT
 
 ; ----------------------------------------------------------------------------
@@ -677,12 +677,12 @@ PARSE_INPUT_LINE:
 @past_search:
         cmp     #'9'+1
         bcs     @put                    ; ":" and ";"
+.if DIALECT == 4
         bbr7    DATAFLG,:+
         jmp     @linum                  ; a digit where a line number goes
-:
-.if DIALECT == 4
-        bbr7    cr_name,@number         ; else a number, or in a name
+:       bbr7    cr_name,@number         ; else a number, or in a name
 .else
+        bbs7    DATAFLG,@linum          ; a digit where a line number goes
         bra     @number                 ; else a number (names are copied
                                         ; whole, digits and all: @name5)
 .end
@@ -719,12 +719,17 @@ PARSE_INPUT_LINE:
         beq     @put
         cmp     ENDCHR
         beq     @put
+.if DIALECT == 4
+@quote:
+.end
         inx
         jsr     crunch_put
         bra     @lit
+.if DIALECT == 5
 @quote: inx
         jsr     cr_put                  ; (the string's own bytes are not
         bra     @lit                    ; items: no space in it goes)
+.end
 
 ; ---END OF LINE: the 0 is at KBUF[Y-5]. NEWSTT reads a typed line's end
 ; at (TXTPTR),2 as the next line's link: two more 0s, as GW-BASIC.
@@ -745,10 +750,10 @@ PARSE_INPUT_LINE:
                                         ; on its code or as typed)
                                         ; a list of line numbers goes on
 .if DIALECT == 4                        ; (GOTO &H10 keeps it, as GW-BASIC)
-        rmb5    DATAFLG
-        stz     cr_name
-.end
+        bra     @op
+.else
         jmp     @loop
+.end
 
 ; ---WHERE A NUMBER IS A LINE NUMBER------------------------------------
 ; As GW-BASIC's cruncher (DONUM, LINRES: GWMAIN.ASM 1189-1213, 1243-
@@ -1093,12 +1098,11 @@ PARSE_INPUT_LINE:
         jsr     cr_next         ; X at the letter after the spaces
         cmp     #'T'
         beq     @gto
-        ldy     #0
-@gsub:  cmp     o6_sub,y        ; "SUB"
+        ldy     #$FD            ; "SUB": Y = -3 to -1
+@gsub:  cmp     o6_sub-$FD,y
         bne     @goname
         jsr     cr_next
         iny
-        cpy     #3
         bne     @gsub
         lda     #TOKEN_GOSUB & $7F
         bra     @gtok

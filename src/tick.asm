@@ -145,18 +145,18 @@ irq:
         ldx     #DV_GP
         lda     #<XR_GAMEPAD    ; each gamepad's first 4 bytes: the d-pad,
 @pad:   sta     RIA_ADDR1       ; the sticks' bits, BTN0 and BTN1, masked
-        ldy     #0              ; to the buttons (gp_mask)
+        ldy     #3              ; to the buttons (gp_mask)
 @pb:    lda     RIA_RW1
         and     gp_mask,y
         cmp     dv_copy,x
         beq     :+
         jsr     dv_chg
 :       inx
-        iny
-        cpy     #4
-        bne     @pb
-        lda     RIA_ADDR1       ; (C=1: the next gamepad, 10 on)
-        adc     #10-4-1
+        dey
+        bpl     @pb
+        clc                     ; the next gamepad, 10 on
+        lda     RIA_ADDR1
+        adc     #10-4
         cpx     #DV_TB
         bne     @pad
         lda     #IRQ_GAMEPAD
@@ -225,9 +225,9 @@ dv_end: trb     dv_prime        ; Z=0: primed, only the copy
 
 ; The gamepad bytes that trap (ria.rst, Gamepads): the d-pad's four
 ; directions, no stick, every BTN0 button, and BTN1's seven (L2 and R2
-; included).
+; included). The last byte first.
 gp_mask:
-        .byte   $0F, $00, $FF, $7F
+        .byte   $7F, $FF, $00, $0F
 
 ; sig_get — V=1: a Ctrl-C came since the last look, and the latch is
 ; cleared (only once it is seen set: the tick only sets it). A, X, Y and
@@ -452,10 +452,7 @@ KEYBOARD_FN:
         dex
         bpl     :-
         and     RIA_RW0
-        beq     :+
-        lda     #$FF
-:       tay
-        jmp     GIVINT          ; -1 or 0
+        jmp     o3_true         ; -1 or 0 (eval.asm)
 
 ; ----------------------------------------------------------------------------
 ; GAMEPAD(p, o): byte o, 0 to 9, of player p's record, p 1 to 4 (ria.rst,

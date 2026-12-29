@@ -162,13 +162,14 @@ ofs_rts:
 ; ------------------------------------------------------------
 line_lbo:
         lda     lsav_fd
-        bne     @err
+        bne     lbo_err
         ldx     #$FF
 :       inx
         lda     INBUF,x
         bne     :-
         jsr     offer_set
-@err:   ldx     #ERR_LBO
+lbo_err:
+        ldx     #ERR_LBO
         jmp     ERROR
 
 ; ------------------------------------------------------------
@@ -201,10 +202,13 @@ offer_poke:
 auto_typed:
         stz     offer_len
         ldx     auto_on
-        beq     @done
+        beq     ofs_rts
         cmp     #$03
-        bne     @done
+        bne     ofs_rts
         stz     auto_on
+.if DIALECT == 4
+auto_end:                               ; (inline.asm's end of a file too)
+.end
         pla                             ; it does not return
         pla
 .if DIALECT == 4
@@ -212,7 +216,6 @@ auto_typed:
 .else
         jmp     main_loop
 .end
-@done:  rts
 
 ; ------------------------------------------------------------
 ; num_space — NUMBERED_LINE calls this after LINGET, which leaves TXTPTR

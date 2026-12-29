@@ -131,8 +131,7 @@ ev_hook:
         lda     ev_hi-1,y
         tay
         txa
-        jsr     txt_set
-        jmp     NEWSTT
+        jmp     run_at          ; (program.asm)
 
 ; ev_typed — Z=1: CURLIN is 65535, a typed line. A changed; C, X and Y
 ; kept.

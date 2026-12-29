@@ -482,10 +482,8 @@ o6_sub: .byte   "SUB"         ; (the dialect 5 cruncher's too: program.asm)
 for_int:
         bbs7    for_typ,:+
         jmp     sng_fit         ; a single variable (misc1.asm)
-:       jsr     FRCINT
-        lda     FAC_LAST-1
-        ldy     FAC_LAST
-        jmp     GIVAYF
+:       jsr     CINT_FN
+        jmp     FRCFLT
 .end
 for_lim:
         bbs7    for_typ,@int
@@ -640,10 +638,12 @@ blk_scan:
 @name:  dec     for_depth
         beq     @found
         jsr     CHRGOT          ; a bare NEXT, or nothing after the ",":
-        beq     @to_term        ; the NEXT ends
+                                ; the NEXT ends
 .if DIALECT == 4
-        bra     @in             ; a WEND: what follows it is passed over
-.else                           ; as any statement (A as CHRGOT left it)
+        bne     @in             ; a WEND: what follows it is passed over
+                                ; as any statement (A as CHRGOT left it)
+.else
+        beq     @to_term
         ldx     @open+1         ; a WEND: what follows it is passed
         cpx     #TOKEN_FOR      ; over as any statement (A as CHRGOT
         bne     @in             ; left it)
