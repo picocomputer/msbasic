@@ -3070,12 +3070,12 @@ find:   sta     @ff+1
         bne     :+
         cpy     gv_ax+1
         beq     frts
-:       sec
-        sbc     #1
-        sta     GV_BASE + FL
-        bcs     :+
+:       tax
+        bne     :+
         dey
-:       sty     GV_BASE + FL + 1
+:       dec     a
+        sta     GV_BASE + FL
+        sty     GV_BASE + FL + 1
         and     #PPB - 1
         sta     @lp+1
         ldx     #FL
@@ -3734,8 +3734,12 @@ gpx:    jsr     rdb
 .end
         tsb     acc
         lda     abits
+.if BPP == 1
+        inc     a
+.else
         clc
         adc     #BPP
+.end
         and     #7
         sta     abits
         bne     gp_done
@@ -3750,8 +3754,13 @@ ppx:    lda     abits
         jsr     ard
         sta     acc
         lda     #8
-:       sec
+:
+.if BPP == 1
+        dec     a
+.else
+        sec
         sbc     #BPP
+.end
         sta     abits
         lda     #0
 .for i in range(BPP)
