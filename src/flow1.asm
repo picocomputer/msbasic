@@ -816,13 +816,13 @@ wo_syn: jmp     SYNERR          ; (WEND's and OPTION's)
 ; ----------------------------------------------------------------------------
 ; "OPTION BASE" STATEMENT, AS GW-BASIC 3.23 HAS IT, IN BOTH DIALECTS:
 ; OPTION, the word BASE (match_word, so BASE1 run together works, as
-; there), and 0 or 1: a digit as typed (BASE1), or the constant
-; 0 or 1. Anything else is a Syntax error with the base unchanged (GW-BASIC reads the first digit
-; of BASE 10, BASE 1.0 and BASE 01 and sets that base first; here those
-; are one number in binary, so the base is not changed). The base there
-; now: nothing changes, arrays or not, but an OPTION BASE has run. Another
-; base is Duplicate Definition after an OPTION BASE (even OPTION BASE 0
-; at the start), or while any array is there (ARYTAB is not STREND; none
+; there), and 0 or 1: a digit as typed (BASE1), or the constant 0 or 1.
+; Anything else is a Syntax error with the base unchanged (GW-BASIC
+; reads the first digit of BASE 10, BASE 1.0 and BASE 01 and sets that
+; base first; here those are one number in binary, so the base is not
+; changed). The base there now: nothing changes, arrays or not, but an
+; OPTION BASE has run. Another base is Duplicate Definition after an
+; OPTION BASE (even OPTION BASE 0 at the start), or while any array is there (ARYTAB is not STREND; none
 ; after ERASE). Checked on GW-BASIC 3.23, which differs here from its
 ; 1983 source (GWMAIN.ASM 3327-3367: the same base does not count as an
 ; OPTION BASE run). Then on to the next byte; NEWSTT finds any junk

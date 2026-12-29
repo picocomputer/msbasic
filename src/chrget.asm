@@ -1,7 +1,7 @@
 ; CHRGET — the next character of the program, in zero page.
 ;
-; Self-modifying: TXTPTR is the operand of its lda. $0200 (INBUF1, page 0's frame) is where it
-; starts, as TXTPG starts at 0 (init.asm).
+; Self-modifying: TXTPTR is the operand of its lda. It starts at $0200
+; (INBUF1, page 0's frame), as TXTPG starts at 0 (init.asm).
 ;
 ; TXTPTR is a RAM address: the cursor in the frame that holds its page
 ; of the 64 KB, whose number is TXTPG (text.asm). When the cursor runs off

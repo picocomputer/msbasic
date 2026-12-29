@@ -467,7 +467,9 @@ if_false:
         beq     @rem
         cmp     #TOKEN_SQUOTE
         bne     @scan
-@rem:   jmp     REM             ; the rest of the line
+@rem:   ldx     #0              ; the rest of the line
+        jsr     dn_scan
+        bra     @eol
 @fn:    jsr     scn_iny
         bra     @scan
 @if:    inx
@@ -477,8 +479,7 @@ if_false:
         bne     @scan
         dex
         beq     @else
-        jsr     scn_iny
-        bra     @scan
+        bra     @fn             ; over the ELSE
 @spg:   jsr     scn_next
         bra     @sin
 @quote: lda     (SCN),y
