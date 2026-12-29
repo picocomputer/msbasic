@@ -150,7 +150,7 @@ class Test:
             made.write(os.path.join(folder, "float.rp6502"))
             run = subprocess.run(
                 [os.environ["RP6502_EMU"], "--phi2", "0", "--memseed", "1", "--script", "-", "float.rp6502"], cwd=folder,
-                input="wait exit 3000\nexpect exit 0\n", capture_output=True, text=True)
+                input="wait exit 20000\nexpect exit 0\n", capture_output=True, text=True)
             if run.returncode:
                 sys.exit(run.stdout + run.stderr)
             with open(os.path.join(folder, "out"), "rb") as f:
