@@ -55,8 +55,7 @@ ria_tab_completion:
         beq @parsed               ; 0 terminator → done
         cmp #' '
         beq @space                ; one trailing space allowed (see @space)
-        sec
-        sbc #'0'
+        eor #'0'                  ; 0 to 9 for a digit
         cmp #10
         bcs @bad                  ; not a digit
         ; LINNUM = LINNUM*10 + digit; past 65534 → @bad (no such line
@@ -65,8 +64,7 @@ ria_tab_completion:
         jsr o4_xln                ; Y kept
         bcs @bad
         iny
-        bra @parse                ; (as before: leading zeros could count Y
-                                  ; on, but the editor holds under 256)
+        bra @parse
 
 @space:
         ; Accept a single space after the digits (none: @parsed sees it)
@@ -98,7 +96,7 @@ ria_tab_completion:
         ; bottom.
         jsr push_inbuf
 tab_poke:
-        ldx #(esc_clear_line_end - esc_clear_line - 1)
+        ldx #size(esc_clear_line, esc_clear_line_end)-1
 @esc:   lda esc_clear_line,x      ; --- Phase E: the poke. ---
         sta RIA_XSTACK
         dex

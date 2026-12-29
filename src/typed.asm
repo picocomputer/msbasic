@@ -1,10 +1,9 @@
 ; The program commands AUTO, CONT, RENUM, DELETE and MERGE: tokenized
-; statements, which a program may use too, as
-; GW-BASIC 3.23 has them (they were typed-only
-; before). Each one that ends at the prompt does so as LIST does: from a
-; program, the program ends and CONT can't continue (prog_stop). Also
-; here: the current line "." (LINSPC), AUTO's part in the main loop, and
-; the text offered in the line editor at the prompt.
+; statements, which a program may use too, as GW-BASIC 3.23 has them. Each
+; one that ends at the prompt does so as LIST does: from a program, the
+; program ends and CONT can't continue (prog_stop). Also here: the
+; current line "." (LINSPC), AUTO's part in the main loop, and the text
+; offered in the line editor at the prompt.
 
 .segment CODE
 
@@ -43,9 +42,8 @@ ren_inc:        .word   0       ; RENUM's increment (set by each RENUM)
 CONT:
         ldx     #ERR_CANTCONT
         ldy     OLDTEXTH: #$00          ; self-modified: OLDTEXTH
-        bne     :+
-        jmp     ERROR
-:       lda     OLDTEXT: #$00           ; (Y = OLDTEXTH: a 64 KB place,
+        jeq     ERROR
+        lda     OLDTEXT: #$00           ; (Y = OLDTEXTH: a 64 KB place,
                                         ; program text, never page 0)
         jsr     txt_set
         lda     OLDLIN: #$00            ; self-modified: OLDLIN, OLDLINH
@@ -139,9 +137,9 @@ auto_prompt:
         ldx     LOWTR+1
         jsr     list_buf                ; (program.asm)
         bra     @set
-@new:   lda     #<(cn_nul-4) ; list_line with text that
+@new:   lda     #<(cn_nul-4)            ; list_line with text that
         sta     LOWTRX                  ; is a 0 alone: the number and
-        lda     #>(cn_nul-4) ; " "
+        lda     #>(cn_nul-4)            ; " "
         sta     LOWTRX+1
         ldx     LINNUM
         lda     LINNUM+1
@@ -224,8 +222,8 @@ auto_typed:
 ; spaces; GW-BASIC also backs over tabs and line feeds, but none can
 ; reach INBUF: the line editor takes none and LOAD makes a tab a space
 ; and refuses other control characters), then eat one space; any more
-; spaces are kept as typed, and LIST shows them after the one space it prints, so an indented listing
-; lists back as it was typed.
+; spaces are kept as typed, and LIST shows them after the one space it
+; prints, so an indented listing lists back as it was typed.
 ; ------------------------------------------------------------
 num_space:
         jsr     inbuf_x
@@ -364,8 +362,8 @@ dl_do:
 ; move). A and Y changed. The copy goes up through memory, so it may
 ; overlap as long as DEST <= INDEX. All are 64 KB addresses: the copy is
 ; text.asm's mv_down, a page's part at a time (line replace, DELETE, and
-; so MERGE and LOAD). The end must not be below INDEX. Returns X = 0 and
-; Z = 1 (FLAG: program.asm's ln_size passes that Z on to NUMBERED_LINE).
+; so MERGE and LOAD). The end must not be below INDEX. Returns Z = 1
+; (mv_down's; FLAG: ln_size, program.asm, passes it on to NUMBERED_LINE).
 mem_down:
         lda     LOWTR
         sta     DEST
@@ -385,9 +383,7 @@ mem_down:
         lda     mv_cnt+1
         adc     DEST+1
         sta     TXTEND+1
-        jsr     mv_down
-        ldx     #0
-        rts
+        jmp     mv_down
 
 ; ------------------------------------------------------------
 ; MERGE "name" (Altair 4.0 manual 2-5e; GW-BASIC's MERGE, DSKCOM.ASM
@@ -447,8 +443,6 @@ ov_merge:
 .segment OVC
 ; The group's entry, at the window's start: A, Z and C as CHRGET left
 ; them (ov_run changed them; CHRGOT gives them again).
-        jsr     CHRGOT
-        php
         ldx     #10
         stx     ren_nn
         stz     ren_nn+1
@@ -456,7 +450,7 @@ ov_merge:
         stz     ren_inc+1
         stz     ren_mm
         stz     ren_mm+1
-        plp
+        jsr     CHRGOT
         beq     @check                  ; RENUM
         cmp     #','
         beq     @old
@@ -632,7 +626,7 @@ ren_lc_line:
 ren_next_lc:
 @byte:  iny
         lda     (HIGHTR),y
-        jeq     a:@end                  ; (a: long only to keep the old ROM's bytes)
+        beq     @end
         cmp     #' '
         beq     @byte
         cmp     #$FF                    ; a function: its token is no word
@@ -724,24 +718,21 @@ ren_nextl:
 ln_done:
         lda     bnc_w
         cmp     #$81                    ; a copy, to be written back
-        bne     @to_ln_unpin
+        bne     @done
         lda     bnc_fr
         sta     @get+2
         lda     bnc_ath
         jsr     scn_atw
         ldx     #0
         ldy     bnc_at
-@b:
 @get:   lda     $FF00,x                 ; (the bounce frame, set above)
         sta     (SCN),y
         inx
         cpx     bnc_len
-        bne     @past_ln_unpin
-@to_ln_unpin:
-        jmp     ln_unpin
-@past_ln_unpin:
-        SCN_INYW
-        bra     @b
+        bne     @more
+@done:  jmp     ln_unpin
+@more:  SCN_INYW
+        bra     @get
 
 ; ren_grow — list_cnt += the digits line ren_val's new number has more
 ; than it (none when there is no such line).
@@ -750,7 +741,7 @@ ren_grow:
         bcc     @rts
         lda     ren_val
         ldx     ren_val+1
-        jsr     ren_digits
+        jsr     num_txt
         eor     #$FF                    ; - its digits ...
         sec
         adc     list_cnt
@@ -759,17 +750,13 @@ ren_grow:
         dec     list_cnt+1
 :       lda     ren_new                 ; ... + the new one's
         ldx     ren_new+1
-        jsr     ren_digits
+        jsr     num_txt
         clc
         adc     list_cnt
         sta     list_cnt
         bcc     @rts
         inc     list_cnt+1
 @rts:   rts
-
-; ren_digits — A = how many digits X:A has in decimal (1-5): num_txt
-; (FOUTBUF is changed). X and Y are changed.
-ren_digits      = num_txt
 
 ; ren_ge_mm — C=1 when the line at LOWTR, its header in ln_h (lowtr_hdr),
 ; is numbered from ren_mm up: one that RENUM renumbers.

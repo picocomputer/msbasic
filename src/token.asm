@@ -3,9 +3,6 @@
 ; build numbers its own. The tokenizer takes the first name that
 ; matches, so a keyword comes before any shorter keyword that begins it
 ; (kw_order checks).
-; Size: compressing the keyword names (and error.asm's texts) is a
-; candidate for a few hundred bytes in a future pass; not done:
-; it makes the code much harder to keep.
 
 ; Statements: one-byte tokens with an address, $80 up.
         keyword_rts "END", END
@@ -71,8 +68,7 @@
         keyword_rts "DELETE", DELETE, TOKEN_DELETE
         keyword_rts "CONT", CONT
         keyword_rts "MERGE", MERGE, TOKEN_MERGE
-        ; RANDOMIZE, WHILE/WEND and OPTION BASE came with BASIC-80 5.0
-        ; (rnd.asm, flow1.asm); both dialects have them (batch M).
+        ; RANDOMIZE, WHILE/WEND and OPTION BASE (rnd.asm, flow1.asm).
         ; WEND must follow WHILE: blk_scan takes the closing token as
         ; the opening one + 1 (as NEXT follows FOR).
         keyword_rts "RANDOMIZE", RANDOMIZE
@@ -80,16 +76,13 @@
         keyword_rts "WEND", WEND, TOKEN_WEND
         keyword_rts "OPTION", OPTION
         .assert TOKEN_WEND == TOKEN_WHILE + 1, "blk_scan: WEND follows WHILE"
-        ; Last: the statements above keep the tokens they had before
-        ; these came back, and the cruncher, which tries
-        ; the names in order, reaches those older words before these.
         keyword_rts "AUTO", AUTO, TOKEN_AUTO    ; typed.asm
         keyword_rts "WAIT", WAIT                ; poke.asm
         keyword_rts "POKE", POKE                ; poke.asm
-        ; BLOAD and BSAVE (loadsave.asm): both dialects.
+        ; BLOAD and BSAVE (loadsave.asm).
         keyword_rts "BLOAD", BLOAD
         keyword_rts "BSAVE", BSAVE
-        ; CHAIN and COMMON (chain.asm): batch M, both dialects.
+        ; CHAIN and COMMON (chain.asm).
         keyword_rts "CHAIN", CHAIN
         keyword_rts "COMMON", DATA, TOKEN_COMMON ; CHAIN reads it; run,
                                                 ; it is passed over
@@ -250,50 +243,36 @@ NUM_FUNCTIONS = len(functions)
         .assert NUM_FUNCTIONS <= $80, "function tokens are $FF $80..$FF"
         .assert TOKEN_FN1 == $80, "UNARY: INT is the first function"
 
-; ============================================================
-; Math operator dispatch table (used by FRMEVL).
-; Format: precedence byte, then 2-byte routine address (-1 because
-; the dispatch RTS-jumps via the address).
-; ============================================================
+; ----------------------------------------------------------------------------
+; MATHTBL — FRMEVL's operators, in the order of their tokens: each its
+; precedence, then its routine's address less 1 (it is jumped to by RTS).
+; The precedences are GW-BASIC's OPTAB's (GWDATA.ASM 266-286) and the
+; Altair 4.0 manual's.
+; + - * / ^ see first whether both sides are integers, or a side a double
+; (eval.asm).
+; ----------------------------------------------------------------------------
+.macro math_op precedence, routine
+        .byte   precedence
+        .word   routine-1
+.end
 
-        .segment VECTORS
+.segment VECTORS
 MATHTBL:
-        ; Precedences as GW-BASIC's OPTAB (GWDATA.ASM 266-286), the order
-        ; of the Altair 4.0 manual's table: ^ 127, unary - 125, * / 124,
-        ; \ 123, MOD 122, + - 121, relations 100, NOT 90, AND 80, OR 70,
-        ; XOR 60, EQV 50, IMP 40.
-        ; + - * / ^ see first whether both sides are integers, or a side
-        ; a double (eval.asm).
-        .byte $79
-        .word op_add-1
-        .byte $79
-        .word op_sub-1
-        .byte $7C
-        .word op_mul-1
-        .byte $7C
-        .word op_div-1
-        .byte $7F
-        .word op_pwr-1
-        .byte $50
-        .word TAND-1
-        .byte $46
-        .word OR-1
-        .byte $3C
-        .word XOR_OP-1
-        .byte $32
-        .word EQV_OP-1
-        .byte $28
-        .word IMP_OP-1
-        .byte $7A
-        .word MOD_OP-1
-        .byte $7B
-        .word IDIV_OP-1
+        math_op 121, op_add
+        math_op 121, op_sub
+        math_op 124, op_mul
+        math_op 124, op_div
+        math_op 127, op_pwr
+        math_op 80, TAND
+        math_op 70, OR
+        math_op 60, XOR_OP
+        math_op 50, EQV_OP
+        math_op 40, IMP_OP
+        math_op 122, MOD_OP
+        math_op 123, IDIV_OP
 MATH_NEG = * - MATHTBL
-        .byte $7D
-        .word NEGOP-1
+        math_op 125, NEGOP
 MATH_NOT = * - MATHTBL
-        .byte $5A
-        .word EQUOP-1
+        math_op 90, EQUOP
 MATH_REL = * - MATHTBL
-        .byte $64
-        .word RELOPS-1
+        math_op 100, RELOPS

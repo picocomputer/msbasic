@@ -599,7 +599,8 @@ cn_end          = f_pos+2       ; past the number, in INBUF
 cr_cut          = f_pos+3       ; cl_word's: a clause word's end, or 0
 .end
 cn_code         = fs_num        ; a number's code; a name's bucket's place
-cn_tmp          = fs_num+1      ; cn_room's sum; a name's sum
+cn_tmp          = fs_num+1      ; cn_room's sum; a name's sum; the first
+                                ; character of the word being looked up
 .if DIALECT == 5
 ; (cr_item, cl_word), live through the whole line: in S, with X's six.
 cr_prev         = rnd_rec       ; the last item's first byte
@@ -1186,7 +1187,7 @@ vp_sus:         .bss 1
 ; bucket (its characters' sum) at +2, its one or two characters from +3.
 NAMBUF:         .bss 5
 .end
-lst_at:         .bss 2      ; LIST's line (program.asm L25A6L)
+lst_at:         .bss 2      ; LIST's line (program.asm list_lines)
 ren_at          = lst_at    ; RENUM's (typed.asm), which runs no LIST
 cst_b:          .bss BYTES_VAL ; a constant's bytes, copied when they
                             ; cross a page (eval.asm CONST_EL)
