@@ -928,13 +928,14 @@ axis:   ldx     fo
 
 ; ----------------------------------------------------------------------------
 ; The pixels. rowof — t = row A (low), X (high) times BPR, C=0 (Y
-; kept): 256 times the row, shifted right, twice, for 4 << RS and 1 << RS
-; times it. pixad — portal 0 at the byte of gv_ax, gv_ay on the drawn
-; page, a step of 0; u its XRAM address; X the pixel's place in its byte
-; (pixy: the point at GV_BASE+Y). plot — that pixel in pat (plt: A its
-; byte, read already); rdpix — A = its colour. setpat — pat:
-; colour A in every pixel of a byte. xb — A = the byte of the x at
-; GV_BASE+X in its row (Y changed).
+; kept). BPR is 5 << RS: 256 times the row, shifted right to 4 << RS
+; times, then on to 1 << RS times, and the two added.
+; pixad — portal 0 at the byte of gv_ax, gv_ay on the drawn page, a step
+; of 0; u its XRAM address; X the pixel's place in its byte (pixy: the
+; point at GV_BASE+Y). plot — that pixel in pat (plt: A its byte, read
+; already, X its place); rdpix — A = its colour. setpat — pat, and A:
+; colour A, a slot of the mode, in every pixel of a byte (X changed). xb
+; — A = the byte of the x at GV_BASE+X in its row (Y changed).
 ; ----------------------------------------------------------------------------
 rowof:  stz     t
         cpx     #1              ; C: the row's bit 8
@@ -1382,10 +1383,11 @@ gs_viewst:
 ; gv_x1 to gv_y2, put in order, on the screen and not one pixel thin, or
 ; Illegal function call (as is a fill or border colour past the last
 ; slot, as gs_viewst reads it). The border goes round the box, clipped
-; to the screen; the fill fills the box. Without SCREEN the box's corner is relative 0, 0, and a
-; window maps onto the box; with SCREEN coordinates stay the screen's,
-; and a window maps onto the screen. The last point goes to the centre
-; (gv_mw / 2, rounded up), and with a window its logical point follows.
+; to the screen; the fill fills the box. Without SCREEN the box's corner
+; is relative 0, 0, and a window maps onto the box; with SCREEN
+; coordinates stay the screen's, and a window maps onto the screen. The
+; last point goes to the centre (gv_mw / 2, rounded up), and with a
+; window its logical point follows.
 ; ----------------------------------------------------------------------------
 vfc:    jmp     IQERR
 gs_view:
@@ -1418,7 +1420,7 @@ gs_view:
         beq     @fill
         ldy     #GV.cx1         ; the border, on the screen: LINE's B
         jsr     scrxy           ; (dbox) one pixel round the box, which
-        ldx     #GV.x1          ; is kept (past T0, clip's)
+        ldx     #GV.x1          ; is kept in gv_nw + 4 (clip uses T0)
         ldy     #GV.nw + 4
         jsr     cp8
         ldx     #2
@@ -1544,7 +1546,8 @@ scrxy:  ldx     #0
 
 ; ----------------------------------------------------------------------------
 ; gs_windowst — WINDOW: none when alone; else the corners in gv_nw, put in
-; order (wsort). The window is mapped onto the view (w_scale), and the last point's logical place found from where it is (w_logical).
+; order (wsort). The window is mapped onto the view (w_scale), and the
+; last point's logical place found from where it is (w_logical).
 ; ----------------------------------------------------------------------------
 gs_windowst:
         lda     #<g_wsng

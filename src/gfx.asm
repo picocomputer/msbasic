@@ -307,12 +307,12 @@ vp_fc:  jmp     IQERR
 ; its corner; LOCATE and CSRLIN count from the text area's, as
 ; GW-BASIC's (screen.asm, misc2.asm); the whole text area's size is in
 ; scr_w and scr_h. The line editor lays an INPUT reply out inside the
-; window by itself. The first form is the full width. The corners of the second may come in either
-; order. A window of one line or one column is an Illegal function call,
-; as is one past the text area: the terminal's least is two (DECSTBM,
-; DECSLRM), as on a VT100 (GW-BASIC 3.23 takes VIEW PRINT 5 TO 5). The
-; cursor goes to the window's corner (GW-BASIC 3.23: CSRLIN
-; is the top line after it). VIEW PRINT alone: the whole text area, with
+; window by itself. The first form is the full width. The corners of the
+; second may come in either order. A window of one line or one column is
+; an Illegal function call, as is one past the text area: the terminal's
+; least is two (DECSTBM, DECSLRM), as on a VT100 (GW-BASIC 3.23 takes
+; VIEW PRINT 5 TO 5). The cursor goes to the window's corner (GW-BASIC
+; 3.23: CSRLIN is the top line after it). VIEW PRINT alone: the whole text area, with
 ; the cursor at its corner. The window there was goes first, so after an
 ; error the whole text area is the window (GW-BASIC keeps the old one).
 ; Any other VIEW: the graphics' (g_go: VIEW heads the chain below).
