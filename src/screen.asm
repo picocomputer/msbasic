@@ -112,9 +112,7 @@ scr_arg:
         beq     @none
         jsr     GETBYT
         clc
-        rts
-@none:  sec
-        rts
+@none:  rts                     ; (C=1: CHRGOT's at an end, or a CMP's)
 
 COLOR:                          ; (CHRGET's A and flags, from the dispatch)
         php

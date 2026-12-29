@@ -90,9 +90,9 @@ INPUT:
         lda     #','
         sta     INBUF1
         jsr     inp_check
-        ldx     #<INBUF1                ; the reply: INBUF-1's 64 KB place
-        ldy     #PG_INBUF
-        lda     #$00
+        lda     #0                      ; INPUT; the reply: INBUF-1's 64 KB
+        tax                             ; place, 0
+        tay
         jmp     PROCESS_INPUT_LIST
 
 ; ----------------------------------------------------------------------------
@@ -114,10 +114,9 @@ inp_check:
         lda     TXTPG
         sta     @starth
         scr_hold SC_INPTR, INPTR, 2
-        lda     #<INBUF1                ; the reply, after its ",": INBUF-1,
-        sta     INPTR                   ; a 64 KB place in page 0
-        lda     #PG_INBUF
-        sta     INPTR+1
+        stz     INPTR                   ; the reply, after its ",": INBUF-1,
+        stz     INPTR+1                 ; a 64 KB place in page 0
+        .assert <INBUF1 == 0 and PG_INBUF == 0, "inp_check: INBUF1's place is 0"
 @var:   lda     (TXTPTR)                ; the variable: its kind, then
         jsr     name_scan               ; past it (PTRGET's own reader,
         scr_drop SC_VAR, var_end, 1, var_key, 2

@@ -85,7 +85,7 @@ pager_chk:
         ldx     #$FF                      ; LF: the row it leaves
         cmp     #$0A
         beq     :+
-        ldx     #0                        ; a character: the row it is on
+        inx                               ; 0, a character: the row it is on
         cmp     #$20
         bcc     @rts                      ; other control: C=0
 :       cpx     more_rows_left: #$FF      ; self-modified: more_rows_left,
