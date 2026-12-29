@@ -62,9 +62,7 @@ pg_w:   MAPW
 pg_miss:
 .if PAGER_TEST
         lda     SCN                     ; (the test build: SCN's low byte
-        beq     :+                      ; must be 0, ram.asm)
-        jmp     pg_scn_bad
-:
+        jne     pg_scn_bad              ; must be 0, ram.asm)
 .end
         phy
         phx
@@ -83,11 +81,9 @@ pg_stuck:
         jmp     fatal_end
 .if PAGER_TEST
 pg_scn_bad:                             ; (the test build: pg_miss)
-        jsr     CRDONZ
         lda     #<@msg
         ldy     #>@msg
-        jsr     STROUT
-        jmp     fatal_end
+        jmp     pgt_die
 @msg:   .byte   "Internal error: SCN", 0
 .end
 

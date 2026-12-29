@@ -319,8 +319,7 @@ pgt_spchk:
         lda     ck_sv+6
         sta     DSCLEN
         lda     ck_sv+7
-        sta     gc_pg
-        lda     gc_pg           ; the walk's page, looked up again
+        sta     gc_pg           ; the walk's page, looked up again
         jsr     pg_vr
         sta     INDEX+1
         pla
@@ -386,27 +385,23 @@ pgt_ck:
 @h1:    lda     $FF00,y
         sta     pgt_bits+3
         jsr     bp_desc
-        sta     ck_dp
-        ldy     ck_dp
+        tay
         lda     bp_dl
         jsr     dsc_get         ; A: the length, Y,X: the text
         cmp     #0
-        beq     @to_bad3
+        jeq     @bad3
         cpy     ck_p
-        beq     @past_bad3
-@to_bad3:
-        jmp     @bad3
-@past_bad3:
+        jne     @bad3
         sta     ck_l
         txa
         sec
         sbc     #2
         cmp     ck_x
-        bne     @to_bad3
+        jne     @bad3
         lda     ck_x            ; on past it: to the top exactly
         sec
         adc     ck_l
-        bcs     @to_bad3
+        jcs     @bad3
         inc     a
         sta     ck_x
         beq     @end256
@@ -527,14 +522,22 @@ pgt_ck:
         sta     INDEX+1
 @dok:   jmp     CHECK_BUMP
 
+; pgt_die — BASIC prints the message at Y,A and ends.
+pgt_die:
+        pha
+        phy
+        jsr     CRDONZ
+        ply
+        pla
+        jsr     STROUT
+        jmp     fatal_end
+
 ; pgt_gc_pin — a merge began with PIN1 or PIN2 held: BASIC says so and
 ; ends.
 pgt_gc_pin:
-        jsr     CRDONZ
         lda     #<@msg
         ldy     #>@msg
-        jsr     STROUT
-        jmp     fatal_end
+        jmp     pgt_die
 @msg:   .byte   "Internal error: gc pins", 0
 
 ; The check's own (the test build's).
@@ -543,7 +546,6 @@ ck_p:           .res 1
 ck_x:           .res 1
 ck_l:           .res 1
 ck_dl:          .res 1
-ck_dp:          .res 1
 ck_bad:         .res 1
 pgt_sl:         .res 32
 
@@ -596,11 +598,9 @@ pgt_vchk:
         plx
         pla
         rts
-@bad:   jsr     CRDONZ
-        lda     #<@msg
+@bad:   lda     #<@msg
         ldy     #>@msg
-        jsr     STROUT
-        jmp     fatal_end
+        jmp     pgt_die
 @msg:   .byte   "Internal error: value frame", 0
 
 ; pgt_scnchk — text.asm scn_go moves the cursor to page SCNPG in SCN+1,
@@ -616,9 +616,7 @@ pgt_scnchk:
         plx
         pla
         rts
-@bad:   jsr     CRDONZ
-        lda     #<@msg
+@bad:   lda     #<@msg
         ldy     #>@msg
-        jsr     STROUT
-        jmp     fatal_end
+        jmp     pgt_die
 @msg:   .byte   "Internal error: scn_go", 0
