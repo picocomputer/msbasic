@@ -103,8 +103,8 @@ ERRSTMT:
 .if DIALECT == 5
         bne     @rts            ; not the end: NEWSTT finds the junk
         txa
-        jeq     IQERR
-        jmp     ERROR
+        bne     hop_ERROR
+        jmp     IQERR
 @rts:
         rts
 .else
@@ -418,9 +418,7 @@ if_test:
                                 ; and Altair 4.x has TYPE MISMATCH; the
                                 ; 6502 source, from the 8K BASIC with
                                 ; one number type, takes a string
-        lda     VALTYP
-        cmp     #VT_INT
-        bne     :+
+        bbr5    VALTYP,:+       ; (VT_INT)
         lda     FAC_LAST-1      ; an integer: true when not 0
         ora     FAC_LAST
         bne     if_clause
@@ -474,8 +472,10 @@ if_false:
         cmp     #TOKEN_ELSE
         bne     @scan
         dex
-        beq     @else
-        bra     @fn             ; over the ELSE
+        bne     @fn             ; over the ELSE
+        jsr     scn_go          ; ours: at the ELSE
+        jsr     CHRGET
+        bra     if_else
 @spg:   jsr     scn_next
         bra     @sin
 @quote: lda     (SCN),y
@@ -489,9 +489,6 @@ if_false:
         jsr     dn_scan
         plx
         bra     @scan
-@else:  jsr     scn_go          ; at the ELSE
-        jsr     CHRGET
-        bra     if_else
 @eol:   jmp     scn_go          ; at the line's end
 
 ; THE CLAUSE TO RUN: A LINE NUMBER, STATEMENTS, OR NOTHING (THEN :)

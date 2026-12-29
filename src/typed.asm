@@ -105,8 +105,7 @@ ov_auto:
 @inc10: lda     #10
         sta     auto_inc
         stz     auto_inc+1
-@on:    lda     #1
-        sta     auto_on
+@on:    smb0    auto_on
         jsr     prog_stop               ; from a program it ends
         jsr     g_prompt                ; a line of 254 (gfx.asm)
         jsr     ov_give                 ; the window back (overlay.asm):
@@ -338,7 +337,7 @@ dl_range:
 dl_do:
         jsr     ptr_off                 ; the lines move (program.asm)
         lda     LOWTR                   ; the links after them change by
-        sec                             ; LOWTR - HIGHTR (ln_shift)
+        sec                             ; LOWTR - HIGHTR (ln_tail)
         sbc     HIGHTR
         sta     ln_dlo
         lda     LOWTR+1
@@ -404,8 +403,7 @@ ov_merge:
         jsr     lsav_ropen              ; loadsave.asm: lsav_fd
         jsr     CHRGOT
         jne     SYNERR                  ; (the error closes the file)
-        lda     #$01
-        sta     lsav_mode
+        smb0    lsav_mode               ; 1
         stz     auto_run
         jsr     prog_stop
         jmp     lsav_go                 ; the rest as LOAD

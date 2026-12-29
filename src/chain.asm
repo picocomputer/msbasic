@@ -168,15 +168,14 @@ ov_chain:
 .segment CODE
 
 ; chn_lowtr — chn_low = LOWTR, if that is lower (DELETE's first line;
-; a line entered, program.asm NUMBERED_LINE). A lost.
+; a line entered, program.asm NUMBERED_LINE). A and X lost.
 chn_lowtr:
-        lda     LOWTR
-        cmp     chn_low
+        ldx     LOWTR
+        cpx     chn_low
         lda     LOWTR+1
         sbc     chn_low+1
         bcs     :+
-        lda     LOWTR
-        sta     chn_low
+        stx     chn_low
         lda     LOWTR+1
         sta     chn_low+1
 :       rts
@@ -500,8 +499,7 @@ chn_drop1:
         sta     DEST
         lda     lowtr_pg
         sta     ds_pg
-        lda     #$80
-        sta     ent_ary
+        smb7    ent_ary
 chn_dropent:
         dec     chn_drp
         jsr     chn_liftsv

@@ -41,8 +41,7 @@ mr_name:
         bcs     :+
         stz     mr_ng
         bra     @put
-:       bit     mr_ng
-        bmi     @in
+:       bbs7    mr_ng,@in
         jsr     ISLETC
         bcc     @put            ; a digit outside a name
         dec     mr_ng

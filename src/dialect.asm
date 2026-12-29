@@ -249,11 +249,10 @@ dialect_upper:
 ; (dialect_label) names the running dialect. Both are upper case.
 ; ------------------------------------------------------------
 dialect_is_running:
-        ldy     #0              ; '0' + DIALECT alone (message.asm
-        lda     (dialect_label),y ; dialect_self, which is in XRAM)
-        eor     #'0' + DIALECT
+        lda     (dialect_label) ; '0' + DIALECT alone (message.asm
+        eor     #'0' + DIALECT  ; dialect_self, which is in XRAM)
         bne     :+
-        iny
+        ldy     #1
         lda     (dialect_label),y ; Z=1: its end
 :       rts
 
@@ -311,13 +310,12 @@ dialect_push:
 :       iny                             ; its end
         lda     (dialect_label),y
         bne     :-
-:       tya
-        beq     :+
-        dey
+:       dey                             ; (never empty)
         lda     (dialect_label),y
         sta     RIA_XSTACK
-        bra     :-
-:       rts
+        tya
+        bne     :-
+        rts
 ; (dialect_label, the label's pointer, o6_matched's: ram.asm, over TEMP3.)
 
 ; ------------------------------------------------------------

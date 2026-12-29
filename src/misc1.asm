@@ -44,8 +44,8 @@ linget_con:
         iny
         lda     (TXTPTR),y
         sta     LINNUM+1
-        lda     TXTPTR          ; at the number's last byte, on this
-        adc     #2              ; page (C=0 from the CPY); CHRGET's inc
+        tya                     ; (2) at the number's last byte, on this
+        adc     TXTPTR          ; page (C=0 from the CPY); CHRGET's inc
         sta     TXTPTR          ; may step to the next
         jmp     CHRGET
 @far:   ldy     #1              ; else the next page's (text.asm)
@@ -82,12 +82,10 @@ linget_digits:
 ; changed.
 ; lc_line0 — the same, but line 0 gives A=Y=0 and Z=1 (else Z=0).
 lc_line0:
-        lda     #0
+        lda     LINNUM
+        ora     LINNUM+1
+        bne     lc_line
         tay
-        ldx     LINNUM
-        bne     lc_line
-        ldx     LINNUM+1
-        bne     lc_line
         rts
 lc_line:
         lda     lc_tok

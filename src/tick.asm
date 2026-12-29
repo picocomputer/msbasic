@@ -93,7 +93,7 @@ irq:
         ora     vs_left
         bne     @dev
 :       jsr     vs_load         ; n more frames from now
-        tsb     irq_flags
+        smb2    irq_flags       ; IRQ_VSYNC
 @dev:   lda     ev_state+EV_KEYBOARD ; through portal 1: a device on (or
         ora     ev_state+EV_GAMEPAD  ; stopped), a page to show, or the
         ora     ev_state+EV_TABLET   ; sound read
@@ -171,8 +171,7 @@ irq:
         cmp     dv_copy,x
         beq     :+
         sta     dv_copy,x
-        sec                     ; (dv_up not 0)
-        ror     dv_up
+        stx     dv_up           ; (not 0)
 :       inx
         cpx     #DV_TB + 2
         bne     @wp
@@ -236,10 +235,7 @@ gp_mask:
 sig_get:
         bit     irq_flags
         bvc     :+
-        pha
-        lda     #IRQ_SIGINT
-        trb     irq_flags
-        pla
+        rmb6    irq_flags       ; IRQ_SIGINT
 :       rts
 
 ; ev_latch — ev_hook's (events.asm): what the tick saw becomes the event's
@@ -401,18 +397,17 @@ on_n:   phx
 vs_start:
         sei                     ; (the tick counts vs_left down)
         jsr     vs_load
-        trb     irq_flags
+        rmb2    irq_flags       ; IRQ_VSYNC
         cli
 vs_rts: rts
 
-; vs_load — VSYNC's n frames to count down, with interrupts off: A =
-; IRQ_VSYNC. X, Y kept.
+; vs_load — VSYNC's n frames to count down, with interrupts off. A
+; changed; X, Y kept.
 vs_load:
         lda     vs_n
         sta     vs_left
         lda     vs_n+1
         sta     vs_left+1
-        lda     #IRQ_VSYNC
         rts
 
 ; ev_gosub — "GOSUB line" at TXTPTR (ON TIMER, ON VSYNC and the rest):
