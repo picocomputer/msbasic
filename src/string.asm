@@ -69,47 +69,42 @@ STRLT2:
         sty     STRNG1+1
         sta     FAC+1
         sty     FAC+2
-        sta     sl_ld+1
+        sta     @ld+1
         tya
         jsr     pg_r
-        sta     sl_ld+2
+        sta     @ld+2
         lda     STRNG1          ; the place where it leaves its page:
         eor     #$FF            ; 256 less its low byte (0: never, as Y
         inc     a               ; is 0 only at the start)
         sta     sl_n
         ldy     #$FF
-L3298:
-        iny
+@next:  iny
         cpy     sl_n: #$00      ; self-modified: sl_n
-        bne     sl_ld
+        bne     @ld
         tya
-        beq     sl_ld
+        beq     @ld
         lda     STRNG1+1        ; on in the next page
         inc     a
         jsr     pg_r
         dec     a
-        sta     sl_ld+2
-sl_ld:    lda     $FFFF,y         ; (patched: the text's frame and place)
-        beq     L32A9
+        sta     @ld+2
+@ld:    lda     $FFFF,y         ; (patched: the text's frame and place)
+        beq     @end
         cmp     CHARAC
-        beq     L32A5
+        beq     @stop
         cmp     ENDCHR
-        bne     L3298
-L32A5:
-        cmp     #$22            ; FLAG: a quote leaves C=1, so STRNG2 is
-        beq     L32AA           ; past it
-L32A9:
-        clc
-L32AA:
-        sty     FAC
+        bne     @next
+@stop:  cmp     #$22            ; FLAG: a quote leaves C=1, so STRNG2 is
+        beq     @len            ; past it
+@end:   clc
+@len:   sty     FAC
         tya
         adc     STRNG1
         sta     STRNG2
         ldx     STRNG1+1
-        bcc     L32B6
+        bcc     :+
         inx
-L32B6:
-        stx     STRNG2+1
+:       stx     STRNG2+1
         ; An unquoted INPUT or DATA item (ENDCHR ","): drop its trailing
         ; spaces, as GW-BASIC's STRLT2 does ("SUPPRESS TRAILING SPACES"),
         ; and as the Altair manual says. STRNG2 stays at the terminator.
@@ -153,7 +148,6 @@ PUTNEW:
         ldy     FAC+2           ; space)
         jsr     sp_free
         ldx     #ERR_FRMCPX
-JERR:
         jmp     ERROR
 PUTEMP:
         lda     FAC
@@ -307,13 +301,11 @@ dsc_walk:
         lda     #TEMPST
         ldx     #0
         jsr     gc_set
-L333D:
-        cmp     TEMPPT
-        beq     L3346
+:       cmp     TEMPPT
+        beq     :+
         jsr     CHECK_VARIABLE
-        bra     L333D
-L3346:
-        ldx     FNSTK           ; FN calls' string arguments and
+        bra     :-
+:       ldx     FNSTK           ; FN calls' string arguments and
         beq     @fndone         ; parameters, on the stack (misc2.asm)
 @fn:    lda     $0104,x         ; the key: $C0 up, a string
         cmp     #$C0
@@ -323,7 +315,6 @@ L3346:
         phx
         ldx     #>STACK
         jsr     gc_set
-        ldy     #$00
         jsr     CHECK_VARIABLE
         plx
 @next:  lda     $0101,x
@@ -464,7 +455,6 @@ CAT:
         bcs     o3_caterr
         cmp     #255            ; 254 at most (gc.asm)
         beq     o3_caterr
-L3454:
         sty     sp_avoid        ; the join goes in another page than the
         jsr     STRINI          ; first string's, when one will do: in
         stz     sp_avoid        ; S$=S$+X$ the old S$ dies next (GETSPA)
@@ -777,7 +767,6 @@ sb_2:   lda     $FFFF,y         ; (patched: the second, its frame less 1)
 ; is the larger. sc_a, sc_b, sc_n and the pins changed; A, X and Y
 ; changed. sc_k: the part's size less 1. All of them are operands here.
 str_cmp:
-sc_part:
         lda     sc_n: #$00      ; self-modified: sc_n
         beq     sc_same
         dec     a               ; sc_k: the part less 1, the least of the
@@ -821,12 +810,11 @@ sc_lb:  cmp     sc_b: $FFFF,y   ; (patched: its frame; the low byte is
         sta     sc_b
         bcc     :+
         inc     sc_bh
-:       sty     sc_k
-        lda     sc_n
-        sec
+:       lda     sc_n            ; less the part, sc_k + 1
+        clc
         sbc     sc_k
         sta     sc_n
-        bra     sc_part
+        bra     str_cmp
 sc_same:
         lda     #0              ; Z=1
 sc_diff:                        ; (str_unpin's STZs keep the flags)
@@ -920,20 +908,19 @@ fr_late:
 
 ; ----------------------------------------------------------------------------
 ; RELEASE TEMPORARY DESCRIPTOR IF Y,A = LASTPT
-; FLAG: returns Z=1 when it did (the ldy #0), Z=0 when not: FRETMP frees
-; the text too only then.
+; FLAG: returns Z=1 when it did (the tya), Z=0 when not (A and Y kept):
+; FRETMP frees the text too only then.
 ; ----------------------------------------------------------------------------
 FRETMS:
         cpy     #0              ; (a zero-page address)
-        bne     L34E2
+        bne     @rts
         cmp     LASTPT
-        bne     L34E2
+        bne     @rts
         sta     TEMPPT
         sbc     #$03
         sta     LASTPT
-        ldy     #$00
-L34E2:
-        rts
+        tya                     ; (Y is 0)
+@rts:   rts
 
 ; ----------------------------------------------------------------------------
 ; "LEFT$" FUNCTION
@@ -943,12 +930,11 @@ LEFTSTR:
         cmp     ss_len
         tya
 SUBSTRING1:                     ; FLAG: C=0 when the count is less than
-        bcc     L3503           ; the length (LEFTSTR's cmp, RIGHTSTR's sbc)
+        bcc     :+              ; the length (LEFTSTR's cmp, RIGHTSTR's sbc)
         lda     ss_len
         tax
         tya
-L3503:
-        pha
+:       pha
 SUBSTRING2:
         txa
 SUBSTRING3:
@@ -963,10 +949,9 @@ SUBSTRING3:
         clc
         adc     INDEX
         sta     INDEX
-        bcc     L351C
+        bcc     :+
         inc     INDEX+1
-L351C:
-        tya
+:       tya
         jsr     MOVSTR1
         lda     DSCPTR          ; the source freed once it is copied
         ldy     DSCPTR+1
@@ -991,10 +976,9 @@ MIDSTR:
         sta     FAC_LAST
         jsr     CHRGOT
         cmp     #$29
-        beq     L353F
+        beq     :+
         jsr     COMBYTE
-L353F:
-        jsr     SUBSTRING_SETUP
+:       jsr     SUBSTRING_SETUP
         beq     GOIQ            ; FLAG: Z from SUBSTRING_SETUP's txa: I = 0
         dex
         txa
@@ -1057,7 +1041,6 @@ ASC:
         jsr     str_first
         tay
         jmp     SNGFLT
-; ----------------------------------------------------------------------------
 GOIQ:
         jmp     IQERR
 
@@ -1090,18 +1073,16 @@ CONINT:
 ; ----------------------------------------------------------------------------
 VAL:
         jsr     GETSTK          ; (freed at the end: fr_late)
-        bne     L35AC
+        bne     :+
         jsr     fr_late
         jmp     ZERO_FAC
-L35AC:
-        clc                     ; val_end: the byte after the string (a
+:       clc                     ; val_end: the byte after the string (a
         adc     INDEX           ; 64 KB address)
         sta     val_end
         ldx     INDEX+1
-        bcc     L35C4
+        bcc     :+
         inx
-L35C4:
-        stx     val_end+1
+:       stx     val_end+1
         ldx     #val_end        ; it is 0 while FIN reads, and kept
         ldy     #0              ; where ERROR can put it back (nothing
         jsr     rd64            ; here raises one before val_byte is set)
@@ -1167,17 +1148,16 @@ SPACE_FN:
 ; ----------------------------------------------------------------------------
 ; "STRING$" FUNCTION: STRING$(I,J) is I characters of code J; STRING$(I,
 ; X$) I of the first character of X$. I and J 0 to 255, X$ not null,
-; else Illegal function call (Altair 4.0 manual, STRING$; GW-BASIC's STRNG$, BISTRS.ASM 659-681:
-; I is read first, then the second argument, then its kind).
+; else Illegal function call (Altair 4.0 manual, STRING$; GW-BASIC's STRNG$,
+; BISTRS.ASM 659-681: I is read first, then the second argument, then its kind).
 ; A: the character after the name.
 ; ----------------------------------------------------------------------------
 STRING_FN:
         jsr     CHKOPN
         jsr     GETBYT
         cpx     #255            ; 254 at most (gc.asm)
-        bne     :+
-str_iq: jmp     IQERR
-:       phx
+        beq     str_iq
+        phx
         jsr     CHKCOM
         jsr     FRMEVL
         jsr     CHKCLS
@@ -1196,23 +1176,24 @@ str_iq: jmp     IQERR
 ; lookup, one loop. DEST and INDEX are kept.
 str_fill:
         phx
-        jsr     STRSPA          ; A: the count; Y,X: its place
+        jsr     STRSPA          ; A: the count
+        plx
         tay
-        beq     fl_none
+        beq     @put
+        phx
         lda     FAC+2
         jsr     pg_w
-        sta     fl_st+2
+        sta     @st+2
         ldx     FAC+1           ; less 1 (2 at least: past its header)
         dex
-        stx     fl_st+1
+        stx     @st+1
         pla
-fl_st:  sta     $FFFF,y         ; (patched: the string, less 1)
+@st:    sta     $FFFF,y         ; (patched: the string, less 1)
         dey
-        bne     fl_st
-fl_put: jmp     PUTNEW
-fl_none:
-        pla
-        bra     fl_put
+        bne     @st
+@put:   jmp     PUTNEW
+
+str_iq: jmp     IQERR
 
 ; fout_base — the 64 bits in FACM, high byte first, as digits of Y bits each
 ; (4 hexadecimal, 3 octal), upper case, with no leading zeros (0 is "0"), at
@@ -1283,7 +1264,7 @@ INSTR_FN:
         bmi     @x              ; no I
         jsr     CONINT
         txa
-        jeq     IQERR
+        beq     str_iq
         phx
         jsr     CHKCOM
         jsr     FRMEVL
@@ -1386,7 +1367,7 @@ MIDSTMT:
         jsr     str_own         ; its text in the program: a copy
         jsr     COMBYTE         ; I
         txa
-        beq     @to_iqerr
+        beq     @iqerr
         pha
         ldx     #255            ; J
         jsr     CHRGOT
@@ -1413,10 +1394,9 @@ MIDSTMT:
         dey                     ; I-1
         tya
         cmp     (STRNG1)
-        bcc     @past_iqerr
-@to_iqerr: jmp     IQERR        ; I > LEN(X$)
-@past_iqerr:
-        eor     #$FF            ; LEN(X$)-(I-1): the characters there
+        bcc     :+
+@iqerr: jmp     IQERR           ; I > LEN(X$)
+:       eor     #$FF            ; LEN(X$)-(I-1): the characters there
         sec
         adc     (STRNG1)
         cmp     DEST
