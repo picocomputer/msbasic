@@ -147,8 +147,8 @@ EXPSGN:        .bss 1
 ; FACSIGN to ARG, IN THIS ORDER. FAC and ARG are the floating point
 ; accumulator and the left operand, unpacked: the sign (bit 7), the exponent,
 ; then the mantissa from its top byte, its top bit set: 3 bytes of a single's
-; and a guard byte, or 7 and a guard byte (fp.asm). fp.asm copies them whole from
-; the sign, and finds the one from the other by ARGSIGN-FACSIGN.
+; and a guard byte, or 7 and a guard byte (fp.asm). fp.asm copies them whole
+; from the sign, and finds the one from the other by ARGSIGN-FACSIGN.
 ; FAC also holds an integer (VT_INT), in FAC_LAST-1 (high) and FAC_LAST, and a
 ; string's descriptor. FIN makes its number in all 8 bytes of the mantissa,
 ; and clears LOWTR to FAC's last byte in one loop.
@@ -525,8 +525,7 @@ rl_e            = st_u+4            ;  emptied
 TEMP2:         .bss 1
 TOKBASE_TOKEN = TEMP2
 LSTATE       = TEMP2
-; (TEMP3 to TEMP2 were in zp_clr, or are cleared with it to no end:
-; none needs its 0.)
+; (TEMP3 to TEMP2 are cleared with the rest, but none needs its 0.)
 zp_clr_end:
 ; A union, 17 bytes: the maths functions' own (fp.asm), which no conversion of a
 ; number to or from text uses, and those conversions' (FIN, FOUT), which run no
