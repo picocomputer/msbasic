@@ -188,7 +188,7 @@ gs_place_new:
         lda     #PG_JUNK        ; its old bytes are not read: strings
                                 ; will cover what is used (paging.asm)
         sta     PGSTATE,x
-        lda     #255            ; empty
+        .assert PG_JUNK == 255, "gs_place: A is an empty page's F too"
         jsr     gs_less
         jsr     sp_freed
         sec

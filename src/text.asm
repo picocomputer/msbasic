@@ -69,7 +69,8 @@ txt_prev:
 ; TXTPTR).
 txt_inbuf:
         lda     #<INBUF1
-        ldy     #PG_INBUF
+        .assert <INBUF1 == PG_INBUF, "txt_inbuf: the tay"
+        tay                     ; PG_INBUF
         jsr     txt_from
         jmp     CHRGET
 txt_from:

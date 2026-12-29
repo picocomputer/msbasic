@@ -399,8 +399,7 @@ ary_place:
         sta     @t
         eor     #$FF            ; the gap to the next multiple: that
         and     ap_m: #$00      ; (ap_m) byte + 1 + the gap is one
-        pha
-        clc
+        pha                     ; (C=0)
         adc     @t: #$00        ; self-modified: that last byte
         pla
         bcs     @next           ; (the header then crosses)
@@ -524,8 +523,7 @@ ary_pack:
         lda     DEST            ; moved, unless it stays where it is
         cmp     INDEX
         bne     :+
-        lda     DEST+1
-        cmp     INDEX+1
+        cpx     INDEX+1         ; (X: DEST+1)
         beq     :++
 :       jsr     mv_down
 :       clc                     ; STREND: its end
@@ -668,7 +666,7 @@ pk_own_len:
         iny
         dec     EOLPNTR
         bne     :-
-        lda     STRNG2
+        txa                     ; STRNG2
         sec
         adc     ap_h
         sta     pk_own
@@ -747,8 +745,7 @@ var_relink:
 @sum:   iny
         cpy     @end: #$00      ; self-modified: var_end
         bcs     @head
-        clc
-        adc     (DEST),y
+        adc     (DEST),y        ; (C=0)
         bra     @sum
 @head:  ldy     ds_pg
         jsr     ent_link        ; var.asm

@@ -119,8 +119,7 @@ print_tab_or_spc:
         plp
         bcc print_spaces          ; SPC(n)
         txa                       ; TAB(n): n - POSX spaces, if any
-        sec
-        sbc POSX
+        sbc POSX                  ; (C=1)
         bcc print_advance
         tax                       ; on into print_spaces
 .else
@@ -168,8 +167,7 @@ print_tab_or_spc:
         plp
         bcc @spaces               ; SPC: X spaces
         txa                       ; TAB: to column X
-        sec
-        sbc POSX
+        sbc POSX                  ; (C=1)
         bcs @n                    ; there, or ahead: the difference
         jsr CRDO                  ; passed: on the next line
         txa
