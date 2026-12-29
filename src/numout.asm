@@ -565,10 +565,9 @@ dfo_dig:
         ora     #'0'
 ; dfo_put — A into FOUTBUF after the last. X kept.
 dfo_put:
+        inc     dfo_y
         ldy     dfo_y
-        iny
         sta     FOUTBUF,y
-        sty     dfo_y
         rts
 
 ; dfo_d lies in num_u, the number union (float.asm), from PU_END on: above

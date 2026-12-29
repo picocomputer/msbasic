@@ -1000,7 +1000,7 @@ fn_check:
         ; leaves (FRMEVL1 and CAT set them first). LEFT$, RIGHT$ and MID$
         ; find their arguments right under their own return
         ; (SUBSTRING_SETUP). It is entered with X = the function's
-        ; offset; no function reads A, Y or the flags.
+        ; offset; nothing called from here reads A, Y or the flags.
 unary_self:             ; A: the character after the name, kept; the
         plx             ; stack: the function's offset
         jmp     (UNFNC-TOKEN_FN1-TOKEN_FN1+$100,x)
@@ -1169,8 +1169,9 @@ both_dbl:
         jmp     op_flt
 
 ; wide_fix — FAC, a whole double, as a two's complement integer of 64 bits
-; in FACM, high byte first; FAC then means nothing. Outside of a double's whole numbers, -2^56 to
-; 2^56-1 (57 bits with the sign): Overflow.
+; in FACM, high byte first; the exponent then means nothing. Outside of a
+; double's whole numbers, -2^56 to 2^56-1 (57 bits with the sign):
+; Overflow.
 ; wide_dbl — the same, FAC (a single or a double) made a double first.
 WIDE_EXP        = $80+64
 wide_dbl:

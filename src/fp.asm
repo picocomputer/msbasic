@@ -845,7 +845,7 @@ fp_shl: bbs7    fp_mode,:+
 ; ----------------------------------------------------------------------------
 ; BETWEEN THE SIZES
 ; FRCSNG — a double (VALTYP VT_DBL) made the nearest single, as GW-BASIC's
-; CSNG; anything else is left as it is. VALTYP 0.
+; CSNG; an integer or a single is left as it is. VALTYP 0.
 ; CDBLF — FAC made a double: a single gains four 0 bytes (exactly the same
 ; number, as GW-BASIC's CDBL). X and Y kept.
 ; Both take a number, never a string.
