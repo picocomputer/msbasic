@@ -55,7 +55,7 @@ def main():
     gc.disable()  # a fifth of the time, as in rp6asm.py
     try:
         rom = assemble("boot.asm").rom()
-        assets = overlays_only(assemble("gm.asm")).assets()
+        assets = {}
         for dialect in 5, 4:
             program = assemble("msbasic.asm", DIALECT=dialect, BASIC_VERSION=args.version, **dict(args.defines))
             assets.update(overlays_only(program).assets())

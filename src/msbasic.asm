@@ -1,7 +1,7 @@
 ; Picocomputer BASIC, one dialect of it: 4 or 5 (DIALECT, defines.s). First
 ; where everything goes in memory, then the source, file by file. The boot
-; ROM (boot.s) and the instruments (gm.s) are programs of their own;
-; tools/build_basic.py makes the ROM of them and both dialects.
+; ROM (boot.s) is a program of its own; tools/build_basic.py makes the ROM
+; of it and both dialects.
 
 ; ----------------------------------------------------------------------------
 ; THE MEMORY, from $0000 up. At $0100 is the stack. The paging table FR2PG
@@ -67,24 +67,15 @@ MODE_FRAMES     = (modes.end - GS_BASE + 255) // 256
 CACHE_LEFT      = >ovwin.start - >FRAMES - MODE_FRAMES
 .assert CACHE_FRAMES or CACHE_LEFT >= 8, "8 frames at least between the largest mode and the overlays' window"
 
-; BASIC's read-only tables in XRAM: the messages (XMSG, from a page start:
-; message.s), the error words (XERR: error.s), the maths' series and
-; constants (FPX: fpconst.s), and the overlays (XOV: overlay.s). INIT reads
-; them with the loader's XRAM mode (init.s). They start at XR_TAB
-; (defines.s) and end under the devices' page (XR_GAMEPAD): if they
-; outgrow it, lower XR_TAB a page.
-.xram
-        * = XR_TAB
-tables: .bss    TABLES.size
-.end
-; They are an overlay so that their bytes can go in an asset, and an
-; overlay needs a region of RAM. This one never goes there: end= gives it
-; the addresses that it has in XRAM. It is in main only because a region of
-; its own there would overlap main. Its labels are private, so that no
-; instruction reads RAM at one by mistake: unsafe(label) is the label's
-; address in XRAM.
-.overlay TABLES, in=main, end=XR_TAB + TABLES.size, max=XR_GAMEPAD, holds=(XMSG, XERR, FPX, XOV), public=()
-.asset f"dialect-{DIALECT}y", word(tables), TABLES
+; BASIC's tables: the messages (message.s), the error words (error.s), the
+; maths' series and constants (fpconst.s) and the overlays' bytes
+; (overlay.s). INIT reads them from their asset into extended RAM.
+.overlay TABLES, in=XR_TAB, holds=(XMSG, XERR, FPX, XOV)
+.asset f"dialect-{DIALECT}y", word(XR_TAB), TABLES
+
+; The standard instruments (gm.s), which the sound reads when it starts.
+.overlay INSTRUMENTS, in=XR_GM, holds=GM
+.asset "dialect-gm", word(XR_GM), INSTRUMENTS
 
 ; ----------------------------------------------------------------------------
 ; THE SOURCE
@@ -95,6 +86,7 @@ tables: .bss    TABLES.size
 
 .segment CODE
 .include "defines.asm"
+.include "xram.asm"
 .include "macros.asm"
 .include "chrget.asm"
 .include "ram.asm"
@@ -194,3 +186,6 @@ g_mtab:
 .segment SSZ
 sn_start:
 .include "snd.asm"
+
+; The instruments.
+.include "gm.asm"

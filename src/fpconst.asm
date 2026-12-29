@@ -25,19 +25,19 @@ k_e8 = 18
 k_e16 = 19
 k_e32 = 20
 ktl:
-p_sin: .byte <unsafe(ps_sin),<unsafe(pd_sin)
-p_cos: .byte <unsafe(ps_cos),<unsafe(pd_cos)
-p_tan: .byte <unsafe(ps_tan),<unsafe(pd_tan)
-p_atn: .byte <unsafe(ps_atn),<unsafe(pd_atn)
-p_log: .byte <unsafe(ps_log),<unsafe(pd_log)
-p_exp: .byte <unsafe(ps_exp),<unsafe(pd_exp)
+p_sin: .byte <ps_sin,<pd_sin
+p_cos: .byte <ps_cos,<pd_cos
+p_tan: .byte <ps_tan,<pd_tan
+p_atn: .byte <ps_atn,<pd_atn
+p_log: .byte <ps_log,<pd_log
+p_exp: .byte <ps_exp,<pd_exp
 kth:
- .byte >unsafe(ps_sin),>unsafe(pd_sin)
- .byte >unsafe(ps_cos),>unsafe(pd_cos)
- .byte >unsafe(ps_tan),>unsafe(pd_tan)
- .byte >unsafe(ps_atn),>unsafe(pd_atn)
- .byte >unsafe(ps_log),>unsafe(pd_log)
- .byte >unsafe(ps_exp),>unsafe(pd_exp)
+ .byte >ps_sin,>pd_sin
+ .byte >ps_cos,>pd_cos
+ .byte >ps_tan,>pd_tan
+ .byte >ps_atn,>pd_atn
+ .byte >ps_log,>pd_log
+ .byte >ps_exp,>pd_exp
 ; The series and the constants are in XRAM, the asset dialect-<label>y (fparith.s
 ; ldb reads them through portal 1).
 .in FPX

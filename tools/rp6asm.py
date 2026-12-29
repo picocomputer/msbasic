@@ -2039,8 +2039,39 @@ class Region(Place):
             self.size = self.option("size", self.needs)
 
 
+class Reserved(Region):
+    """The .bss of a label in an .xram, which overlays name with in=. The
+    program loads them there, as it does into a Region."""
+
+    kind = "extended RAM"
+    turns = True
+    xram = True
+
+    def __init__(self, label, space):
+        self.label = label
+        self.space = space
+        super().__init__(label.name, label.where, None, label.stream)
+        self.options["at"] = label
+
+    @property
+    def start(self):
+        return self.label.addr or 0  # it has none before the first layout
+
+    @start.setter
+    def start(self, value):
+        """It moves with its label."""
+
+    @property
+    def title(self):
+        return f"{self.name} in extended RAM"
+
+    def limit(self):
+        return self.start + self.space.size
+
+
 class Overlay(Place):
-    """Segments that are loaded together into a Region, by the program."""
+    """Segments that are loaded together into a Region or a Reserved, by
+    the program."""
 
     kind = "overlay"
     has = *Place.has, "data", "bss"
@@ -2052,6 +2083,9 @@ class Overlay(Place):
     @property
     def by_end(self):
         return super().by_end or self.holder is not None and self.holder.by_end
+
+    def limit(self):
+        return self.holder.limit() if isinstance(self.holder, Reserved) and "max" not in self.options else super().limit()
 
     def left(self):
         room = self.holder.left()
@@ -5048,6 +5082,7 @@ class Program:
         """Finds what is in each region and overlay, and what follows what,
         now that the source has run."""
         named = {p.name: p for p in self._places if p.given_name}
+        reserved = {}
         for holder in self._places:
             for name, pos in (holder.holds or {}).items():
                 if name in named:
@@ -5058,6 +5093,8 @@ class Program:
         for place in self._places:
             name, pos, _ = place.given.get("in", (None, 0, ""))
             holder = named.get(name)
+            if name and not holder and isinstance(place, Overlay):
+                holder = self._reserved(name, pos, place, reserved)
             if name and not holder:
                 self._lost.add(place.name)
                 if name not in self._lost:
@@ -5078,10 +5115,30 @@ class Program:
         for place in self._places:
             if isinstance(place, Overlay):
                 self._bss_last(place)
+                if isinstance(place.holder, Reserved):
+                    place.xram = True
+                    for part in place.parts:
+                        part.xram = True
+                        for stream in part.streams.values():
+                            stream.xram = True
         self._check_places()
         self._sizing = [p for kind in (Segment, Overlay, Region) for p in self._places if isinstance(p, kind)]
         for place in self._sizing:
             place.arrange()
+
+    def _reserved(self, name, pos, place, known):
+        """The Reserved of a label, if a .bss in an .xram follows it."""
+        try:
+            label = self._find((NAME, name, pos), place.scope)[0]
+        except AsmError:
+            return None
+        if not isinstance(label, Label) or not label.stream.xram:
+            return None
+        items = label.stream.items
+        after = next((i for i in items[items.index(label) + 1 :] if not isinstance(i, Label)), None)
+        if type(after) is not Space or after.loaded:
+            return None
+        return known.setdefault(id(label), Reserved(label, after))
 
     def _bss_last(self, overlay):
         """Puts the bss segments of an overlay after the others, or reports
@@ -5959,7 +6016,10 @@ class Program:
         elif high is not None and end > high:
             word, over = "max", 0 if "end" in place.options else end - high
             text = f"it ends at ${end - 1:04X}, and the last address is $FFFF"
-            if "max" in place.options and place.option("max") <= start:
+            if isinstance(holder, Reserved) and "max" not in place.options:
+                word = "in"
+                text = f"it is {bytes_of(needs)}, and {holder.name} has {holder.space.size}"
+            elif "max" in place.options and place.option("max") <= start:
                 over = 0
                 text = f"max= is an address, and ${high:04X} is not after its start, ${start:04X}; " \
                     "for a number of bytes write size="
@@ -6476,10 +6536,14 @@ class Program:
 
         def add_labels(place):
             start, name, loaded = place.start, "(no label)", False
+            loads = collections.defaultdict(list)  # the overlays that go in the .bss of a label
+            for overlay in self._places:
+                if isinstance(overlay.holder, Reserved):
+                    loads[overlay.holder.name].append(overlay.name)
 
             def add_label(end):
                 if start < end:
-                    add(start, end, name if loaded else f"{name}, bss")
+                    add(start, end, ", ".join([name, *["bss"] * (not loaded)]) + "".join(f", for {n}" for n in loads[name]))
 
             for item in (i for stream in place.layout for i in stream.items):
                 if isinstance(item, Align):

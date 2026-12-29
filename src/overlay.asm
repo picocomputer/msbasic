@@ -83,7 +83,7 @@ OV_END  = >(ovwin.end + 255)
 ; wraps to 0 at each page's end and at the group's end) and the pages it
 ; covers.
 .macro OV_ROW load, size
-        .word   unsafe(load)
+        .word   load
         .word   ovwin.start - <(0 - size)
         .byte   <(0 - size)
         .byte   >(size + 255)

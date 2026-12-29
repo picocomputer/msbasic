@@ -42,7 +42,7 @@ BPR     = WID * BPP // 8        ; bytes a row: 5 << RS
 RS      = 3 + (BPR >= 80) + (BPR >= 160)
 .assert BPR == 5 << RS, "a row's bytes are 5 << RS"
 PSZ     = BPR * HGT             ; a page's bytes
-NPG     = (XR_PIC_END - XR_PIC) // PSZ    ; the pages that fit
+NPG     = PIC_SIZE // PSZ    ; the pages that fit
 ; The VGA (vga.rst, Canvas Types, Mode 0): the canvas of the mode's own
 ; size (console 0 and 1); the terminal's rows there, PX scanlines each.
 .if WID == 320
@@ -318,7 +318,7 @@ gs_init:
         lda     #<XR_PIC        ; every page cleared
         ldy     #>XR_PIC
         jsr     xr_at
-        ldx     #>(XR_PIC_END - XR_PIC)
+        ldx     #>PIC_SIZE
         ldy     #0
         tya
         jsr     xfill
@@ -349,7 +349,7 @@ xfill:  sta     RIA_RW0
         dex
         bne     xfill
         rts
-.assert <(XR_PIC_END - XR_PIC) == 0, "gs_init: the picture is whole pages"
+.assert <PIC_SIZE == 0, "gs_init: the picture is whole pages"
 
 ; dline's steps, called at its lsa and lsb, which hold their low bytes:
 ; here, where every mode has them in one page. lxinc, lxdec — the pixel

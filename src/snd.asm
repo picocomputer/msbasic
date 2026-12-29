@@ -27,7 +27,7 @@ SND_INSTR       = 4
 ; The channels (the variables, below): SN_CH, the music's, 0-8 and the
 ; drums, 9; FX_0 up, the effects' the same; SN_ST in all. A channel X's
 ; queue is at the page XR_MQ + X, and an effect's one more, past the
-; music drums' second page (sound.inc).
+; music drums' second page (xram.asm).
 SN_CH           = 10
 FX_0            = SN_CH
 SN_ST           = FX_0 + SN_CH
@@ -2559,7 +2559,7 @@ en_rst: ldx     #SN_CH - 1
 
 ; The operators' registers, from a channel's modulator offset (opl.md 0:
 ; the modulator's slot offset; the carrier's is 3 more): 20, 40, 60, 80,
-; E0 of each, in the instrument's order (sound.inc).
+; E0 of each, in the instrument's order (defines.s).
 en_op:          .byte   0, 1, 2, 8, 9, 10, 16, 17, 18
 en_rb:          .byte   $20, $40, $60, $80, $E0, $23, $43, $63, $83, $E3
 

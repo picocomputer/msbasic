@@ -6,7 +6,7 @@
 ; (gm_melodic, gm_drums), with each carrier's TL set so the sounds are
 ; level with each other (measured: ISO 226 weighted RMS). Each
 ; instrument in the bank's order: the modulator's 20, 40, 60, 80 and E0
-; registers, the carrier's, then C0 (sound.inc). The bank's note offsets
+; registers, the carrier's, then C0 (defines.s). The bank's note offsets
 ; are all 0 and are left out. The drums follow the 128: B, the bank's
 ; melodic drum 35 whole; S, M, C and H, one operator each, picked by ear
 ; in rhythm mode (drumkit v2). M is drum 45's carrier at ML 1;
@@ -56,14 +56,6 @@
 ;   LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 ;   OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 ;   WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-.include "inc/sound.inc"
-
-; An overlay needs a place in RAM. This one never goes there, so it has
-; the address that it has in XRAM.
-.region gm_place, at=XR_GM
-.overlay gm, in=gm_place, holds=GM
-.asset "dialect-gm", word(gm.start), gm
 
 .segment GM
 gm_ins:

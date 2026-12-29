@@ -769,6 +769,21 @@ class Placement(unittest.TestCase):
                 ".in E\n .byte 4\n.end\n .byte D.start, E.start, E.size\n")
         self.assertEqual(self.pieces(text), {0x200: "8c8f01", 0x8C: "010203", 0x8F: "04"})
 
+    def test_overlay_in_extended_ram(self):
+        text = (".xram\n * = $1000\nroom: .bss {}\nafter: .bss 1\n.end\n.overlay o, in=room, holds=(T)\n.asset \"o\", word(room), o\n"
+                ".segment T\n .byte 1, 2\nhello: {}\n.segment CODE, at=$0200\nstart: lda #<hello\n ldy #>hello\n {}\n")
+        program = build(text.format("o.size", ".byte 3", "rts"))
+        self.assertEqual(program.pieces, [(0x200, bytes.fromhex("A902 A010 60"))])
+        self.assertEqual(program.assets(), {"o": bytes.fromhex("0010 010203")})
+        self.assertIn("room, bss, for o", program.memory())
+        for words, wanted in (
+                (("2", ".byte 3", "rts"), "6:16: the overlay o is 1 byte too big: it is 3 bytes, and room has 2"),
+                (("o.size", "nop", "rts"), "10:8: code cannot run in extended RAM"),
+                (("o.size", ".byte 3", "lda hello"), "14:6: hello is in extended RAM")):
+            with self.subTest(words):
+                found = errors(text.format(*words))
+                self.assertEqual([f[: len(wanted)] for f in found], [wanted])
+
     def test_its_line_twice(self):
         text = ".segment A1, at=$0300, public=(l1, l2)\nl1: nop\n * = $1000\n.segment {}\nl2: rts"
         for again in ("A1", "A1, public=(l2, l1), at=768", "A1,at = $0300 , public=(l1,l2)"):

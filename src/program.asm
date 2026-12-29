@@ -2534,9 +2534,9 @@ err_line:
 .end
 err_words:
 @search:
-        lda     #<unsafe(ERROR_MESSAGES)
+        lda     #<ERROR_MESSAGES
         sta     INDEX
-        lda     #>unsafe(ERROR_MESSAGES)
+        lda     #>ERROR_MESSAGES
         sta     INDEX+1
         txa
         tay                             ; Y counts down to the entry
@@ -2590,7 +2590,7 @@ msg_nl:
         pla
 msg_out:
         sta     INDEX
-        lda     #>unsafe(msgs)
+        lda     #>msgs
         sta     INDEX+1
 xr_out: jsr     xr_get
         beq     xr_rts
@@ -2603,7 +2603,7 @@ xr_get: lda     INDEX
         jsr     o4_incidx
         lda     RIA_RW1
 xr_rts: rts
-.assert <unsafe(msgs) == 0, "msg_out: msgs at a page start"
+.assert <msgs == 0, "msg_out: msgs at a page start"
 
 ; ----------------------------------------------------------------------------
 ; err_clean — put I/O back to the terminal after an error: tear down

@@ -89,29 +89,6 @@ EV_N                 = 6
 EV_FRAME             = $01
 .assert EV_FRAME + EV_N - 1 < $80, "an event's frame token is under the statements' tokens"
 
-; The XRAM. The picture at the bottom (XR_PIC), the OPL2 at the top
-; (XR_OPL, $FF00), and everything else BASIC keeps there packed under
-; the OPL2, from the top down: the sound's queues, its two copies of the
-; instruments (PLAY's saved settings in the standard copy's last page),
-; the pager's slot table, the devices' page (with the palette and the
-; bitmap's configuration) and, lowest, the tables and overlays asset
-; (XR_TAB). Between the picture's end and XR_TAB, nothing of BASIC's:
-; programs' own (XR_FREE to XR_TAB - 1). The asset grows down: if it
-; outgrows its pages, XR_TAB goes down a page.
-; The RIA's input devices, mapped once at start-up and never moved
-; (init.s, tick.s dv_map), all in the page of the bitmap's configuration,
-; which the tick's portal 1 already points at (tick.s):
-; XR_GAMEPAD: the four gamepads, 10 bytes each (ria.rst, Gamepads).
-; XR_KEYBOARD: the 32-byte key map; KEYBOARD(n) ORs n/8 into its low
-; byte, so it starts on a multiple of 32.
-; XR_TABLET: the tablet, 4 bytes (cursor, status, wheel, pan), then 8
-; contacts of 4 (flags, y_lo, x_lo, yx_hi) (ria.rst, Tablet).
-XR_GAMEPAD           = $DB00
-XR_KEYBOARD          = XR_GAMEPAD + $40
-XR_TABLET            = XR_GAMEPAD + $60
-.assert XR_KEYBOARD & $1F == 0, "KEYBOARD(n): the key map starts on a multiple of 32"
-.assert <XR_GAMEPAD == 0, "GAMEPAD(p,o): the gamepads start a page"
-.assert XR_GAMEPAD + 40 <= XR_KEYBOARD and XR_KEYBOARD + 32 <= XR_TABLET, "the devices overlap"
 ; The tick's latches (irq_flags, tick.s): bit 6 SIGINT, as RIA_IRQ has
 ; it; an event's bit, 1 shifted left by its index, says the tick saw it
 ; happen (VSYNC's count ran out, a key, a button or a contact went down,
@@ -132,39 +109,15 @@ DV_GP                = 32
 DV_TB                = DV_GP + 16
 DV_END               = DV_TB + 10
 
-; The picture, BASIC's palette and the bitmap's configuration (vga.rst,
-; Mode 3). XR_PAL holds 16 colours, two bytes each, low byte first. The
-; picture is 38,400 bytes, whatever the mode: as many pages as fit
-; (gset.s NPG). XR_PAL and XR_CFG share the devices' page.
-XR_PIC               = $0000
-XR_PIC_END           = $9600
-XR_PAL               = XR_GAMEPAD + $AC
-XR_CFG               = XR_GAMEPAD + $CC
-.assert XR_TABLET + 36 <= XR_PAL and XR_PAL + 32 <= XR_CFG and XR_CFG + 14 <= XR_GAMEPAD + $100, "the devices' page: the devices, the palette, then the configuration"
-.assert >XR_GAMEPAD == >XR_CFG and >XR_TABLET == >(XR_CFG + 11), "the tick: the devices and the shown page's address in one page"
-; The sound's: the OPL2 and the instruments (sound.inc, shared with gm.s).
-.include "inc/sound.inc"
-; BASIC's tables, under the sound's.
-; XR_SLOT: the pager's PGSLOT, page -> its slot in basic.tmp, a page
-; (paging.s pg_sl; init.s sets it up), under the standard instruments.
-; Under it the devices' page (above). XR_TAB, lowest, under that: where
-; the asset dialect-<label>y goes, which INIT reads with the loader's
-; XRAM mode (msbasic.s TABLES): the messages (message.s, msg_out, from
-; the page start), the error words (error.s, err_words) and the maths'
-; series and constants (fpconst.s, fparith.s ldb); then the overlays'
-; code (overlay.s). XR_FREE: the picture's end, the first byte that is
-; the programs'; theirs up to XR_TAB - 1.
-XR_SLOT              = $DC00
-XR_TAB               = $C400
-XR_FREE              = XR_PIC_END
 ; The prompt's history (tabcomp.s): HIST_N lines, a page each, the first
 ; character at the page's end and the rest down from it, to a 0.
-XR_HIST              = $A000
 HIST_N              = 32
-.assert XR_HIST & ((HIST_N << 8) - 1) == 0 and XR_HIST >= XR_FREE and XR_HIST + (HIST_N << 8) <= XR_TAB, "XR_HIST: whole, between the picture and the tables"
-.assert <XR_SLOT == 0 and XR_SLOT + $100 <= XR_GM, "XR_SLOT: a page of its own, under the sound's"
-.assert XR_GAMEPAD + $100 <= XR_SLOT, "the devices' page: under XR_SLOT"
-.assert <XR_TAB == 0 and XR_PIC_END <= XR_TAB and XR_TAB < XR_GAMEPAD, "XR_TAB: a page start, past the picture, under the devices"
+; The instruments (gm.s, snd.s): 128 of GM_INS bytes, the modulator's 20,
+; 40, 60, 80 and E0 registers, the carrier's, then C0; then the drums, B as
+; an instrument and S, M, C and H of GM_OP bytes, one operator's five.
+GM_INS               = 11
+GM_OP                = 5
+GM_SIZE              = 128 * GM_INS + GM_INS + 4 * GM_OP
 
 ; A mode's drawing code (gset.s) runs at GS_BASE, the first of the page
 ; cache's frames (ram.s FRAMES): its variables first (GV, then the mode's

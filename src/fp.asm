@@ -310,12 +310,12 @@ fp_ldk: scr_wrap SC_AR, fp_stk, 6
         bpl     :+
         asl     a
         adc     fp_t
-        adc     #<unsafe(k_d)
-        ldy     #>unsafe(k_d)
+        adc     #<k_d
+        ldy     #>k_d
         bra     :++
 :       adc     fp_t
-        adc     #<unsafe(k_s)
-        ldy     #>unsafe(k_s)
+        adc     #<k_s
+        ldy     #>k_s
 :       sta     RIA_ADDR1       ; (XRAM: portal 1, set at each use)
         bcc     :+
         iny

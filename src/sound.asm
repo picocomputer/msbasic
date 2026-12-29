@@ -6,7 +6,7 @@
 ; SND). A mode's drawing code takes the first frames
 ; (gfx.s SCREEN), so the two never meet, and either may come first. The
 ; instruments are read with it, straight into XRAM (ROM:dialect-gm,
-; system.inc SYS_MODE_XRAM, sound.inc XR_GM).
+; system.inc SYS_MODE_XRAM, xram.asm XR_GM).
 ;
 ; RUN, NEW, CLEAR, LOAD and a changed line drop it all (snd_drop, from
 ; CLEARC, program.s): the OPL2 unmapped, which resets the chip and cuts
