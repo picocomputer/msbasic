@@ -9,12 +9,11 @@
 ; The resident code calls it by its labels: SND_INIT, SND_DROP,
 ; SND_CUT, SND_TICK, SND_PLAYN and the statements' table, SND_STMTS.
 ; SND_INIT sets the chip, the instruments and the music's settings; PLAY
-; reads its parts
-; into the channels' queues, the drum part (@D) into the drums' queue,
-; SFX its effect's into the effect queues of the channels it takes, and
-; the tick's call (the engine) plays them; INSTRUMENT works whole;
-; PLAY(n) counts the music left, and the engine finds ON PLAY's trap due
-; (en_trap).
+; reads its parts into the channels' queues, the drum part (@D) into the
+; drums' queue, SFX its effect's into the effect queues of the channels
+; it takes, and the tick's call (the engine) plays them; INSTRUMENT
+; works whole; PLAY(n) counts the music left, and the engine finds ON
+; PLAY's trap due (en_trap).
 
 ; The statements, X their place here (sound.asm PLAY_STMT, SFX_STMT,
 ; INSTR_STMT): jumped to with TXTPTR at what follows the word.
@@ -2682,8 +2681,7 @@ sn_ld:          .bss    SN_LDN
 ; part being read (sn_pc; $FF none; in an SFX its channel). Then each effect
 ; channel's clock (fx_g: its record's place in ck_rec, 0 none), and the
 ; clocks: ck_rec's records (Clock), the music's first, sn_clk and
-; sn_t16. Then the music's MF 0, MB
-; 1 and the drum part's own settings (dr_a, dr_pit), and the effects'
+; sn_t16. Then the music's MF 0, MB 1 and the drum part's own settings (dr_a, dr_pit), and the effects'
 ; the same, 8 on (fx_mb). All zeroed by SND_INIT up to SN_ZERO; the
 ; settings it sets (pt_def), and the places (sn_mend, ch_e0 to ch_e3,
 ; pq0 to pq3) are the clock's (en_rst).
