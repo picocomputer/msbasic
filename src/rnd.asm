@@ -88,9 +88,8 @@ RANDOMIZE:
         beq     @ask
         jsr     FRMTYP
         scr_evl
-        bit     VALTYP
-        jmi     IQERR
         lda     VALTYP
+        jmi     IQERR
         cmp     #VT_INT
         bne     :+
         lda     FAC_LAST        ; an integer: N
@@ -141,46 +140,25 @@ RANDOMIZE:
 @seed:  sta     ARG+1                   ; N
         sty     ARG+2
         stz     ARG+3
-        ldx     #rnd_k_step - rnd_k
-        jsr     rnd_mul                 ; N*&H43FD00; its low byte is 0
-        lda     #<RND_X0                ; + X = $000052 stepped once
-        sta     RNDSEED
-        clc
-        lda     FAC+2
-        adc     #>RND_X0
-        sta     RNDSEED+1
-        lda     FAC+3
-        adc     #^RND_X0
-        sta     RNDSEED+2
-        rts
-RND_X0 = ($52*214013 + 2531011) & $FFFFFF     ; rnd_step's from X = $000052
+        ldx     #rnd_k_n - rnd_k        ; N*&H43FD00 + X = $000052 stepped
+        bra     rnd_mul                 ; once
 
 ; QT_RND_SEED is in message.asm.
 
-; rnd_step — X = (X*214013 + 2531011) mod 2^24.
+; rnd_step — X = (X*RND_A + RND_C) mod 2^24.
 rnd_step:
         ldx     #2
 :       lda     RNDSEED,x
         sta     ARG+1,x
         dex
         bpl     :-
-        ldx     #rnd_k_mul - rnd_k
-        jsr     rnd_mul
-        clc
-        lda     FAC+1
-        adc     #<2531011
-        sta     RNDSEED
-        lda     FAC+2
-        adc     #>2531011
-        sta     RNDSEED+1
-        lda     FAC+3
-        adc     #^2531011
-        sta     RNDSEED+2
-        rts
+        inx                             ; 0: rnd_k's first pair
+                                        ; on into rnd_mul
 
-; rnd_mul — FAC+1..FAC+3 = ARG+1..ARG+3 times the 3-byte constant at
-; rnd_k+X, mod 2^24; all low byte first. FAC holds the constant's bits as
-; they are shifted out. ARG is lost.
+; rnd_mul — RNDSEED = ARG+1..ARG+3 times the 3-byte constant at rnd_k+X,
+; plus the one after it, mod 2^24; all low byte first. FAC+1..FAC+3 is
+; the product, and FAC holds the constant's bits as they are shifted out.
+; ARG is lost.
 rnd_mul:
         stz     FAC+1
         stz     FAC+2
@@ -211,10 +189,22 @@ rnd_mul:
         ply
         dey
         bne     @byte
+        clc                             ; X: at the constant to add
+        lda     FAC+1
+        adc     rnd_k,x
+        sta     RNDSEED
+        lda     FAC+2
+        adc     rnd_k+1,x
+        sta     RNDSEED+1
+        lda     FAC+3
+        adc     rnd_k+2,x
+        sta     RNDSEED+2
         rts
 
-rnd_k:
-rnd_k_mul:
-        .byte <214013, >214013, ^214013
-rnd_k_step:
-        .byte <$43FD00, >$43FD00, ^$43FD00
+RND_A           = 214013
+RND_C           = 2531011
+RND_X0          = ($52*RND_A + RND_C) & $FFFFFF ; X = $000052 stepped once
+rnd_k:          .byte   <RND_A, >RND_A, ^RND_A ; a step's
+                .byte   <RND_C, >RND_C, ^RND_C
+rnd_k_n:        .byte   <$43FD00, >$43FD00, ^$43FD00 ; RANDOMIZE's
+                .byte   <RND_X0, >RND_X0, ^RND_X0
