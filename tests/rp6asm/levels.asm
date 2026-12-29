@@ -9,8 +9,8 @@ picture_end:
 .end
 
 .segment ZEROPAGE, at=$00, bss
-target: .res 2
-fd:     .res 1
+target: .bss 2
+fd:     .bss 1
 
 .region level, at=$4000, max=$6000      ; the levels take turns here
 .overlay castle, in=level, holds=CASTLE

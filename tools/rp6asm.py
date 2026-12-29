@@ -1575,7 +1575,7 @@ class Data(Item):
         if isinstance(value, (str, bytes)):
             return len(value)
         if isinstance(value, Place):
-            return value.filled if self.unit == 1 else self.unit
+            return value.data if self.unit == 1 else self.unit
         return sum(map(self.count, value))
 
     def uses(self):
@@ -1599,9 +1599,9 @@ class Data(Item):
         elif self.unit == 1 and isinstance(value, Place):
             if isinstance(value, Region):
                 raise AsmError(NO_BYTES.format(value.name), pos)
-            if value.size and not value.filled:
+            if value.size and not value.data:
                 raise AsmError(f"{value.name} is bss, so it has no bytes", pos)
-            out += value.data
+            out += value.bytes
         elif isinstance(value, (list, tuple, range)):
             for v in value:
                 self.put(out, v, pos)
@@ -1859,7 +1859,7 @@ class Place(Symbol):
         self.start = 0
         self.size = 0
         self.needs = 0  # the size without what size= adds
-        self.filled = 0  # how many bytes it has as data: all but what is bss at its end
+        self.data = 0  # how many bytes it has; the rest of its size is bss
         self.users = []  # each .byte or .asset with those, and the Stream it is in or None
 
     def __eq__(self, other):
@@ -1929,7 +1929,7 @@ class Place(Symbol):
         return [s for s in found if s is not None]
 
     def needed_for(self, member):
-        return () if member == "size" else (self,)
+        return (self,) if member in ("start", "end") else ()
 
     def _member(self, name):
         if name not in self.has:
@@ -1938,6 +1938,8 @@ class Place(Symbol):
                 hint = f'; for {self.what} s its name is f"{{s}}"'
             elif isinstance(self.scope.find(name)[0], (Label, Constant, Scope)):
                 hint = f"; the name {name} is written alone, without the {self.kind}"
+            elif name in Overlay.has:
+                hint = "; only an overlay has .data and .bss"
             raise AsmError(f"{self.title} has no {name}{hint}")
         return getattr(self, name)
 
@@ -1965,17 +1967,21 @@ class Place(Symbol):
         self.layout = [stream for part in self.parts if not self.turns for stream in part.layout]
 
     def measure(self):
-        size = self.filled = 0
-        for part in self.parts:
-            if part.filled:
-                self.filled = size + part.filled
-            size += part.size
-        self.size = self.needs = size
+        self.size = self.needs = sum(part.size for part in self.parts)
+        self.data = sum(part.data for part in self.parts)
 
     @property
-    def data(self):
-        """Its bytes, with zeros for what is bss between them."""
-        return b"".join(part.data.ljust(part.size, b"\0") for part in self.parts)[: self.filled]
+    def bytes(self):
+        return b"".join(part.bytes for part in self.parts)
+
+    @property
+    def placed(self):
+        """Whether the source says where it goes. If not, that is reported,
+        and its address means nothing."""
+        place = self
+        while place and place.given_name and not place.options.keys() & {"at", "end"}:
+            place = place.after or place.holder
+        return place is not None
 
     def limit(self):
         """The address that it has to end at, or None. What begins in zero
@@ -2037,6 +2043,11 @@ class Overlay(Place):
     """Segments that are loaded together into a Region, by the program."""
 
     kind = "overlay"
+    has = *Place.has, "data", "bss"
+
+    @property
+    def bss(self):
+        return self.size - self.data
 
     @property
     def by_end(self):
@@ -2058,16 +2069,23 @@ class Segment(Place):
         super().__init__(*args)
         self.xram = xram
         self.streams = {}  # its lines, by their order
-        self.bss = False  # whether it has no bytes
+        self.is_bss = False  # whether it has no bytes
 
     def take(self, line):
         super().take(line)
-        self.bss = "bss" in line.given
+        self.is_bss = "bss" in line.given
+
+    def only_room(self, empty=False):
+        """Whether all that it has is .bss, so that it can be bss. empty is
+        the answer for a segment with nothing in it."""
+        items = [i for s in self.streams.values() for i in s.items
+                 if isinstance(i, (Instruction, Data, Space)) and not isinstance(i, Align)]
+        return all(isinstance(i, Space) and not i.loaded for i in items) if items else empty
 
     @property
     def loaded(self):
         """Whether its bytes are there before the program starts."""
-        return not self.bss and not isinstance(self.holder, Overlay)
+        return not self.is_bss and not isinstance(self.holder, Overlay)
 
     @property
     def root(self):
@@ -2084,10 +2102,10 @@ class Segment(Place):
             if stream.changed:
                 stream.size = sum(map(ITEM_SIZE, stream.items))
         self.size = self.needs = sum(map(ITEM_SIZE, self.layout))
-        self.filled = 0 if self.bss else self.size
+        self.data = 0 if self.is_bss else self.size
 
     @property
-    def data(self):
+    def bytes(self):
         return b"".join(stream.data for stream in self.layout)
 
 
@@ -4652,12 +4670,11 @@ class Program:
     @directive(".bss", maybe)
     @statement
     def bss(self, *count):
-        """As .res, in an .xram, but nothing is loaded there."""
+        """As .res, but nothing is loaded there. For an .xram and for a
+        segment that is bss."""
         self._no_fields()
-        if not self._stream.xram:
-            raise AsmError(".bss goes in an .xram; in a segment write .res, and bss on the line of the segment: .segment NAME, bss")
         if not count:
-            raise AsmError("write how many bytes: .bss 32")
+            raise AsmError("write how many bytes: .bss 32; a segment for them begins with .segment NAME, bss")
         self._reserve(".bss", count[0], count[1:])
 
     @directive(".align")
@@ -5058,10 +5075,23 @@ class Program:
             else:
                 self._put(place, holder, pos, place)
             self._find_after(place, named)
+        for place in self._places:
+            if isinstance(place, Overlay):
+                self._bss_last(place)
         self._check_places()
         self._sizing = [p for kind in (Segment, Overlay, Region) for p in self._places if isinstance(p, kind)]
         for place in self._sizing:
             place.arrange()
+
+    def _bss_last(self, overlay):
+        """Puts the bss segments of an overlay after the others, or reports
+        that its holds= has them in another order."""
+        ordered = sorted(overlay.parts, key=lambda part: part.is_bss)
+        if overlay.holds is not None and ordered != overlay.parts:
+            part = next(part for part in overlay.parts if part.is_bss)
+            self._error(f"{part.name} is bss, and in an overlay that comes last; "
+                        f"write holds=({', '.join(p.name for p in ordered)})", overlay.holds[part.name], overlay.where)
+        overlay.parts = ordered
 
     @staticmethod
     def _mixed(part, holder):
@@ -5139,7 +5169,7 @@ class Program:
             advice = f"write .segment {name}, in={main[0].name}"
             if main[0].holds is not None:
                 advice = f"put it in the holds= of {main[0].title} {main[0].where.seen_from(segment.where)}"
-        if advice[:5] == "write" and (segment.bss or "bss" in low):
+        if advice[:5] == "write" and (segment.is_bss or segment.only_room("bss" in low)):
             advice += ", bss"
         hint = near(name, others)
         return f"nothing says where {segment.title} goes{hint}{' If not,' if hint else ';'} {advice}"
@@ -5885,6 +5915,8 @@ class Program:
     def _check_place(self, place):
         """Whether a place lies in memory. Reports that, and what goes past
         a limit that it was given."""
+        if not place.placed:
+            return True
         for value in place.options.values():
             try:
                 number(value.value, value)
@@ -5978,7 +6010,7 @@ class Program:
         for overlay in self._places:
             if not isinstance(overlay, Overlay) or overlay.users:
                 continue
-            parts = [part for part in overlay.parts if part.filled]
+            parts = [part for part in overlay.parts if part.data]
             lost = [part for part in parts if not part.users]
             if lost:
                 place = overlay if lost == parts else lost[0]
@@ -6005,7 +6037,7 @@ class Program:
                 place, why = place.root, "is not loaded at the start"
             elif place.xram:
                 why = "is extended RAM"
-            elif isinstance(place, Segment) and place.bss:
+            elif isinstance(place, Segment) and place.is_bss:
                 why = "is bss"
             else:
                 continue
@@ -6044,23 +6076,20 @@ class Program:
         """Gives a Stream its bytes. Returns whether every item has them."""
         sound = True
         out = bytearray()
-        bss, xram = stream.segment.bss, stream.xram
-        wrong = False
+        segment = stream.segment
+        last = None
         for item in stream.items:
             data = b""
             try:
+                why = self._misplaced(item, segment)
+                if why:
+                    again, last = why == last, why
+                    raise Broken if again else AsmError(why)  # once for lines that follow each other
                 data = item.encode()
-                if (bss or xram) and data:
-                    before, wrong = wrong, isinstance(item, Instruction) or bss and (not isinstance(item, Space) or any(data))
-                    if wrong and not before:  # once for lines that follow each other
-                        raise AsmError(
-                            "code cannot run in extended RAM; to keep an overlay there write .byte OVERLAY" if xram else
-                            f"{stream.segment.title} is bss, so no code can go in it; "
-                            "write the .segment for the code above this line"
-                            if isinstance(item, Instruction) else
-                            f"{stream.segment.title} is bss, so it holds no values; write .res with only a count")
-                    if wrong:
-                        raise Broken
+                if data:
+                    last = None
+                if segment.is_bss and isinstance(item, Space):
+                    item.loaded = False  # an .align too
             except Broken:
                 sound = False
             except Exception as e:
@@ -6068,8 +6097,29 @@ class Program:
                     raise e
             sound = sound and len(data) == item.size
             out += data
-        stream.data = b"" if bss else bytes(out)
+        stream.data = b"" if segment.is_bss else bytes(out)
         return sound
+
+    @staticmethod
+    def _misplaced(item, segment):
+        """Why an Item cannot be in a segment, or None."""
+        if isinstance(item, Instruction):
+            if segment.xram:
+                return "code cannot run in extended RAM; to keep an overlay there write .byte OVERLAY"
+            if segment.is_bss:
+                return f"{segment.title} is bss, so no code can go in it; write the .segment for the code above this line"
+        elif segment.is_bss and isinstance(item, Data):
+            return f"{segment.title} is bss, so it holds no values; write .bss for room, or put them in another segment"
+        elif isinstance(item, Space) and not isinstance(item, Align):
+            if segment.is_bss and item.loaded:
+                return f"{segment.title} is bss, and .res puts bytes in; write .bss with only a count"
+            if not (segment.is_bss or segment.xram or item.loaded) and segment.placed:
+                if not segment.given_name:
+                    return ".bss goes only in a segment that is bss; write .res here, " \
+                        "or begin one above this line: .segment NAME, at=address, bss"
+                return f"{segment.title} is not bss, so .bss cannot go in it; write .res, or put " + (
+                    f"bss on the line that says where {segment.name} goes" if segment.only_room() else
+                    "it in a segment of its own: .segment NAME, at=address, bss")
 
     def _check_overlap(self):
         last = None
@@ -6254,12 +6304,12 @@ class Program:
         self.build()
         return self._symbol(name, self._outermost).value
 
-    def data(self, name):
+    def bytes(self, name):
         """The bytes of a segment or an overlay, as .byte has them."""
         self.build()
         if isinstance(self._named[name], Region):
             raise AsmError(NO_BYTES.format(name))
-        return self._named[name].data
+        return self._named[name].bytes
 
     def assets(self):
         """The assets, in the order of the source: the bytes by the name."""
@@ -6370,7 +6420,7 @@ class Program:
                 elif isinstance(item, Place):
                     add_line(before + name, "address", item.start, item.size)
                     for part in item.has:
-                        kind = "define" if part == "size" else "address"
+                        kind = "address" if part in ("start", "end") else "define"
                         add_line(f"{before}{name}.{part}", kind, item._member(part))
                 elif not isinstance(item, Macro):
                     add_value(before + name, "address" if isinstance(item, Label) else "define", item.value)
@@ -6412,7 +6462,9 @@ class Program:
                     add(max(start, low), min(end, high), name)
 
         def add_place(place, before=""):
-            notes = [place.what] if not isinstance(place, Segment) else ["bss"] if place.bss else []
+            notes = [place.what] if not isinstance(place, Segment) else ["bss"] if place.is_bss else []
+            if isinstance(place, Overlay):
+                notes.append(f"data {place.data} + bss {place.bss}")
             also = "also " * (isinstance(place, Segment) and place.loaded)
             for item, stream in place.users:
                 where = f'the asset "{item.name.value}"' if not stream else "extended RAM" if stream.xram else stream.segment.name
@@ -6495,7 +6547,8 @@ class Program:
         for item in items:
             if not runs or item.addr != runs[-1][0] + len(runs[-1][1]):
                 runs.append((item.addr, bytearray()))
-            runs[-1][1].extend(item.encode())
+            if not isinstance(item, Space) or item.loaded:
+                runs[-1][1].extend(item.encode())
         times = [i.cycles for i in items if isinstance(i, Instruction)]
         width = 4 if times else 8  # leaves room for the cycles
         rows = [
