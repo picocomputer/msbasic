@@ -1,6 +1,6 @@
-; mread.inc — the macro reader's characters: GW-BASIC's MACLNG
-; (MACLNG.ASM) as DRAW's strings (gset.asm mc_go) and PLAY's, SFX's and
-; INSTRUMENT's (snd.asm) are read; mname.inc reads a name in them. One
+; macrostr.inc — the macro reader's characters: GW-BASIC's MACLNG
+; (MACLNG.ASM) as DRAW's strings (gset.inc mc_go) and PLAY's, SFX's and
+; INSTRUMENT's (snd.asm) are read; macroname.inc reads a name in them. One
 ; source, assembled in each mode's drawing code and in the sound code,
 ; which are read without each other, so neither can call the other's.
 ; The includer gives the string read: mr_ptr (a 64 KB address, 2 bytes,

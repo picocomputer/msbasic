@@ -13,7 +13,7 @@ FRE:
         jsr     FREFAC
         jsr     sp_merge
 :       jsr     fre_sum         ; float it unsigned
-        jmp     o3_uflt         ; (float.asm)
+        jmp     uint_flt         ; (float.asm)
 ; CSRLIN (UNARY: no argument): the terminal's cursor row, from 1, in
 ; both dialects (tty_row, print.asm out_col), counted on the whole text
 ; area in a text window too, as GW-BASIC's. After a row filled to the
@@ -380,7 +380,7 @@ fn_call:
         tay
         lda     FAC_LAST-1
         jsr     dsc_get         ; (string.asm) A: its length
-        jsr     o3_strcpy
+        jsr     str_dup
         jsr     PUTNEW
 @unbind:
         pla                     ; the count (fn_n is free now: an

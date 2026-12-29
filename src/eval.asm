@@ -57,12 +57,12 @@ FRCFLT:
 :       rts
 
 ; GIVINT — the integer A (high), Y (low) as FAC's value, VT_INT. X kept.
-; o3_setint — FAC_LAST-1, FAC_LAST (an integer already there) made
+; int_set — FAC_LAST-1, FAC_LAST (an integer already there) made
 ; VT_INT. Both return A = VT_INT; X and Y kept.
 GIVINT:
         sta     FAC_LAST-1
         sty     FAC_LAST
-o3_setint:
+int_set:
         lda     #VT_INT
         sta     VALTYP
         rts
@@ -181,7 +181,7 @@ next_int:
         sta     INDEX
         lda     (FORPNT)
         adc     STACK+FR_STEP+2,x
-        bvs     o3_iovf
+        bvs     int_ovf
         sta     (FORPNT)
         lda     INDEX
 next_ilow:                      ; (dialect 5's first pass comes here)
@@ -217,7 +217,7 @@ next_moved:
         and     FACM+1
         and     FACM+2
         inc     a
-        beq     o3_iovf
+        beq     int_ovf
 .end
         tsx                     ; a step 2^24 times smaller, or less:
         lda     FAC             ; it may not change it
@@ -231,9 +231,9 @@ next_moved:
         bne     nm_rts
         tsx
         lda     STACK+FR_STEP+2,x ; (the return address is on top)
-        bne     o3_iovf
+        bne     int_ovf
 nm_rts: rts
-o3_iovf:                        ; Overflow (also array.asm, float.asm, string.asm)
+int_ovf:                        ; Overflow (also array.asm, float.asm, string.asm)
         ldx     #ERR_OVERFLOW
         jmp     ERROR
 
@@ -271,7 +271,7 @@ op_flt:
         sta     ARGSIGN
         jsr     iabs
         ldx     #ARG-FAC
-        jsr     o3_int          ; (float.asm)
+        jsr     int_sng          ; (float.asm)
 @fac:   jsr     FRCFLT
         lda     ARGTYP          ; 0 or VT_DBL each, here
         bne     @adbl
@@ -312,7 +312,7 @@ int_sgn:
         bne     sg_rts
         cpy     #1
         bcs     sg_rts
-@do:    jsr     o3_neg
+@do:    jsr     int_neg
         clc
 sg_rts: rts
 
@@ -775,7 +775,7 @@ CHKMORE:
 ; ERR AND ERL: THE LAST ERROR'S NUMBER AND LINE (65535: A TYPED LINE)
 ; ----------------------------------------------------------------------------
 ; From INSTR on, as functions with no argument (UNARY has read past
-; the name). ERL_FN is in float.asm, where it falls into o3_uflt.
+; the name). ERL_FN is in float.asm, where it falls into uint_flt.
 ERR_FN:
         ldy     ERRNUM
         jmp     SNGFLT
@@ -862,7 +862,7 @@ CONST_EL:
         ldy     #4
 @addon: jsr     ADDON
 @get:   jmp     CHRGET
-@line:  jsr     o3_uflt         ; A,Y (high, low) as a number
+@line:  jsr     uint_flt         ; A,Y (high, low) as a number
         bra     @get
 
 ; ----------------------------------------------------------------------------
@@ -1129,7 +1129,7 @@ whole_int:
         jsr     FITINT          ; (array.asm; FAC is lost when it does not
         pla                     ; fit)
         bcs     @big
-        jmp     o3_setint
+        jmp     int_set
 @big:   sta     VALTYP
         jsr     fp_dbl
         ldx     #fp_t1-fp_t0    ; ARG, kept (the other operand)
@@ -1203,7 +1203,7 @@ wide_fix:
         dex
         bpl     :-
 @rts:   rts
-@ovf:   jmp     o3_iovf
+@ovf:   jmp     int_ovf
 
 ; ----------------------------------------------------------------------------
 ; \ AND MOD: whole numbers divided, the operands made whole first
@@ -1313,13 +1313,13 @@ MOD_OP:
         ldy     INDEX
         jsr     int_qsg
 @give:  jcc     GIVINT          ; (the usual result)
-        jmp     o3_uflt         ; 32768 (-32768\-1): a single
-; o3_neg — A (high), Y (low) negated, 16 bits; N and Z from the high
+        jmp     uint_flt         ; 32768 (-32768\-1): a single
+; int_neg — A (high), Y (low) negated, 16 bits; N and Z from the high
 ; byte (imul tests them), V set only for -32768 (NEGOP tests it). X
 ; kept, no memory used.
 ; iabs — the integer A (high), Y (low) made its size; N from A on entry.
 iabs:   bpl     neg_rts
-o3_neg: pha
+int_neg: pha
         tya
         eor     #$FF
         clc
@@ -1559,7 +1559,7 @@ CMPDONE:
         txa
         rol     a
         and     CPRMASK
-o3_true:                        ; (tick.asm KEYBOARD_FN: Z and A)
+int_bool:                        ; (tick.asm KEYBOARD_FN: Z and A)
         beq     :+
         lda     #$FF
 :       tay                     ; -1 or 0, an integer

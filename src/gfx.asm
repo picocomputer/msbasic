@@ -117,7 +117,7 @@ vp_set: ldy     #t_vpa          ; ESC [?6h, ESC [?69h
 ; brings back from the program is never cut short. A text window (VIEW
 ; PRINT) that can't hold one (vp_on bit 7) waits for CONT, and the prompt
 ; has the whole text area (vp_drop), which can: console 2's is 5 rows of 80
-; at least (gset.asm). With console 0, which has no text, the prompt goes
+; at least (gset.inc). With console 0, which has no text, the prompt goes
 ; over the picture, as console 1's, till CONT (g_hide). Nothing else of
 ; the screen changes when a program stops, nor when a line is changed:
 ; SCREEN alone, NEW and LOAD put the console back.
@@ -242,7 +242,7 @@ g_rts:  rts
 ; The statements PCOPY, PSET, PRESET, VIEW, WINDOW, LINE's
 ; graphics form (file.asm LINE), CIRCLE, PAINT and DRAW, and the functions
 ; POINT and PMAP: Illegal function call on the console, else the mode's
-; code reads their arguments and runs them (gset.asm, through its table of
+; code reads their arguments and runs them (gset.inc, through its table of
 ; entries, GS_WT). PALETTE is the same: the picture's alone (the text's is
 ; PRINT's PALETTE(, screen.asm). Each stub is X its entry's offset, then a
 ; BIT abs that skips the next stub's LDX. g_gp — GET's and PUT's graphics
@@ -466,7 +466,7 @@ sc_fill:
         lda     #SYS_MODE_ASSET
         jsr     SYS_LOAD        ; (C=1: it did not open)
         bcs     @err
-        jmp     GS_INIT         ; and it is shown (gset.asm)
+        jmp     GS_INIT         ; and it is shown (gset.inc)
 @show:  jmp     GS_SHOW
 @err:   jsr     errno_os        ; (file.asm) X: the error
         phx

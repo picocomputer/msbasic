@@ -14,7 +14,7 @@ fs_notfound:
         ldx     #ERR_NOTFOUND
         jmp     ERROR
 
-o5_fs_end:                              ; FILES and KILL: none is "File
+fs_finish:                              ; FILES and KILL: none is "File
         jsr     dir_close               ; not found"
         jsr     fs_give
         bbr7    fs_spec,:+              ; the spec's temporary, read for
@@ -131,7 +131,7 @@ fs_readdir:
         jsr     ISCNTC
         lda     dir_fd
         ldx     #RIA_OP_READDIR
-        jsr     o6_callx                ; (extra.asm)
+        jsr     os_callx                ; (extra.asm)
         bpl     @got
         lda     RIA_ERRNO
         and     #~2                     ; 1 ENOENT and 3 EACCES: both 1

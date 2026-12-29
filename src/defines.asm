@@ -122,13 +122,13 @@ GM_INS               = 11
 GM_OP                = 5
 GM_SIZE              = 128 * GM_INS + GM_INS + 4 * GM_OP
 
-; A mode's drawing code (gset.asm) runs at GS_BASE, the first of the page
+; A mode's drawing code (gset.inc) runs at GS_BASE, the first of the page
 ; cache's frames (ram.asm FRAMES): its variables first (GV, then the mode's
-; own, GS_OWN bytes: gset.asm), at the same place in every mode, then its
+; own, GS_OWN bytes: gset.inc), at the same place in every mode, then its
 ; code, from GS_JT, with a jump table first: the same entry points for
 ; every mode. The variables are not in the code's file (msbasic.asm GVARS):
 ; only good while a mode is on (g_mode not 0), and SCREEN with a mode
-; starts them again (gset.asm gs_init).
+; starts them again (gset.inc gs_init).
 ; The variables. Coordinates are 16 bits, signed, low byte first;
 ; floats are packed singles. A point "relative" is in the view's own
 ; coordinates (VIEW without SCREEN starts them at its corner); absolute
@@ -153,7 +153,7 @@ mw:     .res 2          ; the view's width and height less 1 (the full
 mh:     .res 2          ; screen's for VIEW SCREEN): WINDOW maps onto it
 gx:     .res 2          ; the last point, relative
 gy:     .res 2
-tx:     .res 2          ; the point read, relative (gset.asm g_xy)
+tx:     .res 2          ; the point read, relative (gset.inc g_xy)
 ty:     .res 2
 ax:     .res 2          ; a point, absolute, to plot or read
 ay:     .res 2

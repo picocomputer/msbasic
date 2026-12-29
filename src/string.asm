@@ -450,9 +450,9 @@ CAT:
         adc     ss_len
         scr_drop SC_SS, ss_len, 1
         ldx     #ERR_STRLONG
-        bcs     o3_caterr
+        bcs     cat_err
         cmp     #255            ; 254 at most (gc.asm)
-        beq     o3_caterr
+        beq     cat_err
         sty     sp_avoid        ; the join goes in another page than the
         jsr     STRINI          ; first string's, when one will do: in
         stz     sp_avoid        ; S$=S$+X$ the old S$ dies next (GETSPA)
@@ -472,7 +472,7 @@ CAT:
         jmp     FRMEVL2
 cat_mismatch:
         ldx     #ERR_BADTYPE
-o3_caterr:
+cat_err:
         jmp     ERROR
 
 ; str_own — the string variable whose descriptor is at the 64 KB address
@@ -492,7 +492,7 @@ str_own:
         pla                     ; (Z: empty)
         bcs     @rts
         beq     @rts
-        jsr     o3_strcpy       ; FAC: the copy; DSCPTR: the variable's
+        jsr     str_dup       ; FAC: the copy; DSCPTR: the variable's
         lda     DSCPTR          ; (kept for the header)
         pha
         lda     DSCPTR+1
@@ -509,11 +509,11 @@ str_own:
         jmp     bp_set
 @rts:   rts
 
-; o3_strcpy — a copy of the string whose descriptor is at FAC_LAST-1 and
+; str_dup — a copy of the string whose descriptor is at FAC_LAST-1 and
 ; whose length is A, in new string space; its descriptor in FAC (STRINI),
 ; DSCPTR = STRNG1 = the old descriptor's address. str_own, FN results
 ; and PUTSTR (misc1.asm).
-o3_strcpy:
+str_dup:
         jsr     STRINI
         lda     DSCPTR
         ldy     DSCPTR+1

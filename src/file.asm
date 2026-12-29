@@ -32,7 +32,7 @@
 ; The file table: one array per field, a byte for each file number, 1
 ; to F_MAX. Each name is the byte before its array (there is no file 0),
 ; so a file number in X indexes it directly: name,x. Every index is a
-; file number checked to be 1 to F_MAX (fnum_check, o5_fnum_nz and GET's
+; file number checked to be 1 to F_MAX (fnum_check, fnum_nz and GET's
 ; test, close_file's own, EOF(0)'s), or a loop from F_MAX down to 1.
 ; ------------------------------------------------------------
 F_MAX           = 15
@@ -86,7 +86,7 @@ f_la            = * - 1                 ; look-ahead: 0 none, 1 f_lab holds
                                         ; A random file: $FF when the
                                         ; last GET's record did not lie
                                         ; wholly inside the file (EOF)
-o5_fzero_n      = (f_la - f_rec) // F_MAX + 1
+fzero_n      = (f_la - f_rec) // F_MAX + 1
 
 ; f_cur, f_pos, f_cnt, f_new_mode, f_new_len, lin_semi, mw_tok,
 ; rl_lo, rl_hi, rl_d, rl_ep, rl_e, rnd_rec, lset_len,
@@ -129,10 +129,10 @@ OPEN:
         sta     f_new_mode
         jsr     CHRGET
         bra     @as
-@words: ldy     #size(o5_mw_modes, o5_mw_modes_end) - 1
-:       lda     o5_mw_modes,y           ; RANDOM, APPEND, OUTPUT: no word
+@words: ldy     #size(mw_modes, mw_modes_end) - 1
+:       lda     mw_modes,y           ; RANDOM, APPEND, OUTPUT: no word
         sta     f_new_mode              ; is the start of another, so the
-        ldx     o5_mw_offs,y            ; order does not matter
+        ldx     mw_offs,y            ; order does not matter
         phy
         jsr     match_word
         ply                             ; (C kept)
@@ -141,7 +141,7 @@ OPEN:
         bpl     :-
         jmp     SYNERR
 @as:    jsr     o5x_as
-        jsr     o5_fnum_nz              ; 0 is "Bad file number" at once, as
+        jsr     fnum_nz              ; 0 is "Bad file number" at once, as
         stx     f_new_num               ; GW-BASIC 3.23 has it; one above 15
                                         ; is found later (open_go)
         lda     f_new_mode              ; LEN is a random file's only: after
@@ -194,7 +194,7 @@ open_go:
         sta     f_fd,x
         lda     f_new_len
         sta     f_reclen,x
-        ldy     #o5_fzero_n             ; f_rec to f_la, all 0
+        ldy     #fzero_n             ; f_rec to f_la, all 0
         clc
 :       stz     f_rec,x
         txa
@@ -250,8 +250,8 @@ fnum_bad:
 fm_bad: ldx     #ERR_BADMODE
         jmp     ERROR
 
-; o5_fnum_nz — fnum_get, and 0 is "Bad file number" (OPEN, GET, PUT).
-o5_fnum_nz:
+; fnum_nz — fnum_get, and 0 is "Bad file number" (OPEN, GET, PUT).
+fnum_nz:
         jsr     fnum_get
         txa
         beq     fnum_bad
@@ -340,7 +340,7 @@ match_word:
         jsr     txt_inc
 :       jsr     token_name              ; INDEX = its name
 @intok: lda     (INDEX)
-        jsr     o4_incidx               ; program.asm; keeps A
+        jsr     inc_index               ; program.asm; keeps A
         stz     mw_tok
         cmp     #$80                    ; bit 7: the name's last letter
         and     #$7F                    ; (C kept)
@@ -364,7 +364,7 @@ match_word:
         rts
 
 mw_words:
-mw_as:          .byte   "AS", 0         ; FLAG: first (o5_mw_offs-1)
+mw_as:          .byte   "AS", 0         ; FLAG: first (mw_offs-1)
 mw_base:        .byte   "BASE", 0       ; OPTION BASE (flow1.asm)
 mw_all:         .byte   "ALL", 0        ; CHAIN ...,ALL (chain.asm)
 mw_output:      .byte   "OUTPUT", 0
@@ -372,12 +372,12 @@ mw_append:      .byte   "APPEND", 0
 mw_random:      .byte   "RANDOM", 0     ; FLAG: this 0 is also AS's
                                         ; place (mw_as - mw_words) in the
                                         ; list program.asm's cl_word reads
-                                        ; from o5_mw_offs-1 (dialect 5)
-o5_mw_offs:     .byte   mw_output - mw_words, mw_append - mw_words
+                                        ; from mw_offs-1 (dialect 5)
+mw_offs:     .byte   mw_output - mw_words, mw_append - mw_words
                 .byte   mw_random - mw_words
-o5_mw_modes:    .byte   FM_OUTPUT, FM_APPEND, FM_RANDOM
-o5_mw_modes_end:
-.assert mw_as == mw_words and o5_mw_offs-1 == mw_random+6, "cl_word's AS"
+mw_modes:    .byte   FM_OUTPUT, FM_APPEND, FM_RANDOM
+mw_modes_end:
+.assert mw_as == mw_words and mw_offs-1 == mw_random+6, "cl_word's AS"
 
 
 ; ============================================================
@@ -1013,12 +1013,12 @@ dev_break_byte:
         jsr     unget
 dev_brk:
         lda     #RIA_OP_RLN_PEEK
-        jsr     o6_call                 ; (extra.asm) N: no line being read
+        jsr     os_call                 ; (extra.asm) N: no line being read
         ria_zxstack                     ; the line's text (flags kept)
         bmi     :+
         lda     #$03
         sta     RIA_XSTACK
-        jsr     o4_rlnpoke              ; tabcomp.asm
+        jsr     rln_poke              ; tabcomp.asm
 :       jmp     CONTROL_C_TYPED
 
 ; ============================================================
@@ -1080,7 +1080,7 @@ LOC_FN:
         bmi     @dev
         cmp     #FM_RANDOM
         beq     @rec
-        jsr     o5_tell                 ; f_pos = the OS position
+        jsr     f_tellpos                 ; f_pos = the OS position
         ldx     f_cur
         ldy     #0                      ; (float_pos: f_pos's)
         lda     f_la,x                  ; 1: a byte kept, read from the OS
@@ -1114,11 +1114,11 @@ LOF_FN:
         jsr     fn_file
         lda     f_mode,x
         bmi     fn_false        ; a device: 0
-        jsr     o5_tell                 ; f_pos = where it is
+        jsr     f_tellpos                 ; f_pos = where it is
         lda     #1                      ; fs_num (FILES's, idle here) =
         ldx     #fs_num-f_pos           ; the length (SEEK_END)
-        jsr     o5_seek0
-        jsr     o5_set                  ; back where it was
+        jsr     f_rewind
+        jsr     f_setpos                  ; back where it was
 float_fs:
         ldy     #fs_num-f_pos
 
@@ -1159,8 +1159,8 @@ rec_rd:
 ; is; 1 SEEK_END), and put the new position in the 4 bytes at f_pos+X (0:
 ; f_pos, or fs_num-f_pos), low byte first. f_tell: f_pos = where the file
 ; is. C=1 when it failed (a device can't seek). Y changed.
-; o5_seek0, o5_tell: the same, and a failure is an OS error.
-; o5_set: move it to f_pos. Y = 0 after.
+; f_rewind, f_tellpos: the same, and a failure is an OS error.
+; f_setpos: move it to f_pos. Y = 0 after.
 ; ------------------------------------------------------------
 f_tell:
         scr_wrap SC_FTELL, f_pos, 4
@@ -1170,7 +1170,7 @@ f_seek0:
         sta     RIA_XSTACK
         phx
         lda     #RIA_OP_LSEEK
-        jsr     o5_fdop
+        jsr     fd_op
         ply
         sta     f_pos,y
         txa
@@ -1180,23 +1180,23 @@ f_seek0:
         lda     RIA_SREG+1
         sta     f_pos+3,y
         asl     a                       ; only -1, a failure, is negative
-o5_seek_rts:
+f_seek_rts:
         rts
 
-o5_set: ldx     #3                      ; the place, high byte first
+f_setpos: ldx     #3                      ; the place, high byte first
 :       lda     f_pos,x
         sta     RIA_XSTACK
         dex
         bpl     :-
         inx                             ; X = 0: f_pos
         lda     #2                      ; SEEK_SET
-        bra     o5_seek0
-o5_tell:
+        bra     f_rewind
+f_tellpos:
         lda     #0
         tax
-o5_seek0:
+f_rewind:
         jsr     f_seek0
-        bcc     o5_seek_rts
+        bcc     f_seek_rts
         bra     os_error
 
 ; name_op — OS call A with RIA_A = X and fs_desc's string pushed (fs_take):
@@ -1209,10 +1209,10 @@ name_op:
         jsr     ria_push_name           ; (extra.asm)
         pla
         plx
-; os_do — OS call X with RIA_A = A (extra.asm o6_callx): A and X as it
+; os_do — OS call X with RIA_A = A (extra.asm os_callx): A and X as it
 ; returns them; a failure, -1, is its OS error. Y kept.
-os_do:  jsr     o6_callx
-        bpl     o5_seek_rts
+os_do:  jsr     os_callx
+        bpl     f_seek_rts
 
 ; ============================================================
 ; os_error — raise the BASIC error for the OS call that just failed:
@@ -1259,15 +1259,15 @@ errno_errors:
         .byte   ERR_BADFILENUM          ; 16 EBADF
 errno_errors_end:
 
-; o5_fdop — start RIA operation A on file f_cur's descriptor; A, X as
+; fd_op — start RIA operation A on file f_cur's descriptor; A, X as
 ; RIA_SPIN returns them, N = the sign of X (RIA_SPIN's LDX: the callers'
 ; jmi os_error reads it). Y is lost.
-; o5_opy — the same for the descriptor in Y.
-o5_fdop:
+; fd_opy — the same for the descriptor in Y.
+fd_op:
         ldx     f_cur
         ldy     f_fd,x
-o5_opy: sty     RIA_A
-        jmp     o6_call                 ; extra.asm; N, Z = RIA_SPIN's X
+fd_opy: sty     RIA_A
+        jmp     os_call                 ; extra.asm; N, Z = RIA_SPIN's X
 
 ; ============================================================
 ; Random files, as GW-BASIC has them. Each open random file has a
@@ -1534,7 +1534,7 @@ PUT:    sec
         scr_hold SC_GETPUT, rnd_put, 1
         ror     rnd_put
         jsr     g_gp                    ; (gfx.asm) the graphics form
-        jsr     o5_fnum_nz              ; as GW-BASIC 3.23: 0 is "Bad file
+        jsr     fnum_nz              ; as GW-BASIC 3.23: 0 is "Bad file
                                         ; number"; any other number that
                                         ; is not an open random file, up to
         cpx     #F_MAX+1                ; 255, "Bad file mode"
@@ -1578,7 +1578,7 @@ PUT:    sec
         bbs7    rnd_put,@put
         lda     #1                      ; a seek past the end would
         ldx     #fs_num-f_pos           ; lengthen the file, so see where
-        jsr     o5_seek0                ; the end is first: fs_num
+        jsr     f_rewind                ; the end is first: fs_num
         jsr     rb_mapw                 ; the buffer, looked up now: no
                                         ; lookup from rd_mem's push till
                                         ; its last byte is pulled
@@ -1590,7 +1590,7 @@ PUT:    sec
         bne     :-
         ldy     #0
         bcc     @fill
-        jsr     o5_set                  ; to the record; Y = 0 after it
+        jsr     f_setpos                  ; to the record; Y = 0 after it
         ldx     f_cur
         lda     f_reclen,x
         jsr     rd_mem                  ; (console.asm)
@@ -1608,7 +1608,7 @@ PUT:    sec
         iny
         bra     @zero
 @done:  rts
-@put:   jsr     o5_set                  ; (past the end, the OS fills the
+@put:   jsr     f_setpos                  ; (past the end, the OS fills the
                                         ; gap with zeros)
         bra     rnd_write               ; EOF stays as the last GET left it
 
@@ -1888,7 +1888,7 @@ fs_drop:
         rts
 
 ; fs_op — OS call A: C=1 when it failed.
-fs_op:  jsr     o6_call                 ; extra.asm
+fs_op:  jsr     os_call                 ; extra.asm
         cpx     #$80                    ; C = the sign of the result
         rts
 
@@ -2037,7 +2037,7 @@ kill_again:
         jsr     fs_opendir
 kill_next:
         jsr     fs_readdir
-        bcs     o5_fs_end
+        bcs     fs_finish
         lda     fs_attr
         and     #FA_DIR
         bne     kill_next
@@ -2123,7 +2123,7 @@ fs_badname:
         jsr     fs_take
         jsr     fs_copy
 @next:  jsr     fs_readdir
-        bcs     o5_fs_end
+        bcs     fs_finish
         stx     fs_found                ; (X: not 0)
         jsr     fs_entry
         bra     @next
@@ -2145,9 +2145,9 @@ fs_chdir:
         lda     #RIA_OP_CHDIR
         jmp     fs_op
 
-; o5_cwd_page — GETCWD to the borrowed frame X, INDEX at it: C=0, A = its
+; cwd_page — GETCWD to the borrowed frame X, INDEX at it: C=0, A = its
 ; length (not 0); C=1 when it failed.
-o5_cwd_page:
+cwd_page:
         jsr     fs_page
         lda     #RIA_OP_GETCWD
         jsr     fs_op
@@ -2178,7 +2178,7 @@ fs_header:
         sta     fs_nm
         stz     fs_ylen
         ldx     #1                      ; the current directory, to B
-        jsr     o5_cwd_page
+        jsr     cwd_page
         bcs     cwd_rts
         ldx     fs_dlen
         beq     @print                  ; A = its length
@@ -2196,16 +2196,16 @@ fs_header:
         jsr     fs_chdir0
         bcs     @back
         ldx     #2
-        jsr     o5_cwd_page
+        jsr     cwd_page
         bcs     @back
         sta     fs_ylen
 @go:    lda     fs_dlen                 ; the directory part
         jsr     fs_chdir0
         bcs     @back
         ldx     #0                      ; its path, over the spec (opened
-        jsr     o5_cwd_page             ; already)
+        jsr     cwd_page             ; already)
 @back:  php                             ; C=1: no path (fs_chdir0's
-                                        ; or o5_cwd_page's)
+                                        ; or cwd_page's)
         lda     fs_ylen                 ; back to the drive's folder
         beq     :+
         ldx     #2
@@ -2217,7 +2217,7 @@ fs_header:
         bcs     @rts
         ldx     #0
         jsr     fs_page
-@print:                                 ; fs_c bytes (o5_cwd_page's) at
+@print:                                 ; fs_c bytes (cwd_page's) at
         lda     INDEX+1                 ; INDEX, a page's start, in lines
         sta     fs_tmp+1                ; of fs_w; fs_tmp: the place in them
         stz     fs_tmp
@@ -2332,7 +2332,7 @@ dir_close:
         ldy     dir_fd: #$FF            ; self-modified: dir_fd
         bmi     :+
         lda     #RIA_OP_CLOSEDIR
-        jsr     o5_opy
+        jsr     fd_opy
         lda     #$FF
         sta     dir_fd
 :       rts

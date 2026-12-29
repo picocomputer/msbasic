@@ -13,14 +13,14 @@
 ; the top left (CUP); PRINT's column 0, CSRLIN's row 1. In a text window
 ; (VIEW PRINT, gfx.asm), the window alone (DECERA in origin mode), and its
 ; top left.
-; In a graphics mode it is the mode's (gset.asm gs_clsst), then this one.
+; In a graphics mode it is the mode's (gset.inc gs_clsst), then this one.
 ; COLOR [fg][,bg]: the drawing color and the picture's background, both
 ; slots of the mode's palette; COLOR alone, the last slot and 0, as a
 ; new mode has them. The drawing color is DRAW's too, at once (GW-BASIC's
 ; DRAW keeps the color of the last statement that drew: COLOR 3 alone
 ; does not reach it). With no graphics mode, an Illegal function call,
 ; as PSET is. GW-BASIC's third, the border, is a Syntax error.
-; PALETTE: a mode's (gset.asm gs_palette), the picture's alone.
+; PALETTE: a mode's (gset.inc gs_palette), the picture's alone.
 ; PRINT COLOR([fg][,bg]): the text's color and its background, of the
 ; terminal's 256 (SGR 38;5;n, 48;5;n); COLOR(), the colors as they
 ; start: SGR 0, then color 7 on color 0 (SGR 37 and 40), so the
@@ -46,7 +46,7 @@
 ; ----------------------------------------------------------------------------
 CLS:
         ldx     #GW_CLS         ; CLS [0 to 2] in a graphics mode: the
-        lda     g_mode          ; mode's (gset.asm gs_clsst); on the console
+        lda     g_mode          ; mode's (gset.inc gs_clsst); on the console
         jne     g_jw            ; as ever
 scr_cls:
         ldy     #t_clr
@@ -121,7 +121,7 @@ COLOR:                          ; (CHRGET's A and flags, from the dispatch)
         plp
         bne     col_args
 ; col_mode — a mode's colors as it starts with them: the last slot on 0
-; (a new mode's: gset.asm gs_init).
+; (a new mode's: gset.inc gs_init).
 col_mode:
         ldx     GS_COLS
         dex

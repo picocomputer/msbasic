@@ -32,7 +32,7 @@ reset_exit:                       ; a reset comes here (init.asm): with no
         stz RIA_X                 ; (X is the code's high byte)
         lda #1
         ldx #RIA_OP_EXIT
-        jmp o6_callx              ; the RIA stops the 6502 in its spin
+        jmp os_callx              ; the RIA stops the 6502 in its spin
 
 ; ------------------------------------------------------------
 ; prog_flush — when a program ends, the keys typed while
@@ -52,7 +52,7 @@ reset_exit:                       ; a reset comes here (init.asm): with no
 ; tty_flush — the same with no check: the caller knows a program line
 ;   ran. Reads tty: until a read finds nothing.
 ;   Both: A, X, Y changed; C changed too (to_prompt keeps it round the
-;   call). Flags: the loop reads o6_readx's CMP #1.
+;   call). Flags: the loop reads fd_readx's CMP #1.
 ; ------------------------------------------------------------
 prog_flush:
         jsr ev_typed              ; (events.asm)
@@ -62,7 +62,7 @@ tty_flush:
 tty_fl1:
         ldx #$7F                  ; up to 127 bytes a read
         tty_fd lda
-        jsr o6_readx              ; flags: CMP #1 of the count
+        jsr fd_readx              ; flags: CMP #1 of the count
         stz RIA_OP                ; drop them: ria_zxstack (extra.asm,
                                   ; not yet defined here); STZ keeps
                                   ; the flags

@@ -19,7 +19,7 @@
 .segment LOWBSS, at=$0580, size=$0080, bss      ; variables
 .segment PAGETAB3, at=$0600, size=$0300, bss    ; PGUSED, PGSTATE and SPFREE
 .segment GVARS, at=GS_BASE, size=GS_VARS, bss   ; any mode's variables (defines.asm)
-.region  modes, after=GVARS                     ; a mode's code (gset.asm)
+.region  modes, after=GVARS                     ; a mode's code (gset.inc)
 .region  ovwin, end=SND.start                   ; the overlays' window
 BELOW           = (IMAGE.start - SND.size) & $FF00 ; on a page, for the window's sake
 .region  below, at=BELOW, size=IMAGE.start - BELOW ; the start-up code or the sound's
@@ -55,9 +55,9 @@ BELOW           = (IMAGE.start - SND.size) & $FF00 ; on a page, for the window's
 .overlay GROUP{c}, in=ovwin, holds=OV{c}, public=()
 .end
 
-; The drawing code (gset.asm), one for each graphics mode, 1 to 12: the
+; The drawing code (gset.inc), one for each graphics mode, 1 to 12: the
 ; assets dialect-<label>a to l. SCREEN reads a mode's (gfx.asm). After the
-; code come its other variables (GWA to GWL: gset.asm GB).
+; code come its other variables (GWA to GWL: gset.inc GB).
 .for m in "ABCDEFGHIJKL"
 .overlay MODE{m}, in=modes, holds=(DRAW{m}, GW{m})
 .segment GW{m}, bss
@@ -84,6 +84,8 @@ CACHE_LEFT      = >ovwin.start - >FRAMES - MODE_FRAMES
 
 ; ----------------------------------------------------------------------------
 ; THE SOURCE
+; An .asm file is in BASIC once. An .inc file is shared: it is assembled in
+; more than one place, or holds constants.
 ; ----------------------------------------------------------------------------
 .include "rp6asm.inc"
 .include "fcntl.inc"
@@ -157,15 +159,15 @@ CACHE_LEFT      = >ovwin.start - >FRAMES - MODE_FRAMES
 .end
 .include "init.asm"
 
-; Each mode's drawing code (gset.asm): one source, assembled for each mode,
+; Each mode's drawing code (gset.inc): one source, assembled for each mode,
 ; 1 to 12, into a segment of its own, for the ROM's asset
 ; dialect-<label><letter>, which runs at GS_JT, between its variables
-; (GV before it, and after it gset.asm GB), which are in no file.
+; (GV before it, and after it gset.inc GB), which are in no file.
 ; GS_FR_A to GS_FR_L: the frames it runs in, its variables too.
 .for MODE, m in enumerate("ABCDEFGHIJKL", 1)
 .segment DRAW{m}
 .namespace gs{m}
-.include "gset.asm"
+.include "gset.inc"
 .segment GW{m}
 gb:     .bss    GB
 .end
@@ -173,7 +175,7 @@ gb:     .bss    GB
 GS_FR_{m} = (MODE{m}.end - GS_BASE + 255) // 256
 .end
 
-; SCREEN's table (gfx.asm), resident: each mode's pages and flags (gset.asm
+; SCREEN's table (gfx.asm), resident: each mode's pages and flags (gset.inc
 ; MFLAGS, bits 0-2, 6, 7), and in bits 3-5 its frames past GS_FR0, the
 ; fewest of any mode's.
 GS_FR0 = min(GS_FR_A, GS_FR_B, GS_FR_C, GS_FR_D, GS_FR_E, GS_FR_F,

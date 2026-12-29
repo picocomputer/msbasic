@@ -13,10 +13,10 @@
 ; GWLIST.ASM 331).
 ; dot is in ram.asm.
 
-; o4_words: o4_linx's and o4_incarg's words, from here: RENUM's ren_nn,
+; ln_words: ln_first's and ln_step's words, from here: RENUM's ren_nn,
 ; ren_mm and ren_inc, and AUTO's auto_line and auto_inc, which last from
 ; one AUTO to the next.
-o4_words:
+ln_words:
 ren_nn:         .word   0       ; the first new number
 ren_mm:         .word   0       ; lines from this one are renumbered
 ; AUTO: 0 when off (GW-BASIC's AUTFLG). The next line and the
@@ -52,11 +52,11 @@ CONT:
         sty     CURLIN+1
         jmp     g_cont                  ; the graphics the prompt hid (gfx.asm)
 
-; o4_fndx — FNDLIN for the line number in the word at o4_words+X.
-o4_fndx:
-        lda     o4_words,x
+; ln_word_find — FNDLIN for the line number in the word at ln_words+X.
+ln_word_find:
+        lda     ln_words,x
         sta     LINNUM
-        lda     o4_words+1,x
+        lda     ln_words+1,x
         sta     LINNUM+1
         jmp     FNDLIN
 
@@ -82,7 +82,7 @@ num_txt:
 ; LINSPC gives 0). An increment of 0 is an Illegal function call. The
 ; main loop does the rest (auto_prompt, auto_typed, auto_next).
 ; AUTO is an overlay (overlay.asm, group OVB), with OVB's copies of
-; LINSPC and o4_linx to o4_put (linspc.inc, o4arg.inc).
+; LINSPC and ln_first to ln_store (linenum.inc, autonum.inc).
 ; ------------------------------------------------------------
 .segment OVB
 ov_auto:
@@ -94,13 +94,13 @@ ov_auto:
         beq     @inc10                  ; AUTO: 10,10
         cmp     #','
         beq     @comma                  ; AUTO ,n: from 10
-        ldx     #auto_line-o4_words
-        jsr     o4_linx
+        ldx     #auto_line-ln_words
+        jsr     ln_first
         beq     @inc10
 @comma: jsr     CHKCOM
         beq     @on                     ; AUTO n, : the last increment
-        ldx     #auto_inc-o4_words
-        jsr     o4_incarg               ; (C from CHKCOM's CHRGET)
+        ldx     #auto_inc-ln_words
+        jsr     ln_step               ; (C from CHKCOM's CHRGET)
         bra     @on
 @inc10: lda     #10
         sta     auto_inc
@@ -111,8 +111,8 @@ ov_auto:
         jsr     ov_give                 ; the window back (overlay.asm):
         jmp     main_loop               ; as GW-BASIC: no Ok
 
-        .include "linspc.inc"
-        .include "o4arg.inc"
+        .include "linenum.inc"
+        .include "autonum.inc"
 .segment CODE
 
 ; ------------------------------------------------------------
@@ -129,8 +129,8 @@ auto_prompt:
         bne     ofs_rts
         lda     lsav_fd                 ; LOAD or MERGE is reading
         bne     ofs_rts
-        ldx     #auto_line-o4_words
-        jsr     o4_fndx                 ; C=1: the line exists
+        ldx     #auto_line-ln_words
+        jsr     ln_word_find                 ; C=1: the line exists
         bcc     @new
         lda     LOWTR
         ldx     LOWTR+1
@@ -184,7 +184,7 @@ offer_poke:
         ldy     offer_len
         stz     offer_len
         jsr     push_inbuf              ; (tabcomp.asm)
-        jmp     o4_rlnpoke              ; (tabcomp.asm)
+        jmp     rln_poke              ; (tabcomp.asm)
 
 ; ------------------------------------------------------------
 ; auto_typed — the main loop calls this after INLIN, A = its signal (3
@@ -282,8 +282,8 @@ auto_next:
 ; Variables are cleared, as any change to the program does, and BASIC
 ; goes back to OK, from a program too (GW-BASIC 3.23).
 ; DELETE is an overlay (overlay.asm, group OVA, CHAIN's), with dl_range,
-; dl_do and OVA's copies of list_scan and LINSPC (lscan.inc,
-; linspc.inc, in .namespace ova).
+; dl_do and OVA's copies of list_scan and LINSPC (listrange.inc,
+; linenum.inc, in .namespace ova).
 ; ------------------------------------------------------------
 .segment OVA
 ov_delete:
@@ -305,7 +305,7 @@ dl_range:
         beq     @fc                     ; DELETE alone: an error (manual)
         cmp     #','
         beq     @fc
-        jsr     ova.list_scan           ; (lscan.inc) LOWTR the first line;
+        jsr     ova.list_scan           ; (listrange.inc) LOWTR the first line;
         lda     LOWTR                   ; LINNUM the last number, $FFFF to
         pha                             ; the end
         lda     LOWTR+1
@@ -357,8 +357,8 @@ dl_do:
 
 .namespace ova
 LS_ALL          = 0
-        .include "lscan.inc"
-        .include "linspc.inc"
+        .include "listrange.inc"
+        .include "linenum.inc"
 .end
 .segment CODE
 
@@ -437,9 +437,9 @@ ov_merge:
 ; ------------------------------------------------------------
 ; ren_cur, ren_val and ren_new are in ram.asm (st_u, a union with
 ; other statements' scratch); ren_lnum and ren_p1 to ren_p3 in INBUF
-; (in_u, ram.asm); ren_nn, ren_mm and ren_inc at o4_words, which stay
+; (in_u, ram.asm); ren_nn, ren_mm and ren_inc at ln_words, which stay
 ; resident.
-; RENUM is an overlay (overlay.asm): from here to its o4arg.inc, but for
+; RENUM is an overlay (overlay.asm): from here to its autonum.inc, but for
 ; lowtr_hdr, its code is the group OVC, in XRAM, which RENUM's stub
 ; copies to the window and calls (ov_run). Nothing resident may jump,
 ; branch or fall into it: its labels are private (msbasic.asm).
@@ -458,26 +458,26 @@ ov_merge:
         beq     @check                  ; RENUM
         cmp     #','
         beq     @old
-        ldx     #ren_nn-o4_words
-        jsr     ovc.o4_linx             ; (o4arg.inc, OVC's copy)
+        ldx     #ren_nn-ln_words
+        jsr     ovc.ln_first             ; (autonum.inc, OVC's copy)
         beq     @check
 @old:   jsr     CHKCOM
-        ldx     #ren_mm-o4_words
-        jsr     ovc.o4_linx
+        ldx     #ren_mm-ln_words
+        jsr     ovc.ln_first
         beq     @check
         jsr     CHKCOM
-        ldx     #ren_inc-o4_words
-        jsr     ovc.o4_incarg           ; (C from CHKCOM's CHRGET)
+        ldx     #ren_inc-ln_words
+        jsr     ovc.ln_step           ; (C from CHKCOM's CHRGET)
 
 @check: jsr     ptr_off                 ; the numbers change (program.asm)
-        ldx     #ren_nn-o4_words        ; no line below old may be at or
-        jsr     o4_fndx                 ; above new
+        ldx     #ren_nn-ln_words        ; no line below old may be at or
+        jsr     ln_word_find                 ; above new
         lda     LOWTR
         sta     HIGHDS
         lda     LOWTR+1
         sta     HIGHDS+1
-        ldx     #ren_mm-o4_words        ; LOWTR = old's line
-        jsr     o4_fndx
+        ldx     #ren_mm-ln_words        ; LOWTR = old's line
+        jsr     ln_word_find
         lda     HIGHDS
         cmp     LOWTR
         lda     HIGHDS+1
@@ -576,7 +576,7 @@ ov_merge:
 @nextl: jsr     ren_nextl               ; (its write-back: ren_nextl)
         bra     @line
 
-@hdrs:  jsr     o4_ren_top              ; then the lines' own numbers
+@hdrs:  jsr     ren_top              ; then the lines' own numbers
         jsr     lowtr_hdr
 @hdr:   beq     @done
         jsr     ren_ge_mm
@@ -806,7 +806,7 @@ ren_next:
 ; ren_find — find line ren_val: C=1 and ren_new = its new number, or C=0
 ; when there is no such line.
 ren_find:
-        jsr     o4_ren_top
+        jsr     ren_top
         jsr     lowtr_hdr
 @walk:  beq     @no                     ; the end
         lda     ln_h+3
@@ -835,9 +835,9 @@ ren_find:
 @no:    clc
         rts
 
-; o4_ren_top — LOWTR = the first line, then ren_cur0: ren_cur = the
+; ren_top — LOWTR = the first line, then ren_cur0: ren_cur = the
 ; first new number (RENUM's count calls ren_cur0 alone).
-o4_ren_top:
+ren_top:
         lda     #<(TXTTAB+1)
         sta     LOWTR
         lda     #>(TXTTAB+1)
@@ -850,10 +850,10 @@ ren_cur0:
         sta     ren_cur+1
         rts
 
-; OVC's copies of LINSPC and o4_linx to o4_put (RENUM's numbers).
+; OVC's copies of LINSPC and ln_first to ln_store (RENUM's numbers).
 .namespace ovc
-        .include "linspc.inc"
-        .include "o4arg.inc"
+        .include "linenum.inc"
+        .include "autonum.inc"
 .end
 
 ; ren_msg is in message.asm.

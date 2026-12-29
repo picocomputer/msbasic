@@ -221,7 +221,7 @@ goto_num:
                                 ; in a FOR or GOSUB frame is stale after
                                 ; RENUM
 @found:
-        jsr     o6_lowm1        ; the byte before the line (C=1 from FL1
+        jsr     lowtr_m1        ; the byte before the line (C=1 from FL1
         jsr     lc_put          ; or FNDLIN). No caller of GOTO reads
                                 ; the flags it returns
 go_at:  TXT_SET

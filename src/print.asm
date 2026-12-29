@@ -7,7 +7,7 @@
 ; INDEX and str_byte's string kept.
 ; ----------------------------------------------------------
 CRDO:
-        jsr o6_isterm
+        jsr out_isterm
         bne :+
         lda #CR
         jsr OUTDO
@@ -367,7 +367,7 @@ out_col:
         ldx POSX
         jsr col_adv
         pha
-        lda out_fd                ; (o6_isterm, inline: this runs for
+        lda out_fd                ; (out_isterm, inline: this runs for
         tty_fd cmp                ; each character printed)
         bne @keep                 ; a file: its column alone
         pla

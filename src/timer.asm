@@ -64,7 +64,7 @@ tm_get:
         lda     #RIA_OP_LOCALTIME
 ; tm_call — OS call A; one that fails is an OS error. Y kept.
 tm_call:
-        jsr     o6_call
+        jsr     os_call
         jmi     os_error        ; N: RIA_SPIN's LDX, -1 on failure
         rts
 
@@ -131,7 +131,7 @@ timer_units:
         .byte   $81,$00,$00,$00 ; 1
 
 ; clk_get — A, X (low 16 bits) and RIA_SREG (high) = clock Y now (0 ms,
-; 1 cs, 2 ds, 3 s). Y kept (o6_call). The OS can't fail it: the
+; 1 cs, 2 ds, 3 s). Y kept (os_call). The OS can't fail it: the
 ; attribute is valid, so N (RIA_SPIN's LDX) is only the value's bit 15
 ; and no caller reads it.
 clk_get:

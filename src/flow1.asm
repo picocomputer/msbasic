@@ -302,7 +302,7 @@ PRGEND:
         bbs7    ONEFLG,@noresume
         lda     TXTPTR          ; CONT here ends again (GW-BASIC's
         ldy     TXTPG           ; ENDCON); to_prompt drops the program's keys
-        jsr     o6_old
+        jsr     set_old
 @done:
         clc
         bra     to_prompt
@@ -357,7 +357,7 @@ brk_end:
 ; CONT runs the statement again.
 ; Flags: C here (from STOP, END, break_to_stop or the SEC) is not
 ; touched before to_prompt's PHP, which keeps it as "in n wanted":
-; nothing between may change C (o6_old does not).
+; nothing between may change C (set_old does not).
 CONTROL_C_TYPED:
         sec                     ; "Break in n"
         lda     SAVTXT          ; CONT runs the statement again from its
@@ -378,7 +378,7 @@ brk_drop:
         jsr     ev_typed        ; not in a typed line (C, X, Y kept)
         beq     END4
         txa
-        jsr     o6_old          ; keeps C
+        jsr     set_old          ; keeps C
 END4:
         ldx     SAVSTK          ; the stack as the statement found it,
         txs                     ; however deep in it the Break came: the
@@ -401,9 +401,9 @@ to_prompt:
 RET1:
         rts
 
-; o6_old — CONT's place: OLDTEXT = (A,Y), OLDLIN = CURLIN. A and Y
+; set_old — CONT's place: OLDTEXT = (A,Y), OLDLIN = CURLIN. A and Y
 ; changed; C and X kept (brk_drop carries C to to_prompt's PHP through here).
-o6_old:
+set_old:
         sta     OLDTEXT
         sty     OLDTEXTH
         lda     CURLIN
@@ -412,9 +412,9 @@ o6_old:
         sty     OLDLINH
         rts
 
-; o6_lowm1 — (A,Y) = LOWTR - 1, the TXTPTR before a line FNDLIN or FL1
+; lowtr_m1 — (A,Y) = LOWTR - 1, the TXTPTR before a line FNDLIN or FL1
 ; found. In: C=1 (their "found"). X kept; flags as left by LDY/DEY.
-o6_lowm1:
+lowtr_m1:
         lda     LOWTR
         sbc     #$01
         ldy     LOWTR+1
@@ -450,7 +450,7 @@ go_peek:
         cmp     #TOKEN_TO
         beq     @to
         ldx     #$FD            ; S, U, B: X = -3 to -1
-@sub:   cmp     o6_sub-$FD,x
+@sub:   cmp     sub_word-$FD,x
         jne     SYNERR
         inx
         beq     @gosub          ; Y at the B, C=1 (CMP's equal)
@@ -462,7 +462,7 @@ go_peek:
 @to:    lda     #TOKEN_GOTO
         rts
 .end
-o6_sub: .byte   "SUB"         ; (the dialect 5 cruncher's too: program.asm)
+sub_word: .byte   "SUB"         ; (the dialect 5 cruncher's too: program.asm)
 
 ; ----------------------------------------------------------------------------
 ; AN INTEGER FOR VARIABLE (Altair 3.2 supplement, "FOR LOOPS (Integer)";
@@ -521,7 +521,7 @@ for_scan:
         sta     STACK+FR_NEXT,x
         lda     TXTPG
         sta     STACK+FR_NEXT+1,x
-        jsr     o6_forlin       ; the first pass runs in the NEXT's line
+        jsr     for_curlin       ; the first pass runs in the NEXT's line
         stz     for_first
         jsr     next_at         ; it does not come back
 .end
@@ -651,7 +651,7 @@ blk_scan:
         pha                     ; in the NEXT's line
         lda     CURLIN
         pha
-        jsr     o6_forlin
+        jsr     for_curlin
         jsr     PTRGET
         ldx     #$00
         jsr     CHRGOT
@@ -670,8 +670,8 @@ blk_scan:
 @found: rts
 
 .if DIALECT == 5
-; o6_forlin — CURLIN = for_lin. X and Y kept.
-o6_forlin:
+; for_curlin — CURLIN = for_lin. X and Y kept.
+for_curlin:
         lda     for_lin
         sta     CURLIN
         lda     for_lin+1
@@ -751,7 +751,7 @@ wh_eval:
         lda     FAC
         bne     @go             ; true: on after c
 .if DIALECT == 5
-        jsr     o6_forlin       ; false: on after the WEND, in its line
+        jsr     for_curlin       ; false: on after the WEND, in its line
 .else
         lda     for_lin         ; false: on after the WEND, in its line
         sta     CURLIN

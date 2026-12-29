@@ -89,7 +89,7 @@ TEMPPT:        .bss 1
 LASTPT:        .bss 1
 TEMPST:        .bss 3*NUMTMP
 ; fp_r, 16 bytes: a product's or a quotient's mantissa as it is worked out
-; (fparith.asm). A single's uses the first 4 and a double's product all of
+; (fparith.inc). A single's uses the first 4 and a double's product all of
 ; them, so its last 8 are INDEX, DEST, HIGHDS and HIGHTR, IN THIS ORDER:
 ; none of them is live across a multiply, a divide or a maths function. INDEX is kept
 ; by adding, comparing, rounding and the conversions.
@@ -165,7 +165,7 @@ STRNG1:        .bss 2           ; string pointers (string.asm)
 STRNG2:        .bss 2
 ARGTYP:        .bss 1   ; the left operand's VALTYP, with ARG (eval.asm)
 
-; The arithmetic's size (fp.asm, fparith.asm), which every caller sets
+; The arithmetic's size (fp.asm, fparith.inc), which every caller sets
 ; (fp_sng, fp_dbl, fp_val), and which is live between calls. (Its
 ; scratch, fp_stk to fp_cn, is the end of the scratch run, below.)
 fp_mode:       .bss 1   ; bit 7: doubles
@@ -367,7 +367,7 @@ f_cur:          .bss    1       ; the file being read or measured
 ; by: a function's body that calls no FRMEVL; a statement after its
 ; last full
 ; FRMEVL, to its end, across floats, the pager, string space's merges,
-; waits and mr_name's FRMEVL (mname.inc: a name, its subscripts and
+; waits and mr_name's FRMEVL (macroname.inc: a name, its subscripts and
 ; numbers; it refuses every byte of 128 up, so no function and no FN
 ; runs in it); the main loop's cruncher and LIST's code, which evaluate
 ; nothing. Never across a full FRMEVL, nor one of the writers above.
@@ -483,7 +483,7 @@ rnd_rec:        .bss    4       ; the record number (REC_BYTES, file.asm)
 ;   in gs_norm, after the main loop has read in_at.)
 ; - PLAY, SFX and INSTRUMENT (snd.asm): ps_n 0, sn_m 1, and PLAY's and
 ;   SFX's pt_e from 2 on, through TEMP2 into fp_u (below, the sound's).
-; - The graphics' (gset.asm; below, the graphics'): CIRCLE's cen 0-1,
+; - The graphics' (gset.inc; below, the graphics'): CIRCLE's cen 0-1,
 ;   cplotf 2, clinef 3, cdone 4, cbit 5; PAINT's psol 1, ptlen 2, pbord
 ;   3, pbg 4; DRAW's dmr 0; LINE's lbox 5; VIEW's and WINDOW's gv_arg 5.
 ; - OPEN (file.asm): f_new_mode 0, f_new_len 1-2.
@@ -566,7 +566,7 @@ fp_ex           = fp_ik+2       ; LOG2's exponent; X^Y's bits left
 fp_fl           = fp_ex+1       ; ATN's, X^Y's
 fp_sg           = fp_fl+1       ; the result's sign
 .assert fp_sg == dfo_y+2, "fp_u: the union's length"
-; The arithmetic's scratch (fp.asm, fparith.asm; its size, fp_mode and
+; The arithmetic's scratch (fp.asm, fparith.inc; its size, fp_mode and
 ; fp_len, is not scratch: above).
 fp_stk:        .bss 1   ; not 0: something was cut off below the guard byte
 fp_mb:         .bss 1   ; the multiplier's bits left; a count
@@ -660,7 +660,7 @@ pu_np           = fs_num+3      ; E form: the field's places for them
 pu_neg          = fs_num+4      ; bit 7: the number is negative
 
 ; The dialect's label (dialect.asm): a pointer to it in the line, from
-; the match (o6_matched) to the loader's call, or the return to the
+; the match (dl_matched) to the loader's call, or the return to the
 ; prompt. The way there runs NEW, STROUT, g_scr, the closing of every
 ; file (rl_*: so not st_u) and in_shift: no expression, so no FN, and
 ; neither the tokenizer nor list_line.
@@ -682,7 +682,7 @@ fld_used        = rnd_rec+1     ; FIELD: bytes given out so far
 lset_pad        = rnd_rec+1     ; LSET, RSET: spaces to add
 mw_want         = rnd_rec+2     ; match_word's letter
 rnd_put         = st_u          ; bit 7: PUT, else GET (the graphics
-                                ; form reads it too: gset.asm)
+                                ; form reads it too: gset.inc)
 rnd_cnt         = st_u+1        ; GET, PUT: rec_offset's bits; a device's
                                 ; bytes moved so far
 f_rnd           = st_u+2        ; the file of FIELD, GET or PUT
@@ -856,10 +856,10 @@ var_kind        = fp_cn
 ; its last eight as they are, set or not: snd.asm sn_qput says why that
 ; is harmless.) sn_m is live across one number
 ; (mr_name): S. sn_t, pt_cn and sn_v are live where nothing is called
-; but the string's reader (the pager) and o4_x10: the cents are stored
+; but the string's reader (the pager) and x10_word: the cents are stored
 ; again after their number.
 pt_ptr          = TEMP3         ; 2: the string read, a 64 KB address,
-pt_len          = f_pos         ; and its bytes left (mr_fetch, mread.inc)
+pt_len          = f_pos         ; and its bytes left (mr_fetch, macrostr.inc)
 pt_xd           = f_pos+1       ; the X commands it is inside, 2 at most
 pt_xpl          = f_pos+2       ; 2: the strings they are in, the low
 pt_xph          = fs_num        ; 2: bytes, the high bytes,
@@ -883,7 +883,7 @@ sn_v            = fp_u+13       ; a number's value (sn_dnum)
 ; INSTRUMENT. Its target is held across the settings' expression: S,
 ; over PLAY's cells there. The settings' string is read as PLAY's are
 ; (pt_ptr, pt_len, set after that expression), a setting at a time
-; (sn_one), which calls only the string's reader, ISLETC and o4_x10:
+; (sn_one), which calls only the string's reader, ISLETC and x10_word:
 ; its name is in M, with sn_t and sn_v, and sn_m is PLAY's.
 sn_tg           = rnd_rec+1     ; the target's kind (SN_TWO, SN_ONE, SN_OPL)
 sn_off          = rnd_rec+2     ; 2: its place in a copy
@@ -894,14 +894,14 @@ sn_h            = fp_u+14       ; 2: a setting's name, packed
 ; and LOF, f_pos's owners; nobody holds X where a function can run.
 en_r            = f_pos         ; 2
 
-; The graphics' statements (gfx.asm SCREEN; gset.asm, a mode's drawing
+; The graphics' statements (gfx.asm SCREEN; gset.inc, a mode's drawing
 ; code, which names its cells itself, at its start: a mode's namespace
 ; has them, and they are listed here by their bytes). None runs inside
 ; another statement, none is GET's or PUT's file form or an owner of
 ; st_u, and none closes a file or changes the program (rl_*): so S is
 ; theirs across their arguments. What a mode keeps from one statement
 ; to the next (its colours, the view, the window, the last point,
-; DRAW's scale, angle and pen: defines.asm GV, gset.asm) is in its own
+; DRAW's scale, angle and pen: defines.asm GV, gset.inc) is in its own
 ; frames, not here. The tick calls none of the drawing code.
 ;
 ; S. SCREEN: sc_v, rnd_rec's 4, from its arguments to gs_show, across
@@ -945,7 +945,7 @@ en_r            = f_pos         ; 2
 ; pager and the pixels' code run.
 ;
 ; L, with no float call, no expression and no PTRGET in the window:
-; straight code in gset.asm, with cmpw, cpw, xb, o3_neg and dline's
+; straight code in gset.inc, with cmpw, cpw, xb, int_neg and dline's
 ; steps inside at most. t (+0, +1): a row's offset, from rowof to
 ; pixad's or prb's read; rect's cut's way; gphdr's words; ppx's mask.
 ; u (+2, +3): a fill row's address, from pixad to rect's last row;
@@ -1026,7 +1026,7 @@ ren_p2          = ren_p1+1
 ren_p3          = ren_p2+1
 ren_tm          = ren_p3+1          ; bit 7: in ON TIMER's statement
 ren_end         = ren_tm+1          ; (ren_nn, ren_mm and ren_inc beside
-                                    ; AUTO's words: typed.asm o4_words)
+                                    ; AUTO's words: typed.asm ln_words)
 ; FOR's start value (flow1.asm, dialect 5)
 for_val         = ren_end+1         ; the start value, BYTES_FP
                                     ; (for_end, for_lin, for_depth and
@@ -1254,7 +1254,7 @@ scr_ts:         .bss 1
 tb_rec:         .bss 4
 ; (g_flip is not 0 while a page to show waits for the tick, which writes
 ; g_fv, its XRAM address, into the bitmap's configuration between frames
-; (SCREEN, gset.asm gs_show). Both are the tick's operands, tick.asm.)
+; (SCREEN, gset.inc gs_show). Both are the tick's operands, tick.asm.)
 ; String space's locks (gc.asm): each one's page (0: free) and F. IN THIS
 ; ORDER (pgtest.asm pgt_sp reads through both).
 lk_pg:          .bss SP_LOCKS

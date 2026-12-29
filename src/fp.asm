@@ -20,7 +20,7 @@
 ; value. SIN, COS and TAN lose accuracy as X grows past about 1000, and
 ; near a multiple of PI the error is small but the result is smaller.
 ;
-; The arithmetic is there twice, once for each size (fparith.asm), for speed.
+; The arithmetic is there twice, once for each size (fparith.inc), for speed.
 ; The rest is there once and works at the size in use: fp_mode, bit 7 set
 ; for doubles, and fp_len, the mantissa's bytes with the guard byte, 4 or 8.
 ; fp_sng, fp_dbl or fp_val sets them before anything here is called.
@@ -103,11 +103,11 @@ dx_0:   pla
         bra     div0
 .namespace S
 N = 4
-.include "fparith.asm"
+.include "fparith.inc"
 .end
 .namespace D
 N = 8
-.include "fparith.asm"
+.include "fparith.inc"
 .end
 
 ; fp_add, fp_mul and the rest: at the size in use, not rounded.

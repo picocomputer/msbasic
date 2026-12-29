@@ -167,7 +167,7 @@ def main():
 ; Made by src/fpconst.py; not edited by hand.
 ; A number: the exponent, then the mantissa with the sign for its top bit. A series:
 ; the count of terms less one, then its coefficients, the highest power first; a
-; double's is two, the first in singles (fparith.asm poly).
+; double's is two, the first in singles (fparith.inc poly).
 k_one = 0"""]
     out += [f"k_{name} = {i}" for i, (name, _) in enumerate(CONSTANTS)]
     names = [s[0] for s in SERIES]
@@ -176,7 +176,7 @@ k_one = 0"""]
     out.append("kth:")
     out += [f" .byte >ps_{n},>pd_{n}" for n in names]
     out.append("""\
-; The series and the constants are in XRAM, the asset dialect-<label>y (fparith.asm
+; The series and the constants are in XRAM, the asset dialect-<label>y (fparith.inc
 ; ldb reads them through portal 1).
 .in FPX""")
     cos_series = [s for s in SERIES if s[0] == "cos"]

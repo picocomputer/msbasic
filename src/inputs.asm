@@ -70,7 +70,7 @@ INPUTS_FN:
 @key:   jsr     tm_wait         ; (events.asm)
         jsr     wr_wait         ; Ctrl-C: a Break (A, X, Y kept if not)
         tty_fd  lda
-        jsr     o6_read1        ; Z=1: a key
+        jsr     fd_read1        ; Z=1: a key
         bne     @key
         lda     RIA_XSTACK
         cmp     #$03            ; the byte TTY: gives for a Ctrl-C: a

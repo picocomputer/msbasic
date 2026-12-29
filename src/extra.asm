@@ -23,14 +23,14 @@ ria_attr_get:
 ; ------------------------------------------------------------
 ria_close:
         ldx     #RIA_OP_CLOSE
-; o6_callx — the RIA operation X, with RIA_A = A. Out: as o6_call.
-o6_callx:
+; os_callx — the RIA operation X, with RIA_A = A. Out: as os_call.
+os_callx:
         sta     RIA_A
         txa
-; o6_call — start the RIA operation A and wait for it. Out: RIA_SPIN's
+; os_call — start the RIA operation A and wait for it. Out: RIA_SPIN's
 ;   A and X; RIA_SPIN ends with LDX, so N and Z are X's (the high byte):
 ;   callers' BMI after it test that. Y kept.
-o6_call:
+os_call:
         sta     RIA_OP
         jmp     RIA_SPIN              ; tail-call
 

@@ -395,7 +395,7 @@ def toint(test, size):
 def fromint(test, size):
     cases = [(0, 0, i >> 8, 0, i) for i in range(-32768, 32768, 11)]
     test.exact(size, "GIVAYF", cases, lambda *case: ((case[2] << 8) + (case[4] & 255), None), to=Size(False))
-    test.exact(size, "o3_uflt", cases, lambda *case: (((case[2] & 255) << 8) + (case[4] & 255), None), to=Size(False))
+    test.exact(size, "uint_flt", cases, lambda *case: (((case[2] & 255) << 8) + (case[4] & 255), None), to=Size(False))
 
 
 def pack(test, size):

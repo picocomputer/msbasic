@@ -39,7 +39,7 @@ ria_tab_completion:
         bne hist_key
         ; --- Phase A: peek current readline buffer onto xstack. ---
         lda #RIA_OP_RLN_PEEK
-        jsr o6_call               ; extra.asm
+        jsr os_call               ; extra.asm
         lda RIA_XSTACK            ; discard cursor pos byte at top
 
         ; --- Phase B: parse digits off xstack into LINNUM. ---
@@ -61,7 +61,7 @@ ria_tab_completion:
         ; LINNUM = LINNUM*10 + digit; past 65534 → @bad (no such line
         ; can exist, so FNDLIN would not find it either).
         ldx #LINNUM
-        jsr o4_xln                ; Y kept
+        jsr x10_line                ; Y kept
         bcs @bad
         iny
         bra @parse
@@ -102,13 +102,13 @@ tab_poke:
         dex
         bpl @esc
 ; ------------------------------------------------------------
-; o4_rlnpoke — RLN_POKE what is on xstack. Returns as RIA_SPIN does.
+; rln_poke — RLN_POKE what is on xstack. Returns as RIA_SPIN does.
 ; Tab completion, offer_poke (typed.asm), con_read's Ctrl-C (console.asm)
 ; and file.asm's dev_brk.
 ; ------------------------------------------------------------
-o4_rlnpoke:
+rln_poke:
         lda #RIA_OP_RLN_POKE
-        jmp o6_call               ; extra.asm
+        jmp os_call               ; extra.asm
 
 ; ------------------------------------------------------------
 ; push_inbuf — INBUF's first Y bytes (Y not 0) pushed to xstack, last
@@ -150,7 +150,7 @@ hist_key:
         dec a
         pha
         lda #RIA_OP_RLN_PEEK
-        jsr o6_call
+        jsr os_call
         lda RIA_XSTACK            ; (the cursor's place)
         lda hist_at: #$00         ; self-modified: hist_at
         jsr hist_ptr

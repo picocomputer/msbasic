@@ -64,7 +64,7 @@ RNDINT:
         jsr     FITRND
 fit_err:                        ; FITINT's or FITRND's C: 1 out of range
         bcc     fit_rts
-        jmp     o3_iovf         ; eval.asm: Overflow
+        jmp     int_ovf         ; eval.asm: Overflow
 .if DIALECT == 4
 FITINT:
         clc                     ; downwards
@@ -96,7 +96,7 @@ fit_rts:
 ; (UNARY has checked the argument is a number.)
 CINT_FN:
         jsr     FRCINT
-        jmp     o3_setint
+        jmp     int_set
 
 ; ----------------------------------------------------------------------------
 ; LOCATE ARRAY ELEMENT OR CREATE AN ARRAY
@@ -439,7 +439,7 @@ RTS9:
 
 ; ----------------------------------------------------------------------------
 ; FLOAT THE SIGNED INTEGER IN A,Y
-; o3_uflt (float.asm): the same for 0 to 65535 (FRE, ERL, a line number,
+; uint_flt (float.asm): the same for 0 to 65535 (FRE, ERL, a line number,
 ; 32768).
 ; Both make VALTYP a single (0); X is lost.
 ; ----------------------------------------------------------------------------
@@ -447,7 +447,7 @@ GIVAYF:
         sta     FACSIGN
         tax                     ; (N)
         jsr     iabs            ; (eval.asm)
-        jmp     o3_flt2         ; (float.asm)
+        jmp     flt_sgn         ; (float.asm)
 
 ; ----------------------------------------------------------------------------
 ; MULTIPLY (STRNG2) BY ((LOWTR),Y-1), (LOWTR),Y its low byte: the product

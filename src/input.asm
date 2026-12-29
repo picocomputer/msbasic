@@ -36,15 +36,15 @@
 .segment CODE
 
 ; ----------------------------------------------------------------------------
-; o6_to_reply — from the variable list to the reply (or DATA), and
-; o6_to_list back: one swap of TXTPTR and INPTR, 64 KB places (TXTPTR's
+; inp_to_reply — from the variable list to the reply (or DATA), and
+; inp_to_list back: one swap of TXTPTR and INPTR, 64 KB places (TXTPTR's
 ; low byte, TXTPG; the reply is in INBUF, page 0), TXTPTR put back by
 ; txt_set. Ends with CHRGOT (its A and flags: Z=1 at the end). X and Y
 ; changed: every path after sets them before use (inp_check keeps the
 ; kind in inp_kind; FIN, DATAN, CHKCOM and STRLT2's caller load their own).
 ; ----------------------------------------------------------------------------
-o6_to_reply:
-o6_to_list:
+inp_to_reply:
+inp_to_list:
         lda     TXTPTR
         ldx     INPTR
         sta     INPTR
@@ -155,7 +155,7 @@ inp_check:
         bne     @p
         jsr     CHRGET
 @vdone: stx     inp_kind
-        jsr     o6_to_reply             ; the reply's next item
+        jsr     inp_to_reply             ; the reply's next item
         beq     @redo                   ; too few items
         jsr     CHRGET                  ; past the ","
         bit     inp_kind
@@ -201,7 +201,7 @@ inp_check:
 @after: beq     @next                   ; the item must end the reply
         cmp     #','                    ; or come before a ","
         bne     @redo
-@next:  jsr     o6_to_list              ; the next variable
+@next:  jsr     inp_to_list              ; the next variable
         beq     @last
         cmp     #','
         jne     SYNERR
@@ -245,7 +245,7 @@ PROCESS_INPUT_LIST:
         sty     INPTR+1
 PROCESS_INPUT_ITEM:
         jsr     PTRFOR              ; file.asm
-        jsr     o6_to_reply         ; the end of this DATA: READ goes
+        jsr     inp_to_reply         ; the end of this DATA: READ goes
         beq     FINDATA             ; on to the next (INPUT never ends
                                     ; early: inp_check saw to that)
 
@@ -293,7 +293,7 @@ INPUT_MORE:
         beq     :+
         cmp     #','
         jne     INPUTERR
-:       jsr     o6_to_list
+:       jsr     inp_to_list
         beq     INPDONE
         jsr     CHKCOM
         bra     PROCESS_INPUT_ITEM

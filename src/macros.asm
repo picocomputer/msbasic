@@ -44,7 +44,7 @@ tty_set:
 ;   scr_all                     every window ends, junk in the whole run
 ;                               (NEWSTT, the prompt, an error, a start).
 ;   scr_evl                     at FRMEVL's start and end (scheck.asm).
-;   scr_mrin, scr_mrout         round mr_name's FRMEVL (mname.inc);
+;   scr_mrin, scr_mrout         round mr_name's FRMEVL (macroname.inc);
 ;                               these two change N and Z.
 ;   scr_kill first, count       whoever holds these lets go: an unwind.
 ;   scr_hide, scr_show first, count   the holders of these put by and
@@ -120,7 +120,7 @@ SC_SNI          = 61            ; INSTRUMENT's sn_tg, sn_off
 SC_SN1          = 62            ; its sn_one's sn_h, sn_t, sn_m
 SC_MRN          = 63            ; mr_name's mr_ng, mr_nb: the sound's; and
                                 ; DRAW's, which are its mc_got and mc_val
-; The graphics' (gset.asm, a mode's drawing code; gfx.asm SCREEN).
+; The graphics' (gset.inc, a mode's drawing code; gfx.asm SCREEN).
 SC_GFO          = 64            ; fo
 SC_GT           = 65            ; t
 SC_GU           = 66            ; u, uh
@@ -230,7 +230,7 @@ routine:
         stz     more_height             ; default = disarmed
         jsr     ev_typed                ; (events.asm)
         bne     done
-        jsr     o6_isterm               ; (console.asm)
+        jsr     out_isterm               ; (console.asm)
         bne     done
         lda     tty_height
         dec     a                       ; one row for the prompt
@@ -240,7 +240,7 @@ done:
 .end
 
 ; ansi — a RIA colour (vga.rst, Colors and Palettes: RGB555 and an alpha
-; bit) from red, green and blue 0 to 255, opaque when op is 1 (gset.asm's
+; bit) from red, green and blue 0 to 255, opaque when op is 1 (gset.inc's
 ; palettes).
 .macro ansi cr, cg, cb, op
         .word   ((cb >> 3) << 11) | ((cg >> 3) << 6) | (op << 5) | (cr >> 3)

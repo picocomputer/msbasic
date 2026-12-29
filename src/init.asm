@@ -94,13 +94,13 @@ COLD_START:
         ; reads con: (con_read). Output works from here (POSX), so a
         ; fatal error below can be printed.
         ldx #3                    ; "tty:"
-        jsr o6_push4
+        jsr push_name4
         lda #O_RDWR
         jsr ria_open
         jsr tty_set               ; into its operands (macros.asm tty_fd)
         sta out_fd
         ldx #7                    ; "con:"
-        jsr o6_push4
+        jsr push_name4
         lda #O_RDONLY
         jsr ria_open
         sta con_fd
@@ -181,7 +181,7 @@ COLD_START:
         sta RIA_XSTACK            ; the attributes to set,
         sta RIA_A                 ; and the ones to change
         lda #RIA_OP_CHMOD
-        jsr o6_call
+        jsr os_call
         jmi fatal_os              ; N: X's sign, -1 on failure
 
         ; The page tables (paging.asm), for a fresh basic.tmp: every page
@@ -491,7 +491,7 @@ sw_seek:
         lda swap_fd
         sta RIA_A
         lda #RIA_OP_LSEEK
-        jsr o6_call
+        jsr os_call
         bit RIA_SREG+1
         bmi sw_fatal
         rts
@@ -512,17 +512,17 @@ swap_name:
         .byte "SAVE:basic.tmp"
 swap_name_end:
 
-; o6_push4 — push the 4 bytes of o6_names ending at X, last first, onto
+; push_name4 — push the 4 bytes of tty_names ending at X, last first, onto
 ; the XSTACK: a device's name, read from its start. X and Y changed.
-o6_push4:
+push_name4:
         ldy #4
-:       lda o6_names,x
+:       lda tty_names,x
         sta RIA_XSTACK
         dex
         dey
         bne :-
         rts
-o6_names:
+tty_names:
         .byte "tty:con:"
 
 ; init_done — start-up is over: its code, below HEADER, is free, and the

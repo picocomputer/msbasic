@@ -1,8 +1,8 @@
-; lscan.inc — list_scan, LIST's range, and the rest of LIST's
+; listrange.inc — list_scan, LIST's range, and the rest of LIST's
 ; argument helpers (list_all, list_tail). Assembled once in
 ; each overlay group that uses it (overlay.asm): OVB (LIST, SAVE: at
 ; global scope, program.asm) and OVA (DELETE's dl_range, CHAIN's DELETE:
-; inside .namespace ova, typed.asm). Each copy needs LINSPC (linspc.inc)
+; inside .namespace ova, typed.asm). Each copy needs LINSPC (linenum.inc)
 ; and LS_ALL in the same scope: 1 with list_all, 0 without (dl_range takes
 ; no range that starts with a "," or has nothing in it).
 

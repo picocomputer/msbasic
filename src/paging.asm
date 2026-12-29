@@ -290,7 +290,7 @@ pg_call:
         ldx     swap_fd: #$FF     ; self-modified: swap_fd, basic.tmp's
                                   ; OS fd (init.asm COLD_START opens it)
         stx     RIA_A
-        jmp     o6_call
+        jmp     os_call
 
 ; pg_victim — the clock: find a frame for a page and empty it. The hand
 ; moves on from the frame it last took; a frame pinned or lent is passed

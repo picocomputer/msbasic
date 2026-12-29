@@ -70,7 +70,7 @@ linget_digits:
 @digit: bcs     on_rts          ; C from CHRGET, then NUMGET: no digit
         sbc     #$2F            ; C=0 here: A - "0"
         ldx     #LINNUM         ; line numbers are 0 to 65534: past
-        jsr     o4_xln          ; it, no more digits
+        jsr     x10_line          ; it, no more digits
         bcs     hop_SYNERR2
         jsr     NUMGET
         bra     @digit
@@ -78,7 +78,7 @@ linget_digits:
 ; lc_line — the line LINGET read (lc_tok, LINNUM): A (low), Y (page) =
 ; the byte before it (a pointer is that already); no such line is
 ; Undefined line number. A number found becomes a pointer (lc_put). ON
-; ERROR GOTO, RESTORE and ON TIMER's (FNDLIN and o6_lowm1 before). X
+; ERROR GOTO, RESTORE and ON TIMER's (FNDLIN and lowtr_m1 before). X
 ; changed.
 ; lc_line0 — the same, but line 0 gives A=Y=0 and Z=1 (else Z=0).
 lc_line0:
@@ -97,7 +97,7 @@ lc_line:
         rts
 @find:  jsr     FNDLIN
         jcc     UNDERR
-        jsr     o6_lowm1        ; C=1
+        jsr     lowtr_m1        ; C=1
         bra     lc_put
 
 ; lc_put — the LINCON that linget_con read (lc_tok, at lc_at) becomes
@@ -197,17 +197,17 @@ LETREAL:
         beq     @dbl
         bbr6    VALTYP,:+       ; (a single is one already)
         jsr     sng_fit
-:       jmp     o1_sto          ; (float.asm)
+:       jmp     fac_sto          ; (float.asm)
 @dbl:   jsr     CDBLF
         ldy     #BYTES_DBL-1    ; (float.asm dstore, at INDEX)
-        jmp     o1_pack
+        jmp     fac_pack
 ; sng_fit — FRCSNG for a single variable (LET, a single FN's parameter and
 ; its answer, FOR): a whole double from 2^24 to 2^56 that a single can't
 ; hold exactly is Overflow (GW-BASIC rounds it). X and Y changed.
 ; sng_chk: C=1 when it would be. X and Y changed.
 sng_fit:
         jsr     sng_chk
-        jcs     o3_iovf
+        jcs     int_ovf
         jmp     FRCSNG
 sng_chk:
         bbr6    VALTYP,@fit     ; a double?
@@ -225,7 +225,7 @@ sng_chk:
 ; its share).
 ps_copy:
         pla                             ; A: the length
-        jsr     o3_strcpy               ; string.asm: STRINI, then MOVINS
+        jsr     str_dup               ; string.asm: STRINI, then MOVINS
         lda     #FAC
         ldy     #$00
         bra     ps_dsc
@@ -317,17 +317,17 @@ fp_map:
         sta     INDEX+1
         rts
 
-; o4_x10 — the word in zero page at X (0,X and 1,X) times 10, plus the
+; x10_word — the word in zero page at X (0,X and 1,X) times 10, plus the
 ; digit A (0 to 9), with C=0; but C=1 and the word left as it was when
-; that would pass 65535. Y kept. DRAW's and PLAY's numbers (gset.asm,
+; that would pass 65535. Y kept. DRAW's and PLAY's numbers (gset.inc,
 ; snd.asm) and the line numbers' readers share it.
-; o4_xln — the same, for a line number: C=1 at 65535 too, which no line
+; x10_line — the same, for a line number: C=1 at 65535 too, which no line
 ; may have (CURLIN's mark of a typed line): linget_digits, the
 ; cruncher's line numbers, tab completion.
-o4_xln:
+x10_line:
         cmp     #5              ; (word, digit) past (6553, 4): C=1
         .byte   $2C             ; BIT abs: skips the cmp #6
-o4_x10:
+x10_word:
         cmp     #6              ; (word, digit) past (6553, 5): C=1
         pha
         lda     0,x             ; the three bytes less 6553 and the

@@ -362,7 +362,7 @@ ON_VSYNC:
 @fc:    jmp     IQERR           ; 0 or negative
 @big:   pla                     ; VSYNC: Overflow, as MKINT's; PLAY:
         beq     @fc             ; Illegal function call
-        jmp     o3_iovf
+        jmp     int_ovf
 @dev:   jsr     ev_gosub        ; a device: its line only
         plx
 ; ev_line — event X's line: A, Y as ev_gosub gives them. X kept.
@@ -452,7 +452,7 @@ KEYBOARD_FN:
         dex
         bpl     :-
         and     RIA_RW0
-        jmp     o3_true         ; -1 or 0 (eval.asm)
+        jmp     int_bool         ; -1 or 0 (eval.asm)
 
 ; ----------------------------------------------------------------------------
 ; GAMEPAD(p, o): byte o, 0 to 9, of player p's record, p 1 to 4 (ria.rst,
@@ -691,4 +691,4 @@ xr_ch0: stz     RIA_XSTACK      ; channel 0
 xr_val: sta     RIA_XSTACK
         stx     RIA_XSTACK
         lda     #RIA_OP_XREG
-        jmp     o6_call
+        jmp     os_call

@@ -487,7 +487,7 @@ num_text:
         inx
         cpx     dfo_k
         bne     :-
-        bra     o2_frac         ; then the point and the rest, if any
+        bra     put_frac         ; then the point and the rest, if any
 @le0:   lda     no_n            ; places after the point: n - K, here
         clc                     ; less 1
         sbc     dfo_k
@@ -495,23 +495,23 @@ num_text:
         bcs     @e
         jsr     no_point        ; the point, -K zeros, the digits
         ldx     dfo_k
-        beq     o2_digs
+        beq     put_digs
 :       lda     #'0'
         jsr     dfo_put
         inx
         bne     :-
-        bra     o2_digs         ; (X=0)
+        bra     put_digs         ; (X=0)
 @e:     smb7    no_form
         ldx     #0              ; d.ddd, then E or D, the sign and K-1
         jsr     dfo_dig
         inx
-        jsr     o2_frac
+        jsr     put_frac
         lda     dfo_k
         dec     a
-        ; falls into o2_enn
-; o2_enn — E (a double's D, by VALTYP), then A's sign and two digits, A
+        ; falls into put_exp
+; put_exp — E (a double's D, by VALTYP), then A's sign and two digits, A
 ; from -99 to 99, into FOUTBUF (dfo_put). PRINT USING's too.
-o2_enn: pha
+put_exp: pha
         lda     #'E'
         bbr6    VALTYP,:+
         lda     #'D'
@@ -538,18 +538,18 @@ o2_enn: pha
         jsr     dfo_put
         pla
         bra     dfo_put
-; o2_frac — when digit X is one of dfo_d's no_n, a point, then digits X
-; to no_n-1 (o2_digs: those digits, X under no_n). X ends at no_n.
-o2_frac:
+; put_frac — when digit X is one of dfo_d's no_n, a point, then digits X
+; to no_n-1 (put_digs: those digits, X under no_n). X ends at no_n.
+put_frac:
         cpx     no_n
-        bcs     o2_rts
+        bcs     put_rts
         jsr     no_point
-o2_digs:
+put_digs:
         jsr     dfo_dig
         inx
         cpx     no_n
-        bne     o2_digs
-o2_rts: rts
+        bne     put_digs
+put_rts: rts
 ; no_point — a "." into FOUTBUF; no_form bit 6.
 no_point:
         smb6    no_form

@@ -795,8 +795,8 @@ PARSE_INPUT_LINE:
         jsr     dialect_upper
         cmp     #'B'
         bne     @stname
-        jsr     o4_cpup                 ; U and B, upper case
-        jsr     o4_cpup
+        jsr     cp_up                 ; U and B, upper case
+        jsr     cp_up
         lda     #$80                    ; a line number follows
         sta     DATAFLG
         jmp     @loop
@@ -883,7 +883,7 @@ PARSE_INPUT_LINE:
         bcs     @lend
         phx                             ; INDEX = INDEX * 10 + the digit;
         ldx     #INDEX                  ; C=1: past 65534
-        jsr     o4_xln
+        jsr     x10_line
         plx
         bcs     @lbig
         inx
@@ -1099,7 +1099,7 @@ PARSE_INPUT_LINE:
         cmp     #'T'
         beq     @gto
         ldy     #$FD            ; "SUB": Y = -3 to -1
-@gsub:  cmp     o6_sub-$FD,y
+@gsub:  cmp     sub_word-$FD,y
         bne     @goname
         jsr     cr_next
         iny
@@ -1247,7 +1247,7 @@ cl_word:
         jsr     lst_cls
         cmp     #LS_VAR
         bne     @out
-@try:   lda     o5_mw_offs-1,y          ; the word's letters (file.asm: AS
+@try:   lda     mw_offs-1,y          ; the word's letters (file.asm: AS
         phy                             ; first, then the modes)
         tay
 @cmp:   jsr     cr_char
@@ -1462,8 +1462,8 @@ crunch_typed:
         bra     @digits
 @rts:   rts
 @cp:
-; o4_cpup — INBUF+X, in upper case, into KBUF at Y; X and Y + 1.
-o4_cpup:
+; cp_up — INBUF+X, in upper case, into KBUF at Y; X and Y + 1.
+cp_up:
         jsr     cr_char
         inx
         jmp     crunch_put
@@ -1798,7 +1798,7 @@ prog_stop:
         rts
 
 LS_ALL          = 1
-        .include "lscan.inc"        ; list_scan (OVB's copy)
+        .include "listrange.inc"        ; list_scan (OVB's copy)
 
 ; list_whole — list every line (SAVE). With LIST's loop, OVB's.
 list_whole:
@@ -1999,7 +1999,7 @@ ll_next:
 @name:  lda     (INDEX)
         bmi     ll_last                 ; the last letter
         jsr     OUTDO
-        jsr     o4_incidx
+        jsr     inc_index
         bra     @name
 .end
 
@@ -2234,7 +2234,7 @@ lst_tok:
 @name:  lda     (INDEX)                 ; the name, its last letter with
         bmi     @last                   ; bit 7 set
         jsr     OUTDO
-        jsr     o4_incidx
+        jsr     inc_index
         bra     @name
 @last:  and     #$7F
         jsr     OUTDO
@@ -2480,8 +2480,8 @@ err_words:
         bra     xr_out
 .end
 
-; o4_incidx — INDEX + 1. A, X, Y and C kept.
-o4_incidx:
+; inc_index — INDEX + 1. A, X, Y and C kept.
+inc_index:
         inc     INDEX
         bne     :+
         inc     INDEX+1
@@ -2515,7 +2515,7 @@ xr_get: lda     INDEX
         sta     RIA_ADDR1
         lda     INDEX+1
         sta     RIA_ADDR1+1
-        jsr     o4_incidx
+        jsr     inc_index
         lda     RIA_RW1
 xr_rts: rts
 .assert <msgs == 0, "msg_out: msgs at a page start"

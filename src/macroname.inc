@@ -1,5 +1,5 @@
-; mname.inc — a name in a macro string (mread.inc, which it reads with):
-; DRAW's (gset.asm) and PLAY's, SFX's and INSTRUMENT's (snd.asm). The
+; macroname.inc — a name in a macro string (macrostr.inc, which it reads with):
+; DRAW's (gset.inc) and PLAY's, SFX's and INSTRUMENT's (snd.asm). The
 ; includer gives, in dialect 5, two bytes in a row, mr_ng and mr_nb, in
 ; zero page's scratch run (ram.asm). It ends
 ; with mr_om (Out of memory) and mr_nfc (Illegal function call), which

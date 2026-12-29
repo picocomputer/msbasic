@@ -349,7 +349,7 @@ sn_dnum:
         stz     LINNUM          ; (free while the sound code reads)
         stz     LINNUM+1
 @dig:   ldx     #LINNUM         ; times 10, plus the digit (misc1.asm),
-        jsr     o4_x10          ; up to 255
+        jsr     x10_word          ; up to 255
         lda     LINNUM+1
         bne     sn_fc
         lda     LINNUM
@@ -451,7 +451,7 @@ sn_one: scr_take SC_SN1, sn_t, 1, sn_h, 2, sn_m, 1
         rts
 
 ; sn_sset — the string to read: A bytes at INDEX (a 64 KB address),
-; for mr_fetch (mread.inc, DRAW's too): INSTRUMENT's settings and
+; for mr_fetch (macrostr.inc, DRAW's too): INSTRUMENT's settings and
 ; PLAY's and SFX's strings. pt_set — A bytes at X (low), Y (high).
 sn_sset:
         ldx     INDEX
@@ -462,12 +462,12 @@ pt_set: scr_hold SC_PTP, pt_ptr, 3
         sty     pt_ptr+1
         rts
 ; sn_back — the character read (A) goes back, none when A = 0, the
-; end; then mr_back (mread.inc). Y changed, C kept.
+; end; then mr_back (macrostr.inc). Y changed, C kept.
 sn_back:
         tay
         beq     mr_rts
-; The string read is the part's place, in zero page (ram.asm): mread.inc
-; reads through it there. mr_name's two bytes (mname.inc) are
+; The string read is the part's place, in zero page (ram.asm): macrostr.inc
+; reads through it there. mr_name's two bytes (macroname.inc) are
 ; the arithmetic's, idle while a name is copied: before its FRMEVL,
 ; across the string's reader, ISLETC and is_namech only, with no float
 ; and no PTRGET under way; pt_e, pt_nt, pt_acc, pt_bad and sn_m, live
@@ -478,7 +478,7 @@ mr_len          = pt_len
 mr_ng           = fp_eh
 mr_nb           = fp_cn
 .end
-.include "mread.inc"
+.include "macrostr.inc"
 
 ; sn_num — a number, if one comes next: digits, or =name; (mr_name, a
 ; numeric variable's value as an integer): C=0, A its value, 0 to 255
@@ -526,7 +526,7 @@ sn_dig: eor     #'0'
 ; ----------------------------------------------------------------------------
 ; sn_play — PLAY string [,string]..., PLAY 0 (basic.rst, PLAY). Each
 ; string is a part, the first on channel 0, the next on 1, up to 9.
-; Each is read a command at a time, as DRAW's (gset.asm mc_go): its
+; Each is read a command at a time, as DRAW's (gset.inc mc_go): its
 ; letter, then what it takes. A number n is digits or =name; (sn_num).
 ; Each note and rest becomes an 8-byte entry (pt_e) in its channel's
 ; music queue (sn_qput), which the engine (SND_TICK) plays. The parts are
@@ -1696,8 +1696,8 @@ dr_at:  jsr     mr_fetch
         rts
 dr_p2:          .byte   "DHC"
 
-; mr_name — name; (mname.inc, DRAW's too).
-.include "mname.inc"
+; mr_name — name; (macroname.inc, DRAW's too).
+.include "macroname.inc"
 
 ; sn_M — MN, ML, MS (pt_art: $00, $40, $80); MF, MB (sn_mb, in an SFX
 ; fx_mb: 0, 1).

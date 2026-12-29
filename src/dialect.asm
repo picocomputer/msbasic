@@ -80,16 +80,16 @@ dialect_load_line:
 ; pattern does not match or no label follows.
 ; ------------------------------------------------------------
 dialect_match:
-        jsr     o6_index
-        jsr     o6_word
-        beq     o6_matched
-o6_nomatch:
+        jsr     dl_index
+        jsr     dl_word
+        beq     dl_matched
+dl_nomatch:
         sec
         rts
 ; dialect_shebang ends here too, with Y at its label (upper case already,
 ; ended by a NUL with no blank before it, so the loops below change
 ; nothing and find it whole).
-o6_matched:
+dl_matched:
         tya                             ; INDEX += Y: the label
         clc
         adc     INDEX
@@ -105,7 +105,7 @@ o6_matched:
         bra     @up
 @trim:  dey                             ; drop trailing spaces
         cpy     #$FF
-        beq     o6_nomatch              ; no label
+        beq     dl_nomatch              ; no label
         lda     (INDEX),y
         cmp     #' '
         bne     @done
@@ -121,10 +121,10 @@ o6_matched:
         clc
         rts
 
-; o6_index — INDEX = TXTPTR, Y = 0: the line, for dialect_match and
+; dl_index — INDEX = TXTPTR, Y = 0: the line, for dialect_match and
 ; dialect_shebang. A RAM pointer: the line is in INBUF or KBUF, which
 ; are always in RAM (text.asm).
-o6_index:
+dl_index:
         lda     TXTPTR
         sta     INDEX
         lda     TXTPTR+1
@@ -143,9 +143,9 @@ o6_index:
 ; a NUL in the line. C=1 otherwise.
 ; ------------------------------------------------------------
 dialect_shebang:
-        jsr     o6_index
+        jsr     dl_index
         ldx     #dialect_kw_rem - dialect_pats
-        jsr     o6_word
+        jsr     dl_word
         bne     @fail
         stz     @last
 @scan:  lda     (INDEX),y               ; find the last DIALECT that is
@@ -159,7 +159,7 @@ dialect_shebang:
         bne     @nxt
 :       phy
         ldx     #dialect_kw_dialect - dialect_pats
-        jsr     o6_word
+        jsr     dl_word
         bne     :+
         lda     (INDEX),y               ; and a blank or the end after it
         beq     @hit
@@ -206,12 +206,12 @@ dialect_shebang:
         lda     #0
         sta     (INDEX),y               ; end the label
         ldy     @last: #$FF             ; self-modified: the label's start
-        jmp     o6_matched              ; INDEX and dialect_label, C=0
+        jmp     dl_matched              ; INDEX and dialect_label, C=0
 
-; o6_word — Z=1 if the pattern at dialect_pats+X is at (INDEX),Y, letters
+; dl_word — Z=1 if the pattern at dialect_pats+X is at (INDEX),Y, letters
 ; in either case; Y then points past it. A space in the pattern matches
 ; one or more spaces (only "NEW DIALECT " has one).
-o6_word:
+dl_word:
         lda     dialect_pats,x
         beq     @wrts                   ; the end: Z=1
         cmp     #' '
@@ -222,7 +222,7 @@ o6_word:
         bne     @wrts                   ; Z=0
         iny
         inx
-        bra     o6_word
+        bra     dl_word
 @space: lda     (INDEX),y
         cmp     #' '
         bne     @wrts                   ; Z=0
@@ -231,7 +231,7 @@ o6_word:
         cmp     #' '
         beq     :-
         inx
-        bra     o6_word
+        bra     dl_word
 @wrts:  rts
 
 ; dialect_upper — A in upper case, if a letter. Also used by file.asm (FILES
@@ -316,7 +316,7 @@ dialect_push:
         tya
         bne     :-
         rts
-; (dialect_label, the label's pointer, o6_matched's: ram.asm, over TEMP3.)
+; (dialect_label, the label's pointer, dl_matched's: ram.asm, over TEMP3.)
 
 ; ------------------------------------------------------------
 ; dialect_save_line — SAVE writes this line before the program. With

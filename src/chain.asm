@@ -227,7 +227,7 @@ ov_chnret:
         beq     :+
         jsr     FNDLIN          ; the line: Illegal function call if
         jcc     IQERR           ; it is not there (GW-BASIC 3.23)
-        jsr     o6_lowm1        ; flow1.asm: C=1 from FNDLIN
+        jsr     lowtr_m1        ; flow1.asm: C=1 from FNDLIN
         jsr     txt_set
 :       jsr     ov_give         ; the window back: nothing pages from
         jmp     NEWSTT          ; here to this JMP (overlay.asm)

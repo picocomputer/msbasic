@@ -181,12 +181,12 @@ sneed   = fp_u + 1
 ;
 ; DRAW's. In S, through every command, across mr_name's expression, the
 ; floats, the lines and P's fill: the macro reader's string, mc_ptr its
-; place (64 KB: mread.inc reads through it) and mc_len the bytes left;
+; place (64 KB: macrostr.inc reads through it) and mc_len the bytes left;
 ; dflg, bit 7 B, bit 6 N, for the next move; dmr, M's kind ($FF to a
 ; place, 0 by a move), or a direction's signs. In X, which mr_name's
 ; expression can't write (no function, no FN): mc_got, a command's
 ; letter till its number, then bit 7 set when one was given; mc_val,
-; the number. mr_name's two bytes (mname.inc, dialect 5), live only
+; the number. mr_name's two bytes (macroname.inc, dialect 5), live only
 ; while it copies a name, are these two: the letter is dead by then.
 mc_ptr  = rnd_rec
 mc_len  = rnd_rec + 2
@@ -194,9 +194,9 @@ dflg    = rnd_rec + 3
 dmr     = st_u
 mc_got  = fs_num + 2
 mc_val  = fs_num + 3
-mr_ptr  = mc_ptr                ; (mread.inc)
+mr_ptr  = mc_ptr                ; (macrostr.inc)
 mr_len  = mc_len
-mr_ng   = mc_got                ; (mname.inc)
+mr_ng   = mc_got                ; (macroname.inc)
 mr_nb   = mc_val
 ;
 ; GET's and PUT's (the graphics form). In M, all of it, from the end of
@@ -496,7 +496,7 @@ xcall:  ldx     xtab,y
         bne     :-
         iny
         lda     #RIA_OP_XREG
-        jmp     o6_call
+        jmp     os_call
 
 ; For each console: the bitmap's configuration (vga.rst, Mode 3,
 ; mode3_config_t) to its page: no wrap, at 0 and the picture's top, the
@@ -1715,7 +1715,7 @@ gs_pmapf:
         jsr     w_map
         bra     :+
 @int:   jsr     AYINT
-:       jmp     o3_setint
+:       jmp     int_set
 
 ; PAINT's words: the run taken from the list (PCS, PCE, PCY; PCD its way,
 ; a byte) in VIEW's corners (gv_x1 up), the run to add (PNS to PND), in
@@ -1972,7 +1972,7 @@ dline:  jsr     clip
         ldx     #<lxinc         ; X: x's step, right (as lsa's)
         bcs     :+
         ldy     ld              ; or left (A: x's steps' high byte)
-        jsr     o3_neg          ; (eval.asm) A (high), Y
+        jsr     int_neg          ; (eval.asm) A (high), Y
         sta     ld+1
         sty     ld
         ldx     #<lxdec
@@ -2140,7 +2140,7 @@ clip:   scr_wrap SC_GCL, ccnt, 5
         lda     fp_w+1
         ldy     fp_w
         bbr7    FACSIGN,:+
-        jsr     o3_neg          ; (eval.asm) A (high), Y
+        jsr     int_neg          ; (eval.asm) A (high), Y
 :       ldx     cb1
         pha
         tya
@@ -2246,7 +2246,7 @@ gs_circle:
         beq     :+
         clc
         adc     #8
-        jcs     o3_iovf
+        jcs     int_ovf
         sta     FAC
 :       jsr     RNDINT
         lda     FAC_LAST
@@ -2423,7 +2423,7 @@ cangle: sta     cbit
 @m:     lda     FAC_LAST-1      ; plus m, or for an odd o less m
         ldy     FAC_LAST
         bbr0    cbit,:+
-        jsr     o3_neg          ; (eval.asm) A (high), Y
+        jsr     int_neg          ; (eval.asm) A (high), Y
 :       pha
         tya
         clc
@@ -3282,9 +3282,9 @@ mc_x:   CHKMEM  2, mr_om        ; X name; the stack's room (memory.asm)
         phx
         jmp     mc_str
 
-; The characters: mr_fetch, mr_fetchz, mr_back (mread.inc, the sound
+; The characters: mr_fetch, mr_fetchz, mr_back (macrostr.inc, the sound
 ; code's too).
-.include "mread.inc"
+.include "macrostr.inc"
 
 ; mc_vscn — a number into mc_val (VALSCN): "=", signs, digits up to the
 ; first other character, which goes back unless it is a ";"; past 65535
@@ -3302,7 +3302,7 @@ mc_vsc3:
         jsr     mc_vscn
         lda     mc_val+1
         ldy     mc_val
-        jsr     o3_neg
+        jsr     int_neg
         bra     mc_st
 @num:   stz     LINNUM          ; (free while DRAW runs)
         stz     LINNUM+1
@@ -3313,7 +3313,7 @@ mc_vsc3:
         cmp     #10
         bcs     @bk             ; (a "," too)
         ldx     #LINNUM         ; times 10, plus the digit; C=1: past
-        jsr     o4_x10          ; 65535 (misc1.asm)
+        jsr     x10_word          ; 65535 (misc1.asm)
         bcs     mr_fc
         jsr     mr_fetch
         bne     @dig
@@ -3333,8 +3333,8 @@ mc_var: jsr     mr_name
         ldy     FAC_LAST
         bra     mc_st
 
-; mr_name — name; (mname.inc, the sound code's too).
-.include "mname.inc"
+; mr_name — name; (macroname.inc, the sound code's too).
+.include "macroname.inc"
 
 ; The commands' letters (bit 7: it takes a number), for mc_go; each
 ; direction's x and y (bits 0-1, 2-3: 0 none, 1 plus, 2 minus); the

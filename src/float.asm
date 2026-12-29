@@ -259,15 +259,15 @@ SETFOR:
 ; ----------------------------------------------------------------------------
 ; STORE FAC, A SINGLE, AT (Y,X). A 0 is four 0 bytes, whatever is in FAC's
 ; mantissa (so MKS$ of any 0 is four zeros).
-; o1_sto — the same at INDEX (misc1.asm LET2). dstore — FAC, a double, at
-; (Y,X). o1_pack — FAC packed at INDEX, Y = its last byte: 3, or a double's
+; fac_sto — the same at INDEX (misc1.asm LET2). dstore — FAC, a double, at
+; (Y,X). fac_pack — FAC packed at INDEX, Y = its last byte: 3, or a double's
 ; 7.
 ; ----------------------------------------------------------------------------
 STORE_FAC_AT_YX:
         stx     INDEX
         sty     INDEX+1
-o1_sto: ldy     #BYTES_FP-1
-o1_pack:
+fac_sto: ldy     #BYTES_FP-1
+fac_pack:
         lda     FAC
         bne     @byte
 @zero:  sta     (INDEX),y
@@ -291,7 +291,7 @@ dstore:
         stx     INDEX
         sty     INDEX+1
         ldy     #BYTES_DBL-1
-        bra     o1_pack
+        bra     fac_pack
 
 ; ----------------------------------------------------------------------------
 ; TEST FAC FOR ZERO AND SIGN
@@ -320,21 +320,21 @@ con_one:
         .byte   $81
 C_ZERO: .byte   $00,$00,$00
 
-; o3_uflt — FAC = the whole number of A (high) and Y (low), 0 to 65535, a
-; single (FRE, ERL, a line number, 32768). o3_flt2: FACSIGN set already
+; uint_flt — FAC = the whole number of A (high) and Y (low), 0 to 65535, a
+; single (FRE, ERL, a line number, 32768). flt_sgn: FACSIGN set already
 ; (GIVAYF, array.asm). VALTYP 0.
 ; ERL_FN — ERL, the last error's line (65535: a typed line; eval.asm).
 ERL_FN:
         lda     ERRLIN+1
         ldy     ERRLIN
-o3_uflt:
+uint_flt:
         stz     FACSIGN
-o3_flt2:
+flt_sgn:
         stz     VALTYP
         ldx     #0
-; o3_int — the size A (high), Y (low) as a single at FAC+X (X 0, or
+; int_sng — the size A (high), Y (low) as a single at FAC+X (X 0, or
 ; ARG-FAC: eval.asm op_flt), the sign there already. A and Y changed.
-o3_int: stz     FAC+3,x
+int_sng: stz     FAC+3,x
         stz     FAC+4,x
         cmp     #0
         bne     @two
@@ -964,7 +964,7 @@ fin_amp:
 fin_ovf:
         lda     input_fin_sp    ; INPUT: Overflow, ?Redo from start,
         jne     inp_overflow    ; never trapped (GW-BASIC 3.23)
-        jmp     o3_iovf         ; eval.asm: Overflow
+        jmp     int_ovf         ; eval.asm: Overflow
 
 ; ----------------------------------------------------------------------------
 ; PRINT "IN <LINE #>", nothing in a typed line
@@ -1017,7 +1017,7 @@ NEGOP:
         bbr5    VALTYP,@flt     ; (bit 5: VT_INT)
         lda     FAC_LAST-1
         ldy     FAC_LAST
-        jsr     o3_neg          ; (eval.asm: V set only for -32768)
+        jsr     int_neg          ; (eval.asm: V set only for -32768)
         jvc     GIVINT
         jsr     FRCFLT          ; -32768: as a single, then negated
 @flt:   lda     FAC

@@ -104,7 +104,7 @@ pu_scan:
         cmp     #'\\'
         jeq     @bslash
         sta     @ch             ; $$ or ** (**$)?
-        jsr     o2_peek         ; (there is one: pu_cnt not 0)
+        jsr     pu_look         ; (there is one: pu_cnt not 0)
         cmp     @ch: #$00       ; self-modified: the character
         bne     @litch
         cmp     #'$'
@@ -112,7 +112,7 @@ pu_scan:
         cmp     #'*'
         bne     @litch
         jsr     pu_getc
-        jsr     o2_peek
+        jsr     pu_look
         bcc     @star
         cmp     #'$'
         bne     @star
@@ -149,7 +149,7 @@ pu_scan:
         jmp     @disp
 @under: jsr     pu_getc         ; _x: x as it is
         bra     @litp
-@dot:   jsr     o2_peek         ; .# starts a field (pu_cnt not 0)
+@dot:   jsr     pu_look         ; .# starts a field (pu_cnt not 0)
         cmp     #'#'
         bne     @litdot
         stz     pu_flags
@@ -235,7 +235,7 @@ pu_done:
 ; A numeric field's places: # and , before a point, # after it, then
 ; ^^^^, then a trailing sign (GW-BASIC's NUMNUM, AFTDOT, FINNUM, ENDNUS).
 pu_numl:
-        jsr     o2_peek
+        jsr     pu_look
         bcc     pu_endn
         cmp     #'#'
         beq     @more
@@ -251,7 +251,7 @@ pu_frac:
         jsr     pu_getc         ; the "." (pu_c is 0), or a # after it
         inc     pu_c
 pu_aftl:
-        jsr     o2_peek
+        jsr     pu_look
         bcc     pu_endn
         cmp     #'#'
         beq     pu_frac
@@ -273,7 +273,7 @@ pu_endn:
         inc     pu_e            ; a leading + is a place
         smb3    pu_flags
         bra     @field
-@trail: jsr     o2_peek
+@trail: jsr     pu_look
         bcc     @field
         cmp     #'-'
         beq     :+
@@ -339,9 +339,9 @@ pu_getc:
 pu_peek:
         jsr     pu_ptr
         jmp     idx_rd
-; o2_peek — C=1 and A the next character of f$, not taken; C=0 when f$
+; pu_look — C=1 and A the next character of f$, not taken; C=0 when f$
 ; has no more. Y = 0.
-o2_peek:
+pu_look:
         lda     pu_cnt
         cmp     #1
         bcc     :+
@@ -658,7 +658,7 @@ pu_number:
 @ex:    bbr0    pu_flags,@tr    ; E+nn (a double's D+nn: VALTYP), as
         stz     dfo_y           ; PRINT has it
         lda     pu_x
-        jsr     o2_enn
+        jsr     put_exp
         jsr     no_end          ; (numout.asm) its 0, and Y,A at FOUTBUF+1
         jsr     STROUT
 @tr:    bbr2    pu_flags,:+     ; a sign after

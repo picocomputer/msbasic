@@ -27,8 +27,8 @@
 ; OVC, RENUM; OVD, NAME, CHDIR, MKDIR,
 ; RMDIR, KILL (file.asm), BLOAD and BSAVE (loadsave.asm); OVE, FILES.
 ; A helper two groups use is copied into each: fsdir.inc (OVD, OVE),
-; lscan.inc (list_scan: OVB, and DELETE's in OVA), linspc.inc (LINSPC:
-; OVA, OVB, OVC), o4arg.inc (AUTO's and RENUM's numbers: OVB, OVC), and
+; listrange.inc (list_scan: OVB, and DELETE's in OVA), linenum.inc (LINSPC:
+; OVA, OVB, OVC), autonum.inc (AUTO's and RENUM's numbers: OVB, OVC), and
 ; inline where one caller needs it: list_stop and prog_stop (RENUM's,
 ; typed.asm), lsav_ropen and lsav_fopen (CHAIN's, chain.asm), lsav_fopen
 ; and lsav_close (BLOAD's), pager_arm (the macro PAGER_ARM, macros.asm:

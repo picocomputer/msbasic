@@ -52,28 +52,28 @@ wr_call:
 :       rts
 
 ; ------------------------------------------------------------
-; o6_isterm — Z=1 when output goes to the terminal (out_fd is
+; out_isterm — Z=1 when output goes to the terminal (out_fd is
 ;   tty_fd). The flags are CMP's; A = out_fd. X, Y kept.
 ; ------------------------------------------------------------
-o6_isterm:
+out_isterm:
         lda out_fd
         tty_fd cmp
         rts
 
 ; ------------------------------------------------------------
-; o6_read1 — read one byte from fd A onto the XSTACK. o6_readx
+; fd_read1 — read one byte from fd A onto the XSTACK. fd_readx
 ;   reads up to X bytes (X one count byte: the high byte short-stacks
 ;   to 0). Out: A = the bytes read (RIA_SPIN's A, low byte), Z=1 and
 ;   C=1 when exactly one (CMP #1). X changed, Y kept. Flags: tty_flush
 ;   (header.asm) reads this CMP's C (one or more) and N (-1, $FF:
 ;   failed).
 ; ------------------------------------------------------------
-o6_read1:
+fd_read1:
         ldx #$01
-o6_readx:
+fd_readx:
         stx RIA_XSTACK
         ldx #RIA_OP_READ_XSTACK
-        jsr o6_callx
+        jsr os_callx
         cmp #1
         rts
 
@@ -103,7 +103,7 @@ ink_key:
         stz ink_esc               ; (flags kept)
         bne @got                  ; the ESC kept: col_esc is 0
 @next:  tty_fd lda
-        jsr o6_read1              ; Z=1: one byte (Y kept)
+        jsr fd_read1              ; Z=1: one byte (Y kept)
         bne @end
         lda RIA_XSTACK
         cmp #$1B                  ; ESC ESC: the first is the Escape key
@@ -193,7 +193,7 @@ break_io:
         rts
 
 ; ------------------------------------------------------------
-; The raising reads; o6_read1 above does not raise (tty_flush, header.asm,
+; The raising reads; fd_read1 above does not raise (tty_flush, header.asm,
 ; runs on the Break and END path).
 ; rd_mem — rd_file, then the bytes read go to (DEST),y on: Y moves past
 ;   them. X = 0 after.
@@ -263,7 +263,7 @@ con_read:
         jsr offer_poke
 :
         lda #RIA_OP_RLN_LASTKEY
-        jsr o6_call
+        jsr os_call
         tax                       ; the key's bytes
         beq @read                 ; no key
         ldy RIA_XSTACK            ; pop consumed flag (pushed last → on top)
@@ -316,7 +316,7 @@ con_read:
         iny
         lda #$03                  ; Ctrl-C ends the line editor's line
         sta RIA_XSTACK
-        jsr o4_rlnpoke            ; (tabcomp.asm)
+        jsr rln_poke            ; (tabcomp.asm)
         bra @sdrain
 @sdone:                           ; the editor ended its line with CR LF,
         ria_zxstack               ; but not for INPUT; and LINE INPUT;

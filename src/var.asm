@@ -227,11 +227,11 @@ PTRGET3:
         jsr     name_scan       ; A: the byte after it, as CHRGOT
         ldy     SUBFLG: #$00    ; FOR and FN names have no arrays
                                 ; (self-modified: SUBFLG)
-        bne     o3_sub
+        bne     ptr_sub
         cmp     #'('
         bne     ptr_simple
         jmp     ARRAY
-o3_sub: stz     SUBFLG          ; (Y holds it)
+ptr_sub: stz     SUBFLG          ; (Y holds it)
         dey                     ; PTRNAM (SUBFLG 1) wants the name only:
         beq     isl_rts         ; A the character after it, as before
         scr_hold SC_VAR, var_end, 1, var_key, 2
