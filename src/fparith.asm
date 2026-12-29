@@ -310,8 +310,7 @@ div_bit:
         jsr     div_cm
         plx
 :       bcc     div_q
-div_sub:
-        sec
+div_sub:                        ; (C=1, from every way here)
 .for i in reversed(range(N))
         lda     ARGM+i
         sbc     FACM+i
@@ -459,7 +458,7 @@ sq_bit: lda     FACM,x          ; C=1: a bit past the top, it goes
         jsr     div_cm
         plx
 :       bcc     sq_no
-sq_sub: sec
+sq_sub:                         ; (C=1, from both ways here)
 .for i in reversed(range(N))
         lda     ARGM+i
         sbc     FACM+i
