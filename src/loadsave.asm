@@ -168,8 +168,7 @@ ov_load:
         sta     auto_run                ; Z=1: no RUN after it (STA keeps Z)
         bne     :+
         jsr     prog_flush              ; from a program it ends: its keys
-:       lda     #$80                    ; go; ,R runs on
-        sta     lsav_mode
+:       smb7    lsav_mode               ; go; ,R runs on (it was 0)
         jsr     SCRTCH                 ; clear current program
         jmp     lsav_go
 .segment CODE
@@ -242,18 +241,14 @@ ov_bload:
         jsr     fs_eval                 ; the name, kept as a temporary
                                         ; (fs_desc) until the OS has it
         jsr     CHKCOM
-        jsr     FRMADR                  ; the address
-        lda     LINNUM+1
+        jsr     FRMADR                  ; the address: A high, Y low
         pha
-        lda     LINNUM
-        pha
+        phy
         jsr     CHKCOM
         jsr     FRMADR                  ; the length
-        jsr     CHKEND
-        lda     LINNUM
-        sta     bl_len
-        lda     LINNUM+1
+        sty     bl_len
         sta     bl_len+1
+        jsr     CHKEND
         pla                             ; DEST: the address; the end,
         sta     DEST                    ; address + length, 65536 at most
         clc

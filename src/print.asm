@@ -132,7 +132,7 @@ print_tab_or_spc:
         php                       ; save carry: TAB=1 / SPC=0
         jsr CHRGET
         jsr FRMADR                ; LINNUM
-        lda LINNUM+1
+        tax                       ; its high byte
         bmi @zero                 ; 32768 to 65535 are negative here
         ora LINNUM
         beq @zero
@@ -179,10 +179,11 @@ print_tab_or_spc:
 ; print_spaces — X spaces (0: none), then on with the PRINT.
 print_spaces:
         inx
+        bra :++
+:       jsr OUTSP
 :       dex
-        jeq print_advance
-        jsr OUTSP
-        bra :-
+        bne :--
+        jmp print_advance
 
 ; ----------------------------------------------------------
 ; out_width — A = pr_width = the width of the output: the terminal's,
