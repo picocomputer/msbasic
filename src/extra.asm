@@ -42,8 +42,8 @@ o6_call:
 ; str_map): a lookup between the pushes and the OS call could miss, and
 ; the pager's own calls use the XSTACK.
 ; A, X and Y changed. rp_loop — push Y bytes (not 0) that str_map or
-; str_ram set up: the directory statements' (file.asm),
-; for plain RAM, jumps here.
+; str_ram set up: the directory statements (file.asm) come here for text
+; in plain RAM.
 ; ------------------------------------------------------------
 ria_push_name:
         tay
