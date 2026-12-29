@@ -20,9 +20,8 @@
 ; nam_key, as does a copy into NAMBUF (var.asm nam_copy). A name in a
 ; typed line (pages 0 and 1) is never kept.
 ; It is cold code, so it sits low in CODE (msbasic.asm), where its size
-; moves none of the busy code; its bytes are operands here, not in
-; BUFFERS (ram.asm), for the same reason (a dialect's start loads them as
-; 0).
+; moves none of the busy code. Its bytes are operands here, which a
+; dialect's start loads as 0.
 ; ----------------------------------------------------------------------------
 ; The name across a page end that NAMBUF keeps: its place (nam_key and
 ; its page, nk_pg, as nam_at; the page 0, none), and nk_new, bit 7 while

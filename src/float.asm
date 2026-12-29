@@ -346,8 +346,7 @@ o3_flt2:
 
 ; ----------------------------------------------------------------------------
 ; "FIX" FUNCTION: SGN(X)*INT(ABS(X)), the whole part (Altair 4.0 manual,
-; FIX). "CSNG" FUNCTION: X as a single (Altair 4.0
-; manual, CSNG): UNARY has made a double the nearest single already.
+; FIX). "CSNG" FUNCTION: X as a single (Altair 4.0 manual, CSNG): UNARY has made a double the nearest single already.
 ; UNARY checks the argument is a number first. INT and FIX of an integer
 ; are the integer (GW-BASIC's VINT).
 ; ----------------------------------------------------------------------------
@@ -417,14 +416,12 @@ fc_differ:                          ; (FLAGS: C from the cmp or sbc before
 ; ----------------------------------------------------------------------------
 ; (X) = THE MODE, FM_* (defines.asm): 0 for program text (the cruncher,
 ; and a number kept there as typed), FM_VAL for VAL, FM_INT for an
-; integer variable, FM_DBL for a double variable and
-; VAL, FM_SNG for a single variable. E and e are exponents everywhere; D
-; and d too: VAL, files and
-; DATA may hold e or d. Only with a digit next, or a sign and a digit:
-; else the number ends before the letter, which is left for the caller.
-; A space ends the number, wherever it is read:
-; the
-; number is read with NUMGET, which does not skip spaces, so 1 2 is 1
+; integer variable, FM_DBL for a double variable and VAL, FM_SNG for a
+; single variable. E, e, D and d are exponents everywhere, but only with a
+; digit next, or a sign and a digit: else the number ends before the
+; letter, which is left for the caller.
+; A space ends the number, wherever it is read: the number is read with
+; NUMGET, which does not skip spaces, so 1 2 is 1
 ; and then 2, never 12, and - 5 is a minus alone, 0, then 5. The number
 ; ends with TXTPTR on the byte after it, not past any spaces; the caller
 ; takes spaces after it as it takes them anywhere (CHRGOT).
@@ -437,8 +434,7 @@ fc_differ:                          ; (FLAGS: C from the cmp or sbc before
 ; smallest number, as for any result.
 ; What it is (fin_type, for the cruncher): bit 7 set for a single (a "."
 ; or an exponent, or a "!" after it); 0 for digits alone, or a "%" after
-; them; 4 for &H, 3 for &O or &, with the 16 bits in INDEX; and in the D
-; builds VT_DBL for a double: more than 7 digits, a D exponent, or a "#"
+; them; 4 for &H, 3 for &O or &, with the 16 bits in INDEX; and VT_DBL for a double: more than 7 digits, a D exponent, or a "#"
 ; after it, as GW-BASIC 3.23 has them. A double is made
 ; (VALTYP VT_DBL) for VT_DBL, and in FM_DBL for anything with no "!";
 ; else a single (VALTYP 0), and always a single in FM_INT and FM_SNG.
@@ -472,7 +468,7 @@ FIN0:
         ldx     #BYTES_VAL      ; N has no bytes yet
         stx     fin_l
         jsr     fin_skip        ; VAL: a tab or line feed before it
-        jcc     FIN9            ; a digit (no hop: the usual way)
+        jcc     FIN9            ; a digit
         cmp     #'&'
         jeq     fin_amp
         cmp     #'-'
@@ -484,7 +480,7 @@ FIN0:
 FIN1:
         jsr     NUMGET
 FIN2:
-        jcc     FIN9            ; (no hop: a signed number in DATA)
+        jcc     FIN9
 FIN3:
         cmp     #'.'
         beq     FIN10
@@ -1027,7 +1023,7 @@ NEGOP:
         lda     FAC_LAST-1
         ldy     FAC_LAST
         jsr     o3_neg          ; (eval.asm: V set only for -32768)
-        jvc     GIVINT          ; (no hop: the usual way)
+        jvc     GIVINT
         jsr     FRCFLT          ; -32768: as a single, then negated
 @flt:   lda     FAC
         jne     fp_neg
@@ -1042,8 +1038,7 @@ ABS:
         bne     :+
         lda     FAC_LAST-1
         bmi     NEGOP
-        rts
-:       lsr     FACSIGN
+:       lsr     FACSIGN         ; (nothing to an integer)
         rts
 
 ; "SGN" FUNCTION. An integer, -1, 0 or 1, for any number, as GW-BASIC's

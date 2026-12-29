@@ -418,13 +418,12 @@ SNTXERR:                        ; within reach of FRMEVL2's branches
 ; RESULT IN FAC.  WORKS FOR BOTH STRING AND NUMERIC
 ; EXPRESSIONS.
 ;
-; Integers stay integers inside a formula
-; (as GW-BASIC 3.23's typed evaluator): an
-; integer constant, % variable or integer function is VT_INT, and
-; + - * \ MOD, unary minus, the relations and the logical operators work
-; in 16 bits when both sides are integers; a side becomes a single (or
-; double) only where the other is one. FRMEVL gives a single for an
-; integer result (FRCFLT), so a statement that does not look for
+; Integers stay integers inside a formula (as GW-BASIC 3.23's typed
+; evaluator): an integer constant, % variable or integer function is
+; VT_INT, and + - * \ MOD, unary minus, the relations and the logical
+; operators work in 16 bits when both sides are integers; a side becomes a
+; single (or double) only where the other is one. FRMEVL gives a single
+; for an integer result (FRCFLT), so a statement that does not look for
 ; VT_INT never sees one; FRMTYP, for the places that take an integer
 ; (LET, subscripts, GETBYT, IF, RANDOMIZE, a function's argument),
 ; leaves it. Both return A = FAC (Z set for 0, or for an integer FRMTYP
@@ -476,10 +475,9 @@ rel_more:
 op_test:                          ; FLAG: C=0, A = the token - TOKEN_GREATER
         ldx     CPRTYP          ; when below the relations; C=1 above
         bne     FRM_RELATIONAL
-        bcs     op_none         ; above them: not an operator (no hop:
-                                ; the end of most expressions)
+        bcs     op_none         ; above them: not an operator
         adc     #TOKEN_GREATER-TOKEN_PLUS
-        bcc     op_none         ; below +: not an operator (no hop)
+        bcc     op_none         ; below +: not an operator
         tax                     ; A: the operator, 0 for +; + after a
         bne     op_index        ; string joins strings
         bit     VALTYP
@@ -547,8 +545,8 @@ PREFNC:
         cmp     MATHTBL,y
 .if DIALECT == 5
         bcc     chknum_left     ; the left operand of the next operator
-        bcs     FRM_PERFORM1    ; the stacked one's right operand (no hop;
-                                ; Y = LASTOP: its sty stores it again)
+        bcs     FRM_PERFORM1    ; the stacked one's right operand (Y =
+                                ; LASTOP: its sty stores it again)
 .else
         bcs     FRM_PERFORM2
         bcc     op_left
@@ -682,7 +680,7 @@ elem_char:
         cmp     #$2E
         beq     elem_num
         cmp     #'&'            ; &H, &O, & constants
-        beq     elem_num        ; (no D check there)
+        beq     elem_num
         cmp     #TOKEN_MINUS
         beq     MIN
         cmp     #TOKEN_PLUS
@@ -1023,8 +1021,8 @@ fn_check:
 .end
         ; The function is jumped to, and returns straight to UNARY's
         ; caller. Its argument's type was checked above and a number
-        ; function gives a number, so its result is not checked again (it
-        ; was a jmp CHKNUM, batch F). Nothing there reads the flags or
+        ; function gives a number, so its result is not checked again.
+        ; Nothing there reads the flags or
         ; the registers the function leaves (FRMEVL1 and CAT set them
         ; first). LEFT$, RIGHT$ and MID$ find their arguments right
         ; under their own return (SUBSTRING_SETUP). It is entered with
@@ -1344,7 +1342,7 @@ MOD_OP:
 @quot:  lda     INDEX+1
         ldy     INDEX
         jsr     int_qsg
-@give:  jcc     GIVINT          ; (no hop: the usual result)
+@give:  jcc     GIVINT          ; (the usual result)
         jmp     o3_uflt         ; 32768 (-32768\-1): a single
 ; o3_neg — A (high), Y (low) negated, 16 bits; N and Z from the high
 ; byte (imul tests them), V set only for -32768 (NEGOP tests it). X
@@ -1377,7 +1375,7 @@ neg_rts:
 ; worked out as doubles (exactly: 48 bits at most, or a sum whose small
 ; side's bits past the double's could make no tie at the single's), and
 ; the answer is that double when it is a whole number from 2^24 to 2^56,
-; else the nearest single, as before (GW-BASIC: always the single).
+; else the nearest single (GW-BASIC: always the single).
 ; ----------------------------------------------------------------------------
 op_add:
         ints    @flt

@@ -210,10 +210,9 @@ ary_sub:
 ; find_array — the array of the name PTRGET read (var.asm): C=1
 ; found, LOWTR at its entry (lowtr_pg its page); C=0 none. Its header
 ; part (ary_at, as ARRAY and MAKE_NEW_ARRAY have it) is at the entry +
-; var_end - 2: where the 6502 source's array header would start, so
-; that its size is at (LOWTR),2 (its own, from the entry's start), its
-; number of dimensions at (LOWTR),4, the dimensions from (LOWTR),5, and
-; the code below reads them as it always has.
+; var_end - 2, so that its size is at (LOWTR),2 (its own, from the entry's
+; start), its number of dimensions at (LOWTR),4, and the dimensions from
+; (LOWTR),5.
 ; ----------------------------------------------------------------------------
 find_array:
         lda     #$20

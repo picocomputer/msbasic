@@ -624,11 +624,8 @@ fp_acc8:
 a8_big: pla                     ; 0, or too big, SG its sign
         pla
 ex_big: lda     FACSIGN
-        bpl     :+
-        stz     FAC
-        stz     FACSIGN
-        rts
-:       jsr     OVERFLOW
+        jmi     ZERO_FAC
+        jsr     OVERFLOW
         lda     fp_sg
         sta     FACSIGN
 a8_rts: rts
