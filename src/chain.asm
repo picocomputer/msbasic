@@ -76,8 +76,8 @@ ov_chain:
         bne     :+
         ldx     #$81
         jsr     CHRGET
-        scr_hold SC_CHN, chn_f, 1
-:       stx     chn_f
+:       scr_hold SC_CHN, chn_f, 1
+        stx     chn_f
         stz     chn_dl+1        ; no DELETE
         jsr     fs_eval         ; the file, open, lsav_fd: OVB's
         lda     #O_RDONLY       ; lsav_ropen and lsav_fopen (loadsave.asm),

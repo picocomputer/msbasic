@@ -747,9 +747,9 @@ PARSE_INPUT_LINE:
 .end
 @number:
         jsr     crunch_num              ; (dialect 5: cr_item runs there,
-                                        ; on its code or as typed)
-                                        ; a list of line numbers goes on
-.if DIALECT == 4                        ; (GOTO &H10 keeps it, as GW-BASIC)
+                                        ; on its code or as typed). A list
+                                        ; of line numbers goes on (GOTO &H10
+.if DIALECT == 4                        ; keeps it, as GW-BASIC)
         bra     @op
 .else
         jmp     @loop

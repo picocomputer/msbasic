@@ -24,8 +24,8 @@
 ; of the start value's expression, never where the CHRGET after a WEND
 ; token leaves it (a WEND token ends an expression with TXTPTR at the
 ; token itself). So FOR, which takes a found frame as a FOR one (dialect
-; 4's ADC #(BYTES_PER_FRAME-3); dialect 5's walk from gtf_look, on from
-; gtf_pass), only ever finds a FOR frame.
+; 4's ADC #(BYTES_PER_FRAME-3); dialect 5's look, on from gtf_pass),
+; only ever finds a FOR frame.
 ; wh_find sets FORPNT+1 to $FF, as RETURN does, so no FOR frame matches
 ; there.
 ; At the stack's top (X = STACK_TOP) the walk ends, not found, with A =
