@@ -2,14 +2,19 @@
 
 .include "rp6502.inc"
 
-.segment PICTURE, at=$1000, space=xram
-        .byte file("picture.bin")
+.xram
+        * = $1000
+picture: .byte file("picture.bin")
+picture_end:
+.end
 
 .segment ZEROPAGE, at=$00, bss
 target: .res 2
 fd:     .res 1
 
 .region level, at=$4000, max=$6000      ; the levels take turns here
+.overlay castle, in=level, holds=CASTLE
+.overlay cave, in=level, holds=CAVE
 
         * = IRQ_VECTOR
         .word ignore
@@ -94,13 +99,13 @@ print:  ldy #0                  ; prints the text at target
 string: .byte text, 0
 .end
 
-.segment CASTLE, in=level
+.segment CASTLE
         say "A castle.\n"
         .res 300                ; more than one read
 
-.segment CAVE, in=level
+.segment CAVE
         nop
         say "A cave.\n"
 
-.asset "castle", CASTLE
-.asset "cave", CAVE
+.asset "castle", castle
+.asset "cave", cave

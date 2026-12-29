@@ -2,12 +2,19 @@
 
 .include "rp6502.inc"
 
-KEYBOARD = $1000                ; where the RIA keeps the keys, in XRAM
-KEY_A    = $04
+KEY_A   = $04
+
+.struct keyboard_t
+keys:   .res 32                 ; a bit for each key
+.end
+
+.xram
+keyboard: .bss keyboard_t       ; the RIA keeps the keys here
+.end
 
         * = $0200
 
-start:  xreg 0, 0, 0, KEYBOARD
+start:  xreg 0, 0, 0, keyboard
         ldx #0
 @loop:  lda message,x
         beq @done
@@ -17,13 +24,13 @@ start:  xreg 0, 0, 0, KEYBOARD
         inx
         bne @loop
 
-@done:  lda #<(KEYBOARD + KEY_A // 8)
+@done:  lda #<(keyboard.keys + KEY_A // 8)
         sta RIA_ADDR0
-        lda #>(KEYBOARD + KEY_A // 8)
+        lda #>(keyboard.keys + KEY_A // 8)
         sta RIA_ADDR0+1
         stz RIA_STEP0
 @key:   lda RIA_RW0
-        and #1 << KEY_A % 8     ; a bit for each key
+        and #1 << KEY_A % 8
         beq @key
 
         stz RIA_A

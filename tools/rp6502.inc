@@ -157,9 +157,12 @@ VIA_PA2     = VIA+$F            ; port A without the handshake
 ; ---- Extended registers
 
 ; Sets extended registers: the one at index, and with more values those after
-; it. This maps the keyboard to $1000 in XRAM:
+; it. This maps the keyboard to its place in XRAM:
 ;
-;         xreg    0, 0, 0, $1000
+;         .xram
+; keyboard: .bss  32
+;         .end
+;         xreg    0, 0, 0, keyboard
 ;
 ; A and X return 0, or -1 if a value was refused. Y is kept.
 ;
