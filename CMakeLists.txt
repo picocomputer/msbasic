@@ -153,40 +153,10 @@ endforeach()
 # rp6asm: the assembler, tools/rp6asm.py.
 rp6502_test(NAME rp6asm COMMAND tests/rp6asm/test_rp6asm.py)
 
-# float.<routine>.<size>: fp.asm's routines, called in the built dialect 4 by a
-# 65C02 emulator of the test's own and checked against quad precision
-# (tests/float/ftest.cc). It is a program for this computer: without a g++
-# that has libquadmath these tests are left out.
-find_program(BASIC_HOST_CXX NAMES g++)
-if(BASIC_HOST_CXX AND NOT BASIC_PAGER_TEST AND NOT BASIC_SCRATCH_CHECK)
-    set(dialect_4 ${CMAKE_CURRENT_BINARY_DIR}/basic/asm/msbasic-DIALECT-4)
-    set(ftest_src ${CMAKE_CURRENT_SOURCE_DIR}/tests/float/ftest.cc)
-    execute_process(COMMAND ${BASIC_HOST_CXX} -std=gnu++17 -x c++ - -lquadmath
-        -o ${CMAKE_CURRENT_BINARY_DIR}/ftest_try
-        INPUT_FILE ${CMAKE_CURRENT_SOURCE_DIR}/tests/float/try.cc
-        RESULT_VARIABLE ftest_no OUTPUT_QUIET ERROR_QUIET)
-    if(ftest_no EQUAL 0)
-        set(ftest ${CMAKE_CURRENT_BINARY_DIR}/ftest)
-        add_custom_command(OUTPUT ${ftest}
-            COMMAND ${BASIC_HOST_CXX} -O2 -std=gnu++17 -w ${ftest_src} -lquadmath -o ${ftest}
-            DEPENDS ${ftest_src} tests/float/emu.h tests/float/fp.h
-            VERBATIM)
-        add_custom_target(ftest_program ALL DEPENDS ${ftest})
-        foreach(routine add sub mul div sqr sin cos tan atn log exp pow int cmp toint fromint pack read digits list)
-            foreach(size single double)
-                add_test(NAME float.${routine}.${size}
-                    COMMAND ${ftest} ${dialect_4} ${routine} ${size})
-                list(APPEND ftests float.${routine}.${size})
-            endforeach()
-        endforeach()
-        add_test(NAME float.convert
-            COMMAND ${ftest} ${dialect_4} convert double)
-        # They read the dialect and its symbols (.rp6502, .sym) straight from
-        # the build: after the build's own test, which may make them again,
-        # never while it does.
-        set_tests_properties(${ftests} float.convert PROPERTIES
-            FIXTURES_REQUIRED rp6502.build)
-    else()
-        message(STATUS "No libquadmath: the float tests are left out")
-    endif()
+# The maths, in singles and doubles. tests/float.py calls the routines itself.
+if(NOT BASIC_PAGER_TEST AND NOT BASIC_SCRATCH_CHECK)
+    foreach(routine add sub mul div sqr sin cos tan atn log exp pow int cmp toint fromint pack convert read digits list)
+        rp6502_test(NAME float.${routine} COMMAND tests/float.py
+            $<TARGET_PROPERTY:basic,RP6502_ROM> ${routine})
+    endforeach()
 endif()

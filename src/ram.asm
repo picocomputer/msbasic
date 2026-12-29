@@ -421,7 +421,7 @@ f_cur:          .bss    1       ; the file being read or measured
 ; IN THIS ORDER: f_pos, fs_num, rnd_rec (file.asm reaches fs_num and
 ; rnd_rec by index from f_pos; fsdir.inc's z:fs_num+4,x and file.asm's
 ; z:rnd_rec+4,x wrap in zero page); fp_u to fp_sg and fp_stk to fp_cn,
-; each in a row (tests/float/ftest.cc fills them by name).
+; each in a row (tests/float.py fills them by name).
 ; ----------------------------------------------------------------------------
 scr_run:
 ; TEMP3: a union. FNCNAM: FN's value pointer (misc2.asm); TOKBASE: the
