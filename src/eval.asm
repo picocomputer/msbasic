@@ -154,7 +154,7 @@ next_done:                      ; C=1: the sbc above came out 0
         tax
         txs
         stx     SAVSTK          ; this FOR's frame is gone for good
-        jsr     CHRGOT
+        lda     (TXTPTR)
         cmp     #$2C
         bne     next_go
         jsr     CHRGET
@@ -781,9 +781,9 @@ CHKEND:
         bne     SYNERR
         rts
 ; CHKMORE — at a ",": skipped, C=1, A and Z from the CHRGET after it.
-; Else C=0, A and Z from CHRGOT. CLOSE, DEFINT.., ERASE.
+; Else C=0. CLOSE, DEFINT.., ERASE.
 CHKMORE:
-        jsr     CHRGOT
+        lda     (TXTPTR)
         cmp     #','
         clc
         bne     :+

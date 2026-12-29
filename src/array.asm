@@ -174,7 +174,7 @@ ary_sub:
         lda     FAC_LAST
         pha
         iny
-        jsr     CHRGOT
+        lda     (TXTPTR)
         cmp     #$2C
         beq     ary_sub
         sty     EOLPNTR

@@ -118,7 +118,7 @@ inp_check:
         sta     INPTR                   ; a 64 KB place in page 0
         lda     #PG_INBUF
         sta     INPTR+1
-@var:   jsr     CHRGOT                  ; the variable: its kind, then
+@var:   lda     (TXTPTR)                ; the variable: its kind, then
         jsr     name_scan               ; past it (PTRGET's own reader,
         scr_drop SC_VAR, var_end, 1, var_key, 2
         pha                             ; var.asm): X its type, 0 to 3

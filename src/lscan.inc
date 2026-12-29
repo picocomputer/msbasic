@@ -24,7 +24,7 @@ list_scan:
 @range: jsr     LINSPC
         scr_drop SC_LC, lc_tok, 3       ; (no jump: LINGET's lc_ are dead)
         jsr     FNDLIN
-        jsr     CHRGOT
+        lda     (TXTPTR)
         cmp     #TOKEN_MINUS
         bne     @end                    ; one line
         jsr     CHRGET

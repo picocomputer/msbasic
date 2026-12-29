@@ -972,7 +972,7 @@ RIGHTSTR:
 MIDSTR:
         lda     #$FF
         sta     FAC_LAST
-        jsr     CHRGOT
+        lda     (TXTPTR)
         cmp     #$29
         beq     :+
         jsr     COMBYTE
@@ -1366,7 +1366,7 @@ MIDSTMT:
         beq     @iqerr
         pha
         ldx     #255            ; J
-        jsr     CHRGOT
+        lda     (TXTPTR)
         cmp     #')'
         beq     :+
         jsr     COMBYTE

@@ -162,7 +162,7 @@ print_tab_or_spc:
 @next:  dex
         bne @div
         tax
-@close: jsr CHRGOT
+@close: lda (TXTPTR)
         cmp #')'
         jne SYNERR
         plp

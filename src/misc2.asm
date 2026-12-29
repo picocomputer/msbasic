@@ -95,7 +95,7 @@ DEF:
         lda     TXTPG
         jsr     wr64
         scr_drop SC_FN, FNCNAM, 2
-        jsr     CHRGOT
+        lda     (TXTPTR)
         cmp     #'('
         bne     @end
         jsr     CHRGET
@@ -104,7 +104,7 @@ DEF:
                                 ; makes the array, but no call of the
                                 ; function can work)
         jsr     PTRGET
-        jsr     CHRGOT
+        lda     (TXTPTR)
         cmp     #')'
         beq     @end
         jsr     CHKCOM

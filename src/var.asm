@@ -219,11 +219,11 @@ PTRNAM:
         lda     #$01
         sta     SUBFLG
 PTRGET:
-        ldx     #$00            ; (no CHRGOT: PTRGET3 has it)
+        ldx     #$00            ; (A need not be the character)
 PTRGET2:
         stx     DIMFLG
 PTRGET3:
-        jsr     CHRGOT
+        lda     (TXTPTR)
         jsr     name_scan       ; A: the byte after it, as CHRGOT
         ldy     SUBFLG: #$00    ; FOR and FN names have no arrays
                                 ; (self-modified: SUBFLG)
@@ -410,7 +410,7 @@ DEFSNG:
         lda     #$00
         sta     CHARAC          ; the type
 @range:
-        jsr     CHRGOT
+        lda     (TXTPTR)
 .if DIALECT == 5
         jsr     name_step
 .end

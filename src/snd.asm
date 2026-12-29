@@ -782,7 +782,7 @@ ps_strs:
         inx
         scr_hold SC_PSN, ps_n, 1
         stx     ps_n
-        jsr     CHRGOT
+        lda     (TXTPTR)
         cmp     #','
         bne     @got
         cpx     #9              ; 9 strings at most

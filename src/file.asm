@@ -119,7 +119,7 @@ OPEN:
         stz     f_new_len+1
         lda     #FM_RANDOM              ; no FOR: random, as GW-BASIC
         sta     f_new_mode
-        jsr     CHRGOT
+        lda     (TXTPTR)
         cmp     #TOKEN_FOR
         bne     @as
         jsr     CHRGET
@@ -147,7 +147,7 @@ OPEN:
         lda     f_new_mode              ; LEN is a random file's only: after
         cmp     #FM_RANDOM              ; any other mode it is open_go's
         bne     open_go                 ; Syntax error (CHKEND)
-        jsr     CHRGOT
+        lda     (TXTPTR)
         cmp     #$FF                    ; LEN is a function: $FF, its token
         bne     open_go
         ldy     #1
@@ -256,7 +256,7 @@ o5_fnum_nz:
 ; fnum_get — [#]n at TXTPTR: X = n, 0 to 255, else "Illegal function
 ; call".
 fnum_get:
-        jsr     CHRGOT
+        lda     (TXTPTR)
         cmp     #'#'
         bne     :+
         jsr     CHRGET
@@ -1403,7 +1403,7 @@ FIELD:
         scr_hold SC_FIELD, lset_len, 1, f_rnd, 1, fld_used, 1
         jsr     rnd_file
         stz     fld_used
-@next:  jsr     CHRGOT
+@next:  lda     (TXTPTR)
         cmp     #','
         bne     @done
         jsr     GTBYTC                  ; the width
