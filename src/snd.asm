@@ -261,10 +261,9 @@ sn_instr:
         jsr     sn_get
         ldy     #sn_itab - sn_tab
 :       sty     sn_ty
-        lda     sn_tg           ; no operator picked yet, but for a drum of
-        dec     a               ; one: its only one
-        beq     :+
-        lda     #$FF
+        lda     #0              ; no operator picked yet ($FF), but for a
+        bbs0    sn_tg,:+        ; drum of one: its only one
+        dec     a
 :       sta     sn_opb
         jsr     mr_fetch
 :       beq     @done           ; A: the next character, Z: the end
@@ -406,9 +405,8 @@ sn_one: scr_take SC_SN1, sn_t, 1, sn_h, 2, sn_m, 1
         sta     sn_m
         lda     sn_tab+3,y
         bmi     @op             ; an operator's: X its first byte
-        lda     sn_tg           ; OP, FB and ADD: not for a drum of one
-        cmp     #SN_ONE         ; operator
-        beq     sn_fc
+        bbs0    sn_tg,sn_fc     ; OP, FB and ADD: not for a drum of one
+                                ; operator
         ldx     #0
         lda     sn_m
         cmp     #2
@@ -455,14 +453,14 @@ sn_one: scr_take SC_SN1, sn_t, 1, sn_h, 2, sn_m, 1
 
 ; sn_sset — the string to read: A bytes at INDEX (a 64 KB address),
 ; for mr_fetch (mread.inc, DRAW's too): INSTRUMENT's settings and
-; PLAY's and SFX's strings.
+; PLAY's and SFX's strings. pt_set — A bytes at X (low), Y (high).
 sn_sset:
-        scr_hold SC_PTP, pt_ptr, 3
+        ldx     INDEX
+        ldy     INDEX+1
+pt_set: scr_hold SC_PTP, pt_ptr, 3
         sta     pt_len
-        lda     INDEX
-        sta     pt_ptr
-        lda     INDEX+1
-        sta     pt_ptr+1
+        stx     pt_ptr
+        sty     pt_ptr+1
         rts
 ; sn_back — the character read (A) goes back, none when A = 0, the
 ; end; then mr_back (mread.inc). Y changed, C kept.
@@ -624,9 +622,7 @@ ps_get: phx
         lda     ps_dl,x
         ldy     ps_dh,x
         jsr     dsc_get         ; (string.asm) A: the length, X, Y: the text
-        sta     pt_len
-        stx     pt_ptr
-        sty     pt_ptr+1
+        jsr     pt_set
         plx
         rts
 
@@ -1223,8 +1219,7 @@ sn_ct:  ldx     pt_bad          ; C-, B#, E#, F- ($80), kept till the
         beq     @ent
         dec     pt_acc          ; c flat: the note below, 100 - c sharp
         lda     #100
-        sec
-        sbc     pt_cn
+        sbc     pt_cn           ; (C=1: "-" is past "+")
         sta     pt_cn
         bra     @ent
 @nc:    scr_hold SC_PTE, pt_cn, 1
@@ -1233,9 +1228,8 @@ sn_ct:  ldx     pt_bad          ; C-, B#, E#, F- ($80), kept till the
         bmi     sn_fc2
 @ent:   scr_hold SC_PTE, fp_u, 11
         stz     pt_e+7          ; no T (sn_T's entry has one)
-        lda     #127            ; TL to add: (127 - @V) / 2
-        sec
-        sbc     pt_atv
+        lda     pt_atv          ; TL to add: (127 - @V) / 2
+        eor     #127
         lsr     a
         ldx     sn_pc           ; the drum part's: dr_ent
         jsr     xs_dr           ; (A kept)
@@ -1739,15 +1733,13 @@ sn_X:   jsr     mr_name
         ldx     pt_xd
         cpx     #2
         bcs     mr_om
-        pha
-        lda     pt_ptr
-        sta     pt_xpl,x
-        lda     pt_ptr+1
-        sta     pt_xph,x
-        lda     pt_len
-        sta     pt_xln,x
+        ldy     pt_ptr
+        sty     pt_xpl,x
+        ldy     pt_ptr+1
+        sty     pt_xph,x
+        ldy     pt_len
+        sty     pt_xln,x
         inc     pt_xd
-        pla
         jmp     sn_sset
 
 ; ----------------------------------------------------------------------------
@@ -1890,10 +1882,9 @@ SND_TICK:
         bcc     @clr            ; use; an effect's once it is given back
         lda     fx_g,x
         bne     @nb
-@clr:   lda     en_um,x         ; its bit cleared
-        eor     #$FF
-        ldy     @y
-        and     en_use,y
+@clr:   lda     en_um,x         ; its bit (set, or X would not be here)
+        ldy     @y              ; cleared
+        eor     en_use,y
         sta     en_use,y
         bra     @nb
 @end:   cpx     #FX_0           ; an effect's channel, ended: given back
