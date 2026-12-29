@@ -1,11 +1,7 @@
 .segment EXTRA
 
 ;---------------------------------------------
-; ria_zxstack — synchronous xstack drain.
-; RIA_OP_ZXSTACK is $00 and the op fires on the write to RIA_OP
-; with no SPIN, so this is a single 65C02 stz. Macro keeps the
-; intent named at every call site without paying the jsr/rts
-; cost a real subroutine would.
+; ria_zxstack — empty the XSTACK. RIA_OP_ZXSTACK is 0, and needs no wait.
 .macro ria_zxstack
         stz     RIA_OP
 .end

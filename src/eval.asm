@@ -447,9 +447,7 @@ FRMTYP:
 FRMEVL1:
         pha
         phx
-        tsx                     ; CHKMEM for 1 (2 bytes more here, with
-        cpx     #1*2+SPACE_FOR_GOSUB+2 ; no JSR's return address)
-        jcc     MEMERR
+        CHKMEM  1               ; (memory.asm) the stack's room
         jsr     FRM_ELEMENT
 .if DIALECT == 5
         stz     ovf_mode        ; overflow messages print again (GW-

@@ -55,9 +55,7 @@ dialect_load_line:
         jsr     dialect_shebang
         bcs     @bad
         jsr     dialect_is_running
-        bne     @switch
-        jmp     L2351                   ; this dialect: read on
-@switch:
+        jeq     L2351                   ; this dialect: read on
         ldx     #ERR_BADMODE            ; MERGE and ,R can't switch: Bad
         lda     lsav_mode               ; file mode (a mismatch
         and     #$01                    ; during MERGE or CHAIN is an error;

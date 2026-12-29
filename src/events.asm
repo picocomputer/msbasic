@@ -106,8 +106,8 @@ ev_hook:
 ; that NEWSTT2's call pushes (NEWSTT_RET), TXTPTR (at this statement's
 ; ":" or line end), CURLIN, then the frame token. RETURN (flow2.asm) puts
 ; TXTPTR and CURLIN back, so this statement runs next.
-@gosub: lda     #$03            ; room for it, as GOSUB's (an error is
-        jsr     CHKMEM          ; this statement's, before any change)
+@gosub: CHKMEM  3               ; room for it, as GOSUB's (an error is
+                                ; this statement's, before any change)
         lda     #EV_REQ|EV_STOP ; happened -> stopped (GW-BASIC's FRETRP,
         eor     ev_state,y
         sta     ev_state,y

@@ -46,8 +46,8 @@ RESUME:
         ldx     #ERR_RESUMEWO
 hop_ERROR:
         jmp     ERROR
-resume_ok:                      ; (named: the JMP above can then take a
-        stz     ERRNUM          ; name, a hop target)
+resume_ok:
+        stz     ERRNUM
         cmp     #TOKEN_NEXT
         beq     @next
         jsr     CHRGOT
@@ -126,17 +126,16 @@ ERRSTMT:
 ; end, C=0 a digit.
 ; ----------------------------------------------------------------------------
 RUN:
-        bne     L27CF
+        bne     @line
         jsr     STXTPT          ; SETPTRS, with the clocks recorded
         jmp     timer_run
-L27CF:
-        bcc     JSYNERR         ; digits kept as typed: no line number
+@line:  bcc     JSYNERR         ; digits kept as typed: no line number
         cmp     #PTRCON
         beq     :+
         cmp     #LINCON
         jne     RUNFILE         ; not a line number, so a file name
 :       jsr     timer_run       ; and CLEARC
-        jsr     CHRGOT
+        lda     (TXTPTR)        ; (no space there: CHRGET's)
         jsr     GOTO
         jmp     NEWSTT
 
@@ -155,8 +154,7 @@ L27CF:
 ; once; else (a "," in ON's list, junk) the place before the number.
 ; ----------------------------------------------------------------------------
 GOSUB:
-        lda     #$03
-        jsr     CHKMEM
+        CHKMEM  3
         lda     TXTPG           ; TXTPTR's 64 KB place
         pha
         lda     TXTPTR
@@ -167,8 +165,8 @@ GOSUB:
         pha
         lda     #TOKEN_GOSUB
         pha
-        jsr     CHRGOT          ; LINCON or PTRCON (C=1: no digit), as
-        sbc     #PTRCON         ; GOTO; else a Syntax error
+        lda     (TXTPTR)        ; LINCON or PTRCON, as GOTO; else a
+        sbc     #PTRCON         ; Syntax error (C=1 from CHKMEM)
         cmp     #2
         bcs     JSYNERR
         jsr     linget_con
@@ -212,11 +210,10 @@ goto_num:
         sbc     LINNUM+1        ; on): CURLIN >= LINNUM, C=1
         bcs     @all            ; not after this line: from the start
         jsr     REMN            ; the line's end: Y in page SCNPG, SCN
-        tya                     ; its frame; the next line from the 0
-        sec                     ; past it
-        adc     #0
-        ldx     SCNPG
-        bcc     :+
+        ldx     SCNPG           ; its frame; the next line from the 0
+        tya                     ; past it
+        inc     a
+        bne     :+
         inx                     ; (on the next page: fl_walk looks it up)
 :       ldy     SCNPG           ; SCN holds page SCNPG (REMN's): no
         sty     LOWTR+1         ; lookup when the next line is there
@@ -249,17 +246,15 @@ ret_line:
         cmp     #TOKEN_GOSUB
         beq     :+
         jsr     ev_ret
-:       txs
-        pla
-        pla
-        pla
-        pla
-        pla
-        tsx                     ; less the return to NEWSTT
+:
+.for i in range(5)              ; the frame's bytes
         inx
+.end
+        txs
+        inx                     ; less the return to NEWSTT
         inx
         stx     SAVSTK
-        jsr     CHRGOT
+        lda     (TXTPTR)        ; (no space there: CHRGET's)
         bra     GOTO
 
 ; go_ptr — GOTO's pointer: its 2 bytes after the code at TXTPTR (read
@@ -267,13 +262,13 @@ ret_line:
 go_ptr: ldy     TXTPTR
         cpy     #$FE
         bcs     @far
-        ldy     #2
+        ldy     #1
         lda     (TXTPTR),y
         tax
-        dey
+        iny
         lda     (TXTPTR),y
-        phx
-        ply
+        tay
+        txa
         bra     go_at
 @far:   jsr     linget_con      ; (its bytes on the next page)
         bra     GOTO_LINNUM
@@ -338,10 +333,8 @@ ADDON:
         clc
         adc     TXTPTR
         sta     TXTPTR
-        bcc     L2852
-        jmp     chr_page        ; text.asm
-L2852:
-        rts
+        jcs     chr_page        ; text.asm
+dn_rts: rts
 
 ; ----------------------------------------------------------------------------
 ; SCAN AHEAD TO NEXT ":" OR EOL, OUTSIDE QUOTES; A LINE NUMBER'S 2
@@ -354,7 +347,7 @@ L2852:
 ; REM).
 ; ----------------------------------------------------------------------------
 DATAN:
-        ldx     #$3A
+        ldx     #':'
         .byte   $2C
 REMN:
         ldx     #$00
@@ -365,30 +358,30 @@ dn_txt:
         sta     SCNPG
         ldy     TXTPTR
 dn_scan:
-        stx     CHARAC
-        stz     ENDCHR
-L285E:
-        lda     ENDCHR
-        ldx     CHARAC
-        sta     CHARAC
-        stx     ENDCHR
-L2866:
+        stx     ENDCHR          ; the end byte; a quote swaps it with
+        stz     CHARAC          ; 0, the only end inside quotes
+dn_look:
         lda     (SCN),y
-        beq     L2852
+        beq     dn_rts
         cmp     ENDCHR
-        beq     L2852
+        beq     dn_rts
         iny                     ; (SCN_INY, its page step out of line)
         beq     @pg
-@on:    cmp     #$22
-        beq     L285E
+@on:    cmp     #'"'
+        beq     @quote
         cmp     #' '            ; over a number's bytes (REM's and a
-        bcs     L2866           ; string's text hold no code byte)
+        bcs     dn_look         ; string's text hold no code byte)
         jsr     cn_skip
-        bcc     L2866
+        bcc     dn_look
         jsr     scn_next        ; (C: they ran onto the next page)
-        bra     L2866
+        bra     dn_look
 @pg:    jsr     scn_next
         bra     @on
+@quote: ldx     CHARAC
+        lda     ENDCHR
+        stx     ENDCHR
+        sta     CHARAC
+        bra     dn_look
 
 ; ----------------------------------------------------------------------------
 ; "IF" STATEMENT
@@ -403,24 +396,23 @@ L2866:
 IF:
         jsr     FRMTYP
         scr_evl
-        jsr     CHRGOT
+        lda     (TXTPTR)        ; (no space: the expression passed it)
         cmp     #','
         bne     :+
         jsr     CHRGET
 :       cmp     #TOKEN_GOTO             ; IF c GOTO: the GOTO runs as the
-        beq     L2884                   ; clause, so a line number must
+        beq     if_test                 ; clause, so a line number must
 .if DIALECT == 4                        ; follow it. GO
         cmp     #TOKEN_GO
-        bne     L287F                   ; TO, not GO SUB (GW-BASIC crunches
+        bne     @then                   ; TO, not GO SUB (GW-BASIC crunches
         jsr     go_peek                 ; GO SUB to GOSUB, which IF does
         cmp     #TOKEN_GOTO             ; not take; so does dialect 5's
-        beq     L2884                   ; cruncher, GO TO to GOTO too)
+        beq     if_test                 ; cruncher, GO TO to GOTO too)
         jmp     SYNERR
 .end
-L287F:
-        lda     #TOKEN_THEN
+@then:  lda     #TOKEN_THEN
         jsr     SYNCHR
-L2884:
+if_test:
         jsr     CHKNUM          ; a string condition is Type mismatch, after
                                 ; THEN is checked (GW-BASIC's IFS calls
                                 ; VSIGN, GWMAIN.ASM 2587-2592; VSIGN,
@@ -435,9 +427,10 @@ L2884:
         bne     :+
         lda     FAC_LAST-1      ; an integer: true when not 0
         ora     FAC_LAST
-        bra     :++
+        bne     if_clause
+        beq     if_false        ; (always)
 :       lda     FAC
-:       bne     L288D
+        bne     if_clause
 
 ; ----------------------------------------------------------------------------
 ; FALSE "IF": ON AFTER THE ELSE THAT MATCHES THIS IF, OR THE NEXT LINE.
@@ -448,6 +441,7 @@ L2884:
 ; number's bytes (cn_skip), and never looks inside quotes, a remark or
 ; DATA's items, which hold bytes as typed.
 ; ----------------------------------------------------------------------------
+if_false:
         ldx     #$01            ; the ELSEs to pass, the last one ours
         jsr     scn_txt         ; a scan (text.asm), from TXTPTR
 @scan:  lda     (SCN),y
@@ -485,8 +479,7 @@ L2884:
         bne     @scan
         dex
         beq     @else
-        jsr     scn_iny
-        bra     @scan
+        bra     @fn             ; over the ELSE
 @spg:   jsr     scn_next
         bra     @sin
 @quote: lda     (SCN),y
@@ -502,27 +495,24 @@ L2884:
         bra     @scan
 @else:  jsr     scn_go          ; at the ELSE
         jsr     CHRGET
-        bra     L2890
+        bra     if_else
 @eol:   jmp     scn_go          ; at the line's end
 
 ; THE CLAUSE TO RUN: A LINE NUMBER, STATEMENTS, OR NOTHING (THEN :)
-L288D:
+if_clause:
         jsr     CHRGOT
-L2890:
-        beq     L2896                   ; ":" or the end
-        bcc     L2894                   ; digits kept as typed (GOTO's
+if_else:
+        beq     @rts                    ; ":" or the end
+        bcc     @goto                   ; digits kept as typed (GOTO's
         cmp     #LINCON+1               ; Syntax error), or a line number
-        bcs     L2895                   ; (C=1 here: A > LINCON, as
+        jcs     EXECUTE_STATEMENT       ; (C=1 here: A > LINCON, as
                                         ; EXECUTE_STATEMENT needs for a
                                         ; token; a character is $3A up,
                                         ; dialect 5's NAMPFX $10, above
                                         ; LINCON: defines.asm). LINCON,
                                         ; PTRCON, or a code below them
-L2894:  jmp     GOTO                    ; (a Syntax error there, as LET's)
-L2895:
-        jmp     EXECUTE_STATEMENT
-L2896:
-        rts
+@goto:  jmp     GOTO                    ; (a Syntax error there, as LET's)
+@rts:   rts
 
 ; ----------------------------------------------------------------------------
 ; "ON" STATEMENT
@@ -546,24 +536,20 @@ ON_EXPR:
 .end
         pha
         cmp     #TOKEN_GOSUB
-        beq     L28A4
-L28A0:
+        beq     @next
         cmp     #TOKEN_GOTO
         bne     hop_SYNERR2
-L28A4:
-        dec     FAC_LAST
-        bne     L28AC
+@next:  dec     FAC_LAST
+        bne     @pass
         pla                             ; Flags: C=1 from the CMP that
         jmp     EXECUTE_STATEMENT1      ; matched (GOTO, GOSUB or ",")
-L28AC:
-        jsr     CHRGET
+@pass:  jsr     CHRGET
         jsr     LINGET
         scr_drop SC_LC, lc_tok, 3       ; (passed over: its lc_ are dead)
         cmp     #$2C
-        beq     L28A4
+        beq     @next
         pla
-L28B7:
-        rts
+on_rts: rts
 on_word:
         jeq     ON_ERROR                ; Z: ON's CMP #TOKEN_ERROR
         cmp     #$FF                    ; a function: TIMER, or one that

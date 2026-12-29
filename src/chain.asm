@@ -1,4 +1,4 @@
-; CHAIN and COMMON (batch M), both dialects, as GW-BASIC 3.23's (FIVEO.ASM
+; CHAIN and COMMON, both dialects, as GW-BASIC 3.23's (FIVEO.ASM
 ; 163-712: CHAIN, COMMON; DSKCOM.ASM CHNENT; checked against the real
 ; GW-BASIC 3.23):
 ;
@@ -102,16 +102,14 @@ ov_chain:
         beq     @del
         ldx     #mw_all-mw_words ; ALL (file.asm), a word, not a keyword
         jsr     match_word
-        bcs     @to_SYNERR
+        bcs     @syn
         dec     chn_all
         jsr     CHRGOT
         beq     @parsed
         jsr     CHKCOM
         cmp     #TOKEN_DELETE
-        beq     @past_SYNERR
-@to_SYNERR:
-        jmp     SYNERR
-@past_SYNERR:
+        beq     @del
+@syn:   jmp     SYNERR
 @del:   lda     TXTPTR          ; DELETE's place, to read its range
         sta     chn_dl          ; again before the lines go (a text
         lda     TXTPG           ; page is never 0: INBUF's)
@@ -146,19 +144,15 @@ ov_chain:
         jsr     sp_rebp         ; the kept strings' headers (gc.asm: the
                                 ; descriptors moved)
 @kept:  jsr     sp_merge        ; (gc.asm; the COMMON marks are off)
-        bit     chn_mode        ; the DEF table's letters single
-        bmi     :+              ; precision again, but with MERGE
-        ldx     #25             ; (the loop clears only the 26 letters)
-@dt:    stz     DEFTBL,x
-        dex
-        bpl     @dt
-:
-        lda     chn_mode
-        sta     lsav_chain      ; CLEARC keeps the variables and files
         ldx     #$FF            ; DEF FN text from chn_low on goes: with
-        bit     chn_mode        ; MERGE, the first place changed (DELETE
-        bmi     :+              ; here, a line entered: program.asm), else
-        inx                     ; all of it
+        lda     chn_mode        ; MERGE, the first place changed (DELETE
+        sta     lsav_chain      ; here, a line entered: program.asm), else
+        bmi     :+              ; all of it. (lsav_chain: CLEARC keeps
+        ldx     #25             ; the variables and files)
+@dt:    stz     DEFTBL,x        ; without MERGE, the DEF table's letters
+        dex                     ; are single precision again
+        bpl     @dt
+        inx
 :       stx     chn_low
         stx     chn_low+1
         jsr     CLEARC          ; (keeps them: lsav_chain)
@@ -171,7 +165,7 @@ ov_chain:
         jsr     chn_lowtr
         jsr     dl_do           ; typed.asm (its CLEARC keeps the files)
 @load:  lda     #$01            ; MERGE: as MERGE reads; else the
-        bit     chn_mode        ; program goes (SCRTCH), as LOAD reads
+        bit     lsav_chain      ; program goes (SCRTCH), as LOAD reads
         bmi     @go
         jsr     SCRTCH
         lda     #$80
@@ -336,13 +330,11 @@ chn_name:
 chn_paren:
         ldx     #0              ; the depth
         jsr     scn_txt
-@n:     lda     (SCN),y
-        beq     @done           ; (never: the line was read)
+@n:     lda     (SCN),y         ; (never the line's 0: it was read)
         jsr     scn_iny
         cmp     #'"'
         bne     @np
 @q:     lda     (SCN),y
-        beq     @done
         jsr     scn_iny
         cmp     #'"'
         bne     @q
@@ -374,9 +366,8 @@ chn_one:
         lda     lowtr_pg
         sta     ds_pg
         bit     chn_ph
-        bmi     :+
-        jmp     chn_liftent     ; (resident)
-:       jsr     ent_map         ; (region.asm: written)
+        jpl     chn_liftent     ; (resident)
+        jsr     ent_map         ; (region.asm: written)
         bit     ent_ary
         bpl     @var
         jsr     chn_dims
