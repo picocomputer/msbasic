@@ -53,8 +53,7 @@ PLAY_STMT:
 ; file system's (os_error's). Then the statement, whose place is pushed.
 ; ----------------------------------------------------------------------------
 snd_need:
-        lda     snd_on
-        bne     @go
+        bbs0    snd_on,@go
 .if CACHE_FRAMES == 0
         ldx     #>sn_start      ; pg_hi from HEADER's page down to the
         stx     pg_hi           ; sound code's first
@@ -91,8 +90,7 @@ snd_err: jsr     snd_back
 ; moved). A changed.
 ; ----------------------------------------------------------------------------
 snd_drop:
-        lda     snd_on
-        beq     snd_rts
+        bbr0    snd_on,snd_rts
         stz     snd_on
         jsr     SND_DROP
 snd_back:

@@ -37,18 +37,16 @@ vp_num: jsr     GETBYT
 ; column or fewer, or past the text area. vp_ix bit 7: the second form,
 ; and a pair the other way round is turned round; else the first form,
 ; and the window is the full width.
-vp_chk: bit     vp_ix           ; the first form: the full width of
-        bmi     :+              ; the text area there is now (CONT's
-        lda     scr_w           ; too)
-        sta     vp_r
+vp_chk: bbs7    vp_ix,:+        ; the first form: the full width of
+        lda     scr_w           ; the text area there is now (CONT's
+        sta     vp_r            ; too)
 :       ldx     #1
 @v:     lda     vp_l,x
         beq     @bad
         cmp     vp_r,x
         bcc     @in
         beq     @bad
-        bit     vp_ix
-        bpl     @bad
+        bbr7    vp_ix,@bad
         ldy     vp_r,x
         sta     vp_r,x
         tya
@@ -141,8 +139,7 @@ g_cont: lda     g_hide
 gp_rts: rts
 
 g_prompt:
-        bit     vp_on
-        bpl     :+
+        bbr7    vp_on,:+
         jsr     vp_drop
 :       lda     g_mode
         beq     gp_rts
@@ -333,9 +330,7 @@ vp_stmt:
         jsr     CHKCOM
         jsr     vp_num
         jsr     CHKCLS
-        lda     vp_ix
-        cmp     #4
-        beq     @chk            ; (C=1: the corners in either order)
+        bbs2    vp_ix,@two      ; (4: all read)
         lda     #TOKEN_MINUS
         jsr     SYNCHR
         bra     @pt
@@ -346,9 +341,9 @@ vp_stmt:
         lda     #TOKEN_TO
         jsr     SYNCHR
         inc     vp_ix
-        jsr     vp_num
-        clc                     ; (t and b in this order)
-@chk:   ror     vp_ix
+        jsr     vp_num          ; (t and b in this order)
+        .byte   $2C             ; BIT abs: skip the smb
+@two:   smb7    vp_ix           ; the corners in either order
         jsr     vp_chk
         bcc     vp_fc
         jmp     vp_set
@@ -397,8 +392,8 @@ sc_args:
         phy
         jsr     scr_carg        ; the next, past its ","
         bra     @arg
-@got:   cmp     #$FF            ; the vpage left out: the apage, when
-        bne     :+              ; that is given
+@got:   inc     a               ; the vpage left out ($FF): the apage,
+        bne     :+              ; when that is given
         lda     sc_v+2
         sta     sc_v+3
 :       jsr     CHRGOT          ; a fifth: Syntax error, with nothing
@@ -427,7 +422,7 @@ sc_fill:
         sta     @and+1
         ldx     #3
 :       lda     sc_v,x
-        cmp     #$FF
+        inc     a               ; ($FF: left out)
         bne     :+
         lda     gv_mode,x       ; (with a new mode, whatever is there)
 @and:   and     #$FF            ; (set above)
