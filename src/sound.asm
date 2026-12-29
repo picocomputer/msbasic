@@ -1,5 +1,5 @@
 ; ----------------------------------------------------------------------------
-; The rest is the sound code (snd.asm),
+; PLAY, SFX and INSTRUMENT are the sound code (snd.asm),
 ; the asset dialect-<label>z, which the first PLAY, SFX or INSTRUMENT
 ; reads (snd_need) into the page cache's top frames, from its first page
 ; up to HEADER: msbasic.asm places it to end exactly there (the overlay
@@ -39,10 +39,7 @@ INSTR_STMT:
         .byte   $2C
 PLAY_STMT:
         ldx     #SND_PLAY
-        phx
-        jsr     snd_need
-        plx
-        jmp     (SND_STMTS,x)
+        phx                     ; on into snd_need
 
 ; ----------------------------------------------------------------------------
 ; snd_need — the sound code and the instruments read, once (snd_on).
@@ -53,11 +50,11 @@ PLAY_STMT:
 ; frames, no check. Then ROM:dialect-<label>z into them, and its
 ; SND_INIT, which reads ROM:dialect-gm into XRAM and sets the chip. When
 ; either asset can't be read, the frames go back and the error is the
-; file system's (os_error's). A, X, Y changed.
+; file system's (os_error's). Then the statement, whose place is pushed.
 ; ----------------------------------------------------------------------------
 snd_need:
         lda     snd_on
-        bne     snd_rts
+        bne     @go
 .if CACHE_FRAMES == 0
         ldx     #>sn_start      ; pg_hi from HEADER's page down to the
         stx     pg_hi           ; sound code's first
@@ -76,7 +73,8 @@ snd_need:
         jsr     SND_INIT        ; (snd.asm: the instruments; C=1: not)
         bcs     snd_err
         inc     snd_on          ; (0 to 1) the tick calls it from now
-snd_rts: rts
+@go:    plx
+        jmp     (SND_STMTS,x)
 snd_err: jsr     snd_back
         jmp     os_error        ; (file.asm)
 .if CACHE_FRAMES
@@ -102,4 +100,4 @@ snd_back:
         lda     #>(MEMTOP + 1)
         sta     pg_hi
 .end
-        rts
+snd_rts: rts
