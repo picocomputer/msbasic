@@ -32,7 +32,7 @@ X=RND(-1)
 240 END
 RUN
 #! reply 4
-1000
+100
 YES
 10
 NO

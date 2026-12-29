@@ -413,7 +413,7 @@ f_cur:          .bss    1       ; the file being read or measured
 ;
 ; The tenants are listed after the run, family by family. Two tenants
 ; may share a byte only when the one never runs inside the
-; other. The test build with BASIC_SCRATCH_CHECK (scheck.asm) keeps who
+; other. The zeropage test (scheck.asm) keeps who
 ; holds each byte, stops when two meet, and fills the bytes with junk
 ; wherever a rule above says they are dead: scr_take and scr_drop
 ; (macros.asm) mark each window. They assemble to nothing otherwise.

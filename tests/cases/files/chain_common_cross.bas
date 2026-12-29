@@ -1,6 +1,7 @@
 #! file P2.BAS
 10 PRINT "P2";A;BC%;HJKLMN;Z(1);S$;Q
 #! endfile
+#! file P1.BAS
 1 REM COMMON names at every offset in a page: lines 1000-1255 hold
 2 REM the same COMMON, odd in length in dialect 5, so each name falls
 3 REM once at each place in a page (CHAIN reads them, chain.s chn_name).
@@ -262,4 +263,5 @@
 1254 COMMON A,BC%,HJKLMN,Z(),S$
 1255 COMMON A,BC%,HJKLMN,Z(),S$
 2000 CHAIN "P2.BAS"
-RUN
+#! endfile
+RUN "P1.BAS"

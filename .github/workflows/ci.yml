@@ -72,41 +72,6 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  # The three test builds (CMakePresets.json), each with its whole suite,
-  # beside the release build's job. TestPager is BASIC with PGT and runs
-  # the pager's own cases. TestZeroPage checks the sharing of zero page's
-  # scratch bytes and runs every case, slower. TestLowCache holds the page
-  # cache to 7 frames and runs every case but those of the graphics modes.
-  # Each build's ctest knows which cases it runs and how.
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - preset: rp6asm/TestPager
-            dir: build/rp6asm/testpager
-          - preset: rp6asm/TestZeroPage
-            dir: build/rp6asm/testzeropage
-          - preset: rp6asm/TestLowCache
-            dir: build/rp6asm/testlowcache
-    name: ${{ matrix.preset }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Build
-        run: |
-          set -euo pipefail
-          cmake --preset ${{ matrix.preset }}
-          cmake --build --preset ${{ matrix.preset }}
-
-      - name: Test
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libegl1 libgles2 libx11-6 libxi6 libxcursor1 libpulse0 >/dev/null
-          ctest --test-dir ${{ matrix.dir }} -j "$(nproc)" --output-on-failure
-
   # The assembler on the oldest Python it supports, and on Windows. The basic
   # job's ctest runs the same tests with the emulator.
   rp6asm:
@@ -127,11 +92,9 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python tests/rp6asm/test_rp6asm.py
 
-  # A tag publishes only when its tests have passed:
-  # ctest, which runs every case in both dialects (basic), and the three
-  # test builds (test).
+  # A tag publishes only when its tests have passed.
   release:
-    needs: [basic, test]
+    needs: [basic, rp6asm]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:

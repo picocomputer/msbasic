@@ -1,11 +1,11 @@
-REM 10^N, from N = -38 to 38, is the nearest single;
-REM the constant 1EN, read in float
-REM arithmetic, can be one step off it, never more. Each prints as 1E+N or
-REM 1E-N.
+REM 10^N, from N = -38 to 38, is the nearest single or one step from it (10^-36 and
+REM 10^-22 are one step off); the constant 1EN is the nearest. Each power is printed, and
+REM the constant too where they differ.
 10 FOR N=-38 TO 38:READ X
 20 IF ABS(10^N-X)>1.2E-7*X THEN PRINT "10^N IS NOT 1EN AT";N
 30 NEXT
-40 RESTORE:FOR N=-38 TO 38:READ X:PRINT X;:NEXT:PRINT
+40 RESTORE:FOR N=-38 TO 38:READ X:PRINT 10^N;:IF 10^N<>X THEN PRINT "(READ AS";X;")";
+45 NEXT:PRINT
 50 PRINT 10^16;1E28;3^-20;7^30;(-3)^41;1.0001^-7000
 60 END
 100 DATA 1E-38,1E-37,1E-36,1E-35,1E-34,1E-33,1E-32,1E-31,1E-30,1E-29,1E-28

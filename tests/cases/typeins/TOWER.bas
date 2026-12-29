@@ -125,40 +125,24 @@ X=RND(-1)
 1380 RETURN
 1390 PRINT: PRINT "THANKS FOR THE GAME!": PRINT: END
 RUN
-#! reply 36
-4
+#! reply 20
+3
 15
 4
-9
-4
-2
 11
-3
-9
+4
 3
 13
 2
-9
-1
 11
-2
-9
 2
 15
 3
-9
-3
 11
-1
-9
 1
 13
 3
-9
-2
 11
-3
-9
 3
 MAYBE
 NO

@@ -34,10 +34,16 @@ prog = r'''20 C=0:K=0:RESTORE
 500 C=C+1:RETURN
 510 C=C+2:RETURN
 520 C=C+3:RETURN
-600 DATA 7,"XY",7,"XY",7,"XY",7,"XY"'''.split("\n")
+600 DATA 7,"XY",7,"XY",7,"XY",7,"XY"'''
+if not pager:
+    # Two rounds of each loop take every way through it.
+    for old, new in (("FOR I=1 TO 3", "FOR I=1 TO 2"), ("WHILE W<3", "WHILE W<2"), ("K<4", "K<2"),
+                     ('DATA 7,"XY",7,"XY",7,"XY",7,"XY"', 'DATA 7,"XY",7,"XY"')):
+        prog = prog.replace(old, new)
+prog = prog.split("\n")
 out = []
 out.append("REM FLOW STATEMENTS WITH THEIR BYTES AT EVERY PAGE OFFSET: LINES 10")
-out.append("REM AND 11 GROW A BYTE BEFORE EACH RUN, 256 RUNS (OVER 1 S: A SWEEP)")
+out.append("REM AND 11 GROW A BYTE BEFORE EACH RUN, 256 RUNS (OVER %d S: A SWEEP)" % (1 if pager else 2))
 if pager:
     out.append("REM THE TEXT'S PAGES LEAVE THEIR FRAMES BEFORE EACH RUN (PGT 13) AND")
     out.append("REM COME BACK IN REVERSE, SO PAGE P+1'S FRAME DOES NOT FOLLOW P'S;")
@@ -48,8 +54,11 @@ if pager:
 for k in range(256):
     a = min(k, 200)
     b = k - a
-    out.append("10 REM" + "-" * a)
-    out.append("11 REM" + "+" * b)
+    # A line that did not grow is not typed again.
+    if pager or k <= 200:
+        out.append("10 REM" + "-" * a)
+    if pager or k == 0 or k > 200:
+        out.append("11 REM" + "+" * b)
     if pager:
         out.append("PGT 13,2:PGT 13,3:PGT 13,4:PGT 13,5:PGT 13,6")
         out.append("PGT 1,6:PGT 1,5:PGT 1,4:PGT 1,3:PGT 1,2")

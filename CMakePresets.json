@@ -7,47 +7,12 @@
     },
     "configurePresets": [
         {
-            "name": "base",
-            "hidden": true,
-            "cacheVariables": {
-                "RP6ASM": "ON"
-            }
-        },
-        {
             "name": "rp6asm/Release",
             "displayName": "rp6asm/Release",
             "description": "The ROM of BASIC",
-            "inherits": "base",
-            "binaryDir": "${sourceDir}/build/rp6asm/release"
-        },
-        {
-            "name": "rp6asm/TestPager",
-            "displayName": "rp6asm/TestPager",
-            "description": "A test, not a build to use: BASIC with the statement PGT (BASIC_PAGER_TEST), which drives the pager for its own cases, tests/pager; run them with ctest --test-dir build/rp6asm/testpager",
-            "inherits": "base",
-            "binaryDir": "${sourceDir}/build/rp6asm/testpager",
+            "binaryDir": "${sourceDir}/build/rp6asm/release",
             "cacheVariables": {
-                "BASIC_PAGER_TEST": "ON"
-            }
-        },
-        {
-            "name": "rp6asm/TestZeroPage",
-            "displayName": "rp6asm/TestZeroPage",
-            "description": "A test, not a build to use: BASIC with the check of zero page's shared scratch bytes (BASIC_SCRATCH_CHECK; src/scheck.asm), where a case fails with ?Scratch when two users of a byte meet, or by a wrong answer when one reads a byte that was dead; run every case, slower, with ctest --test-dir build/rp6asm/testzeropage",
-            "inherits": "base",
-            "binaryDir": "${sourceDir}/build/rp6asm/testzeropage",
-            "cacheVariables": {
-                "BASIC_SCRATCH_CHECK": "ON"
-            }
-        },
-        {
-            "name": "rp6asm/TestLowCache",
-            "displayName": "rp6asm/TestLowCache",
-            "description": "A test, not a build to use: BASIC with the page cache held to 7 frames (BASIC_CACHE_FRAMES), the fewest the cases pass with, so every case pages hard and no graphics mode fits; run every case but those marked #! mode with ctest --test-dir build/rp6asm/testlowcache",
-            "inherits": "base",
-            "binaryDir": "${sourceDir}/build/rp6asm/testlowcache",
-            "cacheVariables": {
-                "BASIC_CACHE_FRAMES": "7"
+                "RP6ASM": "ON"
             }
         }
     ],
@@ -56,30 +21,6 @@
             "name": "rp6asm/Release",
             "displayName": "rp6asm/Release",
             "configurePreset": "rp6asm/Release",
-            "targets": [
-                "all"
-            ]
-        },
-        {
-            "name": "rp6asm/TestPager",
-            "displayName": "rp6asm/TestPager",
-            "configurePreset": "rp6asm/TestPager",
-            "targets": [
-                "all"
-            ]
-        },
-        {
-            "name": "rp6asm/TestZeroPage",
-            "displayName": "rp6asm/TestZeroPage",
-            "configurePreset": "rp6asm/TestZeroPage",
-            "targets": [
-                "all"
-            ]
-        },
-        {
-            "name": "rp6asm/TestLowCache",
-            "displayName": "rp6asm/TestLowCache",
-            "configurePreset": "rp6asm/TestLowCache",
             "targets": [
                 "all"
             ]

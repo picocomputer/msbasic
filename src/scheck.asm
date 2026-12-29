@@ -1,6 +1,6 @@
 ; ----------------------------------------------------------------------------
 ; scheck.asm — the scratch run's check (ram.asm, THE SCRATCH RUN), in the
-; test build made with BASIC_SCRATCH_CHECK (preset rp6asm/TestZeroPage)
+; test version zeropage (SCRATCH_CHECK, tests/tests.cmake)
 ; only. The windows are marked in the source with scr_take, scr_drop
 ; and the rest (macros.asm), which call in here.
 ;

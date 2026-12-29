@@ -26,4 +26,5 @@ MID$(A$)="X"
 MID$(A$,1,2,3)="X"
 MID$("ABC",1)="X"
 X=MID$(A$,1)
+LEFT$(A$,1)="J"
 PRINT A$

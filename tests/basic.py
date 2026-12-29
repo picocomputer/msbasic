@@ -53,7 +53,7 @@ runner, not typed:
   #! mode                the case puts BASIC in a graphics mode (SCREEN
                          1 to 12), whose code takes 28 of the page
                          cache's frames and leaves it 8 at least: a build
-                         with the cache capped below those 36 (TestLowCache)
+                         with the cache capped below those 36 (lowcache)
                          leaves it out, under ctest and with --no-modes
   #! file <name> [crlf|cr] [noend] [escapes]
                          the lines that follow, up to "#! endfile", are
@@ -107,6 +107,10 @@ These directions stand between typed lines, or before the first:
   #! tablet <words>...   the tablet, as the emulator's tablet command:
                          the pointer at x y with buttons, touches, the
                          wheel and the pan, or clear; at once, as press
+  #! picture <bytes>     once the line before this one is done, sum the
+                         picture, whose rows have this many bytes. The
+                         output ends with a line for each: a number for
+                         every 10 of its 200 rows
   #! only <4|5> <line>   type <line> only when the case starts in that
                          dialect (for the replies to a game that plays
                          differently there, as dialect 4 drops fractions
@@ -117,62 +121,24 @@ so a run repeats exactly; --memseed gives another.
 
 In a typed line, {{<name>}}, {{<name>+<n>}} or {{<name>-<n>}} is the
 address of the symbol <name> in the dialect the case starts in, in
-decimal, from asm/msbasic-DIALECT-<label>.sym beside the ROM. It is for a case that must reach one of
-BASIC's own bytes, such as DEF SEG=0:POKE {{LFTAB}},99 (file 1's OS
+decimal, from asm/msbasic-DIALECT-<label>.sym beside the ROM. It is for a
+case that must reach one of BASIC's own bytes, such as DEF SEG=0:POKE {{LFTAB}},99 (file 1's OS
 fd), which moves with every build.
 
-With --dialect 5, name.5.out, when it exists, is what that dialect must
-print in place of name.out.
+Each case runs in both dialects, unless it picks its own (#! args -d<label>,
+#! default). In dialect 5, name.5.out, when it exists, is what BASIC must print
+in place of name.out.
 
-Two ways to run it:
+  tests/basic.py [--update] [--dialect L] [-j N] [--rom R] [case-or-folder...]
 
-  tests/basic.py [--update] [--dialect L] [-j N] [--emu E] [--rom R] [case-or-folder...]
-      Runs many cases at once, by default every case under tests/cases
-      and tests/g (the screen's).
-      --update writes each .out from what BASIC printed (review the diff).
-      In dialect 5, a difference goes to name.5.out. Nothing is written when the output
-      matches the file it was compared with. A run ends with the cases'
-      own times summed (the wall time depends on -j) and the slowest
-      five, so growth shows as it happens.
+runs cases, by default all of tests/cases and tests/g (the screen's). --update
+writes each .out that differs from what BASIC printed: read the diff. A
+difference in dialect 5 goes to name.5.out. A run ends with the cases' own
+times added up and the slowest five, so growth shows as it happens.
 
-  tests/basic.py --case path [--save-file F] rom.rp6502
-      Runs one case. This is the form rp6502_test() runs under ctest.
-
-The pager's own cases, tests/pager, use PGT, a statement only the test
-build has (cmake --preset rp6asm/TestPager; src/pgtest.asm). Run them with
---rom build/rp6asm/testpager/basic/basic.rp6502 tests/pager; that build's
-ctest runs them and nothing else.
-
-Each run of many cases works in a folder of its own, run-*, under
-test-basic beside the ROM (build/rp6asm/release/basic/test-basic). A run
-that passes removes its folder. A run that fails keeps it for a look,
-prints its path, and marks it with a file named FAILED. Every run then
-prunes test-basic: it keeps the newest KEEP_FAILED (3) failed runs and
-removes older ones, any run folder with no mark that is more than a day
-old (a run that was killed), and anything else there (folders from older
-versions of this runner). A run still in progress has no mark and is
-never touched, so runs may share test-basic. To clear them all, remove
-test-basic.
-
-Skipping: --skip FILE, or the environment variable BASIC_SKIP naming the
-file, lists cases not to run, one a line: the case's name as the runner
-prints it (strings/gc), then why. "#" starts a comment. A listed case is
-reported as skipped and does not fail the run; under ctest (--case) it
-prints why and passes. For a case that a stage of work breaks on
-purpose, until a later stage mends it. --skip may be given more than
-once.
-
-Slow builds: --slow N, or the environment variable BASIC_SLOW, multiplies
-every case's time limit by N, for a build that runs slower on purpose,
-such as one with BASIC_CACHE_FRAMES=7 (preset rp6asm/TestLowCache), which
-pages all the time. That build has too few frames for a graphics mode:
-run it with --no-modes too, which leaves out the cases marked #! mode.
-The zero page test's build (preset rp6asm/TestZeroPage; src/scheck.asm) is
-slower too: its ctest runs each case with --slow 8 and --skip
-tests/testzeropage.skip, the cases whose answers depend on BASIC's speed.
-
-CI (.github/workflows/ci.yml) runs ctest in the release build and in
-each of the three test builds, as parallel jobs.
+ctest runs the same, a folder at a time (tests/tests.cmake), and shorter lists
+of cases in the test versions of BASIC, which are slower: --slow, --skip and
+--no-modes are for those.
 
 Rules for tests:
 
@@ -205,7 +171,6 @@ import functools
 import hashlib
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -230,7 +195,7 @@ LINE_START = b"\x1b[4l\x1b[?2004h"
 LINE_END = b"\x1b[?2004l"
 # The directions that stand between typed lines, or before the first.
 STEP_DIRECTIONS = (b"reply", b"wait", b"ahead", b"prompt", b"dialect", b"exit", b"key", b"only",
-                   b"press", b"release", b"lock", b"pad", b"tablet")
+                   b"press", b"release", b"lock", b"pad", b"tablet", b"picture")
 # Each dialect's prompt, as the console shows it.
 PROMPTS = {b"4": b"OK\r\n", b"5": b"Ok\r\n"}
 # How many of the last lines BASIC printed a failed wait shows.
@@ -238,12 +203,8 @@ SHOWN_LINES = 10
 # The dialect that name.out is written for. Other dialects use
 # name.<label>.out where they print something else.
 BASE_DIALECT = "4"
-# Failed runs whose work folders are kept (see the top of this file).
-KEEP_FAILED = 3
 # How many of the slowest cases a run of many names at its end.
 SLOWEST = 5
-FAILED_MARK = "FAILED"
-STALE_SECONDS = 24 * 60 * 60
 
 class Case:
     def __init__(self, path):
@@ -305,6 +266,8 @@ class Case:
                                   b"#! tablet ")):
                 kind, keys = line[3:].split(b" ", 1)
                 self.steps.append((kind.decode(), keys, None))
+            elif re.fullmatch(rb"#! picture \d+", line):
+                self.steps.append(("picture", line[11:], None))
             elif re.fullmatch(rb"#! reply( \d+)?", line):
                 replies = int(line[9:] or 1)
             elif line in (b"#! ahead", b"#! prompt", b"#! exit"):
@@ -363,10 +326,11 @@ class Case:
         else:
             raise ValueError(f"{self.path}: unknown direction #! {key}")
 
+    def picks_dialect(self):
+        return self.default or any(a[:2].lower() == "-d" for a in self.args)
+
     def use_dialect(self, label):
-        """Start in dialect <label> unless the case picks its own."""
-        if not self.default and not any(a[:2].lower() == "-d" for a in self.args):
-            self.args = ["-d" + label] + self.args
+        self.args = ["-d" + label] + self.args
 
     def expected_paths(self, label=None):
         """The .out files that may hold what this case must print, most
@@ -517,33 +481,24 @@ class Machine:
         return out
 
 
-def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
+def run_case(case, emu, rom, workdir, memseed=None):
     """Runs one case and returns (output bytes, problem or None). The
-    emulator runs in <workdir>/files, emptied first, so the files a case
+    emulator runs in <workdir>, which is new, so the files a case
     writes with SAVE or OPEN start from nothing on every run."""
     try:
         plan = [(kind, with_symbols(case, data) if kind == "type" else data)
                 for kind, data in case.plan()]
     except ValueError as e:
         return b"", str(e)
-    workdir = os.path.join(workdir, "files")
-    shutil.rmtree(workdir, ignore_errors=True)
     os.makedirs(workdir)
     for name, data in case.files:
         path = os.path.join(workdir, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as f:
             f.write(data)
-    if save_file is None:
-        save_file = os.path.join(workdir, "save.sav")
-    else:
-        try:
-            os.remove(save_file)
-        except FileNotFoundError:
-            pass
     if memseed is None:
         memseed = int.from_bytes(hashlib.sha256(case.name.encode()).digest()[:4], "little")
-    cmd = [emu, "--phi2", "0", "--script", "-", "--memseed", str(memseed), "--save-file", save_file, rom]
+    cmd = [emu, "--phi2", "0", "--script", "-", "--memseed", str(memseed), "--save-file", "save.sav", rom]
     if case.args:
         cmd += ["--"] + case.args
     machine = Machine(cmd, workdir, case.timeout * SLOW[0])
@@ -558,6 +513,7 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     marked = False      # a direction says when the next line is typed, so
                         # that line is for a program, whatever it looks like
     waiting = ""
+    pictures = []
 
     def settle():
         nonlocal waiting
@@ -589,6 +545,13 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
                 machine.command(f"wait exit {machine.frames}")
                 owed = None
                 break
+            elif kind == "picture":
+                settle()
+                owed = None
+                width = int(data)
+                shown = bytes.fromhex(machine.command(f"dump xram:0 {200 * width}"))
+                pictures.append(" ".join(str(picture_sum(shown[y * width:(y + 10) * width]))
+                                         for y in range(0, 200, 10)))
             elif kind in ("press", "release", "lock", "pad", "tablet"):
                 last = f"{kind} {data.decode()}"
                 machine.command(last)
@@ -639,10 +602,20 @@ def run_case(case, emu, rom, workdir, save_file=None, memseed=None):
     if plan and plan[-1][0] == "wait":
         # The program may go on: only the line waited for is compared.
         text = re.sub(rb"(?s)(.*" + re.escape(plan[-1][1]) + rb"\n?).*", rb"\1", text)
+    if pictures:
+        text += "".join(f"PICTURE {sums}\n" for sums in pictures).encode()
     err = re.sub(rb"(?m)^rp6502-emu: .*\n?", b"", bytes(machine.err)).strip()
     if err:
         problem = (problem or "") + "stderr: " + err.decode("latin-1")
     return text, problem
+
+
+def picture_sum(data):
+    """A sum that BASIC can do too, so GW-BASIC can say what it must be."""
+    total = 0
+    for byte in data:
+        total = (total * 31 + byte) % 65521
+    return total
 
 
 def after_banner(text):
@@ -667,17 +640,15 @@ def prompts(case, text):
     return re.sub(rb"(?m)(^|\x07|\x1b\[H|\x1b\[48;5;0m)Ok$", rb"\1OK", text)
 
 
-def check(case, emu, rom, workdir, label=None, update=False, save_file=None,
-          memseed=None):
+def check(case, emu, rom, workdir, label, update=False, memseed=None):
     """Returns (passed, report, seconds)."""
     start = time.time()
-    passed, report = _check(case, emu, rom, workdir, label, update, save_file,
-                            memseed)
+    passed, report = _check(case, emu, rom, workdir, label, update, memseed)
     return passed, report, time.time() - start
 
 
-def _check(case, emu, rom, workdir, label, update, save_file, memseed):
-    got, problem = run_case(case, emu, rom, workdir, save_file, memseed)
+def _check(case, emu, rom, workdir, label, update, memseed):
+    got, problem = run_case(case, emu, rom, workdir, memseed)
     expected_path = case.expected_path(label)
     if update and not problem:
         old = None
@@ -700,41 +671,10 @@ def _check(case, emu, rom, workdir, label, update, save_file, memseed):
     got = prompts(case, got)
     if want == got and not problem:
         return True, None
-    report = [f"FAIL {case.name}" + (f": {problem}" if problem else "")]
+    report = [f"FAIL {case.name} (dialect {start_label(case)})" + (f": {problem}" if problem else "")]
     if want != got:
         report += difflib.unified_diff(show(want), show(got), "expected", "got")
     return False, "".join(line if line.endswith("\n") else line + "\n" for line in report)
-
-
-def prune(base, keep=KEEP_FAILED):
-    """Removes the work folders under base that are no longer wanted: all
-    but the newest keep failed runs, unmarked runs more than a day old,
-    and anything that is not a run folder."""
-    now = time.time()
-    failed = []
-    for name in os.listdir(base):
-        path = os.path.join(base, name)
-        if not (name.startswith("run-") and os.path.isdir(path)):
-            if os.path.isdir(path):
-                shutil.rmtree(path, ignore_errors=True)
-            else:
-                try:
-                    os.remove(path)
-                except OSError:
-                    pass
-            continue
-        mark = os.path.join(path, FAILED_MARK)
-        try:
-            failed.append((os.path.getmtime(mark), path))
-        except OSError:
-            try:
-                if now - os.path.getmtime(path) > STALE_SECONDS:
-                    shutil.rmtree(path, ignore_errors=True)
-            except OSError:
-                pass
-    failed.sort(reverse=True)
-    for _, path in failed[keep:]:
-        shutil.rmtree(path, ignore_errors=True)
 
 
 def collect(paths):
@@ -753,122 +693,65 @@ def collect(paths):
     return [Case(p) for p in sorted(cases)]
 
 
-def read_skips(path):
-    """The cases the file at path lists, each with why: {name: why}."""
-    skips = {}
-    if not path:
-        return skips
+def read_list(path):
+    """The cases that a file lists, one a line, each with what comes after it."""
     with open(path) as f:
-        for line in f:
-            line = line.split("#", 1)[0].strip()
-            if line:
-                name, _, why = line.partition(" ")
-                skips[name] = why.strip()
-    return skips
+        lines = [line.split("#", 1)[0].split(None, 1) for line in f]
+    return {line[0]: "".join(line[1:]).strip() for line in lines if line}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--case", help="run this one case (the ctest form)")
-    parser.add_argument("--save-file", help="the .sav for the one case")
-    parser.add_argument("--emu", help="the emulator; default $RP6502_EMU, or the one beside the ROM")
-    parser.add_argument("--rom", help="the ROM; default the release build")
-    parser.add_argument("--dialect", metavar="LABEL", default="4",
-                        help="run each case in this dialect (adds -d<LABEL> unless the "
-                             "case picks one) and compare with name.<LABEL>.out where "
-                             "there is one; default 4")
+    parser.add_argument("--rom", default=DEFAULT_ROM, help="the ROM; the release build's if not given")
+    parser.add_argument("--dialect", choices=["4", "5"], action="append", help="only this dialect")
     parser.add_argument("--update", action="store_true", help="write .out files from the output")
     parser.add_argument("--memseed", type=int,
                         help="fill memory from this seed; default a seed from the case's name")
-    parser.add_argument("--skip", metavar="FILE", action="append",
-                        help="do not run the cases this file lists (may be "
-                             "given more than once); default $BASIC_SKIP")
-    parser.add_argument("--no-modes", action="store_true",
-                        help="leave out the cases marked #! mode, for a build "
-                             "with too few frames for a graphics mode (TestLowCache)")
-    parser.add_argument("--slow", type=float, default=float(os.environ.get("BASIC_SLOW") or 1),
-                        help="multiply every case's time limit by this; "
-                             "default $BASIC_SLOW, else 1")
+    parser.add_argument("--list", metavar="FILE", help="run the cases that this file lists")
+    parser.add_argument("--skip", metavar="FILE", help="leave out the cases that this file lists")
+    parser.add_argument("--no-modes", action="store_true", help="leave out the cases marked #! mode")
+    parser.add_argument("--slow", type=float, default=1, help="multiply every time limit by this")
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
-    parser.add_argument("paths", nargs="*", help="cases or folders; a .rp6502 is the ROM")
+    parser.add_argument("--save-file", help=argparse.SUPPRESS)  # rp6502_test() gives one; each case has its own
+    parser.add_argument("paths", nargs="*", help="cases or folders")
     args = parser.parse_args()
-
-    roms = [p for p in args.paths if p.endswith(".rp6502")]
-    paths = [p for p in args.paths if not p.endswith(".rp6502")]
-    rom = os.path.abspath(args.rom or (roms[0] if roms else DEFAULT_ROM))
-    emu = args.emu or find_emu(rom)
+    rom = os.path.abspath(args.rom)
+    emu = find_emu(rom)
     SYMBOL_DIR[0] = os.path.join(os.path.dirname(rom), "asm")
-
-    skips = {}
-    for path in args.skip or [os.environ.get("BASIC_SKIP")]:
-        skips.update(read_skips(path))
     SLOW[0] = args.slow
 
-    if args.case:
-        case = Case(os.path.abspath(args.case))
-        if args.no_modes and case.mode:
-            print(f"left out {case.name}: it needs a graphics mode (--no-modes)")
-            return 0
-        if case.name in skips:
-            print(f"skipped {case.name}: {skips[case.name]}")
-            return 0
-        case.use_dialect(args.dialect)
-        passed, report, _ = check(case, emu, rom, os.getcwd(), args.dialect,
-                                  save_file=args.save_file, memseed=args.memseed)
-        if report:
-            print(report, end="" if report.endswith("\n") else "\n")
-        return 0 if passed else 1
-
-    cases = collect(paths)
-    if args.no_modes:
-        cases = [c for c in cases if not c.mode]
-    skipped = [c for c in cases if c.name in skips]
-    cases = [c for c in cases if c.name not in skips]
-    for c in skipped:
-        print(f"skipped {c.name}: {skips[c.name]}")
-    for c in cases:
-        c.use_dialect(args.dialect)
-    # Each run has its own folder under test-basic, and its own copy of the
-    # ROM, so runs at the same time (or a build that rewrites the ROM while
-    # cases run) never share a case's files. It is removed when every case
-    # passes and kept for a look otherwise.
-    base = os.path.join(os.path.dirname(rom), "test-basic")
-    os.makedirs(base, exist_ok=True)
-    work = tempfile.mkdtemp(prefix="run-", dir=base)
-    private = os.path.join(work, os.path.basename(rom))
-    shutil.copyfile(rom, private)
-    rom = private
+    paths = args.paths
+    if args.list:
+        paths = [os.path.join(HERE if name.startswith("g/") else CASES, name) for name in read_list(args.list)]
+    skips = read_list(args.skip) if args.skip else {}
+    runs = []
+    labels = args.dialect or ["5", "4"]
+    for label in labels:
+        for case in collect(paths):
+            if case.name in skips or args.no_modes and case.mode:
+                continue
+            if case.picks_dialect():
+                if label != labels[0]:
+                    continue
+            else:
+                case.use_dialect(label)
+            runs.append((case, label))
     failed = 0
     times = []
     start = time.time()
-    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        jobs = {pool.submit(check, c, emu, rom,
-                            os.path.join(work, c.name.replace(os.sep, "_")),
-                            args.dialect, args.update, None, args.memseed): c for c in cases}
+    with tempfile.TemporaryDirectory() as work, concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        jobs = {pool.submit(check, case, emu, rom, os.path.join(work, str(i)), label, args.update, args.memseed):
+                f"{case.name} (dialect {start_label(case)})" for i, (case, label) in enumerate(runs)}
         for job in concurrent.futures.as_completed(jobs):
             passed, report, seconds = job.result()
-            times.append((seconds, jobs[job].name))
-            if not passed:
-                failed += 1
+            times.append((seconds, jobs[job]))
+            failed += not passed
             if report:
-                print(report, end="" if report.endswith("\n") else "\n")
-    print(f"{len(cases) - failed} passed, {failed} failed, "
-          f"{len(cases)} cases in {time.time() - start:.1f}s"
-          + (f" ({len(skipped)} skipped)" if skipped else ""))
-    # The cost of the suite, so that growth shows as it happens: the cases'
-    # own times summed (the wall time above depends on -j), and the
-    # slowest few. See "Rules for tests" at the top of this file.
+                print(report.rstrip("\n"))
+    print(f"{len(runs) - failed} passed, {failed} failed in {time.time() - start:.1f}s")
     times.sort(reverse=True)
-    if times:
-        print(f"case time {sum(t for t, _ in times):.1f}s; slowest: "
-              + ", ".join(f"{n} {t:.1f}s" for t, n in times[:SLOWEST]))
-    if failed:
-        with open(os.path.join(work, FAILED_MARK), "w") as f:
-            f.write(f"{failed} of {len(cases)} cases failed in {args.dialect}\n")
-        print(f"work folder kept: {work} (the newest {KEEP_FAILED} failed runs are kept)")
-    else:
-        shutil.rmtree(work, ignore_errors=True)
-    prune(base)
+    print(f"the cases' own time {sum(t for t, _ in times):.1f}s; slowest: "
+          + ", ".join(f"{name} {t:.1f}s" for t, name in times[:SLOWEST]))
     return 1 if failed else 0
 
 

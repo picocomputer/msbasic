@@ -8,17 +8,17 @@ BASIC_VERSION = time.strftime("%b %d %Y %H:%M:%S %Z")
 DIALECT = 4
 ; CACHE_FRAMES: the most RAM frames the pager may use (paging.asm); 0 is
 ; all the free RAM. A small number is for testing the paging under
-; pressure (preset rp6asm/TestLowCache). At least 4: three may be pinned,
+; pressure (tests/tests.cmake lowcache). At least 4: three may be pinned,
 ; and one must be free.
 CACHE_FRAMES = 0
 ; PAGER_TEST 1 adds the statement PGT, which drives the pager for the
-; cases in tests/pager (src/pgtest.asm). A test build only (preset
-; rp6asm/TestPager).
+; cases in tests/pager (src/pgtest.asm). A test build only
+; (tests/tests.cmake pager).
 PAGER_TEST = 0
 ; SCRATCH_CHECK 1 adds the scratch run's check (ram.asm; src/scheck.asm):
 ; who holds each of its bytes, a stop when two meet, and junk wherever
 ; the bytes are dead. SCRATCH_JUNK seeds the junk. A test build only
-; (preset rp6asm/TestZeroPage).
+; (tests/tests.cmake zeropage).
 SCRATCH_CHECK = 0
 SCRATCH_JUNK = $A5
 .end
