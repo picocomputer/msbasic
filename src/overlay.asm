@@ -1,5 +1,5 @@
 ; Overlays: cold statements whose code lives in XRAM and runs in one
-; window of RAM (OVERLAY-PLAN). Each group of statements is a segment of
+; window of RAM. Each group of statements is a segment of
 ; its own (OVA to OVE), in the asset dialect-<label>y after BASIC's
 ; tables (INIT reads it all into XRAM), to run at ovwin.start: the
 ; window (msbasic.asm ovwin), which ends exactly where the sound code
@@ -39,27 +39,20 @@
 ; of its group's code.
 
 
-; The statements' numbers: each one's row in ov_sg, and (times 2) its
-; place in its group's table (file.asm OVD; OVB's below).
-OV_RENUM        = 0                     ; OVC
-OV_NAME         = 1                     ; OVD
-OV_CHDIR        = 2
-OV_MKDIR        = 3
-OV_RMDIR        = 4
-OV_KILL         = 5
-OV_BLOAD        = 6
-OV_BSAVE        = 7
-OV_FILES        = 8                     ; OVE
-OV_CHAIN        = 9                     ; OVA
-OV_DELETE       = 10
-OV_LOAD         = 11                    ; OVB
-OV_RUNFILE      = 12
-OV_SAVE         = 13
-OV_LIST         = 14
-OV_MERGE        = 15
-OV_CHNRET       = 16
-OV_AUTO         = 17
-OV_COUNT        = 18
+; Each statement and its group. OV_<name>, its number, is its place here:
+; its row in ov_sg, and (times 2) its place in its group's table (below).
+ov_statements = [
+    ("CHAIN", "A"), ("DELETE", "A"),
+    ("LOAD", "B"), ("RUNFILE", "B"), ("SAVE", "B"), ("LIST", "B"),
+    ("MERGE", "B"), ("CHNRET", "B"), ("AUTO", "B"),
+    ("RENUM", "C"),
+    ("NAME", "D"), ("CHDIR", "D"), ("MKDIR", "D"), ("RMDIR", "D"),
+    ("KILL", "D"), ("BLOAD", "D"), ("BSAVE", "D"),
+    ("FILES", "E"),
+]
+.for number, (name, group) in enumerate(ov_statements)
+OV_{name} = number
+.end
 
 ; The window's frames: OV_LO up to OV_END, not OV_END itself. Its last
 ; may be the sound code's first page: lent too, whether or not the sound
@@ -78,16 +71,10 @@ OV_END  = >(ovwin.end + 255)
 .assert FR_FIRST + CACHE_FRAMES <= OV_LO, "overlay.asm: a capped cache must lie under the window"
 .end
 
-; Each group's row in ov_gt: its XRAM address; then, for the copy, the
-; window's address less Y's first value, Y's first value (so that Y
-; wraps to 0 at each page's end and at the group's end) and the pages it
-; covers.
-.macro OV_ROW load, size
-        .word   load
-        .word   ovwin.start - <(0 - size)
-        .byte   <(0 - size)
-        .byte   >(size + 255)
-.end
+; The copy always fills the window, so what comes after a smaller group in
+; XRAM is copied too, and never used. OV_Y: Y's first value, so that Y
+; wraps to 0 at each page's end and at the window's.
+OV_Y    = <(0 - ovwin.size)
 
 ; ------------------------------------------------------------
 ; The stubs: the statements' names in the token table (RUNFILE: RUN's
@@ -151,22 +138,19 @@ ov_run:
         jsr     txt_pg
         ply
         phy
-        ldx     ov_sg,y                 ; the group's row
+        ldx     ov_sg,y                 ; its group's address
         lda     ov_gt,x
         sta     RIA_ADDR1
         lda     ov_gt+1,x
         sta     RIA_ADDR1+1
         lda     #1
         sta     RIA_STEP1
-        lda     ov_gt+2,x
-        sta     @st+1
-        lda     ov_gt+3,x
+        lda     #>(ovwin.start - OV_Y)
         sta     @st+2
-        ldy     ov_gt+4,x
-        lda     ov_gt+5,x
-        tax
+        ldy     #OV_Y
+        ldx     #>(ovwin.size + 255)    ; the pages
 @cp:    lda     RIA_RW1
-@st:    sta     $FFFF,y                 ; (set above, then a page at a time)
+@st:    sta     ovwin.start - OV_Y,y    ; (its page: set above, then on)
         iny
         bne     @cp
         inc     @st+2
@@ -191,26 +175,18 @@ ov_give:
         bne     :-
 @rts:   rts
 
-; Each statement's group (its row's offset in ov_gt), by its number.
-ov_sg:  .byte   ov_rowC - ov_gt         ; RENUM: OVC
-        .res    7, ov_rowD - ov_gt      ; NAME to BSAVE: OVD
-        .byte   ov_rowE - ov_gt         ; FILES: OVE
-        .res    2, ov_rowA - ov_gt      ; CHAIN and DELETE: OVA
-        .res    7, ov_rowB - ov_gt      ; LOAD to AUTO: OVB
-.assert * - ov_sg == OV_COUNT, "overlay.asm: ov_sg is by statement number"
+; Each statement's group, by its number: its place in ov_gt.
+ov_sg:
+.for name, group in ov_statements
+        .byte   2 * "ABCDE".index(group)
+.end
+; Each group's place in XRAM, and its code, which INIT reads into it.
 ov_gt:
-ov_rowC: OV_ROW ovC_copy, GROUPC.data
-ov_rowD: OV_ROW ovD_copy, GROUPD.data
-ov_rowE: OV_ROW ovE_copy, GROUPE.data
-ov_rowA: OV_ROW ovA_copy, GROUPA.data
-ov_rowB: OV_ROW ovB_copy, GROUPB.data
-; The groups' code, as INIT reads it into XRAM.
+.for g in "ABCDE"
+        .word   ov{g}_copy
 .in XOV
-ovA_copy: .byte GROUPA
-ovB_copy: .byte GROUPB
-ovC_copy: .byte GROUPC
-ovD_copy: .byte GROUPD
-ovE_copy: .byte GROUPE
+ov{g}_copy: .byte GROUP{g}
+.end
 .end
 
 ; ------------------------------------------------------------
