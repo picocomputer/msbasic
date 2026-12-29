@@ -1,5 +1,4 @@
 ; htasc - set the hi bit on the last byte of a string for termination
-; (by Tom Greene)
 def htasc(text):
     if max(text) >= "\x80":
         error("htasc: character with bit 7 set")
