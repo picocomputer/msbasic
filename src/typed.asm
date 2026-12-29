@@ -1,9 +1,9 @@
 ; The program commands AUTO, CONT, RENUM, DELETE and MERGE: tokenized
-; statements, which a program may use too, as
-; GW-BASIC 3.23 has them. Each one that ends at the prompt does so as LIST does: from a
-; program, the program ends and CONT can't continue (prog_stop). Also
-; here: the current line "." (LINSPC), AUTO's part in the main loop, and
-; the text offered in the line editor at the prompt.
+; statements, which a program may use too, as GW-BASIC 3.23 has them. Each
+; one that ends at the prompt does so as LIST does: from a program, the
+; program ends and CONT can't continue (prog_stop). Also here: the
+; current line "." (LINSPC), AUTO's part in the main loop, and the text
+; offered in the line editor at the prompt.
 
 .segment CODE
 

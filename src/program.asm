@@ -1502,10 +1502,12 @@ o4_cpup:
         inx
         jmp     crunch_put
 
-; cr_char — A = INBUF+X's character, in upper case. cr_next — X + 1, then
-; the same. Y kept.
+; cr_char — A = INBUF+X's character, in upper case. cr_next (dialect 5) —
+; X + 1, then the same. Y kept.
+.if DIALECT == 5
 cr_next:
         inx
+.end
 cr_char:
         lda     INBUF,x
         jmp     dialect_upper

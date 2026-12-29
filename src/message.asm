@@ -4,6 +4,7 @@
 ; 10", "OK", "BREAK IN 10". Dialect 5 prints them as GW-BASIC does:
 ; "Syntax error in 10", "Ok", "Break in 10". Each starts a new line only
 ; when the cursor is not in column 0 already (CRDONZ).
+
 ; words(): the text as this dialect prints it.
 def words(text):
     return text.upper() if DIALECT == 4 else text
