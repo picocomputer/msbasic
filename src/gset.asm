@@ -1147,7 +1147,7 @@ setpat:
         ora     pat
 .end
         sta     pat
-sp_rts: rts
+        rts
 .if BPP == 2
 pat4:   .byte   $00, $55, $AA, $FF
 .end
@@ -1209,11 +1209,11 @@ rect:   scr_wrap SC_GU, u, 2
         ldy     #GV.rx2         ; nothing left
         ldx     #GV.rx1
         jsr     cmpw
-        bmi     sp_rts
+        bmi     @rts
         ldy     #GV.ry2
         ldx     #GV.ry1
         jsr     cmpw
-        bmi     sp_rts
+        bmi     @rts
         ldx     #GV.ry1         ; the first row
         ldy     #GV.ay
         jsr     cpw
@@ -3299,7 +3299,7 @@ mc_x:   lda     #2              ; X name;
         lda     mc_len
         pha
         txa
-        bra     mc_str
+        jmp     mc_str
 
 ; The characters: mr_fetch, mr_fetchz, mr_back (mread.inc, the sound
 ; code's too).
