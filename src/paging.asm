@@ -117,11 +117,13 @@ pg_load:
         cmp     #PG_JUNK          ; a string page's: its old bytes are
         beq     @junk             ; not read (gc.asm)
         sty     @zero+2
+        sty     @half+2
         lda     #0
         tay
-@zero:  sta     $FF00,y           ; (the frame, set above)
+@zero:  sta     $FF00,y           ; (the frame, set above: its two
+@half:  sta     $FF80,y           ; halves)
         iny
-        bne     @zero
+        bpl     @zero
 @junk:  lda     PG2FR,x
         rts
 
