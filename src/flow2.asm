@@ -40,8 +40,7 @@ ON_ERROR:
 ; the trap stays off.
 ; ----------------------------------------------------------------------------
 RESUME:
-        bit     ONEFLG
-        bmi     resume_ok
+        bbs7    ONEFLG,resume_ok
         stz     TRAPPTR+1
         ldx     #ERR_RESUMEWO
 hop_ERROR:

@@ -165,8 +165,7 @@ ov_chain:
         jsr     chn_lowtr
         jsr     dl_do           ; typed.asm (its CLEARC keeps the files)
 @load:  lda     #$01            ; MERGE: as MERGE reads; else the
-        bit     lsav_chain      ; program goes (SCRTCH), as LOAD reads
-        bmi     @go
+        bbs7    lsav_chain,@go  ; program goes (SCRTCH), as LOAD reads
         jsr     SCRTCH
         lda     #$80
 @go:    sta     lsav_mode
@@ -205,8 +204,7 @@ ov_chnret:
         jsr     rg_fit
         jsr     ent_first       ; DEF FN text no longer there: 0, so a
 @fn:    bcs     @fndone         ; call is Undefined user function
-        bit     ent_ary         ; (the simple entries only)
-        bmi     @fndone
+        bbs7    ent_ary,@fndone ; (the simple entries only)
         ldy     #3              ; an FN entry: $80 in its first letter
         lda     (DEST),y
         bpl     @fnext
@@ -320,8 +318,8 @@ chn_name:
         cmp     #')'
         beq     :+
         jsr     FRMEVL
-        bit     VALTYP
-        jmi     IQERR           ; a string: Illegal function call
+        bbr7    VALTYP,:+
+        jmp     IQERR           ; a string: Illegal function call
 :       jmp     CHKCLS
 
 ; chn_paren — TXTPTR at a "(" read once already: past its ")". A and Z
@@ -368,8 +366,7 @@ chn_one:
         bit     chn_ph
         jpl     chn_liftent     ; (resident)
         jsr     ent_map         ; (region.asm: written)
-        bit     ent_ary
-        bpl     @var
+        bbr7    ent_ary,@var
         jsr     chn_dims
         ora     #$80
         bra     @put
@@ -397,8 +394,7 @@ chn_dims:
 ; last element).
 chn_liftent:
         jsr     ent_map
-        bit     ent_ary
-        bmi     @arr
+        bbs7    ent_ary,@arr
         ldy     #2              ; a string variable: key $C0 up, and
         lda     (DEST),y        ; no FN ($80 in the first letter)
         cmp     #$C0
@@ -490,8 +486,7 @@ chn_kill:
 chn_drop:
         jsr     ent_first
 @e:     bcs     @rts
-        bit     ent_ary
-        bmi     @arr
+        bbs7    ent_ary,@arr
         ldy     #3              ; marked: bit 6 of its first letter
         lda     (DEST),y        ; clear (chn_one)
         asl     a

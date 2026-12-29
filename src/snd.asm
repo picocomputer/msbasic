@@ -176,8 +176,7 @@ sn_instr:
         jsr     CHRGOT
         beq     sn_std          ; INSTRUMENT alone
         jsr     FRMEVL
-        bit     VALTYP
-        bmi     @name
+        bbs7    VALTYP,@name
         jsr     FITINT          ; (array.asm) C=1: out of range
         bcs     @fc
         lda     FAC_LAST-1
@@ -245,8 +244,7 @@ sn_instr:
         sty     sn_off+1
 @rest:  jsr     CHRGOT
         bne     @set
-        bit     sn_tg           ; alone: as it started
-        bpl     :+
+        bbr7    sn_tg,:+        ; alone: as it started
         lda     #$C0
         bra     @bdw
 :       lda     #>XR_GM
@@ -258,8 +256,7 @@ sn_instr:
         lda     sn_bd           ; "OPL"'s one byte
         sta     sn_buf
         ldy     #0              ; its table
-        bit     sn_tg
-        bmi     :+
+        bbs7    sn_tg,:+
         lda     #>XR_INS        ; the others' bytes
         jsr     sn_get
         ldy     #sn_itab - sn_tab
@@ -274,8 +271,7 @@ sn_instr:
         jsr     sn_one
         bra     :-
 @done:  jsr     fr_late
-        bit     sn_tg
-        bpl     sn_put
+        bbr7    sn_tg,sn_put
         lda     sn_buf
 @bdw:   jmp     sn_bdw
 
@@ -618,8 +614,8 @@ sn_play:
         jsr     sn_left
         cli
         bcs     @w
-        bit     irq_flags       ; ended, but by a Ctrl-C since the look
-        bvs     @w              ; (the tick's cut)? sn_brk breaks then
+        bbs6    irq_flags,@w    ; ended, but by a Ctrl-C since the look
+                                ; (the tick's cut)? sn_brk breaks then
         rts
 
 ; ps_get — string X's text (its descriptor ps_dl, ps_dh) to be read by
@@ -773,8 +769,7 @@ sn_pad: scr_hold SC_PTE, pt_e, 5
 ; for the others; no drums written (dr_pend).
 ps_strs:
         jsr     FRMEVL
-        bit     VALTYP
-        bmi     @str
+        bbs7    VALTYP,@str
         lda     FAC             ; 0: no other number
         bne     @fc
         sec
@@ -823,16 +818,12 @@ ps_strs:
         cpx     ps_n
         bne     @fc
         dex
-        lda     #$20
-        bit     sn_bd
-        bne     @put
+        bbs5    sn_bd,@put
 @fc:    jmp     IQERR
 @mel:   jsr     ps_get          ; from its start again
         txa
         tay
-        lda     #$20            ; with RM, 6 melodic parts at most
-        bit     sn_bd
-        beq     @put
+        bbr5    sn_bd,@put      ; with RM, 6 melodic parts at most
         cpx     #6
         bcs     @fc
 @put:   tya
@@ -951,8 +942,8 @@ sn_sfx: lda     #fx_mb - sn_mb  ; 8: the effects' MF, MB and drum settings
 @tkn:   lda     #0              ; read again, into them
         bra     @rd
 @go:    sei                     ; a Ctrl-C since the look: the tick has
-        bit     irq_flags       ; cut already, so the effect does not
-        bvc     :+              ; start after it, and sn_brk breaks
+        bbr6    irq_flags,:+    ; cut already, so the effect does not
+                                ; start after it, and sn_brk breaks
         cli
         jsr     sn_brk
 :       ldx     #0              ; a clock: a record not counting, from 0,
@@ -1006,8 +997,8 @@ sn_sfx: lda     #fx_mb - sn_mb  ; 8: the effects' MF, MB and drum settings
         ldy     @sl
         lda     ck_rec+Clock.uses,y
         bne     @mf
-        bit     irq_flags       ; ended, but by a Ctrl-C since the look
-        bvs     @mf             ; (the tick's cut)? sn_brk breaks then
+        bbs6    irq_flags,@mf   ; ended, but by a Ctrl-C since the look
+                                ; (the tick's cut)? sn_brk breaks then
 @rts:   rts
 
 ; fx_take — a channel for each part of the effect (ps_act not 0): the
@@ -1019,9 +1010,7 @@ sn_sfx: lda     #fx_mb - sn_mb  ; 8: the effects' MF, MB and drum settings
 ; starts.
 fx_take:
         ldy     #FX_0 + 8
-        lda     #$20
-        bit     sn_bd
-        beq     :+
+        bbr5    sn_bd,:+
         ldy     #FX_0 + 5
 :       ldx     #0
 @p:     lda     ps_act,x
@@ -1370,8 +1359,8 @@ sn_qput:
         cpy     #16
         bcc     @h
 :       sei                     ; a Ctrl-C since the look: the tick may
-        bit     irq_flags       ; have cut already, so this entry goes
-        bvs     @w              ; uncounted, and sn_brk breaks
+        bbs6    irq_flags,@w    ; have cut already, so this entry goes
+                                ; uncounted, and sn_brk breaks
         inc     sn_qw,x
         jsr     en_ub           ; the channel in use
         cpx     #FX_0           ; an effect's: no places
@@ -2453,9 +2442,7 @@ en_cut: sta     en_h
         tay                     ; with RM, channels 6-8 the drums' (9)
         cpx     #6
         bcc     @o
-        lda     #$20
-        bit     sn_bd
-        beq     @o
+        bbr5    sn_bd,@o
         ldy     #9
 @o:     lda     fx_g+FX_0,y
         cmp     #1
@@ -2487,8 +2474,7 @@ en_cut: sta     en_h
         stz     ch_b0+FX_0,x
 @n:     dex
         bpl     @c
-        bit     en_h
-        bvc     @mu
+        bbr6    en_h,@mu
         ldx     #FX_0 + 9       ; the effects': emptied, given back
 :       lda     sn_qw,x
         sta     sn_qr,x
@@ -2503,8 +2489,7 @@ en_cut: sta     en_h
         sbc     #Clock.size
         tax
         bne     :-
-@mu:    bit     en_h
-        bmi     en_rst
+@mu:    bbs7    en_h,en_rst
         rts
 ; en_rtp — PLAY's en_rst: no music is left. Each entry not taken is taken
 ; here as the engine would take it (en_take: a T among them sets the

@@ -100,8 +100,7 @@ rg_mv:
         lda     rg_from: #$00   ; self-modified: rg_from
         ldx     ARYEND
         jsr     pg_shift
-        bit     rg_k
-        bpl     @ptr
+        bbr7    rg_k,@ptr
         lda     ARYEND          ; a move down: the top pages are given up
         tax
         clc
@@ -305,8 +304,7 @@ ent_adv:                        ; (DEST, ds_pg on by X,A: var_pack)
         adc     ds_pg
         sta     ds_pg
 ent_at:
-        bit     ent_ary
-        bmi     @ary
+        bbs7    ent_ary,@ary
         lda     DEST            ; the simple variables' end?
         cmp     ds_end: #$00    ; self-modified: ds_end
         bne     @s
@@ -358,8 +356,7 @@ key_ve:
 ; variable's or an FN's from its name or key, an array's from its size
 ; field (ent_ary). Y changed.
 ent_size:
-        bit     ent_ary
-        bmi     @ary
+        bbs7    ent_ary,@ary
         jsr     ent_ve          ; var_end (3 + its length) + its value's
         sta     @t
         lda     (DEST),y
@@ -633,8 +630,7 @@ pk_read:
         adc     pk_ve
         adc     #2
         sta     ap_h
-        bit     pk_mode
-        bmi     @common
+        bbs7    pk_mode,@common
         lda     pk_src          ; ERASE: the one named goes
         cmp     pk_drop
         bne     @kept
@@ -699,8 +695,7 @@ var_pack:
         sta     VAREND+1
         stz     VAREND
 @e:     bcs     @done
-        bit     ent_ary
-        bmi     @done
+        bbs7    ent_ary,@done
         jsr     ent_size
         sta     var_new
         ldy     #3              ; marked: bit 6 of its first letter

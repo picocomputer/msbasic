@@ -242,8 +242,7 @@ FADD:
 ; ----------------------------------------------------------------------------
 fin_skip:
         bcc     @rts            ; a digit
-        bit     fin_mode
-        bpl     @rts
+        bbr7    fin_mode,@rts
         cmp     #9
         beq     :+
         cmp     #10
@@ -522,8 +521,7 @@ FIN5:
 ; ----------------------------------------------------------------------------
 FIN10:
         ror     LOWTR
-        bit     LOWTR
-        bvc     FIN1            ; a second point ends the number
+        bbr6    LOWTR,FIN1      ; a second point ends the number
 
 ; ----------------------------------------------------------------------------
 ; NUMBER TERMINATED: WHAT IT IS, AND WHAT FOLLOWS IT
@@ -556,8 +554,7 @@ FIN7:
         ; then a Syntax error in program text and DATA, and ?Redo from
         ; start in keyboard INPUT; VAL and INPUT # read 100.
         jsr     NUMGOT
-        bit     fin_mode
-        bpl     @suffix
+        bbr7    fin_mode,@suffix
         cmp     #28
         beq     fin_zero
         cmp     #29
@@ -583,24 +580,22 @@ FIN7:
 @eat:   jsr     NUMGET
 fin_done:                       ; (fin_amp comes here)
         ldx     #0              ; fin_dbl: VT_DBL to make a double; for
-        bit     fin_mode        ; an integer variable: a single whatever
-        bvs     @prec           ; was typed (bit 6: FM_INT)
+        bbs6    fin_mode,@prec  ; an integer variable: a single whatever
+                                ; was typed (bit 6: FM_INT)
         ldx     #VT_DBL
         lda     fin_type
         cmp     #VT_DBL
         bne     @nod
-        lda     #FM_SNG         ; a double for a single variable: a whole
-        bit     fin_mode        ; one stays a double, which LET2 (misc1.asm
-        beq     @prec           ; sng_fit) takes only when it fits
+        bbr3    fin_mode,@prec  ; a double for a single variable: a whole
+                                ; one stays a double, which LET2 (misc1.asm
+                                ; sng_fit) takes only when it fits
+                                ; (bit 3: FM_SNG)
         lda     INDX
         beq     @prec
         bra     @sng
 @nod:
-        bit     fin_dbl
-        bmi     @sng            ; a "!"
-        lda     #FM_DBL
-        bit     fin_mode
-        bne     @prec
+        bbs7    fin_dbl,@sng    ; a "!"
+        bbs4    fin_mode,@prec  ; (bit 4: FM_DBL)
 @sng:   ldx     #0
 @prec:  stx     fin_dbl
         bra     fin_cvt
@@ -620,16 +615,15 @@ FIN9:
         cmp     #BYTES_VAL      ; (more than 7: a double)
         beq     :+
         inc     fin_nd
-:       bit     LOWTR
-        bpl     @next
+:       bbr7    LOWTR,@next
         dec     INDX            ; one more after the point
 @next:  jmp     FIN1
 @drop:  lda     ts_c            ; no room: N is odd when anything but 0s
         beq     :+              ; goes, so it is never taken for a tie
         lda     #1
         tsb     FACM+BYTES_VAL-1
-:       bit     LOWTR           ; after the point nothing more,
-        bmi     @next           ; before it ten times as much
+:       bbs7    LOWTR,@next     ; after the point nothing more,
+                                ; before it ten times as much
         inc     INDX
         bra     @next
 ; fin_dig — N = N*10 + A (0 to 9), C=0; C=1, and A in ts_c, when there may
@@ -699,8 +693,7 @@ fin_cvt:
         lda     fin_dbl
         sta     VALTYP
         lda     fin_e
-        bit     EXPSGN
-        bpl     :+
+        bbr7    EXPSGN,:+
         eor     #$FF
         inc     a
 :       clc
@@ -720,8 +713,7 @@ ten_num:
         stz     fp_stk
         jsr     fp_dbl
         jsr     D.norm
-        bit     VALTYP
-        bvs     @go
+        bbs6    VALTYP,@go
         lda     FACM+4          ; a single: N in 32 bits
         ora     FACM+5
         ora     FACM+6
@@ -734,10 +726,9 @@ ten_num:
         jsr     fp_sng
 @go:    pla
         jsr     ten_scale
-        bit     VALTYP
-        bvs     :+
-        bit     fp_mode
-        jmi     frc_low         ; (fp.asm) a single, worked out as a double
+        bbs6    VALTYP,:+
+        bbr7    fp_mode,:+
+        jmp     frc_low         ; (fp.asm) a single, worked out as a double
 :       jmp     fp_rnd
 
 ; ----------------------------------------------------------------------------
@@ -785,8 +776,7 @@ ten_scale:
         eor     #$FF
         inc     a
 :       ldx     #TEN_SNG
-        bit     fp_mode
-        bpl     :+
+        bbr7    fp_mode,:+
         ldx     #TEN_DBL
 :       stx     ts_n
         cmp     ts_n

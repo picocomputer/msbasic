@@ -115,8 +115,7 @@ GETADR:
         lda     VALTYP
         cmp     #VT_INT
         beq     @done           ; an integer: its 16 bits
-        lda     FACSIGN
-        bmi     @int
+        bbs7    FACSIGN,@int
         lda     FAC
         cmp     #$90
         bne     @int            ; under 32768, or too big for FRCINT

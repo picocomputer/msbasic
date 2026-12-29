@@ -88,8 +88,7 @@ ev_patch:
 ev_hook:
         jsr     tm_tick
         jsr     ev_latch
-        bit     ONEFLG
-        bmi     @none           ; an ON ERROR handler runs: wait
+        bbs7    ONEFLG,@none    ; an ON ERROR handler runs: wait
         jsr     ev_typed
         beq     @none           ; a typed line: wait
         ldy     #EV_N-1
@@ -251,8 +250,7 @@ ON_TIMER:
         jsr     CHRGET          ; the TIMER token
         jsr     CHRGET          ; "("
         jsr     par_sng         ; a single (eval.asm)
-        lda     FACSIGN
-        bmi     @fc
+        bbs7    FACSIGN,@fc
         lda     #<tm_max
         ldy     #>tm_max
         jsr     FCOMP           ; A = 1: 86400 < n

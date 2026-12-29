@@ -108,8 +108,7 @@ lsav_panic:
         stz     lsav_chain             ; strings
         jsr     sp_clear               ; (gc.asm)
         jsr     var_clear
-:       bit     lsav_mode              ; LOAD (not MERGE) reading a file?
-        bpl     :+
+:       bbr7    lsav_mode,:+           ; LOAD (not MERGE) reading a file?
         jsr     prog_empty             ; then no program
 :       stz     auto_run
         stz     lsav_mode

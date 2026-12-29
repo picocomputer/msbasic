@@ -25,8 +25,7 @@ FOUT1:
         scr_wrap SC_NUM, ts_n, 9, dfo_y, 1 | SCR_KEEP
         stz     no_form
         lda     #' '
-        bit     FACSIGN
-        bpl     :+
+        bbr7    FACSIGN,:+
         lda     #'-'
 :       sta     FOUTBUF,y
         sty     dfo_y
@@ -81,8 +80,7 @@ num_list:
         dex
         bpl     :-
         ldy     no_pd           ; a double from 16 digits,
-        bit     VALTYP
-        bvs     @try
+        bbs6    VALTYP,@try
         dey                     ; a single from 6, so one typed with 6 or
 @try:   phy                     ; fewer keeps its digits (9E9)
         jsr     nl_round
@@ -131,16 +129,15 @@ num_list:
         cmp     no_n
         bcs     :+
         lda     no_n
-:       ldx     dfo_k           ; a whole number up to 2^24 or 2^56: all
-        bmi     @text           ; it needs
+:       bbs7    dfo_k,@text     ; a whole number up to 2^24 or 2^56: all
+                                ; it needs
         ldx     no_n
         cpx     dfo_k
         beq     @whole
         bcs     @text
 @whole: ldx     nl_x
         ldy     #$98
-        bit     VALTYP
-        bvc     :+
+        bbr6    VALTYP,:+
         ldy     #$B8
 :       sty     no_pd
         cpx     no_pd
@@ -152,13 +149,10 @@ num_list:
 @text:  sta     no_pd
         jsr     num_text
 @mark:  lda     #'#'
-        bit     no_form
-        bmi     nl_end          ; an E or a D
-        bit     VALTYP
-        bvs     nl_put
+        bbs7    no_form,nl_end  ; an E or a D
+        bbs6    VALTYP,nl_put
         lda     #'!'
-        bit     no_form
-        bvc     nl_put          ; no point
+        bbr6    no_form,nl_put  ; no point
         ldx     num_nx
         bmi     nl_put
         ldx     no_n
@@ -249,8 +243,7 @@ no_digits:
         lda     no_w
         sec
         sbc     dfo_k
-        bit     fp_mode
-        bmi     :+
+        bbs7    fp_mode,:+
         jsr     ten_fit         ; a single past 10^13 either way: as a
         bcc     :+              ; double
         pha
@@ -312,8 +305,7 @@ no_digits:
         cld
         ldx     #0              ; a single: digit 1 of 0 to 9 is 0, then its
         lda     fp_r            ; 9; a double: 0 and 1 of 0 to 19 are
-        bit     VALTYP
-        bvc     :+
+        bbr6    VALTYP,:+
         tay
         bne     @big
         inx
@@ -334,8 +326,7 @@ no_digits:
         jsr     fp_ldfacx
         jmp     @go
 @out:   ldy     #0              ; X: the byte; Y: the digit
-        bit     VALTYP
-        bvc     @low            ; (a single's first is a byte's low one)
+        bbr6    VALTYP,@low     ; (a single's first is a byte's low one)
 @high:  lda     fp_r,x
         lsr     a
         lsr     a
@@ -366,8 +357,7 @@ no_digits:
 no_prec:
         lda     #7
         ldx     #2              ; the mantissa's last byte
-        bit     VALTYP
-        bvc     :+
+        bbr6    VALTYP,:+
         lda     #16
         ldx     #6
 :       sta     no_pd
@@ -419,8 +409,7 @@ no_whole:
         cmp     #$91
         bcs     @no             ; 65536 or more
         ldx     #BYTES_FP-1
-        bit     VALTYP
-        bvc     :+
+        bbr6    VALTYP,:+
         ldx     #BYTES_DBL-1
 :       lda     FAC,x
         bne     @no
@@ -532,8 +521,7 @@ num_text:
 ; from -99 to 99, into FOUTBUF (dfo_put). PRINT USING's too.
 o2_enn: pha
         lda     #'E'
-        bit     VALTYP
-        bvc     :+
+        bbr6    VALTYP,:+
         lda     #'D'
 :
         jsr     dfo_put

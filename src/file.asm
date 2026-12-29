@@ -440,8 +440,7 @@ close_all_files:
         clc                             ; C=0 for the early returns (LDA
         lda     lsav_chain              ; and STZ keep it): LOAD reads C.
         bne     @done                   ; CHAIN leaves them open (chain.asm)
-        lda     lsav_mode
-        bmi     @done
+        bbs7    lsav_mode,@done
         lda     lsav_keep: #$00         ; self-modified: lsav_keep
                                         ; the RUN after LOAD ,R or RUN ,R:
         beq     :+                      ; the files stay open (Altair 4.0

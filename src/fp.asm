@@ -29,8 +29,7 @@
 ; ----------------------------------------------------------------------------
 ; The size: fp_sng singles, fp_dbl doubles, fp_val as VALTYP has it. X and Y
 ; kept.
-fp_val: bit     VALTYP
-        bvs     fp_dbl
+fp_val: bbs6    VALTYP,fp_dbl
 fp_sng: stz     fp_mode
         lda     #4
         sta     fp_len
@@ -115,8 +114,7 @@ N = 8
 ; fp_add, fp_mul and the rest: at the size in use, not rounded.
 .macro fp_both name, op
 {name}: scr_wrap SC_AR, fp_stk, 1 | SCR_KEEP, fp_mb, 5
-        bit     fp_mode
-        bmi     :+
+        bbs7    fp_mode,:+
         jmp     S.{op}
 :       jmp     D.{op}
 .end
@@ -162,13 +160,11 @@ FMULTT: jsr     fp_mul
         bra     fp_rnd
 FDIVT:  jsr     fp_div
         bra     fp_rnd
-SQR:    lda     FACSIGN
-        bpl     :+
+SQR:    bbr7    FACSIGN,:+
         lda     FAC
         beq     :+
         jmp     bad
-:       bit     fp_mode
-        bmi     :+
+:       bbs7    fp_mode,:+
         jsr     S.sqr
         bra     fp_rnd
 :       jsr     D.sqr
@@ -277,8 +273,7 @@ fp_mulk:
         jsr     fp_ldk          ; FAC*constant X
         fp_both fp_mul, mul
 fp_polyk:
-        bit     fp_mode         ; FAC = P(FAC)
-        bpl     :+
+        bbr7    fp_mode,:+      ; FAC = P(FAC)
         inx
 :       lda     ktl,x           ; (XRAM: portal 1 steps through it)
         sta     RIA_ADDR1
@@ -306,8 +301,7 @@ fp_ldk: scr_wrap SC_AR, fp_stk, 6
         stx     fp_t
         asl     a
         asl     a
-        bit     fp_mode
-        bpl     :+
+        bbr7    fp_mode,:+
         asl     a
         adc     fp_t
         adc     #<k_d
@@ -367,8 +361,7 @@ fp_split:
         jsr     fp_shl
 is_0:   lda     FACSIGN
         pha
-        bit     FACM
-        bpl     is_s
+        bbr7    FACM,is_s
         inc     fp_w            ; a half or more: up, and the rest the other way
         bne     :+
         inc     fp_w+1
@@ -422,17 +415,13 @@ COS:    scr_wrap SC_AR, fp_stk, 6
         lda     #1
         jsr     fp_quart
 sc_g:
-        lda     fp_ik
-        lsr     a
-        bcs     sc_c
+        bbs0    fp_ik,sc_c
         ldx     #p_sin-ktl
         jsr     fp_polt0
         bra     sc_s
 sc_c:   ldx     #p_cos-ktl
         jsr     fp_polyk
-sc_s:   lda     fp_ik
-        and     #2
-        beq     :+
+sc_s:   bbr1    fp_ik,:+
         jsr     fp_neg
 :       jmp     fp_rnd
 TAN:    scr_wrap SC_AR, fp_stk, 6
@@ -440,9 +429,7 @@ TAN:    scr_wrap SC_AR, fp_stk, 6
         jsr     fp_quars        ; f/Q(f^2), or past 1/8 turn -Q/f
         ldx     #p_tan-ktl
         jsr     fp_polyk
-        lda     fp_ik
-        lsr     a
-        bcs     :+
+        bbs0    fp_ik,:+
         jsr     fp_ldt0
         jmp     FDIVT
 :       jsr     fp_a2b
@@ -500,8 +487,7 @@ at_p:   jsr     fp_sqt0
         tax
         jsr     fp_ldk
         jsr     fp_add
-:       bit     fp_fl
-        bpl     :+
+:       bbr7    fp_fl,:+
         jsr     fp_neg
         ldx     #k_at1+3        ; PI/4, doubled
         jsr     fp_ldk
@@ -544,8 +530,7 @@ LOG:    scr_wrap SC_AR, fp_stk, 6
         scr_wrap SC_LOG, fp_ex, 1
         lda     FAC
         beq     bad
-        lda     FACSIGN
-        bpl     :+
+        bbr7    FACSIGN,:+
 bad:    jmp     IQERR           ; not a number this function takes
 :       jsr     fp_log2
         lda     fp_ex
@@ -623,9 +608,9 @@ fp_acc8:
         jmp     fp_split
 a8_big: pla                     ; 0, or too big, SG its sign
         pla
-ex_big: lda     FACSIGN
-        jmi     ZERO_FAC
-        jsr     OVERFLOW
+ex_big: bbr7    FACSIGN,:+
+        jmp     ZERO_FAC
+:       jsr     OVERFLOW
         lda     fp_sg
         sta     FACSIGN
 a8_rts: rts
@@ -731,8 +716,7 @@ INT:    scr_wrap SC_AR, fp_stk, 6
         bcs     :+
         lda     FAC
         beq     in_rts
-        lda     FACSIGN
-        bpl     in_z
+        bbr7    FACSIGN,in_z
         jsr     fp_one          ; -1 to 0: -1
         dec     ARGSIGN
         jmp     fp_b2a
@@ -767,8 +751,7 @@ in_cl:  and     FACM,x          ; out, and T not 0 if there were any
         bcc     in_cl
         lda     fp_t
         beq     in_rts
-        lda     FACSIGN
-        bpl     in_rts
+        bbr7    FACSIGN,in_rts
         jsr     fp_one
         dec     ARGSIGN
         jmp     fp_add
@@ -847,8 +830,7 @@ fp_whole:
 @rts:   rts
 @small: plp
         bcs     @ok
-@int:   bit     FACSIGN
-        bpl     @ok
+@int:   bbr7    FACSIGN,@ok
         ldx     fp_len
         lda     #0
 :       ora     FACM-1,x
@@ -863,8 +845,7 @@ fp_whole:
 @done:  plp
         clc
         rts
-fp_shl: bit     fp_mode
-        bmi     :+
+fp_shl: bbs7    fp_mode,:+
         jmp     S.shly
 :       jmp     D.shly
 

@@ -197,8 +197,7 @@ LETREAL:
         pla
 :       cmp     #VN_DBL
         beq     @dbl
-        bit     VALTYP          ; (a single is one already)
-        bvc     :+
+        bbr6    VALTYP,:+       ; (a single is one already)
         jsr     sng_fit
 :       jmp     o1_sto          ; (float.asm)
 @dbl:   jsr     CDBLF
@@ -213,8 +212,7 @@ sng_fit:
         jcs     o3_iovf
         jmp     FRCSNG
 sng_chk:
-        bit     VALTYP          ; a double?
-        bvc     @fit
+        bbr6    VALTYP,@fit     ; a double?
         jsr     dbl_big         ; (eval.asm)
         bne     @fit
         lda     FACM+3

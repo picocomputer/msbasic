@@ -303,8 +303,7 @@ PRGEND:
         jsr     ev_typed        ; (events.asm)
         beq     @done           ; a typed line, or the fake end one
                                 ; resumes at
-        bit     ONEFLG
-        bmi     @noresume
+        bbs7    ONEFLG,@noresume
         lda     TXTPTR          ; CONT here ends again (GW-BASIC's
         ldy     TXTPG           ; ENDCON); L2701 drops the program's keys
         jsr     o6_old
@@ -487,16 +486,15 @@ o6_sub: .byte   "SUB"         ; (the dialect 5 cruncher's too: program.asm)
 ; ----------------------------------------------------------------------------
 .if DIALECT == 5
 for_int:
-        bit     for_typ
-        jpl     sng_fit         ; a single variable (misc1.asm)
-        jsr     FRCINT
+        bbs7    for_typ,:+
+        jmp     sng_fit         ; a single variable (misc1.asm)
+:       jsr     FRCINT
         lda     FAC_LAST-1
         ldy     FAC_LAST
         jmp     GIVAYF
 .end
 for_lim:
-        bit     for_typ
-        bmi     @int
+        bbs7    for_typ,@int
         jsr     FRCSNG
         lda     #$80            ; FLAG: bit 7 of the step's FAC+1 (at
         tsb     FAC+1           ; FR_STEP+1) is 1 for a single variable,

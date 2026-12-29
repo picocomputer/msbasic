@@ -45,8 +45,7 @@ mul_no: dex
         bpl     mul_bt
         dec     fp_mb
         bne     mul_by
-        bit     fp_r
-        bmi     mul_n
+        bbs7    fp_r,mul_n
         asl     fp_r+N
 .for i in reversed(range(N))
         rol     fp_r+i
@@ -104,8 +103,7 @@ mul_zb: lda     fp_r+N-1
 .end
         stz     fp_r
         bra     mul_nb
-mul_en: bit     fp_r            ; A: the product's next byte
-        bmi     mul_n
+mul_en: bbs7    fp_r,mul_n      ; A: the product's next byte
         asl     a
 .for i in reversed(range(N))
         rol     fp_r+i
@@ -284,8 +282,7 @@ add_nb: asl     FACM+N-1
 .end
         dec     FAC
         beq     add_ze
-        lda     FACM
-        bpl     add_nb
+        bbr7    FACM,add_nb
         rts
 add_ze: jmp     fp_low          ; exponent 0: the smallest number, or 0
 add_z:  stz     FAC

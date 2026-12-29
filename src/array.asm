@@ -48,9 +48,8 @@ MAKINT:
 MKINT:
         jsr     CHKNUM
         jsr     AYINT
-        lda     FAC_LAST-1
-        jmi     IQERR
-        rts
+        bbr7    FAC_LAST-1,fit_rts
+        jmp     IQERR
 AYINT            = FRCINT
 .if DIALECT == 4
 FRCINT:
@@ -317,8 +316,7 @@ ary_dim:
         eor     #$0B            ; BASIC's (0 to 10, or 1 to 10 with
         tax                     ; OPTION BASE 1: BIPTRG.ASM 527-533)
         lda     #$00
-        bit     DIMFLG
-        bvc     :+
+        bbr6    DIMFLG,:+
         pla
         clc
         adc     #$01

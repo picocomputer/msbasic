@@ -95,8 +95,7 @@ NEXT3:
         lda     #<for_val       ; the first pass: the start value (an
         ldy     #>for_val       ; integer already for an integer
         jsr     LOAD_FAC_FROM_YA ; variable: for_int)
-        bit     for_typ
-        bpl     next_set
+        bbr7    for_typ,next_set
         jsr     FRCINT
         tsx
         lda     FAC_LAST-1      ; (LETINT's store, at the RAM address)
@@ -106,8 +105,7 @@ NEXT3:
         jmp     next_ilow
 next_step:
 .end
-        lda     for_typ
-        bmi     next_int
+        bbs7    for_typ,next_int
         tsx
         txa
         clc
@@ -280,8 +278,7 @@ op_flt:
         bne     @norm
         tax                     ; 0
         bra     @exp
-@norm:  bit     ARG+1
-        bmi     @exp
+@norm:  bbs7    ARG+1,@exp
         asl     ARG+2
         rol     ARG+1
         dex
@@ -478,8 +475,7 @@ op_test:                        ; FLAG: C=0, A = the token - TOKEN_GREATER
         bcc     op_none         ; below +: not an operator
         tax                     ; A: the operator, 0 for +; + after a
         bne     op_index        ; string joins strings
-        bit     VALTYP
-        bpl     op_index
+        bbr7    VALTYP,op_index
         jmp     CAT
 op_index:
         sta     INDEX           ; MATHTBL's entry: 3 bytes each
@@ -491,8 +487,7 @@ FRM_PRECEDENCE_TEST:
         cmp     MATHTBL,y
         bcs     FRM_PERFORM1
 chknum_left:                    ; a relation takes a string, no other does
-        bit     VALTYP
-        bpl     op_left
+        bbr7    VALTYP,op_left
         cpy     #MATH_REL
         bne     TYPERR
 op_left:
@@ -568,8 +563,7 @@ GOEX:
 ; included, is a Type mismatch on one (-"A" is one in both dialects).
 ; ----------------------------------------------------------------------------
 FRM_PERFORM1:
-        bit     VALTYP
-        bpl     op_type_ok
+        bbr7    VALTYP,op_type_ok
         cmp     #$64
         jne     TYPERR          ; Type mismatch
 op_type_ok:
@@ -984,8 +978,7 @@ fn_check:
         ; 3.23), LEN to ASC and CVI to CVD (which check it themselves),
         ; else Type mismatch (SQR("X")): FRE to CVD is one range
         ; (token.asm).
-        bit     VALTYP
-        bpl     @argok
+        bbr7    VALTYP,@argok
         cpy     #<(TOKEN_FRE*2)
         bcc     @argtm
         cpy     #<(TOKEN_CVD*2+1)
@@ -1133,8 +1126,7 @@ IMP_OP:
         dex
         bpl     :-
         stz     FACSIGN         ; FACM's 64 bits back to a number
-        lda     FACM
-        bpl     :+
+        bbr7    FACM,:+
         jsr     fp_negm
 :       lda     #WIDE_EXP
         sta     FAC
@@ -1217,8 +1209,7 @@ wide_fix:
         lda     FAC
         cmp     #WIDE_EXP
         bne     @sh
-        bit     FACSIGN
-        bpl     :+
+        bbr7    FACSIGN,:+
         jsr     fp_negm
 :       lda     FACM            ; the high byte is all sign: 0 or $FF
         inc     a
@@ -1412,8 +1403,7 @@ op_wide:
         phx
         jsr     op_flt
         plx
-        bit     VALTYP
-        bvs     op_do           ; doubles: as they are
+        bbs6    VALTYP,op_do    ; doubles: as they are
         lda     ARG
         cpx     #2
         bne     @sum

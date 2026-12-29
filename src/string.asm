@@ -262,8 +262,7 @@ OCT_FN:
         jsr     fout_16
         bra     @str
 @wide:  jsr     wide_dbl        ; (eval.asm)
-        lda     FACM+4          ; -2^31 or more: the upper 32 bits go
-        bpl     :+
+        bbr7    FACM+4,:+       ; -2^31 or more: the upper 32 bits go
         lda     FACM
         and     FACM+1
         and     FACM+2
@@ -341,8 +340,7 @@ dsc_walk:
         and     #$3F            ; var_end: 3 + its length
         adc     #2              ; (C=1 from the CMP)
         tay
-        bit     ent_ary
-        bmi     @ary
+        bbs7    ent_ary,@ary
         lda     DEST            ; INDEX at the entry
         ldx     ds_pg
         jsr     gc_set
@@ -1161,8 +1159,7 @@ STRING_FN:
         jsr     CHKCOM
         jsr     FRMEVL
         jsr     CHKCLS
-        bit     VALTYP
-        bmi     @str
+        bbs7    VALTYP,@str
         jsr     CONINT
         bra     @make
 @str:   jsr     GETSTK          ; as ASC
@@ -1260,8 +1257,7 @@ INSTR_FN:
         jsr     CHKOPN
         jsr     FRMEVL
         lda     #1
-        bit     VALTYP
-        bmi     @x              ; no I
+        bbs7    VALTYP,@x       ; no I
         jsr     CONINT
         txa
         beq     str_iq

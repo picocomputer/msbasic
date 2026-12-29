@@ -39,8 +39,7 @@ RND_FN:
                                         ; as GW-BASIC 3.23 has it
         lda     FAC
         beq     @value                  ; RND(0): the last number again
-        bit     FACSIGN
-        bpl     @next
+        bbr7    FACSIGN,@next
         lda     FAC+3                   ; the single X's mantissa
         sta     RNDSEED
         lda     FAC+2

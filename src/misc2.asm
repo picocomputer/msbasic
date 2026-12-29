@@ -9,8 +9,7 @@
 ; variables; a number does not.
 ; ----------------------------------------------------------------------------
 FRE:
-        bit     VALTYP
-        bpl     :+
+        bbr7    VALTYP,:+
         jsr     FREFAC
         jsr     sp_merge
 :       jsr     fre_sum         ; float it unsigned
@@ -24,8 +23,7 @@ FRE:
 ; "Leftmost position =0"), from 1 in dialect 5 (GW-BASIC). It stops at 255.
 CSRLIN_FN:
         ldy     tty_row
-        bit     tty_wrap
-        bpl     :+
+        bbr7    tty_wrap,:+
         iny
         cpy     tty_height
         bcc     :+
@@ -375,8 +373,8 @@ L31F3:
         jsr     FRMEVL
         jsr     CHRGOT          ; more after the formula
         bne     @syn
-        bit     VALTYP          ; a string that is not a temporary (a
-        bpl     @unbind         ; parameter's or a variable's): a copy
+        bbr7    VALTYP,@unbind  ; a string that is not a temporary (a
+                                ; parameter's or a variable's): a copy
         lda     FAC_LAST        ; in a temporary, so nothing else shares
         beq     @unbind         ; it (GW-BASIC's NOCPRS and STRCPY)
         tay

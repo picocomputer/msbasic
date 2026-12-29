@@ -85,8 +85,7 @@ ERRESM:
         and     ERRLIN+1
         inc     a
         beq     @trap                   ; direct statement: trapped
-        bit     ONEFLG
-        bmi     ERRFATAL                ; in a handler already
+        bbs7    ONEFLG,ERRFATAL         ; in a handler already
 @trap:
         stz     offer_len               ; a refused typed line is not
                                         ; offered again (line_lbo)
@@ -656,8 +655,7 @@ PARSE_INPUT_LINE:
 @text:  sta     ENDCHR
         cmp     #'"'
         beq     @quote
-        bit     DATAFLG
-        bvs     @put
+        bbs6    DATAFLG,@put
         cmp     #'?'
         bne     :+
         lda     #TOKEN_PRINT
@@ -688,11 +686,11 @@ PARSE_INPUT_LINE:
 @past_search:
         cmp     #'9'+1
         bcs     @put                    ; ":" and ";"
-        bit     DATAFLG
-        jmi     @linum                  ; a digit where a line number goes
+        bbr7    DATAFLG,:+
+        jmp     @linum                  ; a digit where a line number goes
+:
 .if DIALECT == 4
-        bit     cr_name
-        bpl     @number                 ; else a number, or in a name
+        bbr7    cr_name,@number         ; else a number, or in a name
 .else
         bra     @number                 ; else a number (names are copied
                                         ; whole, digits and all: @name5)
@@ -700,8 +698,8 @@ PARSE_INPUT_LINE:
 @put:                                   ; store A; X is at its last byte
         inx
 .if DIALECT == 5
-        bit     DATAFLG                 ; DATA's items keep their case,
-        bvs     @case                   ; as GW-BASIC's cruncher copies
+        bbs6    DATAFLG,@case           ; DATA's items keep their case,
+                                        ; as GW-BASIC's cruncher copies
 .end                                    ; them (dialect 4 types in caps)
         jsr     dialect_upper
 @case:
@@ -711,8 +709,7 @@ PARSE_INPUT_LINE:
         cmp     #':'
         bne     :+
         stz     DATAFLG
-:       bit     DATAFLG                 ; DATA's items hold no tokens
-        bvs     @loop
+:       bbs6    DATAFLG,@loop           ; DATA's items hold no tokens
         cmp     #TOKEN_DATA
         bne     :+
         lda     #$40
@@ -748,11 +745,9 @@ PARSE_INPUT_LINE:
 ; Where a line number goes, "." is the current line, kept as typed
 ; (GW-BASIC: "EDIT ."); in a name it is a letter (A.B). Elsewhere it
 ; starts a number, and "." alone is 0, as GW-BASIC reads it.
-@dot:   bit     DATAFLG
-        bmi     @put
+@dot:   bbs7    DATAFLG,@put
 .if DIALECT == 4
-        bit     cr_name
-        bmi     @put
+        bbs7    cr_name,@put
 .end
 @number:
         jsr     crunch_num              ; (dialect 5: cr_item runs there,
@@ -800,9 +795,7 @@ PARSE_INPUT_LINE:
         bcs     @punct
         cmp     #'S'                    ; SUB after GO
         bne     @stname
-        lda     DATAFLG
-        and     #$20
-        beq     @stname
+        bbr5    DATAFLG,@stname
         jsr     cr_char
         cmp     #'U'
         bne     @stname
@@ -821,8 +814,7 @@ PARSE_INPUT_LINE:
         jmp     @loop
 @spc:   stz     cr_name                 ; a space or a string ends a name
         jmp     @loop
-@punct: bit     cr_name                 ; a digit or "." in a name
-        bpl     @op
+@punct: bbr7    cr_name,@op             ; a digit or "." in a name
         cmp     #'.'
         beq     @stdone
         cmp     #'0'
@@ -859,9 +851,7 @@ PARSE_INPUT_LINE:
 @word:  phx
         tax                             ; X = the word
 .if DIALECT == 4
-        lda     DATAFLG
-        and     #$20
-        beq     :+
+        bbr5    DATAFLG,:+
         cpx     #TOKEN_TO               ; TO after GO is GOTO
         bne     :+
         ldx     #TOKEN_GOTO
@@ -984,8 +974,7 @@ PARSE_INPUT_LINE:
         iny
         bra     @char
 @listend:
-        bit     TOKBASE_TOKEN
-        bmi     @none
+        bbs7    TOKBASE_TOKEN,@none
         dec     TOKBASE_TOKEN           ; on to the functions
         stz     EOLPNTR
         inc     TOKBASE
@@ -1010,8 +999,7 @@ PARSE_INPUT_LINE:
         lda     (TOKBASE)       ; its first: a letter, or no rule
         jsr     ISLETC
         bcc     @take
-        bit     TOKBASE_TOKEN
-        bmi     :+              ; a function: never FN or GO
+        bbs7    TOKBASE_TOKEN,:+ ; a function: never FN or GO
         lda     EOLPNTR
         cmp     #TOKEN_FN & $7F
         beq     @take
@@ -1026,8 +1014,7 @@ PARSE_INPUT_LINE:
         ldy     STRNG2
         lda     EOLPNTR
         ora     #$80
-        bit     TOKBASE_TOKEN
-        bpl     @one
+        bbr7    TOKBASE_TOKEN,@one
         pha                             ; a function: $FF, then its token
         lda     #$FF                    ; (which the tests after @put must
         jsr     cr_put                  ; not see: it can equal DATA's or
@@ -1173,8 +1160,7 @@ PARSE_INPUT_LINE:
 cr_item:
         cmp     #' '
         beq     @sp
-        bit     DATAFLG
-        bvc     @nd
+        bbr6    DATAFLG,@nd
         cmp     #$80
         bcc     @nd
         stz     cr_prev                 ; DATA's own byte: no class
@@ -1198,8 +1184,7 @@ cr_item:
         cmp     #'"'
         bne     :+
 @last:  sta     cr_last
-:       bit     cr_pend                 ; FLAG: V=1 for LS_VAR and LS_KW
-        bvs     @one
+:       bbs6    cr_pend,@one            ; bit 6: LS_VAR and LS_KW
         rts
 @one:   pha                             ; one space before it
         phx
@@ -2170,10 +2155,9 @@ list_num:
         jsr     lst_on
         jsr     num_list
 @str:   jsr     STROUT
-        bit     no_form                 ; after an exponent, or &H or &O, a
-        bpl     lst_ny                  ; space before a number: 1E+11 5,
-        bit     num_nx                  ; not 1E+115
-        bvc     lst_ny
+        bbr7    no_form,lst_ny          ; after an exponent, or &H or &O, a
+                                        ; space before a number: 1E+11 5,
+        bbr6    num_nx,lst_ny           ; not 1E+115
         lda     #' '
         jsr     OUTDO
 lst_ny: ldy     FORPNT
@@ -2277,8 +2261,8 @@ lst_tok:
         bra     @name
 @last:  and     #$7F
         jsr     OUTDO
-        bit     lst_ta                  ; DATA and REM (LS_KW, and LSTATE
-        bpl     @rts                    ; set): a space before their text
+        bbr7    lst_ta,@rts             ; DATA and REM (LS_KW, and LSTATE
+                                        ; set): a space before their text
         lda     LSTATE                  ; if its first byte under $80
         beq     @rts                    ; starts with a letter, a digit or
         stz     lst_ta                  ; "." (bytes of $80 or more have

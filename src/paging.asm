@@ -396,8 +396,7 @@ pg_shift:
         stx     pm_q
         cmp     pm_q
         beq     pm_rts          ; no pages
-        bit     rg_k
-        bmi     @down
+        bbs7    rg_k,@down
         sta     pm_p            ; up: they and the k free pages above
         txa                     ; change places
         clc

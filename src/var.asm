@@ -519,8 +519,8 @@ SWAP:
         dey
         bpl     @swap
         stz     PIN1
-        bit     VALTYP          ; strings: each one's header names its
-        bpl     :+              ; new descriptor (gc.asm)
+        bbr7    VALTYP,:+       ; strings: each one's header names its
+                                ; new descriptor (gc.asm)
         tsx
         lda     STACK+4,x
         ldy     STACK+3,x
