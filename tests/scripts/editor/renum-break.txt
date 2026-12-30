@@ -2,17 +2,17 @@
 # printer. Ctrl-C does not break that measuring, so "." (the current
 # line) is never left on a line it measured.
 wait "Ok\r\n"
-type "10 OPEN \"R.BAS\" FOR OUTPUT AS 1:FOR I=1 TO 200:PRINT #1,I*10;\"REM\";I:NEXT:CLOSE 1\r"
-type "RUN\r"
+input "10 OPEN \"R.BAS\" FOR OUTPUT AS 1:FOR I=1 TO 200:PRINT #1,I*10;\"REM\";I:NEXT:CLOSE 1\r"
+input "RUN\r"
 wait "Ok\r\n"
-type "LOAD \"R.BAS\"\r"
-wait "Ok\r\n" 6000
-type "LIST 10\r"
+input "LOAD \"R.BAS\"\r"
+wait "Ok\r\n" within 6000
+input "LIST 10\r"
 wait "10 REM 1 \r\nOk\r\n"
-type "RENUM 10,,10\r"
+input "RENUM 10,,10\r"
 run 1
-key c+ctrl
-wait "Ok\r\n" 6000
-type "LIST .\r"
+input c+ctrl
+wait "Ok\r\n" within 6000
+input "LIST .\r"
 wait "10 REM 1 \r\nOk\r\n"
-expect-not "Break"
+expect "Break" not in stdout

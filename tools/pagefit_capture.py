@@ -5,8 +5,8 @@ For each dialect, 5 and 4, it starts BASIC in an emulator that counts
 branches, types tools/pagefit.bas in a line at a time, gives the
 emulator's script command "profile start" just before it types RUN,
 waits for the program's last line (PAGEFIT DONE), then gives "profile
-stop" and "profile dump <file>". So the profile holds the program's run
-and nothing of start-up or of the typing.
+stop <file>". So the profile holds the program's run and nothing of
+start-up or of the typing.
 
 The emulator is driven as the tests drive it (tests/basic.py, whose
 Machine this uses): under its script language, with no window and no
@@ -37,6 +37,7 @@ was taken. Rising addresses, and nothing else.
 """
 
 import argparse
+import json
 import os
 import sys
 import tempfile
@@ -62,7 +63,7 @@ def capture(emu, rom, label, lines, dump, profile):
         machine = basic.Machine(cmd, work, TIMEOUT)
         doing = "BASIC to start"
         try:
-            machine.command(f"seed {MEMSEED}")
+            machine.command(f"status.seed = {MEMSEED}")
             machine.wait_line(prompt)
             for line in lines:
                 doing = f"line {line.split()[0].decode()} to be read"
@@ -75,12 +76,8 @@ def capture(emu, rom, label, lines, dump, profile):
             machine.type(b"RUN\n")
             machine.wait_text(DONE)
             if profile:
-                # A name with no folder and no space, in the folder the
-                # emulator runs in.
                 doing = "profile stop"
-                machine.command("profile stop")
-                doing = "profile dump"
-                machine.command('profile dump "pagefit.dump"')
+                machine.command('profile stop "pagefit.json"')
             machine.wait_line(prompt)
         except basic.Stopped as e:
             text = machine.close().decode("latin-1")
@@ -89,16 +86,10 @@ def capture(emu, rom, label, lines, dump, profile):
                              f"BASIC printed last:\n{tail}")
         text = machine.close()
         if profile:
-            made = os.path.join(work, "pagefit.dump")
-            if not os.path.exists(made):
-                raise SystemExit(f"dialect {label}: the emulator wrote no dump")
-            # The profile has a row for each instruction; "-" in its third
-            # column says that the instruction is no branch.
-            with open(made) as rows, open(dump, "w") as f:
-                for row in rows:
-                    addr, ran, taken = row.split(" ", 3)[:3]
-                    if taken != "-":
-                        f.write(f"{addr} {ran} {taken}\n")
+            with open(os.path.join(work, "pagefit.json")) as rows, open(dump, "w") as f:
+                for row in json.load(rows):
+                    if row["taken"] is not None:
+                        f.write(f"{row['address']:04X} {row['runs']} {row['taken']}\n")
     return text.replace(b"\r\n", b"\n")
 
 

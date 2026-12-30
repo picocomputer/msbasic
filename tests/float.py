@@ -148,10 +148,10 @@ class Test:
         with tempfile.TemporaryDirectory() as folder:
             made.write(os.path.join(folder, "float.rp6502"))
             run = subprocess.run(
-                [os.environ["RP6502_EMU"], "--phi2", "0", "--memseed", "1", "--script", "-", "float.rp6502"], cwd=folder,
-                input="wait exit 20000\nexpect exit 0\n", capture_output=True, text=True)
+                [os.environ["RP6502_EMU"], "--phi2", "0", "--memseed", "1", "--headless", "--frames", "20000", "float.rp6502"],
+                cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True)
             if run.returncode:
-                sys.exit(run.stdout + run.stderr)
+                sys.exit(f"{run.stdout}{run.stderr}exit code {run.returncode}")
             with open(os.path.join(folder, "out"), "rb") as f:
                 data = f.read()
         assert len(data) == RECORD * len(cases), "the run stopped early"

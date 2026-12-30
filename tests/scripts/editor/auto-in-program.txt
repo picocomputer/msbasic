@@ -5,31 +5,31 @@
 # shows it. (These were the cases auto_in_program and the end of
 # editor/auto_errors.)
 wait "Ok\r\n"
-type "10 PRINT \"D\":AUTO 65529\rRUN\r"
+input "10 PRINT \"D\":AUTO 65529\rRUN\r"
 wait "D\r\n"
-wait console "65529 "
-type "REM TYPED IN AUTO, FROM THE PROGRAM\rLIST\r"
+wait "65529 " in console
+input "REM TYPED IN AUTO, FROM THE PROGRAM\rLIST\r"
 wait "10 PRINT \"D\":AUTO 65529\r\n65529 REM TYPED IN AUTO, FROM THE PROGRAM\r\nOk\r\n"
-type "NEW\r"
+input "NEW\r"
 wait "Ok\r\n"
-discard console
-type "10 AUTO 65529\r20 AUTO\rRUN\r"
-wait console "65529 "
-type "REM AUTO RAN IN THE PROGRAM: THIS IS LINE 65529\rLIST\r"
+console = ""
+input "10 AUTO 65529\r20 AUTO\rRUN\r"
+wait "65529 " in console
+input "REM AUTO RAN IN THE PROGRAM: THIS IS LINE 65529\rLIST\r"
 wait "10 AUTO 65529\r\n20 AUTO\r\n65529 REM AUTO RAN IN THE PROGRAM: THIS IS LINE 65529\r\nOk\r\n"
-type "NEW DIALECT 4\r"
+input "NEW DIALECT 4\r"
 wait "BYTES FREE\r\n"
 wait "OK\r\n"
-discard console
-type "10 PRINT \"D\":AUTO 65529\rRUN\r"
+console = ""
+input "10 PRINT \"D\":AUTO 65529\rRUN\r"
 wait "D\r\n"
-wait console "65529 "
-type "REM TYPED IN AUTO, FROM THE PROGRAM\rLIST\r"
+wait "65529 " in console
+input "REM TYPED IN AUTO, FROM THE PROGRAM\rLIST\r"
 wait "10 PRINT \"D\":AUTO 65529\r\n65529 REM TYPED IN AUTO, FROM THE PROGRAM\r\nOK\r\n"
-type "NEW\r"
+input "NEW\r"
 wait "OK\r\n"
-discard console
-type "10 AUTO 65529\r20 AUTO\rRUN\r"
-wait console "65529 "
-type "REM AUTO RAN IN THE PROGRAM: THIS IS LINE 65529\rLIST\r"
+console = ""
+input "10 AUTO 65529\r20 AUTO\rRUN\r"
+wait "65529 " in console
+input "REM AUTO RAN IN THE PROGRAM: THIS IS LINE 65529\rLIST\r"
 wait "10 AUTO 65529\r\n20 AUTO\r\n65529 REM AUTO RAN IN THE PROGRAM: THIS IS LINE 65529\r\nOK\r\n"

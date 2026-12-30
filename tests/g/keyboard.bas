@@ -17,12 +17,13 @@
 200 PRINT "ERROR";ERR:RESUME NEXT
 RUN
 #! wait READY
-#! press 0x04
+#! script keyboard.a = 1
 #! wait SHIFT
-#! press 0xE1
+#! script keyboard.lshift = 1
 #! wait BOTH
-#! release 0x04 0xE1
+#! script keyboard.a = 0
+#! script keyboard.lshift = 0
 #! prompt
-#! lock num on
-#! lock scroll on
+#! script keyboard.num = 1
+#! script keyboard.scroll = 1
 PRINT "LOCKS";KEYBOARD(1);KEYBOARD(2);KEYBOARD(3)

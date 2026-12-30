@@ -39,24 +39,28 @@
 400 PRINT "ERROR";ERR:RESUME NEXT
 RUN
 #! wait READY
-#! tablet at 300 200
+#! script tablet.x = 300
+#! script tablet.y = 200
 #! wait CLICK
-#! tablet at 300 200 1
+#! script tablet.left = 1
 #! wait RIGHT
-#! tablet at 4000 3000 3
+#! script tablet.x = 4000
+#! script tablet.y = 3000
+#! script tablet.right = 1
 #! wait TOUCH
-#! tablet touch 10,20 30,40
+#! script tablet.touch = [[10, 20], [30, 40]]
 #! wait CLEAR
-#! tablet clear
+#! script tablet.touch = []
 #! wait SCROLL
-#! tablet wheel 5 -2
+#! script tablet.wheel += 5
+#! script tablet.pan -= 2
 #! wait BACK
-#! tablet wheel -3
+#! script tablet.wheel -= 3
 #! prompt
 PRINT "TYPED";TABLET(-1);TABLET(-2);PEEK({{XR_TABLET}});PEEK({{XR_TABLET+1}})
 CLEAR:PRINT "CLEAR";TABLET(-1);TABLET(-2);PEEK({{XR_TABLET}});PEEK({{XR_TABLET+1}})
 TABLET(-2)=0:PRINT "TYPED";TABLET(-1);TABLET(-2);PEEK({{XR_TABLET}});PEEK({{XR_TABLET+1}})
 NEW
 PRINT "NEW";TABLET(-1);TABLET(-2);PEEK({{XR_TABLET}});PEEK({{XR_TABLET+1}})
-#! tablet wheel 4
+#! script tablet.wheel += 4
 CLEAR:PRINT "CLEARED";TABLET(-3)

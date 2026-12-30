@@ -2,16 +2,16 @@
 # keys typed while the program ran go, before the Ctrl-C and after it.
 # A line typed at the prompt then runs.
 wait "Ok\r\n"
-type "10 GOTO 10\rRUN\r"
+input "10 GOTO 10\rRUN\r"
 run 10
-type "PRINT 41"
+input "PRINT 41"
 run 5
-key c+ctrl
-type "PRINT 42\r"
+input c+ctrl
+input "PRINT 42\r"
 run 30
 wait "Break in 10\r\nOk\r\n"
 run 30
-expect-not "41"
-expect-not "42"
-type "PRINT 43\r"
+expect "41" not in stdout
+expect "42" not in stdout
+input "PRINT 43\r"
 wait " 43 \r\nOk\r\n"

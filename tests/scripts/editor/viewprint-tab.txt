@@ -3,31 +3,28 @@
 # text window (VIEW PRINT) of 3 lines of 80 holds 240 from column 1, so
 # the prompt gives it up (gfx.asm g_prompt) until CONT. So does AUTO, from
 # a program too.
-# (Long lines are checked in halves: a script line has a length limit.)
 wait "Ok\r\n"
-type "10 ?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:REM XXXXXXX\r"
-type "20 VIEW PRINT 1 TO 3:STOP\r"
-type "RUN\r"
+input "10 ?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:REM XXXXXXX\r"
+input "20 VIEW PRINT 1 TO 3:STOP\r"
+input "RUN\r"
 wait "Break in 20"
 wait "Ok\r\n"
-type "10\t"
+input "10\t"
 run 10
-type "\r"
-type "VIEW PRINT:LIST 10\r"
-wait "10 PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRIN"
-wait "T:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:REM XXXXXXX\r\nOk\r\n"
-type "20 VIEW PRINT 1 TO 3:AUTO 30\r"
-type "RUN\r"
-wait console "30 "
-key backspace
-key backspace
-key backspace
-type "10\t"
+input "\r"
+input "VIEW PRINT:LIST 10\r"
+wait "10 PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:REM XXXXXXX\r\nOk\r\n"
+input "20 VIEW PRINT 1 TO 3:AUTO 30\r"
+input "RUN\r"
+wait "30 " in console
+input backspace
+input backspace
+input backspace
+input "10\t"
 run 10
-type "\r"
+input "\r"
 run 30
-key c+ctrl
-wait console "^C\r\n"
-type "VIEW PRINT:LIST 10\r"
-wait "10 PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRIN"
-wait "T:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:REM XXXXXXX\r\nOk\r\n"
+input c+ctrl
+wait "^C\r\n" in console
+input "VIEW PRINT:LIST 10\r"
+wait "10 PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:REM XXXXXXX\r\nOk\r\n"

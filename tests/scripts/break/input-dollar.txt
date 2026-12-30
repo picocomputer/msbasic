@@ -1,11 +1,11 @@
 wait "Ok\r\n"
-type "10 ON ERROR GOTO 100\r20 A$=INPUT$(2):PRINT \"GOT \";A$\r30 END\r100 PRINT \"TRAPPED\";ERR:RESUME NEXT\rRUN\r"
+input "10 ON ERROR GOTO 100\r20 A$=INPUT$(2):PRINT \"GOT \";A$\r30 END\r100 PRINT \"TRAPPED\";ERR:RESUME NEXT\rRUN\r"
 run 10
-key c+ctrl
+input c+ctrl
 wait "Break in 20\r\n"
-expect-not "TRAPPED"
+expect "TRAPPED" not in stdout
 expect "Ok\r\n"
-type "CONT\r"
+input "CONT\r"
 run 10
-type "hi"
+input "hi"
 wait "GOT hi\r\n"

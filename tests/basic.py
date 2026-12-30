@@ -88,25 +88,14 @@ These directions stand between typed lines, or before the first:
                          is marked "same"
   #! exit                the line before this one ends BASIC: the case ends
                          here, when it has
-  #! key <name>          press a key, named as the emulator's key command
+  #! key <name>          press a key, named as the emulator's input command
                          names it, such as c+ctrl
-  #! press <key>...      hold keys down in the keyboard's HID bitmap (the
-  #! release <key>...    RIA's key map, which KEYBOARD(n) and ON KEYBOARD
-                         read), by name or 0xNN, as the emulator's
-                         press and release commands; at once, with no
-                         wait: put a #! wait before, for what the program
-                         prints when it is ready
-  #! lock <num|caps|scroll> [on|off]
-                         set a lock light, or toggle it, as the emulator's
-                         lock command (the key map's bits 1 to 3); at
-                         once, as press
-  #! pad <n> <words>...  a gamepad, as the emulator's pad command: player
-                         n 0 to 3 (GAMEPAD's 1 to 4) connects, presses,
-                         releases, or moves a stick or a trigger; at once,
-                         as press
-  #! tablet <words>...   the tablet, as the emulator's tablet command:
-                         the pointer at x y with buttons, touches, the
-                         wheel and the pan, or clear; at once, as press
+  #! script <line>       a line for the emulator, such as keyboard.a = 1 for
+                         the key map that KEYBOARD(n) and ON KEYBOARD read,
+                         pad[0].a = 1 (pad[0] is GAMEPAD's 1) or
+                         tablet.x = 100; at once, with no wait: put a
+                         #! wait before, for what the program prints when it
+                         is ready
   #! picture <bytes>     once the line before this one is done, sum the
                          picture, whose rows have this many bytes. The
                          output ends with a line for each: a number for
@@ -169,6 +158,7 @@ import concurrent.futures
 import difflib
 import functools
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -198,7 +188,7 @@ LINE_START = b"\x1b[4l\x1b[?2004h"
 LINE_END = b"\x1b[?2004l"
 # The directions that stand between typed lines, or before the first.
 STEP_DIRECTIONS = (b"reply", b"wait", b"ahead", b"prompt", b"dialect", b"exit", b"key", b"only",
-                   b"press", b"release", b"lock", b"pad", b"tablet", b"picture")
+                   b"script", b"picture")
 # Each dialect's prompt, as the console shows it.
 PROMPTS = {b"4": b"OK\r\n", b"5": b"Ok\r\n"}
 # How many of the last lines BASIC printed a failed wait shows.
@@ -265,10 +255,8 @@ class Case:
                 self.steps.append(("wait", line[8:], None))
             elif line.startswith(b"#! key "):
                 self.steps.append(("key", line[7:], None))
-            elif line.startswith((b"#! press ", b"#! release ", b"#! lock ", b"#! pad ",
-                                  b"#! tablet ")):
-                kind, keys = line[3:].split(b" ", 1)
-                self.steps.append((kind.decode(), keys, None))
+            elif line.startswith(b"#! script "):
+                self.steps.append(("script", line[10:], None))
             elif re.fullmatch(rb"#! picture \d+", line):
                 self.steps.append(("picture", line[11:], None))
             elif re.fullmatch(rb"#! reply( \d+)?", line):
@@ -398,22 +386,17 @@ def find_emu(rom):
 
 
 class Stopped(Exception):
-    """A command failed or the emulator ended: why, and the status line."""
-
-    def __init__(self, why, status=""):
-        super().__init__(why)
-        self.exited = " EXIT=" in status
+    """A line of the script failed or the emulator ended: why."""
 
 
 class Machine:
-    """BASIC in the emulator, driven by script commands (--script -, reply)."""
+    """BASIC in the emulator, driven by the lines of a script (--script -)."""
 
     def __init__(self, cmd, cwd, seconds):
         self.frames = round(seconds * 60)
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, cwd=cwd)
         self.err = bytearray()
-        self.failed = False     # a failed command ended the run
         self.editing = False    # the line editor was seen to start, and what
                                 # is typed next goes to it
         self.err_thread = threading.Thread(
@@ -423,26 +406,24 @@ class Machine:
         # counted in frames.
         self.guard = threading.Timer(WALL_LIMIT * SLOW[0], self.proc.kill)
         self.guard.start()
-        self.command("reply on")
 
     def command(self, line):
+        """The value that a line of the script gives."""
         try:
-            self.proc.stdin.write(line.encode("latin-1") + b"\n")
+            self.proc.stdin.write(line.encode() + b"\n")
             self.proc.stdin.flush()
         except OSError:
             raise Stopped("the emulator stopped")
-        answer = self.proc.stdout.readline().decode("utf-8", "replace").rstrip("\n")
-        if answer != "ok" and not answer.startswith("ok "):
-            self.failed = True
-            # A failure ends the run. The status line is next, and then what
-            # the program printed, which close reads.
-            raise Stopped(answer.removeprefix("fail ") or "the emulator stopped",
-                          self.proc.stdout.readline().decode("utf-8", "replace"))
-        return answer[3:]
+        word, _, answer = self.proc.stdout.readline().partition(b" ")
+        if not word:
+            raise Stopped("the emulator stopped")
+        if word == b"fail":
+            raise Stopped(json.loads(answer))
+        return json.loads(answer)
 
     def wait(self, data):
         """Until <data> is on the console, after what the last wait found."""
-        self.command(f"wait console {self.quoted(data)} {self.frames}")
+        self.command(f"wait {self.quoted(data)} in console within {self.frames}")
 
     def wait_line(self, prompt=b""):
         """Until BASIC reads a line in the line editor, right after
@@ -459,23 +440,25 @@ class Machine:
         self.wait(text)
 
     def quoted(self, data):
-        return '"' + "".join("\\" + c if c in '"\\' else c if c >= " "
-                             else f"\\x{ord(c):02X}"
-                             for c in data.decode("latin-1")) + '"'
+        return json.dumps(data.decode("latin-1"))
 
     def type(self, data):
         keys = self.quoted(data.replace(b"\n", b"\r"))
-        self.command(f"type {keys} {self.frames}")
+        self.command(f"input {keys} within {self.frames}")
+
+    def exited(self):
+        """Whether BASIC has ended."""
+        try:
+            return self.command("status.exit") is not None
+        except Stopped:
+            return False
 
     def close(self):
-        """Ends the emulator and returns what BASIC printed: a command that
-        fails makes the emulator print all of it."""
-        if not self.failed:
-            try:
-                self.command('expect console "\\x01\\x02\\x03"')
-            except Stopped:
-                pass
-        out = self.proc.stdout.read()
+        """Ends the emulator and returns what BASIC printed."""
+        try:
+            out = self.command("stdout").encode()
+        except Stopped:
+            out = b""
         self.guard.cancel()
         self.proc.kill()
         self.proc.wait()
@@ -527,7 +510,7 @@ def run_case(case, emu, rom, workdir, memseed=None):
             machine.wait_line()
 
     try:
-        machine.command(f"seed {memseed}")
+        machine.command(f"status.seed = {memseed}")
         for kind, data in plan:
             if kind == "reply":
                 owed, marked = "line", True
@@ -544,22 +527,22 @@ def run_case(case, emu, rom, workdir, memseed=None):
                 owed, marked = None, True
             elif kind == "exit":
                 waiting = "BASIC to exit"
-                machine.command(f"wait exit {machine.frames}")
+                machine.command(f"wait status.exit != None within {machine.frames}")
                 owed = None
                 break
             elif kind == "picture":
                 settle()
                 owed = None
                 width = int(data)
-                shown = bytes.fromhex(machine.command(f"dump xram.uint8(0) {200 * width}"))
+                shown = machine.command(f"xram.uint8(0, {200 * width})")
                 pictures.append(" ".join(str(picture_sum(shown[y * width:(y + 10) * width]))
                                          for y in range(0, 200, 10)))
-            elif kind in ("press", "release", "lock", "pad", "tablet"):
-                last = f"{kind} {data.decode()}"
+            elif kind == "script":
+                last = data.decode()
                 machine.command(last)
             elif kind == "key":
                 settle()
-                last = f"key {data.decode()}"
+                last = f"input {data.decode()}"
                 machine.command(last)
                 owed, marked = "line", False
             else:
@@ -576,7 +559,7 @@ def run_case(case, emu, rom, workdir, memseed=None):
                     prompt = PROMPTS[m.group(1)]
         settle()
     except Stopped as e:
-        why = "BASIC exited" if e.exited else str(e) if "timed out" not in str(e) \
+        why = "BASIC exited" if machine.exited() else str(e) if "timed out" not in str(e) \
             else f"not in {machine.frames / 60:g}s"
         problem = f"after {last}, waited for {waiting}: {why}"
     text = machine.close().replace(b"\r\n", b"\n")
