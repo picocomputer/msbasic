@@ -30,7 +30,7 @@ build/rp6asm/release) as pagefit-5.dump and pagefit-4.dump. Then:
 the program runs to its end in an emulator that has no profile, and
 prints what BASIC printed.
 
-The dump (the emulator's format): a text file, one line for each branch
+The dump: a text file, one line for each branch
 instruction that ran at least once while the profile was on, "AAAA E T":
 its address, 4 hex digits; how many times it ran; how many of those it
 was taken. Rising addresses, and nothing else.
@@ -38,7 +38,6 @@ was taken. Rising addresses, and nothing else.
 
 import argparse
 import os
-import shutil
 import sys
 import tempfile
 
@@ -77,7 +76,7 @@ def capture(emu, rom, label, lines, dump, profile):
             machine.wait_text(DONE)
             if profile:
                 # A name with no folder and no space, in the folder the
-                # emulator runs in, then moved to where it is wanted.
+                # emulator runs in.
                 doing = "profile stop"
                 machine.command("profile stop")
                 doing = "profile dump"
@@ -93,7 +92,13 @@ def capture(emu, rom, label, lines, dump, profile):
             made = os.path.join(work, "pagefit.dump")
             if not os.path.exists(made):
                 raise SystemExit(f"dialect {label}: the emulator wrote no dump")
-            shutil.move(made, dump)
+            # The profile has a row for each instruction; "-" in its third
+            # column says that the instruction is no branch.
+            with open(made) as rows, open(dump, "w") as f:
+                for row in rows:
+                    addr, ran, taken = row.split(" ", 3)[:3]
+                    if taken != "-":
+                        f.write(f"{addr} {ran} {taken}\n")
     return text.replace(b"\r\n", b"\n")
 
 
