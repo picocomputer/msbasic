@@ -115,7 +115,7 @@ function(rp6502_map target header regex)
 endfunction()
 
 # rp6502_asset(<target> <address> | RAM(<x>) | XRAM(<x>) <file>)
-# With rp6502_basic(), <x> must be a number: a BASIC ROM has no .sym file.
+# With rp6502_basic(), <x> must be a number: a BASIC ROM has no ELF file.
 function(rp6502_asset target)
     _rp6502_same_folder(${target} "rp6502_asset(${target})")
     get_target_property(executable_called ${target} RP6502_EXECUTABLE_CALLED)
@@ -139,7 +139,7 @@ function(rp6502_asset target)
         if (NOT opened STREQUAL "(" OR NOT closed STREQUAL ")")
             message(FATAL_ERROR "rp6502_asset(${target} ${addr}(<address>) <in_file>)")
         endif()
-        # <x> may name a symbol in <target>.sym.
+        # <x> may name a symbol of the program.
         set(addr "${addr}(${token})")
         set(sym TRUE)
         list(GET args 4 in_file)
@@ -166,7 +166,7 @@ function(rp6502_asset target)
                 -o "${out_file}"
                 "${src_file}")
     if (sym)
-        list(APPEND create --sym "$<TARGET_PROPERTY:${target},RP6502_SYM>")
+        list(APPEND create --elf "$<TARGET_PROPERTY:${target},RP6502_ELF>")
     endif()
     set(create COMMAND ${CMAKE_COMMAND} -E make_directory "${out_dir}" ${create})
     add_custom_command(
@@ -190,7 +190,7 @@ endfunction()
 # Assembles <source> with rp6asm.py into <build>/<target>/asm/, once for each
 # call, and adds what it makes, memory and assets, to the ROM. The values
 # replace constants of the source and name the files: hello-LEVEL-2.rp6502, its
-# names .sym and its listing .lst. The include folders and compile definitions
+# ELF file .elf and its listing .lst. The include folders and compile definitions
 # of <target> count too, and OBJECT_DEPENDS of <source>.
 function(rp6502_asm target source)
     _rp6502_same_folder(${target} "rp6502_asm(${target})")
@@ -219,7 +219,7 @@ function(rp6502_asm target source)
     set(constants "$<TARGET_PROPERTY:${target},COMPILE_DEFINITIONS>")
     add_custom_command(
         OUTPUT "${out}.rp6502"
-        BYPRODUCTS "${out}.sym" "${out}.lst"
+        BYPRODUCTS "${out}.elf" "${out}.lst"
         COMMAND "${Python3_EXECUTABLE}" "${RP6502_TOOLS_DIR}/rp6asm.py"
             "${path}" -o "${out}.rp6502" -l --depfile "${out}.d"
             "$<$<BOOL:${folders}>:-I;$<JOIN:${folders},;-I;>>"
@@ -278,7 +278,7 @@ function(rp6502_executable target)
         set_target_properties(${target} PROPERTIES LINKER_LANGUAGE RP6ASM SUFFIX "")
     endif()
     # Link byproducts and RAM()/XRAM() assets are made after the link,
-    # since they need the link output or the .sym file.
+    # since they need the link output or its symbols.
     get_target_property(asset_roms ${target} RP6502_ASSET_ROMS)
     get_target_property(byproducts ${target} RP6502_BYPRODUCTS)
     set(pre_link)
@@ -335,7 +335,7 @@ function(rp6502_executable target)
     if (pre_link)
         target_sources(${target} PRIVATE ${pre_link})
     endif()
-    # Sources of .sym-address assets: dependencies only, never compiled.
+    # Sources of assets whose address is a symbol: dependencies only, never compiled.
     if (sym_sources)
         set_source_files_properties(${sym_sources} PROPERTIES HEADER_FILE_ONLY TRUE)
         target_sources(${target} PRIVATE ${sym_sources})
@@ -346,44 +346,47 @@ function(rp6502_executable target)
     # rp6502.py too, so a tools update remakes the ROM.
     set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS
         ${all_extra_roms} ${sym_sources} "${RP6502_TOOLS_DIR}/rp6502.py")
-    # Write .sym first; rp6502.py reads some asset addresses from it.
-    set(sym_file "${folder}/${target}.sym")
+    # Write the ELF first; rp6502.py reads some asset addresses from it.
+    set(elf_file "${folder}/${target}.elf")
     if (CMAKE_C_COMPILER_ID STREQUAL "cc65")
         set(linked "$<TARGET_FILE:${target}>.dbg")
     else()
         set(linked "$<TARGET_FILE:${target}>.elf")
+        # In a Release too: the sizes of the variables are in what -g writes,
+        # and it changes no code.
+        target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:C,CXX>:-g>)
     endif()
     get_property(aligns TARGET ${target} PROPERTY RP6502_ALIGN)
     set(align_args)
     foreach(regex IN LISTS aligns)
         list(APPEND align_args --align "${regex}")
     endforeach()
-    set(sym_command
+    set(elf_command
         COMMAND "${Python3_EXECUTABLE}" "${RP6502_TOOLS_DIR}/rp6502.py"
-                sym -o "${sym_file}" "${linked}"
+                elf -o "${elf_file}" "${linked}"
                 --commands "${CMAKE_BINARY_DIR}/compile_commands.json"
                 --objects "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${target}.dir"
-                --work "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${target}.sym"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${target}.work"
                 --root "${CMAKE_SOURCE_DIR}"
                 ${align_args})
     if (NOT linked_program)
-        set(sym_command)
-        set(sym_file)
+        set(elf_command)
+        set(elf_file)
     endif()
     add_custom_command(TARGET ${target} POST_BUILD
-        ${sym_command}
+        ${elf_command}
         ${post_link}
         COMMAND ${CMAKE_COMMAND} -E rm -f "${rom_file}"
         COMMAND ${tool_command}
-        BYPRODUCTS "${rom_file}" ${sym_file} ${post_link_roms}
+        BYPRODUCTS "${rom_file}" ${elf_file} ${post_link_roms}
         VERBATIM
     )
-    # rp6502.py sym reads the compile commands of the target.
+    # rp6502.py elf reads the compile commands of the target.
     set_target_properties(${target} PROPERTIES
         EXPORT_COMPILE_COMMANDS ON
         RP6502_EXECUTABLE_CALLED TRUE
         RP6502_ROM "${rom_file}"
-        RP6502_SYM "${sym_file}")
+        RP6502_ELF "${elf_file}")
 endfunction()
 
 # rp6502_basic(<target> [<autorun>])

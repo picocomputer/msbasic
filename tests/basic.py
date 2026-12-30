@@ -121,7 +121,7 @@ so a run repeats exactly; --memseed gives another.
 
 In a typed line, {{<name>}}, {{<name>+<n>}} or {{<name>-<n>}} is the
 address of the symbol <name> in the dialect the case starts in, in
-decimal, from asm/msbasic-DIALECT-<label>.sym beside the ROM. It is for a
+decimal, from asm/msbasic-DIALECT-<label>.elf beside the ROM. It is for a
 case that must reach one of BASIC's own bytes, such as DEF SEG=0:POKE {{f_fd+1}},99 (file 1's OS
 fd), which moves with every build.
 
@@ -176,6 +176,9 @@ import sys
 import tempfile
 import threading
 import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+import rp6502  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -354,15 +357,14 @@ class Case:
                 if step[2] is None or label.startswith(step[2])]
 
 
-# The folder of the dialects' .sym files: set by main from the ROM it was given.
+# The folder of the dialects' ELF files: set by main from the ROM it was given.
 SYMBOL_DIR = [None]
 
 
 @functools.lru_cache(None)
 def dialect_symbols(label):
-    """{name: value} for the dialect <label>, from msbasic-DIALECT-<label>.sym."""
-    with open(os.path.join(SYMBOL_DIR[0], f"msbasic-DIALECT-{label}.sym")) as f:
-        return {name: int(value, 0) for name, _, value, *_ in map(str.split, f)}
+    """The names of the dialect <label>, from msbasic-DIALECT-<label>.elf."""
+    return rp6502.Symbols(os.path.join(SYMBOL_DIR[0], f"msbasic-DIALECT-{label}.elf"))
 
 
 def start_label(case):
@@ -549,7 +551,7 @@ def run_case(case, emu, rom, workdir, memseed=None):
                 settle()
                 owed = None
                 width = int(data)
-                shown = bytes.fromhex(machine.command(f"dump xram:0 {200 * width}"))
+                shown = bytes.fromhex(machine.command(f"dump xram.uint8(0) {200 * width}"))
                 pictures.append(" ".join(str(picture_sum(shown[y * width:(y + 10) * width]))
                                          for y in range(0, 200, 10)))
             elif kind in ("press", "release", "lock", "pad", "tablet"):

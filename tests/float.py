@@ -23,7 +23,7 @@ from fractions import Fraction
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import rp6asm
-from rp6502 import ROM
+from rp6502 import ROM, Symbols
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RECORD = 46
@@ -114,8 +114,7 @@ class Test:
         dialect = ROM()
         dialect.add_rom_file(os.path.join(folder, "msbasic-DIALECT-4.rp6502"))
         self.assets = dict(dialect.assets)
-        self.names = {line.split()[0]: int(line.split()[2], 0)
-                      for line in open(os.path.join(folder, "msbasic-DIALECT-4.sym"))}
+        self.names = Symbols(os.path.join(folder, "msbasic-DIALECT-4.elf"))
         self.tried = self.wrong = 0
 
     def run(self, size, call, cases, shown="buf"):

@@ -8,23 +8,23 @@ type "10 TABLET(-1)=3:TABLET(-2)=0:INPUT A\r"
 type "RUN\r"
 wait "? "
 run 2
-peek xram:0xdb60 3 0
+peek xram.uint8(0xdb60) 3 0
 type "1\r"
 wait "Ok\r\n"
 run 2
-peek xram:0xdb60 1 1
+peek xram.uint8(0xdb60) 1 1
 type "INPUT B\r"
 wait "? "
 run 2
-peek xram:0xdb60 3 0
+peek xram.uint8(0xdb60) 3 0
 type "1\r"
 wait "Ok\r\n"
 run 2
-peek xram:0xdb60 1 1
+peek xram.uint8(0xdb60) 1 1
 type "10 INPUT A\r"
 type "INPUT B\r"
 wait "? "
 run 2
-peek xram:0xdb60 1 1
+peek xram.uint8(0xdb60) 1 1
 type "1\r"
 wait "Ok\r\n"
