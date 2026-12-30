@@ -21,27 +21,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The tests need an emulator newer than the last release, 0.47.
-      # Remove this step, and -DRP6502_EMU below, when 0.48 is released.
-      - name: Emulator
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ninja-build libegl-dev libgles-dev libx11-dev libxi-dev libxcursor-dev libpulse-dev libpipewire-0.3-dev >/dev/null
-          git clone --depth 1 --branch rp6asm https://github.com/picocomputer/rp6502 "$RUNNER_TEMP/rp6502"
-          cmake -S "$RUNNER_TEMP/rp6502/src/host/sokol" -B "$RUNNER_TEMP/emu" -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build "$RUNNER_TEMP/emu" --target rp6502-emu
-
       # A tag v<version> builds "Version <version>"; anything else builds
       # "CI <run id>", which names a run you can go and look at.
       - name: Build
         run: |
           set -euo pipefail
-          emu="-DRP6502_EMU=$RUNNER_TEMP/emu/rp6502-emu"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            cmake --preset rp6asm/Release "$emu" -DBASIC_VERSION="Version ${GITHUB_REF_NAME#v}"
+            cmake --preset rp6asm/Release -DBASIC_VERSION="Version ${GITHUB_REF_NAME#v}"
           else
-            cmake --preset rp6asm/Release "$emu" -DBASIC_VERSION="CI ${GITHUB_RUN_ID}"
+            cmake --preset rp6asm/Release -DBASIC_VERSION="CI ${GITHUB_RUN_ID}"
           fi
           cmake --build --preset rp6asm/Release
 
