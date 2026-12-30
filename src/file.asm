@@ -18,7 +18,7 @@
 ; such as TTY: and CON: open like files. A file that can't seek is a
 ; device: its reads wait for data (Ctrl-C breaks the wait), and EOF is
 ; true when nothing is waiting. Writes don't tell files from devices:
-; -1 is an OS error, and a write that takes nothing is tried again
+; -1 is a RIA error, and a write that takes nothing is tried again
 ; (Ctrl-C breaks the wait).
 ;
 ; Files are read a byte at a time with one byte of look-ahead kept per
@@ -389,7 +389,7 @@ CLOSE:
         beq     RESET                   ; Z: the statement's CHRGET (end)
 @list:  jsr     fnum_get                ; [#]n
         jsr     close_file
-        jcs     os_error
+        jcs     ria_error
         jsr     CHKMORE                 ; eval.asm
         bcs     @list
         rts
@@ -456,7 +456,7 @@ close_all_files:
         lda     f_err                   ; the first failure is the one
         bne     :+                      ; raised
         phx
-        jsr     errno_os
+        jsr     ria_errno
         stx     f_err
         plx
 :       dex
@@ -725,7 +725,7 @@ inlin_nl:
         sta     in_semi_nl
         tax
         lda     #RIA_ATTR_RLN_SUPPRESS_NL
-        jmp     os_attr_set
+        jmp     ria_set_attr
 
 ; The string variable to read into: FORPNT.
 line_var:
@@ -1013,7 +1013,7 @@ dev_break_byte:
         jsr     unget
 dev_brk:
         lda     #ria_rln_peek.op
-        jsr     os_call                 ; (extra.asm) N: no line being read
+        jsr     ria_call                 ; (extra.asm) N: no line being read
         ria_zxstack                     ; the line's text (flags kept)
         bmi     :+
         lda     #$03
@@ -1159,7 +1159,7 @@ rec_rd:
 ; is; 1 SEEK_END), and put the new position in the 4 bytes at f_pos+X (0:
 ; f_pos, or fs_num-f_pos), low byte first. f_tell: f_pos = where the file
 ; is. C=1 when it failed (a device can't seek). Y changed.
-; f_rewind, f_tellpos: the same, and a failure is an OS error.
+; f_rewind, f_tellpos: the same, and a failure is a RIA error.
 ; f_setpos: move it to f_pos. Y = 0 after.
 ; ------------------------------------------------------------
 f_tell:
@@ -1197,11 +1197,11 @@ f_tellpos:
 f_rewind:
         jsr     f_seek0
         bcc     f_seek_rts
-        bra     os_error
+        bra     ria_error
 
-; name_op — OS call A with RIA_A = X and fs_desc's string pushed (fs_take):
-; A as the call returns it; a failure is its OS error. The temporary
-; stays.
+; name_op — RIA operation A with RIA_A = X and fs_desc's string pushed
+; (fs_take): A as the call returns it; a failure is its RIA error. The
+; temporary stays.
 name_op:
         pha
         phx
@@ -1209,24 +1209,24 @@ name_op:
         jsr     ria_push_name           ; (extra.asm)
         pla
         plx
-; os_do — OS call X with RIA_A = A (extra.asm os_callx): A and X as it
-; returns them; a failure, -1, is its OS error. Y kept.
-os_do:  jsr     os_callx
+; ria_do — RIA operation X with RIA_A = A (extra.asm ria_callx): A and X as it
+; returns them; a failure, -1, is its RIA error. Y kept.
+ria_do:  jsr     ria_callx
         bpl     f_seek_rts
 
 ; ============================================================
-; os_error — raise the BASIC error for the OS call that just failed:
+; ria_error — raise the BASIC error for the RIA operation that just failed:
 ; RIA_ERRNO, in cc65's numbering (set at start-up, init.asm), through
 ; one table, as GW-BASIC words them. Anything else is "Device I/O Error".
 ; ============================================================
-os_error:
-        jsr     errno_os
+ria_error:
+        jsr     ria_errno
         jmp     ERROR                   ; (which empties the XSTACK)
 
-; errno_os — errno_num for the OS call that just failed. errno_num — X =
+; ria_errno — errno_num for the RIA operation that just failed. errno_num — X =
 ; the BASIC error for the errno in A (low) and Y (high), through the one
 ; table (and header.asm fatal_errno). A and Y changed.
-errno_os:
+ria_errno:
         lda     RIA_ERRNO
         ldy     RIA_ERRNO+1
 errno_num:
@@ -1261,13 +1261,13 @@ errno_errors_end:
 
 ; fd_op — start RIA operation A on file f_cur's descriptor; A, X as
 ; RIA_SPIN returns them, N = the sign of X (RIA_SPIN's LDX: the callers'
-; jmi os_error reads it). Y is lost.
+; jmi ria_error reads it). Y is lost.
 ; fd_opy — the same for the descriptor in Y.
 fd_op:
         ldx     f_cur
         ldy     f_fd,x
 fd_opy: sty     RIA_A
-        jmp     os_call                 ; extra.asm; N, Z = RIA_SPIN's X
+        jmp     ria_call                 ; extra.asm; N, Z = RIA_SPIN's X
 
 ; ============================================================
 ; Random files, as GW-BASIC has them. Each open random file has a
@@ -1814,7 +1814,7 @@ cv_copy:
 ;
 ; FILES, a KILL with a pattern, and NAME work in frames borrowed from
 ; the cache (paging.asm pg_borrow): plain RAM that no lookup takes, so
-; their OS calls push and pull with no lookup in between (a lookup that
+; their RIA operations push and pull with no lookup in between (a lookup that
 ; misses uses the XSTACK itself). fs_fr holds them (0: none); they go
 ; back at the statement's end, and io_restore gives back any left after
 ; an error or a Break (fs_give).
@@ -1865,7 +1865,7 @@ fs_give:
         rts
 
 ; fs_take — fs_len, A and INDEX: fs_desc's string (its length and
-; text), which stays a temporary till fs_drop, once the OS call that
+; text), which stays a temporary till fs_drop, once the RIA operation that
 ; reads it is done (a free may slide strings over it: gc.asm sp_free; and
 ; no lookup may come between the pushes and the call). An error frees it
 ; with the rest (gc.asm tmp_drop). An empty name is the OS's to judge, as
@@ -1887,14 +1887,14 @@ fs_drop:
         pla
         rts
 
-; fs_op — OS call A: C=1 when it failed.
-fs_op:  jsr     os_call                 ; extra.asm
+; fs_op — RIA operation A: C=1 when it failed.
+fs_op:  jsr     ria_call                 ; extra.asm
         cpx     #$80                    ; C = the sign of the result
         rts
 
-; name_drop — OS call A for the name fs_desc. f_open — open it with
+; name_drop — RIA operation A for the name fs_desc. f_open — open it with
 ; the flags in A: A = its fd. Each: the name's temporary freed after
-; the call (fs_drop); a failure is its OS error. (OPEN and LOAD's, and
+; the call (fs_drop); a failure is its RIA error. (OPEN and LOAD's, and
 ; the directory statements', which are overlays.)
 name_drop:
         jsr     name_op
@@ -1936,7 +1936,7 @@ fs_shr:
 .namespace ovd
 
 ; ------------------------------------------------------------
-; NAME old$ AS new$ — the OS's rename, nothing more: an OS error goes
+; NAME old$ AS new$ — the OS's rename, nothing more: a RIA error goes
 ; through the errno table. AS is matched as letters.
 ; ------------------------------------------------------------
 ov_name:
@@ -1966,12 +1966,12 @@ ov_name:
         lda     fs_len2
         jsr     ria_push_ram
         ldx     #rename.op              ; (a failure gives the frames back:
-        jsr     os_do                   ; ERROR's io_restore)
+        jsr     ria_do                   ; ERROR's io_restore)
         jsr     fs_give
         jmp     fs_drop                 ; the old name's temporary
 
 ; ------------------------------------------------------------
-; CHDIR path$, MKDIR path$ — the OS calls, nothing more: an OS error
+; CHDIR path$, MKDIR path$ — the RIA operations, nothing more: a RIA error
 ; goes through the errno table, as every command's does.
 ; ------------------------------------------------------------
 ov_chdir:
@@ -1985,7 +1985,7 @@ ov_mkdir:
         jmp     name_drop
 
 ; fs_eval_end — fs_eval for a name that ends the statement, checked
-; before any OS call, as OPEN checks it.
+; before any RIA operation, as OPEN checks it.
 fs_eval_end:
         jsr     fs_eval
         jmp     CHKEND
@@ -1993,7 +1993,7 @@ fs_eval_end:
 ; ------------------------------------------------------------
 ; RMDIR path$ — directories only: a file is "Path not found", as
 ; GW-BASIC 3.23 has it. The OS has one remove call for both, so the type
-; is checked first; an OS error, the stat's or the remove's, goes through
+; is checked first; a RIA error, the stat's or the remove's, goes through
 ; the errno table.
 ; ------------------------------------------------------------
 ov_rmdir:
@@ -2005,7 +2005,7 @@ ov_rmdir:
 ; ------------------------------------------------------------
 ; KILL spec$ — remove files: a directory is "File not found", as
 ; GW-BASIC 3.23 has it (the OS has one remove call for both, so the type
-; is checked first; any OS error goes through the errno table). A
+; is checked first; any RIA error goes through the errno table). A
 ; pattern removes every file that matches; none is "File not found".
 ; ------------------------------------------------------------
 ov_kill:
@@ -2024,7 +2024,7 @@ ov_kill:
 @one:   jsr     fs_stat
         bne     fs_notfound             ; a directory
 ; fs_remove — remove the file named by fs_desc; its temporary freed
-; after the call (name_drop); a failure is its OS error.
+; after the call (name_drop); a failure is its RIA error.
 fs_remove:
         lda     #remove.op
         jmp     name_drop
@@ -2053,11 +2053,11 @@ kill_next:
         jsr     ria_push_ram
         jsr     fs_pushdir
         ldx     #remove.op
-        jsr     os_do
+        jsr     ria_do
         bra     kill_again
 
 ; fs_stat — stat the name fs_desc: Z=0 when it is a directory; a
-; failure is an OS error.
+; failure is a RIA error.
 fs_stat:
         lda     #f_stat.op
         jsr     name_op
@@ -2106,7 +2106,7 @@ fs_badname:
         beq     :+                      ; statement's CHRGET (STZ keeps it)
         dec     fs_spec
         jsr     fs_eval                 ; a name ends the statement, checked
-        jsr     CHKEND                  ; before any OS call, as OPEN's is
+        jsr     CHKEND                  ; before any RIA operation, as OPEN's is
 :       jsr     fs_setup                ; A: the spec
         jsr     fs_opendir              ; a bad path fails before the header
         PAGER_ARM                       ; --More--, as LIST has it (macros.asm)

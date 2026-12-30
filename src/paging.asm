@@ -8,7 +8,7 @@
 ; RAM frame when it is used, and goes back to the file when the frame is
 ; wanted for another. Five tables say where each page is, four at
 ; $0400-$07FF (ram.asm) and PGSLOT in XRAM (xram.asm XR_SLOT, read by
-; pg_sl only on a miss, beside an OS call):
+; pg_sl only on a miss, beside a RIA operation):
 ;   PG2FR    page -> its frame (a RAM page's high byte); 0: not in RAM.
 ;   FR2PG    frame -> its page. For a frame of the clock's, 0 is empty
 ;            and 1 lent out (pg_borrow): pages 0 and 1 never use one.
@@ -290,7 +290,7 @@ pg_call:
         ldx     swap_fd: #$FF     ; self-modified: swap_fd, basic.tmp's
                                   ; OS fd (init.asm COLD_START opens it)
         stx     RIA_A
-        jmp     os_call
+        jmp     ria_call
 
 ; pg_victim — the clock: find a frame for a page and empty it. The hand
 ; moves on from the frame it last took; a frame pinned or lent is passed

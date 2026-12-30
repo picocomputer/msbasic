@@ -49,7 +49,7 @@ PLAY_STMT:
 ; frames, no check. Then ROM:dialect-<label>z into them, and its
 ; SND_INIT, which reads ROM:dialect-gm into XRAM and sets the chip. When
 ; either asset can't be read, the frames go back and the error is the
-; file system's (os_error's). Then the statement, whose place is pushed.
+; file system's (ria_error's). Then the statement, whose place is pushed.
 ; ----------------------------------------------------------------------------
 snd_need:
         bbs0    snd_on,@go
@@ -74,7 +74,7 @@ snd_need:
 @go:    plx
         jmp     (SND_STMTS,x)
 snd_err: jsr     snd_back
-        jmp     os_error        ; (file.asm)
+        jmp     ria_error        ; (file.asm)
 .if CACHE_FRAMES
 .assert FR_FIRST + CACHE_FRAMES <= >sn_start, "snd_need: a capped cache must lie under the sound code"
 .end

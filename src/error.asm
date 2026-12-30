@@ -5,7 +5,7 @@
 ; first part in upper case between "?" and " ERROR", the old way:
 ; "?SYNTAX ERROR", "?NEXT WITHOUT FOR ERROR". define_error (macros.asm)
 ; builds each dialect's table in its printed form.
-; Only errors BASIC can raise, itself or from the OS (os_error's errno
+; Only errors BASIC can raise, itself or from the OS (ria_error's errno
 ; table, file.asm, with no exceptions), have words. Any other number is
 ; "Unprintable error", as GW-BASIC prints for a number it has no words
 ; for.

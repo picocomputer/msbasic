@@ -2529,7 +2529,7 @@ xr_rts: rts
 ; ----------------------------------------------------------------------------
 err_clean:
         jsr     ov_give                 ; an overlay's frames (overlay.asm)
-        ria_zxstack                     ; bytes pushed for an OS call the
+        ria_zxstack                     ; bytes pushed for a RIA operation the
                                         ; error cut short (OPEN's name)
         jsr     ln_free                 ; a line LIST or RENUM held (text.asm)
         jsr     lsav_panic

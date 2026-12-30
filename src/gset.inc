@@ -496,7 +496,7 @@ xcall:  ldx     xtab,y
         bne     :-
         iny
         lda     #$01               ; xreg
-        jmp     os_call
+        jmp     ria_call
 
 ; For each console: the bitmap's configuration (vga.rst, Mode 3,
 ; mode3_config_t) to its page: no wrap, at 0 and the picture's top, the

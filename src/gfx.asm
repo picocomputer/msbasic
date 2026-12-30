@@ -226,7 +226,7 @@ vp_rst: lda     #t_vpr          ; ESC 7, ESC [?69l, ESC [r, ESC 8
 vp_sz:  ldy     #1              ; the line editor's width and height
 :       tya                     ; (RIA_ATTR_RLN_WIDTH and HEIGHT)
         ora     #RIA_ATTR_RLN_WIDTH
-        jsr     os_attr_get    ; (Y kept)
+        jsr     ria_get_attr    ; (Y kept)
         sta     tty_width,y
         sta     scr_w,y
         dey
@@ -365,7 +365,7 @@ vp_stmt:
 ; and taken from the clock (pg_lo); CHRGET's page, if one was there, is
 ; brought back into another (txt_pg).
 ; When the code can't be read, the frames go back and the console is
-; selected (g_off), and the error is the file system's (os_error's).
+; selected (g_off), and the error is the file system's (ria_error's).
 ; ----------------------------------------------------------------------------
 SCREEN:
         bne     sc_args
@@ -468,7 +468,7 @@ sc_fill:
         bcs     @err
         jmp     GS_INIT         ; and it is shown (gset.inc)
 @show:  jmp     GS_SHOW
-@err:   jsr     errno_os        ; (file.asm) X: the error
+@err:   jsr     ria_errno        ; (file.asm) X: the error
         phx
         jsr     g_off
         plx

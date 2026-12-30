@@ -1,7 +1,7 @@
 ; ----------------------------------------------------------------------------
 ; THE TICK, both dialects: the RIA's VSYNC interrupt, 60 a
 ; second (api.rst, IRQ; ria.rst, Registers: RIA_IRQ, bit 7 VSYNC, bit 6
-; SIGINT). No VIA timer and no OS call in it. It serves ON VSYNC, ON
+; SIGINT). No VIA timer and no RIA operation in it. It serves ON VSYNC, ON
 ; KEYBOARD, ON GAMEPAD and ON TABLET (events.asm has their GOSUBs, as for
 ; ON TIMER) and keeps the Ctrl-C that reading RIA_IRQ clears.
 ;
@@ -691,4 +691,4 @@ xr_ch0: stz     RIA_XSTACK      ; channel 0
 xr_val: sta     RIA_XSTACK
         stx     RIA_XSTACK
         lda     #$01               ; xreg
-        jmp     os_call
+        jmp     ria_call

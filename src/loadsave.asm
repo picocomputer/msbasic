@@ -83,7 +83,7 @@ lsav_open:
 ; (OVD) have it inline.
 lsav_close:
         jsr     lsav_abort
-        jmi     os_error               ; flush failed ⇒ file truncated
+        jmi     ria_error               ; flush failed ⇒ file truncated
         rts                            ; (N: lsav_abort's close)
 .segment CODE
 
@@ -190,7 +190,7 @@ lsav_go:
 ; lsav_ropen — open the file named by the next expression to read, as
 ; lsav_fd: LOAD, RUN "file", MERGE and CHAIN. lsav_fopen — open the
 ; file named by fs_desc with the flags in A, as lsav_fd (A = it). From
-; here an error or a Break closes it (lsav_panic, lsav_abort). An OS
+; here an error or a Break closes it (lsav_panic, lsav_abort). A RIA
 ; error is raised. Both are OVB's (CHAIN, in OVA, and BLOAD and BSAVE,
 ; in OVD, have them inline: chain.asm, below).
 .segment OVB
@@ -221,8 +221,8 @@ lsav_fopen:
 ; RAM's over the XSTACK, up to 255 a call; XRAM's straight from or to the
 ; file, up to $7FFF. Each call says how many it moved, and the next goes
 ; on from there. A write that moves none waits (wr_wait); a read that
-; moves none is the file's end. A failed OS call is its error through the
-; one table (os_error).
+; moves none is the file's end. A failed RIA operation is its error through the
+; one table (ria_error).
 ; BLOAD and BSAVE are OVD's (overlay.asm; its entry and table there), with
 ; lsav_fopen and lsav_close (OVB's) inline.
 ; ============================================================
@@ -271,7 +271,7 @@ ov_bload:
         ora     bl_len+1
         bne     @more
         jsr     lsav_abort              ; (lsav_close's)
-        jmi     os_error
+        jmi     ria_error
         rts
 @more:  bit     def_seg
         bmi     @xram
@@ -304,7 +304,7 @@ ov_bload:
         bbr7    bl_op,@call
         ldx     #write_xram.op
 @call:  lda     lsav_fd
-        jsr     os_do                   ; (file.asm)
+        jsr     ria_do                   ; (file.asm)
         sta     bl_n
         stx     bl_n+1
         tax                             ; (RAM: all of the count)

@@ -9,7 +9,7 @@ MEMTOP   = * - 1
 .assert >(MEMTOP + 1) <= $80, "a frame at $80 or above: FR2PG's top half is LOWBSS (ram.asm)"
 
 ; ------------------------------------------------------------
-; fatal_os — the OS call that just failed ends BASIC; fatal_errno — the
+; fatal_os — the RIA operation that just failed ends BASIC; fatal_errno — the
 ; same for the errno in A (low) and Y (high). Used only where BASIC
 ; can't go on: no working memory (opening it at start-up, init.asm, or a
 ; read, write or seek of it that fails: paging.asm).
@@ -32,7 +32,7 @@ reset_exit:                       ; a reset comes here (init.asm): with no
         stz RIA_X                 ; (X is the code's high byte)
         lda #1
         ldx #exit.op
-        jmp os_callx              ; the RIA stops the 6502 in its spin
+        jmp ria_callx              ; the RIA stops the 6502 in its spin
 
 ; ------------------------------------------------------------
 ; prog_flush — when a program ends, the keys typed while

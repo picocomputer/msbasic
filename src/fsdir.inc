@@ -102,7 +102,7 @@ fs_path:
         sta     STRNG1+1
         rts
 
-; fs_pushdir — push the directory part for an OS call.
+; fs_pushdir — push the directory part for a RIA operation.
 fs_pushdir:
         jsr     fs_path
         ldy     fs_dlen
@@ -118,7 +118,7 @@ fs_pushdir:
 fs_opendir:
         jsr     fs_pushdir
         ldx     #f_opendir.op
-        jsr     os_do
+        jsr     ria_do
         sta     dir_fd
         rts
 
@@ -131,13 +131,13 @@ fs_readdir:
         jsr     ISCNTC
         lda     dir_fd
         ldx     #f_readdir.op
-        jsr     os_callx                ; (extra.asm)
+        jsr     ria_callx                ; (extra.asm)
         bpl     @got
         lda     RIA_ERRNO
         and     #~2                     ; 1 ENOENT and 3 EACCES: both 1
         dec     a
         beq     fs_readdir
-        jmp     os_error
+        jmp     ria_error
 @got:
         scr_hold SC_FSNUM, fs_num, 5
         ldx     #<-4                    ; fsize, to fs_num (fs_entry)

@@ -35,7 +35,7 @@ chrout_raw:
 
 ; ------------------------------------------------------------
 ; wr_call — write what is on the XSTACK to out_fd. Every write has one
-;   rule: -1 is an OS error (a full disk is ENOSPC, "Disk full"), never
+;   rule: -1 is a RIA error (a full disk is ENOSPC, "Disk full"), never
 ;   tried again; fewer bytes taken than offered, or none, is a full
 ;   buffer (tty:, PCM:, a serial port). Out: A = the bytes taken, Z from
 ;   it; the caller offers the rest again. When none were, it has waited
@@ -44,7 +44,7 @@ chrout_raw:
 wr_call:
         lda out_fd
         ldx #write_xstack.op
-        jsr os_do                 ; (file.asm) -1: its OS error
+        jsr ria_do                 ; (file.asm) -1: its RIA error
         tax
         bne :+
         jsr wr_wait
@@ -73,7 +73,7 @@ fd_read1:
 fd_readx:
         stx RIA_XSTACK
         ldx #read_xstack.op
-        jsr os_callx
+        jsr ria_callx
         cmp #1
         rts
 
@@ -201,7 +201,7 @@ break_io:
 ; in_read — read from fd A as many bytes as INBUF has room for after
 ;   in_len. rd_xs: up to the count on the XSTACK.
 ; Out: the bytes on the XSTACK, X = how many, Z from it; none is the end
-;   of a file, or nothing waiting. A failed read is its OS error. A
+;   of a file, or nothing waiting. A failed read is its RIA error. A
 ;   changed, Y kept (rd_mem: moved).
 ; ------------------------------------------------------------
 rd_mem:
@@ -226,7 +226,7 @@ in_read:
         sta RIA_XSTACK
         pla
 rd_xs:  ldx #read_xstack.op
-        jsr os_do                 ; (file.asm)
+        jsr ria_do                 ; (file.asm)
         tax
         rts
 
@@ -263,7 +263,7 @@ con_read:
         jsr offer_poke
 :
         lda #ria_rln_lastkey.op
-        jsr os_call
+        jsr ria_call
         tax                       ; the key's bytes
         beq @read                 ; no key
         ldy RIA_XSTACK            ; pop consumed flag (pushed last → on top)

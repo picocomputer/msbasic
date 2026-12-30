@@ -1059,7 +1059,7 @@ PG_KBUF         = 1
 ; The paging tables, a page each (paging.asm; init.asm COLD_START sets them up). A
 ; frame is a RAM page that holds a 64 KB page; it is named by its high
 ; byte, never 0. The fifth, PGSLOT, is in XRAM (xram.asm XR_SLOT): it is
-; read only on a miss, beside an OS call (paging.asm pg_sl).
+; read only on a miss, beside a RIA operation (paging.asm pg_sl).
 .segment PAGETAB1
 PG2FR:          .bss 256            ; 64 KB page -> its frame; 0: not in RAM
 FR2PG:          .bss 4              ; frame -> its 64 KB page; for a frame

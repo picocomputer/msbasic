@@ -83,10 +83,10 @@ COLD_START:
         ldx #TEMPST
         stx TEMPPT
 
-        ; RIA_ERRNO in cc65's numbers, which os_error maps.
+        ; RIA_ERRNO in cc65's numbers, which ria_error maps.
         ldx #1
         lda #RIA_ATTR_ERRNO_OPT
-        jsr os_attr_set
+        jsr ria_set_attr
 
         ; The console: tty:, read and written (the LIST pager reads its
         ; keys from it: an O_WRONLY tty: reads nothing), and con:, read.
@@ -136,12 +136,12 @@ COLD_START:
         ldx #$00
 .end
         lda #RIA_ATTR_RLN_CAPS
-        jsr os_attr_set
+        jsr ria_set_attr
         ; The line editor holds LINE_MAX (254) characters, which with
         ; the "," before them and the 0 after them fill INBUF's page.
         ldx #LINE_MAX
         lda #RIA_ATTR_RLN_LENGTH
-        jsr os_attr_set
+        jsr ria_set_attr
 
         ; The terminal's width and height, into tty_width and
         ; tty_height (the screen mode sets them). Read here, and again
@@ -181,7 +181,7 @@ COLD_START:
         sta RIA_XSTACK            ; the attributes to set,
         sta RIA_A                 ; and the ones to change
         lda #f_chmod.op
-        jsr os_call
+        jsr ria_call
         jmi fatal_os              ; N: X's sign, -1 on failure
 
         ; The page tables (paging.asm), for a fresh basic.tmp: every page
@@ -241,7 +241,7 @@ COLD_START:
         ; program that never seeds does not repeat (rnd.asm). This is the
         ; only seeding: nothing sets RND back after start-up.
         lda #RIA_ATTR_LRAND
-        jsr os_attr_get
+        jsr ria_get_attr
         ; All of X, GW-BASIC's 24-bit state (rnd.asm): any value is one of
         ; its states, so no step is needed. The low 24 of the 31 bits.
         sta RNDSEED
@@ -459,7 +459,7 @@ COLD_START:
         lda DEST+1                ; no autorun asset is not an error
         beq @argv_skip_load
         jsr init_done
-        jmp os_error              ; the file named to run won't open
+        jmp ria_error              ; the file named to run won't open
 
 ; ria_open — open the name pushed on the XSTACK (in reverse order; its
 ; trailing 0 short-stacks) with the O_* flags in A: A = the fd, C=1 when
@@ -491,7 +491,7 @@ sw_seek:
         lda swap_fd
         sta RIA_A
         lda #LSEEK_CC65
-        jsr os_call
+        jsr ria_call
         bit RIA_SREG+1
         bmi sw_fatal
         rts

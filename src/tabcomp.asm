@@ -39,7 +39,7 @@ ria_tab_completion:
         bne hist_key
         ; --- Phase A: peek current readline buffer onto xstack. ---
         lda #ria_rln_peek.op
-        jsr os_call               ; extra.asm
+        jsr ria_call               ; extra.asm
         lda RIA_XSTACK            ; discard cursor pos byte at top
 
         ; --- Phase B: parse digits off xstack into LINNUM. ---
@@ -108,7 +108,7 @@ tab_poke:
 ; ------------------------------------------------------------
 rln_poke:
         lda #ria_rln_poke.op
-        jmp os_call               ; extra.asm
+        jmp ria_call               ; extra.asm
 
 ; ------------------------------------------------------------
 ; push_inbuf — INBUF's first Y bytes (Y not 0) pushed to xstack, last
@@ -150,7 +150,7 @@ hist_key:
         dec a
         pha
         lda #ria_rln_peek.op
-        jsr os_call
+        jsr ria_call
         lda RIA_XSTACK            ; (the cursor's place)
         lda hist_at: #$00         ; self-modified: hist_at
         jsr hist_ptr

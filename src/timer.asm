@@ -14,7 +14,7 @@
 ; timer_base (ram.asm, in BUFFERS) holds the four clocks' values at
 ; RUN: byte k of clock c at timer_base+4*k+c. COLD_START clears it (a
 ; reset starts the OS run clocks again, and loads the dialect again),
-; so before any RUN a clock counts from the 6502's start. No OS call runs
+; so before any RUN a clock counts from the 6502's start. No RIA operation runs
 ; on an interrupt: these run only as BASIC evaluates or RUNs.
 
 .segment CODE
@@ -30,7 +30,7 @@ TIMER_FN:
 ; Bare TIMER: TIME_GET leaves the time on the XSTACK and
 ; LOCALTIME turns it into a struct tm there (api.rst, "Chaining API
 ; Calls"), its int16 fields from the top: tm_sec, tm_min, tm_hour, ...
-; Then tm_sec + 60*tm_min + 3600*tm_hour. A call that fails is an OS
+; Then tm_sec + 60*tm_min + 3600*tm_hour. A call that fails is a RIA
 ; error, as a file's (tm_get).
         scr_wrap SC_TIMER, fs_num, 5
         jsr     tm_get
@@ -56,16 +56,16 @@ TIMER_FN:
 
 ; tm_get — TIME_GET, then LOCALTIME: the local time's struct tm on the
 ; XSTACK, its int16 fields from the top (api.rst, "Chaining API Calls";
-; LOCALTIME). A call that fails is an OS error, through the one table.
+; LOCALTIME). A call that fails is a RIA error, through the one table.
 ; Y kept.
 tm_get:
         lda     #time.op
         jsr     tm_call
         lda     #localtime.op
-; tm_call — OS call A; one that fails is an OS error. Y kept.
+; tm_call — RIA operation A; one that fails is a RIA error. Y kept.
 tm_call:
-        jsr     os_call
-        jmi     os_error        ; N: RIA_SPIN's LDX, -1 on failure
+        jsr     ria_call
+        jmi     ria_error        ; N: RIA_SPIN's LDX, -1 on failure
         rts
 
 ; tm_add — fs_num (3 bytes) += K * X, K = A (low) and Y (high), kept in
@@ -131,13 +131,13 @@ timer_units:
         .byte   $81,$00,$00,$00 ; 1
 
 ; clk_get — A, X (low 16 bits) and RIA_SREG (high) = clock Y now (0 ms,
-; 1 cs, 2 ds, 3 s). Y kept (os_call). The OS can't fail it: the
+; 1 cs, 2 ds, 3 s). Y kept (ria_call). The OS can't fail it: the
 ; attribute is valid, so N (RIA_SPIN's LDX) is only the value's bit 15
 ; and no caller reads it.
 clk_get:
         tya
         ora     #RIA_ATTR_CLK_RUN_MS
-        jmp     os_attr_get
+        jmp     ria_get_attr
 
 ; timer_run — RUN (flow2.asm): each clock's value now, so TIMER(x) counts
 ; from 0; then CLEARC, which RUN goes on into as before. Back to the
