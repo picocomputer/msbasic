@@ -117,7 +117,7 @@ fs_pushdir:
 ; fs_opendir — open the directory part (none: the current directory).
 fs_opendir:
         jsr     fs_pushdir
-        ldx     #RIA_OP_OPENDIR
+        ldx     #f_opendir.op
         jsr     os_do
         sta     dir_fd
         rts
@@ -130,7 +130,7 @@ fs_opendir:
 fs_readdir:
         jsr     ISCNTC
         lda     dir_fd
-        ldx     #RIA_OP_READDIR
+        ldx     #f_readdir.op
         jsr     os_callx                ; (extra.asm)
         bpl     @got
         lda     RIA_ERRNO

@@ -43,7 +43,7 @@ chrout_raw:
 ; ------------------------------------------------------------
 wr_call:
         lda out_fd
-        ldx #RIA_OP_WRITE_XSTACK
+        ldx #write_xstack.op
         jsr os_do                 ; (file.asm) -1: its OS error
         tax
         bne :+
@@ -72,7 +72,7 @@ fd_read1:
         ldx #$01
 fd_readx:
         stx RIA_XSTACK
-        ldx #RIA_OP_READ_XSTACK
+        ldx #read_xstack.op
         jsr os_callx
         cmp #1
         rts
@@ -225,7 +225,7 @@ in_read:
         eor #$FF
         sta RIA_XSTACK
         pla
-rd_xs:  ldx #RIA_OP_READ_XSTACK
+rd_xs:  ldx #read_xstack.op
         jsr os_do                 ; (file.asm)
         tax
         rts
@@ -241,7 +241,7 @@ rd_xs:  ldx #RIA_OP_READ_XSTACK
 ;   (term.rst, "poke the text before the first read()").
 ;
 ;   While the user types, it polls the Ctrl-C latch and
-;   RIA_OP_RLN_LASTKEY, to catch a TAB, which brings back a program line,
+;   ria_rln_lastkey, to catch a TAB, which brings back a program line,
 ;   and Up and Down, which bring back a command (tabcomp.asm).
 ;   LASTKEY pushes a "consumed" flag on top of the key bytes — true when
 ;   the line editor already acted on the key (typing, arrows,
@@ -262,7 +262,7 @@ con_read:
                                   ; (typed.asm)
         jsr offer_poke
 :
-        lda #RIA_OP_RLN_LASTKEY
+        lda #ria_rln_lastkey.op
         jsr os_call
         tax                       ; the key's bytes
         beq @read                 ; no key

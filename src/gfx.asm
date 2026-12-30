@@ -226,7 +226,7 @@ vp_rst: lda     #t_vpr          ; ESC 7, ESC [?69l, ESC [r, ESC 8
 vp_sz:  ldy     #1              ; the line editor's width and height
 :       tya                     ; (RIA_ATTR_RLN_WIDTH and HEIGHT)
         ora     #RIA_ATTR_RLN_WIDTH
-        jsr     ria_attr_get    ; (Y kept)
+        jsr     os_attr_get    ; (Y kept)
         sta     tty_width,y
         sta     scr_w,y
         dey

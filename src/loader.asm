@@ -35,7 +35,7 @@ load:   sta     mode
         dex
         bpl     :-
         lda     #O_RDONLY
-        ldx     #RIA_OP_OPEN
+        ldx     #open.op
         jsr     callx
         bmi     ld_no                   ; N: RIA_SPIN's (its LDX): failed
         sta     fd
@@ -56,11 +56,11 @@ ld_no:  bcs     ld_back                 ; a trial or an asset: it doesn't
 fatal:  lda     #'?'
         sta     RIA_XSTACK
         lda     #1                      ; stdout
-        ldx     #RIA_OP_WRITE_XSTACK
+        ldx     #write_xstack.op
         jsr     callx
         stz     RIA_X                   ; (X is the code's high byte)
         lda     #1
-        ldx     #RIA_OP_EXIT
+        ldx     #exit.op
         bra     callx                   ; the RIA stops the 6502
 
 real:   lda     #2                      ; the load address
@@ -96,7 +96,7 @@ real:   lda     #2                      ; the load address
         lda     #$7F
         sta     RIA_XSTACK
         lda     #$FF
-        ldx     #RIA_OP_READ_XRAM
+        ldx     #read_xram.op
         jsr     readx
         bmi     fatal                   ; N: RIA_SPIN's (its LDX)
 @eof:   lda     fd
@@ -110,12 +110,12 @@ real:   lda     #2                      ; the load address
 ; read: read from fd onto the XSTACK, A bytes. readx: the same with the
 ; operation in X, A the last byte to push. Each returns as RIA_SPIN: A =
 ; the bytes read, N from its LDX.
-read:   ldx     #RIA_OP_READ_XSTACK
+read:   ldx     #read_xstack.op
 readx:  sta     RIA_XSTACK
         lda     fd: #$00                ; self-modified: the asset's fd
         .byte   $2C                     ; BIT abs: skips the LDX
 close_a:
-        ldx     #RIA_OP_CLOSE
+        ldx     #close.op
 callx:  sta     RIA_A                   ; call X, with RIA_A = A, and wait
         txa
         sta     RIA_OP

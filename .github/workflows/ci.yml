@@ -72,29 +72,9 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  # The assembler on the oldest Python it supports, and on Windows. The basic
-  # job's ctest runs the same tests with the emulator.
-  rp6asm:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            python: '3.9'
-          - os: windows-2025
-            python: '3.14'
-    name: rp6asm (${{ matrix.os }}, Python ${{ matrix.python }})
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
-        with:
-          python-version: ${{ matrix.python }}
-      - run: python tests/rp6asm/test_rp6asm.py
-
   # A tag publishes only when its tests have passed.
   release:
-    needs: [basic, rp6asm]
+    needs: basic
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:

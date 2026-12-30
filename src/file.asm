@@ -725,7 +725,7 @@ inlin_nl:
         sta     in_semi_nl
         tax
         lda     #RIA_ATTR_RLN_SUPPRESS_NL
-        jmp     ria_attr_set
+        jmp     os_attr_set
 
 ; The string variable to read into: FORPNT.
 line_var:
@@ -1012,7 +1012,7 @@ dev_break_byte:
         beq     dev_brk
         jsr     unget
 dev_brk:
-        lda     #RIA_OP_RLN_PEEK
+        lda     #ria_rln_peek.op
         jsr     os_call                 ; (extra.asm) N: no line being read
         ria_zxstack                     ; the line's text (flags kept)
         bmi     :+
@@ -1169,7 +1169,7 @@ f_tell:
 f_seek0:
         sta     RIA_XSTACK
         phx
-        lda     #RIA_OP_LSEEK
+        lda     #LSEEK_CC65
         jsr     fd_op
         ply
         sta     f_pos,y
@@ -1900,7 +1900,7 @@ name_drop:
         jsr     name_op
         bra     fs_drop
 f_open: tax
-        lda     #RIA_OP_OPEN
+        lda     #open.op
         bra     name_drop
 
 ; fs_shr — fs_num = fs_num >> X (1 or more places), rounded: plus the
@@ -1965,7 +1965,7 @@ ov_name:
         jsr     fs_page
         lda     fs_len2
         jsr     ria_push_ram
-        ldx     #RIA_OP_RENAME          ; (a failure gives the frames back:
+        ldx     #rename.op              ; (a failure gives the frames back:
         jsr     os_do                   ; ERROR's io_restore)
         jsr     fs_give
         jmp     fs_drop                 ; the old name's temporary
@@ -1975,10 +1975,10 @@ ov_name:
 ; goes through the errno table, as every command's does.
 ; ------------------------------------------------------------
 ov_chdir:
-        lda     #RIA_OP_CHDIR
+        lda     #chdir.op
         .byte   $2C                     ; BIT abs: skips the LDA
 ov_mkdir:
-        lda     #RIA_OP_MKDIR
+        lda     #f_mkdir.op
         pha
         jsr     fs_eval_end
         pla
@@ -2026,7 +2026,7 @@ ov_kill:
 ; fs_remove — remove the file named by fs_desc; its temporary freed
 ; after the call (name_drop); a failure is its OS error.
 fs_remove:
-        lda     #RIA_OP_REMOVE
+        lda     #remove.op
         jmp     name_drop
 kill_pat:
         ror     fs_spec                 ; bit 7 (C=1: the CMP's)
@@ -2052,14 +2052,14 @@ kill_next:
         lda     fs_nlen
         jsr     ria_push_ram
         jsr     fs_pushdir
-        ldx     #RIA_OP_REMOVE
+        ldx     #remove.op
         jsr     os_do
         bra     kill_again
 
 ; fs_stat — stat the name fs_desc: Z=0 when it is a directory; a
 ; failure is an OS error.
 fs_stat:
-        lda     #RIA_OP_STAT
+        lda     #f_stat.op
         jsr     name_op
         ldx     #12                     ; fsize, fdate, ftime, crdate,
         jsr     fs_skip                 ; crtime: 12 bytes, then fattrib
@@ -2142,14 +2142,14 @@ fs_chdir:
         tay                             ; (not 0)
         jsr     str_ram                 ; (string.asm)
         jsr     rp_loop                 ; (extra.asm)
-        lda     #RIA_OP_CHDIR
+        lda     #chdir.op
         jmp     fs_op
 
 ; cwd_page — GETCWD to the borrowed frame X, INDEX at it: C=0, A = its
 ; length (not 0); C=1 when it failed.
 cwd_page:
         jsr     fs_page
-        lda     #RIA_OP_GETCWD
+        lda     #getcwd.op
         jsr     fs_op
         bcs     @fail
         jsr     fs_name                 ; (255 at most: dir.c; C kept)
@@ -2331,7 +2331,7 @@ fs_shift:       .byte   10, 20, 30      ; div = 2^shift
 dir_close:
         ldy     dir_fd: #$FF            ; self-modified: dir_fd
         bmi     :+
-        lda     #RIA_OP_CLOSEDIR
+        lda     #f_closedir.op
         jsr     fd_opy
         lda     #$FF
         sta     dir_fd

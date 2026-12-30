@@ -495,7 +495,7 @@ xcall:  ldx     xtab,y
         dex
         bne     :-
         iny
-        lda     #RIA_OP_XREG
+        lda     #$01               ; xreg
         jmp     os_call
 
 ; For each console: the bitmap's configuration (vga.rst, Mode 3,

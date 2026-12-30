@@ -279,7 +279,7 @@ ov_bload:
         lda     bl_len+1
         beq     :+
         ldy     #$FF
-:       ldx     #RIA_OP_READ_XSTACK
+:       ldx     #read_xstack.op
         bbs7    bl_op,@push
         sty     RIA_XSTACK              ; (the high byte short-stacks to 0)
         bra     @call
@@ -288,7 +288,7 @@ ov_bload:
         sta     RIA_XSTACK
         tya
         bne     @push
-        ldx     #RIA_OP_WRITE_XSTACK
+        ldx     #write_xstack.op
         bra     @call
 @xram:  lda     DEST+1                  ; the address, then the count, each
         sta     RIA_XSTACK              ; high byte first
@@ -300,9 +300,9 @@ ov_bload:
 :       sta     RIA_XSTACK
         lda     bl_len
         sta     RIA_XSTACK
-        ldx     #RIA_OP_READ_XRAM
+        ldx     #read_xram.op
         bbr7    bl_op,@call
-        ldx     #RIA_OP_WRITE_XRAM
+        ldx     #write_xram.op
 @call:  lda     lsav_fd
         jsr     os_do                   ; (file.asm)
         sta     bl_n

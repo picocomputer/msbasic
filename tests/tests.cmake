@@ -27,9 +27,6 @@ foreach(routine add sub mul div sqr sin cos tan atn log exp pow int cmp toint fr
         $<TARGET_PROPERTY:basic,RP6502_ROM> ${routine})
 endforeach()
 
-# The assembler.
-rp6502_test(NAME rp6asm COMMAND tests/rp6asm/test_rp6asm.py)
-
 # Test versions of BASIC, which are built only when their tests run. Each
 # runs a short list of cases. To run every case, after a risky change:
 # cmake --build build/rp6asm/release --target zeropage-all

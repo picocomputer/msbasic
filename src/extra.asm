@@ -1,19 +1,19 @@
 .segment EXTRA
 
 ;---------------------------------------------
-; ria_zxstack — empty the XSTACK. RIA_OP_ZXSTACK is 0, and needs no wait.
+; ria_zxstack — empty the XSTACK: operation 0, which needs no wait.
 .macro ria_zxstack
         stz     RIA_OP
 .end
 
-; ria_attr_set — set RIA attribute A to X (0-255).
-ria_attr_set:
+; os_attr_set — set RIA attribute A to X (0-255).
+os_attr_set:
         stx     RIA_XSTACK            ; the upper bytes short-stack to 0
-        ldx     #RIA_OP_ATTR_SET
+        ldx     #ria_attr_set.op
         .byte   $2C                   ; BIT abs: skips the LDX
-; ria_attr_get — A, X and RIA_SREG = RIA attribute A.
-ria_attr_get:
-        ldx     #RIA_OP_ATTR_GET
+; os_attr_get — A, X and RIA_SREG = RIA attribute A.
+os_attr_get:
+        ldx     #ria_attr_get.op
         .byte   $2C                   ; BIT abs: skips the LDX
 ; ------------------------------------------------------------
 ; ria_close
@@ -22,7 +22,7 @@ ria_attr_get:
 ;   tty:/con: are no-ops in the OS so closing them is harmless.
 ; ------------------------------------------------------------
 ria_close:
-        ldx     #RIA_OP_CLOSE
+        ldx     #close.op
 ; os_callx — the RIA operation X, with RIA_A = A. Out: as os_call.
 os_callx:
         sta     RIA_A

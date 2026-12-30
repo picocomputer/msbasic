@@ -27,7 +27,7 @@ boot:
         txs
         cld
 
-        lda     #RIA_OP_ARGV
+        lda     #argv.op
         sta     RIA_OP
         jsr     RIA_SPIN
         ldy     #$00
@@ -127,7 +127,7 @@ boot:
         lda     #1
         sta     RIA_A
         stz     RIA_X                   ; (X is the code's high byte)
-        lda     #RIA_OP_EXIT
+        lda     #exit.op
         sta     RIA_OP
 :       bra     :-
 
@@ -135,9 +135,9 @@ boot:
 putc:
         phx                             ; RIA_SPIN loads A and X
         sta     RIA_XSTACK
-        lda     #STDOUT_FILENO
+        lda     #STDOUT
         sta     RIA_A
-        lda     #RIA_OP_WRITE_XSTACK
+        lda     #write_xstack.op
         sta     RIA_OP
         jsr     RIA_SPIN
         plx

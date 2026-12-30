@@ -25,7 +25,7 @@ DATE_FN:
         dex                     ; letter next, down to the 0 before it
         lda     clk_fmts,x
         bne     :-
-        lda     #RIA_OP_STRFTIME
+        lda     #strftime.op
         jsr     tm_call         ; A = the length (8 or 10)
         ldy     #0              ; the text, off the XSTACK into FOUTBUF
         tax                     ; (plain RAM) before anything is looked

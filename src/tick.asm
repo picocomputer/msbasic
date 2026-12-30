@@ -690,5 +690,5 @@ xr_ch0: stz     RIA_XSTACK      ; channel 0
         stz     RIA_XSTACK      ; register 0
 xr_val: sta     RIA_XSTACK
         stx     RIA_XSTACK
-        lda     #RIA_OP_XREG
+        lda     #$01               ; xreg
         jmp     os_call

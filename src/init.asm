@@ -86,7 +86,7 @@ COLD_START:
         ; RIA_ERRNO in cc65's numbers, which os_error maps.
         ldx #1
         lda #RIA_ATTR_ERRNO_OPT
-        jsr ria_attr_set
+        jsr os_attr_set
 
         ; The console: tty:, read and written (the LIST pager reads its
         ; keys from it: an O_WRONLY tty: reads nothing), and con:, read.
@@ -136,12 +136,12 @@ COLD_START:
         ldx #$00
 .end
         lda #RIA_ATTR_RLN_CAPS
-        jsr ria_attr_set
+        jsr os_attr_set
         ; The line editor holds LINE_MAX (254) characters, which with
         ; the "," before them and the 0 after them fill INBUF's page.
         ldx #LINE_MAX
         lda #RIA_ATTR_RLN_LENGTH
-        jsr ria_attr_set
+        jsr os_attr_set
 
         ; The terminal's width and height, into tty_width and
         ; tty_height (the screen mode sets them). Read here, and again
@@ -180,7 +180,7 @@ COLD_START:
         lda #FA_HIDSYS
         sta RIA_XSTACK            ; the attributes to set,
         sta RIA_A                 ; and the ones to change
-        lda #RIA_OP_CHMOD
+        lda #f_chmod.op
         jsr os_call
         jmi fatal_os              ; N: X's sign, -1 on failure
 
@@ -241,7 +241,7 @@ COLD_START:
         ; program that never seeds does not repeat (rnd.asm). This is the
         ; only seeding: nothing sets RND back after start-up.
         lda #RIA_ATTR_LRAND
-        jsr ria_attr_get
+        jsr os_attr_get
         ; All of X, GW-BASIC's 24-bit state (rnd.asm): any value is one of
         ; its states, so no step is needed. The low 24 of the 31 bits.
         sta RNDSEED
@@ -344,7 +344,7 @@ COLD_START:
         ; start of the blob, so an absolute pointer is INBUF1 +
         ; offset. Bytes past the pushed count short-stack to 0, so
         ; a short argv just zero-fills trailing offset slots.
-        lda #RIA_OP_ARGV
+        lda #argv.op
         sta RIA_OP
         jsr RIA_SPIN
         ldy #$00
@@ -466,7 +466,7 @@ COLD_START:
 ; it failed. The start-up's own (BASIC's are file.asm f_open).
 ria_open:
         sta RIA_A
-        lda #RIA_OP_OPEN
+        lda #open.op
         jmp fs_op                 ; (file.asm) C = X's sign: rc<0
 
 ; sw_open — open basic.tmp, options A, as swap_fd.
@@ -490,7 +490,7 @@ sw_seek:
         sta RIA_XSTACK            ; whence
         lda swap_fd
         sta RIA_A
-        lda #RIA_OP_LSEEK
+        lda #LSEEK_CC65
         jsr os_call
         bit RIA_SREG+1
         bmi sw_fatal

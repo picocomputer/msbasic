@@ -2,7 +2,7 @@
 ; it (file.asm float_pos).
 ;
 ;   TIMER       seconds since midnight, local time, as GW-BASIC's. The
-;               OS gives whole seconds only (RIA_OP_TIME_GET), so there
+;               OS gives whole seconds only (time), so there
 ;               is no fraction.
 ;   TIMER(x)    x = .001, .01, .1 or 1: the 6502's run time in that unit
 ;               (RIA_ATTR_CLK_RUN_MS, _CS, _DS, _S) less its value when
@@ -59,9 +59,9 @@ TIMER_FN:
 ; LOCALTIME). A call that fails is an OS error, through the one table.
 ; Y kept.
 tm_get:
-        lda     #RIA_OP_TIME_GET
+        lda     #time.op
         jsr     tm_call
-        lda     #RIA_OP_LOCALTIME
+        lda     #localtime.op
 ; tm_call — OS call A; one that fails is an OS error. Y kept.
 tm_call:
         jsr     os_call
@@ -137,7 +137,7 @@ timer_units:
 clk_get:
         tya
         ora     #RIA_ATTR_CLK_RUN_MS
-        jmp     ria_attr_get
+        jmp     os_attr_get
 
 ; timer_run — RUN (flow2.asm): each clock's value now, so TIMER(x) counts
 ; from 0; then CLEARC, which RUN goes on into as before. Back to the

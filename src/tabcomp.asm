@@ -38,7 +38,7 @@ ria_tab_completion:
         cpy #$09                  ; TAB?
         bne hist_key
         ; --- Phase A: peek current readline buffer onto xstack. ---
-        lda #RIA_OP_RLN_PEEK
+        lda #ria_rln_peek.op
         jsr os_call               ; extra.asm
         lda RIA_XSTACK            ; discard cursor pos byte at top
 
@@ -107,7 +107,7 @@ tab_poke:
 ; and file.asm's dev_brk.
 ; ------------------------------------------------------------
 rln_poke:
-        lda #RIA_OP_RLN_POKE
+        lda #ria_rln_poke.op
         jmp os_call               ; extra.asm
 
 ; ------------------------------------------------------------
@@ -149,7 +149,7 @@ hist_key:
         asl a                     ; -1, or 1
         dec a
         pha
-        lda #RIA_OP_RLN_PEEK
+        lda #ria_rln_peek.op
         jsr os_call
         lda RIA_XSTACK            ; (the cursor's place)
         lda hist_at: #$00         ; self-modified: hist_at

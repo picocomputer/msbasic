@@ -1,9 +1,11 @@
-; The files that every program has open, and the modes of RIA_OP_OPEN.
-STDOUT_FILENO   = 1
+; The modes of open, for a table and for the calls that are made by hand.
+O_RDONLY        = open.O_RDONLY
+O_WRONLY        = open.O_WRONLY
+O_RDWR          = open.O_RDWR
+O_CREAT         = open.O_CREAT
+O_TRUNC         = open.O_TRUNC
+O_APPEND        = open.O_APPEND
 
-O_RDONLY        = $01
-O_WRONLY        = $02
-O_RDWR          = $03
-O_CREAT         = $10
-O_TRUNC         = $20
-O_APPEND        = $40
+; f_lseek with cc65's numbers: 0 is SEEK_CUR, 1 is SEEK_END and 2 is SEEK_SET.
+; f_tell (file.asm) needs the 0.
+LSEEK_CC65      = $1A

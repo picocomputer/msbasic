@@ -15,7 +15,7 @@ MEMTOP   = * - 1
 ; read, write or seek of it that fails: paging.asm).
 ; The error is printed as an error is, its words from the one errno
 ; table (file.asm errno_num), straight from the code, then
-; BASIC exits to the OS with exit code 1 (RIA_OP_EXIT), which does not
+; BASIC exits to the OS with exit code 1, which does not
 ; return.
 ; ------------------------------------------------------------
 fatal_os:
@@ -31,7 +31,7 @@ reset_exit:                       ; a reset comes here (init.asm): with no
                                   ; SAVE: after it, BASIC can't go on
         stz RIA_X                 ; (X is the code's high byte)
         lda #1
-        ldx #RIA_OP_EXIT
+        ldx #exit.op
         jmp os_callx              ; the RIA stops the 6502 in its spin
 
 ; ------------------------------------------------------------

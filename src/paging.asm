@@ -172,7 +172,7 @@ pg_in:
         jsr     pg_seek
         sty     RIA_XSTACK        ; the count, high byte first
         stz     RIA_XSTACK
-        lda     #RIA_OP_READ_XSTACK
+        lda     #read_xstack.op
         jsr     pg_xfer
 .if PAGER_TEST
         inc     pgt_reads
@@ -222,7 +222,7 @@ pg_out:
         tya
         bne     @put
         iny                       ; one page
-        lda     #RIA_OP_WRITE_XSTACK
+        lda     #write_xstack.op
         jsr     pg_xfer
 .if PAGER_TEST
         inc     pgt_writes
@@ -246,7 +246,7 @@ pg_seek:
         stz     RIA_XSTACK
         lda     #2                ; SEEK_SET (cc65's)
         sta     RIA_XSTACK
-        lda     #RIA_OP_LSEEK
+        lda     #LSEEK_CC65
         phx
         jsr     pg_call
         plx
