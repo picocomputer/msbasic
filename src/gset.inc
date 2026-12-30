@@ -107,15 +107,15 @@ fo      = TEMP2
 ; XRAM address, from pixad to rect's last row (rrow); gphdr's count.
 ; ld, 4: dline's steps, x then y, set after clip and pixy and dead
 ; before rect: over t and u. oc, oc2: clip's codes, dead before its
-; floats; sum, sumh: dline's sum, set after clip: over them.
+; floats; suml, sumh: dline's sum, set after clip: over them.
 t       = fp_stk
 u       = fp_t
 uh      = u + 1
 ld      = fp_stk
 oc      = fp_eh
 oc2     = fp_cn
-sum     = fp_eh
-sumh    = sum + 1
+suml    = fp_eh
+sumh    = suml + 1
 .assert uh == fp_xb and ld + 4 == oc and oc2 == oc + 1, "t, u, ld, oc: the arithmetic's six, in a row"
 ;
 ; In the expression's (X), from after the statement's last full
@@ -2008,7 +2008,7 @@ dline:  jsr     clip
         sta     dl_mn1+1
         lda     ld+1,x          ; the longer's; X the pixels left, this
         sta     dl_mj1+1        ; one too, and Y their 256s begun; sum,
-        scr_take SC_GSUM, sum, 2
+        scr_take SC_GSUM, suml, 2
         sta     sumh            ; the longer's steps less 1, halved: the
         tay                     ; shorter's step when the sum less the
         iny                     ; shorter's borrows
@@ -2022,7 +2022,7 @@ dline:  jsr     clip
         dec     a
         lsr     sumh
         ror     a
-        sta     sum
+        sta     suml
 dl_pix: bra     dl_lst            ; (past the style when it is solid)
 dl_lst: asl     lsty
         rol     lsty+1
@@ -2037,20 +2037,20 @@ dl_plot:lda     RIA_RW0
         bne     :+
         dey
         bne     :+
-        scr_drop SC_GSUM, sum, 2
+        scr_drop SC_GSUM, suml, 2
         rts
 :       jsr     lsa: lxinc      ; self-modified: lsa, the longer's step
         sec
-        lda     sum
+        lda     suml
 dl_mn0: sbc     #$FF            ; (the shorter's steps, set above)
-        sta     sum
+        sta     suml
         lda     sumh
 dl_mn1: sbc     #$FF
         sta     sumh
         bcs     dl_pix
-        lda     sum             ; (C=0)
+        lda     suml            ; (C=0)
 dl_mj0: adc     #$FF            ; (the longer's)
-        sta     sum
+        sta     suml
         lda     sumh
 dl_mj1: adc     #$FF
         sta     sumh

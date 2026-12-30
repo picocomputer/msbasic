@@ -1,8 +1,8 @@
 ; --- the build switches, which CMakeLists.txt sets ---
-import time
+import time as clock
 .weak
 ; What the banner says: a release has its number here, any other build its time.
-BASIC_VERSION = time.strftime("%b %d %Y %H:%M:%S %Z")
+BASIC_VERSION = clock.strftime("%b %d %Y %H:%M:%S %Z")
 ; DIALECT 4: Altair Disk BASIC 4.x behaviour. DIALECT 5: BASIC-80 5.0
 ; behaviour with GW-BASIC features. Both have singles and doubles.
 DIALECT = 4

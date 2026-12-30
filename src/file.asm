@@ -33,7 +33,7 @@
 ; to F_MAX. Each name is the byte before its array (there is no file 0),
 ; so a file number in X indexes it directly: name,x. Every index is a
 ; file number checked to be 1 to F_MAX (fnum_check, fnum_nz and GET's
-; test, close_file's own, EOF(0)'s), or a loop from F_MAX down to 1.
+; test, file_close's own, EOF(0)'s), or a loop from F_MAX down to 1.
 ; ------------------------------------------------------------
 F_MAX           = 15
 
@@ -388,7 +388,7 @@ mw_modes_end:
 CLOSE:
         beq     RESET                   ; Z: the statement's CHRGET (end)
 @list:  jsr     fnum_get                ; [#]n
-        jsr     close_file
+        jsr     file_close
         jcs     ria_error
         jsr     CHKMORE                 ; eval.asm
         bcs     @list
@@ -399,10 +399,10 @@ RESET:
         bra     close_raise
 
 ; ------------------------------------------------------------
-; close_file — close file X (any number; one not open is left alone).
+; file_close — close file X (any number; one not open is left alone).
 ; C=1 when the OS reported an error closing it (RIA_ERRNO). X kept.
 ; ------------------------------------------------------------
-close_file:
+file_close:
         dex                             ; 1 to F_MAX: 0 to F_MAX-1 (and
         cpx     #F_MAX                  ; file 0 is $FF): C=1 for no file
         inx                             ; (INX keeps C)
@@ -451,7 +451,7 @@ close_all_files:
 :
         jsr     io_restore
         ldx     #F_MAX
-@loop:  jsr     close_file
+@loop:  jsr     file_close
         bcc     :+
         lda     f_err                   ; the first failure is the one
         bne     :+                      ; raised
@@ -1900,7 +1900,7 @@ name_drop:
         jsr     name_op
         bra     fs_drop
 f_open: tax
-        lda     #open.op
+        lda     #open_file.op
         bra     name_drop
 
 ; fs_shr — fs_num = fs_num >> X (1 or more places), rounded: plus the

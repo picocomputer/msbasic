@@ -30,7 +30,7 @@ seed:   .res 1
 noise:  .byte bytes(NOISE)      ; 256 bytes of junk
 buf:    .res 16
 
-.macro open_file name, flags
+.macro open_fd name, flags
         .for c in reversed(name)
         lda #ord(c)
         sta RIA_XSTACK
@@ -38,7 +38,7 @@ buf:    .res 16
         lda #flags
         sta RIA_A
         stz RIA_X
-        lda #open.op
+        lda #open_file.op
         sta RIA_OP
         jsr RIA_SPIN
 .end
@@ -48,12 +48,12 @@ start:  ldx #$FF
         cld
         stz crunch_sp           ; as when BASIC runs a program
         stz input_fin_sp
-        open_file "ROM:cases", O_RDONLY
+        open_fd "ROM:cases", O_RDONLY
         sta cases
-        open_file "out", O_WRONLY | O_CREAT | O_TRUNC
+        open_fd "out", O_WRONLY | O_CREAT | O_TRUNC
         sta out
 
-next:   lda #case_end - case
+more:   lda #case_end - case
         sta RIA_XSTACK
         lda cases
         sta RIA_A
@@ -130,14 +130,14 @@ back:   sta r_a
         lda #write_xstack.op
         sta RIA_OP
         jsr RIA_SPIN
-        jmp next
+        jmp more
 
 done:   stz RIA_A
         stz RIA_X
-        lda #exit.op
+        lda #ria_exit.op
         sta RIA_OP
 
-error:  stx r_err               ; BASIC's ERROR jumps here
+wrong:  stx r_err               ; BASIC's ERROR jumps here
         ldx #$FF
         txs
         jmp back

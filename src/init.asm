@@ -466,7 +466,7 @@ COLD_START:
 ; it failed. The start-up's own (BASIC's are file.asm f_open).
 ria_open:
         sta RIA_A
-        lda #open.op
+        lda #open_file.op
         jmp fs_op                 ; (file.asm) C = X's sign: rc<0
 
 ; sw_open — open basic.tmp, options A, as swap_fd.

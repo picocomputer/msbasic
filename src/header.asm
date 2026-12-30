@@ -31,7 +31,7 @@ reset_exit:                       ; a reset comes here (init.asm): with no
                                   ; SAVE: after it, BASIC can't go on
         stz RIA_X                 ; (X is the code's high byte)
         lda #1
-        ldx #exit.op
+        ldx #ria_exit.op
         jmp ria_callx              ; the RIA stops the 6502 in its spin
 
 ; ------------------------------------------------------------

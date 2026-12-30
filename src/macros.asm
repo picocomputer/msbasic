@@ -23,23 +23,23 @@ tty_set:
 ; a variable in the run is live. They assemble to nothing unless the
 ; test build asks for the check (SCRATCH_CHECK, src/scheck.asm), so the
 ; release image has no byte of them. Every one keeps A, X, Y and the
-; flags. id is who (SC_, below); first, count name a row of the run's
+; flags. who is one of SC_, below; first, count name a row of the run's
 ; bytes; a window may have up to three rows.
-;   scr_take id, first, count   a window starts: stop if another id
-;                               holds a byte of it. The same id may
+;   scr_take who, first, count  a window starts: stop if another who
+;                               holds a byte of it. The same who may
 ;                               take again inside (a count is kept).
-;   scr_drop id, first, count   it ends: the bytes are nobody's, and
+;   scr_drop who, first, count  it ends: the bytes are nobody's, and
 ;                               junk; a count with SCR_KEEP ored in
 ;                               leaves that row's values (a result the
 ;                               caller reads).
-;   scr_hold id, first, count   as scr_take, for a statement's own: no
+;   scr_hold who, first, count  as scr_take, for a statement's own: no
 ;                               count, held till scr_drop or NEWSTT.
-;   scr_wrap id, first, count   at a routine's start: take, the routine
+;   scr_wrap who, first, count  at a routine's start: take, the routine
 ;                               as a subroutine, drop, RTS.
-;   scr_tail to, id, first, count   a window that ends with a jump to a
+;   scr_tail to, who, first, count  a window that ends with a jump to a
 ;                               routine: JMP to; with the check, JSR to,
 ;                               drop, RTS.
-;   scr_sweep id, first, count  the bytes are dead here: stop if any is
+;   scr_sweep who, first, count the bytes are dead here: stop if any is
 ;                               held, and junk in them.
 ;   scr_all                     every window ends, junk in the whole run
 ;                               (NEWSTT, the prompt, an error, a start).
@@ -146,39 +146,39 @@ SC_IDS          = 96            ; (room for more)
         .assert (first) >= scr_run and (first) + ((count) & $7F) <= scr_end and ((count) & $7F) > 0, "scr_: a row outside the scratch run"
         .byte   (first) - scr_run, count
 .end
-.macro scr_rows id, *rows
+.macro scr_rows who, *rows
         .assert len(rows) in (2, 4, 6), "scr_: one to three rows, each first, count"
-        .byte   id, len(rows) // 2
+        .byte   who, len(rows) // 2
 .for first, count in zip(rows[::2], rows[1::2]) ; two at a time
         scr_row first, count
 .end
 .end
-.macro scr_take id, *rows
+.macro scr_take who, *rows
         jsr     scr_tk
-        scr_rows id, *rows
+        scr_rows who, *rows
 .end
-.macro scr_hold id, *rows
+.macro scr_hold who, *rows
         jsr     scr_hd
-        scr_rows id, *rows
+        scr_rows who, *rows
 .end
-.macro scr_drop id, *rows
+.macro scr_drop who, *rows
         jsr     scr_dr
-        scr_rows id, *rows
+        scr_rows who, *rows
 .end
-.macro scr_sweep id, *rows
+.macro scr_sweep who, *rows
         jsr     scr_sw
-        scr_rows id, *rows
+        scr_rows who, *rows
 .end
-.macro scr_wrap id, *rows
-        scr_take id, *rows
+.macro scr_wrap who, *rows
+        scr_take who, *rows
         jsr     routine
-        scr_drop id, *rows
+        scr_drop who, *rows
         rts
 routine:
 .end
-.macro scr_tail to, id, *rows
+.macro scr_tail to, who, *rows
         jsr     to
-        scr_drop id, *rows
+        scr_drop who, *rows
         rts
 .end
 .macro scr_all
@@ -210,7 +210,7 @@ routine:
 .macro scr_{name} *nothing
 .end
 .end
-.macro scr_tail to, id, *rows
+.macro scr_tail to, who, *rows
         jmp     to
 .end
 .end

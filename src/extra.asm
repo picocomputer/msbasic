@@ -22,7 +22,7 @@ ria_get_attr:
 ;   tty:/con: are no-ops in the OS so closing them is harmless.
 ; ------------------------------------------------------------
 ria_close:
-        ldx     #close.op
+        ldx     #close_file.op
 ; ria_callx — the RIA operation X, with RIA_A = A. Out: as ria_call.
 ria_callx:
         sta     RIA_A

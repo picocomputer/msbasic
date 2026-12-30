@@ -18,7 +18,7 @@ ARGV_BUF = $0300                        ; 512 bytes, free at boot
 ptr      = $00                          ; zero page is free at boot
 tp       = $02
 label    = $04                          ; the label
-len      = $06                          ; its length
+length   = $06                          ; its length
 
 .segment BOOT
 
@@ -92,7 +92,7 @@ boot:
         iny
         bne     :-
         bra     @unable                 ; 256 or more: no such label
-:       sty     len
+:       sty     length
         lda     #SYS_MODE_TRIAL         ; can it be loaded?
         jsr     @call
         bcs     @unable
@@ -100,7 +100,7 @@ boot:
 ; @call: the label onto the XSTACK, last character first, then the
 ; loader with mode A, and Y = 0: CSRLIN's row (system.inc).
 @call:  pha
-        ldy     len
+        ldy     length
 :       tya
         beq     :+
         dey
@@ -127,7 +127,7 @@ boot:
         lda     #1
         sta     RIA_A
         stz     RIA_X                   ; (X is the code's high byte)
-        lda     #exit.op
+        lda     #ria_exit.op
         sta     RIA_OP
 :       bra     :-
 
