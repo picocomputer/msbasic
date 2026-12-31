@@ -423,7 +423,8 @@ row_dn: dec more_rows_left
 ; BEL or ST (ESC \); 4 after an intermediate (0x20-0x2F: ESC ( 0, ESC #
 ; 6), to its final byte; 6 and 5 VT52's ESC Y, its row and column bytes.
 ; C0 codes act inside a sequence; ESC starts one again, CAN and SUB end
-; it.
+; it. The debug console of the emulator has the same states (class Plain in
+; src/core/dap/dap.cpp of rp6502): a change to one goes in the other.
 col_adv:
         cmp     #$20
         bcc     @ctl
