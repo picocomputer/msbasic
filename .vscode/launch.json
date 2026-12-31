@@ -15,7 +15,6 @@
                 "debugAdapterExecutable": "${command:cmake.launchTargetDirectory}/rp6502-emu.exe"
             },
             "program": "${command:cmake.launchTargetPath}.rp6502",
-            "elf": "${command:cmake.launchTargetDirectory}/asm/msbasic-DIALECT-5.elf",
             "args": [],
             "stopOnEntry": false,
             "stopOnExit": true

@@ -43,7 +43,7 @@ buf:    .res 16
         jsr RIA_SPIN
 .end
 
-start:  ldx #$FF
+reset:  ldx #$FF
         txs
         cld
         stz crunch_sp           ; as when BASIC runs a program

@@ -1,8 +1,7 @@
 ; linenum.inc — LINSPC, LINGET with "." for the current line. Assembled
-; once in each overlay group that uses it (overlay.asm): OVB (list_scan,
-; AUTO's ln_first: at global scope, typed.asm), OVA (DELETE's list_scan:
-; .namespace ova, typed.asm) and OVC (RENUM's ln_first: .namespace ovc,
-; typed.asm).
+; once in each overlay group that uses it (overlay.asm): groupB (list_scan,
+; AUTO's ln_first: typed.asm), groupA (DELETE's list_scan: typed.asm) and
+; groupC (RENUM's ln_first: typed.asm).
 
 ; ------------------------------------------------------------
 ; LINSPC — LINGET that also takes "." for the current line (GW-BASIC's

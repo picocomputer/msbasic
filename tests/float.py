@@ -110,11 +110,11 @@ class Result:
 
 class Test:
     def __init__(self, rom):
-        folder = os.path.join(os.path.dirname(rom), "asm")
-        dialect = ROM()
-        dialect.add_rom_file(os.path.join(folder, "msbasic-DIALECT-4.rp6502"))
-        self.assets = dict(dialect.assets)
-        self.names = Symbols(os.path.join(folder, "msbasic-DIALECT-4.elf"))
+        basic = ROM()
+        basic.add_rom_file(rom)
+        self.assets = dict(basic.assets)
+        names = Symbols(os.path.splitext(rom)[0] + ".elf")
+        self.names = {name[len("dialect4."):]: names[name] for name in names if name.startswith("dialect4.")}
         self.tried = self.wrong = 0
 
     def run(self, size, call, cases, shown="buf"):

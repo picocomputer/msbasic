@@ -10,11 +10,11 @@ def htasc(text):
 ; once tty: is open (init.asm, which ends it). Resident code only.
 .macro tty_fd op
         {op}    fd: #0
-.in INITFD
+.in startup.INITFD
         sta     fd
 .end
 .end
-.in INITFD
+.in startup.INITFD
 tty_set:
 .end
 

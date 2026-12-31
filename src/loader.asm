@@ -1,7 +1,7 @@
-; Dialect loader. The boot ROM installs it at the top of RAM, where it
-; stays for as long as BASIC runs: its code from SYS_LOADER up, and its
-; entry, a JMP, at SYS_LOAD. The boot ROM and every dialect call it there.
-; See system.inc for how to call it.
+; Dialect loader. It is at the top of RAM, where it stays for as long as
+; BASIC runs: its entry, a JMP, is SYS_LOAD, the last 3 bytes of RAM. The
+; boot code and every dialect call it there. See system.inc for how to
+; call it.
 ;
 ; A dialect asset, ROM:dialect-<label>, is a 2-byte load address, low
 ; byte first, then the image. A real load reads the address into the
@@ -13,7 +13,7 @@
 ;
 ; It uses no RAM outside its own and the stack, and no zero page.
 
-.segment LOADER                         ; at SYS_LOADER (boot.asm)
+.segment LOADER                         ; (msbasic.asm)
 
 ; ------------------------------------------------------------
 ; load: open ROM:dialect-<label>, the label on the XSTACK; A = the mode,
@@ -127,5 +127,15 @@ prefix_end:
 mode:   .byte   0                       ; the mode: bit 7 an asset load,
                                         ; bit 6 into XRAM
 
-        .assert * == SYS_LOAD, "the loader must end where SYS_LOAD starts: move SYS_LOADER (system.inc)"
-        jmp     load                    ; SYS_LOAD
+; dialect: the dialect that is in, 5 or 4; 0 while there is none. Whoever
+; starts a dialect stores its number before the load, so it is true from
+; the dialect's first instruction: the boot code, and a dialect that
+; switches (dialect.asm). Only a debugger reads it (msbasic.asm, loaded=).
+dialect: .byte  0
+
+SYS_LOAD:
+        jmp     load
+
+; A dialect that is built by itself has these two as numbers (system.inc).
+.assert SYS_LOAD == $FEFD, "SYS_LOAD has moved: every dialect built by itself calls it at $FEFD"
+.assert LOADER.start >= $FE37, "the loader has grown: a dialect built by itself ends at $FE37 (system.inc)"

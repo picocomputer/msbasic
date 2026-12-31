@@ -1,9 +1,9 @@
 ; ----------------------------------------------------------------------------
 ; A MODE'S DRAWING CODE, both dialects: the code that draws, for one
 ; graphics mode, its size and depth fixed. It is assembled once for each
-; mode, 1 to 12, in each dialect (msbasic.asm), each in its own namespace
-; and segment, with MODE set. Each is an asset of the ROM,
-; dialect-<label><letter> (msbasic.asm, the overlays MODEA to MODEL), and
+; mode, 1 to 12, in each dialect (modes.asm), each in its own overlay,
+; with MODE set. Each is an asset of the ROM,
+; dialect-<label><letter> (msbasic.asm, the overlays modeA to modeL), and
 ; SCREEN reads it with the loader to run at GS_JT (gfx.asm SCREEN). The
 ; variables come first (defines.asm GV), then the jump table, so gfx.asm
 ; finds both at the same place whatever the mode.
@@ -69,7 +69,7 @@ C2TOP   = (C2HGT - C2PIC - C2ROWS * C2PX) // 2
 C2BEG   = C2TOP + C2PIC
 C2END   = C2BEG + C2ROWS * C2PX
 .assert (CON2 == 0) or (C2ROWS * 80 >= LINE_MAX), "console 2: the text holds a whole line, so the prompt can use it (gfx.asm g_prompt)"
-; For SCREEN's table (msbasic.asm g_mtab): the pages, and bit 7 no console 2.
+; For SCREEN's table (modes.asm g_mtab): the pages, and bit 7 no console 2.
 MFLAGS  = NPG | ((1 - CON2) << 7)
 
 PPB     = 8 // BPP              ; pixels a byte
@@ -3943,7 +3943,7 @@ apg:    lda     ap: #$FF        ; self-modified: ap, then aph
         rts
 
 ; The mode's other variables: past its end, in its frames but not its
-; file (msbasic.asm gb, in GWA to GWL).
+; file (modes.asm gb, in the mode's GW).
 .struct GB
 vset:   .res 1          ; bit 7: a VIEW is set (CLS)
 dok:    .res 1          ; DRAW: not 0 while dfx is the pen's exact place

@@ -1,11 +1,5 @@
 ; --- the build switches, which CMakeLists.txt sets ---
-import time as clock
 .weak
-; What the banner says: a release has its number here, any other build its time.
-BASIC_VERSION = clock.strftime("%b %d %Y %H:%M:%S %Z")
-; DIALECT 4: Altair Disk BASIC 4.x behaviour. DIALECT 5: BASIC-80 5.0
-; behaviour with GW-BASIC features. Both have singles and doubles.
-DIALECT = 4
 ; CACHE_FRAMES: the most RAM frames the pager may use (paging.asm); 0 is
 ; all the free RAM. A small number is for testing the paging under
 ; pressure (tests/tests.cmake lowcache). At least 4: three may be pinned,
@@ -112,16 +106,6 @@ DV_GP                = 32
 DV_TB                = DV_GP + 16
 DV_END               = DV_TB + 10
 
-; The prompt's history (tabcomp.asm): HIST_N lines, a page each, the first
-; character at the page's end and the rest down from it, to a 0.
-HIST_N              = 32
-; The instruments (gm.asm, snd.asm): 128 of GM_INS bytes, the modulator's 20,
-; 40, 60, 80 and E0 registers, the carrier's, then C0; then the drums, B as
-; an instrument and S, M, C and H of GM_OP bytes, one operator's five.
-GM_INS               = 11
-GM_OP                = 5
-GM_SIZE              = 128 * GM_INS + GM_INS + 4 * GM_OP
-
 ; A mode's drawing code (gset.inc) runs at GS_BASE, the first of the page
 ; cache's frames (ram.asm FRAMES): its variables first (GV, then the mode's
 ; own, GS_OWN bytes: gset.inc), at the same place in every mode, then its
@@ -208,7 +192,7 @@ GW_GETPUT            = 24             ; graphics GET and PUT (rnd_put
                                         ; bit 7 PUT)
 GW_CLS               = 26             ; CLS's arguments, in a mode
 GS_JT_END            = GS_WT+28
-.in GVARS
+.in gvars.GVARS
 GV_BASE:        .bss    GV
                 .bss    GS_OWN
 .end

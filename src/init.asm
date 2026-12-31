@@ -1,11 +1,11 @@
-.segment INIT
+.in startup.INIT
 
 COLD_START:
         ; The loader jumps here, the first byte of the image, whenever
         ; this dialect starts, with A = why (SYS_MODE_*, system.inc),
         ; X = the program file's fd for SYS_MODE_LOAD and SYS_MODE_RUN,
         ; and Y = the terminal's cursor row, CSRLIN's: 0 from the boot
-        ; ROM, the last dialect's from a switch.
+        ; code, the last dialect's from a switch.
         sty tty_row
         ; First, a reset ends BASIC (header.asm reset_exit): the OS
         ; mounts SAVE:, and so the working memory, only when a program
@@ -29,7 +29,7 @@ COLD_START:
         cld
 
         ; CHRGET runs in zero page; the image carries a copy.
-        ldx #CHRGETZP.data - 1
+        ldx #chrget.data - 1
 :       lda chrget_copy,x
         sta CHRGET,x
         dex
@@ -44,7 +44,7 @@ COLD_START:
         lda #FR_FIRST
         sta pg_lo
         sta pg_hand
-        lda #>STARTUP.start
+        lda #>startup.start
         jsr pg_limit
 
         ; The zero-page variables that were 0 in the loaded image start
@@ -59,6 +59,7 @@ COLD_START:
 :       stz buf_clr-1,x
         dex
         bne :-
+        stz snd_in                ; no sound is read (ram.asm)
 
         ; CURLIN = $FFFF marks direct mode; otherwise error handling
         ; would print bogus line numbers from ZP garbage on cold boot.
@@ -355,7 +356,7 @@ COLD_START:
         bne @argv_pop
         ria_zxstack
 
-        ; Walk argv[1..]: -d<label> picked this dialect in the boot ROM
+        ; Walk argv[1..]: -d<label> picked this dialect in the boot code
         ; and is skipped here; the first other argument is the file to
         ; LOAD+RUN.
         stz DEST                  ; DEST = first filename pointer (0 = none)
@@ -549,11 +550,11 @@ init_mode:                    ; A and X from the loader
 init_fd:
         .byte   0
 
-.segment INITFD
+.in startup.INITFD
         rts                   ; tty_set's end: every tty_fd is above
 chrget_copy:
-        .byte   CHRGETZP      ; COLD_START puts it in zero page
-.segment INIT
+        .byte   chrget        ; COLD_START puts it in zero page
+.end
 
 .if DIALECT == 4
 QT_BANNER:
@@ -567,4 +568,5 @@ QT_BANNER:
         .byte   "Microsoft BASIC dialect 5", CR, LF, 0
 QT_BYTES_FREE:
         .byte   " Bytes free", CR, LF, 0
+.end
 .end

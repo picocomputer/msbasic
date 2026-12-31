@@ -1,9 +1,9 @@
 ; The sound code: the asset dialect-<label>z, which the first PLAY, SFX
 ; or INSTRUMENT reads into the page cache's top frames (basic.rst
-; Sound; sound.asm snd_need). Not in the image: msbasic.asm puts it in an
-; overlay of its own, SND, whose asset has its load address first,
-; with its code and then its variables (SVZ, in no file). Its variables are what the frames held:
-; SND_INIT sets each one it needs.
+; Sound; sound.asm snd_need). Not in the interpreter's asset: it is an
+; overlay of its own, sound (msbasic.asm), whose asset has its load
+; address first, with its code and then its variables (SVZ, in no file).
+; Its variables are what the frames held: SND_INIT sets each one it needs.
 ;
 ; The resident code calls it by its labels: SND_INIT, SND_DROP,
 ; SND_CUT, SND_TICK, SND_PLAYN and the statements' table, SND_STMTS.
@@ -14,6 +14,7 @@
 ; works whole; PLAY(n) counts the music left, and the engine finds ON
 ; PLAY's trap due (en_trap).
 
+.in sound.SSZ
 ; The statements, X their place here (sound.asm PLAY_STMT, SFX_STMT,
 ; INSTR_STMT): jumped to with TXTPTR at what follows the word.
 SND_STMTS:      .word   sn_play ; PLAY
@@ -2640,7 +2641,7 @@ SN_OPL          = $80           ; "OPL" (bit 7)
 ; instrument or a drum at a strike when it isn't the one loaded. (sn_bd,
 ; $BD as the "OPL" settings have it, with no drum keyed, is in zero
 ; page: ram.asm.)
-.in SVZ
+.in sound.SVZ
 SN_LDN          = 14
 sn_ld:          .bss    SN_LDN
 ; The music (sn_play) and the effects (sn_sfx): each channel's queue
@@ -2759,4 +2760,5 @@ ps_st:          .bss    4
 dr_last:        .bss    1
 ; SFX's: its entries (sn_qput).
 sx_n:           .bss    1
+.end
 .end

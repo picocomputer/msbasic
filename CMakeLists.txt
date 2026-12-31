@@ -16,17 +16,15 @@ add_custom_command(OUTPUT ${fpconst}
     VERBATIM)
 set_source_files_properties(src/msbasic.asm PROPERTIES OBJECT_DEPENDS ${fpconst})
 
-# A ROM of BASIC: the program that starts it, and both dialects. After the
-# target come settings for a test version (src/defines.asm lists them).
+# A ROM of BASIC: one program, with both dialects (src/msbasic.asm). After
+# the target come settings for a test version (src/defines.asm lists them).
 function(basic_rom target)
     target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     target_compile_definitions(${target} PRIVATE ${ARGN})
     if(BASIC_VERSION)
         target_compile_definitions(${target} PRIVATE "BASIC_VERSION=\"${BASIC_VERSION}\"")
     endif()
-    rp6502_asm(${target} src/boot.asm)
-    rp6502_asm(${target} src/msbasic.asm DIALECT=5)
-    rp6502_asm(${target} src/msbasic.asm DIALECT=4)
+    rp6502_asm(${target} src/msbasic.asm)
     rp6502_asset(${target} help src/help.txt)
     rp6502_executable(${target})
 endfunction()

@@ -48,7 +48,7 @@ runner, not typed:
   #! banner              keep the banner in the output
   #! startup             keep what BASIC prints after the BYTES FREE line,
                          such as an error from a file named in #! args
-  #! default             start in the boot ROM's default dialect: the
+  #! default             start in the boot code's default dialect: the
                          runner adds no -d<label>
   #! mode                the case puts BASIC in a graphics mode (SCREEN
                          1 to 12), whose code takes 28 of the page
@@ -109,8 +109,8 @@ The seed of the OS's random numbers and of the memory fill is the case's own,
 so a run repeats exactly; --memseed gives another.
 
 In a typed line, {{<name>}}, {{<name>+<n>}} or {{<name>-<n>}} is the
-address of the symbol <name> in the dialect the case starts in, in
-decimal, from asm/msbasic-DIALECT-<label>.elf beside the ROM. It is for a
+address of the symbol <name> in the dialect the case starts in, or else
+in the whole program, in decimal, from the ELF file beside the ROM. It is for a
 case that must reach one of BASIC's own bytes, such as DEF SEG=0:POKE {{f_fd+1}},99 (file 1's OS
 fd), which moves with every build.
 
@@ -345,14 +345,24 @@ class Case:
                 if step[2] is None or label.startswith(step[2])]
 
 
-# The folder of the dialects' ELF files: set by main from the ROM it was given.
-SYMBOL_DIR = [None]
+# BASIC's ELF file: set by main from the ROM it was given.
+SYMBOL_FILE = [None]
 
 
 @functools.lru_cache(None)
-def dialect_symbols(label):
-    """The names of the dialect <label>, from msbasic-DIALECT-<label>.elf."""
-    return rp6502.Symbols(os.path.join(SYMBOL_DIR[0], f"msbasic-DIALECT-{label}.elf"))
+def symbols():
+    """The names of BASIC, from the ELF file beside the ROM."""
+    return rp6502.Symbols(SYMBOL_FILE[0])
+
+
+def symbol(label, name):
+    """The address of <name> in the dialect <label>, or else in the whole
+    program; None when neither has it."""
+    table = symbols()
+    for path in f"dialect{label}.{name}", name:
+        if path in table:
+            return table[path]
+    return None
 
 
 def start_label(case):
@@ -367,12 +377,12 @@ def start_label(case):
 def with_symbols(case, data):
     """<data> with each {{name[+-n]}} replaced by the symbol's address."""
     def value(m):
-        table = dialect_symbols(start_label(case))
         name = m.group(1).decode()
-        if name not in table:
+        address = symbol(start_label(case), name)
+        if address is None:
             raise ValueError(f"{case.path}: no symbol {name} in dialect {start_label(case)}")
-        return str(table[name] + int(m.group(2) or b"0")).encode()
-    return re.sub(rb"\{\{([A-Za-z_][A-Za-z0-9_]*)([+-]\d+)?\}\}", value, data)
+        return str(address + int(m.group(2) or b"0")).encode()
+    return re.sub(rb"\{\{([A-Za-z_][A-Za-z0-9_.]*)([+-]\d+)?\}\}", value, data)
 
 
 def find_emu(rom):
@@ -702,7 +712,7 @@ def main():
     args = parser.parse_args()
     rom = os.path.abspath(args.rom)
     emu = find_emu(rom)
-    SYMBOL_DIR[0] = os.path.join(os.path.dirname(rom), "asm")
+    SYMBOL_FILE[0] = os.path.splitext(rom)[0] + ".elf"
     SLOW[0] = args.slow
 
     paths = args.paths

@@ -1,5 +1,15 @@
-; What BASIC keeps in extended RAM, from $0000 up.
+; What BASIC keeps in extended RAM, from $0000 up: the same in both
+; dialects.
 PIC_SIZE        = 38400
+; The prompt's history (tabcomp.asm): HIST_N lines, a page each, the first
+; character at the page's end and the rest down from it, to a 0.
+HIST_N              = 32
+; The instruments (gm.asm, snd.asm): 128 of GM_INS bytes, the modulator's 20,
+; 40, 60, 80 and E0 registers, the carrier's, then C0; then the drums, B as
+; an instrument and S, M, C and H of GM_OP bytes, one operator's five.
+GM_INS               = 11
+GM_OP                = 5
+GM_SIZE              = 128 * GM_INS + GM_INS + 4 * GM_OP
 .xram
 
 ; ---- the screen
@@ -12,7 +22,8 @@ XR_HIST:        .bss HIST_N * 256       ; $A000  the lines typed before, a page 
 
 ; ---- BASIC's tables
         * = $C400
-XR_TAB:         .bss TABLES.size        ; $C400  from a file: messages, numbers, overlays
+XR_TAB:         .bss max(dialect5.tables.size, dialect4.tables.size)
+                                        ; $C400  from a file: messages, numbers, overlays
 
 ; ---- the devices, all in one page for the tick (tick.asm)
         * = $DB00

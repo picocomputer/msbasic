@@ -226,7 +226,7 @@ TOKEN_ADDRESS_TABLE:
 UNFNC:
         .word   [vec for key, vec in functions]
 .end
-.in KEYWORDS
+.segment KEYWORDS
 TOKEN_NAME_TABLE:
         .byte   [htasc(key) for key, vec in statements]
 SYNTAX_NAME_TABLE:                              ; (token_name's start)
@@ -235,7 +235,6 @@ SYNTAX_NAME_TABLE:                              ; (token_name's start)
 FUNCTION_NAME_TABLE:
         .byte   [htasc(key) for key, vec in functions]
         .byte   0
-.end
 NUM_TOKENS = len(statements)                    ; statements with an address
 NUM_ONE_BYTE = len(statements) + len(syntax_words)
 NUM_FUNCTIONS = len(functions)

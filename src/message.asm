@@ -1,4 +1,4 @@
-.in XMSG
+.in tables.XMSG
 
 ; Dialect 4 prints messages the old way, in upper case: "?SYNTAX ERROR IN
 ; 10", "OK", "BREAK IN 10". Dialect 5 prints them as GW-BASIC does:

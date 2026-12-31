@@ -895,7 +895,7 @@ sn_h            = fp_u+14       ; 2: a setting's name, packed
 en_r            = f_pos         ; 2
 
 ; The graphics' statements (gfx.asm SCREEN; gset.inc, a mode's drawing
-; code, which names its cells itself, at its start: a mode's namespace
+; code, which names its cells itself, at its start: a mode's overlay
 ; has them, and they are listed here by their bytes). None runs inside
 ; another statement, none is GET's or PUT's file form or an owner of
 ; st_u, and none closes a file or changes the program (rl_*): so S is
@@ -1048,6 +1048,10 @@ in_u_end        = chn_t+1
                 .bss 1              ; its ":"
 KBUF:           .bss 253
 .assert KBUF + 252 < PG2FR, "KBUF: past its page"
+; snd_in: not 0 while the sound's code is in its frames, from before its
+; asset is read till snd_back (sound.asm). Only a debugger reads it
+; (msbasic.asm, loaded=).
+snd_in:         .bss 1
 
 ; INBUF1's and KBUF-1's pages in the 64 KB, kept in frames $02 and $03
 ; (paging.asm): a text address in INBUF is (offset, PG_INBUF), one in KBUF
@@ -1286,7 +1290,7 @@ NAMBUF:         .bss 3+NAMLEN+1 ; (dialect 4's is in LOWBSS)
 .end
 buf_end:
 ; vh_lo and vh_hi (above, before buf_clr) lie buf_end - vh_end bytes
-; below the image's end, SYS_LOADER, so both are in one page, and
-; var_find's reads by index cost no extra cycle.
-.assert IMAGE.end == buf_end, "buf_end is not the end of BUFFERS"
-.assert >(SYS_LOADER - (buf_end - vh_end) - 1) == >(SYS_LOADER - (buf_end - vh_end) - 2 * VAR_HEADS), "vh_lo and vh_hi cross a page: move them in BUFFERS (ram.asm)"
+; below the interpreter's end, where the loader starts, so both are in
+; one page, and var_find's reads by index cost no extra cycle.
+.assert main.end == buf_end, "buf_end is not the end of BUFFERS"
+.assert >(LOADER.start - (buf_end - vh_end) - 1) == >(LOADER.start - (buf_end - vh_end) - 2 * VAR_HEADS), "vh_lo and vh_hi cross a page: move them in BUFFERS (ram.asm)"

@@ -81,10 +81,11 @@ num_txt:
 ; A missing line before the comma is 10 too (GW-BASIC's
 ; LINSPC gives 0). An increment of 0 is an Illegal function call. The
 ; main loop does the rest (auto_prompt, auto_typed, auto_next).
-; AUTO is an overlay (overlay.asm, group OVB), with OVB's copies of
+; AUTO is an overlay (overlay.asm, groupB), with groupB's copies of
 ; LINSPC and ln_first to ln_store (linenum.inc, autonum.inc).
 ; ------------------------------------------------------------
-.segment OVB
+.overlay groupB
+.segment OV
 ov_auto:
         php
         ldx     #10
@@ -113,7 +114,7 @@ ov_auto:
 
         .include "linenum.inc"
         .include "autonum.inc"
-.segment CODE
+.end
 
 ; ------------------------------------------------------------
 ; auto_prompt — before the main loop reads a typed line: in AUTO, the
@@ -281,11 +282,12 @@ auto_next:
 ; Syntax error (a "," checked after the lines, as GW-BASIC's EOSCHK is).
 ; Variables are cleared, as any change to the program does, and BASIC
 ; goes back to OK, from a program too (GW-BASIC 3.23).
-; DELETE is an overlay (overlay.asm, group OVA, CHAIN's), with dl_range,
-; dl_do and OVA's copies of list_scan and LINSPC (listrange.inc,
-; linenum.inc, in .namespace ova).
+; DELETE is an overlay (overlay.asm, groupA, CHAIN's), with dl_range,
+; dl_do and groupA's copies of list_scan and LINSPC (listrange.inc,
+; linenum.inc).
 ; ------------------------------------------------------------
-.segment OVA
+.overlay groupA
+.segment OV
 ov_delete:
         jsr     dl_range                ; (A and Z: the dispatch's CHRGET)
         jsr     dl_do                   ; variables cleared, as an edit
@@ -305,7 +307,7 @@ dl_range:
         beq     @fc                     ; DELETE alone: an error (manual)
         cmp     #','
         beq     @fc
-        jsr     ova.list_scan           ; (listrange.inc) LOWTR the first line;
+        jsr     list_scan           ; (listrange.inc) LOWTR the first line;
         lda     LOWTR                   ; LINNUM the last number, $FFFF to
         pha                             ; the end
         lda     LOWTR+1
@@ -355,12 +357,10 @@ dl_do:
         stz     EOLPNTR                 ; the links from LOWTR shifted,
         jmp     ln_tail                 ; and the variables cleared
 
-.namespace ova
 LS_ALL          = 0
         .include "listrange.inc"
         .include "linenum.inc"
 .end
-.segment CODE
 
 ; mem_down — copy (INDEX) up to TXTEND, the program's end, down to
 ; (LOWTR); TXTEND = the end of the copy. LOWTR is kept (DEST and INDEX
@@ -399,9 +399,10 @@ mem_down:
 ; dialect is Bad file mode (a mismatch during MERGE is an
 ; error); any other line with no number is Direct statement in file.
 ; From a program, the program ends (prog_stop) and the file is read.
-; MERGE is an overlay (overlay.asm, group OVB).
+; MERGE is an overlay (overlay.asm, groupB).
 ; ------------------------------------------------------------
-.segment OVB
+.overlay groupB
+.segment OV
 ov_merge:
         jsr     lsav_ropen              ; loadsave.asm: lsav_fd
         jsr     CHRGOT
@@ -410,7 +411,7 @@ ov_merge:
         stz     auto_run
         jsr     prog_stop
         jmp     lsav_go                 ; the rest as LOAD
-.segment CODE
+.end
 
 ; ------------------------------------------------------------
 ; RENUM [new[,[old][,increment]]] (Altair 4.0 manual 1-3a2; GW-BASIC's
@@ -440,11 +441,12 @@ ov_merge:
 ; (in_u, ram.asm); ren_nn, ren_mm and ren_inc at ln_words, which stay
 ; resident.
 ; RENUM is an overlay (overlay.asm): from here to its autonum.inc, but for
-; lowtr_hdr, its code is the group OVC, in XRAM, which RENUM's stub
+; lowtr_hdr, its code is the groupC, in XRAM, which RENUM's stub
 ; copies to the window and calls (ov_run). Nothing resident may jump,
 ; branch or fall into it: its labels are private (msbasic.asm).
 
-.segment OVC
+.overlay groupC
+.segment OV
 ; The group's entry, at the window's start: A, Z and C as CHRGET left
 ; them (ov_run changed them; CHRGOT gives them again).
         ldx     #10
@@ -459,15 +461,15 @@ ov_merge:
         cmp     #','
         beq     @old
         ldx     #ren_nn-ln_words
-        jsr     ovc.ln_first             ; (autonum.inc, OVC's copy)
+        jsr     ln_first             ; (autonum.inc, groupC's copy)
         beq     @check
 @old:   jsr     CHKCOM
         ldx     #ren_mm-ln_words
-        jsr     ovc.ln_first
+        jsr     ln_first
         beq     @check
         jsr     CHKCOM
         ldx     #ren_inc-ln_words
-        jsr     ovc.ln_step           ; (C from CHKCOM's CHRGET)
+        jsr     ln_step           ; (C from CHKCOM's CHRGET)
 
 @check: jsr     ptr_off                 ; the numbers change (program.asm)
         ldx     #ren_nn-ln_words        ; no line below old may be at or
@@ -593,7 +595,7 @@ ov_merge:
         bra     @hdr
 @done:  jsr     ln_free                 ; (text.asm)
         jsr     ev_typed                ; list_stop and prog_stop
-        beq     :+                      ; (program.asm, OVB's), copied: from
+        beq     :+                      ; (program.asm, groupB's), copied: from
         stz     OLDTEXTH                ; a program it ends (events.asm),
         jsr     tty_flush               ; and its keys go
 :       ldx     SAVSTK                  ; the stack as the statement found
@@ -773,14 +775,15 @@ ren_ge_mm:
 ; lowtr_hdr — ln_h = the header of the line at LOWTR (text.asm hdr_rd); Z=1
 ; at the end of the program. A, X and Y changed. Resident: program.asm
 ; calls it too.
-.segment CODE
+.end
 lowtr_hdr:
         lda     LOWTR
         ldx     LOWTR+1
         jsr     hdr_rd
         lda     ln_h+1
         rts
-.segment OVC
+.overlay groupC
+.segment OV
 
 ; ren_step — ren_cur += ren_inc. Returns C=1 when the sum passes 65535
 ; (RENUM's count reads it).
@@ -850,11 +853,9 @@ ren_cur0:
         sta     ren_cur+1
         rts
 
-; OVC's copies of LINSPC and ln_first to ln_store (RENUM's numbers).
-.namespace ovc
+; groupC's copies of LINSPC and ln_first to ln_store (RENUM's numbers).
         .include "linenum.inc"
         .include "autonum.inc"
-.end
 
 ; ren_msg is in message.asm.
-.segment CODE
+.end

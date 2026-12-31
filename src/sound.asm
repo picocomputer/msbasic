@@ -2,7 +2,7 @@
 ; PLAY, SFX and INSTRUMENT are the sound code (snd.asm),
 ; the asset dialect-<label>z, which the first PLAY, SFX or INSTRUMENT
 ; reads (snd_need) into the page cache's top frames, from its first page
-; up to HEADER (msbasic.asm, the overlay SND). A mode's drawing code takes the first frames
+; up to HEADER (msbasic.asm, the overlay sound). A mode's drawing code takes the first frames
 ; (gfx.asm SCREEN), so the two never meet, and either may come first. The
 ; instruments are read with it, straight into XRAM (ROM:dialect-gm,
 ; system.inc SYS_MODE_XRAM, xram.asm XR_GM).
@@ -42,7 +42,7 @@ PLAY_STMT:
 
 ; ----------------------------------------------------------------------------
 ; snd_need — the sound code and the instruments read, once (snd_on).
-; Its frames, from its first page up (sn_start) to HEADER, are emptied
+; Its frames, from its first page up (sound.start) to HEADER, are emptied
 ; and taken from the clock (pg_hi down), as SCREEN takes a mode's, and
 ; CHRGET's page is brought back (txt_pg); none when it fits in the part
 ; of a page under HEADER that is no frame. A capped cache (CACHE_FRAMES) lies under the sound code: no
@@ -54,7 +54,7 @@ PLAY_STMT:
 snd_need:
         bbs0    snd_on,@go
 .if CACHE_FRAMES == 0
-        ldx     #>sn_start      ; pg_hi from HEADER's page down to the
+        ldx     #>sound.start   ; pg_hi from HEADER's page down to the
         stx     pg_hi           ; sound code's first
         lda     #>(MEMTOP + 1)
         jsr     fr_empty        ; (paging.asm)
@@ -62,6 +62,7 @@ snd_need:
         jsr     txt_pg
 .end
         lda     #'z'            ; ROM:dialect-<label>z
+        sta     snd_in          ; (not 0) the sound is there from here on
         sta     RIA_XSTACK
         lda     #'0' + DIALECT
         sta     RIA_XSTACK
@@ -76,7 +77,7 @@ snd_need:
 snd_err: jsr     snd_back
         jmp     ria_error        ; (file.asm)
 .if CACHE_FRAMES
-.assert FR_FIRST + CACHE_FRAMES <= >sn_start, "snd_need: a capped cache must lie under the sound code"
+.assert FR_FIRST + CACHE_FRAMES <= >sound.start, "snd_need: a capped cache must lie under the sound code"
 .end
 
 ; ----------------------------------------------------------------------------
@@ -86,13 +87,14 @@ snd_err: jsr     snd_back
 ; changed.
 ; snd_back — the sound code's frames back to the clock: pg_hi back to
 ; HEADER's page, as init_done set it (init.asm; a capped cache never
-; moved). A changed.
+; moved), and snd_in to 0: the sound is gone. A changed.
 ; ----------------------------------------------------------------------------
 snd_drop:
         bbr0    snd_on,snd_rts
         stz     snd_on
         jsr     SND_DROP
 snd_back:
+        stz     snd_in
 .if CACHE_FRAMES == 0
         lda     #>(MEMTOP + 1)
         sta     pg_hi

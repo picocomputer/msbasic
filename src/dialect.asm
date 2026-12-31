@@ -299,6 +299,9 @@ dialect_switch:
         ; which lies in INBUF too, is on the XSTACK.
         jsr     dialect_push
         jsr     in_shift                ; (inline.asm)
+        lda     (dialect_label)         ; its number: that dialect is in
+        eor     #'0'                    ; from here on (loader.asm dialect)
+        sta     dialect
         pla                             ; the mode: no return
         ldx     lsav_fd
         ldy     tty_row                 ; CSRLIN's row goes on
@@ -320,16 +323,17 @@ dialect_push:
 
 ; ------------------------------------------------------------
 ; dialect_save_line — SAVE writes this line before the program. With
-; SAVE, an overlay (overlay.asm, group OVB).
+; SAVE, an overlay (overlay.asm, groupB).
 ; ------------------------------------------------------------
-.segment OVB
+.overlay groupB
+.segment OV
 dialect_save_line:
         lda     #dialect_rem-msgs
         jsr     msg_out
         lda     #dialect_self-msgs
         jsr     msg_out
         jmp     CRDO
-.segment CODE
+.end
 
 ; dialect_self, this dialect's label, is in message.asm.
 

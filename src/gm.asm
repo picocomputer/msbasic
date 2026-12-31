@@ -6,7 +6,7 @@
 ; (gm_melodic, gm_drums), with each carrier's TL set so the sounds are
 ; level with each other (measured: ISO 226 weighted RMS). Each
 ; instrument in the bank's order: the modulator's 20, 40, 60, 80 and E0
-; registers, the carrier's, then C0 (defines.asm). The bank's note offsets
+; registers, the carrier's, then C0 (xram.asm). The bank's note offsets
 ; are all 0 and are left out. The drums follow the 128: B, the bank's
 ; melodic drum 35 whole; S, M, C and H, one operator each, picked by ear
 ; in rhythm mode (drumkit v2). M is drum 45's carrier at ML 1;
@@ -57,7 +57,7 @@
 ;   OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 ;   WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-.segment GM
+.in instruments.GM
 gm_ins:
         .byte   $01, $8F, $F2, $F4, $00, $01, $08, $F2, $F7, $00, $08 ;   0
         .byte   $01, $4B, $F2, $F4, $00, $01, $07, $F2, $F7, $00, $08 ;   1
@@ -196,3 +196,4 @@ gm_drum:
 gm_end:
 .assert gm_drum - gm_ins == 128 * GM_INS, "gm.asm: 128 instruments"
 .assert gm_end - gm_ins == GM_SIZE, "gm.asm: GM_SIZE bytes"
+.end

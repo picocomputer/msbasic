@@ -1,25 +1,22 @@
-; The system area: what the boot ROM, the loader and every dialect image
+; The system area: what the boot code, the loader and every dialect
 ; share. The one fixed address is the loader's entry, SYS_LOAD, a JMP in
-; the last 3 bytes of RAM. The loader's code sits directly below it, from
-; SYS_LOADER up; a dialect image, with all of its buffers, ends at or
-; below SYS_LOADER. RAM ends at $FEFF.
+; the last 3 bytes of RAM. The loader's code sits directly below it; a
+; dialect, with all of its buffers, ends where the loader starts. RAM ends
+; at $FEFF.
 ;
-;   SYS_LOADER-$FEFC  loader code (src/loader.asm), installed by the boot ROM
-;   $FEFD-$FEFF       JMP to the loader: SYS_LOAD
+;   LOADER.start-$FEFC  the loader (src/loader.asm)
+;   $FEFD-$FEFF         JMP to the loader: SYS_LOAD
 ;
-; SYS_LOADER is where the loader starts, so it moves when the loader's
-; size changes. Every image is placed by it (msbasic.asm), so a custom
-; dialect must be rebuilt when it changes. loader.asm checks that the
-; loader ends exactly at SYS_LOAD.
-
-SYS_LOAD        = $FEFD
-SYS_LOADER      = $FE38
+; BASIC's own dialects are placed by the loader's labels (msbasic.asm). A
+; dialect that is built by itself, and started with -d<label>, has no
+; labels of the loader: it calls SYS_LOAD at $FEFD and ends at $FE37 or
+; below. loader.asm checks that both still hold.
 
 ; Calling SYS_LOAD: push the dialect's label, such as "4", onto the
 ; XSTACK, its last character first; A = the mode (SYS_MODE_*), X = the
 ; open program file's fd for SYS_MODE_LOAD and SYS_MODE_RUN (any byte for
 ; the others), Y = the terminal's cursor row, from 0, for CSRLIN (0 from
-; the boot ROM); then JSR SYS_LOAD. The loader opens ROM:dialect-<label>.
+; the boot code); then JSR SYS_LOAD. The loader opens ROM:dialect-<label>.
 ;
 ; SYS_MODE_TRIAL only tries the open: the loader closes the asset again and
 ; returns, C=0 when it opened, C=1 when not. A dialect switch tries first,
@@ -46,7 +43,7 @@ SYS_LOADER      = $FE38
 ; loader uses no zero page.
 SYS_LABEL_MAX   = 15                ; the longest label a dialect line names
 
-SYS_MODE_BOOT   = 0                 ; started by the boot ROM: read argv
+SYS_MODE_BOOT   = 0                 ; started by the boot code: read argv
 SYS_MODE_NEW    = 1                 ; NEW DIALECT: start empty
 SYS_MODE_LOAD   = 2                 ; continue LOAD from the fd in X
 SYS_MODE_RUN    = 3                 ; continue LOAD from the fd in X, then RUN

@@ -14,7 +14,7 @@
 ; program that never draws loses none.
 ;
 ; It lives in HEADER, below the interpreter, as tick.asm does. SCREEN's
-; table of the modes, g_mtab, is in msbasic.asm, after the modes.
+; table of the modes, g_mtab, is in modes.asm, after the modes.
 ; ----------------------------------------------------------------------------
 
 .segment HEADER

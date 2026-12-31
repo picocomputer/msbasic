@@ -54,7 +54,7 @@ define_error ERR_DEVUNAVAIL, 68, "Device Unavailable"
 define_error ERR_ACCESS,     75, "Path/File Access", " Error"
 define_error ERR_PATHNF,     76, "Path not found"
 
-.in XERR
+.in tables.XERR
 ERROR_MESSAGES:
         .byte   error_table()
 .end

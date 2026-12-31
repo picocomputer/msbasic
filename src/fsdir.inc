@@ -1,15 +1,15 @@
 ; ============================================================
 ; fsdir.inc — the directory statements' shared helpers: FILES's group
-; (OVE) and the other directory statements' (OVD) each assemble their
-; own copy of this file, inside their own .namespace (file.asm), so each
-; overlay holds what it needs and no group calls another. A fix here
-; reaches both copies; resident code can't name these labels: they are
-; in a namespace, and private to their group (msbasic.asm). Branches stay
+; (groupE) and the other directory statements' (groupD) each assemble their
+; own copy of this file (file.asm), so each overlay holds what it needs
+; and no group calls another. A fix here reaches both copies; resident
+; code can't use these labels: they are private to their group
+; (msbasic.asm). Branches stay
 ; inside the copy: a target outside (resident code) is reached with a JMP
 ; or JSR.
 ; ============================================================
 
-; (OVD comes in from above, with another error in X.)
+; (groupD comes in from above, with another error in X.)
 fs_notfound:
         ldx     #ERR_NOTFOUND
         jmp     ERROR

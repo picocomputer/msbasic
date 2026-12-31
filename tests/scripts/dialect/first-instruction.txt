@@ -1,0 +1,12 @@
+# The byte that tells a debugger which dialect is in (loader.asm dialect)
+# is that dialect's number from its first instruction on, from the boot
+# code and from a switch: a breakpoint in a dialect stops only while the
+# byte says the dialect is in.
+# catches: a dialect that stores its own number, so no breakpoint stops in
+# its first instructions.
+run to dialect5.COLD_START
+expect uint8(dialect) == 5
+wait "Ok\r\n"
+input "NEW DIALECT 4\r"
+run to dialect4.COLD_START
+expect uint8(dialect) == 4

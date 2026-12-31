@@ -8,7 +8,7 @@
 ; its page (1 time in 256), chr_page brings in the next page and points
 ; TXTPTR+1 at its frame. X and Y are kept, as ever.
 
-.segment CHRCODE
+.in chrget.CHRCODE
 CHRGET:
         inc     TXTPTR
         bne     :+
@@ -26,3 +26,4 @@ CHRGOT:                        ; re-entry that re-tests the current char
         sbc     #$D0
 :
         rts
+.end

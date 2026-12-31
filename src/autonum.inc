@@ -1,9 +1,8 @@
 ; autonum.inc — ln_first, ln_step and ln_store: AUTO's and RENUM's line
 ; numbers, put in the words at ln_words (resident data, typed.asm; so is
 ; ln_word_find, which auto_prompt uses). Assembled once in each overlay group
-; that uses it (overlay.asm): OVB (AUTO: at global scope, typed.asm) and OVC
-; (RENUM: .namespace ovc, typed.asm). Each copy needs LINSPC (linenum.inc)
-; in the same scope.
+; that uses it (overlay.asm): groupB (AUTO, typed.asm) and groupC (RENUM,
+; typed.asm). Each copy needs LINSPC (linenum.inc) in the same group.
 
 ; ln_first — LINSPC, with LINNUM also put in the word at ln_words+X
 ; (RENUM's line numbers, and AUTO's). Returns A and the flags from CHRGOT.

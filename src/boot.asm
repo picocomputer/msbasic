@@ -1,18 +1,10 @@
-; The boot ROM: this start-up code, the loader at the top of RAM, and the
-; dialect images as named assets. It picks the dialect from the arguments, the
-; last -d<label> (or -D<label>), else 5, and starts it with the loader.
-; The dialect reads the rest of the arguments itself.
+; The boot code: what the ROM starts. It picks the dialect from the
+; arguments, the last -d<label> (or -D<label>), else 5, and starts it with
+; the loader (loader.asm). The dialect, which is read over this code, reads
+; the rest of the arguments itself.
 
-.include "rp6asm.inc"
-.include "fcntl.inc"
-.include "system.inc"
-
-.segment BOOT, at=$0200, size=$0100
-.segment LOADER, at=SYS_LOADER, max=$FF00
-* = RESET_VECTOR
-        .word   boot
-
-.include "loader.asm"
+.overlay boot
+.segment BOOT
 
 ARGV_BUF = $0300                        ; 512 bytes, free at boot
 ptr      = $00                          ; zero page is free at boot
@@ -20,9 +12,8 @@ tp       = $02
 label    = $04                          ; the label
 length   = $06                          ; its length
 
-.segment BOOT
 
-boot:
+reset:
         ldx     #$FF
         txs
         cld
@@ -96,6 +87,9 @@ boot:
         lda     #SYS_MODE_TRIAL         ; can it be loaded?
         jsr     @call
         bcs     @unable
+        lda     (label)                 ; its number: that dialect is in
+        eor     #'0'                    ; from here on (loader.asm dialect)
+        sta     dialect
         lda     #SYS_MODE_BOOT          ; no return
 ; @call: the label onto the XSTACK, last character first, then the
 ; loader with mode A, and Y = 0: CSRLIN's row (system.inc).
@@ -146,3 +140,4 @@ putc:
 default_label:
         .byte   "5", 0
 unable: .byte   "Unable to load dialect ", 0
+.end
