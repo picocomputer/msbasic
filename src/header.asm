@@ -5,8 +5,8 @@
 ; (init.asm init_done). The frames run from FRAMES (ram.asm) up to the
 ; last whole page below here; MEMTOP is the byte just below here.
 MEMTOP   = * - 1
-; Every frame is below $80, so FR2PG's top half is free: LOWBSS (ram.asm).
-.assert >(MEMTOP + 1) <= $80, "a frame at $80 or above: FR2PG's top half is LOWBSS (ram.asm)"
+; Every frame is below $80, so FR2PG's top half is free: VARIABLES (ram.asm).
+.assert >(MEMTOP + 1) <= $80, "a frame at $80 or above: FR2PG's top half is VARIABLES (ram.asm)"
 
 ; ------------------------------------------------------------
 ; fatal_os — the RIA operation that just failed ends BASIC; fatal_errno — the

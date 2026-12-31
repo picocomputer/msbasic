@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Orders the includes of src/sources.asm so that few taken branches cross a page.
+"""Orders the includes of src/sources-dialect.asm so that few taken branches cross a page.
 
 A taken branch whose target is in another 256-byte page than the byte
-after the branch costs a cycle more. src/sources.asm includes every
+after the branch costs a cycle more. src/sources-dialect.asm includes every
 source file, and the resident image is placed by its top, so the order
 of the includes decides where each file's code sits, and with it which
 branches cross. This tool counts what the crossings cost, from a profile
@@ -30,11 +30,11 @@ of taken branches, and fits the order.
       found a cheaper order than the current one.
 
   tools/pagefit.py --apply [--seconds S]
-      Fits, rewrites the include lines of src/sources.asm to the order
+      Fits, rewrites the include lines of src/sources-dialect.asm to the order
       found and its comment to say whose order it is, assembles BASIC,
       and checks both dialects against what the model said: every
       file's code the size it was, the cost the cost foretold. If they
-      do not assemble or disagree, src/sources.asm is put back as it was.
+      do not assemble or disagree, src/sources-dialect.asm is put back as it was.
 
   tools/pagefit.py synth LABEL FILE
       For testing this tool with no profiling emulator: writes a dump in
@@ -72,7 +72,7 @@ one that moves few files from the current order.
 
 The constraints it holds, each found from the source:
 - Only the includes between the comment "New code goes low in CODE" and
-  the comment "Settled, cold code" in src/sources.asm move. The files
+  the comment "Settled, cold code" in src/sources-dialect.asm move. The files
   before stay first: new code goes low, where it moves no other. The
   cold files after stay after the busy code, and the test builds'
   includes (PAGER_TEST, SCRATCH_CHECK) and init.asm stay last.
@@ -81,7 +81,7 @@ The constraints it holds, each found from the source:
   in CODE is not jmp, rts, rti or bra, nor data) is tied to it, and so
   are files that a branch joins, from one into the other.
 - Every other segment keeps its layout: two files that both put bytes
-  in a segment other than CODE (an overlay, INITFD, LOWBSS, ...) keep
+  in a segment other than CODE (an overlay, INITPARTS, VARIABLES, ...) keep
   their order.
 What it cannot see is checked by --apply: an order that changes a file's
 size (a jeq or its like now in or out of reach) or that fails an .assert
@@ -105,13 +105,13 @@ import rp6asm
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "src")
 MSBASIC = os.path.join(SRC, "msbasic.asm")  # the program: it includes the sources
-SOURCES = os.path.join(SRC, "sources.asm")
+SOURCES = os.path.join(SRC, "sources-dialect.asm")
 DEFAULT_INCLUDE = os.path.join(ROOT, "build", "rp6asm", "release")
 DEFAULT_WEIGHTS = os.path.join(ROOT, "tools", "pagefit.weights")
 DIALECTS = ("5", "4")
 # The resident segments that hold code. Only CODE's order is fitted.
 RESIDENT = ("CODE", "HEADER", "EXTRA", "CHRCODE")
-# The comments in src/sources.asm between which the includes may move.
+# The comments in src/sources-dialect.asm between which the includes may move.
 LOW_MARK = "New code goes low in CODE"
 COLD_MARK = "Settled, cold code"
 # The comment --apply writes over what said how the order was chosen.
@@ -127,7 +127,7 @@ BRANCH2 = {0x10, 0x30, 0x50, 0x70, 0x90, 0xB0, 0xD0, 0xF0, 0x80}
 # The instructions after which nothing runs on.
 TRANSFER = {"jmp", "rts", "rti", "bra"}
 INCLUDE = re.compile(r'^\s*\.include\s+"([^"]+)"')
-# The words of src/sources.asm that begin a block, which an .end closes.
+# The words of src/sources-dialect.asm that begin a block, which an .end closes.
 BLOCKS = (".if", ".for", ".macro", ".overlay", ".weak")
 TOP = 20                # the report's costliest crossings
 STALE_LIMIT = 0.2       # of the taken count: more than this stale is fatal
@@ -138,10 +138,10 @@ def die(text):
     raise SystemExit("pagefit: " + text)
 
 
-# --- src/sources.asm ---------------------------------------------------
+# --- src/sources-dialect.asm ---------------------------------------------------
 
 class Layout:
-    """The include lines of src/sources.asm, and which of them may move."""
+    """The include lines of src/sources-dialect.asm, and which of them may move."""
 
     def __init__(self, path=SOURCES):
         self.path = path
@@ -167,15 +167,15 @@ class Layout:
                 continue
             name = m.group(1)
             if name in self.line_of:
-                die(f"src/sources.asm includes {name} twice")
+                die(f"src/sources-dialect.asm includes {name} twice")
             self.tops.append(name)
             self.line_of[name] = n
             where = "head" if low is None else "middle" if cold is None else "tail"
             if ".if" in blocks and where == "middle":
-                die(f"src/sources.asm: {name} is included under .if among the files that move")
+                die(f"src/sources-dialect.asm: {name} is included under .if among the files that move")
             self.region[name] = where
         if low is None or cold is None:
-            die(f'src/sources.asm: no comment "{LOW_MARK}" or no comment "{COLD_MARK}": '
+            die(f'src/sources-dialect.asm: no comment "{LOW_MARK}" or no comment "{COLD_MARK}": '
                 "they say which includes may move")
         self.low, self.cold = low, cold
 
@@ -202,7 +202,7 @@ class Build:
             if name and isinstance(place, rp6asm.Segment):
                 self.seg[name] = (place.start, place.size, place.bytes)
         # items[seg]: (address, item, top, file, line), rising. top is the
-        # file of sources.asm it is part of; file and line are where a
+        # file of sources-dialect.asm it is part of; file and line are where a
         # macro is used, not the macro's own.
         self.items = collections.defaultdict(list)
         self.units = collections.defaultdict(dict)   # seg: top: [lo, hi]
@@ -236,19 +236,19 @@ class Build:
 
     def name_of(self, place):
         """The name here of a segment of this dialect: its own, with the
-        letter of its group of statements (OV of groupA is OVA) or of its
-        mode (DRAW of modeA is DRAWA) after it; None for a segment of
+        letter of its group of statements (OV of groupA is OVA) or the
+        number of its mode (DRAW of mode1 is DRAW1) after it; None for a segment of
         something else."""
         path = place.path or ""
         if not path.startswith(self.dialect):
             return None
         *overlays, name = path[len(self.dialect):].split(".")
-        m = re.fullmatch("(?:group|mode)([A-Z])", overlays[-1]) if overlays else None
-        return name + m.group(1) if m else name
+        m = re.fullmatch(r"group([A-Z])|mode(\d+)", overlays[-1]) if overlays else None
+        return name + (m.group(1) or m.group(2)) if m else name
 
     @staticmethod
     def _origin(item):
-        """(top, file, line) of an item. top is the file that sources.asm
+        """(top, file, line) of an item. top is the file that sources-dialect.asm
         includes, which msbasic.asm includes."""
         path = [*item.where.chain()][::-1]
         n = next(n for n, w in enumerate(path) if w.statement.method != "include")
@@ -281,7 +281,7 @@ class Build:
         if at != start + size:
             die(f"dialect {self.label}: the units end at ${at:04X}, CODE at ${start + size:04X}")
         if any(top not in layout.line_of for top in self.units["CODE"]):
-            die(f"dialect {self.label}: CODE has bytes of a file sources.asm does not include")
+            die(f"dialect {self.label}: CODE has bytes of a file sources-dialect.asm does not include")
 
     def unit_of(self, seg, addr):
         for top, (lo, hi) in self.units[seg].items():
@@ -313,15 +313,15 @@ class Build:
             start, size = self.seg[name][:2]
             if start <= addr < start + size:
                 return name, name
-        start, size = self.seg["SSZ"][:2]
+        start, size = self.seg["SOUNDCODE"][:2]
         if start <= addr < start + size:
-            return "snd", "SSZ"
+            return "snd", "SOUNDCODE"
         window = [self.seg[n] for n in self.seg if re.fullmatch("OV[A-Z]", n)]
         if window and window[0][0] <= addr < window[0][0] + max(w[1] for w in window):
             return "ov", None
-        modes = [n for n in self.seg if re.fullmatch("DRAW[A-L]", n)]
+        modes = [n for n in self.seg if re.fullmatch(r"DRAW\d+", n)]
         if mode:
-            name = "DRAW" + chr(ord("A") + mode - 1)
+            name = f"DRAW{mode}"
             start, size = self.seg[name][:2]
             if start <= addr < start + size:
                 return f"gs{mode}", name
@@ -366,9 +366,9 @@ def where_seg(where):
     if where in RESIDENT:
         return where
     if where == "snd":
-        return "SSZ"
+        return "SOUNDCODE"
     m = re.fullmatch(r"gs(\d+)", where)
-    return "DRAW" + chr(ord("A") + int(m.group(1)) - 1) if m else None
+    return "DRAW" + m.group(1) if m else None
 
 
 # --- the dump and the weights ----------------------------------------
@@ -449,7 +449,7 @@ def read_weights(path):
 
 WEIGHTS_HEAD = """\
 # tools/pagefit.weights: the branches taken while tools/pagefit.bas ran, in
-# each dialect, for tools/pagefit.py, which fits the order of src/sources.asm's
+# each dialect, for tools/pagefit.py, which fits the order of src/sources-dialect.asm's
 # includes to them. Made by
 #   tools/pagefit_capture.py --emu EMU
 #   tools/pagefit.py weights --dump 5=FILE --dump 4=FILE
@@ -901,7 +901,7 @@ def moved(model, order):
 # --- apply -----------------------------------------------------------
 
 def rewrite(model, order):
-    """src/sources.asm's lines with the movable includes in <order>."""
+    """src/sources-dialect.asm's lines with the movable includes in <order>."""
     lay = model.layout
     lines = list(lay.lines)
     now, new = model.names(model.current), model.names(order)
@@ -928,16 +928,16 @@ def apply(model, order, args, weights_rows):
     before = model.costs(model.current)
     want = model.costs(order)
     if order == model.current and NOTE in "\n".join(model.layout.lines):
-        print("src/sources.asm is already in the best order found")
+        print("src/sources-dialect.asm is already in the best order found")
         return 0
     old = "\n".join(model.layout.lines)
     with open(SOURCES, "w") as f:
         f.write(rewrite(model, order))
-    print("src/sources.asm rewritten")
+    print("src/sources-dialect.asm rewritten")
     def undo(why):
         with open(SOURCES, "w") as f:
             f.write(old)
-        print(f"pagefit: {why}\nsrc/sources.asm is as it was", file=sys.stderr)
+        print(f"pagefit: {why}\nsrc/sources-dialect.asm is as it was", file=sys.stderr)
         return 1
 
     try:
@@ -966,7 +966,7 @@ def apply(model, order, args, weights_rows):
 def synth(build, path):
     """A dump with a made-up count for every branch of the build."""
     out = {}
-    for seg in ("CODE", "HEADER", "EXTRA", "SSZ"):
+    for seg in ("CODE", "HEADER", "EXTRA", "SOUNDCODE"):
         for addr, item, *_ in build.items[seg]:
             if item.size != 2 or not isinstance(item, (rp6asm.Branch, rp6asm.Jump)):
                 continue
@@ -1072,7 +1072,7 @@ def main():
                         help="weights, or synth LABEL FILE; none with --check or --apply")
     parser.add_argument("--check", action="store_true", help="report, and fit")
     parser.add_argument("--apply", action="store_true",
-                        help="fit, rewrite src/sources.asm and verify")
+                        help="fit, rewrite src/sources-dialect.asm and verify")
     parser.add_argument("--dump", action="append", metavar="L=FILE",
                         help="weights: dialect L's dump")
     parser.add_argument("--mode", type=int, choices=range(1, 13), metavar="N",

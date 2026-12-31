@@ -1,8 +1,9 @@
 ; Overlays: cold statements whose code lives in XRAM and runs in one
 ; window of RAM. Each group of statements is an overlay of its own
-; (groupA to groupE), in the asset dialect-<label>y after BASIC's tables (INIT reads it all into XRAM), to run at GROUPS:
-; the window (msbasic.asm), whole pages, as many as the largest group
-; needs, which end at the sound code's first page.
+; (groupA to groupE), in the asset dialect-<label>y after BASIC's tables
+; (INIT reads it all into XRAM), to run in the region groups: the window
+; (msbasic.asm), whole pages, as many as the largest group needs, which
+; end at the sound code's first page.
 ;
 ; A statement in a group keeps its name in the token table, as a stub:
 ; LDX with its number here (the next stub's LDX skipped with $2C, BIT
@@ -34,8 +35,8 @@
 ; and lsav_close (BLOAD's), pager_arm (the macro PAGER_ARM, macros.asm:
 ; LIST's and FILES's). Each group's names are its own.
 ; The entries of groupA, groupB and groupD are at the end of this file,
-; which comes before the rest of their code (sources.asm), so each is the
-; first of its group's code.
+; which comes before the rest of their code (sources-dialect.asm), so each
+; is the first of its group's code.
 
 
 ; Each statement and its group. OV_<name>, its number, is its place here:
@@ -55,9 +56,9 @@ OV_{name} = number
 
 ; The window's frames: OV_LO up to OV_END, not OV_END itself, which is
 ; the sound code's first page.
-OV_LO   = >GROUPS
-OV_END  = >sound.start
-; FR2PG's top half ($0580-$05FF) is LOWBSS (ram.asm): no frame at $80 up.
+OV_LO   = >groups.start
+OV_END  = >groups.end
+; FR2PG's top half ($0580-$05FF) is VARIABLES (ram.asm): no frame at $80 up.
 .assert OV_END <= $80, "overlay.asm: the window must lie under $8000"
 .if PAGER_TEST
 ; The pager tests' sandboxes use frames 64-71 (PGT 0): a window there
@@ -140,12 +141,12 @@ ov_run:
         sta     RIA_ADDR1+1
         lda     #1
         sta     RIA_STEP1
-        lda     #>GROUPS
+        lda     #OV_LO
         sta     @st+2
         ldy     #0
         ldx     #OV_END - OV_LO         ; the pages
 @cp:    lda     RIA_RW1
-@st:    sta     GROUPS,y                ; (its page: set above, then on)
+@st:    sta     groups.start,y                ; (its page: set above, then on)
         iny
         bne     @cp
         inc     @st+2
@@ -154,7 +155,7 @@ ov_run:
         pla
         asl     a
         tax
-        jsr     GROUPS
+        jsr     groups.start
 ; ov_give — the window's frames back to the cache, empty, if they are
 ; lent (ov_on); else nothing. Touches no page, so it may run while
 ; overlay code is still on its way out. A, X and C changed.
@@ -181,10 +182,10 @@ ov_sg:
 ov_gl:
 .for g in "ABCDE"
         .byte   <ov{g}_copy
-.in tables.XOV
+.in tables.GROUPBYTES
 ov{g}_copy: .byte group{g}
-.end
-.end
+.end in
+.end for g
 ov_gh:
 .for g in "ABCDE"
         .byte   >ov{g}_copy
@@ -193,7 +194,7 @@ ov_gh:
 ; ------------------------------------------------------------
 ; The entries of the groups with more than one statement, each at the
 ; window's start (the first of its group's code: this file comes before
-; the rest of it, sources.asm): A, Z and C as CHRGET left them (ov_run
+; the rest of it, sources-dialect.asm): A, Z and C as CHRGET left them (ov_run
 ; changed them; CHRGOT gives them again: LIST's list_scan and DELETE's
 ; dl_range read C or Z), X the statement's number times 2. RUN "file"
 ; and chn_ret don't read them. A single statement's group (groupC, groupE)
@@ -202,7 +203,7 @@ ov_gh:
 .overlay groupA
 .segment OV
 ov_go:  jsr     CHRGOT
-.assert ov_go == GROUPS, "overlay.asm: groupA's entry must be the first of its code"
+.assert ov_go == groups.start, "overlay.asm: groupA's entry must be the first of its code"
         jmp     (ov_tab - 2 * OV_CHAIN,x)
 ov_tab:
         .word   ov_chain, ov_delete     ; (chain.asm, typed.asm)
@@ -212,7 +213,7 @@ ov_tab:
 .overlay groupB
 .segment OV
 ov_go:  jsr     CHRGOT
-.assert ov_go == GROUPS, "overlay.asm: groupB's entry must be the first of its code"
+.assert ov_go == groups.start, "overlay.asm: groupB's entry must be the first of its code"
         jmp     (ov_tab - 2 * OV_LOAD,x)
 ov_tab:
         .word   ov_load, ov_runfile, ov_save, ov_list, ov_merge, ov_chnret
@@ -223,7 +224,7 @@ ov_tab:
 .overlay groupD
 .segment OV
 ov_go:  jsr     CHRGOT
-.assert ov_go == GROUPS, "overlay.asm: groupD's entry must be the first of its code"
+.assert ov_go == groups.start, "overlay.asm: groupD's entry must be the first of its code"
         jmp     (ov_tab - 2 * OV_NAME,x)
 ov_tab:
         .word   ov_name, ov_chdir, ov_mkdir, ov_rmdir

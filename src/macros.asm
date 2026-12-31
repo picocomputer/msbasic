@@ -6,15 +6,15 @@ def htasc(text):
 
 ; tty_fd — the fd of the RP6502 tty: device, as an operand: "tty_fd lda"
 ; is lda #fd (cmp and cpy the same). Self-modified: each use adds its
-; store to tty_set, in INITFD, which COLD_START calls with the fd in A
+; store to tty_set, in INITPARTS, which COLD_START calls with the fd in A
 ; once tty: is open (init.asm, which ends it). Resident code only.
 .macro tty_fd op
         {op}    fd: #0
-.in startup.INITFD
+.in startup.INITPARTS
         sta     fd
 .end
 .end
-.in startup.INITFD
+.in startup.INITPARTS
 tty_set:
 .end
 

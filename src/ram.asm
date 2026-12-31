@@ -11,7 +11,7 @@
 ; ----------------------------------------------------------------------------
 ; ZERO PAGE
 ;
-; $00 up to $E6 is ours (ZEROPAGE, placed in msbasic.asm); CHRGET runs at
+; $00 up to $E6 is ours (ZEROPAGE); CHRGET runs at
 ; $E7-$FF (chrget.asm). The loader and the OS use no zero page. Nothing
 ; outside BASIC reads or patches any of it: there are no vectors here for
 ; machine code to change (this BASIC is not mixed with machine
@@ -57,7 +57,7 @@
 ; users at different times (unions); each union says who and when.
 ; ----------------------------------------------------------------------------
 
-.segment ZEROPAGE
+.segment ZEROPAGE, at=$0000, max=zpcode.start, bss
 
 ; RNDSEED: RND's state, GW-BASIC's 24-bit X (rnd.asm), 3 bytes. Kept at
 ; $00: PEEK(0) and POKE 0 reach it.
@@ -981,7 +981,7 @@ LINE_MAX        = 254
 ; INBUF1, INBUF: a line from the console or a file. INBUF1 ($0200) is the
 ; "," INPUT puts before a reply; the line is at INBUF, $0201 to $02FF:
 ; LINE_MAX characters and the 0 after them.
-.segment LINEBUFS
+.segment LINEBUFS, at=$0200, size=$0200, bss
 INBUF1:         .bss 1
 INBUF:          .bss LINE_MAX + 1
 .assert INBUF + LINE_MAX + 1 == $0300, "INBUF: LINE_MAX and the 0"
@@ -1064,13 +1064,27 @@ PG_KBUF         = 1
 ; frame is a RAM page that holds a 64 KB page; it is named by its high
 ; byte, never 0. The fifth, PGSLOT, is in XRAM (xram.asm XR_SLOT): it is
 ; read only on a miss, beside a RIA operation (paging.asm pg_sl).
-.segment PAGETAB1
+.segment PAGEMAP, at=$0400, size=$0101, bss
 PG2FR:          .bss 256            ; 64 KB page -> its frame; 0: not in RAM
-FR2PG:          .bss 4              ; frame -> its 64 KB page; for a frame
+FR2PG:          .bss 1              ; frame -> its 64 KB page; for a frame
                                     ; of the clock's, 0: empty, 1: lent
-.segment PAGETAB2                   ; (GAPBSS is between, LOWBSS after it)
-                .bss $77
-.segment PAGETAB3
+; FR2PG's entry 1, the stack's page, which is never a frame, is dialect:
+; the number of the dialect in memory (system.inc).
+.assert dialect == FR2PG + 1, "dialect: not FR2PG's entry for the stack's page"
+.segment FRAMEMAP, at=$0502, size=$007E, bss
+                .bss 2              ; (frames $02 and $03: INBUF1's and
+                                    ; KBUF's pages)
+; Entries 4 to 8: those pages are these tables and SPFREE, never frames.
+; Start-up zeroes them with FR2PG's bottom half (init.asm), before
+; anything there is used.
+def_seg:        .bss 1  ; DEF SEG: bit 7 set XRAM, 0 the 6502's memory
+                        ; (misc2.asm, poke.asm)
+tm_n:           .bss 4  ; ON TIMER's n in ms, low byte first (events.asm):
+                        ; read only once tm_set is not 0
+.assert FR_FIRST > >SPFREE and def_seg == FR2PG + (>PG2FR) and tm_n + 4 == FR2PG + FR_FIRST, "def_seg, tm_n: FR2PG's entries for the tables' pages must be no frame's"
+                .bss $77            ; (the frames from FR_FIRST up to $7F;
+                                    ; the top half is VARIABLES, below)
+.segment PAGEINFO, at=$0600, size=$0300, bss
 PGUSED:         .bss 256            ; page -> not 0: used lately
 PGSTATE:        .bss 256            ; page -> 0: its slot holds it as it
                                     ; is; else the slot is stale
@@ -1092,7 +1106,7 @@ SPFREE:         .bss 256
 ; MEMTOP, the byte below HEADER (header.asm). While INIT runs they stop
 ; below the image; then INIT's pages are frames too (init.asm
 ; init_done).
-FRAMES          = $0900
+FRAMES          = frames.start
 FR_FIRST        = >FRAMES           ; the clock's first frame
 
 ; The 64 KB (paging.asm, region.asm). These are 64 KB addresses, not RAM.
@@ -1108,25 +1122,21 @@ FAKE_END        = $FFFC
 MEMSIZ          = FAKE_END
 
 ; ----------------------------------------------------------------------------
-; Cold variables: few references each. Plain RAM: LOWBSS, the top half of
-; FR2PG ($0580-$05FF: no frame is $80 or above, header.asm), and BUFFERS,
-; at the top of the image (its last segment: no file bytes). Like zero
-; page they hold whatever was there until BASIC sets them, except
+; Cold variables: few references each. Plain RAM: VARIABLES, the top half
+; of FR2PG ($0580-$05FF: no frame is $80 or above, header.asm), and
+; BUFFERS, at the top of the image (its last segment: no file bytes). Like
+; zero page they hold whatever was there until BASIC sets them, except
 ; buf_clr..buf_clr_end, which COLD_START clears as it clears zp_clr.
-; LOWBSS is kept full, each byte there one less in the image: these
+; VARIABLES is kept full, each byte there one less in the image: these
 ; up to buf_clr, and from the code file.asm's f_fd, f_reclen and
 ; f_bufhi, var.asm's DEFTBL and opt_seen and chain.asm's chn_line: each
 ; is set before it is read (so are dialect 5's vp_l to vp_sus, which fill
-; it). So is GAPBSS, FR2PG's entries for pages 4 to 8 (def_seg and tm_n):
-; those pages are the tables and SPFREE, never frames. GAPBSS is zeroed
-; with FR2PG's bottom half at start-up (init.asm), before anything there is
-; used.
+; it).
 ; ----------------------------------------------------------------------------
-.assert GAPBSS.start == FR2PG + 4 and LOWBSS.start == FR2PG + $80, "GAPBSS and LOWBSS: not in FR2PG's unused entries"
-.assert LOWBSS.size == $80, "LOWBSS is not full: move variables into it (ram.asm)"
-.assert GAPBSS.size == 5, "GAPBSS is not full: move variables into it (ram.asm)"
-.assert FR_FIRST > >SPFREE, "GAPBSS: FR2PG's entries for the tables' pages must be no frame's"
-.segment LOWBSS
+.segment BUFFERS, bss
+.segment VARIABLES, at=$0580, size=$0080, bss
+.assert VARIABLES.start == FR2PG + $80, "VARIABLES: not FR2PG's top half"
+.assert VARIABLES.size == $80, "VARIABLES is not full: move variables into it (ram.asm)"
 ; (The pager's swap_fd, swap_pos, pg_lo, pg_hi, pg_hand and pm_a are
 ; operands in paging.asm; pm_p, pm_q and pm_r: the scratch run.)
 ; The regions of the 64 KB (region.asm; VARPG, VAREND and STREND are in
@@ -1144,12 +1154,6 @@ ARYLAST:        .bss 2  ; the last array (when ARYTAB is not STREND)
 rg_what:        .bss 1  ; what moves with the arrays (rg_mv)
 RBTAB:          .bss 1  ; the record buffers' first page
 .assert ARYLAST == ARYTAB+2 and RBTAB == ARYTAB+5, "rg_mv: ARYTAB to RBTAB out of order"
-.segment GAPBSS
-def_seg:        .bss 1  ; DEF SEG: bit 7 set XRAM, 0 the 6502's memory
-                        ; (misc2.asm, poke.asm)
-tm_n:           .bss 4  ; ON TIMER's n in ms, low byte first (events.asm):
-                        ; read only once tm_set is not 0
-.segment LOWBSS
 tm_left:        .bss 4  ; the ms left till ON TIMER's event, less 1
                         ; (negative: due). Low byte first (events.asm:
                         ; tm_start sets it, and tm_tick reads it only
@@ -1161,7 +1165,7 @@ tm_left:        .bss 4  ; the ms left till ON TIMER's event, less 1
 FOUTBUF:        .bss 25
 FOUTBUF_END:
 .if PAGER_TEST
-.segment BUFFERS                ; (no room in LOWBSS)
+.segment BUFFERS                ; (no room in VARIABLES)
 ; The test build's (pgtest.asm): PGT's operation and arguments, its answer,
 ; the clock range a sandbox saved, and counts of the pager's seeks, reads
 ; and writes of basic.tmp (they wrap). COLD_START zeroes pgt_lo to pgt_nofit.
@@ -1178,7 +1182,7 @@ pgt_sd:         .bss 2  ; slides (gc.asm sf_slide), wrapping
 pgt_cross:      .bss 1  ; bit 7: ln_ram copies every line that crosses
 pgt_nofit:      .bss 1  ; bit 7: a merge's moves find no page with room
 pgt_bits:       .bss 4  ; pgt_spchk's: where it found a fault
-.segment LOWBSS
+.segment VARIABLES
 .end
 ; The whole text area's width and height, in this order (gfx.asm tty_size).
 scr_w:          .bss 1
@@ -1188,7 +1192,7 @@ scr_h:          .bss 1
 ; VIEW PRINT has set them (vp_on: zero page). vp_sus: not 0 while the
 ; window waits for CONT; never while one is set (vp_set's callers clear
 ; it first, vp_drop clears vp_on). Dialect 4's are in BUFFERS: its
-; NAMBUF fills LOWBSS.
+; NAMBUF fills VARIABLES.
 .if DIALECT == 4
 .segment BUFFERS
 .end
@@ -1197,7 +1201,7 @@ vp_t:           .bss 1
 vp_r:           .bss 1
 vp_b:           .bss 1
 vp_sus:         .bss 1
-.segment LOWBSS
+.segment VARIABLES
 ; Program text's (text.asm): a line's header (hdr_rd, hdr_wr), and
 ; ln_ram's line (its address, bnc_at and bnc_ath, its length, bnc_len,
 ; and bnc_fr are operands in text.asm; bnc_w is below, in buf_clr).
@@ -1237,7 +1241,7 @@ pl_n:           .bss 2  ; ON PLAY's n, 0 before one is given; just under
 vs_n:           .bss 2  ; ON VSYNC's n, 0 before one is given (the
                         ; frames left, vs_left: zero page). Low byte first
 ev_end:                 ; (tm_left, the ms left till ON TIMER's event:
-                        ; LOWBSS)
+                        ; VARIABLES)
 ; The tick's (tick.asm; irq_flags: zero page). dv_prime: a device's IRQ_
 ; bit while the next tick only copies it (its ON, tick.asm ev_start).
 ; (dv_up, the buttons that went down in the device the tick reads, is
@@ -1286,7 +1290,7 @@ dv_copy:        .bss DV_END
 ; written past). FLAG: NAMBUF (in BUFFERS, the image's last segment) is
 ; on a page above every frame's, so VARNAM's high byte alone tells a
 ; copy from a name in the text.
-NAMBUF:         .bss 3+NAMLEN+1 ; (dialect 4's is in LOWBSS)
+NAMBUF:         .bss 3+NAMLEN+1 ; (dialect 4's is in VARIABLES)
 .end
 buf_end:
 ; vh_lo and vh_hi (above, before buf_clr) lie buf_end - vh_end bytes

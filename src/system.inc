@@ -41,6 +41,17 @@
 ; prints "?" and exits with code 1, as does an asset load that fails at a
 ; read once the asset is open (an asset from the ROM is trusted). The
 ; loader uses no zero page.
+
+; dialect: the dialect that is in memory, 5 or 4; 0 while there is none.
+; The boot code clears it. Whoever starts a dialect stores its number
+; before the load, so it is true from the dialect's first instruction: the
+; boot code, and a dialect that switches (dialect.asm). Only a debugger
+; reads it (msbasic.asm, loaded=). It is a byte of the pager's tables that
+; no frame uses (ram.asm FR2PG).
+.in SENTINEL
+dialect:        .bss 1
+.end
+
 SYS_LABEL_MAX   = 15                ; the longest label a dialect line names
 
 SYS_MODE_BOOT   = 0                 ; started by the boot code: read argv

@@ -1,12 +1,16 @@
-# The byte that tells a debugger which dialect is in (loader.asm dialect)
+# The byte that tells a debugger which dialect is in (system.inc dialect)
 # is that dialect's number from its first instruction on, from the boot
 # code and from a switch: a breakpoint in a dialect stops only while the
 # byte says the dialect is in.
 # catches: a dialect that stores its own number, so no breakpoint stops in
 # its first instructions.
+# catches: start-up clearing the byte with the pager's tables, where it lies.
+# catches: a graphics mode shown as in at a cold start, by what RAM holds.
 run to dialect5.COLD_START
 expect uint8(dialect) == 5
+expect uint8(g_mode) == 0
 wait "Ok\r\n"
+expect uint8(dialect) == 5
 input "NEW DIALECT 4\r"
 run to dialect4.COLD_START
 expect uint8(dialect) == 4

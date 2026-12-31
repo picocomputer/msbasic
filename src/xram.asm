@@ -21,9 +21,7 @@ XR_FREE:
 XR_HIST:        .bss HIST_N * 256       ; $A000  the lines typed before, a page each
 
 ; ---- BASIC's tables
-        * = $C400
-XR_TAB:         .bss max(dialect5.tables.size, dialect4.tables.size)
-                                        ; $C400  from a file: messages, numbers, overlays
+.region xr_tab, at=$C400, max=$DB00     ; $C400  from a file: messages, numbers, overlays
 
 ; ---- the devices, all in one page for the tick (tick.asm)
         * = $DB00
@@ -40,13 +38,16 @@ XR_CFG:         .bss 14                 ; $DBCC  the picture's mode 3 configurat
 XR_SLOT:        .bss 256                ; $DC00  the slot of each page in basic.tmp
 
 ; ---- the sound, each at the start of a page (snd.asm)
-XR_GM:          .bss 6 * 256            ; $DD00  the standard instruments, from a file
+.region xr_gm, at=$DD00, size=6 * 256   ; $DD00  the standard instruments, from a file
+        * = xr_gm.end
 XR_INS:         .bss 6 * 256            ; $E300  the instruments as INSTRUMENT changes them
 XR_MQ:          .bss 22 * 256           ; $E900  PLAY's queues: 9 channels, then 2 pages of
                                         ;        drums; then the same for SFX
 XR_OPL:         .bss 256                ; $FF00  the OPL2's registers
 .end
 
+XR_TAB          = xr_tab.start
+XR_GM           = xr_gm.start
 XR_SV           = XR_GM + $5A4          ; PLAY's settings, for a Ctrl-C to put back: in
                                         ; the room after the standard instruments
 XR_DRM          = (XR_INS + 128 * GM_INS) & $FF00       ; the page with XR_INS's drums

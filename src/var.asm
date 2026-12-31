@@ -589,7 +589,7 @@ trace_line:
 
 ; The default type of each letter, as name_scan has it: 0 single, 1
 ; double, 2 integer, 3 string.
-.segment LOWBSS                 ; (ram.asm: CLEARC sets them at every start)
+.segment VARIABLES              ; (ram.asm: CLEARC sets them at every start)
 DEFTBL: .bss    26
 ; OPTION BASE (flow1.asm): opt_base 0 or 1 (ARRAY's operand, array.asm),
 ; opt_seen not 0 once one has run. FLAG: opt_seen follows DEFTBL, so

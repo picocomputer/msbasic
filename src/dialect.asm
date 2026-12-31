@@ -300,7 +300,7 @@ dialect_switch:
         jsr     dialect_push
         jsr     in_shift                ; (inline.asm)
         lda     (dialect_label)         ; its number: that dialect is in
-        eor     #'0'                    ; from here on (loader.asm dialect)
+        eor     #'0'                    ; from here on (system.inc dialect)
         sta     dialect
         pla                             ; the mode: no return
         ldx     lsav_fd

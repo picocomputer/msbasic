@@ -178,7 +178,7 @@ k_one = 0"""]
     out.append("""\
 ; The series and the constants are in XRAM, the asset dialect-<label>y (fparith.inc
 ; ldb reads them through portal 1).
-.in tables.FPX""")
+.in tables.MATHTABLES""")
     cos_series = [s for s in SERIES if s[0] == "cos"]
     others = [s for s in SERIES if s[0] != "cos"]
     for s in others + cos_series:

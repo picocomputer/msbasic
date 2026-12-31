@@ -46,7 +46,7 @@
 
 ; Kept from CHAIN to the file's end (chn_low and chn_drp in the image:
 ; 0 at a start; lsav_chain in zero page's zp_clr, ram.asm: 0 at a start
-; too; chn_line in LOWBSS, ram.asm: CHAIN sets it, and it is read only at
+; too; chn_line in VARIABLES, ram.asm: CHAIN sets it, and it is read only at
 ; its file's end).
 ; lsav_chain is read by close_all_files (file.asm: the files stay open),
 ; CLEARC and prog_empty (program.asm: the variables stay),
@@ -54,7 +54,7 @@
 ; INLIN at the file's end (inline.asm: on to chn_ret) and
 ; lsav_panic (loadsave.asm: an error drops the kept variables and
 ; strings); each load of the dialect clears it.
-.segment LOWBSS
+.segment VARIABLES
 chn_line:       .bss    2       ; the line to start at; 0: the first
 .segment CODE
 chn_low:        .word   0       ; DEF FN text from here on is gone

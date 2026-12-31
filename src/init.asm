@@ -202,10 +202,11 @@ COLD_START:
         sta PGSTATE,x
         inx
         bne :-
-        ldx #$7F                  ; FR2PG's top half is LOWBSS (ram.asm)
-:       stz FR2PG,x
-        dex
-        bpl :-
+        ldx #$7F - 2              ; FR2PG's top half is VARIABLES, and
+:       stz FR2PG + 2,x           ; its entry 1 dialect, which whoever
+        dex                       ; started this dialect has set
+        bpl :-                    ; (ram.asm)
+        stz FR2PG
         lda #>INBUF1
         sta PG2FR
         lda #>KBUF
@@ -550,7 +551,7 @@ init_mode:                    ; A and X from the loader
 init_fd:
         .byte   0
 
-.in startup.INITFD
+.in startup.INITPARTS
         rts                   ; tty_set's end: every tty_fd is above
 chrget_copy:
         .byte   chrget        ; COLD_START puts it in zero page

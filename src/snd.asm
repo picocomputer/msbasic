@@ -2,7 +2,7 @@
 ; or INSTRUMENT reads into the page cache's top frames (basic.rst
 ; Sound; sound.asm snd_need). Not in the interpreter's asset: it is an
 ; overlay of its own, sound (msbasic.asm), whose asset has its load
-; address first, with its code and then its variables (SVZ, in no file).
+; address first, with its code and then its variables (SOUNDVARS, in no file).
 ; Its variables are what the frames held: SND_INIT sets each one it needs.
 ;
 ; The resident code calls it by its labels: SND_INIT, SND_DROP,
@@ -14,7 +14,7 @@
 ; works whole; PLAY(n) counts the music left, and the engine finds ON
 ; PLAY's trap due (en_trap).
 
-.in sound.SSZ
+.in sound.SOUNDCODE
 ; The statements, X their place here (sound.asm PLAY_STMT, SFX_STMT,
 ; INSTR_STMT): jumped to with TXTPTR at what follows the word.
 SND_STMTS:      .word   sn_play ; PLAY
@@ -2641,7 +2641,7 @@ SN_OPL          = $80           ; "OPL" (bit 7)
 ; instrument or a drum at a strike when it isn't the one loaded. (sn_bd,
 ; $BD as the "OPL" settings have it, with no drum keyed, is in zero
 ; page: ram.asm.)
-.in sound.SVZ
+.in sound.SOUNDVARS
 SN_LDN          = 14
 sn_ld:          .bss    SN_LDN
 ; The music (sn_play) and the effects (sn_sfx): each channel's queue

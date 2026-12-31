@@ -1,38 +1,10 @@
-; Picocomputer BASIC: its source files, and the assets of its ROM.
-; An .asm file is in BASIC once, or once in each dialect. An .inc file is
-; shared: it is assembled in more than one place, or holds constants.
-.include "rp6asm.inc"
-.include "fcntl.inc"
-.include "system.inc"
-
-; An asset that the loader reads to the address in its first two bytes.
-.macro loads name, what
-.asset f"dialect-{name}", word(what.start), what
-.end
-
-; What the banner says: a release has its number here, any other build
-; the time it was made.
-import time as clock
-.weak
-BASIC_VERSION = clock.strftime("%b %d %Y %H:%M:%S %Z")
-.end
-
-; The loader, and the boot code, which starts a dialect with it.
-.include "loader.asm"
-.include "boot.asm"
-
-; What both dialects share: extended RAM, and the instruments in it.
-.include "xram.asm"
-.include "gm.asm"
-        loads "gm", instruments
-
-; Each dialect, 5 then 4: the same sources, with DIALECT set (msbasic.asm).
-.for d in (5, 4)
-.overlay dialect{d}
+; Picocomputer BASIC: a dialect's source files, and its assets in the ROM.
+; msbasic.asm includes this list in each dialect, 5 then 4, where DIALECT
+; is its number and d its label; what is in BASIC once is in
+; sources-shared.asm. (ram.asm is in msbasic.asm, at its place in memory.)
 .include "defines.asm"
 .include "macros.asm"
 .include "chrget.asm"
-.include "ram.asm"
 .include "header.asm"
 .include "extra.asm"
 .include "console.asm"
@@ -56,13 +28,13 @@ BASIC_VERSION = clock.strftime("%b %d %Y %H:%M:%S %Z")
 .include "screen.asm"
 .include "clock.asm"
 .include "program.asm"
+.include "rnd.asm"
 .include "numout.asm"
 .include "typed.asm"
 .include "flow1.asm"
 .include "misc2.asm"
 .include "input.asm"
 .include "eval.asm"
-.include "rnd.asm"
 .include "string.asm"
 .include "loadsave.asm"
 .include "region.asm"
@@ -70,13 +42,13 @@ BASIC_VERSION = clock.strftime("%b %d %Y %H:%M:%S %Z")
 .include "dialect.asm"
 .include "flow2.asm"
 .include "misc1.asm"
-.include "array.asm"
-.include "timer.asm"
-.include "poke.asm"
 .include "file.asm"
+.include "timer.asm"
 .include "var.asm"
 .include "memory.asm"
 .include "print.asm"
+.include "array.asm"
+.include "poke.asm"
 .include "float.asm"
 .include "events.asm"
 .include "tick.asm"
@@ -98,12 +70,11 @@ BASIC_VERSION = clock.strftime("%b %d %Y %H:%M:%S %Z")
 .include "snd.asm"                      ; the sound
 
 ; The dialect's assets: the interpreter, with its start-up code first,
-; and what it reads with the loader.
+; and what it reads with the loader. A mode's asset has a letter, a for
+; mode 1 (gfx.asm SCREEN).
         loads f"{d}", dialect{d}
         loads f"{d}y", tables
         loads f"{d}z", sound
-.for m in "ABCDEFGHIJKL"
-        loads f"{d}{m.lower()}", mode{m}
-.end
-.end
+.for n, letter in enumerate("abcdefghijkl", 1)
+        loads f"{d}{letter}", mode{n}
 .end

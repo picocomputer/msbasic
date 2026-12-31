@@ -3,7 +3,7 @@
 ; graphics mode, its size and depth fixed. It is assembled once for each
 ; mode, 1 to 12, in each dialect (modes.asm), each in its own overlay,
 ; with MODE set. Each is an asset of the ROM,
-; dialect-<label><letter> (msbasic.asm, the overlays modeA to modeL), and
+; dialect-<label><letter> (msbasic.asm, the overlays mode1 to mode12), and
 ; SCREEN reads it with the loader to run at GS_JT (gfx.asm SCREEN). The
 ; variables come first (defines.asm GV), then the jump table, so gfx.asm
 ; finds both at the same place whatever the mode.
@@ -3943,7 +3943,7 @@ apg:    lda     ap: #$FF        ; self-modified: ap, then aph
         rts
 
 ; The mode's other variables: past its end, in its frames but not its
-; file (modes.asm gb, in the mode's GW).
+; file (modes.asm gb, in the mode's MODEVARS).
 .struct GB
 vset:   .res 1          ; bit 7: a VIEW is set (CLS)
 dok:    .res 1          ; DRAW: not 0 while dfx is the pen's exact place

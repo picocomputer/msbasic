@@ -45,7 +45,7 @@ FM_DEVICE       = $80                   ; bit 7: a device, not a file
 
 REC_BYTES       = 4                     ; a record number's bytes
 
-.segment LOWBSS                         ; (OPEN sets these three before
+.segment VARIABLES                      ; (OPEN sets these three before
 f_fd            = * - 1                 ; they are read) the OS's file
                 .bss F_MAX              ; descriptor
 f_reclen        = * - 1                 ; record length, 1-255

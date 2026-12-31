@@ -1,5 +1,5 @@
 # tools/pagefit.weights: the branches taken while tools/pagefit.bas ran, in
-# each dialect, for tools/pagefit.py, which fits the order of src/sources.asm's
+# each dialect, for tools/pagefit.py, which fits the order of src/sources-dialect.asm's
 # includes to them. Made by
 #   tools/pagefit_capture.py --emu EMU
 #   tools/pagefit.py weights --dump 5=FILE --dump 4=FILE
