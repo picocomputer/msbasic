@@ -2,9 +2,9 @@
 ; sources-shared.asm lists the source files that are in BASIC once, and
 ; sources-dialect.asm those of each dialect, with the ROM's assets.
 
-.segment LOADER, rom, end=$FF00                 ; the loader: always there
+.segment LOADER, type=rom, end=$FF00            ; the loader: always there
 
-.overlay boot, rom                              ; picks a dialect, which replaces it
+.overlay boot, type=rom                         ; picks a dialect, which replaces it
 .segment BOOT, end=LOADER.start
 .end
 
@@ -38,12 +38,12 @@ DIALECT = d
 
 ; ---- at the bottom of the frames: a graphics mode, after any mode's variables
 .overlay gvars, in=frames, loaded=g_mode        ; there while any mode is
-.segment GVARS, bss
+.segment GVARS, type=bss
 .end
 .for n in range(1, 13)
 .overlay mode{n}, in=frames, after=gvars, loaded=g_mode, is=n   ; SCREEN n reads it
 .segment DRAW
-.segment MODEVARS, bss
+.segment MODEVARS, type=bss
 .end overlay mode{n}
 .end for n
 
@@ -60,7 +60,7 @@ ov_groups = ("chaining", "program", "renumber", "disk", "directory")
 ; ---- under the interpreter: the sound, once the start-up code has run
 .overlay sound, in=frames, end=main.start, loaded=snd_in ; the first PLAY, SFX or INSTRUMENT reads it
 .segment SOUNDCODE
-.segment SOUNDVARS, bss
+.segment SOUNDVARS, type=bss
 .end
 .overlay startup, in=frames, end=main.start, with=main   ; runs once
 .segment INIT

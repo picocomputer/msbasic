@@ -13,41 +13,41 @@ GM_SIZE              = 128 * GM_INS + GM_INS + 4 * GM_OP
 .xram
 
 ; ---- the screen
-.segment PICTURE, at=$0000, bss
+.segment PICTURE, at=$0000, type=bss
 XR_PIC:         .bss PIC_SIZE           ; $0000  the picture, in every mode
 
 ; ---- the programs' own: from here to XR_TAB, but for the history
 XR_FREE:
-.segment HISTORY, at=$A000, bss
+.segment HISTORY, at=$A000, type=bss
 XR_HIST:        .bss HIST_N * 256       ; $A000  the lines typed before, a page each
 
 ; ---- BASIC's tables
 .region xr_tab, at=$C400, max=$DB00     ; $C400  from a file: messages, numbers, overlays
 
 ; ---- the devices, all in one page for the tick (tick.asm)
-.segment GAMEPADS, at=$DB00, bss
+.segment GAMEPADS, at=$DB00, type=bss
 XR_GAMEPAD:     .bss 4 * 10             ; $DB00  four gamepads
-.segment KEYS, at=$DB40, bss            ; KEYBOARD(n) ORs a key's byte into the address
+.segment KEYS, at=$DB40, type=bss       ; KEYBOARD(n) ORs a key's byte into the address
 XR_KEYBOARD:    .bss 32                 ; $DB40  a bit for each key
-.segment TABLET, after=KEYS, bss
+.segment TABLET, after=KEYS, type=bss
 XR_TABLET:      .bss 4 + 8 * 4          ; $DB60  the tablet, and its 8 contacts
-.segment PALETTE, at=$DBAC, bss
+.segment PALETTE, at=$DBAC, type=bss
 XR_PAL:         .bss 16 * 2             ; $DBAC  16 colours
-.segment PICCONFIG, after=PALETTE, bss
+.segment PICCONFIG, after=PALETTE, type=bss
 XR_CFG:         .bss 14                 ; $DBCC  the picture's mode 3 configuration
 
 ; ---- the pager
-.segment PAGESLOTS, at=$DC00, bss
+.segment PAGESLOTS, at=$DC00, type=bss
 XR_SLOT:        .bss 256                ; $DC00  the slot of each page in basic.tmp
 
 ; ---- the sound, each at the start of a page (snd.asm)
 .region xr_gm, at=$DD00, size=6 * 256   ; $DD00  the standard instruments, from a file
-.segment VOICES, after=xr_gm, bss
+.segment VOICES, after=xr_gm, type=bss
 XR_INS:         .bss 6 * 256            ; $E300  the instruments as INSTRUMENT changes them
-.segment QUEUES, after=VOICES, bss
+.segment QUEUES, after=VOICES, type=bss
 XR_MQ:          .bss 22 * 256           ; $E900  PLAY's queues: 9 channels, then 2 pages of
                                         ;        drums; then the same for SFX
-.segment OPL2, after=QUEUES, bss
+.segment OPL2, after=QUEUES, type=bss
 XR_OPL:         .bss 256                ; $FF00  the OPL2's registers
 .end
 

@@ -57,7 +57,7 @@
 ; users at different times (unions); each union says who and when.
 ; ----------------------------------------------------------------------------
 
-.segment ZEROPAGE, at=$0000, max=zpcode.start, bss
+.segment ZEROPAGE, at=$0000, max=zpcode.start, type=bss
 
 ; RNDSEED: RND's state, GW-BASIC's 24-bit X (rnd.asm), 3 bytes. Kept at
 ; $00: PEEK(0) and POKE 0 reach it.
@@ -981,7 +981,7 @@ LINE_MAX        = 254
 ; INBUF1, INBUF: a line from the console or a file. INBUF1 ($0200) is the
 ; "," INPUT puts before a reply; the line is at INBUF, $0201 to $02FF:
 ; LINE_MAX characters and the 0 after them.
-.segment LINEBUFS, at=$0200, size=$0200, bss
+.segment LINEBUFS, at=$0200, size=$0200, type=bss
 INBUF1:         .bss 1
 INBUF:          .bss LINE_MAX + 1
 .assert INBUF + LINE_MAX + 1 == $0300, "INBUF: LINE_MAX and the 0"
@@ -1064,9 +1064,9 @@ PG_KBUF         = 1
 ; frame is a RAM page that holds a 64 KB page; it is named by its high
 ; byte, never 0. The fifth, PGSLOT, is in XRAM (xram.asm XR_SLOT): it is
 ; read only on a miss, beside a RIA operation (paging.asm pg_sl).
-.segment PAGEMAP, at=$0400, size=$0100, bss
+.segment PAGEMAP, at=$0400, size=$0100, type=bss
 PG2FR:          .bss 256            ; 64 KB page -> its frame; 0: not in RAM
-.segment FRAMEMAP, at=$0500, size=$0080, bss
+.segment FRAMEMAP, at=$0500, size=$0080, type=bss
 FR2PG:          .bss 4              ; frame -> its 64 KB page; for a frame
                                     ; of the clock's, 0: empty, 1: lent
                                     ; (entries 2 and 3: INBUF1's and KBUF's
@@ -1081,7 +1081,7 @@ tm_n:           .bss 4  ; ON TIMER's n in ms, low byte first (events.asm):
 .assert FR_FIRST > >SPFREE and def_seg == FR2PG + (>PG2FR) and tm_n + 4 == FR2PG + FR_FIRST, "def_seg, tm_n: FR2PG's entries for the tables' pages must be no frame's"
                 .bss $77            ; (the frames from FR_FIRST up to $7F;
                                     ; the top half is VARIABLES, below)
-.segment PAGEINFO, at=$0600, size=$0300, bss
+.segment PAGEINFO, at=$0600, size=$0300, type=bss
 PGUSED:         .bss 256            ; page -> not 0: used lately
 PGSTATE:        .bss 256            ; page -> 0: its slot holds it as it
                                     ; is; else the slot is stale
@@ -1130,8 +1130,8 @@ MEMSIZ          = FAKE_END
 ; is set before it is read (so are dialect 5's vp_l to vp_sus, which fill
 ; it).
 ; ----------------------------------------------------------------------------
-.segment BUFFERS, bss
-.segment VARIABLES, at=$0580, size=$0080, bss
+.segment BUFFERS, type=bss
+.segment VARIABLES, at=$0580, size=$0080, type=bss
 .assert VARIABLES.start == FR2PG + $80, "VARIABLES: not FR2PG's top half"
 .assert VARIABLES.size == $80, "VARIABLES is not full: move variables into it (ram.asm)"
 ; (The pager's swap_fd, swap_pos, pg_lo, pg_hi, pg_hand and pm_a are

@@ -5,7 +5,7 @@
 .include "rp6asm.inc"
 .include "fcntl.inc"
 
-        * = $0900
+        .org $0900
 case:                           ; a record as it is read
 number: .res 10                 ; for FAC: the sign, the exponent, the mantissa
 second: .res 10                 ; for ARG
