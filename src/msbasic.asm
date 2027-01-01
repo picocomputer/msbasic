@@ -50,10 +50,11 @@ DIALECT = d
 ; ---- under the sound: the cold statements, a group at a time, in the
 ; whole pages that the largest of them needs
 .region  groups, in=frames, end=sound.start, align=256
-.for n, g in enumerate("ABCDE", 1)
-.overlay group{g}, in=groups, public=(), loaded=ov_on, is=n
+ov_groups = ("chaining", "program", "renumber", "disk", "directory")
+.for n, g in enumerate(ov_groups, 1)
+.overlay {g}, in=groups, public=(), loaded=ov_on, is=n
 .segment OV
-.end overlay group{g}
+.end overlay {g}
 .end for n, g
 
 ; ---- under the interpreter: the sound, once the start-up code has run

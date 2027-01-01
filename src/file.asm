@@ -1923,16 +1923,16 @@ fs_shr:
 
 ; ------------------------------------------------------------
 ; The directory statements are overlays (overlay.asm): FILES is the group
-; groupE, the others groupD, each in XRAM, copied to the window and called by
+; directory, the others disk, each in XRAM, copied to the window and called by
 ; its stub (ov_run); each has its copy of fsdir.inc. What stays
 ; resident above (fs_eval, fs_give, fs_take, fs_drop, fs_op, name_drop,
 ; f_open) and below (fs_shr, dir_close) has resident callers too: OPEN,
 ; LOAD, SAVE, ON TIMER, init.asm, io_restore. Nothing resident may jump,
 ; branch or fall into a group: its labels are private (msbasic.asm).
 ; ------------------------------------------------------------
-; groupD's entry and table are in overlay.asm (BLOAD and BSAVE, loadsave.asm,
-; are groupD's too, and come first in the source).
-.overlay groupD
+; disk's entry and table are in overlay.asm (BLOAD and BSAVE, loadsave.asm,
+; are disk's too, and come first in the source).
+.overlay disk
 .segment OV
 
 ; ------------------------------------------------------------
@@ -2097,7 +2097,7 @@ fs_badname:
 ; its last 3 characters become "...". The output pages at --More--, as
 ; LIST's does. No match is "File not found".
 ; ------------------------------------------------------------
-.overlay groupE
+.overlay directory
 .segment OV
 ; The group's entry, at the window's start: A, Z and C as CHRGET left
 ; them (CHRGOT gives them again). FILES is its only statement.

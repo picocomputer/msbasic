@@ -683,9 +683,9 @@ pk_own_len:
 ; the arrays out again). The chains must be linked again after
 ; (var_relink). Each kept entry goes at or below where it was, so
 ; vs_place never moves the arrays here. A, X, Y, DEST, LOWTR and INDEX
-; changed. groupA's (CHAIN: chain.asm).
+; changed. chaining's (CHAIN: chain.asm).
 ; ----------------------------------------------------------------------------
-.overlay groupA
+.overlay chaining
 .segment OV
 var_pack:
         jsr     ent_first

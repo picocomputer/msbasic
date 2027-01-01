@@ -1,7 +1,7 @@
 ; autonum.inc — ln_first, ln_step and ln_store: AUTO's and RENUM's line
 ; numbers, put in the words at ln_words (resident data, typed.asm; so is
 ; ln_word_find, which auto_prompt uses). Assembled once in each overlay group
-; that uses it (overlay.asm): groupB (AUTO, typed.asm) and groupC (RENUM,
+; that uses it (overlay.asm): program (AUTO, typed.asm) and renumber (RENUM,
 ; typed.asm). Each copy needs LINSPC (linenum.inc) in the same group.
 
 ; ln_first — LINSPC, with LINNUM also put in the word at ln_words+X

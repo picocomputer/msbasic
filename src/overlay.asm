@@ -1,6 +1,6 @@
 ; Overlays: cold statements whose code lives in XRAM and runs in one
 ; window of RAM. Each group of statements is an overlay of its own
-; (groupA to groupE), in the asset dialect-<label>y after BASIC's tables
+; (chaining to directory), in the asset dialect-<label>y after BASIC's tables
 ; (INIT reads it all into XRAM), to run in the region groups: the window
 ; (msbasic.asm), whole pages, as many as the largest group needs, which
 ; end at the sound code's first page.
@@ -20,21 +20,21 @@
 ; (LOAD, MERGE and CHAIN's lines). chn_ret, DELETE (to RESTART) and
 ; AUTO (to main_loop) give them back themselves, just before their last
 ; JMP. A missed exit only keeps them lent until the next ov_give.
-; Groups now: groupA, CHAIN (chain.asm, with var_pack: region.asm) and DELETE
-; (typed.asm); groupB, LOAD, RUN "file", SAVE, LIST, MERGE, chn_ret, the end
+; Groups now: chaining, CHAIN (chain.asm, with var_pack: region.asm) and DELETE
+; (typed.asm); program, LOAD, RUN "file", SAVE, LIST, MERGE, chn_ret, the end
 ; of CHAIN's file, and AUTO (the code in loadsave.asm, program.asm,
 ; typed.asm, dialect.asm and chain.asm);
-; groupC, RENUM; groupD, NAME, CHDIR, MKDIR,
-; RMDIR, KILL (file.asm), BLOAD and BSAVE (loadsave.asm); groupE, FILES.
-; A helper two groups use is copied into each: fsdir.inc (groupD,
-; groupE), listrange.inc (list_scan: groupB, and DELETE's in groupA),
-; linenum.inc (LINSPC: groupA, groupB, groupC), autonum.inc (AUTO's and
-; RENUM's numbers: groupB, groupC), and
+; renumber, RENUM; disk, NAME, CHDIR, MKDIR,
+; RMDIR, KILL (file.asm), BLOAD and BSAVE (loadsave.asm); directory, FILES.
+; A helper two groups use is copied into each: fsdir.inc (disk,
+; directory), listrange.inc (list_scan: program, and DELETE's in chaining),
+; linenum.inc (LINSPC: chaining, program, renumber), autonum.inc (AUTO's and
+; RENUM's numbers: program, renumber), and
 ; inline where one caller needs it: list_stop and prog_stop (RENUM's,
 ; typed.asm), lsav_ropen and lsav_fopen (CHAIN's, chain.asm), lsav_fopen
 ; and lsav_close (BLOAD's), pager_arm (the macro PAGER_ARM, macros.asm:
 ; LIST's and FILES's). Each group's names are its own.
-; The entries of groupA, groupB and groupD are at the end of this file,
+; The entries of chaining, program and disk are at the end of this file,
 ; which comes before the rest of their code (sources-dialect.asm), so each
 ; is the first of its group's code.
 
@@ -42,13 +42,13 @@
 ; Each statement and its group. OV_<name>, its number, is its place here:
 ; its row in ov_sg, and (times 2) its place in its group's table (below).
 ov_statements = [
-    ("CHAIN", "A"), ("DELETE", "A"),
-    ("LOAD", "B"), ("RUNFILE", "B"), ("SAVE", "B"), ("LIST", "B"),
-    ("MERGE", "B"), ("CHNRET", "B"), ("AUTO", "B"),
-    ("RENUM", "C"),
-    ("NAME", "D"), ("CHDIR", "D"), ("MKDIR", "D"), ("RMDIR", "D"),
-    ("KILL", "D"), ("BLOAD", "D"), ("BSAVE", "D"),
-    ("FILES", "E"),
+    ("CHAIN", "chaining"), ("DELETE", "chaining"),
+    ("LOAD", "program"), ("RUNFILE", "program"), ("SAVE", "program"), ("LIST", "program"),
+    ("MERGE", "program"), ("CHNRET", "program"), ("AUTO", "program"),
+    ("RENUM", "renumber"),
+    ("NAME", "disk"), ("CHDIR", "disk"), ("MKDIR", "disk"), ("RMDIR", "disk"),
+    ("KILL", "disk"), ("BLOAD", "disk"), ("BSAVE", "disk"),
+    ("FILES", "directory"),
 ]
 .for number, (name, group) in enumerate(ov_statements)
 OV_{name} = number
@@ -175,20 +175,20 @@ ov_give:
 ; Each statement's group, by its number: 1 to 5.
 ov_sg:
 .for name, group in ov_statements
-        .byte   1 + "ABCDE".index(group)
+        .byte   1 + ov_groups.index(group)
 .end
 ; Each group's place in XRAM, low bytes then high, and its code, which
 ; INIT reads into it.
 ov_gl:
-.for g in "ABCDE"
-        .byte   <ov{g}_copy
+.for g in ov_groups
+        .byte   <ov_{g}_copy
 .in tables.GROUPBYTES
-ov{g}_copy: .byte group{g}
+ov_{g}_copy: .byte {g}
 .end in
 .end for g
 ov_gh:
-.for g in "ABCDE"
-        .byte   >ov{g}_copy
+.for g in ov_groups
+        .byte   >ov_{g}_copy
 .end
 
 ; ------------------------------------------------------------
@@ -197,37 +197,37 @@ ov_gh:
 ; the rest of it, sources-dialect.asm): A, Z and C as CHRGET left them (ov_run
 ; changed them; CHRGOT gives them again: LIST's list_scan and DELETE's
 ; dl_range read C or Z), X the statement's number times 2. RUN "file"
-; and chn_ret don't read them. A single statement's group (groupC, groupE)
+; and chn_ret don't read them. A single statement's group (renumber, directory)
 ; starts with its own CHRGOT.
 ; ------------------------------------------------------------
-.overlay groupA
+.overlay chaining
 .segment OV
 ov_go:  jsr     CHRGOT
-.assert ov_go == groups.start, "overlay.asm: groupA's entry must be the first of its code"
+.assert ov_go == groups.start, "overlay.asm: chaining's entry must be the first of its code"
         jmp     (ov_tab - 2 * OV_CHAIN,x)
 ov_tab:
         .word   ov_chain, ov_delete     ; (chain.asm, typed.asm)
-.assert * - ov_tab == 2 * (OV_DELETE - OV_CHAIN + 1), "overlay.asm: groupA's table is by statement number"
+.assert * - ov_tab == 2 * (OV_DELETE - OV_CHAIN + 1), "overlay.asm: chaining's table is by statement number"
 
 .end
-.overlay groupB
+.overlay program
 .segment OV
 ov_go:  jsr     CHRGOT
-.assert ov_go == groups.start, "overlay.asm: groupB's entry must be the first of its code"
+.assert ov_go == groups.start, "overlay.asm: program's entry must be the first of its code"
         jmp     (ov_tab - 2 * OV_LOAD,x)
 ov_tab:
         .word   ov_load, ov_runfile, ov_save, ov_list, ov_merge, ov_chnret
         .word   ov_auto
-.assert * - ov_tab == 2 * (OV_AUTO - OV_LOAD + 1), "overlay.asm: groupB's table is by statement number"
+.assert * - ov_tab == 2 * (OV_AUTO - OV_LOAD + 1), "overlay.asm: program's table is by statement number"
 
 .end
-.overlay groupD
+.overlay disk
 .segment OV
 ov_go:  jsr     CHRGOT
-.assert ov_go == groups.start, "overlay.asm: groupD's entry must be the first of its code"
+.assert ov_go == groups.start, "overlay.asm: disk's entry must be the first of its code"
         jmp     (ov_tab - 2 * OV_NAME,x)
 ov_tab:
         .word   ov_name, ov_chdir, ov_mkdir, ov_rmdir
         .word   ov_kill, ov_bload, ov_bsave  ; (file.asm; loadsave.asm)
-.assert * - ov_tab == 2 * (OV_BSAVE - OV_NAME + 1), "overlay.asm: groupD's table is by statement number"
+.assert * - ov_tab == 2 * (OV_BSAVE - OV_NAME + 1), "overlay.asm: disk's table is by statement number"
 .end

@@ -1,7 +1,7 @@
 ; listrange.inc — list_scan, LIST's range, and the rest of LIST's
 ; argument helpers (list_all, list_tail). Assembled once in
-; each overlay group that uses it (overlay.asm): groupB (LIST, SAVE:
-; program.asm) and groupA (DELETE's dl_range, CHAIN's DELETE: typed.asm).
+; each overlay group that uses it (overlay.asm): program (LIST, SAVE:
+; program.asm) and chaining (DELETE's dl_range, CHAIN's DELETE: typed.asm).
 ; Each copy needs LINSPC (linenum.inc) and LS_ALL in the same group: 1 with list_all, 0 without (dl_range takes
 ; no range that starts with a "," or has nothing in it).
 

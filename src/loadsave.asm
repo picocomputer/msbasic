@@ -24,11 +24,11 @@
 ; on (GW-BASIC's binary SAVE does), though both write text here.
 ; SAVE, LOAD, RUN "file" (with lsav_opt, lsav_open and lsav_ropen), MERGE
 ; (typed.asm), LIST (program.asm) and the end of CHAIN's file (chain.asm
-; chn_ret) are the overlay groupB (overlay.asm): their code is in XRAM,
+; chn_ret) are the overlay program (overlay.asm): their code is in XRAM,
 ; copied to the window to run. Nothing resident may jump, branch or fall
 ; into it: its labels are private (msbasic.asm).
 ; ============================================================
-.overlay groupB
+.overlay program
 .segment OV
 ov_save:
         jsr     fs_eval                ; the name (freed in lsav_open)
@@ -80,8 +80,8 @@ lsav_open:
 ; cleared before a CLOSE failure (failed flush ⇒ truncated file) routes
 ; through ERROR, so the LOAD-active flag is already down — otherwise
 ; program.asm's guard would mistake the next direct command for a stray
-; non-numbered line. groupB's (SAVE, LIST to a file); BLOAD and BSAVE
-; (groupD) have it inline.
+; non-numbered line. The group program's (SAVE, LIST to a file); BLOAD and BSAVE
+; (disk) have it inline.
 lsav_close:
         jsr     lsav_abort
         jmi     ria_error               ; flush failed ⇒ file truncated
@@ -150,7 +150,7 @@ lsav_abort:
 ; at the end not to close them. Anything else after the name is a
 ; Syntax error, found once the file is open, as GW-BASIC finds it.
 ; ============================================================
-.overlay groupB
+.overlay program
 .segment OV
 ov_runfile:
         lda     #$01
@@ -193,9 +193,9 @@ lsav_go:
 ; lsav_fd: LOAD, RUN "file", MERGE and CHAIN. lsav_fopen — open the
 ; file named by fs_desc with the flags in A, as lsav_fd (A = it). From
 ; here an error or a Break closes it (lsav_panic, lsav_abort). A RIA
-; error is raised. Both are groupB's (CHAIN, in groupA, and BLOAD and BSAVE,
-; in groupD, have them inline: chain.asm, below).
-.overlay groupB
+; error is raised. Both are the group program's (CHAIN, in chaining, and BLOAD and BSAVE,
+; in disk, have them inline: chain.asm, below).
+.overlay program
 .segment OV
 lsav_ropen:
         jsr     fs_eval                ; (file.asm)
@@ -226,14 +226,14 @@ lsav_fopen:
 ; on from there. A write that moves none waits (wr_wait); a read that
 ; moves none is the file's end. A failed RIA operation is its error through the
 ; one table (ria_error).
-; BLOAD and BSAVE are groupD's (overlay.asm; its entry and table there), with
-; lsav_fopen and lsav_close (groupB's) inline.
+; BLOAD and BSAVE are disk's (overlay.asm; its entry and table there), with
+; lsav_fopen and lsav_close (the group program's) inline.
 ; ============================================================
 bl_len          = st_u                  ; the bytes left (2)
 bl_op           = st_u+2                ; bit 7: BSAVE
 bl_n            = st_u+3                ; the bytes a call moved (2)
 
-.overlay groupD
+.overlay disk
 .segment OV
 ov_bsave:
         sec

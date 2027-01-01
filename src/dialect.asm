@@ -323,9 +323,9 @@ dialect_push:
 
 ; ------------------------------------------------------------
 ; dialect_save_line — SAVE writes this line before the program. With
-; SAVE, an overlay (overlay.asm, groupB).
+; SAVE, an overlay (overlay.asm, program).
 ; ------------------------------------------------------------
-.overlay groupB
+.overlay program
 .segment OV
 dialect_save_line:
         lda     #dialect_rem-msgs

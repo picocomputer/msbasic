@@ -544,7 +544,7 @@ def run_case(case, emu, rom, workdir, memseed=None):
                 settle()
                 owed = None
                 width = int(data)
-                shown = machine.command(f"xram.uint8(0, {200 * width})")
+                shown = machine.command(f"uint8(xram(0), {200 * width})")
                 pictures.append(" ".join(str(picture_sum(shown[y * width:(y + 10) * width]))
                                          for y in range(0, 200, 10)))
             elif kind == "script":

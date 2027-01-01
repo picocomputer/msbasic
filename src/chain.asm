@@ -61,16 +61,16 @@ chn_low:        .word   0       ; DEF FN text from here on is gone
 chn_drp:        .byte   0       ; bit 7: chn_lift1 frees (chn_dropent)
 
 ; ------------------------------------------------------------
-; CHAIN — an overlay (overlay.asm, groupA): CHAIN, chn_scan to
+; CHAIN — an overlay (overlay.asm, chaining): CHAIN, chn_scan to
 ; chn_dims, chn_drop and var_pack (region.asm) are in XRAM, copied to
 ; the window to run, with DELETE (typed.asm), whose dl_range and dl_do
-; CHAIN's DELETE uses. chn_ret, at the file's end, is groupB's (loadsave.asm).
+; CHAIN's DELETE uses. chn_ret, at the file's end, is the group program's (loadsave.asm).
 ; Nothing resident may jump, branch or fall into them: their labels
 ; are private to the group (msbasic.asm).
 ; ------------------------------------------------------------
-.overlay groupA
+.overlay chaining
 .segment OV
-; (groupA's entry, overlay.asm ov_go, comes here with A, Z and C from
+; (chaining's entry, overlay.asm ov_go, comes here with A, Z and C from
 ; CHRGOT.)
 ov_chain:
         ldx     #$01            ; 1: CHAIN; $81: CHAIN MERGE
@@ -80,7 +80,7 @@ ov_chain:
         jsr     CHRGET
 :       stx     chn_f
         stz     chn_dl+1        ; no DELETE
-        jsr     fs_eval         ; the file, open, lsav_fd: groupB's
+        jsr     fs_eval         ; the file, open, lsav_fd: the group program's
         lda     #O_RDONLY       ; lsav_ropen and lsav_fopen (loadsave.asm),
         jsr     f_open          ; copied: from here an error closes it
         sta     lsav_fd
@@ -186,10 +186,10 @@ chn_lowtr:
 ; the file closed: the record buffers, the variables and the arrays
 ; down to just after the new program (region.asm rg_fit), and the DEF FN
 ; definitions whose text has gone dropped; then the program runs, from
-; chn_line. An overlay (overlay.asm, groupB: INLIN jumps to its stub):
+; chn_line. An overlay (overlay.asm, program: INLIN jumps to its stub):
 ; it gives the window back itself, at its end (overlay.asm ov_give).
 ; ------------------------------------------------------------
-.overlay groupB
+.overlay program
 .segment OV
 ov_chnret:
         ldx     #STACK_TOP
@@ -235,7 +235,7 @@ ov_chnret:
 :       jsr     ov_give         ; the window back: nothing pages from
         jmp     NEWSTT          ; here to this JMP (overlay.asm)
 .end
-.overlay groupA
+.overlay chaining
 .segment OV
 
 ; ------------------------------------------------------------
@@ -475,8 +475,8 @@ chn_kill:
 ; chn_drop — CHAIN's COMMON: every entry not marked kept (chn_one), a
 ; simple variable or an array, has its strings die (chn_dropent), before
 ; var_pack and ary_pack drop it. A, X, Y, DEST and ds_pg changed.
-; groupA's (CHAIN).
-.overlay groupA
+; chaining's (CHAIN).
+.overlay chaining
 .segment OV
 chn_drop:
         jsr     ent_first

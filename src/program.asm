@@ -1740,9 +1740,9 @@ STXTPT:
 ; 279-294): the listing goes to the file, as SAVE writes it, and then
 ; to Ok; a "," with nothing after it is Missing operand, and what
 ; follows the name is not read, as GW-BASIC 3.23 has it.
-; LIST is an overlay (overlay.asm, groupB): its code here and its loop
+; LIST is an overlay (overlay.asm, program): its code here and its loop
 ; (list_whole to @end) are in XRAM, copied to the window to run.
-.overlay groupB
+.overlay program
 .segment OV
 ov_list:
         jsr     list_scan
@@ -1777,13 +1777,13 @@ ov_list:
 ; the prompt (AUTO, MERGE). From a program CONT can't continue; a typed
 ; line leaves it as it was (GW-BASIC 3.23). The stack goes back to where
 ; the statement started, so its caller goes; FOR and GOSUB stay.
-; list_stop is groupB's (RENUM, in groupC, has its own copy: typed.asm);
+; list_stop is the group program's (RENUM, in renumber, has its own copy: typed.asm);
 ; to_prompt gives the window back (overlay.asm ov_give).
 list_stop:
         jsr     prog_stop
         clc
         jmp     to_prompt
-; prog_stop is groupB's (list_stop, MERGE, AUTO); RENUM (groupC) has it
+; prog_stop is the group program's (list_stop, MERGE, AUTO); RENUM (renumber) has it
 ; inline (typed.asm).
 prog_stop:
         jsr     ev_typed                ; (events.asm)
@@ -1799,9 +1799,9 @@ prog_stop:
         rts
 
 LS_ALL          = 1
-        .include "listrange.inc"        ; list_scan (groupB's copy)
+        .include "listrange.inc"        ; list_scan (the group program's copy)
 
-; list_whole — list every line (SAVE). With LIST's loop, groupB's.
+; list_whole — list every line (SAVE). With LIST's loop, the group program's.
 list_whole:
         jsr     list_all
 list_lines:

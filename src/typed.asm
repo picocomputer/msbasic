@@ -81,10 +81,10 @@ num_txt:
 ; A missing line before the comma is 10 too (GW-BASIC's
 ; LINSPC gives 0). An increment of 0 is an Illegal function call. The
 ; main loop does the rest (auto_prompt, auto_typed, auto_next).
-; AUTO is an overlay (overlay.asm, groupB), with groupB's copies of
+; AUTO is an overlay (overlay.asm, program), with the group program's copies of
 ; LINSPC and ln_first to ln_store (linenum.inc, autonum.inc).
 ; ------------------------------------------------------------
-.overlay groupB
+.overlay program
 .segment OV
 ov_auto:
         php
@@ -282,11 +282,11 @@ auto_next:
 ; Syntax error (a "," checked after the lines, as GW-BASIC's EOSCHK is).
 ; Variables are cleared, as any change to the program does, and BASIC
 ; goes back to OK, from a program too (GW-BASIC 3.23).
-; DELETE is an overlay (overlay.asm, groupA, CHAIN's), with dl_range,
-; dl_do and groupA's copies of list_scan and LINSPC (listrange.inc,
+; DELETE is an overlay (overlay.asm, chaining, CHAIN's), with dl_range,
+; dl_do and chaining's copies of list_scan and LINSPC (listrange.inc,
 ; linenum.inc).
 ; ------------------------------------------------------------
-.overlay groupA
+.overlay chaining
 .segment OV
 ov_delete:
         jsr     dl_range                ; (A and Z: the dispatch's CHRGET)
@@ -399,9 +399,9 @@ mem_down:
 ; dialect is Bad file mode (a mismatch during MERGE is an
 ; error); any other line with no number is Direct statement in file.
 ; From a program, the program ends (prog_stop) and the file is read.
-; MERGE is an overlay (overlay.asm, groupB).
+; MERGE is an overlay (overlay.asm, program).
 ; ------------------------------------------------------------
-.overlay groupB
+.overlay program
 .segment OV
 ov_merge:
         jsr     lsav_ropen              ; loadsave.asm: lsav_fd
@@ -441,11 +441,11 @@ ov_merge:
 ; (in_u, ram.asm); ren_nn, ren_mm and ren_inc at ln_words, which stay
 ; resident.
 ; RENUM is an overlay (overlay.asm): from here to its autonum.inc, but for
-; lowtr_hdr, its code is the groupC, in XRAM, which RENUM's stub
+; lowtr_hdr, its code is the overlay renumber, in XRAM, which RENUM's stub
 ; copies to the window and calls (ov_run). Nothing resident may jump,
 ; branch or fall into it: its labels are private (msbasic.asm).
 
-.overlay groupC
+.overlay renumber
 .segment OV
 ; The group's entry, at the window's start: A, Z and C as CHRGET left
 ; them (ov_run changed them; CHRGOT gives them again).
@@ -461,7 +461,7 @@ ov_merge:
         cmp     #','
         beq     @old
         ldx     #ren_nn-ln_words
-        jsr     ln_first             ; (autonum.inc, groupC's copy)
+        jsr     ln_first             ; (autonum.inc, renumber's copy)
         beq     @check
 @old:   jsr     CHKCOM
         ldx     #ren_mm-ln_words
@@ -595,7 +595,7 @@ ov_merge:
         bra     @hdr
 @done:  jsr     ln_free                 ; (text.asm)
         jsr     ev_typed                ; list_stop and prog_stop
-        beq     :+                      ; (program.asm, groupB's), copied: from
+        beq     :+                      ; (program.asm, the group program's), copied: from
         stz     OLDTEXTH                ; a program it ends (events.asm),
         jsr     tty_flush               ; and its keys go
 :       ldx     SAVSTK                  ; the stack as the statement found
@@ -782,7 +782,7 @@ lowtr_hdr:
         jsr     hdr_rd
         lda     ln_h+1
         rts
-.overlay groupC
+.overlay renumber
 .segment OV
 
 ; ren_step — ren_cur += ren_inc. Returns C=1 when the sum passes 65535
@@ -853,7 +853,7 @@ ren_cur0:
         sta     ren_cur+1
         rts
 
-; groupC's copies of LINSPC and ln_first to ln_store (RENUM's numbers).
+; renumber's copies of LINSPC and ln_first to ln_store (RENUM's numbers).
         .include "linenum.inc"
         .include "autonum.inc"
 

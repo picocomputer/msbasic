@@ -1,6 +1,6 @@
 ; ============================================================
 ; fsdir.inc — the directory statements' shared helpers: FILES's group
-; (groupE) and the other directory statements' (groupD) each assemble their
+; (directory) and the other directory statements' (disk) each assemble their
 ; own copy of this file (file.asm), so each overlay holds what it needs
 ; and no group calls another. A fix here reaches both copies; resident
 ; code can't use these labels: they are private to their group
@@ -9,7 +9,7 @@
 ; or JSR.
 ; ============================================================
 
-; (groupD comes in from above, with another error in X.)
+; (disk comes in from above, with another error in X.)
 fs_notfound:
         ldx     #ERR_NOTFOUND
         jmp     ERROR

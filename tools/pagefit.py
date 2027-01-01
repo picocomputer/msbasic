@@ -236,15 +236,17 @@ class Build:
 
     def name_of(self, place):
         """The name here of a segment of this dialect: its own, with the
-        letter of its group of statements (OV of groupA is OVA) or the
-        number of its mode (DRAW of mode1 is DRAW1) after it; None for a segment of
-        something else."""
+        number of its mode after it (DRAW of mode1 is DRAW1) or the name of
+        its group of statements before it (OV of disk is disk.OV); None for
+        a segment of something else."""
         path = place.path or ""
         if not path.startswith(self.dialect):
             return None
         *overlays, name = path[len(self.dialect):].split(".")
-        m = re.fullmatch(r"group([A-Z])|mode(\d+)", overlays[-1]) if overlays else None
-        return name + (m.group(1) or m.group(2)) if m else name
+        m = re.fullmatch(r"mode(\d+)", overlays[-1]) if overlays else None
+        if m:
+            return name + m.group(1)
+        return f"{overlays[-1]}.{name}" if name == "OV" else name
 
     @staticmethod
     def _origin(item):
@@ -316,7 +318,7 @@ class Build:
         start, size = self.seg["SOUNDCODE"][:2]
         if start <= addr < start + size:
             return "snd", "SOUNDCODE"
-        window = [self.seg[n] for n in self.seg if re.fullmatch("OV[A-Z]", n)]
+        window = [self.seg[n] for n in self.seg if n.endswith(".OV")]
         if window and window[0][0] <= addr < window[0][0] + max(w[1] for w in window):
             return "ov", None
         modes = [n for n in self.seg if re.fullmatch(r"DRAW\d+", n)]
