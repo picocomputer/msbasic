@@ -3,18 +3,18 @@
 wait "Ok\r\n"
 input "10 GOTO 10\rRUN\r"
 run 10
-stdout = ""
+.stdout = ""
 input c+ctrl
 run 30
-expect "\r\nBreak" not in stdout
+expect "\r\nBreak" not in .stdout
 expect "Break in 10\r\nOk\r\n"
-stdout = ""
+.stdout = ""
 input "10 PRINT \"X\";:GOTO 10\rRUN\r"
 run 10
 input c+ctrl
 wait "Break in 10\r\nOk\r\n"
 input "RUN\r"
 run 10
-stdout = ""
+.stdout = ""
 input c+ctrl
 wait "\r\nBreak in 10\r\nOk\r\n"

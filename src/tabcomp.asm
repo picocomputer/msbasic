@@ -96,7 +96,7 @@ ria_tab_completion:
         ; bottom.
         jsr push_inbuf
 tab_poke:
-        ldx #size(esc_clear_line, esc_clear_line_end)-1
+        ldx #size(esc_clear_line)-1
 @esc:   lda esc_clear_line,x      ; --- Phase E: the poke. ---
         sta RIA_XSTACK
         dex
@@ -124,7 +124,6 @@ push_inbuf:
         rts
 
 esc_clear_line: .byte $1B, '[', 'H', $1B, '[', '2', '5', '6', 'P'
-esc_clear_line_end:
 
 ; ------------------------------------------------------------
 ; The prompt's history: the commands typed there, a line with no number,

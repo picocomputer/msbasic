@@ -40,27 +40,27 @@
 900 PRINT "ERROR";ERR:RESUME NEXT
 RUN
 #! wait READY
-#! script pad[0].connected = 1
-#! script pad[0].type = "western"
-#! script pad[0].sticks = 1
+#! script .pad[0].connected = 1
+#! script .pad[0].type = "western"
+#! script .pad[0].sticks = 1
 #! wait PRESS
-#! script pad[0].b = 1
+#! script .pad[0].b = 1
 #! wait STICK
-#! script pad[0].lx = 100
-#! script pad[0].ly = 100
-#! script pad[0].rx = -100
-#! script pad[0].ry = -100
+#! script .pad[0].lx = 100
+#! script .pad[0].ly = 100
+#! script .pad[0].rx = -100
+#! script .pad[0].ry = -100
 #! wait TRIGGER
-#! script pad[0].lt = 200
+#! script .pad[0].lt = 200
 #! wait DPAD
-#! script pad[0].left = 1
+#! script .pad[0].left = 1
 #! wait LET GO
-#! script pad[0].left = 0
+#! script .pad[0].left = 0
 #! wait OFF
-#! script pad[0].x = 1
+#! script .pad[0].x = 1
 #! wait PLAYER 2
-#! script pad[1].connected = 1
-#! script pad[1].b = 1
+#! script .pad[1].connected = 1
+#! script .pad[1].b = 1
 #! wait STOPPED
-#! script pad[1].a = 1
+#! script .pad[1].a = 1
 #! prompt

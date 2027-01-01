@@ -9,7 +9,7 @@ MODE = n
 .segment DRAW
 .include "gset.inc"
 .segment MODEVARS
-gb:     .bss    GB
+gb:     .res    GB
 .end overlay mode{n}
 .assert mode{n}.gs_start == GS_JT, f"mode {n}'s code does not run at GS_JT"
 GS_FR_{n} = (mode{n}.end - GS_BASE + 255) // 256

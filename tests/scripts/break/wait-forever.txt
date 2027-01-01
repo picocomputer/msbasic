@@ -5,5 +5,5 @@ input "10 DEF SEG=0:WAIT 231,0:PRINT \"NEVER\"\rRUN\r"
 run 10
 input c+ctrl
 wait "Break in 10\r\n"
-expect "NEVER" not in stdout
+expect "NEVER" not in .stdout
 expect "Ok\r\n"

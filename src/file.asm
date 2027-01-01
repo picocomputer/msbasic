@@ -47,20 +47,20 @@ REC_BYTES       = 4                     ; a record number's bytes
 
 .segment VARIABLES                      ; (OPEN sets these three before
 f_fd            = * - 1                 ; they are read) the OS's file
-                .bss F_MAX              ; descriptor
+                .res F_MAX              ; descriptor
 f_reclen        = * - 1                 ; record length, 1-255
-                .bss F_MAX
+                .res F_MAX
 f_bufhi         = * - 1                 ; random: the record buffer's page
-                .bss F_MAX              ; in the 64 KB (rb_take; it starts
+                .res F_MAX              ; in the 64 KB (rb_take; it starts
                                         ; at the page's start). Read only
                                         ; for a file open as random
 .segment CODE
 f_mode          = * - 1                 ; 0 closed, else FM_* | FM_DEVICE
-                .res F_MAX
+                .byte [0] * F_MAX
 ; OPEN zeroes the arrays from f_rec to f_la in one loop: keep them
 ; together, in any order.
 f_rec           = * - 1                 ; random: the record last read or
-                .res F_MAX * REC_BYTES  ; written (LOC): an array for each
+                .byte [0] * F_MAX * REC_BYTES ; written (LOC): an array for each
                                         ; byte, the low one first
 ; f_bpos and f_lab: one array, a union by the file's mode.
 ; - f_bpos: a random file's place in its record buffer, where PRINT #
@@ -76,13 +76,13 @@ f_rec           = * - 1                 ; random: the record last read or
 ;   byte. OPEN's zero is moot for f_lab: f_la is 0 then.
 f_bpos          = * - 1
 f_lab           = f_bpos
-                .res F_MAX
+                .byte [0] * F_MAX
 f_col           = * - 1                 ; PRINT # column; while PRINT #
-                .res F_MAX              ; runs, the terminal's (col_swap)
+                .byte [0] * F_MAX       ; runs, the terminal's (col_swap)
 f_esc           = * - 1                 ; its escape sequence (print.asm
-                .res F_MAX              ; col_esc), as f_col its column
+                .byte [0] * F_MAX       ; col_esc), as f_col its column
 f_la            = * - 1                 ; look-ahead: 0 none, 1 f_lab holds
-                .res F_MAX              ; a byte, $FF end of file seen.
+                .byte [0] * F_MAX       ; a byte, $FF end of file seen.
                                         ; A random file: $FF when the
                                         ; last GET's record did not lie
                                         ; wholly inside the file (EOF)
@@ -129,7 +129,7 @@ OPEN:
         sta     f_new_mode
         jsr     CHRGET
         bra     @as
-@words: ldy     #size(mw_modes, mw_modes_end) - 1
+@words: ldy     #size(mw_modes) - 1
 :       lda     mw_modes,y           ; RANDOM, APPEND, OUTPUT: no word
         sta     f_new_mode              ; is the start of another, so the
         ldx     mw_offs,y            ; order does not matter
@@ -376,7 +376,6 @@ mw_random:      .byte   "RANDOM", 0     ; FLAG: this 0 is also AS's
 mw_offs:     .byte   mw_output - mw_words, mw_append - mw_words
                 .byte   mw_random - mw_words
 mw_modes:    .byte   FM_OUTPUT, FM_APPEND, FM_RANDOM
-mw_modes_end:
 .assert mw_as == mw_words and mw_offs-1 == mw_random+6, "cl_word's AS"
 
 
@@ -1234,7 +1233,7 @@ errno_num:
         cpy     #0
         bne     @rts
         tay
-        cpy     #size(errno_errors, errno_errors_end)
+        cpy     #size(errno_errors)
         bcs     @rts
         ldx     errno_errors,y
 @rts:   rts
@@ -1257,7 +1256,6 @@ errno_errors:
         .byte   ERR_DEVIO               ; 14 ESPIPE
         .byte   ERR_DEVIO               ; 15 ERANGE
         .byte   ERR_BADFILENUM          ; 16 EBADF
-errno_errors_end:
 
 ; fd_op — start RIA operation A on file f_cur's descriptor; A, X as
 ; RIA_SPIN returns them, N = the sign of X (RIA_SPIN's LDX: the callers'

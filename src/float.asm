@@ -856,7 +856,7 @@ ten_scale:
 ;
 ; NUM_U_LEN is the most any of them reaches.
 NUM_U_LEN       = max(TS_END, MATH_LEN, PU_END, NO_END)
-num_u:          .res    NUM_U_LEN
+num_u:          .byte   [0] * NUM_U_LEN
 FP_PUT          = 2+BYTES_DBL   ; a number put by: sign, exponent, mantissa
 fp_t0           = num_u         ; the maths functions' numbers (fp.asm);
 fp_t1           = fp_t0+FP_PUT  ; fp_t0 is ten_scale's too

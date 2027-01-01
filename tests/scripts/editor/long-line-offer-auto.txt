@@ -3,18 +3,18 @@
 wait "Ok\r\n"
 # In AUTO: the line comes back with its number.
 input "AUTO 10\r"
-wait "10 " in console
+wait "10 " in .console
 input "?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:REM\r"
 wait "Line buffer overflow\r\nOk\r\n"
-wait "Ok\r\n" in console
-wait "?:REM" in console
+wait "Ok\r\n" in .console
+wait "?:REM" in .console
 input backspace
 input backspace
 input backspace
 input backspace
 input "\r"
-wait "20 " in console
+wait "20 " in .console
 input c+ctrl
-wait "^C\r\n" in console
+wait "^C\r\n" in .console
 input "LIST 10\r"
 wait "10 PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT\r\nOk\r\n"

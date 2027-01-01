@@ -7,29 +7,29 @@ input "NEW DIALECT 4\r"
 wait "BYTES FREE\r\n"
 wait "OK\r\n"
 input "AUTO 500,\r"
-wait "500 " in console
+wait "500 " in .console
 input "REM 500\r"
-wait "510 " in console
+wait "510 " in .console
 input c+ctrl
-wait "^C\r\n" in console
+wait "^C\r\n" in .console
 wait "OK\r\n"
 input "AUTO ,20\r"
-wait "10 " in console
+wait "10 " in .console
 input "REM 10\r"
-wait "30 " in console
+wait "30 " in .console
 input "REM 30\r"
-wait "50 " in console
+wait "50 " in .console
 input c+ctrl
-wait "^C\r\n" in console
+wait "^C\r\n" in .console
 wait "OK\r\n"
 input "AUTO,\r"
-wait "10 REM 10" in console
+wait "10 REM 10" in .console
 input "\r"
-wait "30 REM 30" in console
+wait "30 REM 30" in .console
 input "\r"
-wait "50 " in console
+wait "50 " in .console
 input c+ctrl
-wait "^C\r\n" in console
+wait "^C\r\n" in .console
 wait "OK\r\n"
 input "LIST\r"
 wait "10 REM 10\r\n30 REM 30\r\n500 REM 500\r\nOK\r\n"

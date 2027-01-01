@@ -16,9 +16,9 @@ input "PRINT C>0\r"
 wait "-1 \r\nOk\r\n"
 input "CONT\r"
 run 10
-keyboard.a = 1
+.keyboard.a = 1
 wait "KEY 1 -1 \r\n"
-keyboard.a = 0
+.keyboard.a = 0
 run 10
 input c+ctrl
 wait "Break in 40\r\nOk\r\n"

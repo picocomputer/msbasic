@@ -11,8 +11,8 @@ wait "OK\r\n"
 input "10 GOTO 10\r"
 input "RUN\r"
 run 2
-stdout = ""
+.stdout = ""
 stop
 start
-wait status.exit == 1
-expect "ERROR" not in stdout
+wait .status.exit == 1
+expect "ERROR" not in .stdout

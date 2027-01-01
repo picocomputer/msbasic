@@ -118,46 +118,46 @@ DV_END               = DV_TB + 10
 ; coordinates (VIEW without SCREEN starts them at its corner); absolute
 ; is the screen's.
 .struct GV
-mode:   .res 1          ; IN THIS ORDER, as SCREEN's arguments (ram.asm
-con:    .res 1          ; sc_v): the mode, 1 to 12; the console, 0 to
-apage:  .res 1          ; 2; the page drawn on, and the page shown
-vpage:  .res 1
-fg:     .res 1          ; the drawing colour
-c:      .res 1          ; the colour of the statement running
-fill:   .res 1          ; VIEW's fill colour, and its border's
-bord:   .res 1
-bg:     .res 1          ; the background
-cx1:    .res 2          ; the view, absolute: the clip
-cy1:    .res 2
-cx2:    .res 2
-cy2:    .res 2
-ox:     .res 2          ; where relative 0,0 is, absolute
-oy:     .res 2
-mw:     .res 2          ; the view's width and height less 1 (the full
-mh:     .res 2          ; screen's for VIEW SCREEN): WINDOW maps onto it
-gx:     .res 2          ; the last point, relative
-gy:     .res 2
-tx:     .res 2          ; the point read, relative (gset.inc g_xy)
-ty:     .res 2
-ax:     .res 2          ; a point, absolute, to plot or read
-ay:     .res 2
-step:   .res 1          ; bit 7: STEP; then x as read, then y
+mode:   .res uint8      ; IN THIS ORDER, as SCREEN's arguments (ram.asm
+con:    .res uint8      ; sc_v): the mode, 1 to 12; the console, 0 to
+apage:  .res uint8      ; 2; the page drawn on, and the page shown
+vpage:  .res uint8
+fg:     .res uint8      ; the drawing colour
+c:      .res uint8      ; the colour of the statement running
+fill:   .res uint8      ; VIEW's fill colour, and its border's
+bord:   .res uint8
+bg:     .res uint8      ; the background
+cx1:    .res int16      ; the view, absolute: the clip
+cy1:    .res int16
+cx2:    .res int16
+cy2:    .res int16
+ox:     .res int16      ; where relative 0,0 is, absolute
+oy:     .res int16
+mw:     .res int16      ; the view's width and height less 1 (the full
+mh:     .res int16      ; screen's for VIEW SCREEN): WINDOW maps onto it
+gx:     .res int16      ; the last point, relative
+gy:     .res int16
+tx:     .res int16      ; the point read, relative (gset.inc g_xy)
+ty:     .res int16
+ax:     .res int16      ; a point, absolute, to plot or read
+ay:     .res int16
+step:   .res uint8      ; bit 7: STEP; then x as read, then y
 iv:     .res 4          ; (an integer, or a float with a window)
 iy:     .res 4
-won:    .res 1          ; bit 7: a window; bit 6: WINDOW SCREEN
+won:    .res uint8      ; bit 7: a window; bit 6: WINDOW SCREEN
 wo:     .res 8          ; the window's origin and scale for x, then y:
 ws:     .res 8          ; relative = (wo - value) * ws
 wr:     .res 16         ; the window as given: x1, y1, x2, y2, sorted
 lx:     .res 8          ; the last point, logical (with a window): x, y
 tl:     .res 8          ; the point read, logical
-x1:     .res 2          ; VIEW's corners, absolute; and a box to fill
-y1:     .res 2
-x2:     .res 2
-y2:     .res 2
-rx1:    .res 2          ; a box to fill, absolute (clipped to the view)
-ry1:    .res 2
-rx2:    .res 2
-ry2:    .res 2
+x1:     .res int16      ; VIEW's corners, absolute; and a box to fill
+y1:     .res int16
+x2:     .res int16
+y2:     .res int16
+rx1:    .res int16      ; a box to fill, absolute (clipped to the view)
+ry1:    .res int16
+rx2:    .res int16
+ry2:    .res int16
 nw:     .res 16         ; WINDOW's corners as read
 .end
 GS_BASE              = frames.start
@@ -193,8 +193,8 @@ GW_GETPUT            = 24             ; graphics GET and PUT (rnd_put
 GW_CLS               = 26             ; CLS's arguments, in a mode
 GS_JT_END            = GS_WT+28
 .in gvars.GVARS
-GV_BASE:        .bss    GV
-                .bss    GS_OWN
+GV_BASE:        .res    GV
+                .res    GS_OWN
 .end
 gv_mode              = GV_BASE.mode
 gv_con               = GV_BASE.con

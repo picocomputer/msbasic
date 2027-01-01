@@ -57,37 +57,37 @@
 ; users at different times (unions); each union says who and when.
 ; ----------------------------------------------------------------------------
 
-.segment ZEROPAGE, at=$0000, max=zpcode.start, type=bss
+.segment ZEROPAGE, at=$0000, max=zpcode.start
 
 ; RNDSEED: RND's state, GW-BASIC's 24-bit X (rnd.asm), 3 bytes. Kept at
 ; $00: PEEK(0) and POKE 0 reach it.
-RNDSEED:       .bss 3
+RNDSEED:       .res uint24
 ; LINNUM: a line number or a 16-bit argument (GETADR, LINGET), and a
 ; pointer ((LINNUM): WAIT, PEEK and POKE). Its address
 ; goes in X to the line-number readers (misc1.asm, tabcomp.asm: ldx #LINNUM).
-LINNUM:        .bss 2
+LINNUM:        .res uint16
 ; CHARAC, ENDCHR: the two characters that end a string being scanned
 ; (STRLIT, DATA and REM skipping, file.asm INPUT #).
-CHARAC:        .bss 1
-ENDCHR:        .bss 1
+CHARAC:        .res uint8
+ENDCHR:        .res uint8
 ; EOLPNTR: a union. The cruncher's place in the line; DIM and a
 ; subscript's count of dimensions (array.asm); eval.asm's integer operators
 ; (the P of AND/OR/XOR, eval.asm 952-961). Never live across each other.
-EOLPNTR:       .bss 1
-DIMFLG:        .bss 1
+EOLPNTR:       .res uint8
+DIMFLG:        .res uint8
 ; VALTYP: the expression's type ($FF string, 0 single, VT_INT, VT_DBL);
 ; VALTYP+1: PTRGET's variable type ($80 integer, VN_DBL, 0 single).
-VALTYP:        .bss 2
-CURDVC:        .bss 1           ; $FF: no PRINT # under way (file.asm)
-POSX:          .bss 1
+VALTYP:        .res uint8 * 2
+CURDVC:        .res uint8       ; $FF: no PRINT # under way (file.asm)
+POSX:          .res uint8
 ; The string temporaries, IN THIS ORDER only in that TEMPPT and LASTPT
 ; hold addresses inside TEMPST: TEMPPT the next free descriptor (TEMPST
 ; to TEMPST+3*NUMTMP, PUTNEW), LASTPT the last one made, its low byte
 ; (the high byte is 0: a zero-page address). Descriptors are reached as
 ; 0,x.
-TEMPPT:        .bss 1
-LASTPT:        .bss 1
-TEMPST:        .bss 3*NUMTMP
+TEMPPT:        .res uint8
+LASTPT:        .res uint8
+TEMPST:        .res 3*NUMTMP
 ; fp_r, 16 bytes: a product's or a quotient's mantissa as it is worked out
 ; (fparith.inc). A single's uses the first 4 and a double's product all of
 ; them, so its last 8 are INDEX, DEST, HIGHDS and HIGHTR, IN THIS ORDER:
@@ -96,13 +96,13 @@ TEMPST:        .bss 3*NUMTMP
 ; RESULT is its first 4: umul's product and the integer \'s divisor
 ; (eval.asm), array.asm's subscript size.
 fp_r:
-RESULT:        .bss 8
+RESULT:        .res 8
 ; INDEX, DEST: pointers ((INDEX),y everywhere) and 16-bit scratch
 ; (eval.asm: the integer \ and *).
-INDEX:         .bss 2
-DEST:          .bss 2
-HIGHDS:        .bss 2           ; mv_up's block move: destination top,
-HIGHTR:        .bss 2           ; and source top (text.asm)
+INDEX:         .res uint16
+DEST:          .res uint16
+HIGHDS:        .res uint16      ; mv_up's block move: destination top,
+HIGHTR:        .res uint16      ; and source top (text.asm)
 ; Memory map pointers, 64 KB addresses (the regions: region.asm), IN THIS
 ; ORDER: rg_mv adds to their page bytes by index, STREND+1, +3, +5 and,
 ; when the simple variables move too, +7 and +9 (sp_hint, sp_bound and
@@ -115,36 +115,36 @@ HIGHTR:        .bss 2           ; and source top (text.asm)
 ; above it; sp_lo, the lowest string page (they are sp_lo up to $FF;
 ; sp_reset sets it at every start).
 ; FRESPC: the place GETSPA gave last, where str_copy copies to.
-STREND:        .bss 2
-sp_hint:       .bss 1
-ARYPG:         .bss 1
-sp_bound:      .bss 1
-ARYEND:        .bss 1
-VAREND:        .bss 2
-sp_lo:         .bss 1
-VARPG:         .bss 1
+STREND:        .res uint16
+sp_hint:       .res uint8
+ARYPG:         .res uint8
+sp_bound:      .res uint8
+ARYEND:        .res uint8
+VAREND:        .res uint16
+sp_lo:         .res uint8
+VARPG:         .res uint8
 .assert ARYPG == STREND+3 and ARYEND == STREND+5 and VAREND == STREND+6 and VARPG == STREND+9, "rg_mv: STREND, ARYPG, ARYEND, VAREND, VARPG out of order"
-FRESPC:        .bss 2
-CURLIN:        .bss 2
-VARNAM:        .bss 2           ; a pointer to the name PTRGET read (var.asm,
+FRESPC:        .res uint16
+CURLIN:        .res uint16
+VARNAM:        .res uint16      ; a pointer to the name PTRGET read (var.asm,
                                 ; name_scan; dialect 4: NAMBUF, always)
-FORPNT:        .bss 2
-CPRTYP:        .bss 1
-DSCPTR:        .bss 2
+FORPNT:        .res uint16
+CPRTYP:        .res uint8
+DSCPTR:        .res uint16
 ; inbuf_off to EXPSGN: rg_room (region.asm) may merge the string pages (gc.asm
 ; sp_merge), which writes none of them: its callers hold HIGHDS, HIGHTR
 ; and LOWTR.
 ; inbuf_off: where chrout_buf (tabcomp.asm) puts the next character in
 ; INBUF: a listed line, or PRINT USING's number.
-inbuf_off:     .bss 1
+inbuf_off:     .res uint8
 ; EXPSGN: the sign of FIN's exponent (the exponent is fin_e, below).
 ; FIN0 clears LOWTR to FAC's last byte in one loop, so nobody holds
 ; LOWTR, a pointer (FNDLIN, LIST, mv_up, array.asm: LOWTRX and EXPSGN),
 ; or FAC across FIN. (FIN's sign, SERLEN, is an operand in float.asm
 ; fin_cvt; its power of ten, INDX: the scratch run.)
 LOWTR:
-LOWTRX:        .bss 1
-EXPSGN:        .bss 1
+LOWTRX:        .res uint8
+EXPSGN:        .res uint8
 ; FACSIGN to ARG, IN THIS ORDER. FAC and ARG are the floating point
 ; accumulator and the left operand, unpacked: the sign (bit 7), the exponent,
 ; then the mantissa from its top byte, its top bit set: 3 bytes of a single's
@@ -153,94 +153,94 @@ EXPSGN:        .bss 1
 ; FAC also holds an integer (VT_INT), in FAC_LAST-1 (high) and FAC_LAST, and a
 ; string's descriptor. FIN makes its number in all 8 bytes of the mantissa,
 ; and clears LOWTR to FAC's last byte in one loop.
-FACSIGN:       .bss 1
-FAC:           .bss 1+BYTES_DBL
+FACSIGN:       .res uint8
+FAC:           .res 1+BYTES_DBL
 FAC_LAST     = FAC + BYTES_FP-1
 FACM         = FAC+1
-ARGSIGN:       .bss 1
-ARG:           .bss 1+BYTES_DBL
+ARGSIGN:       .res uint8
+ARG:           .res 1+BYTES_DBL
 ARG_LAST     = ARG + BYTES_FP-1
 ARGM         = ARG+1
-STRNG1:        .bss 2           ; string pointers (string.asm)
-STRNG2:        .bss 2
-ARGTYP:        .bss 1   ; the left operand's VALTYP, with ARG (eval.asm)
+STRNG1:        .res uint16      ; string pointers (string.asm)
+STRNG2:        .res uint16
+ARGTYP:        .res uint8   ; the left operand's VALTYP, with ARG (eval.asm)
 
 ; The arithmetic's size (fp.asm, fparith.inc), which every caller sets
 ; (fp_sng, fp_dbl, fp_val), and which is live between calls. (Its
 ; scratch, fp_stk to fp_cn, is the end of the scratch run, below.)
-fp_mode:       .bss 1   ; bit 7: doubles
-fp_len:        .bss 1   ; the mantissa's bytes and the guard byte, 4 or 8
+fp_mode:       .res uint8   ; bit 7: doubles
+fp_len:        .res uint8   ; the mantissa's bytes and the guard byte, 4 or 8
 
 ; The interpreter's busiest.
-lowtr_pg:      .bss 1   ; LOWTR's page in the 64 KB, when LOWTR is a RAM
-                        ; pointer to a variable or an array: LOWTR+1 is
-                        ; then that page's frame (var.asm, array.asm)
-CPRMASK:       .bss 1   ; the relation's mask (eval.asm)
+lowtr_pg:      .res uint8   ; LOWTR's page in the 64 KB, when LOWTR is a RAM
+                            ; pointer to a variable or an array: LOWTR+1 is
+                            ; then that page's frame (var.asm, array.asm)
+CPRMASK:       .res uint8   ; the relation's mask (eval.asm)
 ; Program text in the 64 KB (text.asm). TXTPG: the page TXTPTR (CHRGET's
 ; cursor, a RAM address) is in; TXTPTR+1 is always that page's frame.
 ; SCN: a RAM pointer for a scan of the text or a walk over line headers,
 ; (SCN),Y: its low byte is always 0 (set once, at INIT; nothing else
 ; writes it; the test build checks it in pg_miss), so Y is the place in
 ; the page; its high byte a frame; SCNPG: that frame's page.
-TXTPG:         .bss 1
-SCN:           .bss 2
-SCNPG:         .bss 1
+TXTPG:         .res uint8
+SCN:           .res uint16
+SCNPG:         .res uint8
 ; PRINT's: the output's width (out_width) and the terminal's
 ; (init.asm COLD_START reads it at every start).
-pr_width:      .bss 1
+pr_width:      .res uint8
 
-out_fd:        .bss 1   ; current output fd; tty_fd (macros.asm) by default
-lsav_fd:       .bss 1   ; SAVE/LOAD active fd
-wr_len:        .bss 1   ; strprt_m's string: its length (print.asm)
-wr_n:          .bss 1   ; wr_to's: the bytes written,
-in_nx:         .bss 1   ; INLIN's line: the place after it in INBUF
-                        ; (inline.asm; its place, in_at: the scratch run)
+out_fd:        .res uint8   ; current output fd; tty_fd (macros.asm) by default
+lsav_fd:       .res uint8   ; SAVE/LOAD active fd
+wr_len:        .res uint8   ; strprt_m's string: its length (print.asm)
+wr_n:          .res uint8   ; wr_to's: the bytes written,
+in_nx:         .res uint8   ; INLIN's line: the place after it in INBUF
+                            ; (inline.asm; its place, in_at: the scratch run)
 ; in_len: how many bytes INLIN has in INBUF. A dialect switch hands
 ; INBUF on with its count (dialect.asm, init.asm): zero page is not loaded
 ; again, so in_len is at the same place in both dialects (the layout
 ; is the same up to here), and it is not in zp_clr.
-in_len:        .bss 1
+in_len:        .res uint8
 
 ; Error trapping (ON ERROR GOTO, RESUME, ERR, ERL), as GW-BASIC keeps it.
-SAVTXT:        .bss 2   ; TXTPTR at the start of the statement running now
-SAVSTK:        .bss 1   ; SP at the start of that statement: a trapped
-                        ; error unwinds to it, so FOR and GOSUB survive
-ONEFLG:        .bss 1   ; bit 7 set while a trap's handler runs
-fn_p:          .bss 2   ; FN calls (misc2.asm): the definition's text,
+SAVTXT:        .res uint16  ; TXTPTR at the start of the statement running now
+SAVSTK:        .res uint8   ; SP at the start of that statement: a trapped
+                            ; error unwinds to it, so FOR and GOSUB survive
+ONEFLG:        .res uint8   ; bit 7 set while a trap's handler runs
+fn_p:          .res uint16  ; FN calls (misc2.asm): the definition's text,
 ; fn_sdsc: a string argument's descriptor, made its own. Must stay in
 ; zero page: misc2.asm points FORPNT at it with lda #<fn_sdsc / stz
 ; FORPNT+1, a high byte of 0.
-fn_sdsc:       .bss 3
-val_end:       .bss 2   ; the byte VAL zeroed after its string, high
-                        ; byte 0 = none: an error puts it back (val_byte)
+fn_sdsc:       .res 3
+val_end:       .res uint16  ; the byte VAL zeroed after its string, high
+                            ; byte 0 = none: an error puts it back (val_byte)
 .if DIALECT == 5
-ovf_mode:      .bss 1   ; overflow messages: 0 print every one; 1 print
-                        ; one, then 2: print no more (GW-BASIC's FLGOVC)
+ovf_mode:      .res uint8   ; overflow messages: 0 print every one; 1 print
+                            ; one, then 2: print no more (GW-BASIC's FLGOVC)
 .end
-auto_run:      .bss 1   ; 0: LOAD only loads; else a RUN follows at the
-                        ; file's end (INLIN): 1, or ,R's 'R' (with RUN, | 1)
+auto_run:      .res uint8   ; 0: LOAD only loads; else a RUN follows at the
+                            ; file's end (INLIN): 1, or ,R's 'R' (with RUN, | 1)
 chn_f        = auto_run ; CHAIN's flags till it reads its file, when it makes
                         ; this 0 (so does any error, lsav_panic): not 0; bit 7
                         ; CHAIN MERGE, 6 ALL, 5 the scan's second pass
-input_fin_sp:  .bss 1   ; INPUT's SP while FIN parses a reply, so OVERFLOW
-                        ; can unwind to ?REDO FROM START; 0 = not armed
-                        ; (CLEARC clears it)
+input_fin_sp:  .res uint8   ; INPUT's SP while FIN parses a reply, so OVERFLOW
+                            ; can unwind to ?REDO FROM START; 0 = not armed
+                            ; (CLEARC clears it)
 
 ; Named by many instructions. Each is set before it is read.
-sp_len:        .bss 1   ; GETSPA's string: its size with its header, 255
-                        ; at most (string.asm, gc.asm)
-sp_l:          .bss 1   ; its length, 254 at most
-sp_seen:       .bss 1   ; the most free bytes of the pages sp_scan passed,
-                        ; and fre_sum's high byte (gc.asm)
-sf_f:          .bss 1   ; sp_free's page: its F (gc.asm)
-FNSTK:         .bss 1   ; every FN entry on the stack, linked, newest
-                        ; first, 0 = none: dsc_walk's roots
-fn_n:          .bss 1   ; FN calls (misc2.asm): the arguments counted
-tty_width:     .bss 1   ; the terminal's width and height (init.asm),
-tty_height:    .bss 1   ; in this order
-tty_row:       .bss 1   ; the terminal's cursor row, from 0, for CSRLIN
-                        ; (print.asm row_dn): the loader's Y at start-up
-                        ; (init.asm), before zp_clr is cleared
+sp_len:        .res uint8   ; GETSPA's string: its size with its header, 255
+                            ; at most (string.asm, gc.asm)
+sp_l:          .res uint8   ; its length, 254 at most
+sp_seen:       .res uint8   ; the most free bytes of the pages sp_scan passed,
+                            ; and fre_sum's high byte (gc.asm)
+sf_f:          .res uint8   ; sp_free's page: its F (gc.asm)
+FNSTK:         .res uint8   ; every FN entry on the stack, linked, newest
+                            ; first, 0 = none: dsc_walk's roots
+fn_n:          .res uint8   ; FN calls (misc2.asm): the arguments counted
+tty_width:     .res uint8   ; the terminal's width and height (init.asm),
+tty_height:    .res uint8   ; in this order
+tty_row:       .res uint8   ; the terminal's cursor row, from 0, for CSRLIN
+                            ; (print.asm row_dn): the loader's Y at start-up
+                            ; (init.asm), before zp_clr is cleared
 
 ; The tick's own (the interrupt's: tick.asm, and the sound code it calls,
 ; snd.asm). Nothing on the main line names en_u but with interrupts off,
@@ -255,24 +255,24 @@ tty_row:       .bss 1   ; the terminal's cursor row, from 0, for CSRLIN
 ; after en_kop, which writes en_f over it. en_h: en_tp's, en_ins's and
 ; en_cut's byte, dr_strike's drum; never with en_d, and above en_f.
 ; en_d must stay in zero page: sn_left's index wraps (sta z:en_d+4,x).
-en_u:          .bss 4
+en_u:          .res 4
 en_d         = en_u
 en_f         = en_u
 en_t         = en_u
 en_p         = en_u+1
 en_h         = en_u+3
-sn_bd:         .bss 1   ; $BD as the "OPL" settings have it, with no drum
-                        ; keyed (snd.asm)
+sn_bd:         .res uint8   ; $BD as the "OPL" settings have it, with no drum
+                            ; keyed (snd.asm)
 
 ; The paging's and the walks' busiest. Set before they are read.
 ; PIN0..PIN2 IN THIS ORDER (pgtest.asm indexes them).
-PIN0:           .bss 1  ; pinned frames, which the clock passes by; 0:
-PIN1:           .bss 1  ; none. PIN0: CHRGET's; PIN1 and PIN2: one
-PIN2:           .bss 1  ; primitive's two pointers (ERROR clears them)
-gc_pg:          .bss 1  ; dsc_walk: INDEX's page (string.asm)
-bp_dl:          .bss 1  ; a code's low byte (gc.asm, with bp_h)
-rg_k:           .bss 1  ; a region move: the pages it moves by (signed)
-ln_h:           .bss 4  ; a line's header (text.asm hdr_rd, hdr_wr)
+PIN0:           .res uint8  ; pinned frames, which the clock passes by; 0:
+PIN1:           .res uint8  ; none. PIN0: CHRGET's; PIN1 and PIN2: one
+PIN2:           .res uint8  ; primitive's two pointers (ERROR clears them)
+gc_pg:          .res uint8  ; dsc_walk: INDEX's page (string.asm)
+bp_dl:          .res uint8  ; a code's low byte (gc.asm, with bp_h)
+rg_k:           .res int8   ; a region move: the pages it moves by (signed)
+ln_h:           .res 4      ; a line's header (text.asm hdr_rd, hdr_wr)
 ; ds_pg, ent_ary: a union. The entry walk's (region.asm ent_first, and
 ; chain.asm, string.asm dsc_walk, pgtest.asm). nam_at, the token of the name
 ; PTRGET read (var.asm nam_where; below, NAMBUF), 2 bytes: from
@@ -280,15 +280,15 @@ ln_h:           .bss 4  ; a line's header (text.asm hdr_rd, hdr_wr)
 ; it, straight after, with only find_array's walk of a chain between;
 ; and from ARRAY's store after its subscripts to nam_copy. No walk of
 ; the entries starts in either, and no walk reads a name.
-ds_pg:          .bss 1  ; ent_first's walk: DEST's page, and bit 7 when it
-ent_ary:        .bss 1  ; is among the arrays (IN THIS ORDER: pgtest.asm
-                        ; pgt_spchk; the simple variables' end, ds_end,
-                        ; is ent_at's operands, region.asm)
+ds_pg:          .res uint8  ; ent_first's walk: DEST's page, and bit 7 when it
+ent_ary:        .res uint8  ; is among the arrays (IN THIS ORDER: pgtest.asm
+                            ; pgt_spchk; the simple variables' end, ds_end,
+                            ; is ent_at's operands, region.asm)
 nam_at          = ds_pg
-TXTEND:         .bss 2  ; the program's end: the byte after its last link
+TXTEND:         .res uint16 ; the program's end: the byte after its last link
 
 .if DIALECT == 4
-                .bss 1  ; free: dialect 5 has ovf_mode
+                .res 1      ; free: dialect 5 has ovf_mode
 .end
 
 ; COLD_START (init.asm) clears zp_clr..zp_clr_end, so each of these starts
@@ -301,42 +301,42 @@ zp_clr:
 ; down. Low byte first (ev_init clears it too). snd_on (sound.asm): 1
 ; while the sound's code and instruments are read, and the tick calls
 ; it; else 0.
-irq_flags:      .bss    1
-vs_left:        .bss    2
-snd_on:         .bss    1
+irq_flags:      .res    uint8
+vs_left:        .res    uint16
+snd_on:         .res    uint8
 ; print.asm's. col_esc: the column counter's place in an escape sequence
 ; (col_adv). tty_wrap: $FF when a row filled to the width has the next
 ; character go on the next row (out_col).
-col_esc:        .bss    1
-tty_wrap:       .bss    1
+col_esc:        .res    uint8
+tty_wrap:       .res    uint8
 ; The screen's (gfx.asm). g_mode: 0 on the console, else the mode, 1 to
 ; 12, whose drawing code is in its frames from GS_BASE; the rest is in
 ; its variables (defines.asm).
-g_mode:         .bss    1
+g_mode:         .res    uint8
 ; lsav_chain (chain.asm): not 0 while a CHAIN reads its file; bit 7:
 ; CHAIN MERGE.
-lsav_chain:     .bss    1
+lsav_chain:     .res    uint8
 ; lsav_mode (dialect.asm): not 0 while INLIN reads lines from a file.
-lsav_mode:      .bss    1
+lsav_mode:      .res    uint8
 ; auto_on (typed.asm): not 0 while AUTO is on.
-auto_on:        .bss    1
+auto_on:        .res    uint8
 ; crunch_sp (program.asm): the stack while FIN reads for crunch_num; 0: not.
-crunch_sp:      .bss    1
+crunch_sp:      .res    uint8
 ; sp_avoid: a page GETSPA passes by (string.asm); 0: none.
-sp_avoid:       .bss    1
-ERRNUM:         .bss    1       ; ERR
-ERRLIN:         .bss    2       ; ERL; $FFFF for a direct statement
+sp_avoid:       .res    uint8
+ERRNUM:         .res    uint8   ; ERR
+ERRLIN:         .res    uint16  ; ERL; $FFFF for a direct statement
 ; g_hide (gfx.asm): not 0 while the prompt shows the console in place of
 ; the graphics (CONT shows them again).
-g_hide:         .bss    1
+g_hide:         .res    uint8
 ; vp_on: 0 no text window (VIEW PRINT, gfx.asm); else the terminal has it,
 ; and BASIC counts in it (tty_width and tty_height are its size): 1, or
 ; $FF when the prompt gives it up (g_prompt). vp_ix: VIEW PRINT's next
 ; argument's place in vp_l.
-vp_on:          .bss    1
-vp_ix:          .bss    1
+vp_on:          .res    uint8
+vp_ix:          .res    uint8
 ; file.asm's
-f_cur:          .bss    1       ; the file being read or measured
+f_cur:          .res    uint8   ; the file being read or measured
 
 ; ----------------------------------------------------------------------------
 ; THE SCRATCH RUN: the last 45 bytes of zero page, up to CHRGET. Work
@@ -440,13 +440,13 @@ scr_run:
 ; LIST's numbers go through FOUT and FIN, which touch neither. LIST never runs
 ; inside the tokenizer (kbuf_fits lists the line once it is crunched).
 FNCNAM:
-TEMP3:         .bss 2
+TEMP3:         .res 2
 TOKBASE      = TEMP3
 lst_ta       = TEMP3
 ; file.asm's
-f_pos:          .bss    4       ; a file position, low byte first
-fs_num:         .bss    5       ; FILES: a number to print
-rnd_rec:        .bss    4       ; the record number (REC_BYTES, file.asm)
+f_pos:          .res    uint32  ; a file position, low byte first
+fs_num:         .res    uint40  ; FILES: a number to print
+rnd_rec:        .res    uint32  ; the record number (REC_BYTES, file.asm)
 ; st_u: a union of statements' own scratch. Each group is used by one
 ; statement (or its own routines) while it runs and is dead when it
 ; ends; none of these statements runs inside another, and no function
@@ -499,7 +499,7 @@ rnd_rec:        .bss    4       ; the record number (REC_BYTES, file.asm)
 ;   file closes (END, RUN, NEW, CLEAR, LOAD, a typed program line), and
 ;   rg_step where the program's text changes size (a line entered, CHAIN's
 ;   end, CLEARC), none inside the statements above.
-st_u:           .bss    6
+st_u:           .res    6
 ren_cur         = st_u              ; RENUM: ren_find's new number so far
 ren_val         = st_u+2            ; RENUM: a line number in the text
 ren_new         = st_u+4            ; RENUM: what ren_val becomes
@@ -529,7 +529,7 @@ rl_e            = st_u+4            ;  emptied
 ; TEMP2: a union. TOKBASE_TOKEN: the tokenizer's list, $00 or $FF;
 ; LSTATE: LIST's state, tokens, DATA, string or remark (both program.asm,
 ; never at once). PLAY's and SFX's pt_e+4 (snd.asm) is here as well.
-TEMP2:         .bss 1
+TEMP2:         .res uint8
 TOKBASE_TOKEN = TEMP2
 LSTATE       = TEMP2
 ; (TEMP3 to TEMP2 are cleared with the rest, but none needs its 0.)
@@ -541,25 +541,25 @@ zp_clr_end:
 ; which use neither, and no FIN or maths function.
 fp_u:                           ; a series' X: the sign, exponent, mantissa
 ; FIN's (float.asm)
-fin_type:       .bss    1
-fin_dbl:        .bss    1       ; VT_DBL: make a double
-fin_nd:         .bss    1       ; the digits, from the first that is not 0
-fin_e:          .bss    1       ; the exponent typed
-fin_l:          .bss    1       ; N's bytes in use come after FAC+fin_l
+fin_type:       .res    uint8
+fin_dbl:        .res    uint8   ; VT_DBL: make a double
+fin_nd:         .res    uint8   ; the digits, from the first that is not 0
+fin_e:          .res    uint8   ; the exponent typed
+fin_l:          .res    uint8   ; N's bytes in use come after FAC+fin_l
 ; The conversions' (float.asm FIN and ten_scale; numout.asm)
-ts_n:           .bss    1       ; the power of ten left; a count
-ts_c:           .bss    1       ; a carry; a count
-ts_h:           .bss    1
-ts_t:           .bss    1
+ts_n:           .res    uint8   ; the power of ten left; a count
+ts_c:           .res    1       ; a carry; a count; a power of ten, signed
+ts_h:           .res    uint8
+ts_t:           .res    uint8
 
 ; numout.asm's (the digits are in num_u, float.asm)
-no_pd:          .bss    1       ; PRINT's digits: 7, or a double's 16
-no_w:           .bss    1       ; the digits made: 9, or a double's 18
-no_n:           .bss    1       ; dfo_d's digits, less the 0s at the end
-dfo_k:          .bss    1       ; the number is .ddd*10^dfo_k
-no_form:        .bss    1       ; what num_text wrote (bit 7 E, bit 6 .)
-dfo_y:          .bss    1       ; FOUTBUF's last
-                .bss    2
+no_pd:          .res    uint8   ; PRINT's digits: 7, or a double's 16
+no_w:           .res    uint8   ; the digits made: 9, or a double's 18
+no_n:           .res    uint8   ; dfo_d's digits, less the 0s at the end
+dfo_k:          .res    int8    ; the number is .ddd*10^dfo_k
+no_form:        .res    uint8   ; what num_text wrote (bit 7 E, bit 6 .)
+dfo_y:          .res    uint8   ; FOUTBUF's last
+                .res    2
 fp_w            = fp_u+10       ; 2: whole numbers shifted out
 fp_ik           = fp_w+2        ; 2: the whole numbers taken off (fp_split)
 fp_ex           = fp_ik+2       ; LOG2's exponent; X^Y's bits left
@@ -568,12 +568,12 @@ fp_sg           = fp_fl+1       ; the result's sign
 .assert fp_sg == dfo_y+2, "fp_u: the union's length"
 ; The arithmetic's scratch (fp.asm, fparith.inc; its size, fp_mode and
 ; fp_len, is not scratch: above).
-fp_stk:        .bss 1   ; not 0: something was cut off below the guard byte
-fp_mb:         .bss 1   ; the multiplier's bits left; a count
-fp_t:          .bss 1
-fp_xb:         .bss 1   ; a product's byte below the guard byte
-fp_eh:         .bss 1   ; the exponent's high byte while it is worked out
-fp_cn:         .bss 1   ; the series' terms left; a count
+fp_stk:        .res uint8   ; not 0: something was cut off below the guard byte
+fp_mb:         .res uint8   ; the multiplier's bits left; a count
+fp_t:          .res uint8
+fp_xb:         .res uint8   ; a product's byte below the guard byte
+fp_eh:         .res int8    ; the exponent's high byte while it is worked out
+fp_cn:         .res uint8   ; the series' terms left; a count
 scr_end:
 SCR_LEN         = scr_end-scr_run
 .assert SCR_LEN == 45 and scr_end == $E7, "the scratch run: the last 45 bytes below CHRGET"
@@ -981,9 +981,9 @@ LINE_MAX        = 254
 ; INBUF1, INBUF: a line from the console or a file. INBUF1 ($0200) is the
 ; "," INPUT puts before a reply; the line is at INBUF, $0201 to $02FF:
 ; LINE_MAX characters and the 0 after them.
-.segment LINEBUFS, at=$0200, size=$0200, type=bss
-INBUF1:         .bss 1
-INBUF:          .bss LINE_MAX + 1
+.segment LINEBUFS, at=$0200, size=$0200
+INBUF1:         .res uint8
+INBUF:          .res LINE_MAX + 1
 .assert INBUF + LINE_MAX + 1 == $0300, "INBUF: LINE_MAX and the 0"
 
 ; INBUF holds a line only while it is read and parsed. Its users:
@@ -1045,13 +1045,13 @@ in_u_end        = chn_t+1
 ; The ":" where its first statement starts is at KBUF-1 ($0300); the
 ; crunched line is from KBUF ($0301) on: at most 250 bytes, then its 0
 ; (crunch_put) and the two 0s after it (PARSE_INPUT_LINE), up to KBUF+252.
-                .bss 1              ; its ":"
-KBUF:           .bss 253
+                .res 1              ; its ":"
+KBUF:           .res 253
 .assert KBUF + 252 < PG2FR, "KBUF: past its page"
 ; snd_in: not 0 while the sound's code is in its frames, from before its
 ; asset is read till snd_back (sound.asm). Only a debugger reads it
 ; (msbasic.asm, loaded=).
-snd_in:         .bss 1
+snd_in:         .res uint8
 
 ; INBUF1's and KBUF-1's pages in the 64 KB, kept in frames $02 and $03
 ; (paging.asm): a text address in INBUF is (offset, PG_INBUF), one in KBUF
@@ -1064,26 +1064,26 @@ PG_KBUF         = 1
 ; frame is a RAM page that holds a 64 KB page; it is named by its high
 ; byte, never 0. The fifth, PGSLOT, is in XRAM (xram.asm XR_SLOT): it is
 ; read only on a miss, beside a RIA operation (paging.asm pg_sl).
-.segment PAGEMAP, at=$0400, size=$0100, type=bss
-PG2FR:          .bss 256            ; 64 KB page -> its frame; 0: not in RAM
-.segment FRAMEMAP, at=$0500, size=$0080, type=bss
-FR2PG:          .bss 4              ; frame -> its 64 KB page; for a frame
+.segment PAGEMAP, at=$0400, size=$0100
+PG2FR:          .res uint8 * 256    ; 64 KB page -> its frame; 0: not in RAM
+.segment FRAMEMAP, at=$0500, size=$0080
+FR2PG:          .res uint8 * 4      ; frame -> its 64 KB page; for a frame
                                     ; of the clock's, 0: empty, 1: lent
                                     ; (entries 2 and 3: INBUF1's and KBUF's
                                     ; pages)
 ; Entries 4 to 8: those pages are these tables and SPFREE, never frames.
 ; Start-up zeroes them with FR2PG's bottom half (init.asm), before
 ; anything there is used.
-def_seg:        .bss 1  ; DEF SEG: bit 7 set XRAM, 0 the 6502's memory
-                        ; (misc2.asm, poke.asm)
-tm_n:           .bss 4  ; ON TIMER's n in ms, low byte first (events.asm):
-                        ; read only once tm_set is not 0
+def_seg:        .res uint8  ; DEF SEG: bit 7 set XRAM, 0 the 6502's memory
+                            ; (misc2.asm, poke.asm)
+tm_n:           .res uint32 ; ON TIMER's n in ms, low byte first (events.asm):
+                            ; read only once tm_set is not 0
 .assert FR_FIRST > >SPFREE and def_seg == FR2PG + (>PG2FR) and tm_n + 4 == FR2PG + FR_FIRST, "def_seg, tm_n: FR2PG's entries for the tables' pages must be no frame's"
-                .bss $77            ; (the frames from FR_FIRST up to $7F;
+                .res $77            ; (the frames from FR_FIRST up to $7F;
                                     ; the top half is VARIABLES, below)
-.segment PAGEINFO, at=$0600, size=$0300, type=bss
-PGUSED:         .bss 256            ; page -> not 0: used lately
-PGSTATE:        .bss 256            ; page -> 0: its slot holds it as it
+.segment PAGEINFO, at=$0600, size=$0300
+PGUSED:         .res uint8 * 256    ; page -> not 0: used lately
+PGSTATE:        .res uint8 * 256    ; page -> 0: its slot holds it as it
                                     ; is; else the slot is stale
 PG_FRESH        = $40               ; PGSTATE of a page never written (any
                                     ; value but 0 and PG_JUNK would do)
@@ -1097,7 +1097,7 @@ PG_JUNK         = $FF               ; PGSTATE of a string page whose old
 ; are at its bottom, [0, F), and its strings fill F up to its top (256,
 ; or $FC in page $FF). 255: empty; 0: full, or locked (gc.asm). An entry
 ; for a page below sp_lo means nothing.
-SPFREE:         .bss 256
+SPFREE:         .res uint8 * 256
 
 ; FRAMES: the pager's frames start here, a page each, and run up to
 ; MEMTOP, the byte below HEADER (header.asm). While INIT runs they stop
@@ -1130,8 +1130,8 @@ MEMSIZ          = FAKE_END
 ; is set before it is read (so are dialect 5's vp_l to vp_sus, which fill
 ; it).
 ; ----------------------------------------------------------------------------
-.segment BUFFERS, type=bss
-.segment VARIABLES, at=$0580, size=$0080, type=bss
+.segment BUFFERS, type=res
+.segment VARIABLES, at=$0580, size=$0080, type=res
 .assert VARIABLES.start == FR2PG + $80, "VARIABLES: not FR2PG's top half"
 .assert VARIABLES.size == $80, "VARIABLES is not full: move variables into it (ram.asm)"
 ; (The pager's swap_fd, swap_pos, pg_lo, pg_hi, pg_hand and pm_a are
@@ -1140,50 +1140,50 @@ MEMSIZ          = FAKE_END
 ; zero page). Pages are named by their number (a 64 KB address's
 ; high byte).
 ; (TXTEND: zero page)
-TRAPPTR:        .bss 2  ; ON ERROR GOTO line's address less 1 (a TXTPTR);
-                        ; high byte 0 = no trap (program text is at $0900 up)
+TRAPPTR:        .res uint16 ; ON ERROR GOTO line's address less 1 (a TXTPTR);
+                            ; high byte 0 = no trap (program text is at $0900 up)
 ; IN THIS ORDER, ARYTAB to RBTAB: rg_mv adds to the page bytes as
 ; ARYTAB+1, +3, +5 (rg_what fills the gap; ARYPG and ARYEND are in
 ; zero page's block; rg_room's pages, rg_step's page to go to and
 ; rg_mv's first page are operands, region.asm).
-ARYTAB:         .bss 2  ; the first array (ARYPG's start, or past a gap)
-ARYLAST:        .bss 2  ; the last array (when ARYTAB is not STREND)
-rg_what:        .bss 1  ; what moves with the arrays (rg_mv)
-RBTAB:          .bss 1  ; the record buffers' first page
+ARYTAB:         .res uint16 ; the first array (ARYPG's start, or past a gap)
+ARYLAST:        .res uint16 ; the last array (when ARYTAB is not STREND)
+rg_what:        .res uint8  ; what moves with the arrays (rg_mv)
+RBTAB:          .res uint8  ; the record buffers' first page
 .assert ARYLAST == ARYTAB+2 and RBTAB == ARYTAB+5, "rg_mv: ARYTAB to RBTAB out of order"
-tm_left:        .bss 4  ; the ms left till ON TIMER's event, less 1
-                        ; (negative: due). Low byte first (events.asm:
-                        ; tm_start sets it, and tm_tick reads it only
-                        ; once tm_set is not 0; tm_base, the ms clock
-                        ; when last read, is tm_tick's operands)
+tm_left:        .res int32  ; the ms left till ON TIMER's event, less 1
+                            ; (negative: due). Low byte first (events.asm:
+                            ; tm_start sets it, and tm_tick reads it only
+                            ; once tm_set is not 0; tm_base, the ms clock
+                            ; when last read, is tm_tick's operands)
 ; FOUTBUF: a number's text, PRINT's, STR$'s and LIST's (numout.asm; and
 ; HEX$'s and OCT$'s, string.asm; and DATE$'s and TIME$'s text, clock.asm).
 ; The longest: a byte before it, 1.23456789012345678D+29, and the 0.
-FOUTBUF:        .bss 25
+FOUTBUF:        .res 25
 FOUTBUF_END:
 .if PAGER_TEST
 .segment BUFFERS                ; (no room in VARIABLES)
 ; The test build's (pgtest.asm): PGT's operation and arguments, its answer,
 ; the clock range a sandbox saved, and counts of the pager's seeks, reads
 ; and writes of basic.tmp (they wrap). COLD_START zeroes pgt_lo to pgt_nofit.
-pgt_op:         .bss 1
-pgt_a:          .bss 3
-pgt_res:        .bss 1
-pgt_lo:         .bss 1  ; 0: no sandbox
-pgt_hi:         .bss 1
-pgt_seeks:      .bss 1
-pgt_reads:      .bss 1
-pgt_writes:     .bss 1
-pgt_mg:         .bss 2  ; merges run (gc.asm sp_merge), wrapping
-pgt_sd:         .bss 2  ; slides (gc.asm sf_slide), wrapping
-pgt_cross:      .bss 1  ; bit 7: ln_ram copies every line that crosses
-pgt_nofit:      .bss 1  ; bit 7: a merge's moves find no page with room
-pgt_bits:       .bss 4  ; pgt_spchk's: where it found a fault
+pgt_op:         .res uint8
+pgt_a:          .res uint8 * 3
+pgt_res:        .res uint8
+pgt_lo:         .res uint8  ; 0: no sandbox
+pgt_hi:         .res uint8
+pgt_seeks:      .res uint8
+pgt_reads:      .res uint8
+pgt_writes:     .res uint8
+pgt_mg:         .res uint16 ; merges run (gc.asm sp_merge), wrapping
+pgt_sd:         .res uint16 ; slides (gc.asm sf_slide), wrapping
+pgt_cross:      .res uint8  ; bit 7: ln_ram copies every line that crosses
+pgt_nofit:      .res uint8  ; bit 7: a merge's moves find no page with room
+pgt_bits:       .res uint8 * 4 ; pgt_spchk's: where it found a fault
 .segment VARIABLES
 .end
 ; The whole text area's width and height, in this order (gfx.asm tty_size).
-scr_w:          .bss 1
-scr_h:          .bss 1
+scr_w:          .res uint8
+scr_h:          .res uint8
 ; The text window (VIEW PRINT, gfx.asm), from 1: its left column, top
 ; line, right column and bottom line, in this order; read only once
 ; VIEW PRINT has set them (vp_on: zero page). vp_sus: not 0 while the
@@ -1193,11 +1193,11 @@ scr_h:          .bss 1
 .if DIALECT == 4
 .segment BUFFERS
 .end
-vp_l:           .bss 1
-vp_t:           .bss 1
-vp_r:           .bss 1
-vp_b:           .bss 1
-vp_sus:         .bss 1
+vp_l:           .res uint8
+vp_t:           .res uint8
+vp_r:           .res uint8
+vp_b:           .res uint8
+vp_sus:         .res uint8
 .segment VARIABLES
 ; Program text's (text.asm): a line's header (hdr_rd, hdr_wr), and
 ; ln_ram's line (its address, bnc_at and bnc_ath, its length, bnc_len,
@@ -1205,65 +1205,65 @@ vp_sus:         .bss 1
 .if DIALECT == 4
 ; NAMBUF: dialect 4's name, where VARNAM always points (init.asm): the
 ; bucket (its characters' sum) at +2, its one or two characters from +3.
-NAMBUF:         .bss 5
+NAMBUF:         .res 5
 .end
-lst_at:         .bss 2      ; LIST's line (program.asm list_lines)
+lst_at:         .res uint16 ; LIST's line (program.asm list_lines)
 ren_at          = lst_at    ; RENUM's (typed.asm), which runs no LIST
-cst_b:          .bss BYTES_VAL ; a constant's bytes, copied when they
+cst_b:          .res BYTES_VAL ; a constant's bytes, copied when they
                             ; cross a page (eval.asm CONST_EL)
 .segment BUFFERS
 ; The variables' bucket heads (var.asm): each chain's first entry, a 64 KB
 ; address; vh_hi 0: an empty chain. var_clear empties them. In one page
 ; (the assert at buf_end).
-vh_lo:          .bss VAR_HEADS
-vh_hi:          .bss VAR_HEADS
+vh_lo:          .res uint8 * VAR_HEADS
+vh_hi:          .res uint8 * VAR_HEADS
 vh_end:
 buf_clr:
-bnc_w:          .bss 1  ; ln_ram's line: bit 7 to be written, bit 0 a copy
-fs_fr:          .bss 3  ; the frames FILES, KILL and NAME borrowed (file.asm);
-                        ; 0: none
-dot:            .bss 2  ; the current line, "." (typed.asm)
-timer_base:     .bss 16 ; TIMER(x)'s four clocks at RUN (timer.asm)
+bnc_w:          .res uint8  ; ln_ram's line: bit 7 to be written, bit 0 a copy
+fs_fr:          .res uint8 * 3 ; the frames FILES, KILL and NAME borrowed (file.asm);
+                            ; 0: none
+dot:            .res uint16 ; the current line, "." (typed.asm)
+timer_base:     .res uint8 * 16 ; TIMER(x)'s four clocks at RUN (timer.asm)
 ; Event trapping (events.asm). ev_init clears ev_state to ev_end (CLEARC):
 ; every event off, with no line.
-ev_state:       .bss EV_N ; each event's EV_ON, EV_STOP, EV_REQ
-ev_lo:          .bss EV_N ; its subroutine's address less 1 (a TXTPTR),
-ev_hi:          .bss EV_N ; high byte 0: none
-tm_set:         .bss 1  ; ON TIMER: not 0 once one has been given
-pl_arm:         .bss 1  ; ON PLAY armed: not 0 from an MB PLAY that queued
-                        ; music till its trap comes due, PLAY 0, or MF
-                        ; (the sound code, snd.asm en_trap and sn_arm)
-pl_n:           .bss 2  ; ON PLAY's n, 0 before one is given; just under
-                        ; vs_n (tick.asm ON_PLAY). Low byte first
-vs_n:           .bss 2  ; ON VSYNC's n, 0 before one is given (the
-                        ; frames left, vs_left: zero page). Low byte first
+ev_state:       .res uint8 * EV_N ; each event's EV_ON, EV_STOP, EV_REQ
+ev_lo:          .res uint8 * EV_N ; its subroutine's address less 1 (a TXTPTR),
+ev_hi:          .res uint8 * EV_N ; high byte 0: none
+tm_set:         .res uint8  ; ON TIMER: not 0 once one has been given
+pl_arm:         .res uint8  ; ON PLAY armed: not 0 from an MB PLAY that queued
+                            ; music till its trap comes due, PLAY 0, or MF
+                            ; (the sound code, snd.asm en_trap and sn_arm)
+pl_n:           .res uint16 ; ON PLAY's n, 0 before one is given; just under
+                            ; vs_n (tick.asm ON_PLAY). Low byte first
+vs_n:           .res uint16 ; ON VSYNC's n, 0 before one is given (the
+                            ; frames left, vs_left: zero page). Low byte first
 ev_end:                 ; (tm_left, the ms left till ON TIMER's event:
                         ; VARIABLES)
 ; The tick's (tick.asm; irq_flags: zero page). dv_prime: a device's IRQ_
 ; bit while the next tick only copies it (its ON, tick.asm ev_start).
 ; (dv_up, the buttons that went down in the device the tick reads, is
 ; an operand: tick.asm dv_end.)
-dv_prime:       .bss 1
+dv_prime:       .res uint8
 ; The tablet's (tick.asm): tb_v, the program's cursor and status
 ; (TABLET(-1) and TABLET(-2)), then the wheel's and the pan's counters
 ; when TABLET(-3) and TABLET(-4) last read them, in the tablet's order;
 ; tb_rec, the contact TABLET(c,0) last read, as the tablet has it.
-tb_v:           .bss 4
+tb_v:           .res uint8 * 4
 ; The program's cursor, as LOCATE set it (screen.asm): scr_cv 1 hidden,
 ; scr_cs its shape (0 the terminal's own). CLEARC clears them. scr_tv
 ; and scr_ts: the same, as last sent to the terminal (CLEARC keeps them).
-scr_cv:         .bss 1
-scr_cs:         .bss 1
-scr_tv:         .bss 1
-scr_ts:         .bss 1
-tb_rec:         .bss 4
+scr_cv:         .res uint8
+scr_cs:         .res uint8
+scr_tv:         .res uint8
+scr_ts:         .res uint8
+tb_rec:         .res 4
 ; (g_flip is not 0 while a page to show waits for the tick, which writes
 ; g_fv, its XRAM address, into the bitmap's configuration between frames
 ; (SCREEN, gset.inc gs_show). Both are the tick's operands, tick.asm.)
 ; String space's locks (gc.asm): each one's page (0: free) and F. IN THIS
 ; ORDER (pgtest.asm pgt_sp reads through both).
-lk_pg:          .bss SP_LOCKS
-lk_f:           .bss SP_LOCKS
+lk_pg:          .res uint8 * SP_LOCKS
+lk_f:           .res uint8 * SP_LOCKS
 .assert lk_f == lk_pg + SP_LOCKS, "pgt_sp: lk_pg, then lk_f"
 buf_clr_end:
 ; The tick's own: each device as it last read it (tick.asm, dv_copy's
@@ -1271,7 +1271,7 @@ buf_clr_end:
 ; set), the gamepads' button bytes, the tablet's wheel and pan and its
 ; contacts' buttons. (vs_last, the RIA's frame counter at the last
 ; tick, and irq_t are its operands.)
-dv_copy:        .bss DV_END
+dv_copy:        .res uint8 * DV_END
 ; The name PTRGET (var.asm) has read: VARNAM (zero page) points at it,
 ; laid out as an entry: its bucket at (VARNAM),2, its characters from
 ; (VARNAM),3. var_key: its type and length, as an entry keeps them;
@@ -1287,7 +1287,7 @@ dv_copy:        .bss DV_END
 ; written past). FLAG: NAMBUF (in BUFFERS, the image's last segment) is
 ; on a page above every frame's, so VARNAM's high byte alone tells a
 ; copy from a name in the text.
-NAMBUF:         .bss 3+NAMLEN+1 ; (dialect 4's is in VARIABLES)
+NAMBUF:         .res 3+NAMLEN+1 ; (dialect 4's is in VARIABLES)
 .end
 buf_end:
 ; vh_lo and vh_hi (above, before buf_clr) lie buf_end - vh_end bytes

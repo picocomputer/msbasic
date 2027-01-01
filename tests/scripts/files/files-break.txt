@@ -54,7 +54,7 @@ run 20
 input c+ctrl
 wait "Break in 10\r\n"
 expect "Ok\r\n"
-expect "Too many files" not in stdout
+expect "Too many files" not in .stdout
 input "FILES \"file12?\"\r"
 wait "SAVE:/big\r\n     0 file120\r\n"
 expect "Ok\r\n"

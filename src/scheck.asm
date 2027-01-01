@@ -41,26 +41,26 @@
 .if SCRATCH_CHECK
 .segment CODE
 
-scr_own:        .res    SCR_LEN         ; who holds each byte; 0: nobody
-scr_dep:        .res    SC_IDS          ; each id's takes not dropped
-sck_sv:         .res    SCR_LEN         ; scr_hide's: the holders put by
-scr_seen:       .res    SC_IDS          ; not 0: the id has taken, since
+scr_own:        .uint8 [0] * SCR_LEN    ; who holds each byte; 0: nobody
+scr_dep:        .uint8 [0] * SC_IDS     ; each id's takes not dropped
+sck_sv:         .uint8 [0] * SCR_LEN    ; scr_hide's: the holders put by
+scr_seen:       .uint8 [0] * SC_IDS     ; not 0: the id has taken, since
                                         ; the start (for a case to PEEK)
 sck_mr:         .byte   0               ; not 0: in mr_name's FRMEVL
 sck_jb:         .byte   SCRATCH_JUNK    ; the junk last used
-sck_arg:        .res    8               ; the call's id, rows, and each
+sck_arg:        .uint8 [0] * 8          ; the call's id, rows, and each
                                         ; row's first byte and count
 sck_len:        .byte   0               ; sck_arg's bytes
 sck_n:          .byte   0               ; a row's bytes left
 sck_k:          .byte   0               ; bit 7: the row keeps its values
 sck_any:        .byte   0               ; not 0: a byte is held, or a count
                                         ; is not 0 (scr_al has work)
-sck_ic:         .res    SCR_LEN         ; irq_ck's: the run as the tick began
+sck_ic:         .uint8 [0] * SCR_LEN    ; irq_ck's: the run as the tick began
 sck_ia:         .byte   0               ; its A
 sck_ix:         .byte   0               ; not 0: the tick changed the run's
                                         ; byte sck_ix - 1
 .if SCRATCH_JUNK == 0
-sck_no:         .res    SCR_LEN
+sck_no:         .uint8 [0] * SCR_LEN
 sck_fill        = sck_no
 .else
 sck_fill        = scr_run               ; where the junk goes

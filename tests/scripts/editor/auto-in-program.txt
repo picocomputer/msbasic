@@ -7,29 +7,29 @@
 wait "Ok\r\n"
 input "10 PRINT \"D\":AUTO 65529\rRUN\r"
 wait "D\r\n"
-wait "65529 " in console
+wait "65529 " in .console
 input "REM TYPED IN AUTO, FROM THE PROGRAM\rLIST\r"
 wait "10 PRINT \"D\":AUTO 65529\r\n65529 REM TYPED IN AUTO, FROM THE PROGRAM\r\nOk\r\n"
 input "NEW\r"
 wait "Ok\r\n"
-console = ""
+.console = ""
 input "10 AUTO 65529\r20 AUTO\rRUN\r"
-wait "65529 " in console
+wait "65529 " in .console
 input "REM AUTO RAN IN THE PROGRAM: THIS IS LINE 65529\rLIST\r"
 wait "10 AUTO 65529\r\n20 AUTO\r\n65529 REM AUTO RAN IN THE PROGRAM: THIS IS LINE 65529\r\nOk\r\n"
 input "NEW DIALECT 4\r"
 wait "BYTES FREE\r\n"
 wait "OK\r\n"
-console = ""
+.console = ""
 input "10 PRINT \"D\":AUTO 65529\rRUN\r"
 wait "D\r\n"
-wait "65529 " in console
+wait "65529 " in .console
 input "REM TYPED IN AUTO, FROM THE PROGRAM\rLIST\r"
 wait "10 PRINT \"D\":AUTO 65529\r\n65529 REM TYPED IN AUTO, FROM THE PROGRAM\r\nOK\r\n"
 input "NEW\r"
 wait "OK\r\n"
-console = ""
+.console = ""
 input "10 AUTO 65529\r20 AUTO\rRUN\r"
-wait "65529 " in console
+wait "65529 " in .console
 input "REM AUTO RAN IN THE PROGRAM: THIS IS LINE 65529\rLIST\r"
 wait "10 AUTO 65529\r\n20 AUTO\r\n65529 REM AUTO RAN IN THE PROGRAM: THIS IS LINE 65529\r\nOK\r\n"

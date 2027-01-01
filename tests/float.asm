@@ -7,28 +7,28 @@
 
         .org $0900
 case:                           ; a record as it is read
-number: .res 10                 ; for FAC: the sign, the exponent, the mantissa
-second: .res 10                 ; for ARG
-reg_a:  .res 1
-reg_x:  .res 1
-reg_y:  .res 1
+number: .byte [0] * 10          ; for FAC: the sign, the exponent, the mantissa
+second: .byte [0] * 10          ; for ARG
+reg_a:  .byte 0
+reg_x:  .byte 0
+reg_y:  .byte 0
 case_end:
-        .res 1
+        .byte 0
 
 result:                         ; a record as it is written
-r_fac:  .res 10
-r_a:    .res 1
-r_c:    .res 1                  ; the carry
-r_err:  .res 1                  ; the error, 0 for none
-r_s:    .res 1                  ; the stack pointer, $FF when all is well
-r_shown: .res 32                 ; what is at SHOWN
+r_fac:  .byte [0] * 10
+r_a:    .byte 0
+r_c:    .byte 0                 ; the carry
+r_err:  .byte 0                 ; the error, 0 for none
+r_s:    .byte 0                 ; the stack pointer, $FF when all is well
+r_shown: .byte [0] * 32          ; what is at SHOWN
 result_end:
 
-cases:  .res 1                  ; the open files
-out:    .res 1
-seed:   .res 1
+cases:  .byte 0                 ; the open files
+out:    .byte 0
+seed:   .byte 0
 noise:  .byte bytes(NOISE)      ; 256 bytes of junk
-buf:    .res 16
+buf:    .byte [0] * 16
 
 .macro open_fd name, flags
         .for c in reversed(name)

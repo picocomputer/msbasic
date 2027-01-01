@@ -23,7 +23,7 @@
 DIALECT = d
 
 ; ---- $0000 to $08FF: the variables, the line buffers, the pager's tables;
-; and the cold variables at the top of the interpreter (BUFFERS, bss)
+; and the cold variables at the top of the interpreter (BUFFERS)
 .include "ram.asm"
 
 ; ---- at the end of zero page. The stack is at $0100.
@@ -38,12 +38,12 @@ DIALECT = d
 
 ; ---- at the bottom of the frames: a graphics mode, after any mode's variables
 .overlay gvars, in=frames, loaded=g_mode        ; there while any mode is
-.segment GVARS, type=bss
+.segment GVARS, type=res
 .end
 .for n in range(1, 13)
 .overlay mode{n}, in=frames, after=gvars, loaded=g_mode, is=n   ; SCREEN n reads it
 .segment DRAW
-.segment MODEVARS, type=bss
+.segment MODEVARS, type=res
 .end overlay mode{n}
 .end for n
 
@@ -60,7 +60,7 @@ ov_groups = ("chaining", "program", "renumber", "disk", "directory")
 ; ---- under the interpreter: the sound, once the start-up code has run
 .overlay sound, in=frames, end=main.start, loaded=snd_in ; the first PLAY, SFX or INSTRUMENT reads it
 .segment SOUNDCODE
-.segment SOUNDVARS, type=bss
+.segment SOUNDVARS, type=res
 .end
 .overlay startup, in=frames, end=main.start, with=main   ; runs once
 .segment INIT

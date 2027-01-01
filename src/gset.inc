@@ -511,15 +511,13 @@ xcall:  ldx     xtab,y
         .byte   0, 0, 0, 0, <top, >top, <WID, >WID, <HGT, >HGT
 .end
 .macro xm3 can, dbl, top, foot
-        .byte   size(first, last)
+        .byte   size(first)
 first:  .byte   1, 0, 0, 0, can, 0, 3, 0, 3 - SH | dbl, >XR_CFG, <XR_CFG
         .byte   0, 0, >top, <top, >foot, <foot
-last:
 .end
 .macro xm0 beg, end
-        .byte   size(first, last)
+        .byte   size(first)
 first:  .byte   1, 0, 1, 0, 0, 0, 1, >beg, <beg, >end, <end
-last:
 .end
 xtab:   xcfg    0
         xm3     CANVAS, 0, 0, HGT
@@ -3945,25 +3943,25 @@ apg:    lda     ap: #$FF        ; self-modified: ap, then aph
 ; The mode's other variables: past its end, in its frames but not its
 ; file (modes.asm gb, in the mode's MODEVARS).
 .struct GB
-vset:   .res 1          ; bit 7: a VIEW is set (CLS)
-dok:    .res 1          ; DRAW: not 0 while dfx is the pen's exact place
-dscl:   .res 1          ; S: the scale, 1 to 255
+vset:   .res uint8      ; bit 7: a VIEW is set (CLS)
+dok:    .res uint8      ; DRAW: not 0 while dfx is the pen's exact place
+dscl:   .res uint8      ; S: the scale, 1 to 255
 ; One of these at a time: CIRCLE's, or PAINT's (DRAW's P's too: the
 ; tile's first byte).
 .union
 .struct
-chx:    .res 2          ; CIRCLE: IN THIS ORDER: the eighth's point, and
-chy:    .res 2          ; its scaled values
-csx:    .res 2
-csy:    .res 2
-cxo:    .res 1          ; IN THIS ORDER: plot8's offsets of x and of y
+chx:    .res uint16     ; CIRCLE: IN THIS ORDER: the eighth's point, and
+chy:    .res uint16     ; its scaled values
+csx:    .res uint16
+csy:    .res uint16
+cxo:    .res uint8      ; IN THIS ORDER: plot8's offsets of x and of y
         .res 1          ; in chx up: 0 chx, 4 csx (the aspect over 1: x
-cyo:    .res 1          ; scaled); cyo's bit 1 set (cxy)
-cfb:    .res 4          ; plot8's whole circle: each x's byte in its row
-cfm:    .res 4          ; ($FF off the view), and its mask
+cyo:    .res uint8      ; scaled); cyo's bit 1 set (cxy)
+cfb:    .res uint8 * 4  ; plot8's whole circle: each x's byte in its row
+cfm:    .res uint8 * 4  ; ($FF off the view), and its mask
 .end
 .struct
-tbuf:   .res 64         ; PAINT: the tile, copied (TILE_MAX)
+tbuf:   .res uint8 * 64 ; PAINT: the tile, copied (TILE_MAX)
 .end
 .end
 .end

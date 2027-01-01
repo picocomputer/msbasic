@@ -3,14 +3,14 @@ input "10 ON ERROR GOTO 100\r20 OPEN \"TTY:\" FOR INPUT AS 1\r30 LINE INPUT #1,A
 run 10
 input c+ctrl
 wait "Break in 30\r\n"
-expect "TRAPPED" not in stdout
+expect "TRAPPED" not in .stdout
 expect "Ok\r\n"
 input "PRINT EOF(1)\r"
 wait "-1 \r\n"
 # The line editor was reading no line, so the Break poked it nothing: a
 # poke would start a line and end it with ^C shown, and the next read of
 # con: would get that empty line.
-expect "^C" not in console
+expect "^C" not in .console
 input "CONT\r"
 run 10
 input "hi\r"

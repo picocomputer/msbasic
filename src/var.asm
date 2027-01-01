@@ -590,13 +590,13 @@ trace_line:
 ; The default type of each letter, as name_scan has it: 0 single, 1
 ; double, 2 integer, 3 string.
 .segment VARIABLES              ; (ram.asm: CLEARC sets them at every start)
-DEFTBL: .bss    26
+DEFTBL: .res    uint8 * 26
 ; OPTION BASE (flow1.asm): opt_base 0 or 1 (ARRAY's operand, array.asm),
 ; opt_seen not 0 once one has run. FLAG: opt_seen follows DEFTBL, so
 ; CLEARC's loop that clears DEFTBL clears it too (to DEFTBL_END), and
 ; opt_base after it, as GW-BASIC's CLEARC clears OPTVAL and OPTFLG
 ; beside DEFTBL.
-opt_seen:       .bss    1
+opt_seen:       .res    uint8
 DEFTBL_END:
 .segment CODE
 

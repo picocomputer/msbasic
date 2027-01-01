@@ -854,7 +854,7 @@ PARSE_INPUT_LINE:
         stz     DATAFLG                 ; (no GO token: @go)
 .end
         txa
-        ldx     #size(crunch_lintoks, crunch_lintoks_end)-1
+        ldx     #size(crunch_lintoks)-1
 :       cmp     crunch_lintoks,x
         beq     @wlin
         dex
@@ -1625,7 +1625,6 @@ crunch_lintoks:
         .byte   TOKEN_RESTORE, TOKEN_RESUME, TOKEN_RUN, TOKEN_LIST
         .byte   TOKEN_RETURN, TOKEN_RENUM, TOKEN_DELETE
         .byte   TOKEN_AUTO
-crunch_lintoks_end:
 
 ; ----------------------------------------------------------------------------
 ; "NEW" STATEMENT
@@ -1681,7 +1680,7 @@ CLEARC:
         jsr     var_clear               ; the regions after the program's
                                         ; text), so closing a random file
         jsr     close_all_files         ; moves only the buffers above it
-        ldx     #size(DEFTBL, DEFTBL_END)-1 ; every letter single precision
+        ldx     #DEFTBL_END-DEFTBL-1 ; every letter single precision
 :       stz     DEFTBL,x        ; again, and OPTION BASE 0
                                 ; (opt_seen, var.asm; GW-BASIC's CLEARC)
         dex
