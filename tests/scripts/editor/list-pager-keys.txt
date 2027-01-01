@@ -12,4 +12,4 @@ wait "700 REM"
 wait "Ok\r\n"
 input "PRINT 42\r"
 wait " 42 \r\nOk\r\n"
-expect "Syntax" not in .stdout
+expect "Syntax" not in stdout

@@ -7,12 +7,12 @@ wait "BYTES FREE\r\n"
 wait "OK\r\n"
 input "10 GOTO 10\rRUN\r"
 run 10
-.stdout = ""
+stdout = ""
 input c+ctrl
 run 30
-expect "\r\nBREAK" not in .stdout
+expect "\r\nBREAK" not in stdout
 expect "BREAK IN 10\r\nOK\r\n"
-.stdout = ""
+stdout = ""
 # Two X's where one would end the line (POS 79), so the cursor is never
 # in column 0 when the Ctrl-C is seen, however fast the loop runs.
 input "10 PRINT LEFT$(\"XX\",1-(POS(0)=79));:GOTO 10\rRUN\r"

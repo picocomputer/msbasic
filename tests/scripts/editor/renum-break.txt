@@ -15,4 +15,4 @@ input c+ctrl
 wait "Ok\r\n" within 6000
 input "LIST .\r"
 wait "10 REM 1 \r\nOk\r\n"
-expect "Break" not in .stdout
+expect "Break" not in stdout

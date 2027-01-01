@@ -63,7 +63,7 @@ def capture(emu, rom, label, lines, dump, profile):
         machine = basic.Machine(cmd, work, TIMEOUT)
         doing = "BASIC to start"
         try:
-            machine.command(f".status.seed = {MEMSEED}")
+            machine.command(f"status.seed = {MEMSEED}")
             machine.wait_line(prompt)
             for line in lines:
                 doing = f"line {line.split()[0].decode()} to be read"

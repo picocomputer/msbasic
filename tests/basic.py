@@ -90,10 +90,10 @@ These directions stand between typed lines, or before the first:
                          here, when it has
   #! key <name>          press a key, named as the emulator's input command
                          names it, such as c+ctrl
-  #! script <line>       a line for the emulator, such as .keyboard.a = 1 for
+  #! script <line>       a line for the emulator, such as keyboard.a = 1 for
                          the key map that KEYBOARD(n) and ON KEYBOARD read,
-                         .pad[0].a = 1 (.pad[0] is GAMEPAD's 1) or
-                         .tablet.x = 100; at once, with no wait: put a
+                         gamepad[0].a = 1 (gamepad[0] is GAMEPAD's 1) or
+                         tablet.x = 100; at once, with no wait: put a
                          #! wait before, for what the program prints when it
                          is ready
   #! picture <bytes>     once the line before this one is done, sum the
@@ -433,7 +433,7 @@ class Machine:
 
     def wait(self, data):
         """Until <data> is on the console, after what the last wait found."""
-        self.command(f"wait {self.quoted(data)} in .console within {self.frames}")
+        self.command(f"wait {self.quoted(data)} in console within {self.frames}")
 
     def wait_line(self, prompt=b""):
         """Until BASIC reads a line in the line editor, right after
@@ -459,14 +459,14 @@ class Machine:
     def exited(self):
         """Whether BASIC has ended."""
         try:
-            return self.command(".status.exit") is not None
+            return self.command("status.exit") is not None
         except Stopped:
             return False
 
     def close(self):
         """Ends the emulator and returns what BASIC printed."""
         try:
-            out = self.command(".stdout").encode()
+            out = self.command("stdout").encode()
         except Stopped:
             out = b""
         self.guard.cancel()
@@ -520,7 +520,7 @@ def run_case(case, emu, rom, workdir, memseed=None):
             machine.wait_line()
 
     try:
-        machine.command(f".status.seed = {memseed}")
+        machine.command(f"status.seed = {memseed}")
         for kind, data in plan:
             if kind == "reply":
                 owed, marked = "line", True
@@ -537,7 +537,7 @@ def run_case(case, emu, rom, workdir, memseed=None):
                 owed, marked = None, True
             elif kind == "exit":
                 waiting = "BASIC to exit"
-                machine.command(f"wait .status.exit != None within {machine.frames}")
+                machine.command(f"wait status.exit != None within {machine.frames}")
                 owed = None
                 break
             elif kind == "picture":

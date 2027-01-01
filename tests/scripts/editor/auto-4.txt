@@ -5,13 +5,13 @@ input "NEW DIALECT 4\r"
 wait "BYTES FREE\r\n"
 wait "OK\r\n"
 input "AUTO 100,10\r"
-wait "100 " in .console
+wait "100 " in console
 input "INPUT X,Y\r"
-wait "110 " in .console
+wait "110 " in console
 input "PRINT SQR(X^2+Y^2)\r"
-wait "120 " in .console
+wait "120 " in console
 input c+ctrl
-wait "^C\r\n" in .console
+wait "^C\r\n" in console
 wait "OK\r\n"
 input "LIST\r"
 wait "100 INPUT X,Y\r\n110 PRINT SQR(X^2+Y^2)\r\nOK\r\n"

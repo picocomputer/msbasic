@@ -1,10 +1,10 @@
 wait "Ok\r\n"
 input "10 OPEN \"TTY:\" FOR RANDOM AS 1 LEN=1:FIELD 1,1 AS K$\r20 N=N+1:PRINT \"PRESS\";N:GET 1:PRINT \"KEY\";ASC(K$);N\r30 IF K$<>\"q\" THEN 20\r40 CLOSE:PRINT \"DONE\"\rRUN\r"
 wait "PRESS 1 \r\n"
-.console = ""
+console = ""
 input "a"
 wait "KEY 97  1 \r\n"
-expect "a" not in .console
+expect "a" not in console
 wait "PRESS 2 \r\n"
 input c+ctrl
 wait "Break in 20\r\n"

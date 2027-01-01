@@ -11,7 +11,7 @@ input "PRINT 42\r"
 run 30
 wait "Break in 10\r\nOk\r\n"
 run 30
-expect "41" not in .stdout
-expect "42" not in .stdout
+expect "41" not in stdout
+expect "42" not in stdout
 input "PRINT 43\r"
 wait " 43 \r\nOk\r\n"

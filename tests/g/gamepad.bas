@@ -24,21 +24,21 @@
 300 PRINT "ERROR";ERR:RESUME NEXT
 RUN
 #! wait READY
-#! script .pad[0].connected = 1
-#! script .pad[0].type = "western"
-#! script .pad[0].sticks = 1
+#! script gamepad[0].connected = 1
+#! script gamepad[0].type = "western"
+#! script gamepad[0].sticks = 1
 #! wait PRESS
-#! script .pad[0].a = 1
-#! script .pad[0].up = 1
+#! script gamepad[0].a = 1
+#! script gamepad[0].up = 1
 #! wait MOVE
-#! script .pad[0].lt = 10
-#! script .pad[0].rt = 255
-#! script .pad[0].lx = -100
-#! script .pad[0].ly = 50
-#! script .pad[0].rx = -128
-#! script .pad[0].ry = 127
+#! script gamepad[0].lt = 10
+#! script gamepad[0].rt = 255
+#! script gamepad[0].lx = -100
+#! script gamepad[0].ly = 50
+#! script gamepad[0].rx = -128
+#! script gamepad[0].ry = 127
 #! wait PLAYER 4
-#! script .pad[3].connected = 1
-#! script .pad[3].type = "playstation"
-#! script .pad[3].start = 1
+#! script gamepad[3].connected = 1
+#! script gamepad[3].type = "playstation"
+#! script gamepad[3].start = 1
 #! prompt

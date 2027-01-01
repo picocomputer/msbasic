@@ -3,7 +3,7 @@ input "10 ON ERROR GOTO 100\r20 A$=INPUT$(2):PRINT \"GOT \";A$\r30 END\r100 PRIN
 run 10
 input c+ctrl
 wait "Break in 20\r\n"
-expect "TRAPPED" not in .stdout
+expect "TRAPPED" not in stdout
 expect "Ok\r\n"
 input "CONT\r"
 run 10

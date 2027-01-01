@@ -5,8 +5,8 @@
 wait "Ok\r\n"
 input "1 ?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:REMXXXXXXXXXXX\r"
 wait "Line buffer overflow\r\nOk\r\n"
-wait "Ok\r\n" in .console
-wait "REMXXXXXXXXXXX" in .console
+wait "Ok\r\n" in console
+wait "REMXXXXXXXXXXX" in console
 input backspace
 input backspace
 input "\r"
@@ -15,8 +15,8 @@ wait "1 PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:PRINT:
 # Too long to crunch: 254 characters typed, 254 crunched, 250 fit.
 input "A$=\"XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\r"
 wait "Line buffer overflow\r\nOk\r\n"
-wait "Ok\r\n" in .console
-wait "XXXXXXXXXXXXXXXXXXXX" in .console
+wait "Ok\r\n" in console
+wait "XXXXXXXXXXXXXXXXXXXX" in console
 run 10
 input backspace
 input backspace
@@ -34,9 +34,9 @@ wait " 240 \r\nOk\r\n"
 # Ctrl-C at the prompt drops the line that came back.
 input "1 ?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:?:REMXXXXXXXXXXX\r"
 wait "Line buffer overflow\r\nOk\r\n"
-wait "Ok\r\n" in .console
-wait "REMXXXXXXXXXXX" in .console
+wait "Ok\r\n" in console
+wait "REMXXXXXXXXXXX" in console
 input c+ctrl
-wait "^C\r\n" in .console
+wait "^C\r\n" in console
 input "PRINT 7\r"
 wait " 7 \r\nOk\r\n"

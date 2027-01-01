@@ -7,55 +7,55 @@
 wait "Ok\r\n"
 input "20 PRINT \"OLD 20\"\r"
 input "AUTO\r"
-wait "10 " in .console
+wait "10 " in console
 input "PRINT \"NEW 10\"\r"
-wait "20 PRINT \"OLD 20\"" in .console
+wait "20 PRINT \"OLD 20\"" in console
 input "\r"
-wait "30 " in .console
+wait "30 " in console
 input "PRINT \"NEW 30\"\r"
-wait "40 " in .console
+wait "40 " in console
 input c+ctrl
-wait "^C\r\n" in .console
+wait "^C\r\n" in console
 run 30
-expect "Ok" not in .stdout
-.stdout = ""
-.console = ""
+expect "Ok" not in stdout
+stdout = ""
+console = ""
 input "LIST\r"
 wait "10 PRINT \"NEW 10\"\r\n20 PRINT \"OLD 20\"\r\n30 PRINT \"NEW 30\"\r\nOk\r\n"
 # The offered number can be changed: AUTO goes on from the line typed.
 input "AUTO 100,5\r"
-wait "100 " in .console
+wait "100 " in console
 input backspace
 input backspace
 input "5 PRINT \"105\"\r"
-wait "110 " in .console
+wait "110 " in console
 input "REM 110\r"
-wait "115 " in .console
+wait "115 " in console
 input c+ctrl
 run 30
-.stdout = ""
-.console = ""
+stdout = ""
+console = ""
 input "LIST 100-\r"
 wait "105 PRINT \"105\"\r\n110 REM 110\r\nOk\r\n"
 # Lines typed ahead of the offer get their numbers too.
 input "AUTO 200\rREM 200\rREM 210\r"
-wait "220 " in .console
+wait "220 " in console
 input c+ctrl
 run 30
-.stdout = ""
-.console = ""
+stdout = ""
+console = ""
 input "LIST 200-\r"
 wait "200 REM 200\r\n210 REM 210\r\nOk\r\n"
 # A line that exists can be edited; its number alone deletes it; Ctrl-C
 # leaves it as it was. The console's copy of the LIST goes first, so the
 # waits below see the offers, not the LIST's lines.
-.stdout = ""
-.console = ""
+stdout = ""
+console = ""
 input "220 REM 220\r"
 input "AUTO 200\r"
-wait "200 REM 200" in .console
+wait "200 REM 200" in console
 input " EDITED\r"
-wait "210 REM 210" in .console
+wait "210 REM 210" in console
 input backspace
 input backspace
 input backspace
@@ -64,12 +64,12 @@ input backspace
 input backspace
 input backspace
 input "\r"
-wait "220 REM 220" in .console
+wait "220 REM 220" in console
 input " NOT KEPT"
-wait "NOT KEPT" in .console
+wait "NOT KEPT" in console
 input c+ctrl
 run 30
-.stdout = ""
-.console = ""
+stdout = ""
+console = ""
 input "LIST 200-\r"
 wait "200 REM 200 EDITED\r\n220 REM 220\r\nOk\r\n"

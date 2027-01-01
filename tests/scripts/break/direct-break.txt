@@ -8,4 +8,4 @@ input c+ctrl
 wait "Break\r\nOk\r\n"
 input "PRINT 42\r"
 wait " 42 \r\nOk\r\n"
-expect "Syntax" not in .stdout
+expect "Syntax" not in stdout
