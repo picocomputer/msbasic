@@ -2,9 +2,9 @@
 ; sources-shared.asm lists the source files that are in BASIC once, and
 ; sources-dialect.asm those of each dialect, with the ROM's assets.
 
-.segment LOADER, end=$FF00                      ; the loader: always there
+.segment LOADER, rom, end=$FF00                 ; the loader: always there
 
-.overlay boot, with=LOADER                      ; picks a dialect, which replaces it
+.overlay boot, rom                              ; picks a dialect, which replaces it
 .segment BOOT, end=LOADER.start
 .end
 
@@ -71,7 +71,7 @@ ov_groups = ("chaining", "program", "renumber", "disk", "directory")
 .region  main, end=LOADER.start, holds=(HEADER, VECTORS, CODE, EXTRA, KEYWORDS, BUFFERS)
 
 ; ---- in extended RAM: BASIC's tables, and the groups' bytes after them
-.overlay tables, in=xr_tab
+.overlay tables, in=xr_tab, loaded=dialect, is=d
 .segment XMSG
 .segment XERR
 .segment MATHTABLES
