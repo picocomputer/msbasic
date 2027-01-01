@@ -82,7 +82,7 @@ pgt_box:
         stx     pgt_hi
 :       sta     pg_lo
         sta     pg_hand
-        ldx     pgt_a+1
+        ldx     pgt_a[1]
         inx
         stx     pg_hi
         ldx     pg_lo             ; empty its frames
@@ -121,7 +121,7 @@ pgt_set:
 
 pgt_pin:
         tax
-        lda     pgt_a+1
+        lda     pgt_a[1]
         sta     PIN0,x
         rts
 
@@ -133,11 +133,11 @@ pgt_give:
 ; to its top.
 pgt_up: jsr     pgt_run
         sec
-        sbc     pgt_a+2
+        sbc     pgt_a[2]
         bra     pgt_rot
 pgt_down:
         jsr     pgt_run
-        lda     pgt_a+2
+        lda     pgt_a[2]
         clc
         adc     pm_p
 pgt_rot:
@@ -145,7 +145,7 @@ pgt_rot:
         jmp     pm_rot
 pgt_run:
         sta     pm_p
-        lda     pgt_a+1
+        lda     pgt_a[1]
         inc     a
         sta     pm_r
         rts
@@ -276,9 +276,9 @@ pgt_spchk:
         dex
         bpl     :-
         lda     DSCLEN
-        sta     ck_sv+6
+        sta     ck_sv[6]
         lda     gc_pg
-        sta     ck_sv+7
+        sta     ck_sv[7]
         .assert ent_ary == ds_pg + 1, "pgt_spchk: ds_pg, ent_ary"
         lda     ds_end          ; (ds_end, ds_endpg, DEST, ds_pg and
         pha                     ; ent_ary: the entry walk's, region.asm)
@@ -316,9 +316,9 @@ pgt_spchk:
         sta     dsc_fn,x
         dex
         bpl     :-
-        lda     ck_sv+6
+        lda     ck_sv[6]
         sta     DSCLEN
-        lda     ck_sv+7
+        lda     ck_sv[7]
         sta     gc_pg           ; the walk's page, looked up again
         jsr     pg_vr
         sta     INDEX+1
@@ -383,7 +383,7 @@ pgt_ck:
         sta     bp_dl
         iny
 @h1:    lda     $FF00,y
-        sta     pgt_bits+3
+        sta     pgt_bits[3]
         jsr     bp_desc
         tay
         lda     bp_dl
@@ -460,9 +460,9 @@ pgt_ck:
 @bad3:  lda     ck_p
         sta     pgt_bits
         lda     ck_x
-        sta     pgt_bits+1
+        sta     pgt_bits[1]
         lda     bp_dl
-        sta     pgt_bits+2
+        sta     pgt_bits[2]
         lda     #3
         rts
 @bad5:  stx     pgt_bits
@@ -500,7 +500,7 @@ pgt_ck:
         sta     bp_dl
         iny
 @d1:    lda     $FF00,y
-        sta     pgt_bits+3
+        sta     pgt_bits[3]
         jsr     bp_desc
         cmp     gc_pg
         bne     @dbad
@@ -514,9 +514,9 @@ pgt_ck:
         lda     ck_p
         sta     pgt_bits
         lda     ck_x
-        sta     pgt_bits+1
+        sta     pgt_bits[1]
         lda     ck_dl
-        sta     pgt_bits+2
+        sta     pgt_bits[2]
 @dre:   lda     gc_pg           ; the walk's page again
         jsr     pg_vr
         sta     INDEX+1
@@ -550,7 +550,7 @@ ck_bad:         .uint8 0
 pgt_sl:         .uint8 [0] * 32
 
 pgt_lit:
-        ldy     pgt_a+1
+        ldy     pgt_a[1]
         jsr     STRLIT
         lda     FAC
         sta     pgt_res

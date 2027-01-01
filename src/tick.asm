@@ -94,9 +94,9 @@ irq:
         bne     @dev
 :       jsr     vs_load         ; n more frames from now
         smb2    irq_flags       ; IRQ_VSYNC
-@dev:   lda     ev_state+EV_KEYBOARD ; through portal 1: a device on (or
-        ora     ev_state+EV_GAMEPAD  ; stopped), a page to show, or the
-        ora     ev_state+EV_TABLET   ; sound read
+@dev:   lda     ev_state[EV_KEYBOARD]  ; through portal 1: a device on (or
+        ora     ev_state[EV_GAMEPAD]   ; stopped), a page to show, or the
+        ora     ev_state[EV_TABLET]    ; sound read
         and     #EV_ON
         ora     g_flip
         ora     snd_on
@@ -121,7 +121,7 @@ irq:
         lda     g_fvh: #0       ; and high (g_fvh)
         sta     RIA_RW1
         stz     g_flip
-:       lda     ev_state+EV_KEYBOARD
+:       lda     ev_state[EV_KEYBOARD]
         lsr     a               ; C: KEYBOARD on (or stopped)
         bcc     @pads
         lda     #<XR_KEYBOARD
@@ -139,7 +139,7 @@ irq:
         bne     @key
         lda     #IRQ_KEYBOARD
         jsr     dv_end
-@pads:  lda     ev_state+EV_GAMEPAD
+@pads:  lda     ev_state[EV_GAMEPAD]
         lsr     a               ; C: GAMEPAD on (or stopped)
         bcc     @tab
         ldx     #DV_GP
@@ -161,7 +161,7 @@ irq:
         bne     @pad
         lda     #IRQ_GAMEPAD
         jsr     dv_end
-@tab:   lda     ev_state+EV_TABLET
+@tab:   lda     ev_state[EV_TABLET]
         lsr     a               ; C: TABLET on (or stopped)
         bcc     @snd
         lda     #<(XR_TABLET + 2)
@@ -621,7 +621,7 @@ tb_set:
 ; status X into the tablet.
 tb_prog:
         lda     tb_v
-        ldx     tb_v+1
+        ldx     tb_v[1]
         bra     tb_put
 tb_edit:
         lda     #1              ; the arrow, and SHARED
@@ -652,12 +652,12 @@ tb_init:
         ldy     #2
         jsr     tb_at
         lda     RIA_RW0
-        sta     tb_v+2
+        sta     tb_v[2]
         lda     RIA_RW0
-        sta     tb_v+3
+        sta     tb_v[3]
         lda     #1
         sta     tb_v
-        sta     tb_v+1
+        sta     tb_v[1]
         bra     tb_edit
 
 ; ----------------------------------------------------------------------------

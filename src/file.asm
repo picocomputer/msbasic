@@ -1816,13 +1816,13 @@ cv_copy:
 ; misses uses the XSTACK itself). fs_fr holds them (0: none); they go
 ; back at the statement's end, and io_restore gives back any left after
 ; an error or a Break (fs_give).
-;   A, fs_fr+0  the spec: its directory part, then its pattern, then a
+;   A, fs_fr[0] the spec: its directory part, then its pattern, then a
 ;               0 (fs_copy; a spec is at most 255 bytes). FILES's header
 ;               puts the listed path over it, so FILES copies it again.
 ;               NAME: the new name.
-;   B, fs_fr+1  an entry's name, from READDIR, ending with a 0. FILES's
+;   B, fs_fr[1] an entry's name, from READDIR, ending with a 0. FILES's
 ;               header: the current directory.
-;   C, fs_fr+2  FILES's header: the named drive's folder.
+;   C, fs_fr[2] FILES's header: the named drive's folder.
 ; FILES borrows 3, KILL 2 and NAME 1, so with CHRGET's pinned frame 4
 ; frames are enough (the test build's CACHE_FRAMES). A is filled from
 ; the spec before B and C are borrowed: its lookups still have a frame.
@@ -2115,8 +2115,8 @@ fs_badname:
         jsr     fs_header
         lda     fs_dlen                 ; the header's path went over the
         beq     @next                   ; spec: copied again, with C given
-        lda     fs_fr+2                 ; back for its lookups
-        stz     fs_fr+2
+        lda     fs_fr[2]                ; back for its lookups
+        stz     fs_fr[2]
         jsr     pg_give
         jsr     fs_take
         jsr     fs_copy

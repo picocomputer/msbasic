@@ -143,7 +143,7 @@ sn_reg:
 ; sn_bdw — the "OPL" settings: $BD = A (opl.md 7.1: bit 7 DAM, TR; bit 6
 ; DVB, VI; bit 5 rhythm, RM; 4-0 the drums' keys), kept in sn_bd with no
 ; keys, and written with interrupts off, as the engine writes $BD too,
-; with the drums keyed now (ch_b0+9, or an effect's, ch_b0+FX_0+9) kept
+; with the drums keyed now (ch_b0[9], or an effect's, ch_b0[FX_0+9]) kept
 ; keyed. First the RM check
 ; (sn_rmck): Illegal function call, with nothing changed, when RM would
 ; change while there is sound on channels 6, 7 or 8.
@@ -151,8 +151,8 @@ sn_bdw:
         jsr     sn_rmck
         sei
         sta     sn_bd
-        lda     ch_b0+9
-        ora     ch_b0+FX_0+9
+        lda     ch_b0[9]
+        ora     ch_b0[FX_0+9]
         and     #$1F
         ora     sn_bd
         ldx     #$BD
@@ -636,7 +636,7 @@ sn_arm: sei
         sta     pl_arm
         rmb0    irq_flags       ; IRQ_PLAY
         lda     #EV_REQ
-        trb     ev_state+EV_PLAY
+        trb     ev_state[EV_PLAY]
         cli
         rts
 
@@ -1948,7 +1948,7 @@ SND_TICK:
 en_trap:
         lda     pl_arm
         beq     @rts
-        lda     ev_state+EV_PLAY
+        lda     ev_state[EV_PLAY]
         lsr     a               ; C: on (or stopped)
         bcc     @rts
         lda     pl_n
@@ -2214,14 +2214,14 @@ en_strike:
         lda     en_p            ; and C0
         ora     #$C0
         tay
-        lda     en_ib+10
+        lda     en_ib[10]
         jsr     en_w
 @tl:    lda     en_e+6          ; the carrier's TL (byte 6), then the
         and     #$3F            ; modulator's (byte 1) when added
         sta     en_t
         ldy     #6
         jsr     en_tlw
-        lda     en_ib+10
+        lda     en_ib[10]
         lsr     a               ; C: ADD
         bcc     @nx
         ldy     #1
@@ -2300,7 +2300,7 @@ dr_strike:
         ldy     #4
         txa
         bne     :+
-        lda     en_ib+10
+        lda     en_ib[10]
         ldy     #$C6
         jsr     en_w
         ldy     #9

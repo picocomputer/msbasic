@@ -372,8 +372,8 @@ scr_hi: php
         phx
         phy
         jsr     sck_in
-        ldx     sck_arg+2
-        ldy     sck_arg+3
+        ldx     sck_arg[2]
+        ldy     sck_arg[3]
 :       lda     scr_own,x
         sta     sck_sv,x
         stz     scr_own,x
@@ -386,8 +386,8 @@ scr_sh: php
         phx
         phy
         jsr     sck_in
-        ldx     sck_arg+2
-        ldy     sck_arg+3
+        ldx     sck_arg[2]
+        ldy     sck_arg[3]
 :       lda     sck_sv,x
         sta     scr_own,x
         inx

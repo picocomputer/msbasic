@@ -210,9 +210,9 @@ COLD_START:
         lda #>INBUF1
         sta PG2FR
         lda #>KBUF
-        sta PG2FR+1
+        sta PG2FR[1]
         lda #1
-        sta FR2PG + (>KBUF)       ; (page 0's, at FR2PG + (>INBUF1), is 0)
+        sta FR2PG[>KBUF]          ; (page 0's, FR2PG[>INBUF1], is 0)
         stz PIN0
         stz PIN1
         stz PIN2

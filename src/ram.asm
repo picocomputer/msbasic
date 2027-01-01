@@ -1130,8 +1130,8 @@ MEMSIZ          = FAKE_END
 ; is set before it is read (so are dialect 5's vp_l to vp_sus, which fill
 ; it).
 ; ----------------------------------------------------------------------------
-.segment BUFFERS, type=res
-.segment VARIABLES, at=$0580, size=$0080, type=res
+.segment BUFFERS, init=res
+.segment VARIABLES, at=$0580, size=$0080, init=res
 .assert VARIABLES.start == FR2PG + $80, "VARIABLES: not FR2PG's top half"
 .assert VARIABLES.size == $80, "VARIABLES is not full: move variables into it (ram.asm)"
 ; (The pager's swap_fd, swap_pos, pg_lo, pg_hi, pg_hand and pm_a are

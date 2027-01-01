@@ -332,7 +332,7 @@ tm_wait:
 ; the next one is due n after this one was, so nothing drifts, and after
 ; a long stall the event comes once. A, X, Y changed.
 tm_tick:
-        lda     ev_state+EV_TIMER
+        lda     ev_state[EV_TIMER]
         lsr     a               ; C: on (or stopped)
         bcc     tm_rts
         lda     tm_set
@@ -368,7 +368,7 @@ tm_tick:
         jsr     ev_typed
         beq     tm_addn         ; a typed line: nothing remembered
         lda     #EV_REQ
-        tsb     ev_state+EV_TIMER
+        tsb     ev_state[EV_TIMER]
 tm_addn:
         ldx     #0              ; tm_left + n
         ldy     #4
