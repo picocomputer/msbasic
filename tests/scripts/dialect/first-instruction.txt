@@ -1,4 +1,4 @@
-# The byte that tells a debugger which dialect is in (system.inc dialect)
+# The byte that tells a debugger which dialect is in (loader.asm dialect)
 # is that dialect's number from its first instruction on, from the boot
 # code and from a switch: a breakpoint in a dialect stops only while the
 # byte says the dialect is in.

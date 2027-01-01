@@ -3,7 +3,6 @@
 ; sources-dialect.asm those of each dialect, with the ROM's assets.
 
 .segment LOADER, end=$FF00                      ; the loader: always there
-.segment SENTINEL, at=$0501, bss                ; says which dialect is in: always there
 
 .overlay boot, with=LOADER                      ; picks a dialect, which replaces it
 .segment BOOT, end=LOADER.start

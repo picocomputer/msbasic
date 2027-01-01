@@ -1064,16 +1064,13 @@ PG_KBUF         = 1
 ; frame is a RAM page that holds a 64 KB page; it is named by its high
 ; byte, never 0. The fifth, PGSLOT, is in XRAM (xram.asm XR_SLOT): it is
 ; read only on a miss, beside a RIA operation (paging.asm pg_sl).
-.segment PAGEMAP, at=$0400, size=$0101, bss
+.segment PAGEMAP, at=$0400, size=$0100, bss
 PG2FR:          .bss 256            ; 64 KB page -> its frame; 0: not in RAM
-FR2PG:          .bss 1              ; frame -> its 64 KB page; for a frame
+.segment FRAMEMAP, at=$0500, size=$0080, bss
+FR2PG:          .bss 4              ; frame -> its 64 KB page; for a frame
                                     ; of the clock's, 0: empty, 1: lent
-; FR2PG's entry 1, the stack's page, which is never a frame, is dialect:
-; the number of the dialect in memory (system.inc).
-.assert dialect == FR2PG + 1, "dialect: not FR2PG's entry for the stack's page"
-.segment FRAMEMAP, at=$0502, size=$007E, bss
-                .bss 2              ; (frames $02 and $03: INBUF1's and
-                                    ; KBUF's pages)
+                                    ; (entries 2 and 3: INBUF1's and KBUF's
+                                    ; pages)
 ; Entries 4 to 8: those pages are these tables and SPFREE, never frames.
 ; Start-up zeroes them with FR2PG's bottom half (init.asm), before
 ; anything there is used.
