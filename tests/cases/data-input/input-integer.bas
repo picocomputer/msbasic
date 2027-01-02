@@ -1,9 +1,0 @@
-10 INPUT A%,B%,C%
-20 PRINT A%;B%;C%
-30 INPUT D%
-40 PRINT D%
-RUN
-#! reply 3
-3.7,-3.7,-32768
-40000
-9

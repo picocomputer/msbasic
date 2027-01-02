@@ -1,0 +1,846 @@
+.segment CODE
+
+; ----------------------------------------------------------------------------
+; "FOR" STATEMENT
+;
+; FOR PUSHES A FRAME ON THE STACK (FR_x IN defines.asm), FROM THE TOP:
+; 1 -- FOR TOKEN
+; 2 -- ADDRESS OF FOR VARIABLE (64 KB)
+; 4 -- STEP VALUE
+; 1 -- STEP SIGN
+; 4 -- LIMIT
+; 2 -- LINE NUMBER
+; 2 -- TXTPTR AT THE END OF THE FOR STATEMENT
+; 2 -- DIALECT 5: WHERE THE MATCHING NEXT IS
+;
+; Dialect 4, as the Microsoft releases before 5.0: the variable gets its
+; start value, a frame for the same variable goes with all above it, and
+; the body runs at least once; NEXT finds a frame by its variable.
+;
+; Dialect 5, as GW-BASIC's FOR (GWMAIN.ASM 1444-1610) and BASIC-80 5.0:
+; the start value is kept aside (for_val), and only a frame of this same
+; FOR statement goes. After TO and STEP, FOR looks ahead in the text for
+; its NEXT (for_scan): none is FOR Without NEXT. It then runs that NEXT
+; as its first pass (next_at with for_first set): the NEXT must be one
+; for this loop, else NEXT without FOR in the NEXT's line, and the
+; variable gets its start value; a start past the limit goes on after
+; the NEXT with the body never run. The frame keeps where the NEXT is,
+; and no other NEXT runs the loop.
+; ----------------------------------------------------------------------------
+FOR:
+        lda     #$80
+        sta     SUBFLG
+        jsr     PTRFOR          ; file.asm
+        lda     VALTYP+1        ; a double variable: Type mismatch, as
+        cmp     #VN_DBL         ; GW-BASIC 3.23 has it
+        jeq     TYPERR
+        scr_hold SC_FOR, for_typ, 1
+        sta     for_typ         ; bit 7: an integer variable (for_lim;
+                                ; NEXT finds it in the step)
+.if DIALECT == 5
+        jsr     CHKEQ
+        lda     VALTYP          ; the start value must have the
+        pha                     ; variable's type, as for LET
+        jsr     FRMEVL
+        pla
+        rol     a
+        jsr     CHKVAL
+        jsr     for_int         ; an integer variable: CINT, Overflow
+        ldx     #<for_val
+        ldy     #>for_val
+        jsr     STORE_FAC_AT_YX
+        jsr     DATAN           ; the FOR statement's end, a 64 KB
+        scr_take SC_FOREND, for_end, 2
+        sty     for_end         ; address: Y in page SCNPG
+        lda     SCNPG
+        sta     for_end+1
+        ; A frame of this FOR statement goes, with all above it, so a
+        ; FOR run again by GOTO does not grow the stack (GW-BASIC's
+        ; LPFORM); a frame of another FOR of the same variable stays.
+        ; WHILE frames are passed (GW-BASIC's FNDFOR), and those above
+        ; the frame go with it. GTFORPNT (memory.asm) finds each
+        ; frame of the variable; a WHILE frame never matches there, as
+        ; TXTPTR is at the end of the start value's expression (its
+        ; FLAG).
+        jsr     GTFORPNT
+@look:  bne     @none           ; no frame of this FOR statement
+        lda     STACK+FR_TEXT+1,x
+        cmp     for_end
+        bne     @next
+        lda     STACK+FR_TEXT,x
+        cmp     for_end+1
+        beq     @own
+@next:  jsr     gtf_pass        ; on from the frame after it
+        bra     @look
+@own:   txa                     ; this FOR's own frame: it goes (C=1
+        adc     #BYTES_PER_FRAME-1 ; from the CMP that matched)
+        tax
+        bra     @drop
+@none:  tsx                     ; nothing goes but the return
+        inx
+        inx
+@drop:  txs
+        stx     SAVSTK          ; a trap must not bring them back (GW-
+                                ; BASIC's FOR updates SAVSTK the same)
+        CHKMEM  BYTES_PER_FRAME // 2
+        pha                     ; room for the NEXT's place
+        pha
+        lda     for_end
+        pha
+        lda     for_end+1
+        pha
+        scr_drop SC_FOREND, for_end, 2
+.else
+        jsr     LET_EQ
+        jsr     GTFORPNT        ; Flags: Z=1, a frame of this variable,
+        bne     @new            ; and then C=1 (GTFORPNT's CMP found it,
+        txa                     ; memory.asm): the ADC adds one more, so
+        adc     #(BYTES_PER_FRAME - 3) ; X goes up BYTES_PER_FRAME - 2
+        tax
+        txs
+@new:   pla
+        pla
+        tsx                     ; FOR has dropped the frames it ended:
+        stx     SAVSTK          ; a trap must not bring them back (GW-
+                                ; BASIC's FOR updates SAVSTK the same)
+        CHKMEM  BYTES_PER_FRAME // 2
+        jsr     DATAN           ; the FOR statement's end, a 64 KB
+        phy                     ; address: Y in page SCNPG
+        lda     SCNPG
+        pha
+.end
+        lda     CURLIN+1
+        pha
+        lda     CURLIN
+        pha
+        lda     #TOKEN_TO
+        jsr     SYNCHR
+        jsr     CHKNUM
+        jsr     FRMNUM
+        jsr     for_lim
+        lda     FACSIGN
+        ora     #$7F
+        and     FAC+1
+        sta     FAC+1
+        lda     #<STEP
+        ldy     #>STEP
+        sta     INDEX
+        sty     INDEX+1
+        jmp     FRM_STACK3
+
+; ----------------------------------------------------------------------------
+; "STEP" PHRASE OF "FOR" STATEMENT
+; ----------------------------------------------------------------------------
+STEP:
+        lda     #<con_one
+        ldy     #>con_one
+        jsr     LOAD_FAC_FROM_YA
+        lda     (TXTPTR)        ; (no space: the expression passed it)
+        cmp     #TOKEN_STEP
+        bne     @step
+        jsr     CHRGET
+        jsr     FRMNUM
+@step:  jsr     for_lim         ; A: its sign
+.if DIALECT == 5
+        bne     :+              ; STEP 0: sign 2, which NEXT's test never
+        lda     #$02            ; meets, so the loop never ends and the
+:                               ; body runs even from past the limit
+.end                            ; (GW-BASIC's NT0STP, GWMAIN.ASM 1566-1584)
+        jsr     FRM_STACK2
+        lda     FORPNT+1
+        pha
+        lda     FORPNT
+        pha
+        lda     #TOKEN_FOR
+        pha
+.if DIALECT == 5
+        jmp     for_scan
+.end
+
+; ----------------------------------------------------------------------------
+; PERFORM NEXT STATEMENT
+; ----------------------------------------------------------------------------
+NEWSTT:
+        scr_all                 ; (the scratch run is dead: ram.asm)
+        lda     TXTPTR          ; where this statement starts and the
+        sta     SAVTXT          ; stack it starts with (GW-BASIC's
+        lda     TXTPG           ; SAVTXT, SAVSTK): for a trapped error,
+        sta     SAVTXT+1        ; INPUT's ?REDO, and CONT after INPUT's
+        tsx                     ; Ctrl-C. CONT's own place (OLDTEXT,
+        stx     SAVSTK          ; OLDLIN) is set only by STOP, END,
+                                ; Ctrl-C and the program's end, as in
+                                ; GW-BASIC, never by program text a
+                                ; typed line runs (GOSUB, a handler).
+; Self-modifying: ev_patch (events.asm) points this call at ev_hook while
+; an event trap is on, and back at nst_cc (console.asm), ISCNTC, when none
+; is, so the check before each statement costs nothing while no trap is
+; on. Its opcode too: nst_cc makes it BIT ($2C), which calls nothing,
+; and the tick (tick.asm) makes it JSR again when a Ctrl-C comes. It comes
+; after SAVTXT and SAVSTK, so an error ev_hook raises (Out of memory for
+; the trap's GOSUB) is the statement's own, with the stack it starts
+; with. ISCNTC's Break goes back to SAVSTK (END4).
+ev_jsr: jsr     nst_cc
+        lda     (TXTPTR)
+        bne     COLON
+        ; A line's end: the next line's link and number follow. Read here
+        ; when all 4 are on this page (TXTPTR low $FB or less), else by
+        ; nst_far, a byte at a time (txt_pk).
+        lda     TXTPTR
+        cmp     #$FC
+        bcs     nst_far
+        ldy     #$02
+        lda     (TXTPTR),y
+        beq     PRGEND          ; Flags: C=0 from the CMP, for the ADC
+                                ; TXTPTR below (nothing between changes
+                                ; C)
+        iny
+        lda     (TXTPTR),y
+        sta     CURLIN
+        iny
+        lda     (TXTPTR),y
+        sta     CURLIN+1
+        tya
+        adc     TXTPTR
+        sta     TXTPTR          ; (no carry: on this page)
+; Self-modified: the opcode is trcflg, a bit (the trace is off: nothing
+; is done) or TRON's jsr (var.asm).
+nst_trace:
+trcflg:
+        bit     trace_line
+NEWSTT2:
+        jsr     CHRGET
+        jsr     EXECUTE_STATEMENT
+; The return address that call pushes: below every GOSUB frame, so an
+; event trap's GOSUB (ev_hook, events.asm) puts it below its own frame.
+NEWSTT_RET = * - 1
+        bra     NEWSTT
+
+; ----------------------------------------------------------------------------
+; EXECUTE A STATEMENT
+;
+; (A) IS FIRST CHAR OF STATEMENT
+; CARRY IS SET (Flags: the SBC #$80 needs it). Callers: NEWSTT2 and
+; typed lines (CHRGET: C=1 for a token); go_word's SEC (dialect 4's GO
+; TO, GO SUB);
+; ON (C=1 from its CMP that matched GOTO, GOSUB or ","); IF's clause
+; (C=1: not a digit, and its CMP #LINCON+1 had A above LINCON: A >= $3A,
+; or dialect 5's NAMPFX, $10, a name: LET).
+; ----------------------------------------------------------------------------
+EXECUTE_STATEMENT:
+        beq     RET2
+EXECUTE_STATEMENT1:
+        sbc     #$80
+        bcc     LET1
+        cmp     #NUM_TOKENS
+        bcs     nst_rest
+        asl     a
+        tax
+        jsr     CHRGET          ; keeps X; its A and flags reach the
+        jmp     (TOKEN_ADDRESS_TABLE,x) ; handler
+        ; No handler reads X (its token*2) or Y before it sets them.
+
+LET1:
+        jmp     LET
+
+COLON:
+        cmp     #$3A
+        beq     NEWSTT2
+SYNERR1:
+        jmp     SYNERR
+
+; nst_far — NEWSTT at a line's end whose next header crosses a page.
+nst_far:
+        jsr     ln_next
+        beq     PRGEND
+        sta     CURLIN
+        stx     CURLIN+1
+        bra     nst_trace
+
+; ln_next — at a line's end (TXTPTR at its 0), its next header, whose
+; bytes may be on the next page (txt_pk): Z=1 at the program's end (the
+; link's high byte 0, as NEWSTT tests it); else Z=0, A (low) and X (high)
+; the next line's number, TXTPTR at its last byte. Y changed.
+ln_next:
+        ldy     #$02
+        jsr     txt_pk
+        beq     @rts
+        iny
+        jsr     txt_pk
+        pha
+        iny
+        jsr     txt_pk
+        tax
+        jsr     ADDON           ; (flow2.asm)
+        pla
+        iny                     ; Z=0
+@rts:   rts
+
+; GO TO, GO SUB (dialect 4: dialect 5 stores no GO, program.asm @go);
+; MID$(...)=, the one function that starts a statement (Altair 4.0
+; manual, MID$).
+nst_rest:
+        cmp     #$FF-$80
+.if DIALECT == 4
+        jeq     MIDSTMT
+        cmp     #TOKEN_GO-$80
+        bne     SYNERR1
+        jsr     go_word
+        bra     EXECUTE_STATEMENT1
+.else
+        bne     SYNERR1
+        jmp     MIDSTMT
+.end
+
+; ----------------------------------------------------------------------------
+; END OF THE PROGRAM (OR OF A TYPED LINE). A handler that runs off
+; the end of the program has forgotten its RESUME (GW-BASIC's PRGEND).
+; ----------------------------------------------------------------------------
+PRGEND:
+        jsr     ev_typed        ; (events.asm)
+        beq     @done           ; a typed line, or the fake end one
+                                ; resumes at
+        bbs7    ONEFLG,@noresume
+        lda     TXTPTR          ; CONT here ends again (GW-BASIC's
+        ldy     TXTPG           ; ENDCON); to_prompt drops the program's keys
+        jsr     set_old
+@done:
+        clc
+        bra     to_prompt
+@noresume:
+        ldx     #ERR_NORESUME
+        jmp     ERROR
+
+; ----------------------------------------------------------------------------
+; "RESTORE" STATEMENT. RESTORE line: READ goes on from the first DATA at
+; or after the line, which must exist (Undefined line number), as
+; GW-BASIC's RESTORE (BIMISC.ASM 547-560),
+; in both dialects. As there, what is not a line number reads as
+; line 0.
+; ----------------------------------------------------------------------------
+RESTORE:
+        beq     RESTORE_ALL
+        jsr     LINGET
+        jsr     lc_line         ; the byte before the line (misc1.asm;
+        bra     SETDA           ; none: Undefined line)
+RESTORE_ALL:
+        lda     #<TXTTAB
+        ldy     #>TXTTAB
+SETDA:
+        sta     DATPTR
+        sty     DATPTRH
+RET2:
+        rts
+
+; ----------------------------------------------------------------------------
+; "STOP" STATEMENT
+; ----------------------------------------------------------------------------
+STOP:
+        bne     RET1            ; Flags: Z=1 is a ":" or the end, and
+        bra     brk_end         ; then C=1 (CHRGET)
+
+; ----------------------------------------------------------------------------
+; "END" STATEMENT
+; ----------------------------------------------------------------------------
+END:
+        bne     RET1
+        jsr     close_all_files ; END closes every file (GW-BASIC's
+                                ; ENDST); STOP and the program's end don't
+        jsr     close_raise     ; a close that failed, as CLOSE reports it
+        stz     ONEFLG          ; END leaves a handler (GW-BASIC's ENDST)
+        clc
+; STOP and break_to_stop (a Ctrl-C) come in here, with C=1.
+brk_end:
+        lda     TXTPTR
+        ldy     TXTPG
+        bra     brk_drop
+; Ctrl-C while a statement waits (INPUT's prompt, a key, a device):
+; CONT runs the statement again.
+; Flags: C here (from STOP, END, break_to_stop or the SEC) is not
+; touched before to_prompt's PHP, which keeps it as "in n wanted":
+; nothing between may change C (set_old does not).
+CONTROL_C_TYPED:
+        sec                     ; "Break in n"
+        lda     SAVTXT          ; CONT runs the statement again from its
+        ldy     SAVTXT+1        ; start
+; STOP, END and Ctrl-C free the string temporaries (gc.asm; GW-BASIC's
+; CONSTP, BIMISC.ASM 583-586: "RESET STRING TEMP POINTER"; the program's
+; end and a typed line's end, ENDCON, do not). C, A and Y kept.
+brk_drop:
+        php
+        pha
+        phy
+        jsr     fn_err          ; a Break in a DEF FN's formula: the calls
+        jsr     stk_clean       ; end, as at an ERROR
+        scr_all
+        ply
+        plx                     ; (A)
+        plp
+        jsr     ev_typed        ; not in a typed line (C, X, Y kept)
+        beq     END4
+        txa
+        jsr     set_old          ; keeps C
+END4:
+        ldx     SAVSTK          ; the stack as the statement found it,
+        txs                     ; however deep in it the Break came: the
+                                ; FOR, WHILE and GOSUB frames stay
+; Every way back to the prompt from a program but an error (ERRFATAL)
+; and the statements that end it (prog_stop) comes here: the program's
+; end, END, STOP and every Break (Ctrl-C, the LIST pager's Q). prog_flush
+; drops the keys typed while the program ran, a Ctrl-C's own $03 with
+; them; a typed line (CURLIN 65535) drops none. CURLIN is
+; still the program's line here. PHP/PLP keep C round it.
+to_prompt:
+        php                     ; C: "in n" wanted
+        jsr     ov_give         ; an overlay's frames (overlay.asm)
+        jsr     prog_flush      ; (Break and Ok: msg_nl starts a new
+        plp                     ; line only if needed)
+        lda     #QT_BREAK-msgs
+        jcs     PRINT_ERROR_LINNUM
+        jmp     RESTART
+
+RET1:
+        rts
+
+; set_old — CONT's place: OLDTEXT = (A,Y), OLDLIN = CURLIN. A and Y
+; changed; C and X kept (brk_drop carries C to to_prompt's PHP through here).
+set_old:
+        sta     OLDTEXT
+        sty     OLDTEXTH
+        lda     CURLIN
+        ldy     CURLIN+1
+        sta     OLDLIN
+        sty     OLDLINH
+        rts
+
+; lowtr_m1 — (A,Y) = LOWTR - 1, the TXTPTR before a line FNDLIN or FL1
+; found. In: C=1 (their "found"). X kept; flags as left by LDY/DEY.
+lowtr_m1:
+        lda     LOWTR
+        sbc     #$01
+        ldy     LOWTR+1
+        bcs     :+
+        dey
+:       rts
+
+; ----------------------------------------------------------------------------
+; GO TO AND GO SUB WITH ANY NUMBER OF SPACES BETWEEN
+; (GW-BASIC 3.23'S ONE-SPACE LIMIT FOR GO SUB IS NOT
+; KEPT). TXTPTR IS AT A GO TOKEN. DIALECT 4 ONLY: DIALECT 5'S CRUNCHER
+; STORES GO TO AND GO SUB AS GOTO AND GOSUB, AS GW-BASIC'S (program.asm).
+.if DIALECT == 4
+; go_peek: A = TOKEN_GOTO, Y = THE TO TOKEN'S OFFSET, OR A = TOKEN_GOSUB,
+; Y = THE B'S OFFSET; TXTPTR STAYS. go_word: THE SAME, WITH TXTPTR MOVED
+; THERE, SO THE NEXT CHRGET READS WHAT FOLLOWS, AND C=1. ANYTHING ELSE
+; AFTER GO IS A SYNTAX ERROR. X IS CHANGED (NO CALLER KEEPS ANYTHING IN X).
+; ----------------------------------------------------------------------------
+; (The place is a scan's, text.asm: Y in page SCNPG.)
+go_word:
+        jsr     go_peek
+        pha
+        jsr     scn_go
+        pla
+        sec
+        rts
+go_peek:
+        jsr     scn_txt
+:       jsr     scn_iny
+        lda     (SCN),y
+        cmp     #' '
+        beq     :-
+        cmp     #TOKEN_TO
+        beq     @to
+        ldx     #$FD            ; S, U, B: X = -3 to -1
+@sub:   cmp     sub_word-$FD,x
+        jne     SYNERR
+        inx
+        beq     @gosub          ; Y at the B, C=1 (CMP's equal)
+        jsr     scn_iny
+        lda     (SCN),y
+        bra     @sub
+@gosub: lda     #TOKEN_GOSUB
+        rts
+@to:    lda     #TOKEN_GOTO
+        rts
+.end
+sub_word: .byte   "SUB"         ; (the dialect 5 cruncher's too: program.asm)
+
+; ----------------------------------------------------------------------------
+; AN INTEGER FOR VARIABLE (Altair 3.2 supplement, "FOR LOOPS (Integer)";
+; GW-BASIC): the limit and the step are made integers as CINT does,
+; Overflow out of range (dialect 4 floors, dialect 5 rounds). In the D
+; builds a single variable's are made the nearest single; a double
+; variable is Type mismatch at FOR, as GW-BASIC 3.23 has it.
+; for_int (dialect 5's start value): FAC so, when the variable at FORPNT
+; is an integer, as a single.
+; for_lim (the limit and the step): the same, but an integer variable's
+; are kept as integers, as NEXT counts in them (eval.asm, next_int): their
+; 16 bits at FAC+2, FAC+3 and FAC 0. A =
+; the sign, 1, 0 or $FF (SIGN), Z set for 0.
+; Whether it is: bit 7 of for_typ, from FOR's PTRGET or NEXT's frame.
+; ----------------------------------------------------------------------------
+.if DIALECT == 5
+for_int:
+        bbs7    for_typ,:+
+        jmp     sng_fit         ; a single variable (misc1.asm)
+:       jsr     CINT_FN
+        jmp     FRCFLT
+.end
+for_lim:
+        bbs7    for_typ,@int
+        jsr     FRCSNG
+        smb7    FAC+1           ; FLAG: bit 7 of the step's FAC+1 (at
+                                ; FR_STEP+1) is 1 for a single variable,
+                                ; 0 for an integer one (@int): NEXT reads
+        jmp     SIGN            ; the type there (eval.asm). A single's
+                                ; mantissa has it set, but for 0; the
+                                ; loads and FCOMP never read it.
+@int:   jsr     FRCINT
+        stz     FAC
+        stz     FAC+1           ; (the type, above)
+        lda     FAC_LAST        ; its sign: the integer against 0
+        sta     INDEX           ; (eval.asm icmp_t, V clear: A = 1, 0
+        lda     FAC_LAST-1      ; or $FF, Z from it)
+        clv
+        jmp     icmp_t
+
+
+.if DIALECT == 5
+; ----------------------------------------------------------------------------
+; FOR'S LOOK FOR ITS NEXT (GW-BASIC's NXTSCN, GWMAIN.ASM 3415-3520), AND
+; ITS FIRST PASS. The frame is pushed, less the NEXT's place; TXTPTR is
+; where the FOR statement ends, which must be there. blk_scan finds the
+; NEXT; the first pass runs in the NEXT's line.
+; ----------------------------------------------------------------------------
+for_scan:
+        jsr     CHKEND          ; the FOR statement must end here
+        ldx     #TOKEN_FOR
+        lda     #ERR_NONEXT
+        jsr     blk_scan
+        tsx                     ; TXTPTR is the NEXT's place (64 KB)
+        lda     TXTPTR
+        sta     STACK+FR_NEXT,x
+        lda     TXTPG
+        sta     STACK+FR_NEXT+1,x
+        jsr     for_curlin       ; the first pass runs in the NEXT's line
+        stz     for_first
+        jsr     next_at         ; it does not come back
+.end
+
+; ----------------------------------------------------------------------------
+; blk_scan — THE LOOK FOR THE NEXT OF A FOR, OR THE WEND OF A WHILE
+; (GW-BASIC's NXTSCN and WNDSCN, one routine there too). X = the opening
+; token, FOR or WHILE; the closing one is the next token, NEXT or WEND
+; (token.asm asserts it); A = the error when there is none. TXTPTR is in
+; the opening statement: at its end (FOR), or at the condition (WHILE).
+; From there to the end of the program, statement by statement: an
+; opening token counts one more, a closing one one less, and for NEXT
+; each name after the first in NEXT a,b one less again; the one that
+; brings the count to 0 is the one wanted. A statement starts after
+; ":", at a line's start, and after THEN and ELSE, so IF ... THEN NEXT
+; counts; strings, REM, ' and DATA are passed over (GW-BASIC 3.23: a
+; WEND in them is not counted), as are a number's bytes (cn_skip) and a
+; function's second byte. The names in a NEXT passed over are read as
+; names (PTRGET), and an error in them, or a missing comma, is in the
+; NEXT's line; what follows a WEND is passed over as any statement (it
+; is a Syntax error when the WEND runs). None is the error A, in the
+; opening statement's line (CURLIN is not changed). The look is by text
+; only: a NEXT or WEND before the opening statement, reached by GOTO,
+; does not count. Returns with TXTPTR at the closing token's place (as
+; the CHRGET after the token leaves it), for_lin its line. Self-
+; modifying: the tokens and the error are patched in here, before every
+; look.
+; Dialect 4's FOR does not look ahead (its NEXT finds the frame), so
+; there only WHILE calls it, and the part that reads NEXT's names is
+; left out.
+; ----------------------------------------------------------------------------
+blk_scan:
+        stx     @open+1
+        inx
+        stx     @close+1
+        sta     @err+1
+        scr_hold SC_FOR, for_lin, 3
+        lda     CURLIN
+        sta     for_lin
+        lda     CURLIN+1
+        sta     for_lin+1
+        lda     #$01
+        sta     for_depth
+        jsr     CHRGOT          ; the rest of this statement: WHILE's
+        bne     @in             ; condition (FOR is at its end)
+@term:  lda     (TXTPTR)        ; at a ":" or a line's end
+        bne     @stmt
+        lda     TXTPTR          ; the next line's header: read in place
+        cmp     #$FC            ; when all 4 bytes are on this page
+        bcs     @tfar           ; (TXTPTR low $FB or less), as NEWSTT
+        ldy     #$02
+        lda     (TXTPTR),y
+        beq     @err            ; the link's high byte 0: the end
+        iny
+        lda     (TXTPTR),y
+        sta     for_lin
+        iny
+        lda     (TXTPTR),y
+        sta     for_lin+1
+        tya                     ; at the number's last byte (C=0 from
+        adc     TXTPTR          ; the CMP; no carry: on this page)
+        sta     TXTPTR
+        bra     @stmt
+@tfar:  jsr     ln_next         ; (its bytes may be on the next page)
+        beq     @err
+        sta     for_lin
+        stx     for_lin+1
+        bra     @stmt
+@err:   ldx     #ERR_NONEXT     ; (patched: the error)
+        jmp     ERROR
+@stmt:  jsr     CHRGET          ; a statement's first byte
+        beq     @term
+        cmp     #TOKEN_ELSE
+        beq     @stmt
+        cmp     #TOKEN_REM
+        beq     @rem
+        cmp     #TOKEN_SQUOTE
+        beq     @rem
+        cmp     #TOKEN_DATA
+        beq     @data
+@close: cmp     #TOKEN_NEXT     ; (patched: the closing token)
+        beq     @next
+@open:  cmp     #TOKEN_FOR      ; (patched: the opening token)
+        bne     @in
+        inc     for_depth
+@skip:  jsr     CHRGET          ; on through the statement
+        beq     @term
+@in:    cmp     #TOKEN_THEN
+        beq     @stmt
+        cmp     #TOKEN_ELSE
+        beq     @stmt
+        cmp     #'"'
+        beq     @quote
+        ldy     #$01
+        cmp     #$FF
+        beq     @over
+        cmp     #' '            ; a number's bytes follow only a code
+        bcs     @skip           ; under " " (defines.asm)
+        dey
+        jsr     cn_skip
+@over:  jsr     ADDON
+        bra     @skip
+@quote: jsr     CHRGET          ; to the closing quote or the line's end
+        cmp     #'"'
+        beq     @skip
+        tax                     ; (the 0?)
+        bne     @quote
+        bra     @term
+@rem:   jsr     REM             ; to the line's end
+        bra     @to_term
+@data:  jsr     DATA            ; to the ":" or the line's end
+        bra     @to_term
+@next:  jsr     CHRGET          ; past NEXT: its first name, or the end
+@name:  dec     for_depth
+        beq     @found
+        jsr     CHRGOT          ; a bare NEXT, or nothing after the ",":
+                                ; the NEXT ends
+.if DIALECT == 4
+        bne     @in             ; a WEND: what follows it is passed over
+                                ; as any statement (A as CHRGOT left it)
+.else
+        beq     @to_term
+        ldx     @open+1         ; a WEND: what follows it is passed
+        cpx     #TOKEN_FOR      ; over as any statement (A as CHRGOT
+        bne     @in             ; left it)
+        lda     CURLIN+1        ; a name passed over: an error in it is
+        pha                     ; in the NEXT's line
+        lda     CURLIN
+        pha
+        jsr     for_curlin
+        jsr     PTRGET
+        ldx     #$00
+        jsr     CHRGOT
+        beq     :+              ; the NEXT ends: X = 0
+        jsr     CHKCOM          ; else a "," and another name: X = 1
+        ldx     #$01
+:       pla
+        sta     CURLIN
+        pla
+        sta     CURLIN+1
+        txa
+        bne     @name
+.end
+@to_term:
+        jmp     @term
+@found: rts
+
+.if DIALECT == 5
+; for_curlin — CURLIN = for_lin. X and Y kept.
+for_curlin:
+        lda     for_lin
+        sta     CURLIN
+        lda     for_lin+1
+        sta     CURLIN+1
+        rts
+.end
+
+; for_val, the start value, kept till the first pass (dialect 5): in
+; INBUF (in_u, ram.asm). for_end, the FOR statement's end (dialect 5) or
+; WHILE's condition; for_lin, the line the look is in; for_depth, the
+; FORs or WHILEs it has open; for_typ: in zero page's scratch run
+; (ram.asm). for_first (0 while NEXT runs as FOR's first pass, dialect 5)
+; is NEXT's branch (eval.asm).
+
+; ----------------------------------------------------------------------------
+; "WHILE" AND "WEND" STATEMENTS, AS GW-BASIC'S (FIVEO.ASM 59-130), IN
+; BOTH DIALECTS.
+;
+; WHILE c: blk_scan looks for the matching WEND first, so none is WHILE
+; without WEND in the WHILE's line, even when c is false. A frame of
+; this same WHILE still on the stack (a GOTO back to it from inside the
+; loop) goes, with all above it, so the stack does not grow. The frame
+; (WH_x, defines.asm) goes on the stack in place of WHILE's return to
+; NEWSTT, and c is worked out (wh_eval).
+; WEND: nothing may follow it. The WHILE frame whose WEND is this one is
+; found (wh_find, past FOR frames, not past a GOSUB one): none is WEND
+; without WHILE. All above it go, and c is worked out again, in the
+; WHILE's line.
+; wh_eval: c true, on after c, in the WHILE's line; false, the frame
+; goes and BASIC goes on after the WEND, in its line (for_lin). A string
+; is Type mismatch, as GW-BASIC's VSIGN has it; an error in c is in the
+; WHILE's line, with the frame gone (WHILE) or kept (WEND) by SAVSTK.
+; for_end and for_lin are FOR's, in zero page's scratch run (ram.asm):
+; WHILE and WEND set and read them in their own statement, and no
+; expression writes them.
+; ----------------------------------------------------------------------------
+WHILE:
+        scr_take SC_FOREND, for_end, 2
+        lda     TXTPTR          ; the condition's place, kept over the
+        sta     for_end         ; look (64 KB)
+        lda     TXTPG
+        sta     for_end+1
+        ldx     #TOKEN_WHILE
+        lda     #ERR_NOWEND
+        jsr     blk_scan        ; TXTPTR: the WEND's place; for_lin its line
+        jsr     wh_find
+        bne     @new
+        txa                     ; this WHILE's old frame goes, and all
+        adc     #WH_FRAME-1     ; above it (FLAG: C=1 from wh_find's
+        tax                     ; found, so this adds WH_FRAME)
+        txs
+        stx     SAVSTK          ; an error in c must not bring it back
+        bra     @push
+@new:   pla                     ; the return to NEWSTT: wh_eval goes on
+        pla                     ; through NEWSTT itself (SAVSTK is so)
+@push:  CHKMEM  (WH_FRAME+1)//2
+        lda     CURLIN+1        ; WH_LINE
+        pha
+        lda     CURLIN
+        pha
+        lda     TXTPG           ; WH_WEND
+        pha
+        lda     TXTPTR
+        pha
+        lda     for_end+1       ; WH_COND, and TXTPTR back to it
+        pha
+        lda     for_end
+        pha
+        lda     #TOKEN_WHILE
+        pha
+        lda     for_end
+        ldy     for_end+1
+        scr_drop SC_FOREND, for_end, 2
+        jsr     txt_set
+wh_eval:
+        jsr     FRMNUM
+        lda     FAC
+        bne     @go             ; true: on after c
+.if DIALECT == 5
+        jsr     for_curlin       ; false: on after the WEND, in its line
+.else
+        lda     for_lin         ; false: on after the WEND, in its line
+        sta     CURLIN
+        lda     for_lin+1
+        sta     CURLIN+1
+.end
+        pla                     ; the token
+        pla                     ; WH_COND
+        pla
+        pla                     ; WH_WEND
+        ply
+        jsr     txt_set
+        pla                     ; WH_LINE
+        pla
+@go:    jmp     NEWSTT
+
+WEND:
+        bne     wo_syn          ; (Z from the CHRGET after the token)
+        jsr     wh_find
+        beq     :+
+        ldx     #ERR_NOWHILE
+wo_err: jmp     ERROR           ; (OPTION's too)
+:       txs                     ; the frame on top: all above it go
+        stx     SAVSTK
+        scr_hold SC_FOR, for_lin, 2
+        lda     CURLIN          ; where to go on when c is false
+        sta     for_lin
+        lda     CURLIN+1
+        sta     for_lin+1
+        lda     STACK+WH_COND,x
+        ldy     STACK+WH_COND+1,x
+        TXT_SET                 ; (X kept)
+        lda     STACK+WH_LINE,x
+        sta     CURLIN
+        lda     STACK+WH_LINE+1,x
+        sta     CURLIN+1
+        bra     wh_eval
+
+; wh_find — the WHILE frame whose WEND's place is TXTPTR, for WHILE and
+; WEND, called straight from the statement, as GW-BASIC's FNDWND: FOR
+; frames and other WHILE frames are passed, anything else (a GOSUB
+; frame) ends the look. GTFORPNT does it (memory.asm), with FORPNT+1 = $FF
+; so no FOR frame matches. Z=1: found, X the frame (STACK+1,X its
+; token), and C=1 (FLAG: WHILE's ADC counts on it). Z=0: none. RETURN
+; and POP (flow2.asm) use it as their GOSUB frame search.
+wh_find:
+        lda     #$FF
+        sta     FORPNT+1
+        jmp     GTFORPNT        ; (its look starts past this return and
+                                ; the statement's: the same depth)
+
+wo_syn: jmp     SYNERR          ; (WEND's and OPTION's)
+
+; ----------------------------------------------------------------------------
+; "OPTION BASE" STATEMENT, AS GW-BASIC 3.23 HAS IT, IN BOTH DIALECTS:
+; OPTION, the word BASE (match_word, so BASE1 run together works, as
+; there), and 0 or 1: a digit as typed (BASE1), or the constant 0 or 1.
+; Anything else is a Syntax error with the base unchanged (GW-BASIC
+; reads the first digit of BASE 10, BASE 1.0 and BASE 01 and sets that
+; base first; here those are one number in binary, so the base is not
+; changed). The base there now: nothing changes, arrays or not, but an
+; OPTION BASE has run. Another base is Duplicate Definition after an
+; OPTION BASE (even OPTION BASE 0 at the start), or while any array is there (ARYTAB is not STREND; none
+; after ERASE). Checked on GW-BASIC 3.23, which differs here from its
+; 1983 source (GWMAIN.ASM 3327-3367: the same base does not count as an
+; OPTION BASE run). Then on to the next byte; NEWSTT finds any junk
+; (OPTION BASE 1 2 sets 1, then Syntax error). opt_base and opt_seen
+; are cleared with DEFTBL (CLEARC), as GW-BASIC's CLEARC clears OPTVAL
+; and OPTFLG.
+; ----------------------------------------------------------------------------
+OPTION:
+        ldx     #mw_base - mw_words
+        jsr     match_word      ; file.asm
+        bcs     wo_syn
+        sbc     #'0'-1          ; '0' and '1' to 0 and 1 (C=0)
+        cmp     #2
+        bcc     @val
+        adc     #'0'-DIGCON-1   ; (C=1) DIGCON and DIGCON+1 to 0 and 1
+        cmp     #2
+        bcs     wo_syn
+@val:   cmp     opt_base
+        beq     @set
+        ldy     opt_seen        ; another base: none set before,
+        bne     @dd
+        jsr     ary_none        ; and no arrays there (region.asm)
+        bne     @dd
+@set:   sta     opt_base
+        ora     #$80            ; (not 0)
+        sta     opt_seen
+        jmp     CHRGET
+@dd:    ldx     #ERR_REDIMD
+        bra     wo_err

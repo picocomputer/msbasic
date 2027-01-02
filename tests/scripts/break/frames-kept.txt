@@ -3,67 +3,67 @@
 # NEXT and RETURN find their frames. INPUT, LINE INPUT, INPUT$, a GET
 # from a device, and a WHILE's condition; then an ON TIMER handler.
 wait "Ok\r\n"
-type "10 OPEN \"TTY:\" FOR RANDOM AS 1 LEN=1:FIELD 1,1 AS K$\r"
-type "20 FOR I=1 TO 5:ON I GOSUB 100,200,300,400,500:NEXT:PRINT \"DONE\";I:END\r"
-type "100 INPUT \"A\";A$:PRINT \"1 \";A$:RETURN\r"
-type "200 LINE INPUT \"B? \";A$:PRINT \"2 \";A$:RETURN\r"
-type "300 PRINT \"C\":A$=\"<\"+INPUT$(1):PRINT \"3 \";A$:RETURN\r"
-type "400 PRINT \"D\":GET 1:PRINT \"4 \";K$:RETURN\r"
-type "500 PRINT \"E\":WHILE INPUT$(1)<>\"Q\":PRINT \"W\":WEND:PRINT \"5\":RETURN\r"
-type "RUN\r"
+input "10 OPEN \"TTY:\" FOR RANDOM AS 1 LEN=1:FIELD 1,1 AS K$\r"
+input "20 FOR I=1 TO 5:ON I GOSUB 100,200,300,400,500:NEXT:PRINT \"DONE\";I:END\r"
+input "100 INPUT \"A\";A$:PRINT \"1 \";A$:RETURN\r"
+input "200 LINE INPUT \"B? \";A$:PRINT \"2 \";A$:RETURN\r"
+input "300 PRINT \"C\":A$=\"<\"+INPUT$(1):PRINT \"3 \";A$:RETURN\r"
+input "400 PRINT \"D\":GET 1:PRINT \"4 \";K$:RETURN\r"
+input "500 PRINT \"E\":WHILE INPUT$(1)<>\"Q\":PRINT \"W\":WEND:PRINT \"5\":RETURN\r"
+input "RUN\r"
 wait "A? "
 run 10
-key c+ctrl
+input c+ctrl
 wait "Break in 100\r\nOk\r\n"
-type "CONT\r"
+input "CONT\r"
 wait "A? "
 run 10
-type "A\r"
+input "A\r"
 wait "1 A\r\n"
 wait "B? "
 run 10
-key c+ctrl
+input c+ctrl
 wait "Break in 200\r\nOk\r\n"
-type "CONT\r"
+input "CONT\r"
 wait "B? "
 run 10
-type "B\r"
+input "B\r"
 wait "2 B\r\n"
 wait "C\r\n"
 run 10
-key c+ctrl
+input c+ctrl
 wait "Break in 300\r\nOk\r\n"
-type "CONT\r"
+input "CONT\r"
 run 10
-type "c"
+input "c"
 wait "3 <c\r\n"
 wait "D\r\n"
 run 10
-key c+ctrl
+input c+ctrl
 wait "Break in 400\r\nOk\r\n"
-type "CONT\r"
+input "CONT\r"
 run 10
-type "d"
+input "d"
 wait "4 d\r\n"
 wait "E\r\n"
 run 10
-key c+ctrl
+input c+ctrl
 wait "Break in 500\r\nOk\r\n"
-type "CONT\r"
+input "CONT\r"
 run 10
-type "WQ"
+input "WQ"
 wait "W\r\n5\r\nDONE 6 \r\nOk\r\n"
-type "NEW\r"
-type "10 ON TIMER(1) GOSUB 100:TIMER ON\r20 FOR I=1 TO 2:PRINT \"LOOP\":WHILE T<I:WEND:NEXT:PRINT \"DONE\":END\r"
-type "100 PRINT \"KEY\":A$=INPUT$(1):PRINT \"GOT \";A$:T=T+1:RETURN\rRUN\r"
+input "NEW\r"
+input "10 ON TIMER(1) GOSUB 100:TIMER ON\r20 FOR I=1 TO 2:PRINT \"LOOP\":WHILE T<I:WEND:NEXT:PRINT \"DONE\":END\r"
+input "100 PRINT \"KEY\":A$=INPUT$(1):PRINT \"GOT \";A$:T=T+1:RETURN\rRUN\r"
 wait "KEY\r\n"
 run 10
-key c+ctrl
+input c+ctrl
 wait "Break in 100\r\nOk\r\n"
-type "CONT\r"
+input "CONT\r"
 run 10
-type "x"
+input "x"
 wait "GOT x\r\nLOOP\r\nKEY\r\n"
 run 10
-type "y"
+input "y"
 wait "GOT y\r\nDONE\r\n"

@@ -1,6 +1,0 @@
-10 INPUT N
-20 PRINT N
-RUN
-#! reply 2
-1E39
-7

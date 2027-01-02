@@ -1,0 +1,24 @@
+# BASIC keeps Ctrl-C where its tick put it (tick.asm sig_get): a
+# Ctrl-C breaks a program whose ON VSYNC and ON KEYBOARD run, CONT goes on
+# with them, and a second Ctrl-C breaks again.
+wait "Ok\r\n"
+input "10 ON VSYNC GOSUB 100:ON KEYBOARD GOSUB 200:VSYNC ON:KEYBOARD ON\r"
+input "20 IF K=0 THEN 20\r"
+input "30 PRINT \"KEY\";K;C>0\r"
+input "40 GOTO 40\r"
+input "100 C=C+1:RETURN\r"
+input "200 K=K+1:RETURN\r"
+input "RUN\r"
+run 10
+input c+ctrl
+wait "Break in 20\r\nOk\r\n"
+input "PRINT C>0\r"
+wait "-1 \r\nOk\r\n"
+input "CONT\r"
+run 10
+keyboard.a = 1
+wait "KEY 1 -1 \r\n"
+keyboard.a = 0
+run 10
+input c+ctrl
+wait "Break in 40\r\nOk\r\n"

@@ -43,21 +43,25 @@
 900 PRINT "ERROR";ERR:RESUME NEXT
 RUN
 #! wait READY
-#! tablet at 100 100
+#! script tablet.x = 100
+#! script tablet.y = 100
 #! wait MOVE
-#! tablet at 200 150
+#! script tablet.x = 200
+#! script tablet.y = 150
 #! wait CLICK
-#! tablet at 200 150 4
+#! script tablet.middle = 1
 #! wait LET GO
-#! tablet at 200 150
+#! script tablet.middle = 0
 #! wait WHEEL
-#! tablet wheel 1
+#! script tablet.wheel += 1
 #! wait PAN
-#! tablet wheel 0 -1
+#! script tablet.pan -= 1
 #! wait TOUCH
-#! tablet touch 10,10 20,20
+#! script tablet.touch = [[10, 10], [20, 20]]
 #! wait OFF
-#! tablet touch 10,10 20,20 30,30
+#! script tablet.touch = [[10, 10], [20, 20], [30, 30]]
 #! wait STOPPED
-#! tablet at 50 50 2
+#! script tablet.x = 50
+#! script tablet.y = 50
+#! script tablet.right = 1
 #! prompt

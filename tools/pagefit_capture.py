@@ -5,8 +5,8 @@ For each dialect, 5 and 4, it starts BASIC in an emulator that counts
 branches, types tools/pagefit.bas in a line at a time, gives the
 emulator's script command "profile start" just before it types RUN,
 waits for the program's last line (PAGEFIT DONE), then gives "profile
-stop" and "profile dump <file>". So the profile holds the program's run
-and nothing of start-up or of the typing.
+stop <file>". So the profile holds the program's run and nothing of
+start-up or of the typing.
 
 The emulator is driven as the tests drive it (tests/basic.py, whose
 Machine this uses): under its script language, with no window and no
@@ -18,10 +18,10 @@ BASIC reads a line, never by time.
                            [--no-profile]
 
 EMU is the emulator with the profile commands. ROM is the .rp6502 to
-run, by default the release build's (build/cc65/release/basic/
-basic.rp6502): the dumps are of that build, so fit with the .dbg files
-beside it. The dumps go to DIR (default the build's folder,
-build/cc65/release) as pagefit-5.dump and pagefit-4.dump. Then:
+run, by default the release build's (build/rp6asm/release/basic/
+basic.rp6502): the dumps are of that build, so read them before the
+source changes. The dumps go to DIR (default the build's folder,
+build/rp6asm/release) as pagefit-5.dump and pagefit-4.dump. Then:
 
   tools/pagefit.py weights --dump 5=DIR/pagefit-5.dump --dump 4=DIR/pagefit-4.dump
 
@@ -30,15 +30,15 @@ build/cc65/release) as pagefit-5.dump and pagefit-4.dump. Then:
 the program runs to its end in an emulator that has no profile, and
 prints what BASIC printed.
 
-The dump (the emulator's format): a text file, one line for each branch
+The dump: a text file, one line for each branch
 instruction that ran at least once while the profile was on, "AAAA E T":
 its address, 4 hex digits; how many times it ran; how many of those it
 was taken. Rising addresses, and nothing else.
 """
 
 import argparse
+import ast
 import os
-import shutil
 import sys
 import tempfile
 
@@ -63,7 +63,7 @@ def capture(emu, rom, label, lines, dump, profile):
         machine = basic.Machine(cmd, work, TIMEOUT)
         doing = "BASIC to start"
         try:
-            machine.command(f"seed {MEMSEED}")
+            machine.command(f"status.seed = {MEMSEED}")
             machine.wait_line(prompt)
             for line in lines:
                 doing = f"line {line.split()[0].decode()} to be read"
@@ -76,12 +76,8 @@ def capture(emu, rom, label, lines, dump, profile):
             machine.type(b"RUN\n")
             machine.wait_text(DONE)
             if profile:
-                # A name with no folder and no space, in the folder the
-                # emulator runs in, then moved to where it is wanted.
                 doing = "profile stop"
-                machine.command("profile stop")
-                doing = "profile dump"
-                machine.command('profile dump "pagefit.dump"')
+                machine.command('profile stop "pagefit.txt"')
             machine.wait_line(prompt)
         except basic.Stopped as e:
             text = machine.close().decode("latin-1")
@@ -90,10 +86,10 @@ def capture(emu, rom, label, lines, dump, profile):
                              f"BASIC printed last:\n{tail}")
         text = machine.close()
         if profile:
-            made = os.path.join(work, "pagefit.dump")
-            if not os.path.exists(made):
-                raise SystemExit(f"dialect {label}: the emulator wrote no dump")
-            shutil.move(made, dump)
+            with open(os.path.join(work, "pagefit.txt")) as rows, open(dump, "w") as f:
+                for row in ast.literal_eval(rows.read()):
+                    if row["taken"] is not None:
+                        f.write(f"{row['address']:04X} {row['runs']} {row['taken']}\n")
     return text.replace(b"\r\n", b"\n")
 
 

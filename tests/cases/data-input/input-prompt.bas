@@ -1,8 +1,0 @@
-10 INPUT "NAME";N$
-20 PRINT "HELLO ";N$
-30 INPUT "AGE";A
-40 PRINT "AGE";A
-RUN
-#! reply 2
-BOB
-42

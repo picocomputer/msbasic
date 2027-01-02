@@ -40,22 +40,27 @@
 900 PRINT "ERROR";ERR:RESUME NEXT
 RUN
 #! wait READY
-#! pad 0 connect western sticks
+#! script gamepad[0].connected = 1
+#! script gamepad[0].type = "western"
+#! script gamepad[0].sticks = 1
 #! wait PRESS
-#! pad 0 press b
+#! script gamepad[0].b = 1
 #! wait STICK
-#! pad 0 stick 100 100 -100 -100
+#! script gamepad[0].lx = 100
+#! script gamepad[0].ly = 100
+#! script gamepad[0].rx = -100
+#! script gamepad[0].ry = -100
 #! wait TRIGGER
-#! pad 0 trigger 200 0
+#! script gamepad[0].lt = 200
 #! wait DPAD
-#! pad 0 press left
+#! script gamepad[0].left = 1
 #! wait LET GO
-#! pad 0 release left
+#! script gamepad[0].left = 0
 #! wait OFF
-#! pad 0 press x
+#! script gamepad[0].x = 1
 #! wait PLAYER 2
-#! pad 1 connect
-#! pad 1 press b
+#! script gamepad[1].connected = 1
+#! script gamepad[1].b = 1
 #! wait STOPPED
-#! pad 1 press a
+#! script gamepad[1].a = 1
 #! prompt

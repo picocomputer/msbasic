@@ -99,5 +99,5 @@ RUN
 1
 N
 ALL
-HI THERE
+HI T
 Y

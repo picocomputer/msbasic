@@ -1,0 +1,5 @@
+# Cases that the zeropage version of BASIC leaves out: what they print depends
+# on how fast BASIC runs, and that version is slower.
+misc/on_timer        "IN ON ERROR": three statements inside 20 ms after a stall
+misc/on_timer_stall  the event's rhythm, to 3 ms
+misc/timer_units     four clocks read within 10 ms

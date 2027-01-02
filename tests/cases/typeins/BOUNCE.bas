@@ -55,6 +55,6 @@ X=RND(-1)
 RUN
 #! reply 3
 .1
-30
+20
 .5
 #! reply

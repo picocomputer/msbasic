@@ -36,18 +36,19 @@
 900 PRINT "ERROR";ERR:RESUME NEXT
 RUN
 #! wait READY
-#! press 0x04
+#! script keyboard.a = 1
 #! wait HOLD A, PRESS B
-#! press 0x05
+#! script keyboard.b = 1
 #! wait LET GO
-#! release 0x04 0x05
+#! script keyboard.a = 0
+#! script keyboard.b = 0
 #! wait STOPPED
-#! press 0x06
+#! script keyboard.c = 1
 #! wait HELD
-#! release 0x06
+#! script keyboard.c = 0
 #! wait OFF
-#! press 0x07
+#! script keyboard.d = 1
 #! wait HELD AT ON
-#! release 0x07
+#! script keyboard.d = 0
 #! prompt
 LIST 10-30

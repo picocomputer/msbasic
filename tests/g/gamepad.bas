@@ -24,13 +24,21 @@
 300 PRINT "ERROR";ERR:RESUME NEXT
 RUN
 #! wait READY
-#! pad 0 connect western sticks
+#! script gamepad[0].connected = 1
+#! script gamepad[0].type = "western"
+#! script gamepad[0].sticks = 1
 #! wait PRESS
-#! pad 0 press a up
+#! script gamepad[0].a = 1
+#! script gamepad[0].up = 1
 #! wait MOVE
-#! pad 0 trigger 10 255
-#! pad 0 stick -100 50 -128 127
+#! script gamepad[0].lt = 10
+#! script gamepad[0].rt = 255
+#! script gamepad[0].lx = -100
+#! script gamepad[0].ly = 50
+#! script gamepad[0].rx = -128
+#! script gamepad[0].ry = 127
 #! wait PLAYER 4
-#! pad 3 connect playstation
-#! pad 3 press start
+#! script gamepad[3].connected = 1
+#! script gamepad[3].type = "playstation"
+#! script gamepad[3].start = 1
 #! prompt
