@@ -1,21 +1,3 @@
-; --- the build switches, which CMakeLists.txt sets ---
-.weak
-; CACHE_FRAMES: the most RAM frames the pager may use (paging.asm); 0 is
-; all the free RAM. A small number is for testing the paging under
-; pressure (tests/tests.cmake lowcache). At least 4: three may be pinned,
-; and one must be free.
-CACHE_FRAMES = 0
-; PAGER_TEST 1 adds the statement PGT, which drives the pager for the
-; cases in tests/pager (src/pgtest.asm). A test build only
-; (tests/tests.cmake pager).
-PAGER_TEST = 0
-; SCRATCH_CHECK 1 adds the scratch run's check (ram.asm; src/scheck.asm):
-; who holds each of its bytes, a stop when two meet, and junk wherever
-; the bytes are dead. SCRATCH_JUNK seeds the junk. A test build only
-; (tests/tests.cmake zeropage).
-SCRATCH_CHECK = 0
-SCRATCH_JUNK = $A5
-.end
 .assert DIALECT == 4 or DIALECT == 5, "DIALECT must be 4 or 5"
 .assert CACHE_FRAMES == 0 or CACHE_FRAMES >= 4, "CACHE_FRAMES: 0, or at least 4"
 
@@ -162,7 +144,7 @@ nw:     .res 16         ; WINDOW's corners as read
 .end
 GS_BASE              = frames
 GS_OWN               = 32
-GS_VARS              = GV.size + GS_OWN
+GS_VARS              = size(GV) + GS_OWN
 GS_JT                = GS_BASE + GS_VARS
 ; The jump table: four JMPs for the resident code's calls, the number of
 ; slots in the palette, a byte, then the statements' entries, a word each,
@@ -228,7 +210,7 @@ gv_ry2               = GV_BASE.ry2
 gv_fill              = GV_BASE.fill
 gv_bord              = GV_BASE.bord
 gv_nw                = GV_BASE.nw
-.assert GV_BASE + GV.size <= GS_BASE + $100, "the mode's variables leave its first page"
+.assert GV_BASE + size(GV) <= GS_BASE + $100, "the mode's variables leave its first page"
 
 ; out_fd while PRINT # or WRITE # writes into a random file's record
 ; buffer (file.asm), not an OS file descriptor.

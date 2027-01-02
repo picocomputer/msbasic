@@ -57,7 +57,7 @@ OV_{name} = number
 ; The window's frames: OV_LO up to OV_END, not OV_END itself, which is
 ; the sound code's first page.
 OV_LO   = >groups
-OV_END  = >groups.end
+OV_END  = >sound
 ; FR2PG's top half ($0580-$05FF) is VARIABLES (ram.asm): no frame at $80 up.
 .assert OV_END <= $80, "overlay.asm: the window must lie under $8000"
 .if PAGER_TEST

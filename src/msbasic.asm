@@ -2,11 +2,31 @@
 ; sources-shared.asm lists the source files that are in BASIC once, and
 ; sources-dialect.asm those of each dialect, with the ROM's assets.
 
+; --- the build switches, which CMakeLists.txt sets ---
+.weak
+; CACHE_FRAMES: the most RAM frames the pager may use (paging.asm); 0 is
+; all the free RAM. A small number is for testing the paging under
+; pressure (tests/tests.cmake lowcache). At least 4: three may be pinned,
+; and one must be free.
+CACHE_FRAMES = 0
+; PAGER_TEST 1 adds the statement PGT, which drives the pager for the
+; cases in tests/pager (src/pgtest.asm). A test build only
+; (tests/tests.cmake pager).
+PAGER_TEST = 0
+; SCRATCH_CHECK 1 adds the scratch run's check (ram.asm; src/scheck.asm):
+; who holds each of its bytes, a stop when two meet, and junk wherever
+; the bytes are dead. SCRATCH_JUNK seeds the junk. A test build only
+; (tests/tests.cmake zeropage).
+SCRATCH_CHECK = 0
+SCRATCH_JUNK = $A5
+.end
+
 .segment LOADER, init=rom, end=$FF00            ; the loader: always there
 
 .overlay boot, init=rom                         ; picks a dialect, which replaces it
 .segment BOOT, end=LOADER
 .end
+reset = boot.reset                              ; the program starts there
 
 ; ---- extended RAM, the same in both dialects
 .include "xram.asm"
@@ -27,8 +47,7 @@ DIALECT = d
 .include "ram.asm"
 
 ; ---- at the end of zero page. The stack is at $0100.
-.region  zpcode, at=$E7, max=$0100              ; CHRGET
-.overlay chrget, in=zpcode                      ; start-up copies it there
+.overlay chrget, at=$E7, max=$0100              ; CHRGET: start-up copies it there
 .segment CHRCODE
 .end
 
@@ -41,7 +60,7 @@ DIALECT = d
 .segment GVARS, init=res
 .end
 .for n in range(1, 13)
-.overlay mode{n}, in=frames, after=gvars, loaded=g_mode, is=n   ; SCREEN n reads it
+.overlay mode{n}, in=frames, at=gvars.end, loaded=g_mode, is=n   ; SCREEN n reads it
 .segment DRAW
 .segment MODEVARS, init=res
 .end overlay mode{n}
@@ -49,7 +68,7 @@ DIALECT = d
 
 ; ---- under the sound: the cold statements, a group at a time, in the
 ; whole pages that the largest of them needs
-.region  groups, in=frames, end=sound, align=256
+.region  groups, in=frames, end=sound & $FF00, align=256
 ov_groups = ("chaining", "program", "renumber", "disk", "directory")
 .for n, g in enumerate(ov_groups, 1)
 .overlay {g}, in=groups, public=(), loaded=ov_on, is=n

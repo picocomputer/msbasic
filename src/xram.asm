@@ -29,11 +29,11 @@ XR_HIST:        .res HIST_N * 256       ; $A000  the lines typed before, a page 
 XR_GAMEPAD:     .res 4 * 10             ; $DB00  four gamepads
 .segment KEYS, at=$DB40                 ; KEYBOARD(n) ORs a key's byte into the address
 XR_KEYBOARD:    .res uint8 * 32         ; $DB40  a bit for each key
-.segment TABLET, after=KEYS
+.segment TABLET, at=KEYS.end
 XR_TABLET:      .res 4 + 8 * 4          ; $DB60  the tablet, and its 8 contacts
 .segment PALETTE, at=$DBAC
 XR_PAL:         .res uint16 * 16        ; $DBAC  16 colours
-.segment PICCONFIG, after=PALETTE
+.segment PICCONFIG, at=PALETTE.end
 XR_CFG:         .res 14                 ; $DBCC  the picture's mode 3 configuration
 
 ; ---- the pager
@@ -42,12 +42,12 @@ XR_SLOT:        .res uint8 * 256        ; $DC00  the slot of each page in basic.
 
 ; ---- the sound, each at the start of a page (snd.asm)
 .region xr_gm, at=$DD00, size=6 * 256   ; $DD00  the standard instruments, from a file
-.segment VOICES, after=xr_gm
+.segment VOICES, at=xr_gm.end
 XR_INS:         .res 6 * 256            ; $E300  the instruments as INSTRUMENT changes them
-.segment QUEUES, after=VOICES
+.segment QUEUES, at=VOICES.end
 XR_MQ:          .res 22 * 256           ; $E900  PLAY's queues: 9 channels, then 2 pages of
                                         ;        drums; then the same for SFX
-.segment OPL2, after=QUEUES
+.segment OPL2, at=QUEUES.end
 XR_OPL:         .res uint8 * 256        ; $FF00  the OPL2's registers
 .end
 

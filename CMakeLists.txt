@@ -17,7 +17,7 @@ add_custom_command(OUTPUT ${fpconst}
 set_source_files_properties(src/msbasic.asm PROPERTIES OBJECT_DEPENDS ${fpconst})
 
 # A ROM of BASIC: one program, with both dialects (src/msbasic.asm). After
-# the target come settings for a test version (src/defines.asm lists them).
+# the target come settings for a test version (src/msbasic.asm lists them).
 function(basic_rom target)
     target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     target_compile_definitions(${target} PRIVATE ${ARGN})

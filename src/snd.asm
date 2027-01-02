@@ -945,7 +945,7 @@ sn_sfx: lda     #fx_mb - sn_mb  ; 8: the effects' MF, MB and drum settings
                                 ; T120
 :       txa
         clc
-        adc     #Clock.size
+        adc     #size(Clock)
         tax
         lda     ck_rec+Clock.uses,x
         bne     :-
@@ -1159,7 +1159,7 @@ sn_tail:
         sta     pt_e+2
         lda     #>230400
         sta     pt_e+3
-        lda     #^230400
+        lda     #230400 >> 16
         sta     pt_e+4
         lda     #0              ; 230,400 / A
         ldx     #24
@@ -1915,14 +1915,14 @@ SND_TICK:
 @bt:    asl     @m
         bcc     @nb
         jmp     @ch
-@clk:   ldx     #Clock.size * SN_CH ; each effect playing: its clock moves
+@clk:   ldx     #size(Clock) * SN_CH ; each effect playing: its clock moves
 @ck:    lda     ck_rec+Clock.uses,x
         beq     :+
         tsb     en_any
         jsr     en_adv
 :       txa
         sec
-        sbc     #Clock.size
+        sbc     #size(Clock)
         tax
         bne     @ck
         jsr     sn_left         ; music left: its clock moves
@@ -2467,11 +2467,11 @@ en_cut: sta     en_h
         dex
         cpx     #FX_0
         bcs     :-
-        ldx     #Clock.size * SN_CH
+        ldx     #size(Clock) * SN_CH
 :       stz     ck_rec+Clock.uses,x
         txa
         sec
-        sbc     #Clock.size
+        sbc     #size(Clock)
         tax
         bne     :-
 @mu:    bbs7    en_h,en_rst
@@ -2669,7 +2669,7 @@ fx_g            = fx_gv - FX_0
 ck_rec:         .res    Clock * (SN_CH + 1)
 sn_clk          = ck_rec
 sn_t16          = ck_rec + Clock.tempo
-.assert Clock.size * SN_CH < 128, "ck_rec: its places in reach of X"
+.assert size(Clock) * SN_CH < 128, "ck_rec: its places in reach of X"
 ; The part being read, PT_N bytes: its settings (pt_blk), which carry on
 ; to the next PLAY, then its place in its strings, which is in zero
 ; page's scratch run (ram.asm): the string read (pt_ptr, pt_len:

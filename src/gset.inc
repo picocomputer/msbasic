@@ -83,7 +83,7 @@ LAST    = (1 << BPP) - 1        ; the last palette slot
 ; Others are operands of the code that reads them most: pat, the colour
 ; in every pixel of a byte (dline); a fill's row (rrow): lm and rm, its
 ; masks at its left and right ends, nb, its bytes past the first.
-dcs     = GV_BASE + GV.size
+dcs     = GV_BASE + size(GV)
 dsn     = dcs + 8
 dfx     = dsn + 8
 dd      = dfx + 8
@@ -3949,7 +3949,7 @@ tbuf:   .res uint8 * 64 ; PAINT: the tile, copied (TILE_MAX)
 .end
 .end
 .end
-.assert GB.size == 3 + 64, "GB: PAINT's tile the largest"
+.assert size(GB) == 3 + 64, "GB: PAINT's tile the largest"
 chx                  = gb.chx
 chy                  = gb.chy
 csx                  = gb.csx
