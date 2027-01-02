@@ -96,7 +96,7 @@ ria_tab_completion:
         ; bottom.
         jsr push_inbuf
 tab_poke:
-        ldx #size(esc_clear_line)-1
+        ldx #sizeof(esc_clear_line)-1
 @esc:   lda esc_clear_line,x      ; --- Phase E: the poke. ---
         sta RIA_XSTACK
         dex

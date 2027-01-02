@@ -17,15 +17,15 @@
 ; ren_mm and ren_inc, and AUTO's auto_line and auto_inc, which last from
 ; one AUTO to the next.
 ln_words:
-ren_nn:         uint16  0       ; the first new number
-ren_mm:         uint16  0       ; lines from this one are renumbered
+ren_nn:         uint16(0)       ; the first new number
+ren_mm:         uint16(0)       ; lines from this one are renumbered
 ; AUTO: 0 when off (GW-BASIC's AUTFLG). The next line and the
 ; increment, which starts at 10 (AUTO 100, with no AUTO
 ; before it counts by 10; GW-BASIC's AUTINC is not set before, GWDATA.ASM
 ; 1224-1226).
-auto_line:      uint16  0
-auto_inc:       uint16  10
-ren_inc:        uint16  0       ; RENUM's increment (set by each RENUM)
+auto_line:      uint16(0)
+auto_inc:       uint16(10)
+ren_inc:        uint16(0)       ; RENUM's increment (set by each RENUM)
 ; The length of the text at INBUF to offer in the line editor at the
 ; prompt (offer_poke): a typed line refused with Line buffer overflow,
 ; or AUTO's number or line. Not 0 while the offer waits for

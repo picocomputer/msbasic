@@ -40,4 +40,4 @@ DATE_FN:
         jmp     fout_str
 clk_fmts:       .byte   0, "%T"
 clk_ft:         .byte   0, "%m-%d-%Y"
-clk_fd:         uint8   0
+clk_fd:         uint8(0)

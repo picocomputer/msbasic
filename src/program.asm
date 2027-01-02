@@ -144,7 +144,7 @@ ERRFATAL:
 
 ; lsav_line — the last line that LOAD, MERGE or CHAIN put in; $FFFF: none.
 lsav_line:
-        uint16  $FFFF
+        uint16($FFFF)
 lsav_none:
         lda     #$FF
         sta     lsav_line
@@ -854,7 +854,7 @@ PARSE_INPUT_LINE:
         stz     DATAFLG                 ; (no GO token: @go)
 .end
         txa
-        ldx     #size(crunch_lintoks)-1
+        ldx     #sizeof(crunch_lintoks)-1
 :       cmp     crunch_lintoks,x
         beq     @wlin
         dex
@@ -1509,16 +1509,16 @@ cn_skip:
 @rts:   rts
 cn_size:        ; the bytes after each code, OCTCON to CON_LAST
 .if DIALECT == 5
-        uint8   2, 2, 2, 2, 1, 1                ; OCTCON to NAMPFX ($10):
+        uint8([2, 2, 2, 2, 1, 1])               ; OCTCON to NAMPFX ($10):
                                                 ; a name's bucket byte
 .else
-        uint8   2, 2, 2, 2, 1, 0                ; OCTCON to $10
+        uint8([2, 2, 2, 2, 1, 0])               ; OCTCON to $10
 .end
-cn_nul: uint8   [0] * 10                        ; DIGCON: 0 to 9 (cn_nul:
+cn_nul: uint8([0] * 10)                         ; DIGCON: 0 to 9 (cn_nul:
                                                 ; auto_prompt's empty text)
         .assert cn_nul == cn_size + DIGCON - OCTCON, "cn_nul"
-        uint8   0, 2, 4                         ; $1B, INTCON, SNGCON
-        uint8   0, 8                            ; $1E, DBLCON
+        uint8([0, 2, 4])                        ; $1B, INTCON, SNGCON
+        uint8([0, 8])                           ; $1E, DBLCON
         .assert * - cn_size == CON_LAST + 1 - OCTCON, "cn_size: one per code"
 
 ; NUMGET — CHRGET that does not skip a space: the rest of a name, and a

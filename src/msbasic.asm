@@ -60,7 +60,7 @@ DIALECT = d
 .segment GVARS, init=res
 .end
 .for n in range(1, 13)
-.overlay mode{n}, in=frames, at=gvars.end, loaded=g_mode, is=n   ; SCREEN n reads it
+.overlay mode{n}, in=frames, at=gvars + sizeof(gvars), loaded=g_mode, is=n    ; SCREEN n reads it
 .segment DRAW
 .segment MODEVARS, init=res
 .end overlay mode{n}

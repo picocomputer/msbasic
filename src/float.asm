@@ -141,7 +141,7 @@ fp_swap:
         jmp     col_swap
 
 fp_keep         = FOUTBUF+8     ; past a space, 5 digits and the 0
-.assert fp_keep+dfo_y-ts_c < FOUTBUF_END, "fp_words: FOUTBUF is too short"
+.assert fp_keep + (dfo_y-ts_c) < FOUTBUF_END, "fp_words: FOUTBUF is too short"
 .end
 
 ; ----------------------------------------------------------------------------
@@ -945,7 +945,7 @@ fin_amp:
         sta     INDEX+1
         sty     INDEX
         jmp     GIVAYF
-@lim:   uint8   6, 4            ; octal, hex
+@lim:   uint8([6, 4])           ; octal, hex
 @wide:  lda     crunch_sp       ; the cruncher keeps it as typed
         bne     fin_ovf
         ldx     #BYTES_VAL-4    ; over 24 bits: a double

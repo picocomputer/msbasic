@@ -128,7 +128,7 @@ BRANCH2 = {0x10, 0x30, 0x50, 0x70, 0x90, 0xB0, 0xD0, 0xF0, 0x80}
 TRANSFER = {"jmp", "rts", "rti", "bra"}
 INCLUDE = re.compile(r'^\s*\.include\s+"([^"]+)"')
 # The words of src/sources-dialect.asm that begin a block, which an .end closes.
-BLOCKS = (".if", ".for", ".macro", ".overlay", ".weak")
+BLOCKS = (".if", ".for", ".macro", ".overlay", ".weak", ".asset")
 TOP = 20                # the report's costliest crossings
 STALE_LIMIT = 0.2       # of the taken count: more than this stale is fatal
 DEFAULT_ITERS = 6000000
@@ -199,8 +199,8 @@ class Build:
         self.seg = {}           # name: (start, size, bytes)
         for place in program._places:
             name = self.name_of(place)
-            if name and isinstance(place, rp6asm.Segment):
-                self.seg[name] = (place.start, place.size, program.value(f"{place.path}.data"))
+            if name and isinstance(place, rp6asm.Section):
+                self.seg[name] = (place.start, place.size, program.bytes(place.path))
         # items[seg]: (address, item, top, file, line), rising. top is the
         # file of sources-dialect.asm it is part of; file and line are where a
         # macro is used, not the macro's own.

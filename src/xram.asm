@@ -10,46 +10,44 @@ HIST_N              = 32
 GM_INS               = 11
 GM_OP                = 5
 GM_SIZE              = 128 * GM_INS + GM_INS + 4 * GM_OP
-.xram
 
 ; ---- the screen
-.segment PICTURE, at=$0000
-XR_PIC:         .res PIC_SIZE           ; $0000  the picture, in every mode
+.segment PICTURE, at=$0000, in=XRAM
+XR_PIC:         uint8 * PIC_SIZE        ; $0000  the picture, in every mode
 
 ; ---- the programs' own: from here to XR_TAB, but for the history
 XR_FREE:
-.segment HISTORY, at=$A000
-XR_HIST:        .res HIST_N * 256       ; $A000  the lines typed before, a page each
+.segment HISTORY, at=$A000, in=XRAM
+XR_HIST:        uint8 * (HIST_N * 256)  ; $A000  the lines typed before, a page each
 
 ; ---- BASIC's tables
-.region xr_tab, at=$C400, max=$DB00     ; $C400  from a file: messages, numbers, overlays
+.region xr_tab, at=$C400, max=$DB00, in=XRAM    ; $C400  from a file: messages, numbers, overlays
 
 ; ---- the devices, all in one page for the tick (tick.asm)
-.segment GAMEPADS, at=$DB00
-XR_GAMEPAD:     .res 4 * 10             ; $DB00  four gamepads
-.segment KEYS, at=$DB40                 ; KEYBOARD(n) ORs a key's byte into the address
-XR_KEYBOARD:    .res uint8 * 32         ; $DB40  a bit for each key
-.segment TABLET, at=KEYS.end
-XR_TABLET:      .res 4 + 8 * 4          ; $DB60  the tablet, and its 8 contacts
-.segment PALETTE, at=$DBAC
-XR_PAL:         .res uint16 * 16        ; $DBAC  16 colours
-.segment PICCONFIG, at=PALETTE.end
-XR_CFG:         .res 14                 ; $DBCC  the picture's mode 3 configuration
+.segment GAMEPADS, at=$DB00, in=XRAM
+XR_GAMEPAD:     uint8 * (4 * 10)        ; $DB00  four gamepads
+.segment KEYS, at=$DB40, in=XRAM        ; KEYBOARD(n) ORs a key's byte into the address
+XR_KEYBOARD:    uint8 * 32              ; $DB40  a bit for each key
+.segment TABLET, at=KEYS + sizeof(KEYS), in=XRAM
+XR_TABLET:      uint8 * (4 + 8 * 4)     ; $DB60  the tablet, and its 8 contacts
+.segment PALETTE, at=$DBAC, in=XRAM
+XR_PAL:         uint16 * 16             ; $DBAC  16 colours
+.segment PICCONFIG, at=PALETTE + sizeof(PALETTE), in=XRAM
+XR_CFG:         uint8 * 14              ; $DBCC  the picture's mode 3 configuration
 
 ; ---- the pager
-.segment PAGESLOTS, at=$DC00
-XR_SLOT:        .res uint8 * 256        ; $DC00  the slot of each page in basic.tmp
+.segment PAGESLOTS, at=$DC00, in=XRAM
+XR_SLOT:        uint8 * 256             ; $DC00  the slot of each page in basic.tmp
 
 ; ---- the sound, each at the start of a page (snd.asm)
-.region xr_gm, at=$DD00, size=6 * 256   ; $DD00  the standard instruments, from a file
-.segment VOICES, at=xr_gm.end
-XR_INS:         .res 6 * 256            ; $E300  the instruments as INSTRUMENT changes them
-.segment QUEUES, at=VOICES.end
-XR_MQ:          .res 22 * 256           ; $E900  PLAY's queues: 9 channels, then 2 pages of
+.region xr_gm, at=$DD00, size=6 * 256, in=XRAM  ; $DD00  the standard instruments, from a file
+.segment VOICES, at=xr_gm + sizeof(xr_gm), in=XRAM
+XR_INS:         uint8 * (6 * 256)       ; $E300  the instruments as INSTRUMENT changes them
+.segment QUEUES, at=VOICES + sizeof(VOICES), in=XRAM
+XR_MQ:          uint8 * (22 * 256)      ; $E900  PLAY's queues: 9 channels, then 2 pages of
                                         ;        drums; then the same for SFX
-.segment OPL2, at=QUEUES.end
-XR_OPL:         .res uint8 * 256        ; $FF00  the OPL2's registers
-.end
+.segment OPL2, at=QUEUES + sizeof(QUEUES), in=XRAM
+XR_OPL:         uint8 * 256             ; $FF00  the OPL2's registers
 
 XR_TAB          = xr_tab
 XR_GM           = xr_gm

@@ -9,10 +9,10 @@ MODE = n
 .segment DRAW
 .include "gset.inc"
 .segment MODEVARS
-gb:     .res    GB
+gb:     GB
 .end overlay mode{n}
 .assert mode{n}.gs_start == GS_JT, f"mode {n}'s code does not run at GS_JT"
-GS_FR_{n} = (mode{n}.end - GS_BASE + 255) // 256
+GS_FR_{n} = (mode{n} + sizeof(mode{n}) - GS_BASE + 255) // 256
 ; SCREEN's rule: 8 frames at least left to the pager past the mode's, while
 ; a group of statements runs too (a capped cache aside).
 .assert CACHE_FRAMES or OV_LO - FR_FIRST - GS_FR_{n} >= 8, f"8 frames at least between mode {n} and the groups of statements"

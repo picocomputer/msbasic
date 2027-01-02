@@ -124,14 +124,14 @@ callx:  sta     RIA_A                   ; call X, with RIA_A = A, and wait
 prefix: .byte   "ROM:dialect-"
 prefix_end:
 
-mode:   uint8   0                       ; the mode: bit 7 an asset load,
+mode:   uint8(0)                        ; the mode: bit 7 an asset load,
                                         ; bit 6 into XRAM
 
 ; dialect: the dialect that is in, 5 or 4; 0 while there is none. Whoever
 ; starts a dialect stores its number before the load, so it is true from
 ; the dialect's first instruction: the boot code, and a dialect that
 ; switches (dialect.asm). Only a debugger reads it (msbasic.asm, loaded=).
-dialect: uint8  0
+dialect: uint8(0)
 
 SYS_LOAD:
         jmp     load

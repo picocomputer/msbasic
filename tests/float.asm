@@ -9,24 +9,24 @@
 case:                           ; a record as it is read
 number: .byte [0] * 10          ; for FAC: the sign, the exponent, the mantissa
 second: .byte [0] * 10          ; for ARG
-reg_a:  uint8  0
-reg_x:  uint8  0
-reg_y:  uint8  0
+reg_a:  uint8(0)
+reg_x:  uint8(0)
+reg_y:  uint8(0)
 case_end:
         .byte 0
 
 result:                         ; a record as it is written
 r_fac:  .byte [0] * 10
-r_a:    uint8  0
-r_c:    uint8  0                 ; the carry
-r_err:  uint8  0                 ; the error, 0 for none
-r_s:    uint8  0                 ; the stack pointer, $FF when all is well
+r_a:    uint8(0)
+r_c:    uint8(0)                 ; the carry
+r_err:  uint8(0)                 ; the error, 0 for none
+r_s:    uint8(0)                 ; the stack pointer, $FF when all is well
 r_shown: .byte [0] * 32          ; what is at SHOWN
 result_end:
 
-cases:  uint8  0                 ; the open files
-out:    uint8  0
-seed:   uint8  0
+cases:  uint8(0)                 ; the open files
+out:    uint8(0)
+seed:   uint8(0)
 noise:  .byte bytes(NOISE)      ; 256 bytes of junk
 buf:    .byte [0] * 16
 

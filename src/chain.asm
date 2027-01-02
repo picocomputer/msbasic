@@ -55,10 +55,10 @@
 ; lsav_panic (loadsave.asm: an error drops the kept variables and
 ; strings); each load of the dialect clears it.
 .segment VARIABLES
-chn_line:       .res    uint16  ; the line to start at; 0: the first
+chn_line:       uint16          ; the line to start at; 0: the first
 .segment CODE
 chn_low:        .word   0       ; DEF FN text from here on is gone
-chn_drp:        uint8   0       ; bit 7: chn_lift1 frees (chn_dropent)
+chn_drp:        uint8(0)        ; bit 7: chn_lift1 frees (chn_dropent)
 
 ; ------------------------------------------------------------
 ; CHAIN — an overlay (overlay.asm, chaining): CHAIN, chn_scan to

@@ -140,7 +140,7 @@ class Test:
         image = bytearray(self.assets["dialect-4"])
         start = int.from_bytes(image[:2], "little")
         jump = at["ERROR"] + 2 - start + 2  # past its lda, whose value BASIC can change
-        image[jump:jump + 3] = b"\x4C" + program.value("wrong").to_bytes(2, "little")
+        image[jump:jump + 3] = b"\x4C" + int(program.value("wrong")).to_bytes(2, "little")
         made.add_binary_data(image[2:], start)
         tables = self.assets["dialect-4y"]
         made.add_binary_data(tables[2:], 0x10000 + int.from_bytes(tables[:2], "little"))

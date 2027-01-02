@@ -83,7 +83,7 @@ LAST    = (1 << BPP) - 1        ; the last palette slot
 ; Others are operands of the code that reads them most: pat, the colour
 ; in every pixel of a byte (dline); a fill's row (rrow): lm and rm, its
 ; masks at its left and right ends, nb, its bytes past the first.
-dcs     = GV_BASE + size(GV)
+dcs     = GV_BASE + sizeof(GV)
 dsn     = dcs + 8
 dfx     = dsn + 8
 dd      = dfx + 8
@@ -225,7 +225,7 @@ gs_start:
         jmp     gs_redo
         jmp     gs_norm
         .assert * == GS_COLS, "the palette's slots: GS_COLS"
-        uint8   LAST + 1
+        uint8(LAST + 1)
         .assert * == GS_WT, "the statements' entries: GS_WT"
         .word   gs_palette      ; IN THIS ORDER: defines.asm GW_PALETTE up
         .word   gs_pcopy
@@ -245,8 +245,8 @@ gs_start:
 
 ; The screen's corners: the last x and y (the width and height less 1)
 ; the second.
-scr0:   int16   0, 0
-wh1:    int16   WID - 1, HGT - 1
+scr0:   int16([0, 0])
+wh1:    int16([WID - 1, HGT - 1])
 
 ; A pixel's bits in its byte (pmask), and those of the pixel and the
 ; pixels to its right (lmask) and to its left (rmask), by x mod PPB.
@@ -276,7 +276,7 @@ colours = [
         ansi(0, 255, 255, 1),
         ansi(255, 255, 255, 1)
         ]
-paltab: uint16  [colours[0], colours[7]] if BPP == 1 else colours[:1 << BPP]
+paltab: uint16([colours[0], colours[7]] if BPP == 1 else colours[:1 << BPP])
 
 ; ----------------------------------------------------------------------------
 ; gs_init — a new mode: its size, the palette's defaults, the whole
@@ -496,16 +496,16 @@ xcall:  ldx     xtab,y
 ; from C2TOP, the terminal from C2BEG to C2END.
 .macro xcfg top
         .byte   0, 0
-        int16   0, top, WID, HGT
+        int16([0, top, WID, HGT])
 .end
 .macro xm3 can, dbl, top, foot
-        uint8   @end - @first
+        uint8(@end - @first)
 @first: .byte   1, 0, 0, 0, can, 0, 3, 0, 3 - SH | dbl, >XR_CFG, <XR_CFG
         .byte   0, 0, >top, <top, >foot, <foot
 @end:
 .end
 .macro xm0 beg, end
-        uint8   @end - @first
+        uint8(@end - @first)
 @first: .byte   1, 0, 1, 0, 0, 0, 1, >beg, <beg, >end, <end
 @end:
 .end
@@ -3538,7 +3538,7 @@ dA:     jsr     dgot            ; 0 to 3: TA 0, 90, 180 or 270
         cpx     #3              ; (270's high byte, 1)
         rol     mc_val+1
         bra     dangs
-@deg:   uint8   0, 90, 180, <270
+@deg:   uint8([0, 90, 180, <270])
 dT:     jsr     mr_fetchz       ; TA n, -360 to 360
         cmp     #'A'
         bne     dfc2
@@ -3924,45 +3924,48 @@ apg:    lda     ap: #$FF        ; self-modified: ap, then aph
         lda     aph: #$FF
         rts
 
-; The mode's other variables: past its end, in its frames but not its
-; file (modes.asm gb, in the mode's MODEVARS).
-.struct GB
-vset:   .res uint8      ; bit 7: a VIEW is set (CLS)
-dok:    .res uint8      ; DRAW: not 0 while dfx is the pen's exact place
-dscl:   .res uint8      ; S: the scale, 1 to 255
+; CIRCLE's. IN THIS ORDER: the eighth's point, and its scaled values;
+; then plot8's offsets of x and of y in them: 0 chx, 4 csx (the aspect
+; over 1: x scaled); cyo's bit 1 set (cxy).
+class GB_CIRCLE(Struct):
+    chx: uint16
+    chy: uint16
+    csx: uint16
+    csy: uint16
+    cxo: uint8
+    gap: uint8
+    cyo: uint8
+    cfb: uint8 * 4      # plot8's whole circle: each x's byte in its row
+    cfm: uint8 * 4      # ($FF off the view), and its mask
+
 ; One of these at a time: CIRCLE's, or PAINT's (DRAW's P's too: the
 ; tile's first byte).
-.union
-.struct
-chx:    .res uint16     ; CIRCLE: IN THIS ORDER: the eighth's point, and
-chy:    .res uint16     ; its scaled values
-csx:    .res uint16
-csy:    .res uint16
-cxo:    .res uint8      ; IN THIS ORDER: plot8's offsets of x and of y
-        .res 1          ; in chx up: 0 chx, 4 csx (the aspect over 1: x
-cyo:    .res uint8      ; scaled); cyo's bit 1 set (cxy)
-cfb:    .res uint8 * 4  ; plot8's whole circle: each x's byte in its row
-cfm:    .res uint8 * 4  ; ($FF off the view), and its mask
-.end
-.struct
-tbuf:   .res uint8 * 64 ; PAINT: the tile, copied (TILE_MAX)
-.end
-.end
-.end
-.assert size(GB) == 3 + 64, "GB: PAINT's tile the largest"
-chx                  = gb.chx
-chy                  = gb.chy
-csx                  = gb.csx
-csy                  = gb.csy
-cxo                  = gb.cxo
-cyo                  = gb.cyo
-.assert GB.cyo == GB.cxo + 2, "cxy: cxo and cyo"
-cfb                  = gb.cfb
-cfm                  = gb.cfm
+class GB_WORK(Union):
+    circle: GB_CIRCLE
+    tile: uint8 * 64    # PAINT: the tile, copied (TILE_MAX)
+
+; The mode's other variables: past its end, in its frames but not its
+; file (modes.asm gb, in the mode's MODEVARS).
+class GB(Struct):
+    vset: uint8         # bit 7: a VIEW is set (CLS)
+    dok: uint8          # DRAW: not 0 while dfx is the pen's exact place
+    dscl: uint8         # S: the scale, 1 to 255
+    work: GB_WORK
+
+.assert sizeof(GB) == 3 + 64, "GB: PAINT's tile the largest"
+chx                  = gb.work.circle.chx
+chy                  = gb.work.circle.chy
+csx                  = gb.work.circle.csx
+csy                  = gb.work.circle.csy
+cxo                  = gb.work.circle.cxo
+cyo                  = gb.work.circle.cyo
+.assert GB_CIRCLE.cyo == GB_CIRCLE.cxo + 2, "cxy: cxo and cyo"
+cfb                  = gb.work.circle.cfb
+cfm                  = gb.work.circle.cfm
 tpat                 = pat            ; (rrow paints with it)
 pyl                  = gv_tl + 3
 ccen                 = gv_tl + 4      ; CIRCLE: the centre, absolute
-tbuf                 = gb.tbuf
+tbuf                 = gb.work.tile
 vset                 = gb.vset
 dok                  = gb.dok
 dscl                 = gb.dscl

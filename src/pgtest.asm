@@ -541,13 +541,13 @@ pgt_gc_pin:
 @msg:   .byte   "Internal error: gc pins", 0
 
 ; The check's own (the test build's).
-ck_sv:          uint8  [0] * 8
-ck_p:           uint8  0
-ck_x:           uint8  0
-ck_l:           uint8  0
-ck_dl:          uint8  0
-ck_bad:         uint8  0
-pgt_sl:         uint8  [0] * 32
+ck_sv:          uint8([0] * 8)
+ck_p:           uint8(0)
+ck_x:           uint8(0)
+ck_l:           uint8(0)
+ck_dl:          uint8(0)
+ck_bad:         uint8(0)
+pgt_sl:         uint8([0] * 32)
 
 pgt_lit:
         ldy     pgt_a[1]

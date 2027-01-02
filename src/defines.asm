@@ -99,52 +99,51 @@ DV_END               = DV_TB + 10
 ; floats are packed singles. A point "relative" is in the view's own
 ; coordinates (VIEW without SCREEN starts them at its corner); absolute
 ; is the screen's.
-.struct GV
-mode:   .res uint8      ; IN THIS ORDER, as SCREEN's arguments (ram.asm
-con:    .res uint8      ; sc_v): the mode, 1 to 12; the console, 0 to
-apage:  .res uint8      ; 2; the page drawn on, and the page shown
-vpage:  .res uint8
-fg:     .res uint8      ; the drawing colour
-c:      .res uint8      ; the colour of the statement running
-fill:   .res uint8      ; VIEW's fill colour, and its border's
-bord:   .res uint8
-bg:     .res uint8      ; the background
-cx1:    .res int16      ; the view, absolute: the clip
-cy1:    .res int16
-cx2:    .res int16
-cy2:    .res int16
-ox:     .res int16      ; where relative 0,0 is, absolute
-oy:     .res int16
-mw:     .res int16      ; the view's width and height less 1 (the full
-mh:     .res int16      ; screen's for VIEW SCREEN): WINDOW maps onto it
-gx:     .res int16      ; the last point, relative
-gy:     .res int16
-tx:     .res int16      ; the point read, relative (gset.inc g_xy)
-ty:     .res int16
-ax:     .res int16      ; a point, absolute, to plot or read
-ay:     .res int16
-step:   .res uint8      ; bit 7: STEP; then x as read, then y
-iv:     .res 4          ; (an integer, or a float with a window)
-iy:     .res 4
-won:    .res uint8      ; bit 7: a window; bit 6: WINDOW SCREEN
-wo:     .res 8          ; the window's origin and scale for x, then y:
-ws:     .res 8          ; relative = (wo - value) * ws
-wr:     .res 16         ; the window as given: x1, y1, x2, y2, sorted
-lx:     .res 8          ; the last point, logical (with a window): x, y
-tl:     .res 8          ; the point read, logical
-x1:     .res int16      ; VIEW's corners, absolute; and a box to fill
-y1:     .res int16
-x2:     .res int16
-y2:     .res int16
-rx1:    .res int16      ; a box to fill, absolute (clipped to the view)
-ry1:    .res int16
-rx2:    .res int16
-ry2:    .res int16
-nw:     .res 16         ; WINDOW's corners as read
-.end
+class GV(Struct):
+    mode: uint8         # IN THIS ORDER, as SCREEN's arguments (ram.asm
+    con: uint8          # sc_v): the mode, 1 to 12; the console, 0 to
+    apage: uint8        # 2; the page drawn on, and the page shown
+    vpage: uint8
+    fg: uint8           # the drawing colour
+    c: uint8            # the colour of the statement running
+    fill: uint8         # VIEW's fill colour, and its border's
+    bord: uint8
+    bg: uint8           # the background
+    cx1: int16          # the view, absolute: the clip
+    cy1: int16
+    cx2: int16
+    cy2: int16
+    ox: int16           # where relative 0,0 is, absolute
+    oy: int16
+    mw: int16           # the view's width and height less 1 (the full
+    mh: int16           # screen's for VIEW SCREEN): WINDOW maps onto it
+    gx: int16           # the last point, relative
+    gy: int16
+    tx: int16           # the point read, relative (gset.inc g_xy)
+    ty: int16
+    ax: int16           # a point, absolute, to plot or read
+    ay: int16
+    step: uint8         # bit 7: STEP; then x as read, then y
+    iv: uint8 * 4       # (an integer, or a float with a window)
+    iy: uint8 * 4
+    won: uint8          # bit 7: a window; bit 6: WINDOW SCREEN
+    wo: uint8 * 8       # the window's origin and scale for x, then y:
+    ws: uint8 * 8       # relative = (wo - value) * ws
+    wr: uint8 * 16      # the window as given: x1, y1, x2, y2, sorted
+    lx: uint8 * 8       # the last point, logical (with a window): x, y
+    tl: uint8 * 8       # the point read, logical
+    x1: int16           # VIEW's corners, absolute; and a box to fill
+    y1: int16
+    x2: int16
+    y2: int16
+    rx1: int16          # a box to fill, absolute (clipped to the view)
+    ry1: int16
+    rx2: int16
+    ry2: int16
+    nw: uint8 * 16      # WINDOW's corners as read
 GS_BASE              = frames
 GS_OWN               = 32
-GS_VARS              = size(GV) + GS_OWN
+GS_VARS              = sizeof(GV) + GS_OWN
 GS_JT                = GS_BASE + GS_VARS
 ; The jump table: four JMPs for the resident code's calls, the number of
 ; slots in the palette, a byte, then the statements' entries, a word each,
@@ -175,8 +174,8 @@ GW_GETPUT            = 24             ; graphics GET and PUT (rnd_put
 GW_CLS               = 26             ; CLS's arguments, in a mode
 GS_JT_END            = GS_WT+28
 .in gvars.GVARS
-GV_BASE:        .res    GV
-                .res    GS_OWN
+GV_BASE:        GV
+                uint8 * GS_OWN
 .end
 gv_mode              = GV_BASE.mode
 gv_con               = GV_BASE.con
@@ -210,7 +209,7 @@ gv_ry2               = GV_BASE.ry2
 gv_fill              = GV_BASE.fill
 gv_bord              = GV_BASE.bord
 gv_nw                = GV_BASE.nw
-.assert GV_BASE + size(GV) <= GS_BASE + $100, "the mode's variables leave its first page"
+.assert GV_BASE + sizeof(GV) <= GS_BASE + $100, "the mode's variables leave its first page"
 
 ; out_fd while PRINT # or WRITE # writes into a random file's record
 ; buffer (file.asm), not an OS file descriptor.

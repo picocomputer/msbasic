@@ -209,7 +209,7 @@ nam_typed:
 ; and the key's type bits less 3. sfx_map: the type of each suffix from
 ; "!" to "%", $FF where there is none (the quote).
 sfx_map:
-        uint8   0, $FF, 1, 3, 2
+        uint8([0, $FF, 1, 3, 2])
 vt1_tab:        .byte   0, VN_DBL, $80, 0
 key3_tab:       .byte   <-3, $40-3, $80-3, $C0-3
 
@@ -590,13 +590,13 @@ trace_line:
 ; The default type of each letter, as name_scan has it: 0 single, 1
 ; double, 2 integer, 3 string.
 .segment VARIABLES              ; (ram.asm: CLEARC sets them at every start)
-DEFTBL: .res    uint8 * 26
+DEFTBL: uint8 * 26
 ; OPTION BASE (flow1.asm): opt_base 0 or 1 (ARRAY's operand, array.asm),
 ; opt_seen not 0 once one has run. FLAG: opt_seen follows DEFTBL, so
 ; CLEARC's loop that clears DEFTBL clears it too (to DEFTBL_END), and
 ; opt_base after it, as GW-BASIC's CLEARC clears OPTVAL and OPTFLG
 ; beside DEFTBL.
-opt_seen:       .res    uint8
+opt_seen:       uint8
 DEFTBL_END:
 .segment CODE
 
@@ -674,8 +674,8 @@ vk_type:
         and     #$03
         tax
         rts
-vsz_tab:        uint8   BYTES_FP, BYTES_DBL, 2, 3
-esz_tab:        uint8   BYTES_FP, BYTES_DBL, 2, 4
+vsz_tab:        uint8([BYTES_FP, BYTES_DBL, 2, 3])
+esz_tab:        uint8([BYTES_FP, BYTES_DBL, 2, 4])
 
 ; ent_name — a new entry's key and name, at (DEST),2: var_key, then the
 ; name at (VARNAM),3, its first letter ORed with var_kind. Y = var_end.

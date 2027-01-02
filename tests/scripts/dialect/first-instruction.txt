@@ -7,10 +7,10 @@
 # catches: start-up clearing the byte with the pager's tables, where it lies.
 # catches: a graphics mode shown as in at a cold start, by what RAM holds.
 run to dialect5.COLD_START
-expect uint8(dialect) == 5
+expect val(dialect) == 5
 expect val(g_mode) == 0
 wait "Ok\r\n"
-expect uint8(dialect) == 5
+expect val(dialect) == 5
 input "NEW DIALECT 4\r"
 run to dialect4.COLD_START
-expect uint8(dialect) == 4
+expect val(dialect) == 4

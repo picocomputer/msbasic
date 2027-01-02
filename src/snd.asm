@@ -31,11 +31,10 @@ SN_CH           = 10
 FX_0            = SN_CH
 SN_ST           = FX_0 + SN_CH
 ; A clock's record in ck_rec: the music's first, then the effects'.
-.struct Clock
-now:            .res    uint32  ; in music units, low byte first
-tempo:          .res    uint16  ; T x 16
-uses:           .res    uint8   ; an effect's: the channels on it, 0 free
-.end
+class Clock(Struct):
+    now: uint32                 # in music units, low byte first
+    tempo: uint16               # T x 16
+    uses: uint8                 # an effect's: the channels on it, 0 free
 
 ; SND_INIT — snd_need's (sound.asm), once this code is read: the standard
 ; instruments, ROM:dialect-gm, read into XRAM at XR_GM (its load address;
@@ -881,7 +880,7 @@ pt_def: ldx     #PT_DN - 1
         cpx     #7
         bne     :-
         rts
-pt_dft:         uint8   0, 0, 0, 4, 4, 15 * 8 + 7
+pt_dft:         uint8([0, 0, 0, 4, 4, 15 * 8 + 7])
 PT_DN           = len(pt_dft)
 .assert pt_atv - pt_blk == PT_DN - 1, "pt_dft: pt_blk's settings"
 
@@ -945,7 +944,7 @@ sn_sfx: lda     #fx_mb - sn_mb  ; 8: the effects' MF, MB and drum settings
                                 ; T120
 :       txa
         clc
-        adc     #size(Clock)
+        adc     #sizeof(Clock)
         tax
         lda     ck_rec+Clock.uses,x
         bne     :-
@@ -1528,7 +1527,7 @@ sn_fc3: jmp     IQERR
 def sn_fnum(n):
     return round(440 * 2 ** ((n - 69) / 12) * 2 ** 20 / 49716)
 
-sn_ftab:        uint16  [sn_fnum(n) for n in range(19, 32)]
+sn_ftab:        uint16([sn_fnum(n) for n in range(19, 32)])
 
 ; The commands with a number.
 sn_O:   ldx     #9              ; O n: the octave, 0 to 8
@@ -1915,14 +1914,14 @@ SND_TICK:
 @bt:    asl     @m
         bcc     @nb
         jmp     @ch
-@clk:   ldx     #size(Clock) * SN_CH ; each effect playing: its clock moves
+@clk:   ldx     #sizeof(Clock) * SN_CH  ; each effect playing: its clock moves
 @ck:    lda     ck_rec+Clock.uses,x
         beq     :+
         tsb     en_any
         jsr     en_adv
 :       txa
         sec
-        sbc     #size(Clock)
+        sbc     #sizeof(Clock)
         tax
         bne     @ck
         jsr     sn_left         ; music left: its clock moves
@@ -2338,15 +2337,15 @@ dr_ofs:         .byte   <(XR_INS + 128 * GM_INS), <(XR_INS + 129 * GM_INS)
                 .byte   <(XR_INS + 129 * GM_INS + GM_OP)
                 .byte   <(XR_INS + 129 * GM_INS + 2 * GM_OP)
                 .byte   <(XR_INS + 129 * GM_INS + 3 * GM_OP)
-dr_op:          uint8   $10, $14, $12, $15, $11
-dr_pr:          uint8   $A6, $B6, $A7, $B7, $A8, $B8
+dr_op:          uint8([$10, $14, $12, $15, $11])
+dr_pr:          uint8([$A6, $B6, $A7, $B7, $A8, $B8])
 ; The drum part's defaults: @A 15 (its TL to add, 0, with ML: dr_a);
 ; @BD 35, the kick's note; @SH 52, the open hi-hat's; @MC 42 (F#2), the
 ; tom's: A0 and B0 as sn_pitch makes them (tests/g/snddrum). The cymbal
 ; shares channels 7 and 8 with the hi-hat and the tom (opl.md 5.2), and
 ; takes their pitches as they are.
 dr_std:         .byte   $40 + 0
-                uint16  [sn_fnum(19 + (n - 19) % 12) | (n - 19) // 12 << 10 for n in (35, 52, 42)]
+                uint16([sn_fnum(19 + (n - 19) % 12) | (n - 19) // 12 << 10 for n in (35, 52, 42)])
 
 ; en_ins — instrument A's 11 bytes from the working copy, XR_INS + A x
 ; 11, A 0 to 127, into en_ib, A kept in en_t; en_rdi — those at portal
@@ -2467,11 +2466,11 @@ en_cut: sta     en_h
         dex
         cpx     #FX_0
         bcs     :-
-        ldx     #size(Clock) * SN_CH
+        ldx     #sizeof(Clock) * SN_CH
 :       stz     ck_rec+Clock.uses,x
         txa
         sec
-        sbc     #size(Clock)
+        sbc     #sizeof(Clock)
         tax
         bne     :-
 @mu:    bbs7    en_h,en_rst
@@ -2524,8 +2523,8 @@ en_rst: ldx     #SN_CH - 1
 ; The operators' registers, from a channel's modulator offset (opl.md 0:
 ; the modulator's slot offset; the carrier's is 3 more): 20, 40, 60, 80,
 ; E0 of each, in the instrument's order (defines.asm).
-en_op:          uint8   0, 1, 2, 8, 9, 10, 16, 17, 18
-en_rb:          uint8   $20, $40, $60, $80, $E0, $23, $43, $63, $83, $E3
+en_op:          uint8([0, 1, 2, 8, 9, 10, 16, 17, 18])
+en_rb:          uint8([$20, $40, $60, $80, $E0, $23, $43, $63, $83, $E3])
 
 ; ----------------------------------------------------------------------------
 ; SND_PLAYN — PLAY(n) (float.asm PLAY_FN; n in FAC, a dummy): the frames
@@ -2639,7 +2638,7 @@ SN_OPL          = $80           ; "OPL" (bit 7)
 ; page: ram.asm.)
 .in sound.SOUNDVARS
 SN_LDN          = 14
-sn_ld:          .res    uint8 * SN_LDN
+sn_ld:          uint8 * SN_LDN
 ; The music (sn_play) and the effects (sn_sfx): each channel's queue
 ; (XR_MQ): the entries written (the main line's) and read (the
 ; engine's); B0 as written last (bit 5: keyed). SN_CH: the music's
@@ -2656,38 +2655,38 @@ sn_ld:          .res    uint8 * SN_LDN
 ; the same, 8 on (fx_mb). All zeroed by SND_INIT up to SN_ZERO; the
 ; settings it sets (pt_def), and the places (sn_mend, ch_e0 to ch_e3,
 ; pq0 to pq3) are the clock's (en_rst).
-sn_qw:          .res    uint8 * SN_ST
-sn_qr:          .res    uint8 * SN_ST
-ch_b0:          .res    uint8 * SN_ST
-ps_fx:          .res    uint8
-fx_dry:         .res    uint8   ; bit 7: SFX's first reading (sn_qput)
-en_use:         .res    uint8 * 3 ; the channels in use (en_ub)
-en_pv:          .res    uint8   ; bit 7: en_trap's @pp is n x 16 x T
-sn_pc:          .res    uint8   ; the part whose block is pt_blk; $FF none
-fx_gv:          .res    uint8 * SN_CH
+sn_qw:          uint8 * SN_ST
+sn_qr:          uint8 * SN_ST
+ch_b0:          uint8 * SN_ST
+ps_fx:          uint8
+fx_dry:         uint8           ; bit 7: SFX's first reading (sn_qput)
+en_use:         uint8 * 3       ; the channels in use (en_ub)
+en_pv:          uint8           ; bit 7: en_trap's @pp is n x 16 x T
+sn_pc:          uint8           ; the part whose block is pt_blk; $FF none
+fx_gv:          uint8 * SN_CH
 fx_g            = fx_gv - FX_0
-ck_rec:         .res    Clock * (SN_CH + 1)
+ck_rec:         Clock * (SN_CH + 1)
 sn_clk          = ck_rec
 sn_t16          = ck_rec + Clock.tempo
-.assert size(Clock) * SN_CH < 128, "ck_rec: its places in reach of X"
+.assert sizeof(Clock) * SN_CH < 128, "ck_rec: its places in reach of X"
 ; The part being read, PT_N bytes: its settings (pt_blk), which carry on
 ; to the next PLAY, then its place in its strings, which is in zero
 ; page's scratch run (ram.asm): the string read (pt_ptr, pt_len:
 ; mr_fetch), and the strings its X commands came from (pt_xpl, pt_xph,
 ; pt_xln; pt_xd deep).
 pt_blk:
-pt_ins:         .res    uint8   ; @n
-pt_art:         .res    uint8   ; MN $00, ML $40, MS $80
-pt_tie:         .res    uint8   ; $80: an & since the last entry
-pt_oct:         .res    uint8   ; O
-pt_l:           .res    uint8   ; L
-pt_atv:         .res    uint8   ; @V (V n is 8n + 7)
+pt_ins:         uint8           ; @n
+pt_art:         uint8           ; MN $00, ML $40, MS $80
+pt_tie:         uint8           ; $80: an & since the last entry
+pt_oct:         uint8           ; O
+pt_l:           uint8           ; L
+pt_atv:         uint8           ; @V (V n is 8n + 7)
 PT_N            = * - pt_blk + pt_bad - pt_ptr
-sn_mb:          .res    uint8
-dr_a:           .res    uint8
-dr_pit:         .res    uint8 * 6
-fx_mb:          .res    uint8
-                .res    fx_mb - dr_a    ; (its @A and pitches)
+sn_mb:          uint8
+dr_a:           uint8
+dr_pit:         uint8 * 6
+fx_mb:          uint8
+                uint8 * (fx_mb - dr_a)  ; (its @A and pitches)
 SN_ZERO         = * - sn_qw
 .assert SN_ZERO <= 255, "SND_INIT: the zeroed variables in reach of X"
 ; Every part's block (pt_blk's) kept as PT_N planes of SN_CH: the
@@ -2695,7 +2694,7 @@ SN_ZERO         = * - sn_qw
 ; the settings, follow the MF, MB and drum settings, so ps_strs keeps
 ; them all, and the tempo and ON PLAY's arm, in one copy (XRAM XR_SV, SV_N
 ; bytes), which a Ctrl-C puts back (sn_brk).
-pt_sv:          .res    uint8 * PT_N * SN_CH
+pt_sv:          uint8 * (PT_N * SN_CH)
 SV_N            = pt_sv + PT_DN * SN_CH - sn_mb
 .assert SV_N <= 128, "ps_strs, sn_brk: the copy in reach of BPL"
 .assert >(XR_SV - 3) == >(XR_SV + SV_N - 1), "XR_SV: the saved settings in one page"
@@ -2710,41 +2709,41 @@ SV_XD           = pt_sv + (PT_DN + pt_xd - pt_ptr) * SN_CH
 ; entry ends and, for a note, where it is keyed off (the engine's); each
 ; music channel's (SN_CH), where its queued music ends (pq0 to pq3:
 ; sn_qput's).
-sn_mend:        .res    uint32
-ch_e0:          .res    uint8 * SN_ST
-ch_e1:          .res    uint8 * SN_ST
-ch_e2:          .res    uint8 * SN_ST
-ch_e3:          .res    uint8 * SN_ST
-ch_o0:          .res    uint8 * SN_ST
-ch_o1:          .res    uint8 * SN_ST
-ch_o2:          .res    uint8 * SN_ST
-ch_o3:          .res    uint8 * SN_ST
-pq0:            .res    uint8 * SN_CH
-pq1:            .res    uint8 * SN_CH
-pq2:            .res    uint8 * SN_CH
-pq3:            .res    uint8 * SN_CH
+sn_mend:        uint32
+ch_e0:          uint8 * SN_ST
+ch_e1:          uint8 * SN_ST
+ch_e2:          uint8 * SN_ST
+ch_e3:          uint8 * SN_ST
+ch_o0:          uint8 * SN_ST
+ch_o1:          uint8 * SN_ST
+ch_o2:          uint8 * SN_ST
+ch_o3:          uint8 * SN_ST
+pq0:            uint8 * SN_CH
+pq1:            uint8 * SN_CH
+pq2:            uint8 * SN_CH
+pq3:            uint8 * SN_CH
 .assert ch_o0 - ch_e0 == 4 * SN_ST and ch_e1 - ch_e0 == SN_ST and ch_o1 - ch_e1 == 4 * SN_ST, "en_past: the planes"
 ; The engine's own: the entry being started, its instrument's bytes.
 ; (Its length's fraction, en_f, the music left, en_d, and en_h, en_t
 ; and en_p, its chip channel, are the tick's union in zero page: ram.asm
 ; en_u. ON PLAY's n x 16 x T is en_trap's operands, @pp.)
-en_e:           .res    16
-en_ib:          .res    uint8 * GM_INS
+en_e:           uint8 * 16
+en_ib:          uint8 * GM_INS
 ; PLAY's strings: each one's descriptor (ps_dl, ps_dh), and which are
 ; still being read (ps_act, not 0; in an SFX, their channels); where
 ; the PLAY starts (ps_st: the music's end when it began, or the clock).
 ; (How many, ps_n, and PLAY(n)'s remainder, en_r: ram.asm, the scratch
 ; run.)
-ps_q:           .res    uint8   ; bit 7: this PLAY queued music
-ps_dl:          .res    uint8 * 9
-ps_dh:          .res    uint8 * 9
-ps_act:         .res    uint8 * SN_CH
+ps_q:           uint8           ; bit 7: this PLAY queued music
+ps_dl:          uint8 * 9
+ps_dh:          uint8 * 9
+ps_act:         uint8 * SN_CH
 ; INSTRUMENT's (sn_instr, sn_one), over PLAY's strings: no PLAY or SFX
 ; runs inside an INSTRUMENT, nor the other way, and the engine reads
 ; neither. (Its kind and its place in a copy, sn_tg and sn_off: ram.asm.)
 sn_buf          = ps_dl         ; the target's bytes, GM_INS
 .assert sn_buf + GM_INS <= ps_st, "sn_buf: INSTRUMENT's within PLAY's strings"
-ps_st:          .res    uint32
+ps_st:          uint32
 ; (The entry being made, pt_e, and a note's parts, pt_nt, pt_acc,
 ; pt_bad and pt_cn: ram.asm, the scratch run.)
 ; The drum part's settings, the
@@ -2753,8 +2752,8 @@ ps_st:          .res    uint32
 ; 7, 8 (dr_at). Its V is its pt_atv. Then the step being written
 ; (dr_cmd): the drums written (their $BD bits) and those accented
 ; (dr_pend, dr_accp: ram.asm), and the last one.
-dr_last:        .res    uint8
+dr_last:        uint8
 ; SFX's: its entries (sn_qput).
-sx_n:           .res    uint8
+sx_n:           uint8
 .end
 .end

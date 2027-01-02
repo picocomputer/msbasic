@@ -47,20 +47,20 @@ REC_BYTES       = 4                     ; a record number's bytes
 
 .segment VARIABLES                      ; (OPEN sets these three before
 f_fd            = * - 1                 ; they are read) the OS's file
-                .res uint8 * F_MAX      ; descriptor
+                uint8 * F_MAX           ; descriptor
 f_reclen        = * - 1                 ; record length, 1-255
-                .res uint8 * F_MAX
+                uint8 * F_MAX
 f_bufhi         = * - 1                 ; random: the record buffer's page
-                .res uint8 * F_MAX      ; in the 64 KB (rb_take; it starts
+                uint8 * F_MAX           ; in the 64 KB (rb_take; it starts
                                         ; at the page's start). Read only
                                         ; for a file open as random
 .segment CODE
 f_mode          = * - 1                 ; 0 closed, else FM_* | FM_DEVICE
-                uint8  [0] * F_MAX
+                uint8([0] * F_MAX)
 ; OPEN zeroes the arrays from f_rec to f_la in one loop: keep them
 ; together, in any order.
 f_rec           = * - 1                 ; random: the record last read or
-                uint8  [0] * F_MAX * REC_BYTES ; written (LOC): an array for each
+                uint8([0] * F_MAX * REC_BYTES) ; written (LOC): an array for each
                                         ; byte, the low one first
 ; f_bpos and f_lab: one array, a union by the file's mode.
 ; - f_bpos: a random file's place in its record buffer, where PRINT #
@@ -76,13 +76,13 @@ f_rec           = * - 1                 ; random: the record last read or
 ;   byte. OPEN's zero is moot for f_lab: f_la is 0 then.
 f_bpos          = * - 1
 f_lab           = f_bpos
-                uint8  [0] * F_MAX
+                uint8([0] * F_MAX)
 f_col           = * - 1                 ; PRINT # column; while PRINT #
-                uint8  [0] * F_MAX      ; runs, the terminal's (col_swap)
+                uint8([0] * F_MAX)      ; runs, the terminal's (col_swap)
 f_esc           = * - 1                 ; its escape sequence (print.asm
-                uint8  [0] * F_MAX      ; col_esc), as f_col its column
+                uint8([0] * F_MAX)      ; col_esc), as f_col its column
 f_la            = * - 1                 ; look-ahead: 0 none, 1 f_lab holds
-                uint8  [0] * F_MAX      ; a byte, $FF end of file seen.
+                uint8([0] * F_MAX)      ; a byte, $FF end of file seen.
                                         ; A random file: $FF when the
                                         ; last GET's record did not lie
                                         ; wholly inside the file (EOF)
@@ -129,7 +129,7 @@ OPEN:
         sta     f_new_mode
         jsr     CHRGET
         bra     @as
-@words: ldy     #size(mw_modes) - 1
+@words: ldy     #sizeof(mw_modes) - 1
 :       lda     mw_modes,y           ; RANDOM, APPEND, OUTPUT: no word
         sta     f_new_mode              ; is the start of another, so the
         ldx     mw_offs,y            ; order does not matter
@@ -373,9 +373,9 @@ mw_random:      .byte   "RANDOM", 0     ; FLAG: this 0 is also AS's
                                         ; place (mw_as - mw_words) in the
                                         ; list program.asm's cl_word reads
                                         ; from mw_offs-1 (dialect 5)
-mw_offs:        uint8   [mw_output - mw_words, mw_append - mw_words,
-                         mw_random - mw_words]
-mw_modes:       uint8   FM_OUTPUT, FM_APPEND, FM_RANDOM
+mw_offs:        uint8([mw_output - mw_words, mw_append - mw_words,
+                       mw_random - mw_words])
+mw_modes:       uint8([FM_OUTPUT, FM_APPEND, FM_RANDOM])
 .assert mw_as == mw_words and mw_offs-1 == mw_random+6, "cl_word's AS"
 
 
@@ -1233,13 +1233,13 @@ errno_num:
         cpy     #0
         bne     @rts
         tay
-        cpy     #size(errno_errors)
+        cpy     #sizeof(errno_errors)
         bcs     @rts
         ldx     errno_errors,y
 @rts:   rts
 
 errno_errors:
-        uint8   [
+        uint8([
         ERR_DEVIO,                      ; 0
         ERR_NOTFOUND,                   ; 1 ENOENT
         ERR_MEMFULL,                    ; 2 ENOMEM
@@ -1257,7 +1257,7 @@ errno_errors:
         ERR_DEVIO,                      ; 14 ESPIPE
         ERR_DEVIO,                      ; 15 ERANGE
         ERR_BADFILENUM                  ; 16 EBADF
-        ]
+        ])
 
 ; fd_op — start RIA operation A on file f_cur's descriptor; A, X as
 ; RIA_SPIN returns them, N = the sign of X (RIA_SPIN's LDX: the callers'
@@ -2317,13 +2317,13 @@ fs_entry:
 @nl:    jmp     CRDO
 
 fs_dirpre:      .byte   " <DIR> ", 0
-fs_lims:        uint32  [
+fs_lims:        uint32([
                 1000000,                ; past 999999: K
                 1023949,                ; size / 1024 rounds to 1000.0: M
                 1048523572              ; size / 2^20 rounds to 1000.0: G
-                ]
+                ])
 fs_units:       .byte   "KMG"
-fs_shift:       uint8   10, 20, 30      ; div = 2^shift
+fs_shift:       uint8([10, 20, 30])     ; div = 2^shift
 
 .end
 

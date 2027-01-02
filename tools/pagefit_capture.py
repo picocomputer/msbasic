@@ -37,7 +37,7 @@ was taken. Rising addresses, and nothing else.
 """
 
 import argparse
-import json
+import ast
 import os
 import sys
 import tempfile
@@ -77,7 +77,7 @@ def capture(emu, rom, label, lines, dump, profile):
             machine.wait_text(DONE)
             if profile:
                 doing = "profile stop"
-                machine.command('profile stop "pagefit.json"')
+                machine.command('profile stop "pagefit.txt"')
             machine.wait_line(prompt)
         except basic.Stopped as e:
             text = machine.close().decode("latin-1")
@@ -86,8 +86,8 @@ def capture(emu, rom, label, lines, dump, profile):
                              f"BASIC printed last:\n{tail}")
         text = machine.close()
         if profile:
-            with open(os.path.join(work, "pagefit.json")) as rows, open(dump, "w") as f:
-                for row in json.load(rows):
+            with open(os.path.join(work, "pagefit.txt")) as rows, open(dump, "w") as f:
+                for row in ast.literal_eval(rows.read()):
                     if row["taken"] is not None:
                         f.write(f"{row['address']:04X} {row['runs']} {row['taken']}\n")
     return text.replace(b"\r\n", b"\n")

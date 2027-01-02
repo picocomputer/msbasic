@@ -122,7 +122,7 @@ ink_key:
         bne :+
         lda #'('
 :       jsr col_adv               ; (A and Y kept)
-        cpy #size(FOUTBUF)-1
+        cpy #sizeof(FOUTBUF)-1
         bcs @end
         lda col_esc
         bne @next                 ; in a sequence: read on

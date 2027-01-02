@@ -154,6 +154,7 @@ Rules for tests:
 """
 
 import argparse
+import ast
 import concurrent.futures
 import difflib
 import functools
@@ -428,8 +429,8 @@ class Machine:
         if not word:
             raise Stopped("the emulator stopped")
         if word == b"fail":
-            raise Stopped(json.loads(answer))
-        return json.loads(answer)
+            raise Stopped(ast.literal_eval(answer.decode()))
+        return ast.literal_eval(answer.decode())
 
     def wait(self, data):
         """Until <data> is on the console, after what the last wait found."""
@@ -544,7 +545,7 @@ def run_case(case, emu, rom, workdir, memseed=None):
                 settle()
                 owed = None
                 width = int(data)
-                shown = machine.command(f"uint8(xram(0), {200 * width})")
+                shown = machine.command(f"val(XRAM, uint8 * {200 * width})")
                 pictures.append(" ".join(str(picture_sum(shown[y * width:(y + 10) * width]))
                                          for y in range(0, 200, 10)))
             elif kind == "script":
