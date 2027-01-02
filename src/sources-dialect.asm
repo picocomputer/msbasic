@@ -72,7 +72,7 @@
 ; The dialect's assets: the interpreter, with its start-up code first,
 ; and what it reads with the loader. A mode's asset has a letter, a for
 ; mode 1 (gfx.asm SCREEN).
-        loads f"{d}", dialect{d}
+.asset f"dialect-{d}", word(startup), startup.data, dialect{d}.data
         loads f"{d}y", tables
         loads f"{d}z", sound
 .for n, letter in enumerate("abcdefghijkl", 1)

@@ -463,8 +463,8 @@ no_dec16:
         lda     ts_t
         ora     #'0'
         jmp     dfo_put
-no_dlo: .byte   <10, <100, <1000, <10000
-no_dhi: .byte   >10, >100, >1000, >10000
+no_dlo: .uint8  <10, <100, <1000, <10000
+no_dhi: .uint8  >10, >100, >1000, >10000
 
 ; ----------------------------------------------------------------------------
 ; num_text — dfo_d's no_n digits, the number .ddd*10^dfo_k, after the last

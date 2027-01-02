@@ -200,7 +200,7 @@ class Build:
         for place in program._places:
             name = self.name_of(place)
             if name and isinstance(place, rp6asm.Segment):
-                self.seg[name] = (place.start, place.size, place.bytes)
+                self.seg[name] = (place.start, place.size, program.value(f"{place.path}.data"))
         # items[seg]: (address, item, top, file, line), rising. top is the
         # file of sources-dialect.asm it is part of; file and line are where a
         # macro is used, not the macro's own.

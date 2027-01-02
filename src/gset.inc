@@ -225,7 +225,7 @@ gs_start:
         jmp     gs_redo
         jmp     gs_norm
         .assert * == GS_COLS, "the palette's slots: GS_COLS"
-        .byte   LAST + 1
+        .uint8  LAST + 1
         .assert * == GS_WT, "the statements' entries: GS_WT"
         .word   gs_palette      ; IN THIS ORDER: defines.asm GW_PALETTE up
         .word   gs_pcopy
@@ -245,51 +245,38 @@ gs_start:
 
 ; The screen's corners: the last x and y (the width and height less 1)
 ; the second.
-scr0:   .word   0, 0
-wh1:    .word   WID - 1, HGT - 1
+scr0:   .int16  0, 0
+wh1:    .int16  WID - 1, HGT - 1
 
 ; A pixel's bits in its byte (pmask), and those of the pixel and the
 ; pixels to its right (lmask) and to its left (rmask), by x mod PPB.
-pmask:
-.for i in range(PPB)
-        .byte   (LAST << (8 - BPP * (i + 1))) & $FF
-.end
-lmask:
-.for i in range(PPB)
-        .byte   $FF >> (BPP * i)
-.end
-rmask:
-.for i in range(PPB)
-        .byte   ($FF << (8 - BPP * (i + 1))) & $FF
-.end
+pmask:  .byte   [(LAST << (8 - BPP * (i + 1))) & $FF for i in range(PPB)]
+lmask:  .byte   [$FF >> (BPP * i) for i in range(PPB)]
+rmask:  .byte   [($FF << (8 - BPP * (i + 1))) & $FF for i in range(PPB)]
 
 ; The palette's defaults: the RIA's ANSI colours (core/term/color.c), as
 ; the terminal's text colours are. 1 bit: ANSI 0 and 7; 2 bits: 0 to 3;
 ; 4 bits: 0 to 15. Colour 0 has no alpha bit, as the RIA's (macros.asm
 ; ansi).
-paltab:
-        ansi    0, 0, 0, 0
-.if BPP == 1
-        ansi    229, 229, 229, 1
-.else
-        ansi    205, 0, 0, 1
-        ansi    0, 205, 0, 1
-        ansi    205, 205, 0, 1
-.end
-.if BPP == 4
-        ansi    0, 0, 238, 1
-        ansi    205, 0, 205, 1
-        ansi    0, 205, 205, 1
-        ansi    229, 229, 229, 1
-        ansi    127, 127, 127, 1
-        ansi    255, 0, 0, 1
-        ansi    0, 255, 0, 1
-        ansi    255, 255, 0, 1
-        ansi    92, 92, 255, 1
-        ansi    255, 0, 255, 1
-        ansi    0, 255, 255, 1
-        ansi    255, 255, 255, 1
-.end
+colours = [
+        ansi(0, 0, 0, 0),
+        ansi(205, 0, 0, 1),
+        ansi(0, 205, 0, 1),
+        ansi(205, 205, 0, 1),
+        ansi(0, 0, 238, 1),
+        ansi(205, 0, 205, 1),
+        ansi(0, 205, 205, 1),
+        ansi(229, 229, 229, 1),
+        ansi(127, 127, 127, 1),
+        ansi(255, 0, 0, 1),
+        ansi(0, 255, 0, 1),
+        ansi(255, 255, 0, 1),
+        ansi(92, 92, 255, 1),
+        ansi(255, 0, 255, 1),
+        ansi(0, 255, 255, 1),
+        ansi(255, 255, 255, 1)
+        ]
+paltab: .uint16 [colours[0], colours[7]] if BPP == 1 else colours[:1 << BPP]
 
 ; ----------------------------------------------------------------------------
 ; gs_init — a new mode: its size, the palette's defaults, the whole
@@ -508,16 +495,19 @@ xcall:  ldx     xtab,y
 ; For console 2 (XT2): the picture at C2TOP; the 640 by 480 canvas, the picture
 ; from C2TOP, the terminal from C2BEG to C2END.
 .macro xcfg top
-        .byte   0, 0, 0, 0, <top, >top, <WID, >WID, <HGT, >HGT
+        .byte   0, 0
+        .int16  0, top, WID, HGT
 .end
 .macro xm3 can, dbl, top, foot
-        .byte   size(first)
-first:  .byte   1, 0, 0, 0, can, 0, 3, 0, 3 - SH | dbl, >XR_CFG, <XR_CFG
+        .uint8  @end - @first
+@first: .byte   1, 0, 0, 0, can, 0, 3, 0, 3 - SH | dbl, >XR_CFG, <XR_CFG
         .byte   0, 0, >top, <top, >foot, <foot
+@end:
 .end
 .macro xm0 beg, end
-        .byte   size(first)
-first:  .byte   1, 0, 1, 0, 0, 0, 1, >beg, <beg, >end, <end
+        .uint8  @end - @first
+@first: .byte   1, 0, 1, 0, 0, 0, 1, >beg, <beg, >end, <end
+@end:
 .end
 xtab:   xcfg    0
         xm3     CANVAS, 0, 0, HGT
@@ -621,14 +611,8 @@ pgbase:
 .end
         rts
 .if NPG > 2
-pglo:
-.for i in range(NPG)
-        .byte   <(XR_PIC + i * PSZ)
-.end
-pghi:
-.for i in range(NPG)
-        .byte   >(XR_PIC + i * PSZ)
-.end
+pglo:   .byte   [<(XR_PIC + i * PSZ) for i in range(NPG)]
+pghi:   .byte   [>(XR_PIC + i * PSZ) for i in range(NPG)]
 .else
 .assert XR_PIC == 0, "pgbase: the first page, at 0"
 .end
@@ -3554,7 +3538,7 @@ dA:     jsr     dgot            ; 0 to 3: TA 0, 90, 180 or 270
         cpx     #3              ; (270's high byte, 1)
         rol     mc_val+1
         bra     dangs
-@deg:   .byte   0, 90, 180, <270
+@deg:   .uint8  0, 90, 180, <270
 dT:     jsr     mr_fetchz       ; TA n, -360 to 360
         cmp     #'A'
         bne     dfc2

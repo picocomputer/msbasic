@@ -8,7 +8,7 @@
 
 ; An asset that the loader reads to the address in its first two bytes.
 .macro loads name, what
-.asset f"dialect-{name}", word(what.start), what
+.asset f"dialect-{name}", word(what), what.data
 .end
 
 ; What the banner says: a release has its number here, any other build

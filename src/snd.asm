@@ -881,8 +881,8 @@ pt_def: ldx     #PT_DN - 1
         cpx     #7
         bne     :-
         rts
-pt_dft:         .byte   0, 0, 0, 4, 4, 15 * 8 + 7
-PT_DN           = * - pt_dft
+pt_dft:         .uint8  0, 0, 0, 4, 4, 15 * 8 + 7
+PT_DN           = len(pt_dft)
 .assert pt_atv - pt_blk == PT_DN - 1, "pt_dft: pt_blk's settings"
 
 ; ----------------------------------------------------------------------------
@@ -1528,7 +1528,7 @@ sn_fc3: jmp     IQERR
 def sn_fnum(n):
     return round(440 * 2 ** ((n - 69) / 12) * 2 ** 20 / 49716)
 
-sn_ftab:        .word   [sn_fnum(n) for n in range(19, 32)]
+sn_ftab:        .uint16 [sn_fnum(n) for n in range(19, 32)]
 
 ; The commands with a number.
 sn_O:   ldx     #9              ; O n: the octave, 0 to 8
@@ -2114,10 +2114,7 @@ en_ub:  txa
         ora     en_use,y
         sta     en_use,y
         rts
-en_um:
-.for i in range(SN_ST)
-                .byte   1 << ((i + 4) % 8)
-.end
+en_um:          .byte   [1 << ((i + 4) % 8) for i in range(SN_ST)]
 
 en_at:  asl     a
         asl     a
@@ -2341,17 +2338,15 @@ dr_ofs:         .byte   <(XR_INS + 128 * GM_INS), <(XR_INS + 129 * GM_INS)
                 .byte   <(XR_INS + 129 * GM_INS + GM_OP)
                 .byte   <(XR_INS + 129 * GM_INS + 2 * GM_OP)
                 .byte   <(XR_INS + 129 * GM_INS + 3 * GM_OP)
-dr_op:          .byte   $10, $14, $12, $15, $11
-dr_pr:          .byte   $A6, $B6, $A7, $B7, $A8, $B8
+dr_op:          .uint8  $10, $14, $12, $15, $11
+dr_pr:          .uint8  $A6, $B6, $A7, $B7, $A8, $B8
 ; The drum part's defaults: @A 15 (its TL to add, 0, with ML: dr_a);
 ; @BD 35, the kick's note; @SH 52, the open hi-hat's; @MC 42 (F#2), the
 ; tom's: A0 and B0 as sn_pitch makes them (tests/g/snddrum). The cymbal
 ; shares channels 7 and 8 with the hi-hat and the tom (opl.md 5.2), and
 ; takes their pitches as they are.
 dr_std:         .byte   $40 + 0
-.for n in (35, 52, 42)
-                .word   sn_fnum(19 + (n - 19) % 12) | (n - 19) // 12 << 10
-.end
+                .uint16 [sn_fnum(19 + (n - 19) % 12) | (n - 19) // 12 << 10 for n in (35, 52, 42)]
 
 ; en_ins — instrument A's 11 bytes from the working copy, XR_INS + A x
 ; 11, A 0 to 127, into en_ib, A kept in en_t; en_rdi — those at portal
@@ -2529,8 +2524,8 @@ en_rst: ldx     #SN_CH - 1
 ; The operators' registers, from a channel's modulator offset (opl.md 0:
 ; the modulator's slot offset; the carrier's is 3 more): 20, 40, 60, 80,
 ; E0 of each, in the instrument's order (defines.asm).
-en_op:          .byte   0, 1, 2, 8, 9, 10, 16, 17, 18
-en_rb:          .byte   $20, $40, $60, $80, $E0, $23, $43, $63, $83, $E3
+en_op:          .uint8  0, 1, 2, 8, 9, 10, 16, 17, 18
+en_rb:          .uint8  $20, $40, $60, $80, $E0, $23, $43, $63, $83, $E3
 
 ; ----------------------------------------------------------------------------
 ; SND_PLAYN — PLAY(n) (float.asm PLAY_FN; n in FAC, a dummy): the frames
@@ -2607,7 +2602,8 @@ def sn_pack(name):
 
 .macro sn_set nm, mx, op, by, bt
         .word   sn_pack(nm)
-        .byte   mx, (op << 7) | (by << 3) | bt
+        .byte   mx
+        .byte   (op << 7) | (by << 3) | bt
 .end
 sn_tab:                         ; "OPL"
         sn_set  "RM", 1, 0, 0, 5
@@ -2699,7 +2695,7 @@ SN_ZERO         = * - sn_qw
 ; the settings, follow the MF, MB and drum settings, so ps_strs keeps
 ; them all, and the tempo and ON PLAY's arm, in one copy (XRAM XR_SV, SV_N
 ; bytes), which a Ctrl-C puts back (sn_brk).
-pt_sv:          .res    PT_N * SN_CH
+pt_sv:          .res    uint8 * PT_N * SN_CH
 SV_N            = pt_sv + PT_DN * SN_CH - sn_mb
 .assert SV_N <= 128, "ps_strs, sn_brk: the copy in reach of BPL"
 .assert >(XR_SV - 3) == >(XR_SV + SV_N - 1), "XR_SV: the saved settings in one page"

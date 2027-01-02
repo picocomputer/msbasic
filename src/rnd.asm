@@ -202,7 +202,5 @@ rnd_mul:
 RND_A           = 214013
 RND_C           = 2531011
 RND_X0          = ($52*RND_A + RND_C) & $FFFFFF ; X = $000052 stepped once
-rnd_k:          .byte   <RND_A, >RND_A, ^RND_A ; a step's
-                .byte   <RND_C, >RND_C, ^RND_C
-rnd_k_n:        .byte   <$43FD00, >$43FD00, ^$43FD00 ; RANDOMIZE's
-                .byte   <RND_X0, >RND_X0, ^RND_X0
+rnd_k:          .uint24 RND_A, RND_C            ; a step's
+rnd_k_n:        .uint24 $43FD00, RND_X0         ; RANDOMIZE's

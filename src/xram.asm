@@ -51,8 +51,8 @@ XR_MQ:          .res 22 * 256           ; $E900  PLAY's queues: 9 channels, then
 XR_OPL:         .res uint8 * 256        ; $FF00  the OPL2's registers
 .end
 
-XR_TAB          = xr_tab.start
-XR_GM           = xr_gm.start
+XR_TAB          = xr_tab
+XR_GM           = xr_gm
 XR_SV           = XR_GM + $5A4          ; PLAY's settings, for a Ctrl-C to put back: in
                                         ; the room after the standard instruments
 XR_DRM          = (XR_INS + 128 * GM_INS) & $FF00       ; the page with XR_INS's drums

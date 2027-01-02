@@ -5,7 +5,7 @@
 .segment LOADER, init=rom, end=$FF00            ; the loader: always there
 
 .overlay boot, init=rom                         ; picks a dialect, which replaces it
-.segment BOOT, end=LOADER.start
+.segment BOOT, end=LOADER
 .end
 
 ; ---- extended RAM, the same in both dialects
@@ -34,7 +34,7 @@ DIALECT = d
 
 ; ---- from $0900 up to the interpreter: the pager's frames. What follows
 ; borrows them while it is loaded.
-.region  frames, at=$0900, end=main.start
+.region  frames, at=$0900, end=main
 
 ; ---- at the bottom of the frames: a graphics mode, after any mode's variables
 .overlay gvars, in=frames, loaded=g_mode        ; there while any mode is
@@ -49,7 +49,7 @@ DIALECT = d
 
 ; ---- under the sound: the cold statements, a group at a time, in the
 ; whole pages that the largest of them needs
-.region  groups, in=frames, end=sound.start, align=256
+.region  groups, in=frames, end=sound, align=256
 ov_groups = ("chaining", "program", "renumber", "disk", "directory")
 .for n, g in enumerate(ov_groups, 1)
 .overlay {g}, in=groups, public=(), loaded=ov_on, is=n
@@ -58,17 +58,17 @@ ov_groups = ("chaining", "program", "renumber", "disk", "directory")
 .end for n, g
 
 ; ---- under the interpreter: the sound, once the start-up code has run
-.overlay sound, in=frames, end=main.start, loaded=snd_in ; the first PLAY, SFX or INSTRUMENT reads it
+.overlay sound, in=frames, end=main, loaded=snd_in ; the first PLAY, SFX or INSTRUMENT reads it
 .segment SOUNDCODE
 .segment SOUNDVARS, init=res
 .end
-.overlay startup, in=frames, end=main.start, with=main   ; runs once
+.overlay startup, in=frames, end=main             ; runs once
 .segment INIT
 .segment INITPARTS
 .end
 
 ; ---- up to the loader: the interpreter
-.region  main, end=LOADER.start, holds=(HEADER, VECTORS, CODE, EXTRA, KEYWORDS, BUFFERS)
+.region  main, end=LOADER, holds=(HEADER, VECTORS, CODE, EXTRA, KEYWORDS, BUFFERS)
 
 ; ---- in extended RAM: BASIC's tables, and the groups' bytes after them
 .overlay tables, in=xr_tab, loaded=dialect, is=d

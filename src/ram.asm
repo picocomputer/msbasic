@@ -57,7 +57,7 @@
 ; users at different times (unions); each union says who and when.
 ; ----------------------------------------------------------------------------
 
-.segment ZEROPAGE, at=$0000, max=zpcode.start
+.segment ZEROPAGE, at=$0000, max=zpcode
 
 ; RNDSEED: RND's state, GW-BASIC's 24-bit X (rnd.asm), 3 bytes. Kept at
 ; $00: PEEK(0) and POKE 0 reach it.
@@ -272,7 +272,7 @@ PIN2:           .res uint8  ; primitive's two pointers (ERROR clears them)
 gc_pg:          .res uint8  ; dsc_walk: INDEX's page (string.asm)
 bp_dl:          .res uint8  ; a code's low byte (gc.asm, with bp_h)
 rg_k:           .res int8   ; a region move: the pages it moves by (signed)
-ln_h:           .res 4      ; a line's header (text.asm hdr_rd, hdr_wr)
+ln_h:           .res uint16 * 2 ; a line's header (text.asm hdr_rd, hdr_wr)
 ; ds_pg, ent_ary: a union. The entry walk's (region.asm ent_first, and
 ; chain.asm, string.asm dsc_walk, pgtest.asm). nam_at, the token of the name
 ; PTRGET read (var.asm nam_where; below, NAMBUF), 2 bytes: from
@@ -440,7 +440,7 @@ scr_run:
 ; LIST's numbers go through FOUT and FIN, which touch neither. LIST never runs
 ; inside the tokenizer (kbuf_fits lists the line once it is crunched).
 FNCNAM:
-TEMP3:         .res 2
+TEMP3:         .res uint16
 TOKBASE      = TEMP3
 lst_ta       = TEMP3
 ; file.asm's
@@ -1103,7 +1103,7 @@ SPFREE:         .res uint8 * 256
 ; MEMTOP, the byte below HEADER (header.asm). While INIT runs they stop
 ; below the image; then INIT's pages are frames too (init.asm
 ; init_done).
-FRAMES          = frames.start
+FRAMES          = frames
 FR_FIRST        = >FRAMES           ; the clock's first frame
 
 ; The 64 KB (paging.asm, region.asm). These are 64 KB addresses, not RAM.
@@ -1132,7 +1132,7 @@ MEMSIZ          = FAKE_END
 ; ----------------------------------------------------------------------------
 .segment BUFFERS, init=res
 .segment VARIABLES, at=$0580, size=$0080, init=res
-.assert VARIABLES.start == FR2PG + $80, "VARIABLES: not FR2PG's top half"
+.assert VARIABLES == FR2PG + $80, "VARIABLES: not FR2PG's top half"
 .assert VARIABLES.size == $80, "VARIABLES is not full: move variables into it (ram.asm)"
 ; (The pager's swap_fd, swap_pos, pg_lo, pg_hi, pg_hand and pm_a are
 ; operands in paging.asm; pm_p, pm_q and pm_r: the scratch run.)
@@ -1294,4 +1294,4 @@ buf_end:
 ; below the interpreter's end, where the loader starts, so both are in
 ; one page, and var_find's reads by index cost no extra cycle.
 .assert main.end == buf_end, "buf_end is not the end of BUFFERS"
-.assert >(LOADER.start - (buf_end - vh_end) - 1) == >(LOADER.start - (buf_end - vh_end) - 2 * VAR_HEADS), "vh_lo and vh_hi cross a page: move them in BUFFERS (ram.asm)"
+.assert >(LOADER - (buf_end - vh_end) - 1) == >(LOADER - (buf_end - vh_end) - 2 * VAR_HEADS), "vh_lo and vh_hi cross a page: move them in BUFFERS (ram.asm)"

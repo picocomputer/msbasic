@@ -144,11 +144,11 @@ SC_FSD          = 83            ; a file's name: fs_desc, fs_desch
 SC_IDS          = 96            ; (room for more)
 .macro scr_row first, count
         .assert (first) >= scr_run and (first) + ((count) & $7F) <= scr_end and ((count) & $7F) > 0, "scr_: a row outside the scratch run"
-        .byte   (first) - scr_run, count
+        .uint8  (first) - scr_run, count
 .end
 .macro scr_rows who, *rows
         .assert len(rows) in (2, 4, 6), "scr_: one to three rows, each first, count"
-        .byte   who, len(rows) // 2
+        .uint8  who, len(rows) // 2
 .for first, count in zip(rows[::2], rows[1::2]) ; two at a time
         scr_row first, count
 .end
@@ -242,9 +242,8 @@ done:
 ; ansi — a RIA colour (vga.rst, Colors and Palettes: RGB555 and an alpha
 ; bit) from red, green and blue 0 to 255, opaque when op is 1 (gset.inc's
 ; palettes).
-.macro ansi cr, cg, cb, op
-        .word   ((cb >> 3) << 11) | ((cg >> 3) << 6) | (op << 5) | (cr >> 3)
-.end
+def ansi(red, green, blue, op):
+    return ((blue >> 3) << 11) | ((green >> 3) << 6) | (op << 5) | (red >> 3)
 
 ; Keyword tokens (GW-BASIC's scheme).
 ; Statements and syntax words are one-byte tokens, $80 up to $FE.

@@ -56,7 +56,7 @@ OV_{name} = number
 
 ; The window's frames: OV_LO up to OV_END, not OV_END itself, which is
 ; the sound code's first page.
-OV_LO   = >groups.start
+OV_LO   = >groups
 OV_END  = >groups.end
 ; FR2PG's top half ($0580-$05FF) is VARIABLES (ram.asm): no frame at $80 up.
 .assert OV_END <= $80, "overlay.asm: the window must lie under $8000"
@@ -146,7 +146,7 @@ ov_run:
         ldy     #0
         ldx     #OV_END - OV_LO         ; the pages
 @cp:    lda     RIA_RW1
-@st:    sta     groups.start,y                ; (its page: set above, then on)
+@st:    sta     groups,y        ; (its page: set above, then on)
         iny
         bne     @cp
         inc     @st+2
@@ -155,7 +155,7 @@ ov_run:
         pla
         asl     a
         tax
-        jsr     groups.start
+        jsr     groups
 ; ov_give — the window's frames back to the cache, empty, if they are
 ; lent (ov_on); else nothing. Touches no page, so it may run while
 ; overlay code is still on its way out. A, X and C changed.
@@ -174,16 +174,14 @@ ov_give:
 
 ; Each statement's group, by its number: 1 to 5.
 ov_sg:
-.for name, group in ov_statements
-        .byte   1 + ov_groups.index(group)
-.end
+        .uint8  [1 + ov_groups.index(group) for name, group in ov_statements]
 ; Each group's place in XRAM, low bytes then high, and its code, which
 ; INIT reads into it.
 ov_gl:
 .for g in ov_groups
         .byte   <ov_{g}_copy
 .in tables.GROUPBYTES
-ov_{g}_copy: .byte {g}
+ov_{g}_copy: .byte {g}.data
 .end in
 .end for g
 ov_gh:
@@ -203,7 +201,7 @@ ov_gh:
 .overlay chaining
 .segment OV
 ov_go:  jsr     CHRGOT
-.assert ov_go == groups.start, "overlay.asm: chaining's entry must be the first of its code"
+.assert ov_go == groups, "overlay.asm: chaining's entry must be the first of its code"
         jmp     (ov_tab - 2 * OV_CHAIN,x)
 ov_tab:
         .word   ov_chain, ov_delete     ; (chain.asm, typed.asm)
@@ -213,7 +211,7 @@ ov_tab:
 .overlay program
 .segment OV
 ov_go:  jsr     CHRGOT
-.assert ov_go == groups.start, "overlay.asm: program's entry must be the first of its code"
+.assert ov_go == groups, "overlay.asm: program's entry must be the first of its code"
         jmp     (ov_tab - 2 * OV_LOAD,x)
 ov_tab:
         .word   ov_load, ov_runfile, ov_save, ov_list, ov_merge, ov_chnret
@@ -224,7 +222,7 @@ ov_tab:
 .overlay disk
 .segment OV
 ov_go:  jsr     CHRGOT
-.assert ov_go == groups.start, "overlay.asm: disk's entry must be the first of its code"
+.assert ov_go == groups, "overlay.asm: disk's entry must be the first of its code"
         jmp     (ov_tab - 2 * OV_NAME,x)
 ov_tab:
         .word   ov_name, ov_chdir, ov_mkdir, ov_rmdir

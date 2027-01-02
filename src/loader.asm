@@ -124,18 +124,18 @@ callx:  sta     RIA_A                   ; call X, with RIA_A = A, and wait
 prefix: .byte   "ROM:dialect-"
 prefix_end:
 
-mode:   .byte   0                       ; the mode: bit 7 an asset load,
+mode:   .uint8  0                       ; the mode: bit 7 an asset load,
                                         ; bit 6 into XRAM
 
 ; dialect: the dialect that is in, 5 or 4; 0 while there is none. Whoever
 ; starts a dialect stores its number before the load, so it is true from
 ; the dialect's first instruction: the boot code, and a dialect that
 ; switches (dialect.asm). Only a debugger reads it (msbasic.asm, loaded=).
-dialect: .byte  0
+dialect: .uint8 0
 
 SYS_LOAD:
         jmp     load
 
 ; A dialect that is built by itself has these two as numbers (system.inc).
 .assert SYS_LOAD == $FEFD, "SYS_LOAD has moved: every dialect built by itself calls it at $FEFD"
-.assert LOADER.start >= $FE37, "the loader has grown: a dialect built by itself ends at $FE37 (system.inc)"
+.assert LOADER >= $FE37, "the loader has grown: a dialect built by itself ends at $FE37 (system.inc)"

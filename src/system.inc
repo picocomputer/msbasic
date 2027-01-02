@@ -4,7 +4,7 @@
 ; dialect, with all of its buffers, ends where the loader starts. RAM ends
 ; at $FEFF.
 ;
-;   LOADER.start-$FEFC  the loader (src/loader.asm)
+;   LOADER-$FEFC        the loader (src/loader.asm)
 ;   $FEFD-$FEFF         JMP to the loader: SYS_LOAD
 ;
 ; BASIC's own dialects are placed by the loader's labels (msbasic.asm). A

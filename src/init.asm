@@ -29,7 +29,7 @@ COLD_START:
         cld
 
         ; CHRGET runs in zero page; the image carries a copy.
-        ldx #chrget.data - 1
+        ldx #len(chrget.data) - 1
 :       lda chrget_copy,x
         sta CHRGET,x
         dex
@@ -44,7 +44,7 @@ COLD_START:
         lda #FR_FIRST
         sta pg_lo
         sta pg_hand
-        lda #>startup.start
+        lda #>startup
         jsr pg_limit
 
         ; The zero-page variables that were 0 in the loaded image start
@@ -547,14 +547,14 @@ QT_AUTORUN:
         .byte   "ROM:AUTORUN.BAS", 0
 
 init_mode:                    ; A and X from the loader
-        .byte   0
+        .uint8  0
 init_fd:
-        .byte   0
+        .uint8  0
 
 .in startup.INITPARTS
         rts                   ; tty_set's end: every tty_fd is above
 chrget_copy:
-        .byte   chrget        ; COLD_START puts it in zero page
+        .byte   chrget.data   ; COLD_START puts it in zero page
 .end
 
 .if DIALECT == 4

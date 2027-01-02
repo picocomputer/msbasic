@@ -160,7 +160,7 @@ rx2:    .res int16
 ry2:    .res int16
 nw:     .res 16         ; WINDOW's corners as read
 .end
-GS_BASE              = frames.start
+GS_BASE              = frames
 GS_OWN               = 32
 GS_VARS              = GV.size + GS_OWN
 GS_JT                = GS_BASE + GS_VARS
