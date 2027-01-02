@@ -130,7 +130,7 @@ mode:   uint8(0)                        ; the mode: bit 7 an asset load,
 ; dialect: the dialect that is in, 5 or 4; 0 while there is none. Whoever
 ; starts a dialect stores its number before the load, so it is true from
 ; the dialect's first instruction: the boot code, and a dialect that
-; switches (dialect.asm). Only a debugger reads it (msbasic.asm, loaded=).
+; switches (dialect.asm). Only a debugger reads it (msbasic.asm, sentinel=).
 dialect: uint8(0)
 
 SYS_LOAD:

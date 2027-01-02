@@ -39,7 +39,7 @@ reset = boot.reset                              ; the program starts there
 .include "sources-shared.asm"
 
 .for d in (5, 4)
-.overlay dialect{d}, loaded=dialect, is=d
+.overlay dialect{d}, sentinel=dialect, is=d
 DIALECT = d
 
 ; ---- $0000 to $08FF: the variables, the line buffers, the pager's tables;
@@ -56,13 +56,13 @@ DIALECT = d
 .region  frames, at=$0900, end=main
 
 ; ---- at the bottom of the frames: a graphics mode, after any mode's variables
-.overlay gvars, in=frames, loaded=g_mode        ; there while any mode is
-.segment GVARS, init=res
+.overlay gvars, in=frames, sentinel=g_mode        ; there while any mode is
+.segment GVARS, init=none
 .end
 .for n in range(1, 13)
-.overlay mode{n}, in=frames, at=gvars + sizeof(gvars), loaded=g_mode, is=n    ; SCREEN n reads it
+.overlay mode{n}, in=frames, at=gvars + sizeof(gvars), sentinel=g_mode, is=n    ; SCREEN n reads it
 .segment DRAW
-.segment MODEVARS, init=res
+.segment MODEVARS, init=none
 .end overlay mode{n}
 .end for n
 
@@ -71,15 +71,15 @@ DIALECT = d
 .region  groups, in=frames, end=sound & $FF00, align=256
 ov_groups = ("chaining", "program", "renumber", "disk", "directory")
 .for n, g in enumerate(ov_groups, 1)
-.overlay {g}, in=groups, public=(), loaded=ov_on, is=n
+.overlay {g}, in=groups, public=(), sentinel=ov_on, is=n
 .segment OV
 .end overlay {g}
 .end for n, g
 
 ; ---- under the interpreter: the sound, once the start-up code has run
-.overlay sound, in=frames, end=main, loaded=snd_in ; the first PLAY, SFX or INSTRUMENT reads it
+.overlay sound, in=frames, end=main, sentinel=snd_in ; the first PLAY, SFX or INSTRUMENT reads it
 .segment SOUNDCODE
-.segment SOUNDVARS, init=res
+.segment SOUNDVARS, init=none
 .end
 .overlay startup, in=frames, end=main             ; runs once
 .segment INIT
@@ -90,7 +90,7 @@ ov_groups = ("chaining", "program", "renumber", "disk", "directory")
 .region  main, end=LOADER, holds=(HEADER, VECTORS, CODE, EXTRA, KEYWORDS, BUFFERS)
 
 ; ---- in extended RAM: BASIC's tables, and the groups' bytes after them
-.overlay tables, in=xr_tab, loaded=dialect, is=d
+.overlay tables, in=xr_tab, sentinel=dialect, is=d
 .segment XMSG
 .segment XERR
 .segment MATHTABLES

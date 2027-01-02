@@ -91,7 +91,7 @@ reset:
         eor     #'0'                    ; from here on (loader.asm dialect)
         sta     dialect
         stz     dialect5.g_mode         ; and no graphics mode: a debugger
-        stz     dialect4.g_mode         ; reads that too (msbasic.asm, loaded=)
+        stz     dialect4.g_mode         ; reads that too (msbasic.asm, sentinel=)
         lda     #SYS_MODE_BOOT          ; no return
 ; @call: the label onto the XSTACK, last character first, then the
 ; loader with mode A, and Y = 0: CSRLIN's row (system.inc).

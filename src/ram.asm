@@ -1050,7 +1050,7 @@ KBUF:           uint8 * 253
 .assert KBUF + 252 < PG2FR, "KBUF: past its page"
 ; snd_in: not 0 while the sound's code is in its frames, from before its
 ; asset is read till snd_back (sound.asm). Only a debugger reads it
-; (msbasic.asm, loaded=).
+; (msbasic.asm, sentinel=).
 snd_in:         uint8
 
 ; INBUF1's and KBUF-1's pages in the 64 KB, kept in frames $02 and $03
@@ -1130,8 +1130,8 @@ MEMSIZ          = FAKE_END
 ; is set before it is read (so are dialect 5's vp_l to vp_sus, which fill
 ; it).
 ; ----------------------------------------------------------------------------
-.segment BUFFERS, init=res
-.segment VARIABLES, at=$0580, max=$0600, init=res
+.segment BUFFERS, init=none
+.segment VARIABLES, at=$0580, max=$0600, init=none
 .assert VARIABLES == FR2PG + $80, "VARIABLES: not FR2PG's top half"
 .assert sizeof(VARIABLES) == $80, "VARIABLES is not full: move variables into it (ram.asm)"
 ; (The pager's swap_fd, swap_pos, pg_lo, pg_hi, pg_hand and pm_a are
