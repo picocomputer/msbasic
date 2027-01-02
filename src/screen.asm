@@ -294,7 +294,7 @@ scr_rc: phx
         rts
 
 ; The escape sequences' texts (t_clr and the others) are message.asm's.
-scr_hl: .uint8  t_hide, t_show  ; LOCATE's cursor 0 and 1
+scr_hl: uint8   t_hide, t_show  ; LOCATE's cursor 0 and 1
 
 ; pr_pal — PRINT's PALETTE(entry, colour) (print.asm print_dispatch; TXTPTR
 ; at the word): any of the terminal's 256 colours, sent at once as PRINT

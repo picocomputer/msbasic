@@ -206,11 +206,11 @@ class Build:
         # macro is used, not the macro's own.
         self.items = collections.defaultdict(list)
         self.units = collections.defaultdict(dict)   # seg: top: [lo, hi]
-        for stream in program._streams:
-            name = self.name_of(stream.segment)
+        for segment in program._segments:
+            name = self.name_of(segment)
             if not name:
                 continue
-            for item in stream.items:
+            for item in segment.items:
                 if not item.size:
                     continue
                 top, src, line = self._origin(item)
@@ -263,8 +263,8 @@ class Build:
                 item = item.inner
             if isinstance(item, rp6asm.Scope):
                 self._add_labels(item.names, f"{before}{name}.")
-            elif isinstance(item, rp6asm.Label) and self.name_of(item.stream.segment):
-                self.labels[before + name] = (int(item.value), self.name_of(item.stream.segment),
+            elif isinstance(item, rp6asm.Label) and self.name_of(item.place):
+                self.labels[before + name] = (int(item.value), self.name_of(item.place),
                                               self._origin(item)[1])
 
     def _check_code(self, layout):

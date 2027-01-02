@@ -547,9 +547,9 @@ QT_AUTORUN:
         .byte   "ROM:AUTORUN.BAS", 0
 
 init_mode:                    ; A and X from the loader
-        .uint8  0
+        uint8   0
 init_fd:
-        .uint8  0
+        uint8   0
 
 .in startup.INITPARTS
         rts                   ; tty_set's end: every tty_fd is above

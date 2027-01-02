@@ -174,7 +174,7 @@ ov_give:
 
 ; Each statement's group, by its number: 1 to 5.
 ov_sg:
-        .uint8  [1 + ov_groups.index(group) for name, group in ov_statements]
+        uint8   [1 + ov_groups.index(group) for name, group in ov_statements]
 ; Each group's place in XRAM, low bytes then high, and its code, which
 ; INIT reads into it.
 ov_gl:

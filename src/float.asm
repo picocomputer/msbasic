@@ -945,7 +945,7 @@ fin_amp:
         sta     INDEX+1
         sty     INDEX
         jmp     GIVAYF
-@lim:   .uint8  6, 4            ; octal, hex
+@lim:   uint8   6, 4            ; octal, hex
 @wide:  lda     crunch_sp       ; the cruncher keeps it as typed
         bne     fin_ovf
         ldx     #BYTES_VAL-4    ; over 24 bits: a double

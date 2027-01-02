@@ -209,7 +209,7 @@ nam_typed:
 ; and the key's type bits less 3. sfx_map: the type of each suffix from
 ; "!" to "%", $FF where there is none (the quote).
 sfx_map:
-        .uint8  0, $FF, 1, 3, 2
+        uint8   0, $FF, 1, 3, 2
 vt1_tab:        .byte   0, VN_DBL, $80, 0
 key3_tab:       .byte   <-3, $40-3, $80-3, $C0-3
 
@@ -674,8 +674,8 @@ vk_type:
         and     #$03
         tax
         rts
-vsz_tab:        .uint8  BYTES_FP, BYTES_DBL, 2, 3
-esz_tab:        .uint8  BYTES_FP, BYTES_DBL, 2, 4
+vsz_tab:        uint8   BYTES_FP, BYTES_DBL, 2, 3
+esz_tab:        uint8   BYTES_FP, BYTES_DBL, 2, 4
 
 ; ent_name — a new entry's key and name, at (DEST),2: var_key, then the
 ; name at (VARNAM),3, its first letter ORed with var_kind. Y = var_end.

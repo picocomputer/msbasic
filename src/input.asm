@@ -223,7 +223,7 @@ RESPERR:
         lda     SAVTXT              ; the INPUT statement again
         ldy     SAVTXT+1
         jmp     txt_set
-inp_fm: .uint8  FM_SNG, FM_DBL, FM_INT, $FF     ; by name_scan's type
+inp_fm: uint8   FM_SNG, FM_DBL, FM_INT, $FF     ; by name_scan's type
 
 ; ----------------------------------------------------------------------------
 ; "READ" STATEMENT

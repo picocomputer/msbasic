@@ -202,5 +202,5 @@ rnd_mul:
 RND_A           = 214013
 RND_C           = 2531011
 RND_X0          = ($52*RND_A + RND_C) & $FFFFFF ; X = $000052 stepped once
-rnd_k:          .uint24 RND_A, RND_C            ; a step's
-rnd_k_n:        .uint24 $43FD00, RND_X0         ; RANDOMIZE's
+rnd_k:          uint24  RND_A, RND_C            ; a step's
+rnd_k_n:        uint24  $43FD00, RND_X0         ; RANDOMIZE's

@@ -881,7 +881,7 @@ pt_def: ldx     #PT_DN - 1
         cpx     #7
         bne     :-
         rts
-pt_dft:         .uint8  0, 0, 0, 4, 4, 15 * 8 + 7
+pt_dft:         uint8   0, 0, 0, 4, 4, 15 * 8 + 7
 PT_DN           = len(pt_dft)
 .assert pt_atv - pt_blk == PT_DN - 1, "pt_dft: pt_blk's settings"
 
@@ -1528,7 +1528,7 @@ sn_fc3: jmp     IQERR
 def sn_fnum(n):
     return round(440 * 2 ** ((n - 69) / 12) * 2 ** 20 / 49716)
 
-sn_ftab:        .uint16 [sn_fnum(n) for n in range(19, 32)]
+sn_ftab:        uint16  [sn_fnum(n) for n in range(19, 32)]
 
 ; The commands with a number.
 sn_O:   ldx     #9              ; O n: the octave, 0 to 8
@@ -2338,15 +2338,15 @@ dr_ofs:         .byte   <(XR_INS + 128 * GM_INS), <(XR_INS + 129 * GM_INS)
                 .byte   <(XR_INS + 129 * GM_INS + GM_OP)
                 .byte   <(XR_INS + 129 * GM_INS + 2 * GM_OP)
                 .byte   <(XR_INS + 129 * GM_INS + 3 * GM_OP)
-dr_op:          .uint8  $10, $14, $12, $15, $11
-dr_pr:          .uint8  $A6, $B6, $A7, $B7, $A8, $B8
+dr_op:          uint8   $10, $14, $12, $15, $11
+dr_pr:          uint8   $A6, $B6, $A7, $B7, $A8, $B8
 ; The drum part's defaults: @A 15 (its TL to add, 0, with ML: dr_a);
 ; @BD 35, the kick's note; @SH 52, the open hi-hat's; @MC 42 (F#2), the
 ; tom's: A0 and B0 as sn_pitch makes them (tests/g/snddrum). The cymbal
 ; shares channels 7 and 8 with the hi-hat and the tom (opl.md 5.2), and
 ; takes their pitches as they are.
 dr_std:         .byte   $40 + 0
-                .uint16 [sn_fnum(19 + (n - 19) % 12) | (n - 19) // 12 << 10 for n in (35, 52, 42)]
+                uint16  [sn_fnum(19 + (n - 19) % 12) | (n - 19) // 12 << 10 for n in (35, 52, 42)]
 
 ; en_ins — instrument A's 11 bytes from the working copy, XR_INS + A x
 ; 11, A 0 to 127, into en_ib, A kept in en_t; en_rdi — those at portal
@@ -2524,8 +2524,8 @@ en_rst: ldx     #SN_CH - 1
 ; The operators' registers, from a channel's modulator offset (opl.md 0:
 ; the modulator's slot offset; the carrier's is 3 more): 20, 40, 60, 80,
 ; E0 of each, in the instrument's order (defines.asm).
-en_op:          .uint8  0, 1, 2, 8, 9, 10, 16, 17, 18
-en_rb:          .uint8  $20, $40, $60, $80, $E0, $23, $43, $63, $83, $E3
+en_op:          uint8   0, 1, 2, 8, 9, 10, 16, 17, 18
+en_rb:          uint8   $20, $40, $60, $80, $E0, $23, $43, $63, $83, $E3
 
 ; ----------------------------------------------------------------------------
 ; SND_PLAYN — PLAY(n) (float.asm PLAY_FN; n in FAC, a dummy): the frames

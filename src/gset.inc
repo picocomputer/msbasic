@@ -225,7 +225,7 @@ gs_start:
         jmp     gs_redo
         jmp     gs_norm
         .assert * == GS_COLS, "the palette's slots: GS_COLS"
-        .uint8  LAST + 1
+        uint8   LAST + 1
         .assert * == GS_WT, "the statements' entries: GS_WT"
         .word   gs_palette      ; IN THIS ORDER: defines.asm GW_PALETTE up
         .word   gs_pcopy
@@ -245,8 +245,8 @@ gs_start:
 
 ; The screen's corners: the last x and y (the width and height less 1)
 ; the second.
-scr0:   .int16  0, 0
-wh1:    .int16  WID - 1, HGT - 1
+scr0:   int16   0, 0
+wh1:    int16   WID - 1, HGT - 1
 
 ; A pixel's bits in its byte (pmask), and those of the pixel and the
 ; pixels to its right (lmask) and to its left (rmask), by x mod PPB.
@@ -276,7 +276,7 @@ colours = [
         ansi(0, 255, 255, 1),
         ansi(255, 255, 255, 1)
         ]
-paltab: .uint16 [colours[0], colours[7]] if BPP == 1 else colours[:1 << BPP]
+paltab: uint16  [colours[0], colours[7]] if BPP == 1 else colours[:1 << BPP]
 
 ; ----------------------------------------------------------------------------
 ; gs_init — a new mode: its size, the palette's defaults, the whole
@@ -496,16 +496,16 @@ xcall:  ldx     xtab,y
 ; from C2TOP, the terminal from C2BEG to C2END.
 .macro xcfg top
         .byte   0, 0
-        .int16  0, top, WID, HGT
+        int16   0, top, WID, HGT
 .end
 .macro xm3 can, dbl, top, foot
-        .uint8  @end - @first
+        uint8   @end - @first
 @first: .byte   1, 0, 0, 0, can, 0, 3, 0, 3 - SH | dbl, >XR_CFG, <XR_CFG
         .byte   0, 0, >top, <top, >foot, <foot
 @end:
 .end
 .macro xm0 beg, end
-        .uint8  @end - @first
+        uint8   @end - @first
 @first: .byte   1, 0, 1, 0, 0, 0, 1, >beg, <beg, >end, <end
 @end:
 .end
@@ -3538,7 +3538,7 @@ dA:     jsr     dgot            ; 0 to 3: TA 0, 90, 180 or 270
         cpx     #3              ; (270's high byte, 1)
         rol     mc_val+1
         bra     dangs
-@deg:   .uint8  0, 90, 180, <270
+@deg:   uint8   0, 90, 180, <270
 dT:     jsr     mr_fetchz       ; TA n, -360 to 360
         cmp     #'A'
         bne     dfc2
